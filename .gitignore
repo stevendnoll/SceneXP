@@ -59,3 +59,6 @@ www/automan/assets/john-walker-about.webp
 www/automan/assets/john-walker-avatar.webp
 www/automan/assets/john-walker-profile.webp
 www/automan/assets/poster.webp
+
+# Ignore on this branch.
+www/review/
