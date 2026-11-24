@@ -127,3 +127,41 @@ export function walkedAtRange(lane, range) {
     }
     return (lo + hi) / 2;
 }
+
+/**
+ * The lane ONE KIND of titan walks: the config's lane, stopped `back` meters
+ * further out (a taller titan stands further off), and stretched backward
+ * into the fog until it is a whole number of that kind's steps and a half.
+ * A titan walks the whole steps and then closes its feet with the half, so
+ * it arrives standing square on its spot and not mid-stride somewhere short
+ * of it. The extra length is all beyond the release distance, where nothing
+ * can be seen. `steps` is the count of whole ones.
+ */
+export function laneFor(spec, release, step, back = 0) {
+    const base = buildLane({ ...spec, stand: spec.stand + back }, release);
+    const steps = Math.max(1, Math.ceil((base.length - step / 2) / step - 1e-9));
+    const length = (steps + 0.5) * step;
+    return {
+        ...base,
+        from: { x: base.to.x - base.dir.x * length, z: base.to.z - base.dir.z * length },
+        length,
+        steps
+    };
+}
+
+/**
+ * The unit direction the gun points for a yaw (to the right) and a pitch
+ * (up), both radians. The rules' own copy of stage.js `aimDirection`, since
+ * the rules import nothing that draws. tests/titan-sim holds the two equal.
+ */
+export function aimRay(yaw, pitch) {
+    const flat = Math.cos(pitch);
+    return [Math.sin(yaw) * flat, Math.sin(pitch), -Math.cos(yaw) * flat];
+}
+
+/** Where a ray meets the plain, as `{ t, point }`, or null if it never does. */
+export function groundAt(origin, dir) {
+    if (!(dir[1] < -1e-9)) return null;
+    const t = -origin[1] / dir[1];
+    return { t, point: [origin[0] + dir[0] * t, 0, origin[2] + dir[2] * t] };
+}

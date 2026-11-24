@@ -122,6 +122,12 @@ export function buildOf(kind, titans) {
     // Hip to ankle, with the knee straight, and how far up the hips are when
     // the titan stands.
     build.leg = build.thigh + build.shin;
+    // The knee's block: [width, height, depth].
+    build.knee = [
+        build.thick.thigh[0] * f.knee.wide,
+        (build.thigh + build.shin) * f.knee.tall,
+        build.thick.thigh[1] * f.knee.wide
+    ];
     build.hipHeight = build.leg + build.ankle;
     build.height = build.hipHeight + build.pelvis + build.chest + build.neck + build.head;
     return build;
@@ -239,13 +245,21 @@ export function seamBoxOf(build, seam) {
             return { size: [w * 0.3, build.chest * 0.3, thin], center: [0, build.chest * 0.6, d / 2 + proud] };
         }
         default: {
-            // A kneecap, on the shin at the knee's own pivot, in front of the
-            // thigh's face so a straight leg does not bury it.
+            // A kneecap, on the shin at the knee's own pivot, just proud of
+            // the front face of the knee's block.
             const [w] = build.thick.shin;
-            const d = build.thick.thigh[1];
-            return { size: [w * 0.8, w * 0.8, thin], center: [0, 0, d / 2 + proud] };
+            return { size: [w * 0.8, w * 0.8, thin], center: [0, 0, build.knee[2] / 2 + proud] };
         }
     }
+}
+
+/**
+ * A knee's block, in its SHIN's own frame: centered on the joint, so it
+ * turns with the shin when the knee bends. It is drawn (titanview.js) and it
+ * is scored (zones.js), from this one description.
+ */
+export function kneeBoxOf(build) {
+    return { size: [build.knee[0], build.knee[1], build.knee[2]], center: [0, 0, 0] };
 }
 
 export const __test__ = { rotX, rotY, rotZ, mul, turn };

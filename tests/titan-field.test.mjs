@@ -19,7 +19,7 @@ import { installThree, uninstallAll } from './helpers/three-stub.mjs';
 const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
 const {
     smoothstep, visibility, seamVisibility, STAGES, stageAt, pointAt, bearingOf, rangeOf,
-    buildLanes, laneById, lanePoint, walkedAtRange
+    buildLanes, laneById, lanePoint, walkedAtRange, laneFor, aimRay, groundAt
 } = await import('../www/titan/js/field.js');
 const { patchFog } = await import('../www/titan/js/stage.js');
 
@@ -223,5 +223,52 @@ describe('the lanes', () => {
             expect(walkedAtRange(lane, 5000)).toBe(0);
             expect(walkedAtRange(lane, 1)).toBe(lane.length);
         }
+    });
+});
+
+describe('what the rules added: a lane for one kind, the aim, and the plain', () => {
+    test('a lane for a kind closes on the gun the whole way, like the lane it came from', () => {
+        for (const spec of CONFIG.lanes) {
+            for (const kind of Object.values(CONFIG.titans.kinds)) {
+                const lane = laneFor(spec, CONFIG.stages.release, kind.step, kind.back);
+                let last = Infinity;
+                for (let walked = 0; walked <= lane.length; walked += lane.length / 200) {
+                    const range = rangeOf(lanePoint(lane, walked));
+                    expect(range).toBeLessThan(last);
+                    last = range;
+                }
+                // So a distance asked for has one answer, and it is found.
+                for (const d of [650, 380, 200]) {
+                    expect(rangeOf(lanePoint(lane, walkedAtRange(lane, d)))).toBeCloseTo(d, 6);
+                }
+                // Asked for nearer than it stands, it is where it stands.
+                expect(walkedAtRange(lane, 10)).toBe(lane.length);
+            }
+        }
+    });
+
+    test('the aim is a unit direction: ahead is -Z, right is +X, up is +Y', () => {
+        expect(aimRay(0, 0)).toEqual([0, 0, -1]);
+        const right = aimRay(Math.PI / 2, 0);
+        expect(right[0]).toBeCloseTo(1, 12);
+        expect(right[2]).toBeCloseTo(0, 12);
+        const up = aimRay(0, Math.PI / 2);
+        expect(up[1]).toBeCloseTo(1, 12);
+        for (const [yaw, pitch] of [[0.3, 0.2], [-1, 1.1], [0.9, -0.1]]) {
+            expect(Math.hypot(...aimRay(yaw, pitch))).toBeCloseTo(1, 12);
+            // The bearing of where it points is the yaw it was given.
+            const d = aimRay(yaw, pitch);
+            expect(bearingOf({ x: d[0], z: d[2] })).toBeCloseTo(yaw, 12);
+        }
+    });
+
+    test('a ray meets the plain only if it points down at it', () => {
+        const eye = [0, 13, 0];
+        const hit = groundAt(eye, aimRay(0.2, -0.1));
+        expect(hit.point[1]).toBeCloseTo(0, 12);
+        expect(hit.t).toBeCloseTo(13 / Math.sin(0.1), 9);
+        expect(bearingOf({ x: hit.point[0], z: hit.point[2] })).toBeCloseTo(0.2, 9);
+        expect(groundAt(eye, aimRay(0, 0))).toBeNull();
+        expect(groundAt(eye, aimRay(0, 0.3))).toBeNull();
     });
 });

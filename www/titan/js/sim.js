@@ -1,0 +1,447 @@
+// © 2026 Continuum Commerce LLC. MIT licensed.
+/**
+ * sim.js - one run of the game, as rules and nothing else.
+ *
+ *     const sim = createSim(config, 'medium');
+ *     sim.step({ yaw, pitch, fire, callAmmo, callRepair, callAir, taps });
+ *     sim.state;      // numbers the view reads
+ *     sim.drain();    // what happened since the last drain
+ *
+ * ENTIRELY PURE. No THREE, no DOM, no clock, and NO RANDOM NUMBERS: the
+ * titans and the icons are authored, so the same inputs are the same run,
+ * event for event. tests/titan-sim replays a log of inputs and compares the
+ * two logs whole, and the scripted players (tests/helpers/titan-bot.mjs)
+ * play through this same `step`, which is why their balance table means
+ * something.
+ *
+ * A STEP IS A SIXTIETH OF A SECOND, WHATEVER THE SCREEN DOES. The page keeps
+ * an accumulator and calls `step` as many times as a frame earned
+ * (`takeSteps`), to a cap, and past the cap the backlog is thrown away and
+ * never deferred. Every timer here is a count of these steps, so a pause is
+ * simply not calling `step`, and a slow phone plays the same game as a fast
+ * desktop.
+ *
+ * THE ORDER INSIDE A STEP is fixed, and is the order things can cause each
+ * other: who is released, which icons are up, what the titans do (and so
+ * what they do to the emplacement), what the radio delivers, what the gun
+ * fires, what lands, what the visitor calls for, and only then whether the
+ * run is over. A WIN IS DECIDED BEFORE
+ * A LOSS, so the last titan falling in the same step as the last blow is a
+ * win (PRD 13.3).
+ *
+ * A ROUND IS DECIDED WHEN IT IS FIRED AND LANDS WHEN IT ARRIVES. Firing
+ * remembers which bone the reticle was on and where on it. The round lands
+ * that many steps later at wherever that spot on that bone has got to, so
+ * the tracer, the spark and the health bar agree, and a round fired at a
+ * knee lands on the knee though the leg has swung on. If the titan died in
+ * between, the round lands on the fall and does nothing.
+ *
+ * `state.stats` counts what the end card shows. A shot is `fired` once, and
+ * is a `hit` once if it hurt at least one living titan.
+ */
+
+import { aimRay } from './field.min.js';
+import { framesOf } from './rig.min.js';
+import { shapesOf, worldOf, multiplierOf, isWeak, burstOn, localOf } from './zones.min.js';
+import { createTitan, stepTitan, hurtTitan, poseOf, isLiving } from './titans.min.js';
+import { createWaves, stepWaves, allReleased, totalOf } from './waves.min.js';
+import { stepCadence, createGun, stepTrigger, startReload, giveWeapon, sight, flightSteps, strengthAt } from './gun.min.js';
+import { createRadio, heldAt, nextReturn, spend, refusal, markerFor, strikeShare, stepRepair } from './radio.min.js';
+import { createPickups, stepPickups, iconHit, takeIcon } from './pickups.min.js';
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+/** The three difficulties, easiest first. */
+export const DIFFICULTIES = Object.freeze(['easy', 'medium', 'hard']);
+
+/**
+ * How many rule steps a frame of `delta` seconds earned, with what was left
+ * over from the last one. Capped, and past the cap the backlog is discarded.
+ */
+export function takeSteps(accumulator, delta, config) {
+    const earned = stepCadence(accumulator, delta, 1 / config.sim.hz, config.sim.maxSteps);
+    return { steps: earned.rounds, accumulator: earned.accumulator };
+}
+
+/** A run of the game on `difficulty` ('easy', 'medium' or 'hard'). */
+export function createSim(config, difficulty = 'medium') {
+    const name = DIFFICULTIES.includes(difficulty) ? difficulty : 'medium';
+    const level = config.difficulty[name];
+    const hz = config.sim.hz;
+    const dt = 1 / hz;
+    const eye = [0, config.seat.eyeHeight, 0];
+    const waves = createWaves(config.waves[name]);
+    const pickups = createPickups(config.pickups[name]);
+
+    const state = {
+        difficulty: name,
+        step: 0,
+        // The run clock, in seconds. It is the step count and nothing else.
+        time: 0,
+        // 'running', then 'won' or 'lost'.
+        phase: 'running',
+        health: config.emplacement.health,
+        maxHealth: config.emplacement.health,
+        // Every titan on the plain, the falling ones included (`fall` set).
+        titans: [],
+        gun: createGun(config),
+        radio: createRadio(level),
+        icons: pickups.live,
+        released: 0,
+        felled: 0,
+        total: totalOf(waves),
+        aim: { yaw: 0, pitch: 0 },
+        stats: { fired: 0, hits: 0, weak: 0, damage: 0, taken: 0, icons: 0 }
+    };
+
+    let events = [];
+    let nextId = 1;
+    // Every call of `step`, counted, the ones after the run is decided
+    // included. Only for knowing how fresh a remembered pose is.
+    let tick = 0;
+    // Rounds and shells in the air, and rockets, which are real objects.
+    const pending = [];
+    const rockets = [];
+    const shapes = {};
+    const frames = new Map();
+    const held = { ammo: false, repair: false, air: false };
+
+    const shapesFor = (titan) => shapes[titan.kind] || (shapes[titan.kind] = shapesOf(titan.build));
+
+    /** A titan's bones in the world, this step. Worked out once a step. */
+    function framesFor(titan) {
+        const kept = frames.get(titan.id);
+        if (kept && kept.tick === tick) return kept.frames;
+        const placed = poseOf(titan, config);
+        const made = framesOf(titan.build, placed.pose, placed.place);
+        frames.set(titan.id, { tick, frames: made, placed });
+        return made;
+    }
+
+    const living = () => state.titans.filter(isLiving);
+    const byId = (id) => state.titans.find((titan) => titan.id === id) || null;
+    const targets = () => ({
+        titans: living().map((titan) => ({ titan, shapes: shapesFor(titan), frames: framesFor(titan) })),
+        icons: pickups
+    });
+
+    function hurt(titan, hit) {
+        const dealt = hurtTitan(titan, hit, config, events);
+        state.stats.damage += dealt;
+        if (dealt > 0 && titan.fall) state.felled += 1;
+        return dealt;
+    }
+
+    /** Which way a blast at `point` throws a titan: away from it. */
+    function awayFrom(titan, point) {
+        return localOf(framesFor(titan).pelvis, point)[0] >= 0 ? 1 : -1;
+    }
+
+    function take(icon, by) {
+        if (!takeIcon(pickups, icon.id, by, events)) return;
+        state.stats.icons += 1;
+        giveWeapon(state.gun, icon.weapon, config, events);
+    }
+
+    // ---- The radio ------------------------------------------------------------
+
+    function call(kind) {
+        const radio = state.radio;
+        const gun = state.gun;
+        const marker = kind === 'air' ? markerFor(sight(eye, aimRay(state.aim.yaw, state.aim.pitch), targets(), config), config.radio.air) : null;
+        const why = refusal(radio, kind, {
+            time: state.time,
+            belt: gun.belt,
+            beltMax: gun.beltMax,
+            reloading: gun.reloading > 0,
+            health: state.health,
+            maxHealth: state.maxHealth,
+            marker
+        });
+        if (why) {
+            events.push({ type: 'call', call: kind, ok: false, reason: why });
+            return;
+        }
+        spend(radio, state.time);
+        radio.used[kind] += 1;
+        events.push({ type: 'call', call: kind, ok: true, held: heldAt(radio, state.time), next: nextReturn(radio, state.time) });
+        if (kind === 'ammo') {
+            startReload(gun, config, events);
+        } else if (kind === 'repair') {
+            radio.repair = config.radio.repair.amount;
+            events.push({ type: 'repair-start', amount: radio.repair, seconds: config.radio.repair.seconds });
+        } else {
+            radio.strike = { x: marker.x, z: marker.z, lands: state.step + Math.round(config.radio.air.delay * hz) };
+            events.push({ type: 'strike-marked', x: marker.x, z: marker.z, seconds: config.radio.air.delay });
+        }
+    }
+
+    function landStrike() {
+        const air = config.radio.air;
+        const strike = state.radio.strike;
+        state.radio.strike = null;
+        const hurtIds = [];
+        for (const titan of living()) {
+            framesFor(titan);
+            const place = frames.get(titan.id).placed.place;
+            const share = strikeShare(Math.hypot(place.x - strike.x, place.z - strike.z), air);
+            if (!(share > 0)) continue;
+            const away = awayFrom(titan, [strike.x, 0, strike.z]);
+            if (hurt(titan, { amount: air.damage * share, zone: 'body', side: null, cause: 'air', away }) > 0) hurtIds.push(titan.id);
+        }
+        events.push({ type: 'strike-landed', x: strike.x, z: strike.z, hurt: hurtIds });
+    }
+
+    // ---- The gun ----------------------------------------------------------------
+
+    /** One shot's place in the count: a hit if it hurt anything, once. */
+    function tally(any, anyWeak) {
+        if (any) state.stats.hits += 1;
+        if (anyWeak) state.stats.weak += 1;
+    }
+
+    /** A blast or a burst at `point`: every titan within `radius` of it. */
+    function burst(point, radius, damage, weapon, falloff, direct) {
+        events.push({ type: 'burst', weapon, point, radius });
+        let any = false;
+        let anyWeak = false;
+        for (const titan of living()) {
+            const reached = burstOn(point, radius, shapesFor(titan), framesFor(titan), config.zones);
+            if (!reached) continue;
+            const struck = direct && direct.titan === titan;
+            // A shell's burst is worth the dearest zone inside it. A rocket
+            // is a blast and is worth no zone: all of its damage on a
+            // direct hit, wherever, fading with distance beside one. The
+            // zone it struck still counts (two rockets fold a knee).
+            const shape = struck ? direct.shape : (falloff ? reached.shape : reached.best);
+            const share = falloff && !struck ? 1 - reached.distance / radius : 1;
+            const worth = falloff ? 1 : multiplierOf(shape.zone, config.zones);
+            const amount = damage * share * worth;
+            const dealt = hurt(titan, { amount, zone: shape.zone, side: shape.side, cause: weapon, away: awayFrom(titan, point) });
+            const weak = isWeak(shape.zone) && worth > 1;
+            any = true;
+            anyWeak = anyWeak || weak;
+            events.push({ type: 'hit', id: titan.id, zone: shape.zone, weak, damage: dealt, point, weapon });
+        }
+        tally(any, anyWeak);
+    }
+
+    function fire(shot, dir) {
+        state.stats.fired += 1;
+        const weapon = shot.weapon;
+        if (weapon === 'rockets') {
+            rockets.push({ pos: eye.slice(), dir, flown: 0 });
+            events.push({ type: 'fired', weapon, dir, meets: 'flight', distance: 0, seconds: 0 });
+            return;
+        }
+        const field = targets();
+        if (weapon === 'lance') {
+            // One line through everything on it, at once.
+            const meets = sight(eye, dir, { titans: [], icons: null }, config);
+            let any = false;
+            let anyWeak = false;
+            for (const target of field.titans) {
+                const one = sight(eye, dir, { titans: [target], icons: null }, config);
+                if (one.kind !== 'titan') continue;
+                const zone = one.shape.zone;
+                const amount = config.weapons.lance.damage * multiplierOf(zone, config.zones);
+                const dealt = hurt(target.titan, { amount, zone, side: one.shape.side, cause: weapon });
+                any = true;
+                anyWeak = anyWeak || isWeak(zone);
+                events.push({ type: 'hit', id: target.titan.id, zone, weak: isWeak(zone), damage: dealt, point: one.point, weapon });
+            }
+            tally(any, anyWeak);
+            const icon = iconHit(eye, dir, pickups, config.pickups);
+            events.push({ type: 'fired', weapon, dir, meets: meets.kind, distance: meets.t, seconds: 0 });
+            if (icon) take(icon.icon, 'round');
+            return;
+        }
+        const speed = weapon === 'flak' ? config.weapons.flak.speed : config.gun.speed;
+        const meets = sight(eye, dir, field, config);
+        const round = { lands: state.step + flightSteps(meets.t, speed, hz), weapon, kind: meets.kind, point: meets.point };
+        if (meets.kind === 'titan') {
+            round.id = meets.titan.id;
+            round.bone = meets.shape.bone;
+            round.local = meets.local;
+            round.zone = meets.shape.zone;
+            round.side = meets.shape.side;
+        } else if (meets.kind === 'icon') {
+            round.icon = meets.icon.id;
+        }
+        pending.push(round);
+        events.push({
+            type: 'fired', weapon, dir, meets: meets.kind, distance: meets.t,
+            seconds: (round.lands - state.step) * dt, reserve: Boolean(shot.reserve),
+            ...(meets.kind === 'titan' ? { id: round.id, zone: round.zone } : {})
+        });
+    }
+
+    function land(round) {
+        const flak = round.weapon === 'flak';
+        if (round.kind === 'icon') {
+            const icon = pickups.live.find((one) => one.id === round.icon);
+            if (icon) take(icon, 'round');
+            return;
+        }
+        if (round.kind === 'sky') return;
+        if (round.kind === 'ground') {
+            if (flak) burst(round.point, config.weapons.flak.burst, config.weapons.flak.damage, 'flak', false, null);
+            else events.push({ type: 'ground', point: round.point, weapon: round.weapon });
+            return;
+        }
+        const titan = byId(round.id);
+        if (!titan) return;
+        // Where that spot on that bone is NOW.
+        const point = worldOf(framesFor(titan), round.bone, round.local);
+        if (!isLiving(titan)) {
+            // It died while the round was in the air. The round lands on the
+            // fall and does nothing.
+            events.push({ type: 'hit', id: titan.id, zone: round.zone, weak: false, damage: 0, point, weapon: round.weapon, spent: true });
+            return;
+        }
+        if (flak) {
+            burst(point, config.weapons.flak.burst, config.weapons.flak.damage, 'flak', false, null);
+            return;
+        }
+        const weak = isWeak(round.zone);
+        const amount = config.gun.damage * multiplierOf(round.zone, config.zones)
+            * strengthAt(Math.hypot(point[0], point[2]), config.gun.falloff);
+        const dealt = hurt(titan, { amount, zone: round.zone, side: round.side, cause: 'mg' });
+        tally(true, weak);
+        events.push({ type: 'hit', id: titan.id, zone: round.zone, weak, damage: dealt, point, weapon: round.weapon });
+    }
+
+    function flyRockets() {
+        const spec = config.weapons.rockets;
+        const stride = spec.speed * dt;
+        for (let i = rockets.length - 1; i >= 0; i--) {
+            const rocket = rockets[i];
+            // Tested along the stretch it covers this step, so it cannot
+            // pass through a leg between two steps.
+            const meets = sight(rocket.pos, rocket.dir, targets(), config, stride);
+            if (meets.kind === 'sky') {
+                rocket.pos = meets.point;
+                rocket.flown += stride;
+                if (rocket.flown >= spec.reach) rockets.splice(i, 1);
+                continue;
+            }
+            rockets.splice(i, 1);
+            if (meets.kind === 'icon') {
+                take(meets.icon, 'round');
+                continue;
+            }
+            burst(meets.point, spec.blast, spec.damage, 'rockets', true, meets.kind === 'titan' ? meets : null);
+        }
+    }
+
+    // ---- One step ---------------------------------------------------------------
+
+    function finish(result) {
+        state.phase = result;
+        events.push({
+            type: 'result', result, time: state.time, felled: state.felled, total: state.total,
+            fired: state.stats.fired, hits: state.stats.hits, weak: state.stats.weak
+        });
+    }
+
+    function step(input = {}) {
+        tick += 1;
+        if (state.phase !== 'running') {
+            // The run is decided, and its clock has stopped where it ended.
+            // Only what is already falling goes on falling, so the ending
+            // has something to watch.
+            for (const titan of state.titans) if (titan.fall) stepTitan(titan, dt, config, events);
+            state.titans = state.titans.filter((titan) => !titan.gone);
+            return;
+        }
+        state.step += 1;
+        state.time = state.step * dt;
+
+        const entry = stepWaves(waves, state.time, living(), config, level);
+        if (entry) {
+            const titan = createTitan(nextId++, entry, config, level);
+            state.titans.push(titan);
+            state.released += 1;
+            events.push({ type: 'released', id: titan.id, kind: titan.kind, lane: titan.laneId, health: titan.maxHp });
+        }
+
+        stepPickups(pickups, state.time, config.pickups, events);
+
+        for (const titan of state.titans) {
+            const blow = stepTitan(titan, dt, config, events);
+            if (blow > 0) {
+                state.health = Math.max(0, state.health - blow);
+                state.stats.taken += blow;
+                events.push({ type: 'damaged', id: titan.id, amount: blow, health: state.health });
+            }
+        }
+        if (state.titans.some((titan) => titan.gone)) {
+            for (const titan of state.titans) if (titan.gone) frames.delete(titan.id);
+            state.titans = state.titans.filter((titan) => !titan.gone);
+        }
+
+        state.aim.yaw = clamp(Number(input.yaw) || 0, -config.seat.yawLimit, config.seat.yawLimit);
+        state.aim.pitch = clamp(Number(input.pitch) || 0, -config.seat.pitchDown, config.seat.pitchUp);
+        const dir = aimRay(state.aim.yaw, state.aim.pitch);
+
+        const given = stepRepair(state.radio, dt, config);
+        if (given > 0) state.health = Math.min(state.maxHealth, state.health + given);
+        if (state.radio.strike && state.step >= state.radio.strike.lands) landStrike();
+        // A tap takes an icon as a round would, and forgives a finger more.
+        for (const tap of input.taps || []) {
+            const hit = iconHit(eye, aimRay(Number(tap.yaw) || 0, Number(tap.pitch) || 0), pickups, config.pickups, config.pickups.tap);
+            if (hit) take(hit.icon, 'tap');
+        }
+
+        const shot = stepTrigger(state.gun, dt, Boolean(input.fire), config, events);
+        for (let i = 0; i < shot.count; i++) fire(shot, dir);
+
+        // What arrives this step. Kept in the order it was fired.
+        for (let i = 0; i < pending.length;) {
+            if (pending[i].lands <= state.step) land(pending.splice(i, 1)[0]);
+            else i += 1;
+        }
+        flyRockets();
+
+        // A call is made on the step its button goes down, not for as long
+        // as it is held. LAST in the step, so every timer a call starts
+        // (the reload, the repair, the strike) begins counting on the next
+        // one and runs its whole length, to the step.
+        for (const [kind, key] of [['ammo', 'callAmmo'], ['repair', 'callRepair'], ['air', 'callAir']]) {
+            const down = Boolean(input[key]);
+            if (down && !held[kind]) call(kind);
+            held[kind] = down;
+        }
+
+        if (allReleased(waves) && living().length === 0) finish('won');
+        else if (state.health <= 0) finish('lost');
+    }
+
+    return {
+        state,
+        step,
+        /** What happened since the last drain, oldest first. */
+        drain() {
+            const out = events;
+            events = [];
+            return out;
+        },
+        /** A titan's pose and place, this step. */
+        placed(titan) {
+            framesFor(titan);
+            return frames.get(titan.id).placed;
+        },
+        /** A titan's bones in the world, this step. */
+        frames: framesFor,
+        /** What the reticle is on, this step (gun.js `sight`). */
+        sight() {
+            return sight(eye, aimRay(state.aim.yaw, state.aim.pitch), targets(), config);
+        },
+        /** Rounds, shells and rockets in the air, for the view to draw. */
+        flying() {
+            return { pending, rockets };
+        },
+        level,
+        eye
+    };
+}

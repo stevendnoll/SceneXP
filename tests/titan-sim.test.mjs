@@ -1,0 +1,624 @@
+// © 2026 Continuum Commerce LLC. MIT licensed.
+/**
+ * One run of the game, as rules (www/titan/js/sim.js).
+ *
+ * The four things the plan asks of this file (PLANNING 15.1): the same
+ * inputs give the same event log, frames of any length give the same log,
+ * the backlog cap discards, and a win beats a loss. And the two that the
+ * gun's own suite hands over because they need titans: a round lands on the
+ * bone it was fired at after the leg has moved, and a round at a dead titan
+ * does nothing.
+ */
+import { anglesTo, aimAtBox, marksman, createBot, PLAYERS } from './helpers/titan-bot.mjs';
+
+const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
+const { aimRay } = await import('../www/titan/js/field.js');
+const { shapesOf, distanceToBox, multiplierOf } = await import('../www/titan/js/zones.js');
+const { createSim, takeSteps, DIFFICULTIES } = await import('../www/titan/js/sim.js');
+const { isLiving } = await import('../www/titan/js/titans.js');
+const { giveWeapon, strengthAt, flightSteps } = await import('../www/titan/js/gun.js');
+const { aimDirection } = await import('../www/titan/js/stage.js');
+
+const HZ = CONFIG.sim.hz;
+const DT = 1 / HZ;
+
+function seeded(seed) {
+    let a = seed >>> 0;
+    return () => {
+        a = (a + 0x6D2B79F5) >>> 0;
+        let t = a;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+const stepFor = (sim, steps, input = {}) => {
+    const all = [];
+    for (let i = 0; i < steps; i++) {
+        sim.step(typeof input === 'function' ? input(sim) : input);
+        all.push(...sim.drain());
+    }
+    return all;
+};
+
+/** A Medium run with its first walker walked in, untouched, to `range`. */
+function walkedIn(range, difficulty = 'medium') {
+    const sim = createSim(CONFIG, difficulty);
+    marksman(sim, CONFIG, (s) => s.state.titans.some((t) => t.range < range), { fire: false, seconds: 300 });
+    return { sim, titan: sim.state.titans[0] };
+}
+
+describe('a run, at its start', () => {
+    test('a whole emplacement, a full belt, every call held, and nothing on the plain', () => {
+        for (const difficulty of DIFFICULTIES) {
+            const sim = createSim(CONFIG, difficulty);
+            expect(sim.state).toMatchObject({
+                difficulty, step: 0, time: 0, phase: 'running', health: 100, maxHealth: 100,
+                titans: [], icons: [], released: 0, felled: 0, total: CONFIG.waves[difficulty].length
+            });
+            expect(sim.state.gun.belt).toBe(CONFIG.gun.belt);
+            expect(sim.state.radio.calls).toBe(CONFIG.difficulty[difficulty].calls);
+            expect(sim.drain()).toEqual([]);
+        }
+        expect(DIFFICULTIES).toEqual(['easy', 'medium', 'hard']);
+    });
+
+    test('a difficulty nobody defined is Medium, not a crash', () => {
+        expect(createSim(CONFIG, 'nightmare').state.difficulty).toBe('medium');
+        expect(createSim(CONFIG).state.difficulty).toBe('medium');
+    });
+
+    test('the first titan is released two seconds in, a walker down the middle, on every difficulty', () => {
+        for (const difficulty of DIFFICULTIES) {
+            const sim = createSim(CONFIG, difficulty);
+            const before = stepFor(sim, 2 * HZ - 1);
+            expect(before).toEqual([]);
+            const events = stepFor(sim, 1);
+            expect(events).toHaveLength(1);
+            expect(events[0]).toMatchObject({ type: 'released', id: 1, kind: 'walker', lane: 3 });
+            expect(sim.state.released).toBe(1);
+            expect(sim.state.time).toBeCloseTo(2, 12);
+        }
+    });
+
+    test('the run clock is the step count and nothing else', () => {
+        const sim = createSim(CONFIG, 'easy');
+        stepFor(sim, 777);
+        expect(sim.state.step).toBe(777);
+        expect(sim.state.time).toBe(777 * DT);
+    });
+});
+
+describe('the gun points where the camera does', () => {
+    test('the rules\' aim is the stage\'s aim, for any yaw and pitch', () => {
+        for (let yaw = -1.2; yaw <= 1.2; yaw += 0.3) {
+            for (let pitch = -0.2; pitch <= 1.3; pitch += 0.25) {
+                const a = aimRay(yaw, pitch);
+                const b = aimDirection(yaw, pitch);
+                expect(a[0]).toBeCloseTo(b.x, 14);
+                expect(a[1]).toBeCloseTo(b.y, 14);
+                expect(a[2]).toBeCloseTo(b.z, 14);
+                expect(Math.hypot(...a)).toBeCloseTo(1, 12);
+            }
+        }
+        // Straight ahead is down -Z, a positive yaw is to the right, and a positive pitch is up.
+        expect(aimRay(0, 0)).toEqual([0, 0, -1]);
+        expect(aimRay(0.5, 0)[0]).toBeGreaterThan(0);
+        expect(aimRay(0, 0.5)[1]).toBeGreaterThan(0);
+    });
+
+    test('the rules hold the gun inside the seat\'s limits whatever they are handed', () => {
+        const sim = createSim(CONFIG, 'medium');
+        sim.step({ yaw: 9, pitch: 9 });
+        expect(sim.state.aim).toEqual({ yaw: CONFIG.seat.yawLimit, pitch: CONFIG.seat.pitchUp });
+        sim.step({ yaw: -9, pitch: -9 });
+        expect(sim.state.aim).toEqual({ yaw: -CONFIG.seat.yawLimit, pitch: -CONFIG.seat.pitchDown });
+        sim.step({ yaw: 'left', pitch: undefined });
+        expect(sim.state.aim).toEqual({ yaw: 0, pitch: 0 });
+        expect(() => sim.step()).not.toThrow();
+    });
+});
+
+describe('THE SAME INPUTS ARE THE SAME RUN', () => {
+    /** A scripted player's whole run, as the list of inputs it gave. */
+    function record(difficulty, player, seed, seconds) {
+        const sim = createSim(CONFIG, difficulty);
+        const bot = createBot(PLAYERS[player], seed, CONFIG);
+        const inputs = [];
+        const log = [];
+        while (sim.state.phase === 'running' && sim.state.step < seconds * HZ) {
+            const input = bot.input(sim);
+            inputs.push(input);
+            sim.step(input);
+            log.push(...sim.drain());
+        }
+        return { inputs, log, sim };
+    }
+
+    test('a log of inputs replays to the same events, every one, in order', () => {
+        for (const [difficulty, player] of [['easy', 'modest'], ['medium', 'competent'], ['hard', 'skilled']]) {
+            const first = record(difficulty, player, 4242, 150);
+            expect(first.log.length).toBeGreaterThan(500);
+            const again = createSim(CONFIG, difficulty);
+            const log = [];
+            for (const input of first.inputs) {
+                again.step(input);
+                log.push(...again.drain());
+            }
+            expect(JSON.stringify(log)).toBe(JSON.stringify(first.log));
+            expect(again.state.health).toBe(first.sim.state.health);
+            expect(again.state.stats).toEqual(first.sim.state.stats);
+            expect(again.state.titans.map((t) => [t.id, t.hp, t.walked, t.state])).toEqual(first.sim.state.titans.map((t) => [t.id, t.hp, t.walked, t.state]));
+        }
+    });
+
+    test('and a different hand is a different run, so the log is not empty agreement', () => {
+        const a = record('medium', 'competent', 1, 120);
+        const b = record('medium', 'competent', 2, 120);
+        expect(JSON.stringify(a.log)).not.toBe(JSON.stringify(b.log));
+    });
+
+    test('there is no chance in the rules: nobody shooting is the same run twice, to the last blow', () => {
+        const one = createSim(CONFIG, 'hard');
+        const two = createSim(CONFIG, 'hard');
+        const a = stepFor(one, 400 * HZ);
+        const b = stepFor(two, 400 * HZ);
+        expect(one.state.phase).toBe('lost');
+        expect(JSON.stringify(a)).toBe(JSON.stringify(b));
+    });
+});
+
+describe('FRAMES OF ANY LENGTH ARE THE SAME RUN', () => {
+    test('a frame earns the steps its length is worth, and carries the rest', () => {
+        expect(takeSteps(0, DT, CONFIG)).toEqual({ steps: 1, accumulator: 0 });
+        const half = takeSteps(0, DT / 2, CONFIG);
+        expect(half.steps).toBe(0);
+        expect(takeSteps(half.accumulator, DT / 2, CONFIG).steps).toBe(1);
+        // A thirty hertz frame is two steps, a hundred and twenty hertz one is half of one.
+        expect(takeSteps(0, 2 * DT + 1e-9, CONFIG).steps).toBe(2);
+        let acc = 0;
+        let steps = 0;
+        for (let i = 0; i < 240; i++) {
+            const earned = takeSteps(acc, 1 / 120, CONFIG);
+            acc = earned.accumulator;
+            steps += earned.steps;
+        }
+        expect(Math.abs(steps - 120)).toBeLessThanOrEqual(1);
+    });
+
+    test('whatever the frames, the steps add up to the time, and the run is the same run', () => {
+        const random = seeded(99);
+        // The input is a function of the run, so it is the same at step n
+        // however the frames fell.
+        const input = (sim) => {
+            const target = sim.state.titans.find(isLiving);
+            const aim = target ? aimAtBox(sim, target, 'thighL', CONFIG) : { yaw: 0, pitch: 0 };
+            return { ...aim, fire: Boolean(target) && target.range < 500, callAmmo: sim.state.gun.belt < 40 };
+        };
+        const steady = createSim(CONFIG, 'medium');
+        const steadyLog = stepFor(steady, 90 * HZ, input);
+
+        for (const pace of [1 / 144, 1 / 30, 1 / 24]) {
+            const sim = createSim(CONFIG, 'medium');
+            const log = [];
+            let acc = 0;
+            let clock = 0;
+            while (sim.state.step < 90 * HZ) {
+                // Uneven frames around the pace, none past the cap.
+                const delta = pace * (0.5 + random());
+                clock += delta;
+                const earned = takeSteps(acc, delta, CONFIG);
+                acc = earned.accumulator;
+                for (let i = 0; i < earned.steps && sim.state.step < 90 * HZ; i++) {
+                    sim.step(input(sim));
+                    log.push(...sim.drain());
+                }
+            }
+            // No time was lost or made up: the steps are the clock's.
+            expect(Math.abs(sim.state.step - clock * HZ)).toBeLessThan(CONFIG.sim.maxSteps + 1);
+            expect([pace, JSON.stringify(log) === JSON.stringify(steadyLog)]).toEqual([pace, true]);
+        }
+    });
+
+    test('THE BACKLOG IS THROWN AWAY, NOT DEFERRED: a tab that was away a minute does not play a minute at once, or later', () => {
+        const back = takeSteps(0.004, 60, CONFIG);
+        expect(back).toEqual({ steps: CONFIG.sim.maxSteps, accumulator: 0 });
+        // The frames after it are ordinary frames.
+        expect(takeSteps(back.accumulator, DT, CONFIG).steps).toBe(1);
+        expect(CONFIG.sim.maxSteps).toBeGreaterThanOrEqual(3);
+        expect(CONFIG.sim.maxSteps).toBeLessThanOrEqual(8);
+    });
+});
+
+describe('A ROUND IS DECIDED WHEN IT IS FIRED AND LANDS WHEN IT ARRIVES', () => {
+    test('a round at the chest: it is in the air for its distance over its speed, and then it hurts', () => {
+        const { sim, titan } = walkedIn(300);
+        const hp = titan.hp;
+        const aim = aimAtBox(sim, titan, 'chest', CONFIG);
+        const fired = stepFor(sim, 1, { ...aim, fire: true }).find((e) => e.type === 'fired');
+        expect(fired).toMatchObject({ weapon: 'mg', meets: 'titan', id: titan.id, zone: 'chest', reserve: false });
+        expect(fired.distance).toBeGreaterThan(270);
+        const steps = flightSteps(fired.distance, CONFIG.gun.speed, HZ);
+        expect(fired.seconds).toBeCloseTo(steps * DT, 12);
+        expect(sim.flying().pending).toHaveLength(1);
+        // Nothing yet.
+        expect(stepFor(sim, steps - 1, aim).filter((e) => e.type === 'hit')).toHaveLength(0);
+        expect(titan.hp).toBe(hp);
+        const hit = stepFor(sim, 1, aim).find((e) => e.type === 'hit');
+        expect(hit).toMatchObject({ id: titan.id, zone: 'chest', weak: true, weapon: 'mg' });
+        expect(hit.damage).toBeCloseTo(CONFIG.gun.damage * CONFIG.zones.chest, 9);
+        expect(titan.hp).toBeCloseTo(hp - hit.damage, 9);
+        expect(sim.flying().pending).toHaveLength(0);
+        expect(sim.state.stats).toMatchObject({ fired: 1, hits: 1, weak: 1 });
+    });
+
+    test('each zone is worth its multiplier, and the body is worth one', () => {
+        for (const [box, zone] of [['head', 'head'], ['neck', 'neck'], ['kneeL', 'knee'], ['chest', 'chest'], ['pelvis', 'body'], ['thighR', 'body']]) {
+            const { sim, titan } = walkedIn(250);
+            const events = stepFor(sim, 30, (s) => ({ ...aimAtBox(s, titan, box, CONFIG), fire: s.state.stats.fired === 0 }));
+            const hit = events.find((e) => e.type === 'hit');
+            expect([box, hit.zone, hit.weak]).toEqual([box, zone, zone !== 'body']);
+            expect(hit.damage).toBeCloseTo(CONFIG.gun.damage * multiplierOf(zone, CONFIG.zones), 9);
+        }
+    });
+
+    test('IT LANDS ON THE BONE IT WAS FIRED AT, THOUGH THE LEG HAS MOVED', () => {
+        const { sim, titan } = walkedIn(420);
+        const shapes = shapesOf(titan.build);
+        let checked = 0;
+        // A swinging foot moves several meters in the half second a round
+        // is in the air. Fire at whichever shin is swinging, a dozen times.
+        for (let shot = 0; shot < 12; shot++) {
+            stepFor(sim, 37, {});
+            const swing = sim.placed(titan).planted === 'L' ? 'R' : 'L';
+            const name = `shin${swing}`;
+            const aim = aimAtBox(sim, titan, name, CONFIG);
+            const fired = stepFor(sim, 1, { ...aim, fire: true }).find((e) => e.type === 'fired');
+            if (fired.meets !== 'titan' || fired.zone !== 'body') continue;
+            // Where the ray met it, now.
+            const dir = aimRay(aim.yaw, aim.pitch);
+            const met = [sim.eye[0] + dir[0] * fired.distance, sim.eye[1] + dir[1] * fired.distance, sim.eye[2] + dir[2] * fired.distance];
+            const shape = shapes.find((s) => s.name === name);
+            expect(distanceToBox(met, sim.frames(titan)[name], shape)).toBeLessThan(1e-6);
+            const events = stepFor(sim, Math.round(fired.seconds * HZ), {});
+            const hit = events.find((e) => e.type === 'hit');
+            expect(hit).toMatchObject({ id: titan.id, zone: 'body' });
+            // It landed on the surface of that same shin, where the shin now
+            // is, and that is not where the round was aimed.
+            expect(distanceToBox(hit.point, sim.frames(titan)[name], shape)).toBeLessThan(1e-6);
+            const moved = Math.hypot(hit.point[0] - met[0], hit.point[1] - met[1], hit.point[2] - met[2]);
+            if (moved > 1) checked += 1;
+            // The old place is empty air now, or a different part of it.
+            expect(moved).toBeGreaterThan(0.05);
+        }
+        expect(checked).toBeGreaterThanOrEqual(6);
+    });
+
+    test('A ROUND AT A DEAD TITAN DOES NOTHING: it lands on the fall, and is not counted', () => {
+        const { sim, titan } = walkedIn(400);
+        const aim = aimAtBox(sim, titan, 'chest', CONFIG);
+        // A stream of rounds on their way.
+        stepFor(sim, 28, { ...aim, fire: true });
+        const inAir = sim.flying().pending.length;
+        expect(inAir).toBeGreaterThanOrEqual(3);
+        const before = { ...sim.state.stats };
+        // The next to land kills it.
+        titan.hp = 1;
+        const events = stepFor(sim, 60, aim);
+        const hits = events.filter((e) => e.type === 'hit');
+        expect(events.filter((e) => e.type === 'death')).toHaveLength(1);
+        expect(hits).toHaveLength(inAir);
+        expect(hits[0].damage).toBe(1);
+        expect(hits[0].spent).toBeUndefined();
+        for (const hit of hits.slice(1)) {
+            expect(hit).toMatchObject({ id: titan.id, damage: 0, weak: false, spent: true });
+            // It is drawn where the falling body is, not where the titan stood.
+            expect(hit.point.every(Number.isFinite)).toBe(true);
+        }
+        expect(sim.state.stats.hits).toBe(before.hits + 1);
+        expect(sim.state.stats.damage).toBe(before.damage + 1);
+        expect(sim.state.felled).toBe(1);
+        // And a round fired at where it lies meets nothing to score.
+        const late = stepFor(sim, 1, { ...aim, fire: true }).find((e) => e.type === 'fired');
+        expect(late.meets).not.toBe('titan');
+    });
+
+    test('a round into the fog counts, and is worth a fraction (PRD 8.3)', () => {
+        const { sim, titan } = walkedIn(640);
+        expect(titan.stage).toBe('lights');
+        const events = stepFor(sim, 80, (s) => ({ ...aimAtBox(s, titan, 'chest', CONFIG), fire: s.state.stats.fired === 0 }));
+        const hit = events.find((e) => e.type === 'hit');
+        const far = Math.hypot(hit.point[0], hit.point[2]);
+        expect(far).toBeGreaterThan(CONFIG.gun.falloff.to);
+        expect(hit.damage).toBeCloseTo(CONFIG.gun.damage * CONFIG.zones.chest * CONFIG.gun.falloff.floor, 9);
+        expect(strengthAt(far, CONFIG.gun.falloff)).toBe(CONFIG.gun.falloff.floor);
+        expect(titan.hp).toBeLessThan(titan.maxHp);
+    });
+
+    test('HOWEVER STEADY THE HAND, A WALKER WALKS OUT OF THE FOG BEFORE IT FALLS', () => {
+        // A perfect shot holds the trigger on the first walker's chest from
+        // the moment its lights show. This is what the falloff and the
+        // walker's health are for: measured, it falls at 344 meters, having
+        // emerged at 380. With no falloff it fell at 471, and with the
+        // health the rules began with it fell before anybody saw it.
+        const sim = createSim(CONFIG, 'medium');
+        let fellAt = null;
+        while (fellAt === null && sim.state.step < 120 * HZ) {
+            const titan = sim.state.titans[0];
+            const seen = titan && !titan.fall && titan.stage !== 'hidden';
+            sim.step(seen ? { ...aimAtBox(sim, titan, 'chest', CONFIG), fire: true, callAmmo: sim.state.gun.belt === 0 } : {});
+            if (sim.drain().some((e) => e.type === 'death')) fellAt = titan.range;
+        }
+        expect(fellAt).not.toBeNull();
+        expect(fellAt).toBeLessThan(CONFIG.stages.emerged - 15);
+        // And it is not a slog either: it does not reach the line.
+        expect(fellAt).toBeGreaterThan(200);
+    });
+
+    test('a round at the plain kicks up the plain, and a round at the sky is gone', () => {
+        const sim = createSim(CONFIG, 'medium');
+        const down = anglesTo([30, 0, -200], CONFIG);
+        const fired = stepFor(sim, 1, { ...down, fire: true }).find((e) => e.type === 'fired');
+        expect(fired.meets).toBe('ground');
+        const ground = stepFor(sim, 30, down).find((e) => e.type === 'ground');
+        expect(ground.point[0]).toBeCloseTo(30, 6);
+        expect(ground.point[2]).toBeCloseTo(-200, 6);
+        const up = stepFor(sim, 1, { yaw: 0, pitch: 0.7, fire: true }).find((e) => e.type === 'fired');
+        expect(up).toMatchObject({ meets: 'sky', distance: CONFIG.gun.reach });
+        const rest = stepFor(sim, 120, { yaw: 0, pitch: 0.7 });
+        expect(rest.filter((e) => e.type === 'hit' || e.type === 'ground')).toHaveLength(0);
+        expect(sim.flying().pending).toHaveLength(0);
+        expect(sim.state.stats).toMatchObject({ fired: 2, hits: 0 });
+    });
+
+    test('what the reticle is on is there for the asking, for the bar in the HUD', () => {
+        const { sim, titan } = walkedIn(300);
+        stepFor(sim, 1, aimAtBox(sim, titan, 'head', CONFIG));
+        const on = sim.sight();
+        expect(on.kind).toBe('titan');
+        expect(on.titan).toBe(titan);
+        expect(on.shape.zone).toBe('head');
+        stepFor(sim, 1, { yaw: 1, pitch: 0.9 });
+        expect(sim.sight().kind).toBe('sky');
+    });
+});
+
+describe('the pickup weapons, through the rules', () => {
+    test('a rocket is a thing in the air: slow, and it bursts where it meets something', () => {
+        const { sim, titan } = walkedIn(200);
+        // Standing still, so it need not be led: fold a knee first.
+        titan.knee.L = titan.need - 1;
+        stepFor(sim, 40, (s) => ({ ...aimAtBox(s, titan, 'kneeL', CONFIG), fire: s.state.stats.fired === 0 }));
+        expect(titan.stagger).not.toBeNull();
+        stepFor(sim, 90, {});
+        giveWeapon(sim.state.gun, 'rockets', CONFIG, []);
+        const hp = titan.hp;
+        const aim = aimAtBox(sim, titan, 'chest', CONFIG);
+        const fired = stepFor(sim, 1, { ...aim, fire: true }).find((e) => e.type === 'fired');
+        expect(fired).toMatchObject({ weapon: 'rockets', meets: 'flight' });
+        expect(sim.flying().rockets).toHaveLength(1);
+        // A round would be there in a fifth of a second. A rocket is not.
+        const early = stepFor(sim, 30, aim);
+        expect(early.some((e) => e.type === 'hit')).toBe(false);
+        expect(titan.hp).toBe(hp);
+        const later = stepFor(sim, 80, aim);
+        const burst = later.find((e) => e.type === 'burst');
+        const hit = later.find((e) => e.type === 'hit');
+        expect(burst).toMatchObject({ weapon: 'rockets', radius: CONFIG.weapons.rockets.blast });
+        // A blast: all of its damage, whatever it struck, and no multiplier.
+        expect(hit).toMatchObject({ id: titan.id, zone: 'chest', weak: false, weapon: 'rockets' });
+        expect(hit.damage).toBe(CONFIG.weapons.rockets.damage);
+        expect(sim.flying().rockets).toHaveLength(0);
+        // About a second and a third to cover what it covered.
+        const flown = Math.hypot(burst.point[0], burst.point[1] - sim.eye[1], burst.point[2]);
+        expect(flown / CONFIG.weapons.rockets.speed).toBeGreaterThan(1);
+    });
+
+    test('a rocket into the plain beside a titan still hurts it, by how near it was, and one into empty plain hurts nothing', () => {
+        const { sim, titan } = walkedIn(200);
+        titan.knee.L = titan.need - 1;
+        stepFor(sim, 40, (s) => ({ ...aimAtBox(s, titan, 'kneeL', CONFIG), fire: s.state.stats.fired === 0 }));
+        stepFor(sim, 90, {});
+        giveWeapon(sim.state.gun, 'rockets', CONFIG, []);
+        const place = sim.placed(titan).place;
+        const hp = titan.hp;
+        // Into the plain between its feet and the gun, ten meters short of a foot.
+        const short = anglesTo([place.x + titan.build.hipHalf, 0, place.z + titan.build.footFront + 22], CONFIG);
+        const near = stepFor(sim, 200, (s) => ({ ...short, fire: s.state.gun.shots === CONFIG.weapons.rockets.shots }));
+        const hit = near.find((e) => e.type === 'hit');
+        expect(near.find((e) => e.type === 'burst').point[1]).toBeCloseTo(0, 6);
+        expect(hit.damage).toBeGreaterThan(0);
+        expect(hit.damage).toBeLessThan(CONFIG.weapons.rockets.damage * 0.8);
+        expect(titan.hp).toBeCloseTo(hp - hit.damage, 9);
+        // And one a long way off.
+        const wide = anglesTo([place.x + 150, 0, place.z], CONFIG);
+        const left = sim.state.gun.shots;
+        const before = { ...sim.state.stats };
+        const far = stepFor(sim, 260, (s) => ({ ...wide, fire: s.state.gun.shots === left }));
+        expect(far.filter((e) => e.type === 'burst')).toHaveLength(1);
+        expect(far.filter((e) => e.type === 'hit')).toHaveLength(0);
+        // Fired, and not a hit: it hurt nothing.
+        expect(sim.state.stats.fired).toBe(before.fired + 1);
+        expect(sim.state.stats.hits).toBe(before.hits);
+        expect(sim.state.stats.weak).toBe(before.weak);
+    });
+
+    test('a lance is at once, and worth its damage times the zone', () => {
+        const { sim, titan } = walkedIn(300);
+        giveWeapon(sim.state.gun, 'lance', CONFIG, []);
+        const hp = titan.hp;
+        const events = stepFor(sim, 1, { ...aimAtBox(sim, titan, 'head', CONFIG), fire: true });
+        const fired = events.find((e) => e.type === 'fired');
+        const hit = events.find((e) => e.type === 'hit');
+        expect(fired).toMatchObject({ weapon: 'lance', seconds: 0 });
+        expect(hit).toMatchObject({ id: titan.id, zone: 'head', weak: true, weapon: 'lance' });
+        expect(hit.damage).toBe(CONFIG.weapons.lance.damage * CONFIG.zones.head);
+        expect(titan.hp).toBe(hp - hit.damage);
+        expect(sim.flying().pending).toHaveLength(0);
+        expect(sim.state.gun.shots).toBe(CONFIG.weapons.lance.shots - 1);
+    });
+
+    test('a shell bursts where the reticle was and takes the dearest zone inside its burst: beside the knee is the knee', () => {
+        const { sim, titan } = walkedIn(200);
+        const frames = sim.frames(titan);
+        const knee = frames.shinL.o;
+        // On the thigh, just above the knee's block.
+        const above = anglesTo([knee[0], knee[1] + titan.build.knee[1] / 2 + 2.5, knee[2] + titan.build.thick.thigh[1] / 2], CONFIG);
+        // The machine gun, there, hits the thigh.
+        const round = stepFor(sim, 20, (s) => ({ ...above, fire: s.state.stats.fired === 0 })).find((e) => e.type === 'fired');
+        expect(round).toMatchObject({ meets: 'titan', zone: 'body' });
+        giveWeapon(sim.state.gun, 'flak', CONFIG, []);
+        const again = anglesTo([sim.frames(titan).shinL.o[0], sim.frames(titan).shinL.o[1] + titan.build.knee[1] / 2 + 2.5, sim.frames(titan).shinL.o[2] + titan.build.thick.thigh[1] / 2], CONFIG);
+        const events = stepFor(sim, 60, (s) => ({ ...again, fire: s.state.gun.shots === CONFIG.weapons.flak.shots }));
+        const burst = events.find((e) => e.type === 'burst');
+        const hit = events.find((e) => e.type === 'hit' && e.weapon === 'flak');
+        expect(burst).toMatchObject({ weapon: 'flak', radius: CONFIG.weapons.flak.burst });
+        expect(hit).toMatchObject({ id: titan.id, zone: 'knee', weak: true });
+        expect(hit.damage).toBe(CONFIG.weapons.flak.damage * CONFIG.zones.knee);
+        // And that knee is the one that is counting toward a stagger.
+        expect(titan.knee.L).toBe(hit.damage);
+    });
+});
+
+describe('how a run ends', () => {
+    test('nobody shoots: the titans arrive, strike, and the emplacement falls. Every point of it was a blow that was wound up', () => {
+        const sim = createSim(CONFIG, 'medium');
+        const events = stepFor(sim, 400 * HZ);
+        expect(sim.state.phase).toBe('lost');
+        expect(sim.state.health).toBe(0);
+        const results = events.filter((e) => e.type === 'result');
+        expect(results).toHaveLength(1);
+        expect(results[0]).toMatchObject({ result: 'lost', felled: 0, total: 9, fired: 0 });
+        expect(results[0].time).toBe(sim.state.time);
+        // The health it lost is the blows it took, and nothing else took any.
+        const damaged = events.filter((e) => e.type === 'damaged');
+        const strikes = events.filter((e) => e.type === 'strike');
+        expect(damaged).toHaveLength(strikes.length);
+        expect(damaged.reduce((sum, e) => sum + e.amount, 0)).toBeGreaterThanOrEqual(100);
+        expect(damaged[damaged.length - 1].health).toBe(0);
+        // Each blow took exactly what it was worth, and never below nothing.
+        let health = 100;
+        damaged.forEach((event, i) => {
+            expect(event.amount).toBe(strikes[i].damage);
+            health = Math.max(0, health - event.amount);
+            expect(event.health).toBeCloseTo(health, 9);
+        });
+        for (const strike of strikes) {
+            const at = events.indexOf(strike);
+            expect(events.slice(0, at).some((e) => e.type === 'windup' && e.id === strike.id)).toBe(true);
+        }
+        // The first blow is not until a titan has walked the whole plain.
+        const firstBlow = events.indexOf(strikes[0]);
+        expect(events.slice(0, firstBlow).some((e) => e.type === 'arrived')).toBe(true);
+    });
+
+    test('a decided run stays decided: the clock stops, nothing more is released or struck, and only the fallen go on falling', () => {
+        const sim = createSim(CONFIG, 'medium');
+        stepFor(sim, 400 * HZ);
+        expect(sim.state.phase).toBe('lost');
+        const frozen = { step: sim.state.step, time: sim.state.time, health: sim.state.health, released: sim.state.released };
+        const walked = sim.state.titans.map((t) => t.walked);
+        const after = stepFor(sim, 20 * HZ, { fire: true, callRepair: true, callAmmo: true, callAir: true });
+        expect(after.filter((e) => e.type !== 'gone')).toEqual([]);
+        expect({ step: sim.state.step, time: sim.state.time, health: sim.state.health, released: sim.state.released }).toEqual(frozen);
+        expect(sim.state.titans.map((t) => t.walked)).toEqual(walked);
+        expect(sim.state.stats.fired).toBe(0);
+    });
+
+    test('every titan felled is a win, with the count, the time and the shooting on the result', () => {
+        const sim = createSim(CONFIG, 'easy');
+        const events = marksman(sim, CONFIG, null, { box: 'head', seconds: 600 });
+        expect(sim.state.phase).toBe('won');
+        const result = events.find((e) => e.type === 'result');
+        expect(result).toMatchObject({ result: 'won', felled: 5, total: 5 });
+        expect(result.time).toBe(sim.state.time);
+        expect(result.fired).toBe(sim.state.stats.fired);
+        expect(result.hits).toBeLessThanOrEqual(result.fired);
+        expect(result.weak).toBeLessThanOrEqual(result.hits);
+        expect(sim.state.felled).toBe(5);
+        expect(sim.state.released).toBe(5);
+        expect(events.filter((e) => e.type === 'death')).toHaveLength(5);
+        expect(events.filter((e) => e.type === 'released').map((e) => e.kind)).toEqual(CONFIG.waves.easy.map((e) => e.kind));
+        // The last to fall was the apex, and it is still coming down.
+        const deaths = events.filter((e) => e.type === 'death');
+        expect(deaths[deaths.length - 1].kind).toBe('apex');
+        expect(sim.state.titans.some((t) => t.fall && !t.gone)).toBe(true);
+        const falling = stepFor(sim, 30 * HZ);
+        expect(falling.filter((e) => e.type === 'gone').length).toBeGreaterThanOrEqual(1);
+        expect(sim.state.titans).toHaveLength(0);
+    });
+
+    test('A FALLEN TITAN IS GONE TO THE RULES AT ONCE: the next comes a breath after it dies, while it is still coming down', () => {
+        const sim = createSim(CONFIG, 'easy');
+        let diedAt = null;
+        let nextAt = null;
+        let stillFalling = null;
+        marksman(sim, CONFIG, (s, events) => {
+            for (const event of events) {
+                if (event.type === 'death' && diedAt === null) diedAt = s.state.time;
+                if (event.type === 'released' && event.id === 2) {
+                    nextAt = s.state.time;
+                    stillFalling = s.state.titans.some((t) => t.id === 1 && t.fall && !t.gone);
+                }
+            }
+            return nextAt !== null;
+        }, { box: 'head', seconds: 200 });
+        // Well inside the second titan's own long gap.
+        expect(diedAt).toBeLessThan(CONFIG.waves.easy[1].gap);
+        expect(nextAt - diedAt).toBeCloseTo(CONFIG.waves.breath, 1);
+        expect(stillFalling).toBe(true);
+        expect(CONFIG.fall.seconds + CONFIG.fall.lie).toBeGreaterThan(CONFIG.waves.breath);
+    });
+
+    /** An Easy run played to its last titan, the apex, alive and alone. */
+    function lastTitan() {
+        const sim = createSim(CONFIG, 'easy');
+        marksman(sim, CONFIG, (s) => s.state.released === s.state.total && s.state.titans.filter(isLiving).length === 1
+            && s.state.titans.find(isLiving).range < 300, { box: 'chest', seconds: 600 });
+        const titan = sim.state.titans.find(isLiving);
+        expect(titan.kind).toBe('apex');
+        expect(sim.state.phase).toBe('running');
+        return { sim, titan };
+    }
+
+    test('A WIN BEATS A LOSS IN THE SAME STEP (PRD 13.3)', () => {
+        const { sim, titan } = lastTitan();
+        // Let what is in the air land, then put one round on its way.
+        stepFor(sim, 60, aimAtBox(sim, titan, 'chest', CONFIG));
+        const aim = aimAtBox(sim, titan, 'chest', CONFIG);
+        const fired = stepFor(sim, 1, { ...aim, fire: true }).find((e) => e.type === 'fired');
+        expect(fired.meets).toBe('titan');
+        const steps = Math.round(fired.seconds * HZ);
+        stepFor(sim, steps - 1, aim);
+        expect(sim.state.phase).toBe('running');
+        // The step it lands on, the emplacement has nothing left and the
+        // last titan has one point.
+        titan.hp = 1;
+        sim.state.health = 0;
+        const events = stepFor(sim, 1, aim);
+        expect(events.some((e) => e.type === 'death')).toBe(true);
+        expect(events.find((e) => e.type === 'result')).toMatchObject({ result: 'won' });
+        expect(sim.state.phase).toBe('won');
+    });
+
+    test('and with the last titan still standing, nothing left is a loss', () => {
+        const { sim, titan } = lastTitan();
+        stepFor(sim, 60, {});
+        sim.state.health = 0;
+        const events = stepFor(sim, 1, {});
+        expect(isLiving(titan)).toBe(true);
+        expect(events.find((e) => e.type === 'result')).toMatchObject({ result: 'lost', felled: 4, total: 5 });
+    });
+
+    test('a titan still falling is felled: the run is won the moment the last one dies, not when it is gone', () => {
+        const { sim, titan } = lastTitan();
+        titan.hp = 1;
+        const events = marksman(sim, CONFIG, null, { box: 'chest', seconds: 30 });
+        const died = events.findIndex((e) => e.type === 'death');
+        const won = events.findIndex((e) => e.type === 'result');
+        expect(died).toBeGreaterThan(-1);
+        expect(won).toBeGreaterThan(died);
+        expect(events.slice(died, won).some((e) => e.type === 'gone' && e.id === titan.id)).toBe(false);
+    });
+});

@@ -30,6 +30,8 @@ const {
 } = await import('../www/titan/js/stage.js');
 const { createTitanView, seamColorAt, blotOpacity } = await import('../www/titan/js/titanview.js');
 const { createGunView } = await import('../www/titan/js/gunview.js');
+const { shapesOf, cornersOf, firstHit } = await import('../www/titan/js/zones.js');
+const { createTitan, stepTitan, hurtTitan, poseOf } = await import('../www/titan/js/titans.js');
 
 const DEG = Math.PI / 180;
 // A desktop window, a phone held upright, a taller phone still, and a phone
@@ -251,6 +253,175 @@ describe.each(KINDS)('THE SKELETON ON THE SCREEN IS THE SKELETON IN THE ARITHMET
         expect(blotOpacity(look.fadeHeight, look)).toBe(0);
         expect(blotOpacity(look.fadeHeight * 3, look)).toBe(0);
         expect(blotOpacity(-2, look)).toBe(look.opacity);
+    });
+});
+
+describe('WHAT IS SCORED IS WHAT IS DRAWN (PLANNING 6.3)', () => {
+    const DT = 1 / CONFIG.sim.hz;
+    const EYE = [0, CONFIG.seat.eyeHeight, 0];
+
+    /** A titan put through the rules into each pose they hold. */
+    function posed(kind) {
+        const level = CONFIG.difficulty.medium;
+        const make = (lane = 2) => createTitan(1, { kind, lane }, CONFIG, level);
+        const run = (titan, seconds) => { for (let i = 0; i < Math.round(seconds / DT); i++) stepTitan(titan, DT, CONFIG, []); return titan; };
+        const atLine = (lane = 4) => { const t = make(lane); t.walked = t.lane.length - 1e-6; return run(t, DT); };
+        const S = CONFIG.strike;
+        const wait = S.every - S.windup - S.swing - S.recover;
+        const striding = (u, lane) => { const t = make(lane); t.walked = (7 + u) * t.build.step; return t; };
+        const closing = make(3);
+        closing.walked = closing.lane.length - closing.build.step * 0.2;
+        const kneel = (down, from) => {
+            const t = from === 'line' ? atLine(2) : striding(0.35, 5);
+            hurtTitan(t, { amount: t.need, zone: 'knee', side: down, cause: 'mg' }, CONFIG, []);
+            return run(t, 1.6);
+        };
+        const fall = (zone, cause, share) => {
+            const t = striding(0.6, 1);
+            hurtTitan(t, { amount: 1e9, zone, cause, away: -1 }, CONFIG, []);
+            return run(t, t.fall.seconds * share);
+        };
+        return {
+            'stride, early': striding(0.12, 1),
+            'stride, middle': striding(0.5, 3),
+            'stride, late': striding(0.9, 5),
+            closing,
+            standing: atLine(3),
+            'wound up': run(atLine(4), wait + S.windup * 0.8),
+            'mid swing': run(atLine(4), wait + S.windup + S.swing * 0.6),
+            struck: run(atLine(2), wait + S.windup + S.swing + DT),
+            'kneeling, left': kneel('L', 'walk'),
+            'kneeling, right': kneel('R', 'walk'),
+            'kneeling at the line': kneel('L', 'line'),
+            'going down': run((() => { const t = striding(0.7, 3); hurtTitan(t, { amount: t.need, zone: 'knee', side: 'R', cause: 'mg' }, CONFIG, []); return t; })(), 0.35),
+            'crumpling': fall('knee', 'mg', 0.55),
+            'toppled': fall('head', 'mg', 1),
+            'blown over': fall('body', 'air', 0.8)
+        };
+    }
+
+    /** The eight corners of a drawn box, in the world, sorted. */
+    function meshCorners(mesh) {
+        mesh.geometry.computeBoundingBox();
+        const { min, max } = mesh.geometry.boundingBox;
+        const out = [];
+        for (const x of [min.x, max.x]) {
+            for (const y of [min.y, max.y]) {
+                for (const z of [min.z, max.z]) {
+                    const p = mesh.localToWorld(new THREE.Vector3(x, y, z));
+                    out.push([p.x, p.y, p.z]);
+                }
+            }
+        }
+        return out;
+    }
+    const sorted = (corners) => corners.map((c) => c.map((v) => Math.round(v * 1e4) / 1e4 + 0)).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
+
+    test('every box the rules score is the box on the screen, corner for corner, in fifteen poses of every kind', () => {
+        let compared = 0;
+        for (const kind of KINDS) {
+            const view = createTitanView(buildOf(kind, CONFIG.titans), CONFIG);
+            for (const [name, titan] of Object.entries(posed(kind))) {
+                const placed = poseOf(titan, CONFIG);
+                view.apply(placed.pose, placed.place);
+                view.group.updateMatrixWorld(true);
+                const frames = framesOf(titan.build, placed.pose, placed.place);
+                const shapes = shapesOf(titan.build);
+                for (const shape of shapes) {
+                    const mesh = view.group.getObjectByName(`${shape.name}-box`);
+                    expect([kind, shape.name, Boolean(mesh)]).toEqual([kind, shape.name, true]);
+                    const mine = sorted(cornersOf(frames[shape.bone], shape));
+                    const drawn = sorted(meshCorners(mesh));
+                    // Float32 vertices: a tenth of a millimeter.
+                    for (let i = 0; i < 8; i++) {
+                        for (let k = 0; k < 3; k++) {
+                            if (Math.abs(mine[i][k] - drawn[i][k]) > 2e-4) {
+                                throw new Error(`${kind}, ${name}: ${shape.name} is not where it is drawn (${mine[i]} against ${drawn[i]})`);
+                            }
+                        }
+                    }
+                    compared += 1;
+                }
+                // And nothing is drawn as stone that is not scored: every
+                // box mesh on the titan has its shape.
+                const boxes = [];
+                view.group.traverse((node) => { if (node.isMesh && node.name.endsWith('-box')) boxes.push(node.name); });
+                expect(boxes.sort()).toEqual(shapes.map((sh) => `${sh.name}-box`).sort());
+            }
+        }
+        expect(compared).toBe(KINDS.length * 15 * 16);
+    });
+
+    test('a round and three\'s own raycaster agree on what was hit, and how far away, across the whole figure', () => {
+        const caster = new THREE.Raycaster();
+        let hits = 0;
+        let misses = 0;
+        for (const kind of ['walker', 'brute']) {
+            const view = createTitanView(buildOf(kind, CONFIG.titans), CONFIG);
+            const all = posed(kind);
+            for (const name of ['stride, middle', 'wound up', 'struck', 'kneeling, left', 'crumpling']) {
+                const titan = all[name];
+                const placed = poseOf(titan, CONFIG);
+                view.apply(placed.pose, placed.place);
+                view.group.updateMatrixWorld(true);
+                const frames = framesOf(titan.build, placed.pose, placed.place);
+                const shapes = shapesOf(titan.build);
+                const meshes = [];
+                view.group.traverse((node) => { if (node.isMesh && node.name.endsWith('-box')) meshes.push(node); });
+                // A grid of rays from the seat across the titan and a little past it.
+                const h = titan.build.height;
+                for (let ix = -6; ix <= 6; ix++) {
+                    for (let iy = 0; iy <= 14; iy++) {
+                        const at = [placed.place.x + ix * h * 0.07, iy * h * 0.075, placed.place.z];
+                        const d = [at[0] - EYE[0], at[1] - EYE[1], at[2] - EYE[2]];
+                        const n = Math.hypot(...d);
+                        const dir = d.map((v) => v / n);
+                        const mine = firstHit(EYE, dir, shapes, frames, CONFIG.zones);
+                        caster.set(new THREE.Vector3(...EYE), new THREE.Vector3(...dir));
+                        const real = caster.intersectObjects(meshes, false)[0];
+                        if (!real) {
+                            if (mine) throw new Error(`${kind}, ${name}: the rules hit ${mine.shape.name} where nothing is drawn`);
+                            misses += 1;
+                            continue;
+                        }
+                        if (!mine) throw new Error(`${kind}, ${name}: ${real.object.name} is drawn where the rules hit nothing`);
+                        expect(Math.abs(mine.t - real.distance)).toBeLessThan(1e-3);
+                        // The same box, unless two are entered at the same
+                        // place, where the rules take the dearer zone.
+                        if (`${mine.shape.name}-box` !== real.object.name) {
+                            const second = caster.intersectObjects(meshes, false).find((one) => one.object.name === `${mine.shape.name}-box`);
+                            expect(Math.abs(second.distance - real.distance)).toBeLessThan(1e-3);
+                        }
+                        hits += 1;
+                    }
+                }
+            }
+        }
+        // Most of the grid is titan, and some of it is sky: both were tested.
+        expect(hits).toBeGreaterThan(400);
+        expect(misses).toBeGreaterThan(200);
+    });
+
+    test('the knee\'s block is drawn, on the shin, and turns with it', () => {
+        const build = buildOf('walker', CONFIG.titans);
+        const view = createTitanView(build, CONFIG);
+        for (const which of ['L', 'R']) {
+            const mesh = view.group.getObjectByName(`knee${which}-box`);
+            expect(mesh.parent).toBe(view.bones[`shin${which}`]);
+            expect(mesh.material).toBe(view.stone);
+            const p = mesh.geometry.parameters;
+            expect([p.width, p.height, p.depth]).toEqual(build.knee);
+        }
+        // Bend the left knee a right angle: the block has turned with the shin.
+        view.apply({ shinL: { x: Math.PI / 2 } }, { x: 0, y: build.hipHeight, z: 0, heading: 0 });
+        view.group.updateMatrixWorld(true);
+        const up = view.group.getObjectByName('kneeL-box').localToWorld(new THREE.Vector3(0, 1, 0))
+            .sub(view.group.getObjectByName('kneeL-box').getWorldPosition(new THREE.Vector3()));
+        expect(up.y).toBeCloseTo(0, 6);
+        expect(Math.abs(up.z)).toBeCloseTo(1, 6);
+        // And its seam is in front of the block, not buried in it.
+        const seam = view.bones.shinL.children.find((c) => c.name === 'seam-knee');
+        expect(seam.position.z).toBeGreaterThan(build.knee[2] / 2);
     });
 });
 

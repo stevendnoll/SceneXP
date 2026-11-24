@@ -26,6 +26,7 @@ const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
 const { buildLanes, laneById, rangeOf } = await import('../www/titan/js/field.js');
 const { buildOf, jointsOf } = await import('../www/titan/js/rig.js');
 const { speedOf } = await import('../www/titan/js/gait.js');
+const { laneOf } = await import('../www/titan/js/titans.js');
 
 describe('main.js, booted without a browser', () => {
     let dom;
@@ -69,8 +70,13 @@ describe('main.js, booted without a browser', () => {
         for (const id of ['reticle', 'fire-btn', 'pause-btn']) expect([id, shown(id)]).toEqual([id, false]);
         expect(dom.loops.length).toBeGreaterThan(0);
         expect(() => { tick(); tick(); }).not.toThrow();
-        // A titan is already out there, released and hidden in the fog.
-        expect(main.getState().range).toBeCloseTo(CONFIG.stages.release, 3);
+        // A titan is already out there, released and hidden in the fog: at
+        // the release distance or up to one of its steps beyond it, since
+        // its lane is stretched back to a whole number of them.
+        const far = main.getState().range;
+        expect(far).toBeGreaterThanOrEqual(CONFIG.stages.release - 1e-6);
+        expect(far).toBeLessThan(CONFIG.stages.release + buildOf(CONFIG.loop.kind, CONFIG.titans).step);
+        expect(far).toBeCloseTo(rangeOf(laneOf(CONFIG.loop.kind, CONFIG.loop.lane, CONFIG).from), 3);
         expect(main.getState().stage).toBe('hidden');
         expect(main.getState().kind).toBe(CONFIG.loop.kind);
     });
@@ -88,7 +94,7 @@ describe('main.js, booted without a browser', () => {
         main.frame(0.5);
         const walker = buildOf('walker', CONFIG.titans);
         expect(main.getState().walked).toBeCloseTo(speedOf(walker) * 1.5, 9);
-        expect(main.getState().range).toBeLessThan(CONFIG.stages.release - 5);
+        expect(main.getState().range).toBeLessThan(rangeOf(laneOf('walker', CONFIG.loop.lane, CONFIG).from) - 5);
     });
 
     test('stepping in asks for the mouse on a desktop, and never on a phone', async () => {
@@ -265,11 +271,20 @@ describe('main.js, booted without a browser', () => {
         });
 
         test('look=up raises the gun to the titan\'s head, and a phone on the house network counts as local', async () => {
-            const main = await boot({ hostname: '192.168.1.20', search: '?pose=apex&d=110&look=up' });
+            const main = await boot({ hostname: '192.168.1.20', search: '?pose=apex&d=160&look=up' });
             expect(main.getState().kind).toBe('apex');
-            expect(main.getState().range).toBeCloseTo(110, 6);
+            expect(main.getState().range).toBeCloseTo(160, 6);
             expect(main.getState().pitch).toBeGreaterThan(0.6);
             expect(main.getState().pitch).toBeLessThan(CONFIG.seat.pitchUp);
+        });
+
+        test('a titan is never posed nearer than its own standing spot', async () => {
+            // The apex stops further out than a walker does, so a distance
+            // inside that is held at where it stands.
+            const stand = rangeOf(laneOf('apex', CONFIG.loop.lane, CONFIG).to);
+            expect(stand).toBeGreaterThan(110);
+            const main = await boot({ hostname: 'localhost', search: '?pose=apex&d=110' });
+            expect(main.getState().range).toBeCloseTo(stand, 6);
         });
 
         test('a stage holds a walker at that stage', async () => {
@@ -306,16 +321,17 @@ describe('the orchestrator\'s pure pieces', () => {
         main = await import('../www/titan/js/main.js');
     });
 
-    test('the loop walks at the titan\'s own speed, stops on a footfall at the line, waits, and starts again', () => {
-        const end = Math.floor(lane.length / walker.step) * walker.step;
+    test('the loop walks at the titan\'s own speed, stops at the end of its lane, waits, and starts again', () => {
+        // The lane a walker really walks: whole steps and a closing half.
+        const lane = laneOf('walker', CONFIG.loop.lane, CONFIG);
+        const end = lane.length;
         let s = { walked: 0, held: 0 };
         s = main.loopWalk(s.walked, s.held, 1, walker, lane, 5);
         expect(s).toEqual({ walked: speedOf(walker), held: 0 });
-        // A long way down the lane, it never overshoots the last whole step.
+        // A long way down the lane, it never overshoots the end of it.
         s = main.loopWalk(end - 1, 0, 10, walker, lane, 5);
         expect(s).toEqual({ walked: end, held: 0 });
-        expect(end % walker.step).toBe(0);
-        expect(lane.length - end).toBeLessThan(walker.step);
+        expect(end / walker.step - lane.steps).toBeCloseTo(0.5, 9);
         // It stands there...
         s = main.loopWalk(end, 0, 2, walker, lane, 5);
         expect(s).toEqual({ walked: end, held: 2 });

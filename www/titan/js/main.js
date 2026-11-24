@@ -15,8 +15,10 @@
  *
  * What is NOT here yet, on purpose. The proof-of-work gate and the usage
  * pings arrive together at T11: the proof exists to vouch for the pings, so
- * solving it now would be work for nothing. The fixed-step rules loop is T1
- * and T2. Sound is T8.
+ * solving it now would be work for nothing. The rules exist (sim.js, T1) and
+ * this page does not run them yet: T2 puts them behind the gun. Until then
+ * the loop borrows two things from them, the lane each kind walks and the
+ * half step that closes its feet at the line. Sound is T8.
  *
  * ON A LOCAL SERVER the address can name a moment to hold for a screenshot
  * (qa.js). A posed titan is frozen, the start card is skipped, and the gun
@@ -25,9 +27,10 @@
 
 import { TITAN_CONFIG as CONFIG } from './config.min.js';
 import { warmShaders } from '../../shared/js/warmup-1.0.0.min.js';
-import { buildLanes, laneById, lanePoint, walkedAtRange, stageAt, rangeOf } from './field.min.js';
+import { lanePoint, walkedAtRange, stageAt, rangeOf } from './field.min.js';
 import { buildOf, jointsOf } from './rig.min.js';
-import { placeWalker, speedOf } from './gait.min.js';
+import { placeWalker, walkPlacement, speedOf } from './gait.min.js';
+import { laneOf } from './titans.min.js';
 import { createStage, aimCamera, aimDirection, gunPoint } from './stage.min.js';
 import { buildWorld } from './world.min.js';
 import { createTitanView } from './titanview.min.js';
@@ -71,12 +74,12 @@ const EYE = { x: 0, y: CONFIG.seat.eyeHeight, z: 0 };
 // ---- Pure pieces, exported for the suite ----------------------------------
 
 /**
- * One stretch of the gray-box loop: walk to the last whole step before the
- * standing spot, stand there for `hold` seconds, and start again. Stopping on
- * a whole step is stopping on a footfall, both feet down.
+ * One stretch of the gray-box loop: walk the whole lane (its whole steps and
+ * the half step that closes the feet, field.js laneFor), stand square on the
+ * spot for `hold` seconds, and start again.
  */
 export function loopWalk(walked, held, delta, titanBuild, titanLane, hold) {
-    const end = Math.floor(titanLane.length / titanBuild.step) * titanBuild.step;
+    const end = titanLane.length;
     if (walked < end) {
         return { walked: Math.min(end, walked + speedOf(titanBuild) * delta), held: 0 };
     }
@@ -139,9 +142,9 @@ async function init() {
     buildWorld(stage.scene, CONFIG);
 
     updateLoadingStatus('Waking a titan…', 65);
-    const lanes = buildLanes(CONFIG);
-    lane = laneById(lanes, CONFIG.loop.lane);
     build = buildOf(qa.pose || qa.walk || CONFIG.loop.kind, CONFIG.titans);
+    // The lane this kind walks: a taller titan stops further out.
+    lane = laneOf(build.kind, CONFIG.loop.lane, CONFIG);
     titan = createTitanView(build, CONFIG);
     stage.scene.add(titan.group);
 
@@ -310,7 +313,7 @@ export function frame(delta) {
             state.walked = next.walked;
             state.held = next.held;
         }
-        placed = placeWalker(build, lane, state.walked, CONFIG.gait);
+        placed = walkPlacement(build, lane, state.walked, CONFIG.gait);
     }
     titan.apply(placed.pose, placed.place);
     state.range = placed.range;

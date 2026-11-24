@@ -12,6 +12,9 @@
  *   builds.png        every kind of titan, standing and mid-stride, beside a
  *                     power pylon, a bus and a person, with no fog
  *   stride.png        one step of the walker in ten frames, from the side
+ *   poses.png         a walker in every pose the rules hold: closing its
+ *                     feet, standing, wound up, struck, down on each knee,
+ *                     and each of the three falls part way and at rest
  *   frames-wide.png   the game camera's own frame at each stage of an
  *   frames-tall.png   arrival and at the line, on a wide screen and on a
  *                     phone held upright
@@ -43,6 +46,7 @@ const { buildOf, jointsOf } = await import('../www/titan/js/rig.js');
 const { placeWalker, placeStanding } = await import('../www/titan/js/gait.js');
 const { fovFor, aimCamera } = await import('../www/titan/js/stage.js');
 const { pylonSpots } = await import('../www/titan/js/world.js');
+const { createTitan, stepTitan, hurtTitan, poseOf } = await import('../www/titan/js/titans.js');
 const { createTitanView } = await import('../www/titan/js/titanview.js');
 const { createGunView } = await import('../www/titan/js/gunview.js');
 const { createPerson } = await import('../www/shared/js/people-1.0.0.js');
@@ -139,6 +143,78 @@ async function drawStride() {
     console.log(`stride: one walker step in ${N} frames, from its left -> ${file}`);
 }
 
+// ---- poses.png: every pose the rules hold ----------------------------------
+
+/** A titan put through the rules until it is in the state asked for. */
+function posed(kind, make) {
+    const titan = createTitan(1, { kind, lane: 3 }, C, C.difficulty.medium);
+    make(titan, (seconds) => { for (let i = 0; i < Math.round(seconds * 60); i++) stepTitan(titan, 1 / 60, C, []); });
+    return titan;
+}
+
+const atLine = (titan) => { titan.walked = titan.lane.length; titan.state = 'waiting'; titan.t = 0; };
+const kneel = (down, u) => (titan, run) => {
+    titan.walked = (9 + u) * titan.build.step;
+    hurtTitan(titan, { amount: titan.need, zone: 'knee', side: down, cause: 'mg' }, C, []);
+    run(2);
+};
+const fall = (zone, cause, share, away = 1) => (titan, run) => {
+    titan.walked = 9.3 * titan.build.step;
+    hurtTitan(titan, { amount: 1e9, zone, cause, away }, C, []);
+    run(titan.fall.seconds * Math.sqrt(share));
+};
+
+const POSES = [
+    ['closing', (t) => { t.walked = t.lane.length - t.build.step * 0.3; }],
+    ['standing', atLine],
+    ['wound up', (t, run) => { atLine(t); t.state = 'windup'; run(C.strike.windup * 0.8); }],
+    ['striking', (t, run) => { atLine(t); t.state = 'striking'; run(C.strike.swing * 0.97); }],
+    ['kneel, good foot', kneel('R', 0.3)],
+    ['kneel, struck foot', kneel('L', 0.3)],
+    ['kneel at line', (t, run) => { atLine(t); hurtTitan(t, { amount: t.need, zone: 'knee', side: 'L', cause: 'mg' }, C, []); run(2); }],
+    ['crumple 40%', fall('knee', 'mg', 0.4)],
+    ['crumple 75%', fall('knee', 'mg', 0.75)],
+    ['crumple', fall('knee', 'mg', 1)],
+    ['topple 60%', fall('head', 'mg', 0.6)],
+    ['topple', fall('head', 'mg', 1)],
+    ['blast 60%', fall('body', 'air', 0.6)],
+    ['blast', fall('body', 'air', 1)]
+];
+
+async function drawPoses(kind = 'walker') {
+    const CELL = { w: 260, h: 300 };
+    const COLS = 7;
+    const rows = Math.ceil(POSES.length / COLS);
+    const sheetW = CELL.w * COLS;
+    const sheet = new Uint8Array(sheetW * CELL.h * rows * 3).fill(255);
+    POSES.forEach(([, make], i) => {
+        const titan = posed(kind, make);
+        const placed = poseOf(titan, C);
+        const root = new THREE.Group();
+        const at = { x: placed.place.x, z: placed.place.z };
+        root.add(box(700, 2, 700, 0xb8a58c, 0, -1, 0));
+        const view = createTitanView(titan.build, C);
+        // Drawn about its own lane end, so every cell has the same camera.
+        const end = titan.lane.to;
+        view.apply(placed.pose, { ...placed.place, x: placed.place.x - end.x, z: placed.place.z - end.z });
+        view.seam.color.setHex(C.titans.look.seam);
+        for (const blot of Object.values(view.blots)) blot.visible = false;
+        root.add(view.group);
+        const h = titan.build.height;
+        const cam = new THREE.PerspectiveCamera(34, CELL.w / CELL.h, 1, 4000);
+        // From its front left, a little above the plain. The titan faces +Z
+        // here (lane three runs straight at the gun).
+        const dx = at.x - end.x;
+        const dz = at.z - end.z;
+        cam.position.set(dx + h * 2.1, h * 0.55, dz + h * 2.3);
+        cam.lookAt(dx, h * 0.36, dz);
+        place(sheet, sheetW, render(root, cam, CELL.w, CELL.h, { bg: [226, 214, 196] }), CELL.w, CELL.h, i % COLS, Math.floor(i / COLS));
+    });
+    const file = path.join(OUT, `poses-${kind}.png`);
+    await writeFile(file, png(sheetW, CELL.h * rows, sheet));
+    console.log(`poses-${kind}: ${POSES.map(([label]) => label).join(' | ')} -> ${file}`);
+}
+
 // ---- frames: the game camera's own view -------------------------------------
 
 /** The battlefield in front of the seat, as plain meshes, fog tinted. */
@@ -186,7 +262,7 @@ const FRAMES = [
     { label: 'walker 200', kind: 'walker', d: 200 },
     { label: 'line 90, level', kind: 'walker', d: 90 },
     { label: 'line 90, up', kind: 'walker', d: 90, up: true },
-    { label: 'apex 110, up', kind: 'apex', d: 110, up: true }
+    { label: 'apex 140, up', kind: 'apex', d: 140, up: true }
 ];
 
 async function drawFrames(name, aspect, cellH) {
@@ -232,6 +308,10 @@ const only = process.argv.slice(2);
 const want = (name) => !only.length || only.includes(name);
 if (want('builds')) await drawBuilds();
 if (want('stride')) await drawStride();
+if (want('poses')) {
+    await drawPoses('walker');
+    await drawPoses('brute');
+}
 if (want('frames')) {
     await drawFrames('wide', 16 / 9, 300);
     await drawFrames('tall', 9 / 19.5, 520);

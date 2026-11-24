@@ -97,7 +97,27 @@ export const TITAN_CONFIG = Object.freeze({
         armSwing: 0.55,
         elbow: 0.28,
         lean: 0.07,
-        roll: 0.035
+        roll: 0.035,
+        // The poses a titan holds on two planted feet (gait.js stancePose).
+        // `drop` lowers the hips by that share of the leg and `shift` moves
+        // them forward by one, and the legs are solved to keep both feet
+        // where they are. The rest are angles: positive leans the chest and
+        // the head forward, and NEGATIVE swings an arm forward and up.
+        stances: {
+            // Both fists overhead, leaning back: the telegraph.
+            windup: { drop: 0.03, shift: -0.05, chest: -0.3, head: 0.2, arm: -2.75, elbow: -0.45, spread: 0.14 },
+            // Folded forward, fists down on the plain in front of it.
+            strike: { drop: 0.34, shift: 0.1, chest: 1.35, head: -0.5, arm: -1.7, elbow: -0.05, spread: 0.1 }
+        },
+        // Down on one knee (gait.js kneelPose): how far that thigh leans
+        // back from upright, and how the body bows over it.
+        kneel: { thigh: 0.12, chest: 0.5, head: 0.3, arm: -0.6, elbow: -0.45, lunge: 0.35 },
+        // The three falls (gait.js fallPlacement). `rest` is how high the
+        // hips lie when it is down, as a share of the chest's depth. A
+        // crumpling titan ends `pitch` of its height further on, and a
+        // blast throws one `thrown` of its height aside and turns it by
+        // `spin` radians.
+        fall: { rest: 0.55, pitch: 0.3, thrown: 0.35, spin: 0.9 }
     },
 
     // ---- The titans ---------------------------------------------------------
@@ -122,6 +142,10 @@ export const TITAN_CONFIG = Object.freeze({
             forearm: 22,
             footFront: 10,
             footBack: 4,
+            // The knee is a block of its own around the joint, drawn and
+            // scored: `wide` times the thigh's thickness, so a round meets it
+            // before the leg, and `tall` of the leg's length.
+            knee: { wide: 1.15, tall: 0.2 },
             // [width, depth] of each bone's box.
             thick: {
                 pelvis: [22, 13],
@@ -135,11 +159,22 @@ export const TITAN_CONFIG = Object.freeze({
                 foot: [10, 14]
             }
         },
+        // THE WALKER IS THE SMALLEST. Steve's look at T0: a hundred meters
+        // reads as large, keep it as one size, and let the others be larger.
+        // So the walker is the standard every number is tuned against and
+        // the other three stand over it, the apex at twice its height.
+        //
+        // `back` is how much further out than its lane's standing distance a
+        // kind stops. A taller titan stands further off, so the gun still
+        // finds its head (the apex's is 53 degrees up, where a walker's is
+        // 44) and it has room beside its neighbors. `health` is before the
+        // difficulty's multiplier and `strike` is what one blow costs the
+        // emplacement.
         kinds: {
-            walker: { height: 100, broad: 1, step: 32, stepSeconds: 4.0 },
-            strider: { height: 115, broad: 0.82, step: 38, stepSeconds: 3.6 },
-            brute: { height: 105, broad: 1.45, step: 28, stepSeconds: 4.6 },
-            apex: { height: 160, broad: 1.1, step: 34, stepSeconds: 5.2 }
+            walker: { height: 100, broad: 1, step: 32, stepSeconds: 4.0, back: 0, health: 3450, strike: 10 },
+            strider: { height: 125, broad: 0.8, step: 44, stepSeconds: 4.0, back: 15, health: 2500, strike: 8 },
+            brute: { height: 140, broad: 1.25, step: 38, stepSeconds: 5.2, back: 25, health: 6300, strike: 16 },
+            apex: { height: 200, broad: 1.1, step: 50, stepSeconds: 6.4, back: 50, health: 9200, strike: 22 }
         },
         look: {
             stone: 0x4a403c,
@@ -218,21 +253,42 @@ export const TITAN_CONFIG = Object.freeze({
     },
 
     // The sky is the fog's color up to `flatTo` degrees above the horizon,
-    // higher than the tallest titan's head at the fog line, and only then
-    // climbs to `zenith` by `zenithAt`.
+    // higher than the tallest titan's head while any fog is left on it (the
+    // apex's is 26 degrees up at 380 meters), and only then climbs to
+    // `zenith` by `zenithAt`.
     sky: {
         radius: 2500,
-        flatTo: 25,
+        flatTo: 28,
         zenithAt: 75,
         zenith: 0x74605c
     },
 
     // ---- The gun --------------------------------------------------------------
 
-    // T0 has no rules: the gun fires plain tracers that hit nothing.
+    // The machine gun (gun.js). A round does `damage` before its zone's
+    // multiplier, the belt is only ever refilled over the radio, and an
+    // empty belt falls back to slow single shots so the gun is never silent.
     gun: {
         roundsPerSecond: 10,
         maxPerFrame: 3,
+        damage: 10,
+        belt: 250,
+        reload: 2,
+        reservePerSecond: 1.5,
+        // Meters a second, and how far a round that meets nothing is
+        // followed before it is forgotten.
+        speed: 700,
+        reach: 760,
+        // A ROUND LOSES STRENGTH WITH DISTANCE: all of it out to `from`
+        // meters, falling in a straight line to `floor` of it at `to` and
+        // beyond. So a round into the fog counts (PRD 8.3), and is worth a
+        // fraction. A walker's chest is thirty meters wide, an easy target
+        // even at six hundred. Measured, with a perfect shot holding the
+        // trigger on it from the moment its lights show: with this the
+        // first walker falls at 344 meters, having emerged at 380, and
+        // without it at 471, inside the fog, where nobody saw it arrive.
+        // tests/titan-sim holds that a walker emerges before it can fall.
+        falloff: { from: 380, to: 600, floor: 0.25 },
         // Where the muzzle is, in the camera's own frame.
         muzzle: { x: 0, y: -0.42, z: -2.1 },
         // The point the rounds converge on, straight down the sight.
@@ -255,6 +311,169 @@ export const TITAN_CONFIG = Object.freeze({
         reach: 640,
         core: 0xffd9a0,
         glow: 0xb3501c
+    },
+
+    // ---- The rules (TASKS T1) -------------------------------------------------
+
+    // One step of the rules is a sixtieth of a second, whatever the screen
+    // does (sim.js). A long frame earns several, to `maxSteps`, and past
+    // that the backlog is thrown away.
+    sim: { hz: 60, maxSteps: 5 },
+
+    emplacement: { health: 100 },
+
+    // What a round is worth by where it lands (PRD 8.5). Every bone is one
+    // zone (zones.js), and the knee is a block of its own around the joint
+    // (`titans.frame.knee`).
+    zones: {
+        head: 3.0,
+        neck: 2.5,
+        knee: 2.0,
+        chest: 1.5,
+        body: 1.0
+    },
+
+    // Enough damage to one knee drops a titan onto it. `need` is that
+    // damage, after the multiplier, and each later stagger of the same
+    // titan needs `grow` times as much. It goes down over `fall` seconds,
+    // stays `down` in all, and takes `rise` to get up.
+    stagger: { need: 600, grow: 1.5, fall: 0.7, down: 5, rise: 1.3 },
+
+    // A titan at the line strikes once every `every` seconds: it waits,
+    // winds up for `windup` (the telegraph), swings for `swing`, and the
+    // blow lands as the swing ends. `recover` brings it upright again. The
+    // swing is not quick: fists that come ninety meters down in a third of
+    // a second are moving faster than sound, and it reads as a glitch.
+    strike: { every: 5, windup: 1.8, swing: 0.7, recover: 0.9 },
+
+    // A dead titan takes `seconds` to come down (for a walker, and longer
+    // for a taller one, by the square root of its height) and lies for
+    // `lie` more before the rules forget it.
+    fall: { seconds: 2.6, lie: 3.4 },
+
+    // The weapons an icon gives (PRD 11.3). Each replaces the machine gun
+    // until its own shots are spent.
+    weapons: {
+        // Real objects in the air, slow enough to have to be led.
+        rockets: { shots: 8, perSecond: 1.2, speed: 140, damage: 450, blast: 25, reach: 800 },
+        // Shells that burst at whatever the reticle was on. Everything
+        // within `burst` meters is hit, at the best zone inside it.
+        flak: { shots: 60, perSecond: 4, speed: 300, damage: 30, burst: 7 },
+        // One line through everything on it, at once.
+        lance: { shots: 5, perSecond: 1 / 1.7, damage: 600 }
+    },
+
+    // The radio (PRD 10). How many calls and how soon each returns is the
+    // difficulty's.
+    radio: {
+        repair: { amount: 35, seconds: 5 },
+        air: {
+            delay: 10,
+            full: 70,
+            reach: 110,
+            damage: 1500,
+            // The marker is never nearer the gun than this, or further.
+            nearest: 120,
+            farthest: 650
+        }
+    },
+
+    difficulty: {
+        easy: { titanHealth: 0.8, titanSpeed: 0.85, limit: 2, titanDamage: 0.75, calls: 3, callSeconds: 30 },
+        medium: { titanHealth: 1, titanSpeed: 1, limit: 3, titanDamage: 1, calls: 3, callSeconds: 45 },
+        hard: { titanHealth: 1.1, titanSpeed: 1.15, limit: 4, titanDamage: 1.25, calls: 2, callSeconds: 42 }
+    },
+
+    // WHO COMES, AND WHEN (waves.js). Each entry is a kind, a lane, and the
+    // shortest time since the one before. The next is released when its gap
+    // has passed and the plain is under the difficulty's limit, or, when the
+    // plain is empty, after `breath` seconds. So a strong player is not left
+    // waiting, and a struggling one is not buried. The first is always a
+    // walker down the middle and the last is always the apex.
+    waves: {
+        breath: 3,
+        // WHICH LANE is not free choice. Lanes two and four stand twenty
+        // meters further out than their neighbors, which is the only place
+        // a brute has room: beside a walker or a strider in one, three or
+        // five, it fits, and anywhere else it stands shoulder into shoulder
+        // (titans.js `crowds`, and waves.js holds a titan back while it
+        // would). The apex comes down the middle and needs lanes two and
+        // four clear, so the two titans before it take lanes one and five.
+        // tests/titan-waves plays each list and counts the waiting.
+        easy: [
+            { kind: 'walker', lane: 3, gap: 2 },
+            { kind: 'walker', lane: 4, gap: 45 },
+            { kind: 'strider', lane: 1, gap: 30 },
+            { kind: 'walker', lane: 5, gap: 30 },
+            { kind: 'apex', lane: 3, gap: 30 }
+        ],
+        medium: [
+            { kind: 'walker', lane: 3, gap: 2 },
+            { kind: 'walker', lane: 5, gap: 45 },
+            { kind: 'strider', lane: 1, gap: 26 },
+            { kind: 'brute', lane: 4, gap: 26 },
+            { kind: 'walker', lane: 3, gap: 24 },
+            { kind: 'brute', lane: 2, gap: 26 },
+            { kind: 'strider', lane: 5, gap: 24 },
+            { kind: 'walker', lane: 1, gap: 24 },
+            { kind: 'apex', lane: 3, gap: 28 }
+        ],
+        hard: [
+            { kind: 'walker', lane: 3, gap: 2 },
+            { kind: 'walker', lane: 5, gap: 45 },
+            { kind: 'strider', lane: 1, gap: 24 },
+            { kind: 'brute', lane: 4, gap: 24 },
+            { kind: 'walker', lane: 2, gap: 22 },
+            { kind: 'strider', lane: 3, gap: 22 },
+            { kind: 'walker', lane: 5, gap: 22 },
+            { kind: 'brute', lane: 4, gap: 24 },
+            { kind: 'strider', lane: 1, gap: 22 },
+            { kind: 'walker', lane: 3, gap: 22 },
+            { kind: 'brute', lane: 2, gap: 24 },
+            { kind: 'walker', lane: 5, gap: 22 },
+            { kind: 'strider', lane: 1, gap: 22 },
+            { kind: 'apex', lane: 3, gap: 26 }
+        ]
+    },
+
+    // THE ICONS (pickups.js, PRD 11). Each is a time on the run clock, a
+    // bearing, a height over the plain, and a weapon, and nothing else
+    // decides it: not the titans, not the frame rate, not a random number.
+    //
+    // THEY HANG THIRTY-FIVE METERS OUT, AND THAT IS NOT FAR ENOUGH TO BE
+    // CHOSEN FREELY. The plan put them at sixty, "nearer than any titan
+    // stands". But a titan at the line does not only stand: it folds forward
+    // and brings its fists down forty meters in front of its own feet, and
+    // on the way they pass within thirty of the gun. At sixty meters, there
+    // was no bearing and no height where an icon was never behind a fist
+    // (PRD 11.2.5). At thirty-five, on bearings between the lanes and at
+    // these heights, there is. tests/titan-pickups casts the rays, against
+    // every titan each list sends, in every pose it holds.
+    //
+    // `tap` is how much more generous a finger's touch is than a round.
+    pickups: {
+        range: 35,
+        size: 3.5,
+        live: 10,
+        tap: 1.8,
+        easy: [
+            { at: 70, bearing: 13 * DEG, height: 28, weapon: 'rockets' },
+            { at: 125, bearing: -13 * DEG, height: 32, weapon: 'lance' }
+        ],
+        medium: [
+            { at: 60, bearing: -13 * DEG, height: 28, weapon: 'rockets' },
+            { at: 125, bearing: 39 * DEG, height: 30, weapon: 'flak' },
+            { at: 190, bearing: 13 * DEG, height: 32, weapon: 'lance' },
+            { at: 250, bearing: -39 * DEG, height: 30, weapon: 'rockets' }
+        ],
+        hard: [
+            { at: 55, bearing: 13 * DEG, height: 28, weapon: 'rockets' },
+            { at: 115, bearing: -39 * DEG, height: 30, weapon: 'flak' },
+            { at: 175, bearing: -13 * DEG, height: 32, weapon: 'lance' },
+            { at: 235, bearing: 39 * DEG, height: 30, weapon: 'rockets' },
+            { at: 300, bearing: 13 * DEG, height: 34, weapon: 'flak' },
+            { at: 365, bearing: -13 * DEG, height: 28, weapon: 'lance' }
+        ]
     },
 
     // ---- Input ----------------------------------------------------------------

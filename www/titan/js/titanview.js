@@ -20,7 +20,7 @@
  * `userData.selfFog` for tests/titan-fog.
  */
 
-import { BONES, SEAMS, boxOf, seamBoxOf, framesOf, soleOf } from './rig.min.js';
+import { BONES, SEAMS, boxOf, seamBoxOf, kneeBoxOf, framesOf, soleOf } from './rig.min.js';
 import { seamVisibility } from './field.min.js';
 
 /** A seam's color at a distance, as seen: the fog's color far off, its own
@@ -74,6 +74,16 @@ export function createTitanView(build, config) {
     // The root alone takes the heading, applied before its own lean.
     bones.pelvis.rotation.order = 'YXZ';
     group.add(bones.pelvis);
+
+    // A block around each knee, on the shin so it turns with it. It is the
+    // knee the rules score (zones.js reads the same `kneeBoxOf`).
+    for (const which of ['L', 'R']) {
+        const shape = kneeBoxOf(build);
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(shape.size[0], shape.size[1], shape.size[2]), stone);
+        mesh.position.set(shape.center[0], shape.center[1], shape.center[2]);
+        mesh.name = `knee${which}-box`;
+        bones[`shin${which}`].add(mesh);
+    }
 
     for (const entry of SEAMS) {
         const shape = seamBoxOf(build, entry);
