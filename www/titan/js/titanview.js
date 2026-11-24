@@ -2,10 +2,23 @@
 /**
  * titanview.js - a titan, drawn.
  *
- * UNTIL T5 A TITAN IS A STACK OF BOXES: one box a bone, on the real
- * skeleton, a block on each knee, a glowing seam at each of the four weak
- * points and a soft dark blot under each foot. The stone is T5, and it
- * hangs on these same groups.
+ * A TITAN IS LIVING STONE (TASKS T5). One rock a bone, on the real
+ * skeleton, a block of rock on each knee, a glowing seam at each of the
+ * four weak points and a soft dark blot under each foot. Until T5 each rock
+ * was a plain box, and it is still laid onto its bone exactly as the box
+ * was (the same size, the same place), so the stone the visitor sees is
+ * inside the box the rules score, and every mesh keeps the name the box
+ * had. What the stone IS, is stone.js's.
+ *
+ * DAMAGE SHOWS ON THE CREATURE. Plates of rock lie on its chest, its
+ * thighs, its back, its shoulders and its brow, and break away as its
+ * health falls past two thirds and one third. Its seams burn hotter the
+ * more it is hurt. And when it has fallen it does not vanish: it crumbles,
+ * a piece at a time, for as long as the rules let it lie.
+ *
+ * THE APEX HAS A SILHOUETTE OF ITS OWN: horns, a ridge down its back, a
+ * boulder on each shoulder. They are made for every view and shown only
+ * when the view is an apex's.
  *
  * THE SKELETON IS rig.js's, NOT A COPY OF IT. One THREE group is made for
  * each entry of `BONES`, placed at that entry's own offset, and turned each
@@ -22,6 +35,26 @@
 
 import { BONES, SEAMS, boxOf, seamBoxOf, kneeBoxOf, framesOf, soleOf } from './rig.min.js';
 import { seamVisibility } from './field.min.js';
+import { rockUnit, pieceOn, plateStands, seamHeat, crumbleAt } from './stone.min.js';
+
+// Every rock ever made, by its seed, so six views share sixteen rocks and
+// nothing is built twice. Kept apart for each three.js in use.
+const ROCKS = new Map();
+
+/** The rock for a seed, as a geometry: its faces, and a shade on each. */
+function rockGeometry(seed, rock) {
+    const made = ROCKS.get(THREE.BufferGeometry) || new Map();
+    ROCKS.set(THREE.BufferGeometry, made);
+    if (made.has(seed)) return made.get(seed);
+    const unit = rockUnit(seed, rock);
+    const colors = new Float32Array(unit.shades.length * 3);
+    for (let i = 0; i < unit.shades.length; i++) colors.fill(unit.shades[i], i * 3, i * 3 + 3);
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(unit.positions, 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    made.set(seed, geometry);
+    return geometry;
+}
 
 /** A seam's color at a distance, as seen: the fog's color far off, its own
  *  up close. Plain [r, g, b] from two 0xrrggbb numbers. */
@@ -58,14 +91,26 @@ export function createTitanView(build, config) {
     const look = config.titans.look;
     const group = new THREE.Group();
 
-    const stone = new THREE.MeshLambertMaterial({ color: look.stone, flatShading: true });
+    // Each face of a rock is a shade of this color.
+    const stone = new THREE.MeshLambertMaterial({ color: look.stone, flatShading: true, vertexColors: true });
     const seam = new THREE.MeshBasicMaterial({ color: look.seam, fog: false });
     seam.userData.selfFog = true;
     const cube = new THREE.BoxGeometry(1, 1, 1);
 
-    /** A unit cube that `shape` (a size and a center) is laid onto later. */
+    // Everything of stone, in the order it crumbles, each with the size it
+    // was last laid at.
+    const pieces = [];
+    let nextSeed = 101;
+
+    /** A unit shape that `shape` (a size and a center) is laid onto later:
+     *  a rock when it is stone, and a plain cube for a seam. */
     const boxed = (name, material, parent) => {
-        const mesh = new THREE.Mesh(cube, material);
+        const rock = material === stone;
+        const mesh = new THREE.Mesh(rock ? rockGeometry(nextSeed, look.rock) : cube, material);
+        if (rock) {
+            nextSeed += 17;
+            pieces.push({ mesh, size: [1, 1, 1] });
+        }
         mesh.name = name;
         parent.add(mesh);
         return mesh;
@@ -73,6 +118,8 @@ export function createTitanView(build, config) {
     const lay = (mesh, shape) => {
         mesh.scale.set(shape.size[0], shape.size[1], shape.size[2]);
         mesh.position.set(shape.center[0], shape.center[1], shape.center[2]);
+        const piece = pieces.find((p) => p.mesh === mesh);
+        if (piece) piece.size = shape.size;
     };
 
     const bones = {};
@@ -95,6 +142,12 @@ export function createTitanView(build, config) {
 
     const seams = SEAMS.map((entry) => ({ entry, mesh: boxed(`seam-${entry.zone}`, seam, bones[entry.bone]) }));
 
+    // The plates that break away, and the pieces only some kinds wear.
+    const boneOf = (name) => BONES.find((bone) => bone.name === name);
+    const plates = look.plates.map((plate) => ({ plate, mesh: boxed(`plate-${plate.name}`, stone, bones[plate.bone]) }));
+    const most = Math.max(0, ...Object.values(look.crests).map((list) => list.length));
+    const crests = Array.from({ length: most }, (_, i) => boxed(`crest-${i}`, stone, group));
+
     // The blots lie on the plain and do not turn with the titan, so they are
     // the group's children and not the feet's.
     const blots = {};
@@ -111,7 +164,11 @@ export function createTitanView(build, config) {
         blots[which] = blot;
     }
 
-    const view = { group, bones, blots, seam, stone, build: null };
+    const view = { group, bones, blots, seam, stone, plates, crests, pieces, build: null, lost: 0 };
+    // What the last frame did to it, so a frame that changes nothing writes
+    // nothing.
+    let shownShare = null;
+    let crumbled = 0;
 
     /** Make this the view of a kind: every box and pivot to its size and place. */
     function rebuild(next) {
@@ -124,12 +181,59 @@ export function createTitanView(build, config) {
         }
         for (const which of ['L', 'R']) lay(knees[which], kneeBoxOf(next));
         for (const { entry, mesh } of seams) lay(mesh, seamBoxOf(next, entry));
+        for (const { plate, mesh } of plates) {
+            lay(mesh, pieceOn(boxOf(next, boneOf(plate.bone)), plate));
+            mesh.visible = true;
+        }
+        const worn = look.crests[next.kind] || [];
+        crests.forEach((mesh, i) => {
+            const crest = worn[i];
+            mesh.visible = Boolean(crest);
+            // One this kind does not wear is put back to a plain unit, so
+            // nothing of the last titan's crumbling is left on it.
+            if (!crest) {
+                lay(mesh, { size: [1, 1, 1], center: [0, 0, 0] });
+                return;
+            }
+            bones[crest.bone].add(mesh);
+            lay(mesh, pieceOn(boxOf(next, boneOf(crest.bone)), crest));
+            mesh.rotation.set(0, 0, crest.lean || 0);
+        });
+        shownShare = null;
+        crumbled = 0;
+        view.lost = 0;
         const radius = (next.footFront + next.footBack) * look.blot.radius;
         for (const which of ['L', 'R']) blots[which].scale.set(radius, radius, 1);
     }
 
-    function apply(pose, place) {
+    /**
+     * Pose and place it. `state` is what else the rules say of it: `share`,
+     * how much of its health is left (1 if not said), and `crumble`, how
+     * far a fallen one is through falling apart, 0 to 1.
+     */
+    function apply(pose, place, state = {}) {
         const made = view.build;
+        const share = state.share === undefined ? 1 : state.share;
+        const crumble = state.crumble || 0;
+        // A plate goes when the health passes it, and does not come back
+        // until the view is another titan's.
+        if (share !== shownShare) {
+            shownShare = share;
+            view.lost = 0;
+            for (const { plate, mesh } of plates) {
+                mesh.visible = plateStands(plate, share);
+                if (!mesh.visible) view.lost += 1;
+            }
+        }
+        // A fallen titan crumbles: each piece shrinks away in its turn.
+        if (crumble !== crumbled) {
+            crumbled = crumble;
+            pieces.forEach((piece, i) => {
+                const left = crumbleAt(i, pieces.length, crumble);
+                piece.mesh.scale.set(piece.size[0] * left, piece.size[1] * left, piece.size[2] * left);
+            });
+            for (const { mesh } of seams) mesh.visible = crumble < 0.35;
+        }
         for (const bone of BONES) {
             const angles = pose[bone.name] || {};
             const pivot = bones[bone.name];
@@ -141,7 +245,10 @@ export function createTitanView(build, config) {
             }
         }
         const range = Math.hypot(place.x, place.z);
-        const [r, g, b] = seamColorAt(range, config.stages, look.seam, config.fog.color);
+        // Hotter as it is hurt, and then dimmed for its distance as before.
+        const hot = seamHeat(share, look.seam, look.seamHot);
+        const heated = (Math.round(hot[0] * 255) << 16) | (Math.round(hot[1] * 255) << 8) | Math.round(hot[2] * 255);
+        const [r, g, b] = seamColorAt(range, config.stages, heated, config.fog.color);
         seam.color.setRGB(r, g, b, THREE.SRGBColorSpace);
 
         const frames = framesOf(made, pose, place);

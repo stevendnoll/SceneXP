@@ -24,7 +24,7 @@ const {
     strengthOf, hushed, createAmbient, lengthOf, drawPiece, stepAmbient, arcAt, rocketAt, aircraftOf, wreckageAt,
     gunTarget, aimTo, turnToward, roundsBy, roundTo, gunPoint, emberSpots, emberPositions, blowOf, lightShare,
     recoilAt, sandbagSpots, puffsBy, arcLength, puffAt, puffsOf, flameAt, beamAim, beamShare, radarTurn, windsockAt,
-    createGulls, stepGulls, gullAt
+    createGulls, stepGulls, gullAt, beamWidth
 } = await import('../www/titan/js/ambient.js');
 const { onSpit, laneAside } = await import('../www/titan/js/world.js');
 const { createAmbientView } = await import('../www/titan/js/ambientview.js');
@@ -1308,7 +1308,7 @@ describe('DRESSED (TASKS E3): as it is drawn, on real three.js', () => {
             expect(one.lamp.rotation.y).toBeCloseTo(-aim.yaw, 9);
             // The beam's far end is high in the air, ahead of the line.
             one.lamp.updateMatrixWorld(true);
-            const far = new THREE.Vector3(0, 0, -0.5).applyMatrix4(one.beam.matrixWorld);
+            const far = new THREE.Vector3(0, 0, -L.length).applyMatrix4(one.beam.matrixWorld);
             expect(far.y).toBeGreaterThan(150);
             expect(far.z).toBeLessThan(-200);
             expect(new THREE.Box3().setFromObject(one.beam).getSize(new THREE.Vector3()).length()).toBeGreaterThan(L.length * 0.9);
@@ -1316,6 +1316,49 @@ describe('DRESSED (TASKS E3): as it is drawn, on real three.js', () => {
         // Switched off, there is no beam.
         view.sync({ time: 13, delta: 1 / HZ, titans: [], strength: 0, dark: 1 });
         for (const one of view.lights) expect(one.beam.visible).toBe(false);
+    });
+
+    test('A BEAM OPENS AWAY FROM ITS LAMP (Steve\'s look at E3): narrow at the housing, wide in the sky, and still wider there as the eye sees it', () => {
+        const { view } = make();
+        const L = A.searchlights;
+        expect(beamWidth(0, L)).toBeCloseTo(L.radius[0] * 2, 12);
+        expect(beamWidth(L.length, L)).toBeCloseTo(L.radius[1] * 2, 12);
+        expect(beamWidth(L.length / 2, L)).toBeCloseTo(L.radius[0] + L.radius[1], 12);
+        expect(beamWidth(L.length * 3, L)).toBe(beamWidth(L.length, L));
+        view.sync({ time: 12, delta: 1 / HZ, titans: [], strength: 1, dark: 1 });
+        for (const one of view.lights) {
+            const position = one.beam.geometry.getAttribute('position');
+            const color = one.beam.geometry.getAttribute('color');
+            let near = 0;
+            let far = 0;
+            let nearLight = 0;
+            let farLight = 1;
+            for (let i = 0; i < position.count; i++) {
+                const radius = Math.hypot(position.getX(i), position.getY(i));
+                const along = -position.getZ(i);
+                // Every vertex is on the cone the arithmetic describes.
+                expect(radius * 2).toBeCloseTo(beamWidth(along, L), 3);
+                if (along < 1) { near = Math.max(near, radius); nearLight = Math.max(nearLight, color.getX(i)); }
+                if (along > L.length - 1) { far = Math.max(far, radius); farLight = Math.min(farLight, color.getX(i)); }
+            }
+            expect(near).toBeCloseTo(L.radius[0], 4);
+            expect(far).toBeCloseTo(L.radius[1], 3);
+            // Its light thins as it spreads.
+            expect(nearLight).toBeCloseTo(1, 6);
+            expect(farLight).toBeCloseTo(L.fade, 6);
+            // THROUGH THE LENS: the far end is drawn wider than the near
+            // end, from the seat, wherever the beam happens to point.
+            one.lamp.updateMatrixWorld(true);
+            const eye = new THREE.Vector3(0, CONFIG.seat.eyeHeight, 0);
+            const lamp = new THREE.Vector3().setFromMatrixPosition(one.beam.matrixWorld);
+            const tip = new THREE.Vector3(0, 0, -L.length).applyMatrix4(one.beam.matrixWorld);
+            const nearAngle = beamWidth(0, L) / lamp.distanceTo(eye);
+            const farAngle = beamWidth(L.length, L) / tip.distanceTo(eye);
+            expect(farAngle).toBeGreaterThan(nearAngle * 4);
+        }
+        // A lamp's own width at the housing, and a real spread beyond it.
+        expect(L.radius[0]).toBeLessThan(1);
+        expect(L.radius[1]).toBeGreaterThan(L.radius[0] * 20);
     });
 
     test('the radar stands on the control tower and turns, and the windsock stands out in a wind', () => {

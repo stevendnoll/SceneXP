@@ -34,6 +34,10 @@
  *   ?weapon=lance&shot=0.1      the same, fired at the nearest titan for
  *                               that many seconds and then HELD, so a shot
  *                               that lasts half a second can be captured
+ *   ?death=head                 a titan dying, over and over: by a shot to
+ *                               the head (it topples), to a knee (it
+ *                               crumples) or by a blast (it is thrown), and
+ *                               then crumbling. With ?pose= for another kind
  *   ?weather=0.8                the storm held at that point of its arc: 0
  *                               is the opening dusk and 1 the storm proper
  *   ?flash                      a stroke of lightning HELD at its brightest,
@@ -72,7 +76,7 @@ export function isQaHost(location = (typeof window !== 'undefined' ? window.loca
 export const NO_QA = Object.freeze({
     pose: null, distance: null, look: null, stage: null, walk: null, fog: true, stats: false, frozen: false,
     start: null, difficulty: null, card: null, end: null, strike: null, weapon: null, shot: null,
-    weather: null, flash: null, wheel: null, thin: false, ambient: null, fogOn: false
+    weather: null, flash: null, wheel: null, thin: false, ambient: null, fogOn: false, death: null
 });
 
 const DIFFICULTIES = ['easy', 'medium', 'hard'];
@@ -81,6 +85,7 @@ const ENDS = ['won', 'lost'];
 const WEAPONS = ['rockets', 'flak', 'lance'];
 const WHEELS = ['near', 'far'];
 const STRENGTHS = ['off', 'low', 'mid', 'high'];
+const DEATHS = ['head', 'knee', 'blast'];
 const oneOf = (list, value) => (list.includes(value) ? value : null);
 
 /**
@@ -96,10 +101,15 @@ export function qaOptions(search, config) {
     const staged = stage !== null && Object.prototype.hasOwnProperty.call(config.qa.stage, stage) ? stage : null;
     let pose = kindOf(params.get('pose'));
     let distance = null;
+    const death = oneOf(DEATHS, params.get('death'));
     if (staged) {
         // A stage is a walker at that stage's distance.
         pose = pose || 'walker';
         distance = config.qa.stage[staged];
+    } else if (death && !/^\d+(\.\d+)?$/.test(params.get('d') || '')) {
+        // A death is a walker, or the kind asked for, near enough to watch.
+        pose = pose || 'walker';
+        distance = config.qa.death.range;
     } else if (pose) {
         // Digits only: Number('') is 0, and an empty ?d= is not a request to
         // stand a titan on the gun.
@@ -135,7 +145,8 @@ export function qaOptions(search, config) {
         thin: params.get('fog') === 'thin',
         ambient: oneOf(STRENGTHS, params.get('ambient')),
         // The fog asked for by name. `thin` is a fog too.
-        fogOn: params.get('fog') === 'on' || params.get('fog') === 'thin'
+        fogOn: params.get('fog') === 'on' || params.get('fog') === 'thin',
+        death
     };
 }
 

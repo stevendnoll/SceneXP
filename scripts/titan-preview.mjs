@@ -158,8 +158,11 @@ async function drawBuilds() {
             root.add(box(0.9, a.fin, a.finLength, a.color, -48, a.belly + a.body + a.fin / 2, 6 - (a.length - a.finLength) / 2));
             root.add(createPerson({ x: -36, z: 22, rotationY: 0 }));
             const cam = new THREE.PerspectiveCamera(30, CELL.w / CELL.h, 1, 2000);
-            cam.position.set(150, 60, 330);
-            cam.lookAt(0, build.height * 0.48, 0);
+            // Further back for a taller kind, so its head and anything on
+            // it are in the cell.
+            const back = Math.max(1, build.height / 105);
+            cam.position.set(150 * back, 60 * back, 330 * back);
+            cam.lookAt(0, build.height * 0.5, 0);
             place(sheet, sheetW, render(root, cam, CELL.w, CELL.h, { bg: [226, 214, 196] }), CELL.w, CELL.h, k * 2 + s, 0);
         });
     });

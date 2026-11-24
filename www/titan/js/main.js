@@ -65,7 +65,7 @@ import {
 import { lanePoint, walkedAtRange, stageAt, rangeOf, aimRay } from './field.min.js';
 import { buildOf, jointsOf } from './rig.min.js';
 import { placeWalker, walkPlacement, speedOf, blendPose } from './gait.min.js';
-import { laneOf, isLiving } from './titans.min.js';
+import { laneOf, isLiving, createTitan, stepTitan, hurtTitan, poseOf } from './titans.min.js';
 import { createSim, takeSteps } from './sim.min.js';
 import { giveWeapon } from './gun.min.js';
 import { heldAt, nextReturn, sharesAt } from './radio.min.js';
@@ -78,6 +78,7 @@ import { aimOf, stepWeather, weatherAt, lookAt, flashed } from './weather.min.js
 import { createAmbientView } from './ambientview.min.js';
 import { strengthOf } from './ambient.min.js';
 import { createTitanView } from './titanview.min.js';
+import { crumbleOf } from './stone.min.js';
 import { createGunView } from './gunview.min.js';
 import { createTracers, createBursts, createWelder } from './effects.min.js';
 import { createStrikeView } from './airstrike.min.js';
@@ -988,7 +989,9 @@ function drawTitans(share, view) {
         const after = now.get(titan.id);
         if (!target || !after) continue;
         const placed = between(was.get(titan.id), after, share);
-        target.apply(placed.pose, placed.place);
+        // The stone shows its damage, and a fallen titan crumbles for as
+        // long as the rules let it lie.
+        target.apply(placed.pose, placed.place, { share: titan.hp / titan.maxHp, crumble: crumbleOf(titan.fall, CONFIG.fall.lie) });
         target.group.visible = true;
         const joints = jointsOf(titan.build, placed.pose, placed.place);
         const head = joints.headTop;
@@ -1112,8 +1115,32 @@ function frameGame(delta, pointed) {
     }, { width: window.innerWidth, height: window.innerHeight }, clock);
 }
 
+// The titan `?death=` is watching die, by the rules themselves.
+let dying = null;
+
+/** One frame of `?death=`: a titan struck down, falling, crumbling, again. */
+function frameDeath(delta) {
+    if (!dying || dying.gone) {
+        dying = createTitan(1, { kind: build.kind, lane: CONFIG.loop.lane }, CONFIG, CONFIG.difficulty.medium);
+        dying.walked = walkedAtRange(dying.lane, qa.distance);
+        views[0].rebuild(build);
+        hurtTitan(dying, { amount: Infinity, side: 'L', away: 1, ...CONFIG.qa.death.blows[qa.death] }, CONFIG, []);
+    }
+    stepTitan(dying, delta, CONFIG, []);
+    const placed = poseOf(dying, CONFIG);
+    views[0].group.visible = true;
+    views[0].apply(placed.pose, placed.place, { share: 0, crumble: crumbleOf(dying.fall, CONFIG.fall.lie) });
+    state.range = qa.distance;
+    state.stage = stageAt(qa.distance, CONFIG.stages);
+    tracers.update(delta, EYE);
+}
+
 /** One frame of a screenshot mode: the posed titan, or the loop. */
 function frameQa(delta, pointed) {
+    if (qa.death) {
+        frameDeath(delta);
+        return;
+    }
     let placed = frozen;
     if (!placed) {
         const next = loopWalk(state.walked, state.held, delta, build, lane, CONFIG.loop.hold);
@@ -1273,6 +1300,7 @@ export function getState() {
         strike: strikeView ? strikeView.state() : null,
         weapons: weaponView ? weaponView.state() : null,
         sceneTime,
+        death: dying ? { fall: dying.fall.kind, crumble: crumbleOf(dying.fall, CONFIG.fall.lie), gone: dying.gone } : null,
         storm: storm ? storm.state() : null,
         ambient: ambient ? ambient.state() : null,
         city: cityView ? cityView.state() : null,

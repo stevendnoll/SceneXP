@@ -495,6 +495,15 @@ export function beamAim(index, time, lights) {
     return { yaw, pitch: mid + half * Math.sin(time * lights.rate[1] + index * 1.3) };
 }
 
+/**
+ * How wide a searchlight's beam is `along` meters from its lamp, in meters
+ * across: narrow at the lamp, and spreading all the way out.
+ */
+export function beamWidth(along, lights) {
+    const u = Math.max(0, Math.min(1, along / lights.length));
+    return 2 * lerp(lights.radius[0], lights.radius[1], u);
+}
+
 /** How brightly a searchlight shows: faint at dusk, and more as it darkens. */
 export function beamShare(dark, lights) {
     return lerp(lights.dim, lights.bright, Math.max(0, Math.min(1, dark)));

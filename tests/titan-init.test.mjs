@@ -429,6 +429,28 @@ describe('main.js, booted without a browser', () => {
             expect(mid.ambient.rounds).toBeLessThan(high.ambient.rounds);
         });
 
+        test('?death= PLAYS A DEATH OVER AND OVER: the titan falls the way that blow fells it, crumbles, is gone, and falls again', async () => {
+            const falls = {};
+            for (const how of ['head', 'knee', 'blast']) {
+                const main = await boot({ hostname: 'localhost', search: `?death=${how}` });
+                expect(main.getState()).toMatchObject({ mode: 'pose', kind: 'walker' });
+                main.frame(1 / 60);
+                falls[how] = main.getState().death.fall;
+                expect(main.getState().death.crumble).toBe(0);
+                // It comes down, and then it crumbles.
+                let most = 0;
+                for (let i = 0; i < 5.5 * 60; i++) { main.frame(1 / 60); most = Math.max(most, main.getState().death.crumble); }
+                expect(most).toBeGreaterThan(0.6);
+                // And it begins again.
+                let again = false;
+                for (let i = 0; i < 3 * 60; i++) { main.frame(1 / 60); if (main.getState().death.crumble === 0) again = true; }
+                expect([how, again]).toEqual([how, true]);
+                dom.uninstall();
+                dom = null;
+            }
+            expect(falls).toEqual({ head: 'topple', knee: 'crumple', blast: 'blast' });
+        });
+
         test('?fog=thin pushes the fog out to its two far distances, for setting beside the bank, and the page is otherwise itself', async () => {
             const main = await boot({ hostname: 'localhost', search: '?fog=thin&pose=walker&d=640' });
             main.frame(1 / 60);

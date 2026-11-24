@@ -207,6 +207,43 @@ export const TITAN_CONFIG = Object.freeze({
         look: {
             stone: 0x4a403c,
             seam: 0xff8a3c,
+            // THE STONE (TASKS T5, stone.js). Each bone is one rock: a block
+            // with its corners knocked in by up to `inset` of its size and
+            // its faces roughened by `rough`, never outside the box the
+            // rules score. Each face is a shade of the stone's color, down
+            // to `shade` darker.
+            rock: { inset: 0.17, rough: 0.05, shade: 0.2 },
+            // A seam burns hotter as the titan is hurt: from its own color
+            // toward this, by the share of its health that is gone.
+            seamHot: 0xffe6b0,
+            // THE PLATES THAT BREAK AWAY, so damage shows on the creature
+            // and not only on its bar. Each lies on a bone's box (`at` and
+            // `size` are shares of that box, `at` from its middle) and is
+            // gone once the titan's health is at or under `until`.
+            plates: [
+                { name: 'chest-L', bone: 'chest', at: [0.25, 0.1, 0.5], size: [0.42, 0.56, 0.16], until: 2 / 3 },
+                { name: 'chest-R', bone: 'chest', at: [-0.25, 0.1, 0.5], size: [0.42, 0.56, 0.16], until: 2 / 3 },
+                { name: 'thigh-L', bone: 'thighL', at: [0, 0.14, 0.5], size: [0.92, 0.5, 0.2], until: 2 / 3 },
+                { name: 'thigh-R', bone: 'thighR', at: [0, 0.14, 0.5], size: [0.92, 0.5, 0.2], until: 2 / 3 },
+                { name: 'back', bone: 'chest', at: [0, 0.04, -0.5], size: [0.72, 0.7, 0.16], until: 1 / 3 },
+                { name: 'shoulder-L', bone: 'upperArmL', at: [0.5, 0.3, 0], size: [0.32, 0.44, 1.12], until: 1 / 3 },
+                { name: 'shoulder-R', bone: 'upperArmR', at: [-0.5, 0.3, 0], size: [0.32, 0.44, 1.12], until: 1 / 3 },
+                { name: 'brow', bone: 'head', at: [0, 0.37, 0.28], size: [1.08, 0.2, 0.72], until: 1 / 3 }
+            ],
+            // THE APEX HAS A SILHOUETTE OF ITS OWN: horns, a ridge down its
+            // back and a boulder on each shoulder. A kind with no entry
+            // here is told apart by its build alone. `lean` tips a piece
+            // sideways.
+            crests: {
+                apex: [
+                    { name: 'horn-L', bone: 'head', at: [0.44, 0.6, -0.05], size: [0.27, 0.5, 0.38], lean: -0.62 },
+                    { name: 'horn-R', bone: 'head', at: [-0.44, 0.6, -0.05], size: [0.27, 0.5, 0.38], lean: 0.62 },
+                    { name: 'ridge-high', bone: 'chest', at: [0, 0.34, -0.62], size: [0.16, 0.3, 0.42], lean: 0 },
+                    { name: 'ridge-low', bone: 'chest', at: [0, 0.02, -0.62], size: [0.16, 0.28, 0.38], lean: 0 },
+                    { name: 'boulder-L', bone: 'upperArmL', at: [0.25, 0.56, 0], size: [1.0, 0.36, 1.0], lean: -0.2 },
+                    { name: 'boulder-R', bone: 'upperArmR', at: [-0.25, 0.56, 0], size: [1.0, 0.36, 1.0], lean: 0.2 }
+                ]
+            },
             // The soft dark blot under each foot: its radius as a share of
             // the foot's length, its darkness on the ground, and the height
             // at which a lifted foot's blot has faded out.
@@ -325,8 +362,12 @@ export const TITAN_CONFIG = Object.freeze({
             seed: 1954, whole: 0.14, leaning: 0.13, fallen: 0.2,
             kept: [0.32, 0.88], lean: [5 * DEG, 13 * DEG], stump: [0.04, 0.16], burning: 0.3
         },
-        color: 0x5d5650,
-        dark: 0x45403c,
+        // PALER THAN THE STONE (2026-11-24, PRD 25 item 36). With the fog
+        // off the city is behind a titan for most of its walk, and at the
+        // darker gray it began with (0x5d5650 and 0x45403c) a dark titan
+        // was lost against it. Distance pales things, fog or no fog.
+        color: 0x8a7f73,
+        dark: 0x74695f,
         // THE FAR GLOWS HANG AT THE FOG'S FAR EDGE, not at the city (PLANNING
         // 7.1). A titan is released behind them and its shape first shows in
         // front of them. `gap` is the bearing either side of the runway's
@@ -621,13 +662,18 @@ export const TITAN_CONFIG = Object.freeze({
         },
 
         // SEARCHLIGHTS at either end of the line, sweeping the sky: each
-        // beam is `length` long and `width` across, turns `swing` radians
-        // either side of its own bearing and tips between the two
-        // `pitch`es. They show more as the storm darkens (`dim` in clear
+        // beam is `length` long, turns `swing` radians either side of its
+        // own bearing and tips between the two `pitch`es. A BEAM SPREADS
+        // (Steve's look at E3: drawn with straight sides, it was wide at
+        // the lamp and came to a point in the sky, which is what distance
+        // does to anything). It is `radius[0]` meters across at the lamp
+        // and `radius[1]` at its far end, wide enough that it still opens
+        // out after the distance has shrunk it, and it thins to `fade` of
+        // its light out there, as a beam does when it is spread. They show more as the storm darkens (`dim` in clear
         // dusk, `bright` in the storm).
         searchlights: {
             spots: [{ x: -112, z: -3, bearing: -0.35 }, { x: 116, z: -3, bearing: 0.4 }],
-            length: 560, width: 7, swing: 0.55, pitch: [0.3, 0.75], rate: [0.19, 0.13],
+            length: 560, radius: [0.7, 30], fade: 0.12, sides: 14, swing: 0.55, pitch: [0.3, 0.75], rate: [0.19, 0.13],
             color: 0xcfe0ff, dim: 0.06, bright: 0.42
         },
         // The radar on the control tower: one turn in this many seconds.
@@ -1305,6 +1351,12 @@ export const TITAN_CONFIG = Object.freeze({
         // `?weapon=`: how many seconds into a run it is put in hand, unless
         // the address says. Two titans are out by then on Medium.
         weapon: { start: 75 },
+        // `?death=`: how far out the titan stands to die, and which blow
+        // each death is (titans.js fallFor).
+        death: {
+            range: 200,
+            blows: { head: { zone: 'head', cause: 'gun' }, knee: { zone: 'knee', cause: 'gun' }, blast: { zone: 'chest', cause: 'air' } }
+        },
         // `?flash` with no number: how many seconds into a stroke of
         // lightning the moment is held. The flash is at its brightest.
         flash: 0.06,

@@ -143,6 +143,20 @@ export function createAmbientView(scene, config, { mobile = false } = {}) {
     // ---- Searchlights: a housing on the berm, and a beam of added light.
     const L = A.searchlights;
     const beamColor = new THREE.Color(L.color);
+    // A BEAM IS A CONE THAT OPENS AWAY FROM ITS LAMP: narrow there, wide at
+    // its far end, with its light thinning as it spreads. An open tube, its
+    // near end at the lamp and its length down -Z.
+    const beamGeometry = new THREE.CylinderGeometry(L.radius[1], L.radius[0], L.length, L.sides, 1, true);
+    beamGeometry.rotateX(-Math.PI / 2);
+    beamGeometry.translate(0, 0, -L.length / 2);
+    const beamAt = beamGeometry.getAttribute('position');
+    const beamCount = Number(beamAt && beamAt.count) || 0;
+    const beamLight = new Float32Array(beamCount * 3);
+    for (let i = 0; i < beamCount; i++) {
+        const far = Math.max(0, Math.min(1, -beamAt.getZ(i) / L.length));
+        beamLight.fill(1 - (1 - L.fade) * far, i * 3, i * 3 + 3);
+    }
+    beamGeometry.setAttribute('color', new THREE.BufferAttribute(beamLight, 3));
     const lights = L.spots.map((spot) => {
         const lamp = new THREE.Group();
         lamp.name = 'searchlight';
@@ -150,13 +164,12 @@ export function createAmbientView(scene, config, { mobile = false } = {}) {
         lamp.rotation.order = 'YXZ';
         part(lamp, steel, [1.6, 1.6, 1.8], [0, 0, 0], 'searchlight-housing');
         const material = new THREE.MeshBasicMaterial({
-            color: 0x000000, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false
+            color: 0x000000, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+            vertexColors: true, side: THREE.DoubleSide
         });
         material.userData.selfFog = true;
-        const beam = new THREE.Mesh(cube, material);
+        const beam = new THREE.Mesh(beamGeometry, material);
         beam.name = 'searchlight-beam';
-        beam.scale.set(L.width, L.width, L.length);
-        beam.position.z = -L.length / 2 - 1;
         beam.frustumCulled = false;
         lamp.add(beam);
         group.add(lamp);

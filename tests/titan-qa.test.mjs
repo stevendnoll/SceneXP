@@ -88,7 +88,7 @@ describe('what an address asks for', () => {
         expect(ask('?stats=1&fog=off&pose=walker&d=200&look=up')).toEqual({
             pose: 'walker', distance: 200, look: 'up', stage: null, walk: null, fog: false, stats: true, frozen: true,
             start: null, difficulty: null, card: null, end: null, strike: null, weapon: null, shot: null,
-            weather: null, flash: null, wheel: null, thin: false, ambient: null, fogOn: false
+            weather: null, flash: null, wheel: null, thin: false, ambient: null, fogOn: false, death: null
         });
         expect(ask('?look=down').look).toBeNull();
     });
@@ -329,6 +329,18 @@ describe('the setting\'s addresses (TASKS E1)', () => {
         expect(ask('').ambient).toBeNull();
         // The very names the config gives a strength to.
         expect(Object.keys(CONFIG.ambient.strengths).sort()).toEqual(['high', 'low', 'mid', 'off']);
+    });
+
+    test('?death= watches a titan die one of three ways: a walker near enough to see, or the kind and distance asked for', () => {
+        for (const how of ['head', 'knee', 'blast']) {
+            expect(ask(`?death=${how}`)).toMatchObject({ death: how, pose: 'walker', distance: CONFIG.qa.death.range, frozen: true });
+        }
+        expect(ask('?death=blast&pose=apex')).toMatchObject({ death: 'blast', pose: 'apex', distance: CONFIG.qa.death.range });
+        expect(ask('?death=head&pose=brute&d=320')).toMatchObject({ death: 'head', pose: 'brute', distance: 320 });
+        for (const bad of ['', 'chest', 'HEAD', 'all']) expect([bad, ask(`?death=${bad}`).death]).toEqual([bad, null]);
+        expect(ask('?pose=walker').death).toBeNull();
+        // Each is a blow the rules know, and they are three different falls.
+        expect(Object.keys(CONFIG.qa.death.blows).sort()).toEqual(['blast', 'head', 'knee']);
     });
 
     test('they sit beside every other address and change none of them', () => {

@@ -597,11 +597,24 @@ describe.each(KINDS)('THE SKELETON ON THE SCREEN IS THE SKELETON IN THE ARITHMET
         titan.apply({}, { x: 0, y: build.hipHeight, z: 0, heading: 0 });
         titan.group.updateMatrixWorld(true);
         const box = new THREE.Box3().setFromObject(titan.bones.pelvis);
-        expect(box.min.y).toBeCloseTo(0, 6);
-        expect(box.max.y).toBeCloseTo(build.height, 6);
+        // The stone is inside the boxes the rules score, its corners knocked
+        // in, so its feet are a hair off the ground and its crown a little
+        // under its full height. An apex's horns stand over it.
+        const rock = CONFIG.titans.look.rock;
+        expect(box.min.y).toBeGreaterThanOrEqual(0);
+        expect(box.min.y).toBeLessThan(build.ankle * rock.inset);
+        if (CONFIG.titans.look.crests[build.kind]) {
+            expect(box.max.y).toBeGreaterThan(build.height);
+            expect(box.max.y).toBeLessThan(build.height * 1.1);
+        } else {
+            expect(box.max.y).toBeLessThanOrEqual(build.height + 1e-4);
+            expect(box.max.y).toBeGreaterThan(build.height - build.head * rock.inset);
+        }
         // Facing +Z, its toes are ahead of its heels.
-        expect(box.max.z).toBeCloseTo(Math.max(build.footFront, box.max.z), 6);
-        expect(box.max.z).toBeGreaterThan(-box.min.z);
+        const foot = new THREE.Box3().setFromObject(titan.group.getObjectByName('footL-box'));
+        expect(foot.max.z).toBeLessThanOrEqual(build.footFront + 1e-4);
+        expect(foot.max.z).toBeGreaterThan(build.footFront * (1 - rock.inset) - 1e-4);
+        expect(foot.max.z).toBeGreaterThan(-foot.min.z);
     });
 
     test('a blot lies on the plain under each foot, dark when planted and gone when lifted', () => {
@@ -673,9 +686,14 @@ describe('WHAT IS SCORED IS WHAT IS DRAWN (PLANNING 6.3)', () => {
     }
 
     /** The eight corners of a drawn box, in the world, sorted. */
+    // THE BOX A ROCK IS LAID IN, not the rock (TASKS T5). Each bone's stone
+    // is made in a cube one unit on a side and stretched to its bone, as
+    // the plain box it replaced was, so that cube's corners are the box the
+    // rules score. That the rock itself stays inside it is held below, and
+    // in tests/titan-stone.
     function meshCorners(mesh) {
-        mesh.geometry.computeBoundingBox();
-        const { min, max } = mesh.geometry.boundingBox;
+        const min = { x: -0.5, y: -0.5, z: -0.5 };
+        const max = { x: 0.5, y: 0.5, z: 0.5 };
         const out = [];
         for (const x of [min.x, max.x]) {
             for (const y of [min.y, max.y]) {
@@ -740,6 +758,10 @@ describe('WHAT IS SCORED IS WHAT IS DRAWN (PLANNING 6.3)', () => {
                 const shapes = shapesOf(titan.build);
                 const meshes = [];
                 view.group.traverse((node) => { if (node.isMesh && node.name.endsWith('-box')) meshes.push(node); });
+                // Cast at the box each rock is laid in, which is what the
+                // rules score, and not at the rock, which is inside it.
+                const unit = new THREE.BoxGeometry(1, 1, 1);
+                for (const mesh of meshes) mesh.geometry = unit;
                 // A grid of rays from the seat across the titan and a little past it.
                 const h = titan.build.height;
                 for (let ix = -6; ix <= 6; ix++) {
@@ -812,10 +834,12 @@ describe('ONE VIEW SERVES EVERY KIND', () => {
                 reused.apply(pose, place);
                 made.group.updateMatrixWorld(true);
                 reused.group.updateMatrixWorld(true);
+                // Every piece that is shown. (The pieces only an apex wears
+                // are made for every view, and hidden on the rest.)
                 const boxes = (view) => {
                     const out = {};
                     view.group.traverse((node) => {
-                        if (node.isMesh) out[node.name] = new THREE.Box3().setFromObject(node);
+                        if (node.isMesh && node.visible) out[node.name] = new THREE.Box3().setFromObject(node);
                     });
                     return out;
                 };
@@ -831,19 +855,26 @@ describe('ONE VIEW SERVES EVERY KIND', () => {
         }
     });
 
-    test('and nothing is made to do it: the same meshes, the same two materials, the same cube', () => {
+    test('and nothing is made to do it: the same meshes, the same two materials, the same rocks', () => {
         const view = createTitanView(buildOf('walker', CONFIG.titans), CONFIG);
         const before = [];
         view.group.traverse((node) => { if (node.isMesh) before.push(node); });
-        const cube = view.group.getObjectByName('chest-box').geometry;
+        const rocks = before.map((mesh) => mesh.geometry);
         view.rebuild(buildOf('apex', CONFIG.titans));
         const after = [];
         view.group.traverse((node) => { if (node.isMesh) after.push(node); });
-        expect(after).toEqual(before);
-        for (const mesh of after.filter((m) => m.name.endsWith('-box'))) {
-            expect(mesh.geometry).toBe(cube);
-            expect(mesh.material).toBe(view.stone);
+        expect(new Set(after)).toEqual(new Set(before));
+        expect(after).toHaveLength(before.length);
+        before.forEach((mesh, i) => expect(mesh.geometry).toBe(rocks[i]));
+        for (const mesh of after.filter((m) => m.name.endsWith('-box'))) expect(mesh.material).toBe(view.stone);
+        // And a second view is made of the very same rocks: six views share
+        // one set.
+        const other = createTitanView(buildOf('brute', CONFIG.titans), CONFIG);
+        for (const name of ['chest-box', 'head-box', 'kneeL-box', 'plate-brow']) {
+            expect(other.group.getObjectByName(name).geometry).toBe(view.group.getObjectByName(name).geometry);
         }
+        // Each bone has a rock of its own.
+        expect(view.group.getObjectByName('chest-box').geometry).not.toBe(view.group.getObjectByName('head-box').geometry);
         // An apex is twice a walker.
         expect(view.group.getObjectByName('chest-box').scale.y).toBeCloseTo(52, 9);
     });
