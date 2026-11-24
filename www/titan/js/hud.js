@@ -31,6 +31,15 @@
  * the radio's pips carry a count, a weak-point hit turns the reticle's mark
  * to a different SHAPE, and a marker says which way with an arrow.
  *
+ * A LIVE WEAPON ICON IS NAMED, AND POINTED AT WHEN IT IS OUT OF VIEW (PRD
+ * 11.2.6 and 15.1, TASKS T4). In the frame it has its name beside it. Off
+ * to a side it has a marker at that edge with its name and the seconds it
+ * has left. Either way a small glyph goes with the name, and THE THREE
+ * GLYPHS ARE THREE SHAPES, drawn by the stylesheet: nothing tells a rocket
+ * from a lance by its color. An icon is the visitor's to find, on a
+ * schedule they can learn, so unlike a titan in the fog it is always
+ * pointed at.
+ *
  * A CALL THAT WOULD DO NOTHING IS SHOWN AS ONE (PRD 10.1.1, TASKS T3). Each
  * call's chip is drawn hollow, with a broken edge, while the rules would
  * refuse it, and says so to a screen reader (`aria-disabled`). It is NOT
@@ -189,6 +198,29 @@ export function edgeMarker(projected, frame, hud) {
 }
 
 /**
+ * Where a live icon's name goes: `{ kind: 'label', x, y }` beside the icon
+ * while it is in the frame from side to side, held inside the band the HUD
+ * leaves clear, or `{ kind: 'marker', side, y }` at the frame's edge when it
+ * is off to a side or behind. Null for no icon.
+ */
+export function placeIcon(projected, frame, hud) {
+    if (!projected) return null;
+    const aside = edgeMarker(projected, frame, hud);
+    if (aside) return { kind: 'marker', side: aside.side, y: aside.y };
+    const at = toPixels(projected, frame);
+    return {
+        kind: 'label',
+        x: clamp(at.x + hud.iconGap, hud.edge, frame.width - hud.edge - hud.iconWide),
+        y: clamp(at.y, hud.top, frame.height - hud.bottom)
+    };
+}
+
+/** What an icon's marker says: its weapon, and the whole seconds it has left. */
+export function iconText(weapon, left) {
+    return `${weaponName(weapon)} ${Math.max(1, Math.ceil(left))} s`;
+}
+
+/**
  * The living titans that have reached a stage of their arrival, or passed
  * it: `fromStage(titans, 'silhouette')` is every living titan that is a
  * silhouette or has emerged. Each is `{ id, kind, share, stage, living }`
@@ -334,7 +366,7 @@ export function createHud({ doc, config, touch = false }) {
         strike: $('strike-count'), notice: $('hud-notice'), prompt: $('prompt'),
         bars: $('titan-bars'), markers: $('edge-markers'), focus: $('focus-bar'),
         focusName: $('focus-name'), focusFill: $('focus-fill'), focusNumber: $('focus-number'),
-        live: $('announcer'), calls: $('call-buttons')
+        live: $('announcer'), calls: $('call-buttons'), icons: $('icon-marks')
     };
     // The three calls' chips. On a touch screen they are the buttons.
     const chips = { ammo: $('call-ammo'), repair: $('call-repair'), air: $('call-air') };
@@ -395,6 +427,27 @@ export function createHud({ doc, config, touch = false }) {
     }
     const pips = [];
 
+    // A live icon's name beside it, and its marker at the frame's edge.
+    // One of each: the schedules never have two icons up at once.
+    const iconLabel = make('div', 'icon-label hidden', el.icons);
+    const iconMarker = make('div', 'edge-marker icon-marker hidden', el.icons);
+    const icon = {
+        label: iconLabel,
+        labelGlyph: make('span', 'icon-glyph', iconLabel),
+        labelName: make('span', 'icon-name', iconLabel),
+        marker: iconMarker,
+        markerArrow: make('span', 'edge-arrow', iconMarker),
+        markerGlyph: make('span', 'icon-glyph', iconMarker),
+        markerName: make('span', 'edge-label', iconMarker)
+    };
+
+    /** A glyph's shape is its weapon's class, and nothing else about it. */
+    function glyph(node, weapon) {
+        if (written.get(node) === weapon) return;
+        written.set(node, weapon);
+        node.className = `icon-glyph ${weapon}`;
+    }
+
     /** Put the HUD up, or take it down. `calls` is the three call buttons,
      *  which a screenshot mode with no run leaves off. */
     function show(on, calls = on) {
@@ -417,6 +470,8 @@ export function createHud({ doc, config, touch = false }) {
         for (const bar of bars) shown(bar.node, false);
         for (const marker of markers) shown(marker.node, false);
         shown(el.focus, false);
+        shown(icon.label, false);
+        shown(icon.marker, false);
         shown(el.strike, false);
         shown(el.notice, false);
         shown(el.prompt, false);
@@ -503,6 +558,22 @@ export function createHud({ doc, config, touch = false }) {
                 marker.node.classList.toggle('right', edge.side === 'right');
                 text(marker.label, `${kindName(titan.kind)} ${percentOf(titan.share)}%`);
             }
+        }
+
+        // The live icon: its name beside it, or a marker at the edge.
+        const live = snap.icons && snap.icons[0] ? snap.icons[0] : null;
+        const where = live ? placeIcon(live.at, frame, hud) : null;
+        shown(icon.label, Boolean(where) && where.kind === 'label');
+        shown(icon.marker, Boolean(where) && where.kind === 'marker');
+        if (where && where.kind === 'label') {
+            place(icon.label, where.x, where.y);
+            glyph(icon.labelGlyph, live.weapon);
+            text(icon.labelName, weaponName(live.weapon));
+        } else if (where) {
+            place(icon.marker, where.side === 'left' ? hud.edge : frame.width - hud.edge, where.y);
+            icon.marker.classList.toggle('right', where.side === 'right');
+            glyph(icon.markerGlyph, live.weapon);
+            text(icon.markerName, iconText(live.weapon, live.left));
         }
 
         // The titan under the reticle, larger, with its name.

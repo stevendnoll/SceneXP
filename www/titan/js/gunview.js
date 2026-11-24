@@ -23,6 +23,14 @@
  * is inside `body`, whose origin is the mount under the shield. Turned
  * about the eye instead, the whole gun would swing through the frame like a
  * thing held in the hand.
+ *
+ * THE WEAPON IN HAND IS SEEN AT THE GUN TOO (TASKS T4). Each pickup puts
+ * boxes of its own on the gun: a launch tube over the barrel, a sleeve and
+ * a wide brake at the muzzle, two long rails. A CHANGE OF WEAPON IS A DIP:
+ * the gun goes down, the boxes change at the bottom where the change is
+ * least seen, and it comes up as the new thing (`swapPose`, `bodyAt`). The
+ * dip is the view's own half second and not the rules': the weapon is in
+ * hand, and fires, from the step the icon was taken.
  */
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -49,10 +57,28 @@ export function reloadPose(share, look) {
 }
 
 /**
- * Build the gun onto `camera`. Returns `{ group, body, tip, can, apply }`,
- * where `tip` is an empty object at the muzzle and `apply({ reload })` poses
- * the gun: `reload` is the share of a reload done, or null when there is
- * none.
+ * How far the gun has dipped `share` of the way through a change of weapon
+ * (0 as it begins, 1 as it ends), in radians: nothing at either end, and
+ * all of `look.dip` half way.
+ */
+export function swapPose(share, look) {
+    if (!(share > 0) || !(share < 1)) return 0;
+    return look.dip * Math.sin(Math.PI * share);
+}
+
+/** Which weapon's boxes are on the gun `share` of the way through a change
+ *  from one to another: the old until the bottom of the dip, the new after. */
+export function bodyAt(share, from, to) {
+    return share >= 0.5 ? to : from;
+}
+
+/**
+ * Build the gun onto `camera`. Returns `{ group, body, tip, can, feed,
+ * bodies, apply }`, where `tip` is an empty object at the muzzle, `bodies`
+ * the boxes of each pickup weapon by its name, and
+ * `apply({ reload, weapon }, delta)` poses the gun: `reload` is the share of
+ * a reload done, or null when there is none, `weapon` what is in hand, and
+ * `delta` the seconds a change of weapon moves on by.
  */
 export function createGunView(camera, config) {
     const gun = config.gun;
@@ -114,6 +140,24 @@ export function createGunView(camera, config) {
     feed.name = 'feed';
     put(feed, m.x + feedSpec.at[0], m.y + feedSpec.at[1], m.z + feedSpec.at[2]);
 
+    // The boxes each pickup weapon puts on the gun, placed from the muzzle
+    // as the can is, and hidden until that weapon is in hand.
+    const weaponLook = config.weaponView.gun;
+    const fitted = new THREE.MeshLambertMaterial({ color: weaponLook.color, flatShading: true });
+    const bodies = {};
+    for (const weapon of ['rockets', 'flak', 'lance']) {
+        bodies[weapon] = weaponLook[weapon].map((part) => {
+            const mesh = new THREE.Mesh(new THREE.BoxGeometry(part.size[0], part.size[1], part.size[2]), fitted);
+            mesh.name = `${weapon}-${part.name}`;
+            mesh.visible = false;
+            return put(mesh, m.x + part.at[0], m.y + part.at[1], m.z + part.at[2]);
+        });
+    }
+    // What is drawn on the gun now, and a change under way: from what, to
+    // what, and how many seconds in.
+    let drawn = 'mg';
+    let swap = null;
+
     // Where rounds leave. The orchestrator works the muzzle's place out from
     // the aim alone (stage.js gunPoint), and tests/titan-drawn holds that
     // arithmetic to where this marker really is, with the gun at rest.
@@ -121,18 +165,40 @@ export function createGunView(camera, config) {
     tip.name = 'muzzle';
     put(tip, m.x, m.y, m.z);
 
-    /** Pose the gun for this frame. */
-    function apply({ reload = null } = {}) {
+    /** Pose the gun for this frame. Returns the pose, with the weapon whose
+     *  boxes are on the gun now. */
+    function apply({ reload = null, weapon = drawn } = {}, delta = 0) {
         const pose = reloadPose(reload === null ? 0 : reload, look.reload);
+        // A change of weapon: begun when what is in hand is not what is
+        // being changed to (or drawn), and moved on by the frame.
+        if (weapon !== (swap ? swap.to : drawn)) swap = { from: drawn, to: weapon, t: 0 };
+        let dip = 0;
+        if (swap) {
+            swap.t += delta;
+            const share = swap.t / weaponLook.swap.seconds;
+            drawn = bodyAt(share, swap.from, swap.to);
+            dip = swapPose(share, weaponLook.swap);
+            if (share >= 1) swap = null;
+        }
+        for (const [name, meshes] of Object.entries(bodies)) {
+            for (const mesh of meshes) mesh.visible = name === drawn;
+        }
         // Muzzle down, and leaning away from the can so the can is seen.
-        body.rotation.set(-pose.dip, 0, -pose.roll);
+        body.rotation.set(-(pose.dip + dip), 0, -pose.roll);
         // The can drops down and a little out, and the belt goes with it.
         can.position.x = canRest.x - pose.can * 0.35;
         can.position.y = canRest.y - pose.can;
         feed.visible = pose.can < look.reload.drop * 0.1;
-        return pose;
+        return { dip: pose.dip + dip, roll: pose.roll, can: pose.can, weapon: drawn };
+    }
+
+    /** Put the gun as a run begins: the machine gun, level, nothing changing. */
+    function reset() {
+        swap = null;
+        drawn = 'mg';
+        return apply({ reload: null, weapon: 'mg' });
     }
 
     camera.add(group);
-    return { group, body, tip, can, feed, apply };
+    return { group, body, tip, can, feed, bodies, apply, reset };
 }

@@ -275,6 +275,60 @@ describe('main.js, booted without a browser', () => {
             expect(cardsUp()).toEqual(['briefing']);
         });
 
+        test('?weapon= is a run with that weapon already in hand, on the gun and on the HUD', async () => {
+            for (const [weapon, name] of [['rockets', 'Rockets'], ['flak', 'Flak cannon'], ['lance', 'Lance']]) {
+                const main = await boot({ hostname: 'localhost', search: `?weapon=${weapon}&difficulty=medium` });
+                const s = main.getState();
+                expect(s).toMatchObject({ phase: 'playing', card: null, stopped: false });
+                expect(s.run.time).toBeCloseTo(CONFIG.qa.weapon.start, 6);
+                expect(s.run.weapon).toBe(weapon);
+                // On the gun at once, level: the dip of a change is not what is being looked at.
+                expect(s.gunPose).toMatchObject({ weapon, dip: 0 });
+                main.frame(1 / 60);
+                expect(dom.el('weapon-name').textContent).toBe(name);
+                expect(dom.el('belt-count').textContent).toBe(String(CONFIG.weapons[weapon].shots));
+                dom.uninstall();
+            }
+            // A start time of its own is kept.
+            const late = await boot({ hostname: 'localhost', search: '?weapon=flak&t=30' });
+            expect(late.getState().run.time).toBeCloseTo(30, 6);
+        });
+
+        test('?weapon=…&shot= fires it at the nearest titan for that long and HOLDS the moment', async () => {
+            // Rockets for a second and a half, at a walker still 330 meters
+            // out: two in the air, with their smoke.
+            let main = await boot({ hostname: 'localhost', search: '?weapon=rockets&shot=1.5&t=50&difficulty=medium' });
+            let s = main.getState();
+            expect(s).toMatchObject({ phase: 'playing', stopped: true });
+            expect(s.run.fired).toBe(2);
+            expect(s.weapons.rockets).toBe(2);
+            expect(s.weapons.bursts).toBeGreaterThan(5);
+            expect(s.pitch).toBeGreaterThan(0);
+            for (let i = 0; i < 60; i++) main.frame(1 / 60);
+            expect(main.getState().run.time).toBe(s.run.time);
+            expect(main.getState().weapons).toEqual(s.weapons);
+            dom.uninstall();
+
+            // The lance, a tenth of a second after it fired: its line is still up.
+            main = await boot({ hostname: 'localhost', search: '?weapon=lance&shot=0.1&difficulty=medium' });
+            s = main.getState();
+            expect(s.stopped).toBe(true);
+            expect(s.run.fired).toBe(1);
+            expect(s.weapons.beams).toBe(1);
+            dom.uninstall();
+
+            // Flak for a second: four shells, and their puffs in the air.
+            main = await boot({ hostname: 'localhost', search: '?weapon=flak&shot=1&difficulty=medium' });
+            s = main.getState();
+            expect(s.run.fired).toBe(Math.floor(CONFIG.weapons.flak.perSecond) + 1);
+            expect(s.weapons.bursts).toBeGreaterThan(2);
+        });
+
+        test('NOT FROM THE PUBLIC SITE: ?weapon there is the ordinary page', async () => {
+            const main = await boot({ search: '?weapon=lance&shot=0.1' });
+            expect(main.getState()).toMatchObject({ phase: 'briefing', card: 'briefing', stopped: false, run: null });
+        });
+
         test('?card= holds a card open, and ?end= the end card with sample numbers', async () => {
             let main = await boot({ hostname: 'localhost', search: '?card=pause&difficulty=hard' });
             expect(main.getState()).toMatchObject({ phase: 'paused', card: 'pause', difficulty: 'hard' });
@@ -481,7 +535,7 @@ describe('the page carries what the scene and the site need', () => {
         // compiled on, and put away after, or the first call for air
         // support would stutter. Nothing here can draw, so the order is
         // held as text.
-        expect(source).toMatch(/strikeView\.warm\(true\);\s*frame\(0\);[\s\S]{0,200}await warmShaders\([^;]*;\s*strikeView\.warm\(false\);/);
+        expect(source).toMatch(/strikeView\.warm\(true\);\s*weaponView\.warm\(true\);\s*frame\(0\);[\s\S]{0,200}await warmShaders\([^;]*;\s*strikeView\.warm\(false\);\s*weaponView\.warm\(false\);/);
         expect(source).toMatch(/installCardScrollReset\(\{ signal \}\)/);
         // Each has a primary action for focus to land on.
         for (const id of ['start-btn', 'resume-btn', 'settings-done-btn', 'again-btn']) {
@@ -567,6 +621,19 @@ describe('the page carries what the scene and the site need', () => {
         for (const selector of ['.call-btn.unavailable', '.is-touch .call-btn.unavailable']) {
             expect(rule(selector)).not.toMatch(/display: none|pointer-events: none|visibility: hidden/);
         }
+        // A WEAPON ICON'S GLYPH IS ITS SHAPE. All three are cut from the
+        // same pale square, and each is cut differently: no glyph has a
+        // color, a size or an edge of its own.
+        const glyphs = ['rockets', 'flak', 'lance'].map((weapon) => rule(`.icon-glyph.${weapon}`));
+        for (const glyph of glyphs) {
+            expect(glyph).toMatch(/clip-path: polygon\(/);
+            expect(glyph).not.toMatch(/background|color|width|height|border/);
+        }
+        expect(new Set(glyphs.map((glyph) => glyph.match(/polygon\(([^)]*)\)/)[1])).size).toBe(3);
+        // A rocket has seven corners, a burst twelve, a slash five.
+        expect(glyphs.map((glyph) => glyph.match(/polygon\(([^)]*)\)/)[1].split(',').length)).toEqual([7, 12, 5]);
+        expect(rule('.icon-glyph')).toMatch(/background: #fff4e4/);
+        expect(visible).toMatch(/<div id="icon-marks"><\/div>/);
         // A repair's promise is hatched, so it is told from the fill by its
         // pattern, and the word beside the number says it again.
         expect(rule('.bar-promise')).toMatch(/repeating-linear-gradient/);

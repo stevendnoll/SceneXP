@@ -20,6 +20,9 @@
  *                     phone held upright
  *   reload-wide.png   the gun through a reload, in six moments (TASKS T3)
  *   reload-tall.png
+ *   weapons-wide.png  the three weapon icons as they hang (new, half gone,
+ *   weapons-tall.png  nearly gone), a rocket in the air, and the gun with
+ *                     each weapon on it (TASKS T4)
  *   strike-wide.png   an air strike in seven moments, from the flare going
  *   strike-tall.png   down to the dust standing. The flare, the smoke and
  *                     the blasts are soft additive squares on the page,
@@ -59,6 +62,8 @@ const { createTitanView } = await import('../www/titan/js/titanview.js');
 const { createGunView } = await import('../www/titan/js/gunview.js');
 const { burstAt } = await import('../www/titan/js/effects.js');
 const { createStrikeView, cuesOf, timesOf, flareSize } = await import('../www/titan/js/airstrike.js');
+const { createWeaponView, PICKUPS } = await import('../www/titan/js/weaponview.js');
+const { iconPoint } = await import('../www/titan/js/pickups.js');
 const { createPerson } = await import('../www/shared/js/people-1.0.0.js');
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -420,6 +425,66 @@ async function drawStrike(name, aspect, cellH, range = 300) {
     console.log(`strike-${name}: marker at ${range} m, ${STRIKE.map(([, label]) => label).join(' | ')} -> ${file}`);
 }
 
+// ---- weapons: the icons, a rocket, and the gun with each weapon on it ----------
+
+async function drawWeapons(name, aspect, cellH) {
+    const CELL = { w: Math.round(cellH * aspect), h: cellH };
+    const COLS = 4;
+    const sheetW = CELL.w * COLS;
+    const sheet = new Uint8Array(sheetW * CELL.h * 2 * 3).fill(255);
+    const fov = fovFor(aspect, C.lens);
+    const eye = { x: 0, y: C.seat.eyeHeight, z: 0 };
+    const entry = C.pickups.medium[0];
+    const point = iconPoint(entry, C.pickups);
+    const toIcon = { yaw: Math.atan2(point[0], -point[2]), pitch: Math.atan2(point[1] - eye.y, Math.hypot(point[0], point[2])) };
+    const cells = [
+        // The three icons, with the gun on each: new, half gone, nearly gone.
+        ...PICKUPS.map((weapon, i) => ({ icon: weapon, left: [10, 5, 1.2][i], gun: 'mg', aim: toIcon })),
+        // All three again through a long lens, to judge the shapes.
+        { close: true, gun: 'mg', aim: toIcon },
+        ...['mg', 'rockets', 'flak', 'lance'].map((gun) => ({ gun, aim: { yaw: 0, pitch: 0 } }))
+    ];
+    cells.forEach((cell, i) => {
+        const root = battlefield();
+        const cam = new THREE.PerspectiveCamera(cell.close ? 22 : fov, aspect, C.lens.near, C.lens.far);
+        cam.position.set(0, C.seat.eyeHeight, 0);
+        cam.rotation.order = 'YXZ';
+        aimCamera(cam, cell.aim.yaw, cell.aim.pitch);
+        root.add(cam);
+        const gun = createGunView(cam, C);
+        gun.group.getObjectByName('receiver').visible = false;
+        gun.group.visible = !cell.close;
+        gun.apply({ reload: null, weapon: cell.gun }, C.weaponView.gun.swap.seconds);
+        if (cell.close) {
+            // One of each, side by side, at three turns of the emblem.
+            PICKUPS.forEach((weapon, k) => {
+                const one = createWeaponView(root, C);
+                for (const mesh of [one.beamMesh, one.glow.mesh, one.dark.mesh, one.flares]) mesh.visible = false;
+                const side = (k - 1) * 4.6;
+                one.sync({
+                    icons: [{ id: 1, weapon, point: [point[0] + side * Math.cos(toIcon.yaw), point[1], point[2] + side * Math.sin(toIcon.yaw)], until: 7 }],
+                    rockets: [], time: 0
+                }, [0, 0.5, 0.25][k], eye);
+            });
+        }
+        const view = createWeaponView(root, C);
+        view.flares.visible = false;
+        view.beamMesh.visible = false;
+        view.glow.mesh.visible = false;
+        view.dark.mesh.visible = false;
+        const dir = [Math.sin(cell.aim.yaw) * Math.cos(cell.aim.pitch), Math.sin(cell.aim.pitch), -Math.cos(cell.aim.yaw) * Math.cos(cell.aim.pitch)];
+        view.sync({
+            icons: cell.icon ? [{ id: 1, weapon: cell.icon, point, until: cell.left }] : [],
+            rockets: (cell.rockets || []).map((flown) => ({ pos: [dir[0] * flown, eye.y + dir[1] * flown, dir[2] * flown], dir, flown })),
+            time: 0
+        }, 0.9, eye);
+        place(sheet, sheetW, render(root, cam, CELL.w, CELL.h, { bg: bgOf(FOG), shadows: false }), CELL.w, CELL.h, i % COLS, Math.floor(i / COLS));
+    });
+    const file = path.join(OUT, `weapons-${name}.png`);
+    await writeFile(file, png(sheetW, CELL.h * 2, sheet));
+    console.log(`weapons-${name}: rockets icon, new | flak icon, half gone | lance icon, nearly gone | all three through a long lens | the gun: machine gun | rockets | flak | lance -> ${file}`);
+}
+
 await mkdir(OUT, { recursive: true });
 const only = process.argv.slice(2);
 const want = (name) => !only.length || only.includes(name);
@@ -436,6 +501,10 @@ if (want('frames')) {
 if (want('reload')) {
     await drawReload('wide', 16 / 9, 420);
     await drawReload('tall', 9 / 19.5, 640);
+}
+if (want('weapons')) {
+    await drawWeapons('wide', 16 / 9, 420);
+    await drawWeapons('tall', 9 / 19.5, 640);
 }
 if (want('strike')) {
     await drawStrike('wide', 16 / 9, 400);

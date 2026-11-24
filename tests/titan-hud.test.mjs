@@ -17,7 +17,7 @@ import { installThree, uninstallAll } from './helpers/three-stub.mjs';
 const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
 const {
     clockText, kindName, weaponName, levelName, callText, refusalText, strikeText, sideOf, percentOf,
-    projectToFrame, aimOfFrame, toPixels, placeBar, edgeMarker, shownTitans, fromStage, healthQuarter,
+    projectToFrame, aimOfFrame, toPixels, placeBar, edgeMarker, placeIcon, iconText, shownTitans, fromStage, healthQuarter,
     createAnnouncer, sentencesFor, resultLine, resultDetail, accuracyOf, createHud
 } = await import('../www/titan/js/hud.js');
 const { REFUSALS, createRadio, spend, heldAt, nextReturn, sharesAt } = await import('../www/titan/js/radio.js');
@@ -767,6 +767,93 @@ describe('the HUD on the page', () => {
             hud.update(snap({ health: 40, repair: 35 }), WIDE, 0);
             hud.reset({ difficulty: 'easy', calls: 3 });
             expect(dom.el('game-hud').classList.contains('repairing')).toBe(false);
+        });
+    });
+
+    describe('A LIVE WEAPON ICON IS NAMED, AND POINTED AT WHEN IT IS OUT OF VIEW (TASKS T4)', () => {
+        const IN = { x: 0.3, y: 0.4, ahead: true };
+        const label = () => dom.el('icon-marks').children[0];
+        const marker = () => dom.el('icon-marks').children[1];
+        const up = (node) => !node.classList.contains('hidden');
+        const one = (weapon, at, left = 8.4) => [{ id: 1, weapon, left, at }];
+
+        test('in the frame: its name beside it, to its right, and no marker', () => {
+            const where = placeIcon(IN, WIDE, HUD);
+            const at = toPixels(IN, WIDE);
+            expect(where).toEqual({ kind: 'label', x: at.x + CONFIG.hud.iconGap, y: at.y });
+            hud.update(snap({ icons: one('rockets', IN) }), WIDE, 0);
+            expect([up(label()), up(marker())]).toEqual([true, false]);
+            expect(label().children[1].textContent).toBe('Rockets');
+            expect(label().style.transform).toBe(`translate(${Math.round(where.x)}px, ${Math.round(where.y)}px)`);
+        });
+
+        test('its name is held inside the frame: off the top it stays under the chips, and near the right edge it does not run off it', () => {
+            const high = placeIcon({ x: 0, y: 1.6, ahead: true }, WIDE, HUD);
+            expect(high).toMatchObject({ kind: 'label', y: CONFIG.hud.top });
+            const low = placeIcon({ x: 0, y: -1.6, ahead: true }, WIDE, HUD);
+            expect(low.y).toBe(WIDE.height - CONFIG.hud.bottom);
+            const right = placeIcon({ x: 0.98, y: 0, ahead: true }, TALL, HUD);
+            expect(right.kind).toBe('label');
+            expect(right.x).toBe(TALL.width - CONFIG.hud.edge - CONFIG.hud.iconWide);
+        });
+
+        test('off to a side, or behind: a marker at that edge with its name and the seconds it has left, and no label', () => {
+            for (const [at, side] of [[{ x: 1.7, y: 0.2, ahead: true }, 'right'], [{ x: -1.2, y: 0, ahead: true }, 'left'], [{ x: 2, y: 0, ahead: false }, 'right'], [{ x: -2, y: 0, ahead: false }, 'left']]) {
+                expect(placeIcon(at, WIDE, HUD)).toMatchObject({ kind: 'marker', side });
+                hud.update(snap({ icons: one('lance', at, 3.2) }), WIDE, 0);
+                expect([up(label()), up(marker())]).toEqual([false, true]);
+                expect(marker().classList.contains('right')).toBe(side === 'right');
+                expect(marker().children[2].textContent).toBe('Lance 4 s');
+            }
+        });
+
+        test('UNLIKE A TITAN IN THE FOG, AN ICON IS ALWAYS POINTED AT: it is the visitor\'s to find, on a schedule they can learn', () => {
+            // A titan that is only a silhouette, off to the side, has no marker. An icon there has one.
+            const aside = { x: 2, y: 0, ahead: true };
+            hud.update(snap({ titans: [{ id: 3, kind: 'walker', stage: 'silhouette', living: true, share: 1, head: aside }], icons: one('flak', aside) }), WIDE, 0);
+            expect(dom.el('edge-markers').children.every((node) => node.classList.contains('hidden'))).toBe(true);
+            expect(up(marker())).toBe(true);
+        });
+
+        test('the seconds are whole and never nothing while it is still there', () => {
+            expect(iconText('rockets', 10)).toBe('Rockets 10 s');
+            expect(iconText('flak', 9.01)).toBe('Flak cannon 10 s');
+            expect(iconText('lance', 0.02)).toBe('Lance 1 s');
+            expect(iconText('lance', 0)).toBe('Lance 1 s');
+        });
+
+        test('ICONS ARE TOLD APART BY SHAPE: each weapon\'s glyph is its own class, on the label and on the marker, and nothing else differs', () => {
+            const classes = new Set();
+            for (const weapon of Object.keys(CONFIG.weapons)) {
+                hud.update(snap({ icons: one(weapon, IN) }), WIDE, 0);
+                expect(label().children[0].className).toBe(`icon-glyph ${weapon}`);
+                classes.add(label().children[0].className);
+                hud.update(snap({ icons: one(weapon, { x: 2, y: 0, ahead: true }) }), WIDE, 0);
+                expect(marker().children[1].className).toBe(`icon-glyph ${weapon}`);
+                // The same marker, the same arrow, whichever weapon: only the glyph and the words change.
+                expect(marker().className).toBe('edge-marker icon-marker right');
+                expect(marker().children[0].className).toBe('edge-arrow');
+            }
+            expect(classes.size).toBe(3);
+        });
+
+        test('no icon, no name and no marker, and a new run starts with neither', () => {
+            hud.update(snap({ icons: one('rockets', IN) }), WIDE, 0);
+            hud.update(snap({ icons: [] }), WIDE, 0.1);
+            expect([up(label()), up(marker())]).toEqual([false, false]);
+            // A new run, started while a marker is up, and one started while a name is.
+            hud.update(snap({ icons: one('rockets', { x: 2, y: 0, ahead: true }) }), WIDE, 0.2);
+            expect([up(label()), up(marker())]).toEqual([false, true]);
+            hud.reset({ difficulty: 'easy', calls: 3 });
+            expect([up(label()), up(marker())]).toEqual([false, false]);
+            hud.update(snap({ icons: one('rockets', IN) }), WIDE, 0.25);
+            expect([up(label()), up(marker())]).toEqual([true, false]);
+            hud.reset({ difficulty: 'easy', calls: 3 });
+            expect([up(label()), up(marker())]).toEqual([false, false]);
+            // A caller that says nothing about icons shows none.
+            hud.update(snap(), WIDE, 0.3);
+            expect([up(label()), up(marker())]).toEqual([false, false]);
+            expect(placeIcon(null, WIDE, HUD)).toBeNull();
         });
     });
 

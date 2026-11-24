@@ -17,9 +17,10 @@
 import { jest } from '@jest/globals';
 import { installThree } from './helpers/three-stub.mjs';
 import { installDom, flushAsync, fire } from './helpers/dom-stub.mjs';
-import { aimAtBox } from './helpers/titan-bot.mjs';
+import { aimAtBox, anglesTo } from './helpers/titan-bot.mjs';
 
 const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
+const { giveWeapon } = await import('../www/titan/js/gun.js');
 
 const KEYS = CONFIG.storage;
 const HZ = CONFIG.sim.hz;
@@ -368,7 +369,7 @@ describe('a visitor at the page', () => {
             await boot();
             start();
             main.frame(STEP);
-            expect(main.getState().gunPose).toEqual({ dip: 0, roll: 0, can: 0 });
+            expect(main.getState().gunPose).toEqual({ dip: 0, roll: 0, can: 0, weapon: 'mg' });
             key('Space');
             play(2);
             keyUp('Space');
@@ -387,7 +388,7 @@ describe('a visitor at the page', () => {
             expect(text('belt-note')).toBe('Reloading');
             play(CONFIG.gun.reload / 2 + 0.05);
             expect(run().belt).toBe(CONFIG.gun.belt);
-            expect(main.getState().gunPose).toEqual({ dip: 0, roll: 0, can: 0 });
+            expect(main.getState().gunPose).toEqual({ dip: 0, roll: 0, can: 0, weapon: 'mg' });
         });
 
         test('a restart in the middle of a reload puts the gun level', async () => {
@@ -401,9 +402,9 @@ describe('a visitor at the page', () => {
             expect(main.getState().gunPose.dip).toBeGreaterThan(0.1);
             dom.el('pause-btn').click();
             dom.el('restart-btn').click();
-            expect(main.getState().gunPose).toEqual({ dip: 0, roll: 0, can: 0 });
+            expect(main.getState().gunPose).toEqual({ dip: 0, roll: 0, can: 0, weapon: 'mg' });
             main.frame(STEP);
-            expect(main.getState().gunPose).toEqual({ dip: 0, roll: 0, can: 0 });
+            expect(main.getState().gunPose).toEqual({ dip: 0, roll: 0, can: 0, weapon: 'mg' });
         });
 
         test('EACH CALL\'S CHIP SHOWS WHETHER IT WOULD DO ANYTHING, as the run changes under it', async () => {
@@ -627,6 +628,241 @@ describe('a visitor at the page', () => {
         test('the page opens with the strike put away, though it was shown for the frame the shaders are compiled on', async () => {
             await boot();
             expect(strike()).toEqual({ marked: false, aircraft: 0, runs: 0, cues: 0, bursts: 0 });
+        });
+    });
+
+    describe('THE WEAPONS CAN BE SEEN (TASKS T4)', () => {
+        const weapons = () => main.getState().weapons;
+        const sim = () => main.__test__.sim();
+        const marks = () => dom.el('icon-marks').children;
+        const up = (node) => !node.classList.contains('hidden');
+        const NONE = { icons: 0, ticks: 0, turn: 0, rockets: 0, beams: 0, bursts: 0 };
+        const FIRST = CONFIG.pickups.easy[0];
+        /** Play to just after the first icon of an Easy run appears, with nobody firing. */
+        const untilIcon = () => {
+            start('easy');
+            play(FIRST.at + 0.1);
+            expect(sim().state.icons).toHaveLength(1);
+        };
+        /** Put the gun on something, and hold it there. */
+        const aimAt = (point) => {
+            const at = anglesTo(point, CONFIG);
+            main.__test__.aim().set(at.yaw, at.pitch);
+        };
+        /** A weapon in hand, as if its icon had just been taken. */
+        const hand = (weapon) => {
+            giveWeapon(sim().state.gun, weapon, CONFIG, []);
+            play(CONFIG.weaponView.gun.swap.seconds + 0.05);
+        };
+
+        test('AN ICON APPEARS AT ITS MOMENT, is drawn, is named beside itself, and is said', async () => {
+            await boot();
+            start('easy');
+            play(FIRST.at - 0.5);
+            expect(weapons()).toEqual(NONE);
+            expect(marks().map(up)).toEqual([false, false]);
+            play(0.6);
+            expect(weapons().icons).toBe(1);
+            // Its ring is whole, and half gone five seconds on. Its emblem has turned.
+            expect(weapons().ticks).toBe(CONFIG.weaponView.icon.ring.ticks);
+            expect(weapons().turn).toBeGreaterThan(0);
+            // The gun is level and the icon is up and to the right of it: in the frame.
+            expect(marks().map(up)).toEqual([true, false]);
+            expect(marks()[0].children[0].className).toBe('icon-glyph rockets');
+            expect(marks()[0].children[1].textContent).toBe('Rockets');
+            expect(text('hud-notice')).toBe('New weapon: Rockets. Shoot its icon to take it.');
+            play(CONFIG.pickups.live / 2);
+            expect(weapons().ticks).toBe(CONFIG.weaponView.icon.ring.ticks / 2);
+        });
+
+        test('a pause holds an icon as it is: its ring does not run down and its emblem does not turn', async () => {
+            await boot();
+            untilIcon();
+            play(2);
+            const before = weapons();
+            expect(before.ticks).toBeLessThan(CONFIG.weaponView.icon.ring.ticks);
+            dom.el('pause-btn').click();
+            play(15);
+            expect(weapons()).toEqual(before);
+            dom.el('resume-btn').click();
+            play(1);
+            expect(weapons().turn).toBeGreaterThan(before.turn);
+            expect(weapons().ticks).toBeLessThan(before.ticks);
+        });
+
+        test('turned away from it, the visitor is pointed at it, with the seconds it has left', async () => {
+            await boot();
+            untilIcon();
+            // The icon is thirteen degrees to the right. The gun goes hard left.
+            main.__test__.aim().set(-CONFIG.seat.yawLimit, 0);
+            play(1);
+            expect(marks().map(up)).toEqual([false, true]);
+            expect(marks()[1].classList.contains('right')).toBe(true);
+            expect(marks()[1].children[1].className).toBe('icon-glyph rockets');
+            expect(marks()[1].children[2].textContent).toBe(`Rockets ${Math.ceil(CONFIG.pickups.live - 1.1)} s`);
+        });
+
+        test('left alone it leaves after its ten seconds, and takes its name with it', async () => {
+            await boot();
+            untilIcon();
+            play(CONFIG.pickups.live);
+            expect(weapons().icons).toBe(0);
+            expect(marks().map(up)).toEqual([false, false]);
+            expect(run().weapon).toBe('mg');
+        });
+
+        test('SHOT, IT IS TAKEN: the weapon is on the HUD at once, and on the gun after the dip of the change', async () => {
+            await boot();
+            untilIcon();
+            aimAt(sim().state.icons[0].point);
+            key('Space');
+            play(0.2);
+            keyUp('Space');
+            expect(run().weapon).toBe('rockets');
+            expect(weapons().icons).toBe(0);
+            expect(text('weapon-name')).toBe('Rockets');
+            expect(text('hud-notice')).toBe('Rockets in hand.');
+            // The gun is still coming down: the machine gun is on it yet.
+            expect(main.getState().gunPose.dip).toBeGreaterThan(0);
+            play(CONFIG.weaponView.gun.swap.seconds);
+            expect(main.getState().gunPose).toEqual({ dip: 0, roll: 0, can: 0, weapon: 'rockets' });
+        });
+
+        test('ROCKETS: each is drawn once it is clear of the gun, lays its smoke as it flies, and bursts where it lands', async () => {
+            await boot();
+            start('easy');
+            play(1);
+            hand('rockets');
+            // Into the plain, three hundred meters out: two seconds of flight.
+            aimAt([0, 0, -300]);
+            key('Space');
+            main.frame(STEP);
+            keyUp('Space');
+            expect(run().fired).toBe(1);
+            // Not drawn yet: it is still in the visitor's face.
+            expect(weapons()).toMatchObject({ rockets: 0, bursts: 0 });
+            play(0.5);
+            expect(weapons().rockets).toBe(1);
+            const early = weapons().bursts;
+            expect(early).toBeGreaterThan(0);
+            play(0.5);
+            expect(weapons().bursts).toBeGreaterThan(early);
+            // It lands: the rocket is gone, and its blast and smoke are there.
+            play(1.3);
+            expect(weapons().rockets).toBe(0);
+            expect(weapons().bursts).toBeGreaterThan(0);
+            // And in the end the air is clear.
+            play(4);
+            expect(weapons()).toEqual(NONE);
+            // No tracer was fired for it: a rocket is a thing in the air.
+            expect(main.getState().rounds).toBe(0);
+        });
+
+        test('THE LANCE: one line for each shot, up for under half a second, and no tracer', async () => {
+            await boot();
+            start('easy');
+            play(1);
+            hand('lance');
+            aimAt([0, 0, -300]);
+            key('Space');
+            main.frame(STEP);
+            keyUp('Space');
+            expect(run().fired).toBe(1);
+            expect(weapons().beams).toBe(1);
+            expect(main.getState().tracers).toBe(0);
+            play(CONFIG.weaponView.beam.life + 0.05);
+            expect(weapons().beams).toBe(0);
+        });
+
+        test('FLAK: a tracer for each shell, and a puff where it bursts', async () => {
+            await boot();
+            start('easy');
+            play(1);
+            hand('flak');
+            aimAt([0, 0, -200]);
+            key('Space');
+            play(0.6);
+            keyUp('Space');
+            // Four a second: one at once, and one each quarter second after.
+            expect(run().fired).toBe(3);
+            expect(main.getState().rounds).toBe(run().fired);
+            // Two hundred meters at three hundred a second: the first has burst.
+            play(0.4);
+            expect(weapons().bursts).toBeGreaterThan(0);
+            expect(weapons().rockets).toBe(0);
+            play(3);
+            expect(weapons()).toEqual(NONE);
+        });
+
+        test('A PAUSE HOLDS EVERYTHING IN THE AIR: the rocket, its smoke, and the gun half way through its dip', async () => {
+            await boot();
+            start('easy');
+            play(1);
+            giveWeapon(sim().state.gun, 'rockets', CONFIG, []);
+            play(CONFIG.weaponView.gun.swap.seconds * 0.3);
+            aimAt([0, 0, -400]);
+            key('Space');
+            main.frame(STEP);
+            keyUp('Space');
+            play(0.4);
+            hand('lance');
+            key('Space');
+            main.frame(STEP);
+            keyUp('Space');
+            giveWeapon(sim().state.gun, 'flak', CONFIG, []);
+            play(0.1);
+            const before = { weapons: weapons(), pose: main.getState().gunPose };
+            expect(before.weapons).toMatchObject({ rockets: 1, beams: 1 });
+            expect(before.pose.dip).toBeGreaterThan(0);
+            dom.el('pause-btn').click();
+            play(20);
+            expect(weapons()).toEqual(before.weapons);
+            expect(main.getState().gunPose).toEqual(before.pose);
+        });
+
+        test('A RESTART CLEARS THEM ALL, and puts the machine gun back on the gun', async () => {
+            await boot();
+            untilIcon();
+            hand('rockets');
+            aimAt([0, 0, -400]);
+            key('Space');
+            play(1.2);
+            keyUp('Space');
+            expect(weapons().rockets).toBeGreaterThan(0);
+            expect(weapons().icons).toBe(1);
+            dom.el('pause-btn').click();
+            dom.el('restart-btn').click();
+            expect(weapons()).toEqual(NONE);
+            expect(main.getState().gunPose).toEqual({ dip: 0, roll: 0, can: 0, weapon: 'mg' });
+            main.frame(STEP);
+            expect(marks().map(up)).toEqual([false, false]);
+            expect(text('weapon-name')).toBe('Machine gun');
+            // And leaving for the briefing does the same, with a rocket in the air.
+            hand('rockets');
+            aimAt([0, 0, -400]);
+            key('Space');
+            play(1);
+            keyUp('Space');
+            expect(weapons().rockets).toBeGreaterThan(0);
+            expect(weapons().bursts).toBeGreaterThan(0);
+            dom.el('pause-btn').click();
+            dom.el('pause-level-btn').click();
+            expect(weapons()).toEqual(NONE);
+            expect(main.getState().gunPose.weapon).toBe('mg');
+        });
+
+        test('spent, the machine gun comes back: on the HUD at once, and on the gun after the dip', async () => {
+            await boot();
+            start('easy');
+            play(1);
+            hand('lance');
+            aimAt([0, 0, -300]);
+            key('Space');
+            play(CONFIG.weapons.lance.shots / CONFIG.weapons.lance.perSecond + 0.2);
+            expect(run().weapon).toBe('mg');
+            keyUp('Space');
+            play(CONFIG.weaponView.gun.swap.seconds + 0.1);
+            expect(main.getState().gunPose).toMatchObject({ weapon: 'mg', dip: 0 });
         });
     });
 

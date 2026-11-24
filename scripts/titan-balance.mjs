@@ -37,7 +37,8 @@ const runs = Number(process.argv[2]) || 40;
 const seed = Number(process.argv[3]) || 20261123;
 
 const pad = (value, width) => String(value).padStart(width);
-const clock = (seconds) => (seconds ? `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}` : '-');
+// Rounded to a whole second first, so fifty-nine and a half is the next minute and never "5:60".
+const clock = (seconds) => (seconds ? `${Math.floor(Math.round(seconds) / 60)}:${String(Math.round(seconds) % 60).padStart(2, '0')}` : '-');
 
 console.log(`Titan Defense balance, ${runs} runs a row, seed ${seed}`);
 console.log('difficulty  player      wins  won in  lost at  hits  seam  weak  ammo  repair  air  icons  fell at  arrived  blows');

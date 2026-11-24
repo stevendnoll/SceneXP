@@ -29,7 +29,7 @@ const {
     fovFor, acrossFor, aimCamera, aimDirection, turnByAim, gunPoint, skyColorAt, rgbOf, buildScene
 } = await import('../www/titan/js/stage.js');
 const { createTitanView, seamColorAt, blotOpacity } = await import('../www/titan/js/titanview.js');
-const { createGunView, reloadPose } = await import('../www/titan/js/gunview.js');
+const { createGunView, reloadPose, swapPose, bodyAt } = await import('../www/titan/js/gunview.js');
 const { shapesOf, cornersOf, firstHit } = await import('../www/titan/js/zones.js');
 const { createTitan, stepTitan, hurtTitan, poseOf } = await import('../www/titan/js/titans.js');
 
@@ -205,7 +205,7 @@ describe('THE RELOAD IS SEEN AT THE GUN (PRD 10.2.1, TASKS T3)', () => {
         test('at rest it is the gun it always was: nothing turned, and the muzzle where the tracers leave it', () => {
             const pose = gun.apply({ reload: null });
             camera.updateMatrixWorld(true);
-            expect(pose).toEqual(REST);
+            expect(pose).toEqual({ ...REST, weapon: 'mg' });
             expect(gun.body.rotation.x).toBeCloseTo(0, 12);
             expect(gun.body.rotation.z).toBeCloseTo(0, 12);
             const tip = at(gun.tip);
@@ -334,6 +334,171 @@ describe('THE RELOAD IS SEEN AT THE GUN (PRD 10.2.1, TASKS T3)', () => {
         // The pose is a share of the reload, so it cannot outlast it. What
         // can be wrong is the reload being too short to read.
         expect(CONFIG.gun.reload).toBeGreaterThanOrEqual(1.5);
+    });
+});
+
+describe('THE WEAPON IN HAND IS SEEN AT THE GUN (TASKS T4)', () => {
+    const LOOK = CONFIG.weaponView.gun;
+    const WEAPONS = ['rockets', 'flak', 'lance'];
+    const BARREL = 0.1;
+    const at = (object) => object.getWorldPosition(new THREE.Vector3());
+
+    test('a change of weapon is a dip: nothing at either end, all of it half way, and the boxes change at the bottom', () => {
+        for (const share of [0, 1, -1, 2, NaN, undefined]) expect([share, swapPose(share, LOOK.swap)]).toEqual([share, 0]);
+        expect(swapPose(0.5, LOOK.swap)).toBeCloseTo(LOOK.swap.dip, 12);
+        expect(swapPose(0.25, LOOK.swap)).toBeCloseTo(swapPose(0.75, LOOK.swap), 12);
+        expect(swapPose(0.25, LOOK.swap)).toBeLessThan(LOOK.swap.dip);
+        // Smooth away from rest, so it begins and ends without a jump.
+        expect(swapPose(0.02, LOOK.swap)).toBeLessThan(LOOK.swap.dip * 0.08);
+        expect(bodyAt(0, 'mg', 'rockets')).toBe('mg');
+        expect(bodyAt(0.49, 'mg', 'rockets')).toBe('mg');
+        expect(bodyAt(0.5, 'mg', 'rockets')).toBe('rockets');
+        expect(bodyAt(1.7, 'mg', 'rockets')).toBe('rockets');
+        // Quick: a weapon is in hand, and fires, from the step it is taken.
+        expect(LOOK.swap.seconds).toBeLessThanOrEqual(0.6);
+        expect(LOOK.swap.seconds).toBeGreaterThanOrEqual(0.3);
+    });
+
+    test('each weapon has boxes of its own, and no two weapons the same ones', () => {
+        const outline = (weapon) => LOOK[weapon].map((part) => `${part.name}:${part.size.join('x')}@${part.at.join(',')}`).join('|');
+        expect(new Set(WEAPONS.map(outline)).size).toBe(3);
+        for (const weapon of WEAPONS) expect(LOOK[weapon].length).toBeGreaterThan(0);
+    });
+
+    test('NONE STANDS HIGHER THAN THE BARREL, AND ALL ARE OUT AT ITS FAR END, so nothing stands over what the reticle is on', () => {
+        for (const weapon of WEAPONS) {
+            for (const part of LOOK[weapon]) {
+                // `at` is from the muzzle, on the barrel's own axis.
+                expect([weapon, part.name, part.at[1] + part.size[1] / 2 <= BARREL / 2 + 1e-9]).toEqual([weapon, part.name, true]);
+                // Its near end is no nearer the eye than 0.7 m back from the muzzle.
+                expect([weapon, part.name, part.at[2] + part.size[2] / 2 <= 0.7 + 1e-9]).toEqual([weapon, part.name, true]);
+            }
+        }
+    });
+
+    test('on every screen, with any weapon on it, the gun\'s top line in the frame is no higher than a hand above the bare barrel\'s', () => {
+        for (const [name, aspect] of SHAPES) {
+            const top = (weapon) => {
+                const camera = cameraFor(aspect);
+                const gun = createGunView(camera, CONFIG);
+                gun.apply({ reload: null, weapon }, LOOK.swap.seconds);
+                camera.updateMatrixWorld(true);
+                let highest = -Infinity;
+                gun.body.traverse((object) => {
+                    if (!object.isMesh || !object.visible || object.name === 'receiver') return;
+                    const box = new THREE.Box3().setFromObject(object);
+                    for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
+                        highest = Math.max(highest, new THREE.Vector3(x, y, z).project(camera).y);
+                    }
+                });
+                return highest;
+            };
+            const bare = top('mg');
+            for (const weapon of WEAPONS) expect([name, weapon, top(weapon) - bare < 0.08]).toEqual([name, weapon, true]);
+        }
+    });
+
+    describe('on the real gun', () => {
+        let camera;
+        let gun;
+        const shown = () => WEAPONS.filter((weapon) => gun.bodies[weapon].some((mesh) => mesh.visible));
+        beforeEach(() => {
+            camera = cameraFor(16 / 9);
+            gun = createGunView(camera, CONFIG);
+            camera.updateMatrixWorld(true);
+        });
+
+        test('with the machine gun in hand none of them is on it', () => {
+            // As built, before anything has posed it: the briefing and the
+            // posed screenshot states draw the gun and never pose it.
+            expect(shown()).toEqual([]);
+            for (const weapon of WEAPONS) expect(gun.bodies[weapon].every((mesh) => mesh.visible === false)).toBe(true);
+            expect(gun.apply({ reload: null })).toMatchObject({ weapon: 'mg', dip: 0 });
+            expect(shown()).toEqual([]);
+            for (const weapon of WEAPONS) expect(gun.bodies[weapon]).toHaveLength(LOOK[weapon].length);
+        });
+
+        test('TAKING A WEAPON: the gun dips, the boxes change at the bottom, and it comes up as the new thing', () => {
+            const half = LOOK.swap.seconds / 2;
+            // The step it is taken on: nothing has moved yet.
+            expect(gun.apply({ reload: null, weapon: 'rockets' }, 0)).toMatchObject({ weapon: 'mg', dip: 0 });
+            expect(shown()).toEqual([]);
+            // Just before the bottom: well down, and still the old gun.
+            const before = gun.apply({ reload: null, weapon: 'rockets' }, half * 0.9);
+            expect(before.weapon).toBe('mg');
+            expect(before.dip).toBeGreaterThan(LOOK.swap.dip * 0.9);
+            expect(gun.body.rotation.x).toBeCloseTo(-before.dip, 12);
+            // Just after: the new one.
+            const after = gun.apply({ reload: null, weapon: 'rockets' }, half * 0.2);
+            expect(after.weapon).toBe('rockets');
+            expect(shown()).toEqual(['rockets']);
+            // And level again when it is done.
+            const done = gun.apply({ reload: null, weapon: 'rockets' }, half);
+            expect(done).toMatchObject({ weapon: 'rockets', dip: 0 });
+            expect(gun.body.rotation.x).toBeCloseTo(0, 12);
+            expect(shown()).toEqual(['rockets']);
+        });
+
+        test('a clock that stands still changes nothing: a pause in the middle of the dip holds it there', () => {
+            gun.apply({ reload: null, weapon: 'flak' }, LOOK.swap.seconds * 0.3);
+            const held = gun.body.rotation.x;
+            for (let i = 0; i < 30; i++) gun.apply({ reload: null, weapon: 'flak' }, 0);
+            expect(gun.body.rotation.x).toBe(held);
+            expect(shown()).toEqual([]);
+        });
+
+        test('spent: it dips again and the machine gun comes back, and one weapon taken over another changes straight to it', () => {
+            gun.apply({ reload: null, weapon: 'lance' }, LOOK.swap.seconds);
+            expect(shown()).toEqual(['lance']);
+            gun.apply({ reload: null, weapon: 'mg' }, LOOK.swap.seconds * 0.6);
+            expect(shown()).toEqual([]);
+            gun.apply({ reload: null, weapon: 'mg' }, LOOK.swap.seconds);
+            expect(gun.apply({ reload: null, weapon: 'mg' })).toMatchObject({ weapon: 'mg', dip: 0 });
+            // Rockets, and flak taken before the rockets are even up.
+            gun.apply({ reload: null, weapon: 'rockets' }, LOOK.swap.seconds * 0.2);
+            gun.apply({ reload: null, weapon: 'flak' }, 0);
+            const done = gun.apply({ reload: null, weapon: 'flak' }, LOOK.swap.seconds);
+            expect(done).toMatchObject({ weapon: 'flak', dip: 0 });
+            expect(shown()).toEqual(['flak']);
+        });
+
+        test('a reload and a change at once: the gun is down by both, and level when both are done', () => {
+            const both = gun.apply({ reload: 0.5, weapon: 'rockets' }, LOOK.swap.seconds / 2);
+            expect(both.dip).toBeCloseTo(CONFIG.gunView.reload.dip + LOOK.swap.dip, 6);
+            expect(gun.apply({ reload: null, weapon: 'rockets' }, LOOK.swap.seconds).dip).toBe(0);
+        });
+
+        test('a new run puts the machine gun back at once, whatever was on it or changing', () => {
+            gun.apply({ reload: null, weapon: 'lance' }, LOOK.swap.seconds * 0.7);
+            expect(shown()).toEqual(['lance']);
+            expect(gun.reset()).toEqual({ dip: 0, roll: 0, can: 0, weapon: 'mg' });
+            expect(shown()).toEqual([]);
+            expect(gun.body.rotation.x).toBeCloseTo(0, 12);
+            // And nothing is left changing.
+            expect(gun.apply({ reload: null, weapon: 'mg' }, 0.1)).toMatchObject({ weapon: 'mg', dip: 0 });
+        });
+
+        test('the muzzle is where it was with any weapon on the gun: the tracers still leave from it', () => {
+            const rest = at(gun.tip);
+            for (const weapon of WEAPONS) {
+                gun.apply({ reload: null, weapon }, LOOK.swap.seconds);
+                camera.updateMatrixWorld(true);
+                expect(at(gun.tip).distanceTo(rest)).toBeLessThan(1e-9);
+            }
+        });
+
+        test('what a weapon adds is at the muzzle: its boxes are well ahead of the shield, not back at it', () => {
+            const shield = gun.body.children.find((child) => child.name === 'shield');
+            for (const weapon of WEAPONS) {
+                gun.apply({ reload: null, weapon }, LOOK.swap.seconds);
+                camera.updateMatrixWorld(true);
+                for (const mesh of gun.bodies[weapon]) {
+                    const box = new THREE.Box3().setFromObject(mesh);
+                    // Every part of it is at least 0.6 m ahead of the shield (further from the eye).
+                    expect([weapon, mesh.name, box.max.z < at(shield).z - 0.6]).toEqual([weapon, mesh.name, true]);
+                }
+            }
+        });
     });
 });
 

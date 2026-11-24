@@ -111,6 +111,43 @@ describe('the scripted players', () => {
     });
 });
 
+describe('EACH WEAPON ARRIVES WHEN IT HAS SOMETHING TO DO (TASKS T4)', () => {
+    // The first icon of a run is the one a good player can meet over an
+    // empty plain: the first titan is down and the second is still in the
+    // fog. Measured 2026-11-24 with the first rockets ten seconds sooner
+    // than they are now: the skilled player had a titan in view while that
+    // icon hung in 5 runs of 20 on Medium and in none of 20 on Hard.
+    const firstIcons = async ({ difficulty, player, seeds }, load) => {
+        const { TITAN_CONFIG } = await load('www/titan/js/config.js');
+        const { iconsWithTargets } = await load('tests/helpers/titan-bot.mjs');
+        return seeds.map((seed) => iconsWithTargets(TITAN_CONFIG, difficulty, player, seed, 1)[0]);
+    };
+    const SEEDS = Array.from({ length: 12 }, (_, i) => (SEED + i * 7919) >>> 0);
+
+    test('the first icon of a run never hangs over an empty plain, for either player who takes icons, on any difficulty', async () => {
+        const jobs = [];
+        for (const difficulty of ['easy', 'medium', 'hard']) {
+            for (const player of ['competent', 'skilled']) {
+                jobs.push(outside(firstIcons, { difficulty, player, seeds: SEEDS }).then((seen) => ({ difficulty, player, seen })));
+            }
+        }
+        for (const { difficulty, player, seen } of await Promise.all(jobs)) {
+            expect(seen).toHaveLength(SEEDS.length);
+            expect([difficulty, player, seen.filter(Boolean).length]).toEqual([difficulty, player, SEEDS.length]);
+        }
+    });
+
+    test('and the schedules are still what the brief asks: the same list every run, in time order, a different one for each difficulty', () => {
+        const lists = ['easy', 'medium', 'hard'].map((difficulty) => CONFIG.pickups[difficulty]);
+        for (const list of lists) {
+            for (let i = 1; i < list.length; i++) expect(list[i].at).toBeGreaterThan(list[i - 1].at + CONFIG.pickups.live);
+            // Rockets first, on every difficulty: the plainest of the three to use.
+            expect(list[0].weapon).toBe('rockets');
+        }
+        expect(lists.map((list) => list.length)).toEqual([2, 4, 6]);
+    });
+});
+
 describe('THE FOUR BANDS', () => {
     test('the modest player wins Easy most of the time', async () => {
         // Measured 2026-11-23: 10 of 10 here, and 40 of 40 on each of two

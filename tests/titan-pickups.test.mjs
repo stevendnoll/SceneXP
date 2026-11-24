@@ -23,6 +23,7 @@ const { createTitan, stepTitan, hurtTitan, poseOf } = await import('../www/titan
 const { createSim } = await import('../www/titan/js/sim.js');
 const { WEAPONS, giveWeapon } = await import('../www/titan/js/gun.js');
 const { fovFor, acrossFor } = await import('../www/titan/js/stage.js');
+const { projectToFrame, aimOfFrame } = await import('../www/titan/js/hud.js');
 
 const DIFFICULTIES = ['easy', 'medium', 'hard'];
 const KINDS = Object.keys(CONFIG.titans.kinds);
@@ -333,6 +334,37 @@ describe('taking one, through the rules', () => {
         expect(round.meets).not.toBe('icon');
         const events = stepFor(sim, 1, { taps: [anglesTo(off, CONFIG)] });
         expect(events.find((e) => e.type === 'icon-taken')).toMatchObject({ id: icon.id, by: 'tap' });
+    });
+
+    test('A TAP INSIDE THE RING ON THE SCREEN TAKES IT, anywhere in it, on a wide screen and a tall one, wherever the gun points', () => {
+        // The ring that is drawn is as wide as the ball a round must meet
+        // (tests/titan-weaponview). So a finger put anywhere inside the
+        // ring it sees must take the icon, and that is a question about
+        // pixels: the icon to the frame, a point in its circle there, and
+        // back to a direction, as the page does it.
+        for (const aspect of [16 / 9, 9 / 19.5]) {
+            for (const gun of [{ yaw: 0, pitch: 0.3 }, { yaw: -0.2, pitch: 0.55 }]) {
+                const sim = untilIcon();
+                const icon = sim.state.icons[0];
+                const view = { eye: EYE, yaw: gun.yaw, pitch: gun.pitch, fov: fovFor(aspect, CONFIG.lens), aspect };
+                const middle = projectToFrame(icon.point, view);
+                const edge = projectToFrame([icon.point[0], icon.point[1] + P.size / 2, icon.point[2]], view);
+                expect(middle.ahead).toBe(true);
+                // The ring's radius on the screen, in the frame's own units (y runs -1 to 1).
+                const radius = Math.abs(edge.y - middle.y);
+                expect(radius).toBeGreaterThan(0.02);
+                for (const [dx, dy] of [[0, 0], [0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9], [0.63, 0.63], [-0.63, -0.63]]) {
+                    const fresh = untilIcon();
+                    // The same distance across as up: x is in units of the frame's half width.
+                    const tap = aimOfFrame(middle.x + dx * radius / aspect, middle.y + dy * radius, view);
+                    const events = stepFor(fresh, 1, { ...gun, taps: [tap] });
+                    expect([aspect, dx, dy, events.some((e) => e.type === 'icon-taken' && e.by === 'tap')]).toEqual([aspect, dx, dy, true]);
+                }
+                // And a tap two ring-widths away is not a tap on it.
+                const far = aimOfFrame(middle.x + 4 * radius / aspect, middle.y, view);
+                expect(stepFor(sim, 1, { ...gun, taps: [far] }).some((e) => e.type === 'icon-taken')).toBe(false);
+            }
+        }
     });
 
     test('a visitor holding rockets can still take the next icon: a rocket that reaches one takes it, and bursts on nothing', () => {

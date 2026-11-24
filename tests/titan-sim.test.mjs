@@ -15,7 +15,7 @@ const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
 const { aimRay } = await import('../www/titan/js/field.js');
 const { shapesOf, distanceToBox, multiplierOf } = await import('../www/titan/js/zones.js');
 const { createSim, takeSteps, DIFFICULTIES } = await import('../www/titan/js/sim.js');
-const { isLiving } = await import('../www/titan/js/titans.js');
+const { isLiving, createTitan } = await import('../www/titan/js/titans.js');
 const { giveWeapon, strengthAt, flightSteps } = await import('../www/titan/js/gun.js');
 const { aimDirection } = await import('../www/titan/js/stage.js');
 
@@ -447,6 +447,68 @@ describe('the pickup weapons, through the rules', () => {
         expect(sim.state.stats.fired).toBe(before.fired + 1);
         expect(sim.state.stats.hits).toBe(before.hits);
         expect(sim.state.stats.weak).toBe(before.weak);
+    });
+
+    test('AN UNLED ROCKET STILL FINDS A WALKING TITAN: they walk at the gun, so there is nothing to lead', () => {
+        // The plan expected a rocket to have to be led ("a rocket can miss
+        // a walking titan"). Measured, it does not: a titan closes on the
+        // gun at eight meters a second and hardly crosses the view, and a
+        // rocket at a hundred and forty is on it before it has moved off
+        // the line. If a lane or a speed ever changes that, this fails, and
+        // the weapon is a different weapon.
+        for (const [seconds, index, box] of [[20, 0, 'head'], [40, 0, 'head'], [70, 1, 'head'], [80, 1, 'chest'], [95, 2, 'head']]) {
+            const sim = createSim(CONFIG, 'medium');
+            stepFor(sim, seconds * HZ, {});
+            const titan = sim.state.titans[index];
+            expect(titan.state).toBe('walking');
+            giveWeapon(sim.state.gun, 'rockets', CONFIG, []);
+            // Aimed once, at where the titan is NOW, and held there.
+            const aim = aimAtBox(sim, titan, box, CONFIG);
+            const far = titan.range;
+            const events = stepFor(sim, 6 * HZ, (s) => ({ ...aim, fire: s.state.gun.shots === CONFIG.weapons.rockets.shots }));
+            const hit = events.find((e) => e.type === 'hit');
+            expect([seconds, box, hit && hit.id, hit && hit.zone]).toEqual([seconds, box, titan.id, box]);
+            expect(hit.damage).toBe(CONFIG.weapons.rockets.damage);
+            // It was seconds in the air, and the titan walked on meanwhile.
+            expect(far - titan.range).toBeGreaterThan(10);
+        }
+    });
+
+    test('THE LANCE HURTS EVERY TITAN ON ITS LINE: one shot through a titan at the line and the one walking up behind it', () => {
+        const sim = createSim(CONFIG, 'medium');
+        stepFor(sim, 1, {});
+        // One standing at the line in lane two, and one far out in lane one,
+        // whose chest is behind the first one's knee from the gun.
+        const near = createTitan(91, { kind: 'walker', lane: 2 }, CONFIG, sim.level);
+        near.walked = near.lane.length;
+        near.state = 'waiting';
+        const far = createTitan(92, { kind: 'walker', lane: 1 }, CONFIG, sim.level);
+        far.walked = 150;
+        sim.state.titans.push(near, far);
+        const hp = { near: near.hp, far: far.hp };
+        // The machine gun, on that line, stops at the first thing it meets.
+        const aim = aimAtBox(sim, far, 'chest', CONFIG);
+        const round = stepFor(sim, 30, (s) => ({ ...aim, fire: s.state.stats.fired === 0 })).filter((e) => e.type === 'hit');
+        expect(round.map((e) => e.id)).toEqual([near.id]);
+        expect(far.hp).toBe(hp.far);
+        // The lance does not.
+        giveWeapon(sim.state.gun, 'lance', CONFIG, []);
+        const before = { near: near.hp, far: far.hp, ...sim.state.stats };
+        const events = stepFor(sim, 1, { ...aim, fire: true });
+        const hits = events.filter((e) => e.type === 'hit');
+        expect(hits.map((e) => [e.id, e.zone])).toEqual([[near.id, 'knee'], [far.id, 'chest']]);
+        // Each by its own zone: the knee is a weak point, the chest is not.
+        expect(hits[0].damage).toBe(CONFIG.weapons.lance.damage * CONFIG.zones.knee);
+        expect(hits[1].damage).toBe(CONFIG.weapons.lance.damage * CONFIG.zones.chest);
+        expect(near.hp).toBe(before.near - hits[0].damage);
+        expect(far.hp).toBe(before.far - hits[1].damage);
+        // One shot, one hit on the end card, however many titans it went through.
+        expect(sim.state.stats.fired).toBe(before.fired + 1);
+        expect(sim.state.stats.hits).toBe(before.hits + 1);
+        expect(sim.state.stats.weak).toBe(before.weak + 1);
+        // Its line is drawn to the end of its reach, past both of them.
+        const fired = events.find((e) => e.type === 'fired');
+        expect(fired.distance).toBeGreaterThan(far.range);
     });
 
     test('a lance is at once, and worth its damage times the zone', () => {

@@ -342,6 +342,30 @@ export function playRun(config, difficulty, playerName, seed, { maxSeconds = 120
     };
 }
 
+/**
+ * Whether each of a schedule's first `count` icons had something to be used
+ * on: one true or false for each, in order, true if at any moment of its ten
+ * seconds a living titan was a silhouette or nearer. Played by a scripted
+ * player, since it is the good players who clear the plain. The run stops
+ * when the last of those icons has gone.
+ */
+export function iconsWithTargets(config, difficulty, playerName, seed, count = 1) {
+    const sim = createSim(config, difficulty);
+    const bot = createBot(PLAYERS[playerName], seed, config);
+    const seen = [];
+    const until = config.pickups[difficulty][Math.min(count, config.pickups[difficulty].length) - 1].at + config.pickups.live + 1;
+    while (sim.state.phase === 'running' && sim.state.time < until) {
+        sim.step(bot.input(sim));
+        sim.drain();
+        for (const icon of sim.state.icons) {
+            if (icon.id > count) continue;
+            const out = sim.state.titans.some((titan) => isLiving(titan) && (titan.stage === 'silhouette' || titan.stage === 'emerged'));
+            seen[icon.id - 1] = Boolean(seen[icon.id - 1]) || out;
+        }
+    }
+    return seen;
+}
+
 /** `runs` runs of one player on one difficulty, summed up. Seeds are
  *  `seed`, `seed + 7919`, and so on: far apart, not neighbors. */
 export function playMany(config, difficulty, playerName, runs, seed = 1) {

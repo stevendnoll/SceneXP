@@ -24,6 +24,11 @@
  *   ?strike=9.5                 the same, HELD that many seconds after the
  *                               call (10 is the landing), with the gun free
  *                               to look round the stopped moment
+ *   ?weapon=lance               a run with a pickup weapon already in hand
+ *                               (rockets, flak, lance)
+ *   ?weapon=lance&shot=0.1      the same, fired at the nearest titan for
+ *                               that many seconds and then HELD, so a shot
+ *                               that lasts half a second can be captured
  *
  * A PHONE IS NOT LOCALHOST. A phone opening Steve's Mac over the house
  * network sees an address like 192.168.1.20, so the private network ranges
@@ -52,12 +57,13 @@ export function isQaHost(location = (typeof window !== 'undefined' ? window.loca
 /** Nothing asked for: the page as a visitor gets it. */
 export const NO_QA = Object.freeze({
     pose: null, distance: null, look: null, stage: null, walk: null, fog: true, stats: false, frozen: false,
-    start: null, difficulty: null, card: null, end: null, strike: null
+    start: null, difficulty: null, card: null, end: null, strike: null, weapon: null, shot: null
 });
 
 const DIFFICULTIES = ['easy', 'medium', 'hard'];
 const CARDS = ['briefing', 'pause', 'settings'];
 const ENDS = ['won', 'lost'];
+const WEAPONS = ['rockets', 'flak', 'lance'];
 const oneOf = (list, value) => (list.includes(value) ? value : null);
 
 /**
@@ -100,7 +106,12 @@ export function qaOptions(search, config) {
         difficulty: oneOf(DIFFICULTIES, params.get('difficulty')),
         card: oneOf(CARDS, params.get('card')),
         end: oneOf(ENDS, params.get('end')),
-        strike: strikeOf(params)
+        strike: strikeOf(params),
+        weapon: oneOf(WEAPONS, params.get('weapon')),
+        // Seconds of fire before the moment is held: to a tenth, and no
+        // more than ten. It means nothing without a weapon.
+        shot: oneOf(WEAPONS, params.get('weapon')) && /^\d(\.\d)?$|^10$/.test(params.get('shot') || '')
+            ? Number(params.get('shot')) : null
     };
 }
 

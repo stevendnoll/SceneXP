@@ -557,6 +557,12 @@ export const TITAN_CONFIG = Object.freeze({
     // these heights, there is. tests/titan-pickups casts the rays, against
     // every titan each list sends, in every pose it holds.
     //
+    // EACH ARRIVES WHEN IT HAS SOMETHING TO DO (TASKS T4). Measured over
+    // twenty runs of the two scripted players who take icons: a titan that
+    // can be seen is out at some moment of every icon's ten seconds. The
+    // first rockets on Medium and Hard were ten seconds sooner, and hung
+    // over an empty plain for the skilled player in most runs.
+    //
     // `tap` is how much more generous a finger's touch is than a round.
     pickups: {
         range: 35,
@@ -568,13 +574,13 @@ export const TITAN_CONFIG = Object.freeze({
             { at: 125, bearing: -13 * DEG, height: 32, weapon: 'lance' }
         ],
         medium: [
-            { at: 60, bearing: -13 * DEG, height: 28, weapon: 'rockets' },
+            { at: 70, bearing: -13 * DEG, height: 28, weapon: 'rockets' },
             { at: 125, bearing: 39 * DEG, height: 30, weapon: 'flak' },
             { at: 190, bearing: 13 * DEG, height: 32, weapon: 'lance' },
             { at: 250, bearing: -39 * DEG, height: 30, weapon: 'rockets' }
         ],
         hard: [
-            { at: 55, bearing: 13 * DEG, height: 28, weapon: 'rockets' },
+            { at: 65, bearing: 13 * DEG, height: 28, weapon: 'rockets' },
             { at: 115, bearing: -39 * DEG, height: 30, weapon: 'flak' },
             { at: 175, bearing: -13 * DEG, height: 32, weapon: 'lance' },
             { at: 235, bearing: 39 * DEG, height: 30, weapon: 'rockets' },
@@ -632,6 +638,10 @@ export const TITAN_CONFIG = Object.freeze({
         edge: 14,
         top: 64,
         bottom: 132,
+        // A live icon's name sits this far to its right, and is held this
+        // far inside the frame's right edge (about the widest name).
+        iconGap: 34,
+        iconWide: 110,
         // How long a mark on the reticle shows, and a line of notice.
         hitMark: 0.16,
         notice: 2.8,
@@ -672,12 +682,135 @@ export const TITAN_CONFIG = Object.freeze({
         weld: { size: 0.2, life: 0.4, swell: 0.25, color: 0xcfe4ff }
     },
 
-    // Stand-ins for what T4 will draw properly: a weapon icon, and a rocket
-    // in the air. (The strike's marker was one until T3. It is airstrike.js
-    // now.)
-    standIns: {
-        icon: { color: 0xffe9a8 },
-        rocket: { color: 0xffe2b0, length: 5, width: 0.9 }
+    // ---- The weapons as they are seen (weaponview.js, TASKS T4) -----------------
+
+    // None of this decides anything. The rules say when an icon is up, what
+    // took it, where a rocket is and what a shot hurt. These numbers are
+    // only what that looks like.
+    weaponView: {
+        // AN ICON IS AN EMBLEM INSIDE A RING, hanging in the world where the
+        // rules score it (PRD 11.2). The ring is as wide as the ball a round
+        // must meet (`pickups.size`), so what is seen is what can be hit,
+        // and it is made of `ticks` marks that go out one by one as the
+        // icon's ten seconds run. The emblem turns `turn` radians a second.
+        //
+        // THE THREE EMBLEMS ARE TOLD APART BY SHAPE, never by color (PRD
+        // 11.2.6): a rocket standing on its fins, a burst of three crossed
+        // bars, and a lance, long and thin and leaning. Each part is a box:
+        // its size, where its middle is from the icon's own, and for the
+        // lance the lean of the whole thing, in radians.
+        icon: {
+            color: 0xffe9a8,
+            turn: 1.6,
+            ring: { ticks: 20, tick: [0.2, 0.42, 0.08] },
+            // Stout on purpose. An icon is three and a half meters across
+            // and nearly forty meters away, so a part a hand's width thick
+            // is a hairline on a phone.
+            emblems: {
+                rockets: {
+                    lean: 0,
+                    parts: [
+                        { size: [0.7, 1.45, 0.7], at: [0, 0.05, 0] },
+                        { size: [0.4, 0.5, 0.4], at: [0, 1.02, 0] },
+                        { size: [1.7, 0.5, 0.22], at: [0, -0.72, 0] },
+                        { size: [0.22, 0.5, 1.7], at: [0, -0.72, 0] }
+                    ]
+                },
+                flak: {
+                    lean: 0,
+                    parts: [
+                        { size: [2.5, 0.42, 0.42], at: [0, 0, 0] },
+                        { size: [0.42, 2.5, 0.42], at: [0, 0, 0] },
+                        { size: [0.42, 0.42, 2.5], at: [0, 0, 0] },
+                        { size: [1.05, 1.05, 1.05], at: [0, 0, 0] }
+                    ]
+                },
+                lance: {
+                    lean: 0.6,
+                    parts: [
+                        { size: [0.34, 2.8, 0.34], at: [0, 0, 0] },
+                        { size: [0.95, 0.24, 0.95], at: [0, -0.8, 0] }
+                    ]
+                }
+            }
+        },
+        // A ROCKET IS A THING IN THE AIR: a body with a flame behind it, and
+        // a trail of smoke that is a puff every `trailEvery` meters it has
+        // flown. FROM BEHIND THE GUN IT IS SEEN END ON, half a meter across,
+        // which at two hundred meters is a single pixel. So what a visitor
+        // follows is its `glow`: a soft light at its tail, never smaller
+        // than `minAngle` radians, never dimmed below `floor` by the fog,
+        // and steady (a flame that flickered would be a flicker). It leaves the muzzle, not the eye: the rules fly it from
+        // the eye so that what the reticle is on is what it hits, and it is
+        // drawn `drop` meters under that line at first, joining it over its
+        // first `join` meters. It is not drawn, and leaves no smoke, until
+        // it has flown `from` meters, so nothing large is ever drawn in the
+        // visitor's face.
+        rocket: {
+            body: [0.5, 0.5, 3.4], color: 0xffe2b0,
+            flame: [0.34, 0.34, 1.5], flameColor: 0xff7a30,
+            glow: { size: 2.6, minAngle: 0.009, floor: 0.35, color: 0xff9a4a },
+            drop: 0.42, join: 30, from: 6, trailFrom: 24, trailEvery: 16
+        },
+        // THE LANCE IS ONE LINE, drawn all at once from the muzzle to the
+        // end of its reach and gone in `life` seconds. It is cut into
+        // `segments`, each dimmed by the fog where it is and never below
+        // `floor`, so it is seen going into the fog and not as one flat
+        // stripe. `core` and `halo` are its widths in meters, each with a
+        // floor of angle, as a tracer's are.
+        beam: {
+            pool: 2, segments: 12, life: 0.45, core: 0.3, halo: 1.5, minAngle: 0.0035, floor: 0.3,
+            coreColor: 0xfff4d8, haloColor: 0xb8641e
+        },
+        // What glows, added to the frame. A flak shell's flash is small on
+        // purpose: four of them go off a second, which is more than three,
+        // so the thing a visitor sees of a flak burst is its dark puff and
+        // not a light (PRD 16.1).
+        glow: {
+            pool: 10,
+            rocketBlast: { size: 50, life: 1.0, swell: 0.12, rise: 4, color: 0xffc078 },
+            flakCore: { size: 4, life: 0.24, swell: 0.3, color: 0xffd9a0 }
+        },
+        // What is taken away from the frame: smoke (effects.js createBursts,
+        // a `dark` pool). A `color` is the share of red, green and blue a
+        // puff removes at its thickest. Flak's is thin, so that puffs piling
+        // up four a second darken a patch of sky and do not flicker it.
+        dark: {
+            pool: 112,
+            trail: { size: 4.5, life: 1.3, swell: 0.1, rise: 1.5, color: 0x4a5258 },
+            rocketSmoke: { size: 44, life: 2.6, swell: 0.15, rise: 6, color: 0x444c58 },
+            flak: { size: 15, life: 1.6, swell: 0.15, rise: 2, color: 0x2c3238 }
+        },
+        // THE WEAPON IN HAND IS SEEN AT THE GUN (gunview.js). Each pickup
+        // puts its own boxes on the gun, placed from the muzzle as the can
+        // is: a launch tube either side of the barrel's end, a sleeve and a
+        // wide brake at the muzzle, and two rails that reach past it.
+        // Changing weapon dips the gun by `swap.dip` radians over
+        // `swap.seconds`, and the boxes change at the bottom of the dip.
+        //
+        // NONE STANDS HIGHER THAN THE BARREL, AND ALL ARE OUT AT ITS FAR END.
+        // The first cut put a tube on top of the barrel and rails along its
+        // whole length. The near end of anything on this gun is under a
+        // meter from the eye, and both stood in the middle of the frame,
+        // over whatever the reticle was on. What a weapon adds now is width
+        // at the muzzle, where it is small, and the gun's top line is the
+        // barrel's own whatever is in hand. tests/titan-drawn holds both.
+        gun: {
+            rockets: [
+                { name: 'tube', size: [0.09, 0.09, 0.7], at: [-0.1, 0, 0.35] },
+                { name: 'tube', size: [0.09, 0.09, 0.7], at: [0.1, 0, 0.35] }
+            ],
+            flak: [
+                { name: 'sleeve', size: [0.14, 0.1, 0.6], at: [0, 0, 0.3] },
+                { name: 'brake', size: [0.24, 0.1, 0.16], at: [0, 0, 0.08] }
+            ],
+            lance: [
+                { name: 'rail', size: [0.03, 0.1, 1.0], at: [-0.07, 0, 0.2] },
+                { name: 'rail', size: [0.03, 0.1, 1.0], at: [0.07, 0, 0.2] }
+            ],
+            color: 0x5a5148,
+            swap: { seconds: 0.5, dip: 0.22 }
+        }
     },
 
     // ---- Rendering --------------------------------------------------------------
@@ -706,6 +839,9 @@ export const TITAN_CONFIG = Object.freeze({
         stride: 0.3,
         // `?strike`: how many seconds into a run it is called, unless the
         // address says, and how far out it is marked on an empty plain.
-        strike: { start: 45, ahead: 300 }
+        strike: { start: 45, ahead: 300 },
+        // `?weapon=`: how many seconds into a run it is put in hand, unless
+        // the address says. Two titans are out by then on Medium.
+        weapon: { start: 75 }
     }
 });

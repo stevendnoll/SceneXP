@@ -87,7 +87,7 @@ describe('what an address asks for', () => {
         expect(ask('?stats').stats).toBe(true);
         expect(ask('?stats=1&fog=off&pose=walker&d=200&look=up')).toEqual({
             pose: 'walker', distance: 200, look: 'up', stage: null, walk: null, fog: false, stats: true, frozen: true,
-            start: null, difficulty: null, card: null, end: null, strike: null
+            start: null, difficulty: null, card: null, end: null, strike: null, weapon: null, shot: null
         });
         expect(ask('?look=down').look).toBeNull();
     });
@@ -208,6 +208,29 @@ describe('?strike: an air strike to look at (TASKS T3)', () => {
         expect(Math.hypot(spot.x, spot.z)).toBeGreaterThanOrEqual(Math.min(stand, CONFIG.radio.air.nearest) - 1e-9);
         expect(Math.hypot(spot.x, spot.z)).toBeGreaterThanOrEqual(CONFIG.radio.air.nearest - 1e-9);
         expect(spot.pitch).toBeGreaterThan(-CONFIG.seat.pitchDown);
+    });
+});
+
+describe('?weapon: a pickup weapon to look at (TASKS T4)', () => {
+    test('one of the three an icon gives, and nothing else', () => {
+        expect(ask('').weapon).toBeNull();
+        for (const weapon of Object.keys(CONFIG.weapons)) expect(ask(`?weapon=${weapon}`).weapon).toBe(weapon);
+        for (const bad of ['?weapon', '?weapon=', '?weapon=mg', '?weapon=Rockets', '?weapon=cannon']) expect([bad, ask(bad).weapon]).toEqual([bad, null]);
+        expect(ask('?weapon=flak&t=90&difficulty=hard')).toMatchObject({ weapon: 'flak', start: 90, difficulty: 'hard' });
+    });
+
+    test('with a shot, it is fired for that many seconds and the moment held: to a tenth, and no more than ten', () => {
+        expect(ask('?weapon=lance').shot).toBeNull();
+        expect(ask('?weapon=lance&shot=0.1').shot).toBe(0.1);
+        expect(ask('?weapon=rockets&shot=2').shot).toBe(2);
+        expect(ask('?weapon=rockets&shot=0').shot).toBe(0);
+        expect(ask('?weapon=rockets&shot=10').shot).toBe(10);
+        for (const bad of ['?weapon=flak&shot=', '?weapon=flak&shot=11', '?weapon=flak&shot=1.25', '?weapon=flak&shot=-1', '?weapon=flak&shot=soon', '?weapon=flak&shot=1e1']) {
+            expect([bad, ask(bad).shot]).toEqual([bad, null]);
+        }
+        // A shot of nothing in particular is nothing.
+        expect(ask('?shot=2').shot).toBeNull();
+        expect(ask('?weapon=spoon&shot=2')).toMatchObject({ weapon: null, shot: null });
     });
 });
 

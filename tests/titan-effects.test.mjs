@@ -14,7 +14,7 @@ import { loadRealThree } from './helpers/real-three.mjs';
 const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
 const {
     tracerWidth, ribbonMatrix, billboardMatrix, tracerSpan, glowAt, PER_TRACER, createTracers,
-    burstAt, createBursts, createStandIns, weldSpot, weldCount, createWelder
+    burstAt, createBursts, weldSpot, weldCount, createWelder
 } = await import('../www/titan/js/effects.js');
 
 const T = CONFIG.tracers;
@@ -629,61 +629,6 @@ describe('the repair, shown on the parapet', () => {
             } finally {
                 delete globalThis.THREE;
             }
-        });
-    });
-});
-
-describe('the stand-ins for what T4 draws properly', () => {
-    let THREE;
-    let scene;
-    let standIns;
-    beforeAll(async () => { THREE = await loadRealThree(); });
-    beforeEach(() => {
-        globalThis.THREE = THREE;
-        scene = new THREE.Scene();
-        standIns = createStandIns(scene, CONFIG);
-    });
-    afterEach(() => { delete globalThis.THREE; });
-
-    const nothing = { icons: [], rockets: [] };
-
-    test('nothing shows until the rules have something to show', () => {
-        standIns.sync(nothing);
-        // The strike's marker was a stand-in until T3. It is airstrike.js now.
-        expect(standIns.ring).toBeUndefined();
-        expect(scene.getObjectByName('strike-marker')).toBeUndefined();
-        expect(standIns.icons.map((m) => m.visible)).toEqual([false, false]);
-        expect(standIns.rockets.every((m) => !m.visible)).toBe(true);
-        expect(standIns.rockets).toHaveLength(CONFIG.weapons.rockets.shots);
-    });
-
-    test('an icon hangs where the rules say it is, as big as the rules score it, and turns', () => {
-        const icon = { id: 1, weapon: 'rockets', point: [8, 28, -34] };
-        standIns.sync({ ...nothing, icons: [icon] }, 0.5);
-        expect(standIns.icons[0].visible).toBe(true);
-        expect(standIns.icons[0].position.toArray()).toEqual(icon.point);
-        expect(standIns.icons[0].geometry.parameters.radius).toBe(CONFIG.pickups.size / 2);
-        const turned = standIns.icons[0].rotation.y;
-        standIns.sync({ ...nothing, icons: [icon] }, 0.5);
-        expect(standIns.icons[0].rotation.y).toBeGreaterThan(turned);
-        expect(standIns.icons[1].visible).toBe(false);
-    });
-
-    test('a rocket is drawn where it is, pointing the way it is going', () => {
-        const dir = [0.6, 0.0, -0.8];
-        standIns.sync({ ...nothing, rockets: [{ pos: [10, 30, -50], dir, flown: 60 }] });
-        const mesh = standIns.rockets[0];
-        expect(mesh.visible).toBe(true);
-        expect(mesh.position.toArray()).toEqual([10, 30, -50]);
-        // Its long axis lies along its flight.
-        const axis = new THREE.Vector3(0, 0, 1).applyQuaternion(mesh.quaternion);
-        expect(Math.abs(axis.x * dir[0] + axis.y * dir[1] + axis.z * dir[2])).toBeCloseTo(1, 6);
-        expect(standIns.rockets[1].visible).toBe(false);
-    });
-
-    test('EVERYTHING HERE TAKES SCENE FOG: none of it glows through the dust', () => {
-        scene.traverse((object) => {
-            if (object.material) expect([object.name, object.material.fog]).toEqual([object.name, true]);
         });
     });
 });

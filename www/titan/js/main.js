@@ -2,12 +2,14 @@
 /**
  * main.js - the orchestrator. Working title Titan Defense (specs/titan).
  *
- * MILESTONE T3: THE RADIO CAN BE SEEN. T2 made a complete run in boxes: a
+ * MILESTONE T4: THE GAME IS COMPLETE IN BOXES. T2 made a complete run: a
  * briefing card, a difficulty, a run that can be won and lost, a pause, an
- * end card, and a HUD that says what is going on. T3 draws what the three
- * calls do: the reload at the gun (gunview.js), the repair on the parapet
- * and in the health bar, and the air strike's own sequence (airstrike.js).
- * Everything is still the gray-box: box titans, box landmarks, plain sparks.
+ * end card, and a HUD that says what is going on. T3 drew what the three
+ * radio calls do (gunview.js, airstrike.js). T4 draws the weapon icons and
+ * each weapon's own fire (weaponview.js): an emblem in a ring that counts
+ * down, a rocket with its trail, a flak shell's dark puff, the lance's
+ * line, and the weapon in hand on the gun. Everything is still the
+ * gray-box: box titans, box landmarks, plain sparks.
  *
  * THE PAGE IS A THIN LOOP ROUND THE RULES. Each frame it reads the gun,
  * earns the rule steps the frame is worth (sim.js `takeSteps`), steps the
@@ -42,9 +44,8 @@
  * when the line falls still arrives while the last titan comes down.
  *
  * What is NOT here yet, on purpose. The proof-of-work gate and the usage
- * pings arrive together at T11. The weapon icons' own look is T4: they PLAY
- * now, behind plain stand-ins (effects.js). Sound is T8, and the opening and
- * the two ending shots are T9.
+ * pings arrive together at T11. Sound is T8, and the opening and the two
+ * ending shots are T9.
  *
  * ON A LOCAL SERVER the address can name a moment to hold for a screenshot
  * (qa.js): a posed titan, a run started part way in, a card held open.
@@ -61,13 +62,15 @@ import { buildOf, jointsOf } from './rig.min.js';
 import { placeWalker, walkPlacement, speedOf, blendPose } from './gait.min.js';
 import { laneOf, isLiving } from './titans.min.js';
 import { createSim, takeSteps } from './sim.min.js';
+import { giveWeapon } from './gun.min.js';
 import { heldAt, nextReturn, sharesAt } from './radio.min.js';
 import { createStage, aimCamera, gunPoint, fovFor } from './stage.min.js';
 import { buildWorld } from './world.min.js';
 import { createTitanView } from './titanview.min.js';
 import { createGunView } from './gunview.min.js';
-import { createTracers, createBursts, createStandIns, createWelder } from './effects.min.js';
+import { createTracers, createBursts, createWelder } from './effects.min.js';
 import { createStrikeView } from './airstrike.min.js';
+import { createWeaponView } from './weaponview.min.js';
 import { createAim } from './aim.min.js';
 import {
     createHud, projectToFrame, aimOfFrame, clockText, levelName, weaponName, callText, refusalText,
@@ -116,7 +119,7 @@ let frozen = null;
 let gunView = null;
 let tracers = null;
 let bursts = null;
-let standIns = null;
+let weaponView = null;
 let strikeView = null;
 let welder = null;
 // The clock the air strike is drawn by, in seconds: the rules' own while a
@@ -304,7 +307,7 @@ async function init() {
     gunView = createGunView(stage.camera, CONFIG);
     tracers = createTracers(stage.scene, CONFIG);
     bursts = createBursts(stage.scene, CONFIG);
-    standIns = createStandIns(stage.scene, CONFIG);
+    weaponView = createWeaponView(stage.scene, CONFIG);
     strikeView = createStrikeView(stage.scene, CONFIG);
     welder = createWelder(bursts, CONFIG);
     hud = createHud({ doc: document, config: CONFIG, touch: state.mobile });
@@ -342,15 +345,18 @@ async function init() {
     const first = frozen || walkPlacement(build, lane, state.walked, CONFIG.gait);
     views[0].group.visible = true;
     views[0].apply(first.pose, first.place);
-    // The strike's marker and its aircraft are shown for this one frame
-    // too. A hidden thing is compiled when it is first drawn, and that
-    // would be the moment of the first call for air support.
+    // The strike's marker and its aircraft, an icon and a rocket are shown
+    // for this one frame too. A hidden thing is compiled when it is first
+    // drawn, and that would be the moment of the first call for air
+    // support, or of the first icon.
     strikeView.warm(true);
+    weaponView.warm(true);
     frame(0);
 
     updateLoadingStatus('Almost there…', 85);
     await warmShaders(stage.renderer, [{ scene: stage.scene, camera: stage.camera }]);
     strikeView.warm(false);
+    weaponView.warm(false);
     if (state.mode === 'game') views[0].group.visible = false;
 
     updateLoadingStatus('Ready', 100);
@@ -384,9 +390,10 @@ function openFirst() {
         showEnd();
         return;
     }
-    if (qa.start !== null || qa.card === 'pause' || qa.strike) {
-        const skip = qa.start !== null ? qa.start : (qa.strike ? CONFIG.qa.strike.start : 0);
-        startRun(state.difficulty, { skip });
+    if (qa.start !== null || qa.card === 'pause' || qa.strike || qa.weapon) {
+        const fallback = qa.strike ? CONFIG.qa.strike.start : (qa.weapon ? CONFIG.qa.weapon.start : 0);
+        startRun(state.difficulty, { skip: qa.start !== null ? qa.start : fallback });
+        if (qa.weapon) demoWeapon(qa.weapon, qa.shot);
         if (qa.strike) demoStrike(qa.strike.hold);
         if (qa.card === 'pause') pause();
         return;
@@ -410,6 +417,31 @@ function demoStrike(hold) {
     // The first frame makes the call. The rest are the seconds after it.
     const frames = 1 + Math.round(hold * HZ);
     for (let i = 0; i < frames && state.phase === 'playing'; i++) frameGame(1 / HZ, aim.state);
+    state.stopped = true;
+}
+
+/**
+ * A screenshot state: a pickup weapon in hand, as if its icon had just been
+ * taken. With `shot` a number, the gun is put on the nearest titan's head
+ * and fired for that many seconds, and then the run is HELD, so a shot that
+ * is gone in half a second can be looked at. Never reached by a visitor.
+ */
+function demoWeapon(weapon, shot) {
+    if (state.phase !== 'playing') return;
+    giveWeapon(sim.state.gun, weapon, CONFIG, []);
+    // On the gun at once: the dip of a change is not what is being looked at.
+    gunPose = gunView.apply({ reload: null, weapon }, CONFIG.weaponView.gun.swap.seconds);
+    if (shot === null) return;
+    const target = sim.state.titans.filter(isLiving).sort((a, b) => a.range - b.range)[0];
+    if (target) {
+        const placed = sim.placed(target);
+        const at = lookAtHead(target.build, placed.pose, placed.place, CONFIG.seat.eyeHeight);
+        aim.set(at.yaw, at.pitch);
+    }
+    const frames = 1 + Math.round(shot * HZ);
+    for (let i = 0; i < frames && state.phase === 'playing'; i++) {
+        frameGame(1 / HZ, { yaw: aim.state.yaw, pitch: aim.state.pitch, fire: true });
+    }
     state.stopped = true;
 }
 
@@ -616,7 +648,8 @@ function startRun(difficulty, { skip = 0 } = {}) {
     for (const view of views) view.group.visible = false;
     bursts.clear();
     strikeView.clear();
-    gunPose = gunView.apply({ reload: null });
+    weaponView.clear();
+    gunPose = gunView.reset();
     viewTime = 0;
     state.stopped = false;
     taps = [];
@@ -661,7 +694,8 @@ function toBriefing() {
     for (const view of views) view.group.visible = false;
     assigned.clear();
     strikeView.clear();
-    gunPose = gunView.apply({ reload: null });
+    weaponView.clear();
+    gunPose = gunView.reset();
     resetRun();
     fillBriefing();
     setText('briefing-note', '');
@@ -798,13 +832,26 @@ function fireTracer(sight, distance, yaw, pitch) {
     state.rounds += 1;
 }
 
+/** The lance's line: from the muzzle to where the shot ends, `distance`
+ *  along `sight` from the eye. */
+function fireBeam(sight, distance, yaw, pitch) {
+    const muzzle = gunPoint(CONFIG.gun.muzzle, yaw, pitch, EYE.y);
+    weaponView.beam(
+        [muzzle.x, muzzle.y, muzzle.z],
+        [EYE.x + sight[0] * distance, EYE.y + sight[1] * distance, EYE.z + sight[2] * distance]
+    );
+    state.rounds += 1;
+}
+
 /** Hand what the rules did to whoever draws it or says it. */
 function handle(events, healthBefore) {
     for (const event of events) {
         switch (event.type) {
             case 'fired':
-                // A rocket is a thing in the air, drawn as one (the stand-ins).
-                if (event.weapon !== 'rockets') fireTracer(event.dir, event.distance, sim.state.aim.yaw, sim.state.aim.pitch);
+                // A rocket is a thing in the air, drawn as one, and the
+                // lance is a line (weaponview.js). The rest are tracers.
+                if (event.weapon === 'lance') fireBeam(event.dir, event.distance, sim.state.aim.yaw, sim.state.aim.pitch);
+                else if (event.weapon !== 'rockets') fireTracer(event.dir, event.distance, sim.state.aim.yaw, sim.state.aim.pitch);
                 break;
             case 'hit':
                 bursts.burst(event.point, event.spent ? 'spent' : (event.weak ? 'weak' : 'spark'));
@@ -814,7 +861,9 @@ function handle(events, healthBefore) {
                 bursts.burst(event.point, 'puff');
                 break;
             case 'burst':
-                bursts.burst(event.point, 'blast');
+                // A rocket's blast, or a flak shell's puff in the air.
+                if (event.weapon === 'flak') weaponView.airburst(event.point);
+                else weaponView.blast(event.point);
                 break;
             case 'footfall':
                 // Dust where a foot comes down, once the titan can be seen at all.
@@ -937,6 +986,7 @@ function frameGame(delta, pointed) {
         tracers.update(delta, EYE);
         bursts.update(delta, EYE);
         strikeView.update(delta, EYE);
+        weaponView.update(delta, EYE);
 
         if (state.phase === 'playing') {
             const prompt = stepTeach(teach, factsOf(sim.state), CONFIG.teach, settings.prompts);
@@ -949,7 +999,9 @@ function frameGame(delta, pointed) {
     }
 
     const titans = drawTitans(Math.min(1, accumulator * HZ), view);
-    standIns.sync({ icons: sim.state.icons, rockets: sim.flying().rockets }, running || ending ? delta : 0);
+    weaponView.sync({
+        icons: sim.state.icons, rockets: sim.flying().rockets, time: sim.state.time
+    }, running || ending ? delta : 0, EYE);
 
     const nearest = sim.state.titans.filter(isLiving).sort((a, b) => a.range - b.range)[0];
     state.range = nearest ? nearest.range : CONFIG.stages.release;
@@ -959,7 +1011,9 @@ function frameGame(delta, pointed) {
     const gun = sim.state.gun;
     const aimed = running ? sim.sight() : null;
     // The reload, at the gun: how much of it is done, or none.
-    gunPose = gunView.apply({ reload: gun.reloading > 0 ? 1 - gun.reloading / CONFIG.gun.reload : null });
+    gunPose = gunView.apply({
+        reload: gun.reloading > 0 ? 1 - gun.reloading / CONFIG.gun.reload : null, weapon: gun.weapon
+    }, running || ending ? delta : 0);
     hud.update({
         time: sim.state.time,
         left: sim.state.total - sim.state.felled,
@@ -977,6 +1031,10 @@ function frameGame(delta, pointed) {
         // rules themselves, so the chip and the press agree.
         calls: running ? sim.refusals(aimed) : null,
         repair: radio.repair,
+        // The live icon, and where it is in the frame, for its name.
+        icons: sim.state.icons.map((icon) => ({
+            id: icon.id, weapon: icon.weapon, left: icon.until - sim.state.time, at: projectToFrame(icon.point, view)
+        })),
         strikeIn: radio.strike ? Math.max(0, (radio.strike.lands - sim.state.step) / HZ) : null,
         titans,
         focus: aimed && aimed.kind === 'titan' ? aimed.titan.id : null
@@ -1081,6 +1139,7 @@ export function getState() {
         waiting: pending !== null,
         viewTime,
         strike: strikeView ? strikeView.state() : null,
+        weapons: weaponView ? weaponView.state() : null,
         gunPose: gunPose ? { ...gunPose } : null,
         run: sim ? {
             time: sim.state.time, step: sim.state.step, health: sim.state.health, felled: sim.state.felled,

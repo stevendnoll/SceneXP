@@ -242,6 +242,64 @@
     right: 16px;
 }
 
+/* ---- A live weapon icon ---------------------------------------------------
+   Its name beside it while it is in the frame, and a marker like a titan's
+   at the frame's edge when it is not. A small glyph goes with the name, and
+   THE THREE GLYPHS ARE THREE SHAPES cut from the same pale square: a rocket
+   standing on its fins, a six-pointed burst, and a lance, which is a slash.
+   No glyph has a color of its own. */
+.icon-label {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: -11px;
+    padding: 2px 8px 2px 6px;
+    white-space: nowrap;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    background: rgba(28, 18, 10, 0.62);
+    border: 1px solid rgba(var(--ui-accent-rgb), 0.38);
+    border-radius: 8px;
+}
+
+.icon-glyph {
+    display: inline-block;
+    flex: none;
+    width: 14px;
+    height: 14px;
+    background: #fff4e4;
+}
+
+.icon-glyph.rockets {
+    clip-path: polygon(50% 0, 76% 28%, 76% 68%, 100% 100%, 0 100%, 24% 68%, 24% 28%);
+}
+
+.icon-glyph.flak {
+    clip-path: polygon(50% 0, 61% 31%, 93% 25%, 72% 50%, 93% 75%, 61% 69%, 50% 100%, 39% 69%, 7% 75%, 28% 50%, 7% 25%, 39% 31%);
+}
+
+.icon-glyph.lance {
+    clip-path: polygon(80% 0, 100% 20%, 20% 100%, 0 100%, 0 80%);
+}
+
+.icon-marker .icon-glyph {
+    filter: drop-shadow(0 0 1px rgba(20, 12, 6, 0.9));
+}
+
+.edge-marker.right.icon-marker .icon-glyph {
+    position: absolute;
+    right: 16px;
+}
+
+.edge-marker.right.icon-marker .edge-label {
+    right: 36px;
+}
+
 /* The titan under the reticle: its name and a longer bar, top center. */
 .focus-bar {
     position: absolute;

@@ -96,7 +96,7 @@
     <title>Titan Defense | SceneXP</title>
 
     <link rel="preload" href="../shared/css/styles-1.0.0.min.css?v=7" as="style">
-    <link rel="preload" href="css/experience.min.css?v=4" as="style">
+    <link rel="preload" href="css/experience.min.css?v=5" as="style">
     <link rel="modulepreload" href="../lib/three/r186/three.min.js">
     <!-- BEGIN generated modulepreload (npm run build): every module this page imports, fetched at once -->
     <link rel="modulepreload" href="js/main.min.js">
@@ -109,6 +109,7 @@
     <link rel="modulepreload" href="js/gait.min.js">
     <link rel="modulepreload" href="js/titans.min.js">
     <link rel="modulepreload" href="js/sim.min.js">
+    <link rel="modulepreload" href="js/gun.min.js">
     <link rel="modulepreload" href="js/radio.min.js">
     <link rel="modulepreload" href="js/stage.min.js">
     <link rel="modulepreload" href="js/world.min.js">
@@ -116,6 +117,7 @@
     <link rel="modulepreload" href="js/gunview.min.js">
     <link rel="modulepreload" href="js/effects.min.js">
     <link rel="modulepreload" href="js/airstrike.min.js">
+    <link rel="modulepreload" href="js/weaponview.min.js">
     <link rel="modulepreload" href="js/aim.min.js">
     <link rel="modulepreload" href="js/hud.min.js">
     <link rel="modulepreload" href="js/teach.min.js">
@@ -123,7 +125,6 @@
     <link rel="modulepreload" href="js/qa.min.js">
     <link rel="modulepreload" href="js/zones.min.js">
     <link rel="modulepreload" href="js/waves.min.js">
-    <link rel="modulepreload" href="js/gun.min.js">
     <link rel="modulepreload" href="js/pickups.min.js">
     <link rel="modulepreload" href="../shared/js/resolution-1.0.0.min.js">
     <link rel="modulepreload" href="../shared/js/people-1.0.0.min.js">
@@ -132,7 +133,7 @@
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
 
     <link rel="stylesheet" href="../shared/css/styles-1.0.0.min.css?v=7">
-    <link rel="stylesheet" href="css/experience.min.css?v=4">
+    <link rel="stylesheet" href="css/experience.min.css?v=5">
 
     <!-- When JS is off, the 3D scene can't run: swap in a static fallback layout.
          A <noscript> <link> is CSP-safe (no inline styles). -->
@@ -216,6 +217,9 @@
              frame's edge for one that is off to a side. Built by hud.js. -->
         <div id="titan-bars"></div>
         <div id="edge-markers"></div>
+        <!-- A live weapon icon's name beside it, or its marker at the
+             frame's edge when it is out of view. Built by hud.js. -->
+        <div id="icon-marks"></div>
 
         <div id="strike-count" class="hud-strike hidden"></div>
         <div id="hud-notice" class="hud-notice hidden"></div>
