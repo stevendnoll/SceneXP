@@ -18,6 +18,14 @@
  *   frames-wide.png   the game camera's own frame at each stage of an
  *   frames-tall.png   arrival and at the line, on a wide screen and on a
  *                     phone held upright
+ *   reload-wide.png   the gun through a reload, in six moments (TASKS T3)
+ *   reload-tall.png
+ *   strike-wide.png   an air strike in seven moments, from the flare going
+ *   strike-tall.png   down to the dust standing. The flare, the smoke and
+ *                     the blasts are soft additive squares on the page,
+ *                     which this rasterizer cannot draw, so each is a plain
+ *                     ball of the size it has at that moment: right for
+ *                     size, place and framing, and nothing like the look.
  *
  * A small software rasterizer with a depth buffer (scripts/preview-raster.mjs)
  * over the real three.js objects the page builds, so the shapes, the sizes
@@ -49,6 +57,8 @@ const { pylonSpots } = await import('../www/titan/js/world.js');
 const { createTitan, stepTitan, hurtTitan, poseOf } = await import('../www/titan/js/titans.js');
 const { createTitanView } = await import('../www/titan/js/titanview.js');
 const { createGunView } = await import('../www/titan/js/gunview.js');
+const { burstAt } = await import('../www/titan/js/effects.js');
+const { createStrikeView, cuesOf, timesOf, flareSize } = await import('../www/titan/js/airstrike.js');
 const { createPerson } = await import('../www/shared/js/people-1.0.0.js');
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -303,6 +313,113 @@ async function drawFrames(name, aspect, cellH) {
     console.log(`frames-${name}: fov ${fov.toFixed(1)}, ${FRAMES.map((f) => f.label).join(' | ')} -> ${file}`);
 }
 
+// ---- reload: the gun through a reload ----------------------------------------
+
+const RELOAD = [null, 0.1, 0.25, 0.45, 0.7, 0.9];
+
+async function drawReload(name, aspect, cellH) {
+    const CELL = { w: Math.round(cellH * aspect), h: cellH };
+    const COLS = 3;
+    const rows = Math.ceil(RELOAD.length / COLS);
+    const sheetW = CELL.w * COLS;
+    const sheet = new Uint8Array(sheetW * CELL.h * rows * 3).fill(255);
+    const fov = fovFor(aspect, C.lens);
+    RELOAD.forEach((share, i) => {
+        const root = battlefield();
+        const cam = new THREE.PerspectiveCamera(fov, aspect, C.lens.near, C.lens.far);
+        cam.position.set(0, C.seat.eyeHeight, 0);
+        cam.rotation.order = 'YXZ';
+        aimCamera(cam, 0, 0);
+        root.add(cam);
+        const gun = createGunView(cam, C);
+        gun.group.getObjectByName('receiver').visible = false;
+        gun.apply({ reload: share });
+        place(sheet, sheetW, render(root, cam, CELL.w, CELL.h, { bg: bgOf(FOG), shadows: false }), CELL.w, CELL.h, i % COLS, Math.floor(i / COLS));
+    });
+    const file = path.join(OUT, `reload-${name}.png`);
+    await writeFile(file, png(sheetW, CELL.h * rows, sheet));
+    console.log(`reload-${name}: ${RELOAD.map((u) => (u === null ? 'at rest' : `${Math.round(u * 100)}%`)).join(' | ')} -> ${file}`);
+}
+
+// ---- strike: an air strike in seven moments ------------------------------------
+
+/** Seconds from the landing, and what the cell is called. */
+const STRIKE = [[-7, 'marked, 7 s to go'], [-0.9, '0.9 s'], [-0.34, 'second blast'], [0, 'LANDS'], [0.4, '+0.4 s'], [0.9, '+0.9 s'], [1.6, '+1.6 s'], [3, 'dust']];
+
+async function drawStrike(name, aspect, cellH, range = 300) {
+    const CELL = { w: Math.round(cellH * aspect), h: cellH };
+    const COLS = 4;
+    const rows = Math.ceil(STRIKE.length / COLS);
+    const sheetW = CELL.w * COLS;
+    const sheet = new Uint8Array(sheetW * CELL.h * rows * 3).fill(255);
+    const fov = fovFor(aspect, C.lens);
+    const build = buildOf('walker', C.titans);
+    const strike = { x: 0, z: -range, lands: 20 * C.sim.hz };
+    const { lands } = timesOf(strike, C);
+    const cues = cuesOf(strike, C);
+    const eye = { x: 0, y: C.seat.eyeHeight, z: 0 };
+    STRIKE.forEach(([offset], i) => {
+        const time = lands + offset;
+        const root = battlefield();
+        // The walker the strike was called on, walking up to the marker.
+        const titan = createTitanView(build, C);
+        const walked = walkedAtRange(lane, range + Math.max(0, -offset) * (build.step / build.stepSeconds));
+        const placed = placeWalker(build, lane, walked, C.gait);
+        titan.apply(placed.pose, placed.place);
+        titan.stone.color.setHex(fogged(C.titans.look.stone, Math.hypot(placed.place.x, placed.place.z)));
+        for (const blot of Object.values(titan.blots)) blot.visible = false;
+        root.add(titan.group);
+
+        const cam = new THREE.PerspectiveCamera(fov, aspect, C.lens.near, C.lens.far);
+        cam.position.set(0, C.seat.eyeHeight, 0);
+        cam.rotation.order = 'YXZ';
+        // On the walker's chest, where a visitor who has made the call is firing.
+        const chest = jointsOf(build, placed.pose, placed.place).headCenter;
+        aimCamera(cam, 0, Math.atan2(chest[1] * 0.75 - C.seat.eyeHeight, Math.hypot(chest[0], chest[2])));
+        root.add(cam);
+        const gun = createGunView(cam, C);
+        gun.group.getObjectByName('receiver').visible = false;
+
+        const view = createStrikeView(root, C);
+        // Seen once while the rules still hold it, as on the page.
+        view.sync(strike, lands - C.radio.air.delay, eye);
+        view.sync(time < lands ? strike : null, time, eye);
+        view.glow.mesh.visible = false;
+        view.dark.mesh.visible = false;
+        view.flare.visible = false;
+        view.ring.material.color.setHex(fogged(C.airstrike.ring.color, range));
+        for (const plane of view.aircraft) {
+            // Nothing behind the lens: this rasterizer does not clip there.
+            if (plane.visible && plane.position.z > -20) plane.visible = false;
+        }
+        view.aircraft[0].children[0].material.color.setHex(fogged(C.airstrike.aircraft.color, range * 0.8));
+        const ball = (point, size, color, opacity) => {
+            const mesh = new THREE.Mesh(new THREE.SphereGeometry(size / 2, 12, 8),
+                new THREE.MeshLambertMaterial({ color, transparent: true, opacity }));
+            mesh.position.set(point[0], point[1], point[2]);
+            root.add(mesh);
+        };
+        if (time < lands) ball([strike.x, C.airstrike.flare.height, strike.z], flareSize(range, C.airstrike.flare), C.airstrike.flare.color, 0.9);
+        for (const cue of cues) {
+            const takes = C.airstrike.dark[cue.kind];
+            const spec = takes || C.airstrike.glow[cue.kind];
+            const drawn = cue.at <= time ? burstAt(time - cue.at, spec) : null;
+            if (!drawn) continue;
+            // What a dark puff leaves of the fog behind it, as a color.
+            let color = spec.color;
+            if (takes) {
+                color = 0;
+                for (const shift of [16, 8, 0]) color |= Math.round(((FOG >> shift) & 255) * (1 - ((spec.color >> shift) & 255) / 255)) << shift;
+            }
+            ball([cue.point[0], cue.point[1] + drawn.lift, cue.point[2]], drawn.size, color, (takes ? 0.1 : 0.15) + 0.6 * drawn.strength);
+        }
+        place(sheet, sheetW, render(root, cam, CELL.w, CELL.h, { bg: bgOf(FOG), shadows: false }), CELL.w, CELL.h, i % COLS, Math.floor(i / COLS));
+    });
+    const file = path.join(OUT, `strike-${name}.png`);
+    await writeFile(file, png(sheetW, CELL.h * rows, sheet));
+    console.log(`strike-${name}: marker at ${range} m, ${STRIKE.map(([, label]) => label).join(' | ')} -> ${file}`);
+}
+
 await mkdir(OUT, { recursive: true });
 const only = process.argv.slice(2);
 const want = (name) => !only.length || only.includes(name);
@@ -315,4 +432,12 @@ if (want('poses')) {
 if (want('frames')) {
     await drawFrames('wide', 16 / 9, 300);
     await drawFrames('tall', 9 / 19.5, 520);
+}
+if (want('reload')) {
+    await drawReload('wide', 16 / 9, 420);
+    await drawReload('tall', 9 / 19.5, 640);
+}
+if (want('strike')) {
+    await drawStrike('wide', 16 / 9, 400);
+    await drawStrike('tall', 9 / 19.5, 640);
 }

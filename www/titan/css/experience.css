@@ -292,6 +292,23 @@
     height: 9px;
 }
 
+/* A repair under way. The hatched stretch runs to where the bar will be
+   when the repair is done, and the fill climbs into it. Hatching, so it is
+   told from the fill by its pattern and not by its color, and the word
+   beside the number says it again. */
+.bar-promise {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 0;
+    background: repeating-linear-gradient(-45deg, rgba(255, 244, 228, 0.7) 0 2px, transparent 2px 5px);
+}
+
+.health-fill {
+    position: relative;
+}
+
 .belt-count {
     font-size: 1.05rem;
 }
@@ -315,18 +332,32 @@
 }
 
 /* The radio's calls: a pip each. A spent pip is hollow, not missing, so how
-   many there are stays readable, and the count beside them says it again. */
+   many there are stays readable, and the count beside them says it again.
+   EACH REFILLS ON ITS OWN TIMER: the fill inside a spent pip climbs from the
+   bottom as its call comes back, and its edge stays dotted until it has. */
 .radio-pips {
     display: inline-flex;
     gap: 4px;
 }
 
 .radio-pip {
+    position: relative;
+    box-sizing: content-box;
     width: 10px;
     height: 10px;
     border-radius: 50%;
-    background: var(--ui-accent);
+    overflow: hidden;
+    background: transparent;
     border: 2px solid #fff4e4;
+}
+
+.radio-pip-fill {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 100%;
+    background: var(--ui-accent);
 }
 
 .radio-pip.spent {
@@ -454,6 +485,26 @@
     outline-offset: 2px;
 }
 
+/* A call that would do nothing just now: the belt is full, nothing is
+   damaged, a strike is already on its way, the radio is empty. Its edge is
+   broken, its key is hollow and its name is struck through, so it is told
+   from a ready one by its shape. It can still be pressed, and says why. */
+.call-btn.unavailable {
+    border-style: dashed;
+    background: rgba(28, 18, 10, 0.4);
+}
+
+.call-btn.unavailable .call-name {
+    text-decoration: line-through;
+    opacity: 0.75;
+}
+
+.call-btn.unavailable .call-key {
+    color: var(--ui-title);
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--ui-accent);
+}
+
 .is-touch .call-buttons.visible {
     flex-direction: column;
     gap: 14px;
@@ -473,6 +524,10 @@
 
 .is-touch .call-btn:active {
     background: rgba(var(--ui-accent-rgb), 0.5);
+}
+
+.is-touch .call-btn.unavailable {
+    background: rgba(28, 18, 10, 0.4);
 }
 
 /* A thumb has no keys. */

@@ -145,11 +145,19 @@ export function createSim(config, difficulty = 'medium') {
 
     // ---- The radio ------------------------------------------------------------
 
-    function call(kind) {
-        const radio = state.radio;
+    /** What the reticle is on, this step. */
+    const sightNow = () => sight(eye, aimRay(state.aim.yaw, state.aim.pitch), targets(), config);
+
+    /**
+     * Whether a call could be made now: `{ why, marker }`, `why` the reason
+     * it would be refused or null. `aimed` is what the reticle is on, if the
+     * caller has already worked that out. The ONE place this is decided, so
+     * what a call's chip shows on the HUD is what pressing it would do.
+     */
+    function ask(kind, aimed) {
         const gun = state.gun;
-        const marker = kind === 'air' ? markerFor(sight(eye, aimRay(state.aim.yaw, state.aim.pitch), targets(), config), config.radio.air) : null;
-        const why = refusal(radio, kind, {
+        const marker = kind === 'air' ? markerFor(aimed || sightNow(), config.radio.air) : null;
+        const why = refusal(state.radio, kind, {
             time: state.time,
             belt: gun.belt,
             beltMax: gun.beltMax,
@@ -158,6 +166,13 @@ export function createSim(config, difficulty = 'medium') {
             maxHealth: state.maxHealth,
             marker
         });
+        return { why, marker };
+    }
+
+    function call(kind) {
+        const radio = state.radio;
+        const gun = state.gun;
+        const { why, marker } = ask(kind);
         if (why) {
             events.push({ type: 'call', call: kind, ok: false, reason: why });
             return;
@@ -434,8 +449,14 @@ export function createSim(config, difficulty = 'medium') {
         /** A titan's bones in the world, this step. */
         frames: framesFor,
         /** What the reticle is on, this step (gun.js `sight`). */
-        sight() {
-            return sight(eye, aimRay(state.aim.yaw, state.aim.pitch), targets(), config);
+        sight: sightNow,
+        /**
+         * Why each call would be refused if it were made now, or null where
+         * it would go through: `{ ammo, repair, air }`. `aimed` is what the
+         * reticle is on, if that is already known. Changes nothing.
+         */
+        refusals(aimed = null) {
+            return { ammo: ask('ammo').why, repair: ask('repair').why, air: ask('air', aimed || sightNow()).why };
         },
         /** Rounds, shells and rockets in the air, for the view to draw. */
         flying() {

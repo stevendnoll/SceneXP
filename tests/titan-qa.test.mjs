@@ -8,7 +8,9 @@
  * never a broken one, since these addresses are typed by hand on a phone.
  */
 const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
-const { isQaHost, qaOptions, NO_QA, fpsOf, statsLines } = await import('../www/titan/js/qa.js');
+const { isQaHost, qaOptions, strikeSpot, NO_QA, fpsOf, statsLines } = await import('../www/titan/js/qa.js');
+const { createSim } = await import('../www/titan/js/sim.js');
+const { isLiving, createTitan } = await import('../www/titan/js/titans.js');
 
 const ask = (search) => qaOptions(search, CONFIG);
 
@@ -85,7 +87,7 @@ describe('what an address asks for', () => {
         expect(ask('?stats').stats).toBe(true);
         expect(ask('?stats=1&fog=off&pose=walker&d=200&look=up')).toEqual({
             pose: 'walker', distance: 200, look: 'up', stage: null, walk: null, fog: false, stats: true, frozen: true,
-            start: null, difficulty: null, card: null, end: null
+            start: null, difficulty: null, card: null, end: null, strike: null
         });
         expect(ask('?look=down').look).toBeNull();
     });
@@ -108,6 +110,104 @@ describe('what an address asks for', () => {
         expect(ask('?card=end').card).toBeNull();
         expect(ask('?end=drawn').end).toBeNull();
         expect(ask('')).toEqual(NO_QA);
+    });
+});
+
+describe('?strike: an air strike to look at (TASKS T3)', () => {
+    test('on its own it is a strike called at once, and with a number the moment is held that long after the call', () => {
+        expect(ask('').strike).toBeNull();
+        expect(ask('?strike').strike).toEqual({ hold: null });
+        expect(ask('?strike=').strike).toEqual({ hold: null });
+        expect(ask('?strike=9.5').strike).toEqual({ hold: 9.5 });
+        expect(ask('?strike=10').strike).toEqual({ hold: 10 });
+        expect(ask('?strike=0').strike).toEqual({ hold: 0 });
+        // To a tenth, and never so long that a mistyped address stalls the page.
+        expect(ask('?strike=99').strike).toEqual({ hold: 20 });
+        for (const bad of ['?strike=soon', '?strike=-3', '?strike=1.25', '?strike=1e2', '?strike=123']) {
+            expect([bad, ask(bad).strike]).toEqual([bad, { hold: null }]);
+        }
+        // It goes with a start time and a difficulty.
+        expect(ask('?strike=9&t=60&difficulty=hard')).toMatchObject({ strike: { hold: 9 }, start: 60, difficulty: 'hard' });
+    });
+
+    test('on an empty plain it is marked straight ahead, where the gun can reach', () => {
+        const spot = strikeSpot([], CONFIG);
+        expect(spot.yaw).toBe(0);
+        expect(spot.x).toBeCloseTo(0, 12);
+        expect(spot.z).toBe(-CONFIG.qa.strike.ahead);
+        expect(spot.pitch).toBeCloseTo(-Math.atan2(CONFIG.seat.eyeHeight, CONFIG.qa.strike.ahead), 12);
+        expect(spot.pitch).toBeGreaterThan(-CONFIG.seat.pitchDown);
+    });
+
+    test('IT IS LED: marked where the nearest titan will have walked to when the strike lands, so the strike finds it', () => {
+        for (const level of ['easy', 'medium', 'hard']) {
+            const sim = createSim(CONFIG, level);
+            for (let i = 0; i < CONFIG.qa.strike.start * CONFIG.sim.hz; i++) sim.step({});
+            const spot = strikeSpot(sim.state.titans.filter(isLiving), CONFIG);
+            // The gun is put on the spot and the call made, as the page does.
+            sim.step({ yaw: spot.yaw, pitch: spot.pitch, callAir: true });
+            const marked = sim.state.radio.strike;
+            expect(marked).not.toBeNull();
+            expect(Math.hypot(marked.x - spot.x, marked.z - spot.z)).toBeLessThan(1);
+            sim.drain();
+            const events = [];
+            for (let i = 0; i < CONFIG.radio.air.delay * CONFIG.sim.hz + 2; i++) {
+                sim.step({ yaw: spot.yaw, pitch: spot.pitch });
+                events.push(...sim.drain());
+            }
+            const landed = events.find((e) => e.type === 'strike-landed');
+            expect([level, landed.hurt.length]).toEqual([level, 1]);
+            // ON it, not somewhere within reach of it. A titan's body
+            // hurries and slows over each footfall, so it is a little
+            // either side of where a steady pace would have put it:
+            // measured, two meters at most. (At another difficulty's pace
+            // the mark is tens of meters out.)
+            const struck = sim.state.titans.find((titan) => titan.id === landed.hurt[0]);
+            const place = sim.placed(struck).place;
+            expect(Math.hypot(place.x - marked.x, place.z - marked.z)).toBeLessThan(4);
+        }
+    });
+
+    test('an apex five meters short of its spot is marked ON its spot, not ten seconds of walking past it', () => {
+        const level = CONFIG.difficulty.medium;
+        const apex = createTitan(1, { kind: 'apex', lane: 3 }, CONFIG, level);
+        apex.walked = apex.lane.length - 5;
+        apex.range = Math.hypot(apex.lane.to.x, apex.lane.to.z) + 5;
+        const stand = Math.hypot(apex.lane.to.x, apex.lane.to.z);
+        // Further out than the nearest the radio marks, so nothing else decides it.
+        expect(stand).toBeGreaterThan(CONFIG.radio.air.nearest + 10);
+        const spot = strikeSpot([apex], CONFIG);
+        expect(Math.hypot(spot.x, spot.z)).toBeCloseTo(stand, 6);
+        expect(spot.x).toBeCloseTo(apex.lane.to.x, 6);
+        expect(spot.z).toBeCloseTo(apex.lane.to.z, 6);
+    });
+
+    test('the nearest of several is the one it is called on', () => {
+        const level = CONFIG.difficulty.medium;
+        const far = createTitan(1, { kind: 'walker', lane: 1 }, CONFIG, level);
+        const near = createTitan(2, { kind: 'walker', lane: 5 }, CONFIG, level);
+        far.walked = 200;
+        far.range = 500;
+        near.walked = 350;
+        near.range = 360;
+        const spot = strikeSpot([far, near], CONFIG);
+        // Lane five runs off to the right, and lane one to the left.
+        expect(spot.x).toBeGreaterThan(0);
+        expect(spot.yaw).toBeGreaterThan(0);
+        expect(strikeSpot([near, far], CONFIG)).toEqual(spot);
+    });
+
+    test('a titan does not walk past its own standing spot, and the mark is never nearer than the radio allows', () => {
+        const sim = createSim(CONFIG, 'medium');
+        // The first walker is nearly at the line by now.
+        for (let i = 0; i < 74 * CONFIG.sim.hz; i++) sim.step({});
+        const nearest = sim.state.titans.filter(isLiving).sort((a, b) => a.range - b.range)[0];
+        const stand = Math.hypot(nearest.lane.to.x, nearest.lane.to.z);
+        expect(nearest.range - stand).toBeLessThan(60);
+        const spot = strikeSpot(sim.state.titans.filter(isLiving), CONFIG);
+        expect(Math.hypot(spot.x, spot.z)).toBeGreaterThanOrEqual(Math.min(stand, CONFIG.radio.air.nearest) - 1e-9);
+        expect(Math.hypot(spot.x, spot.z)).toBeGreaterThanOrEqual(CONFIG.radio.air.nearest - 1e-9);
+        expect(spot.pitch).toBeGreaterThan(-CONFIG.seat.pitchDown);
     });
 });
 

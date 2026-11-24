@@ -189,7 +189,10 @@ describe('a visitor at the page', () => {
             expect(text('hud-notice')).toBe('Ammunition is on its way.');
             expect(text('radio-count')).toBe('2 of 3');
             expect(text('belt-note')).toBe('Reloading');
-            // And the live region says it, for anyone listening.
+            // The live region said why the first call was refused, at once.
+            // The other two reasons were never read: they gave way to this.
+            expect(text('announcer')).toBe('Your belt is already full.');
+            play(0.6);
             expect(text('announcer')).toBe('Ammunition is on its way.');
             // The other key for the same call, with the belt full again.
             play(CONFIG.gun.reload + 0.1);
@@ -292,7 +295,8 @@ describe('a visitor at the page', () => {
             expect(text('hud-notice')).toBe('An air strike is already on its way.');
             play(5.2);
             expect(dom.el('strike-count').classList.contains('hidden')).toBe(true);
-            expect(main.getState().bursts).toBeGreaterThan(0);
+            // Nothing was under it, and the line says so.
+            expect(text('hud-notice')).toBe('The air strike landed wide.');
         });
 
         test('the belt running out is said, and the gun goes on from its reserve', async () => {
@@ -346,6 +350,283 @@ describe('a visitor at the page', () => {
             expect(run().weapon).toBe('mg');
             main.frame(STEP);
             expect(text('weapon-name')).toBe('Machine gun');
+        });
+    });
+
+    describe('THE RADIO CAN BE SEEN (TASKS T3)', () => {
+        const aimDown = () => {
+            key('ArrowDown');
+            play(0.6);
+            keyUp('ArrowDown');
+        };
+        const strike = () => main.getState().strike;
+        const chipOff = (call) => dom.el(`call-${call}`).classList.contains('unavailable');
+        const fills = () => dom.el('radio-pips').children.map((pip) => pip.children[0].style.height);
+        const sim = () => main.__test__.sim();
+
+        test('THE RELOAD IS AT THE GUN: it tips for the two seconds the belt takes, and is level again as the belt is ready', async () => {
+            await boot();
+            start();
+            main.frame(STEP);
+            expect(main.getState().gunPose).toEqual({ dip: 0, roll: 0, can: 0 });
+            key('Space');
+            play(2);
+            keyUp('Space');
+            key('KeyR');
+            // A quarter of the way in the gun is down and the can is on its
+            // way out, which is the START of the motion and not its end.
+            play(CONFIG.gun.reload / 4);
+            const early = main.getState().gunPose;
+            expect(early.dip).toBeCloseTo(CONFIG.gunView.reload.dip, 2);
+            expect(early.can).toBeGreaterThan(CONFIG.gunView.reload.drop * 0.3);
+            expect(early.can).toBeLessThan(CONFIG.gunView.reload.drop * 0.7);
+            play(CONFIG.gun.reload / 4);
+            const mid = main.getState().gunPose;
+            expect(mid.dip).toBeCloseTo(CONFIG.gunView.reload.dip, 6);
+            expect(mid.can).toBeGreaterThan(CONFIG.gunView.reload.drop * 0.9);
+            expect(text('belt-note')).toBe('Reloading');
+            play(CONFIG.gun.reload / 2 + 0.05);
+            expect(run().belt).toBe(CONFIG.gun.belt);
+            expect(main.getState().gunPose).toEqual({ dip: 0, roll: 0, can: 0 });
+        });
+
+        test('a restart in the middle of a reload puts the gun level', async () => {
+            await boot();
+            start();
+            key('Space');
+            play(2);
+            keyUp('Space');
+            key('KeyR');
+            play(1);
+            expect(main.getState().gunPose.dip).toBeGreaterThan(0.1);
+            dom.el('pause-btn').click();
+            dom.el('restart-btn').click();
+            expect(main.getState().gunPose).toEqual({ dip: 0, roll: 0, can: 0 });
+            main.frame(STEP);
+            expect(main.getState().gunPose).toEqual({ dip: 0, roll: 0, can: 0 });
+        });
+
+        test('EACH CALL\'S CHIP SHOWS WHETHER IT WOULD DO ANYTHING, as the run changes under it', async () => {
+            await boot();
+            start();
+            main.frame(STEP);
+            // A full belt, a whole emplacement, and the gun on the sky.
+            expect(['ammo', 'repair', 'air'].map(chipOff)).toEqual([true, true, true]);
+            expect(dom.el('call-ammo').getAttribute('aria-disabled')).toBe('true');
+            key('Space');
+            play(1);
+            keyUp('Space');
+            expect(chipOff('ammo')).toBe(false);
+            expect(dom.el('call-ammo').getAttribute('aria-disabled')).toBe('false');
+            aimDown();
+            expect(chipOff('air')).toBe(false);
+            // Marked: another strike cannot be, until this one has landed.
+            key('KeyG');
+            play(0.1);
+            expect(chipOff('air')).toBe(true);
+            play(CONFIG.radio.air.delay + 0.1);
+            expect(chipOff('air')).toBe(false);
+            // Damaged: the repair opens, and closes while one is under way.
+            sim().state.health = 50;
+            main.frame(STEP);
+            expect(chipOff('repair')).toBe(false);
+            key('KeyF');
+            play(0.1);
+            expect(chipOff('repair')).toBe(true);
+        });
+
+        test('a chip that shows as unavailable still answers when pressed, with the reason', async () => {
+            await boot({ touch: true });
+            start();
+            main.frame(STEP);
+            expect(chipOff('repair')).toBe(true);
+            dom.el('call-repair').click();
+            main.frame(STEP);
+            expect(text('hud-notice')).toBe('The emplacement is not damaged.');
+            expect(run().used.repair).toBe(0);
+        });
+
+        test('THE PIPS REFILL ON THEIR OWN TIMERS: a spent one climbs through its wait and is solid again when its call is back', async () => {
+            await boot();
+            start('easy');
+            key('Space');
+            play(1);
+            keyUp('Space');
+            expect(fills()).toEqual(['100%', '100%', '100%']);
+            key('KeyR');
+            play(0.1);
+            expect(fills().slice(0, 2)).toEqual(['100%', '100%']);
+            expect(fills()[2]).toBe('0%');
+            const wait = CONFIG.difficulty.easy.callSeconds;
+            play(wait / 2);
+            expect(Number.parseInt(fills()[2], 10)).toBeGreaterThanOrEqual(49);
+            expect(Number.parseInt(fills()[2], 10)).toBeLessThanOrEqual(51);
+            expect(dom.el('radio-pips').children[2].classList.contains('spent')).toBe(true);
+            play(wait / 2 + 0.1);
+            expect(fills()[2]).toBe('100%');
+            expect(dom.el('radio-pips').children[2].classList.contains('spent')).toBe(false);
+            expect(text('radio-count')).toBe('3 of 3');
+        });
+
+        test('A REPAIR IS SHOWN IN THE BAR AND ON THE PARAPET for the five seconds it takes, and not after', async () => {
+            await boot();
+            start();
+            play(0.5);
+            sim().state.health = 40;
+            main.frame(STEP);
+            expect(text('health-note')).toBe('');
+            expect(main.getState().bursts).toBe(0);
+            key('KeyF');
+            play(0.1);
+            expect(run().used.repair).toBe(1);
+            expect(text('health-note')).toBe('Repairing');
+            expect(dom.el('health-promise').style.width).toBe('75%');
+            expect(dom.el('game-hud').classList.contains('repairing')).toBe(true);
+            // Sparks along the parapet, a few at a time.
+            expect(main.getState().bursts).toBeGreaterThan(0);
+            play(1);
+            expect(main.getState().bursts).toBeGreaterThan(0);
+            expect(main.getState().bursts).toBeLessThanOrEqual(3);
+            play(CONFIG.radio.repair.seconds);
+            expect(run().health).toBeCloseTo(75, 6);
+            expect(text('health-note')).toBe('');
+            expect(dom.el('health-promise').style.width).toBe('0%');
+            expect(dom.el('game-hud').classList.contains('repairing')).toBe(false);
+            expect(main.getState().bursts).toBe(0);
+        });
+
+        test('a repair in a new run sparks at once, though the run before was restarted in the middle of one', async () => {
+            await boot();
+            start();
+            play(8);
+            sim().state.health = 40;
+            key('KeyF');
+            play(1);
+            expect(text('health-note')).toBe('Repairing');
+            dom.el('pause-btn').click();
+            dom.el('restart-btn').click();
+            main.frame(STEP);
+            expect(text('health-note')).toBe('');
+            expect(main.getState().bursts).toBe(0);
+            // Early in the new run, well before the clock the old repair began on.
+            play(0.5);
+            sim().state.health = 40;
+            key('KeyF');
+            play(0.1);
+            expect(text('health-note')).toBe('Repairing');
+            expect(main.getState().bursts).toBeGreaterThan(0);
+        });
+
+        test('AN AIR STRIKE PLAYS ITS WHOLE SEQUENCE: the marker, the smoke, the aircraft, the blasts, and then nothing', async () => {
+            await boot();
+            start();
+            aimDown();
+            expect(strike()).toEqual({ marked: false, aircraft: 0, runs: 0, cues: 0, bursts: 0 });
+            key('KeyG');
+            play(0.1);
+            expect(strike()).toMatchObject({ marked: true, aircraft: 0, runs: 1 });
+            expect(strike().bursts).toBeGreaterThan(0);
+            const all = strike().cues;
+            // Smoke climbs off the marker while the ten seconds run.
+            play(4);
+            expect(strike().marked).toBe(true);
+            expect(strike().cues).toBeLessThan(all);
+            expect(strike().bursts).toBeGreaterThan(8);
+            // The aircraft are in the air for the last of it.
+            play(CONFIG.radio.air.delay - 4.1 - 1);
+            expect(strike().aircraft).toBe(2);
+            // It lands: the marker goes, and the blasts are still walking.
+            play(1.1);
+            expect(strike().marked).toBe(false);
+            expect(strike().cues).toBeGreaterThan(0);
+            expect(dom.el('strike-count').classList.contains('hidden')).toBe(true);
+            play(1.5);
+            expect(strike().cues).toBe(0);
+            // And at last the sky and the plain are clear.
+            play(10);
+            expect(strike()).toEqual({ marked: false, aircraft: 0, runs: 0, cues: 0, bursts: 0 });
+        });
+
+        test('A PAUSE HOLDS THE STRIKE WHERE IT IS: the countdown, the smoke, and the aircraft in the air', async () => {
+            await boot();
+            start();
+            aimDown();
+            key('KeyG');
+            play(CONFIG.radio.air.delay - 1.5);
+            expect(strike().aircraft).toBe(2);
+            const before = { strike: strike(), time: main.getState().viewTime, count: text('strike-count'), step: run().step };
+            dom.el('pause-btn').click();
+            expect(main.getState().phase).toBe('paused');
+            play(30);
+            expect(strike()).toEqual(before.strike);
+            expect(main.getState().viewTime).toBe(before.time);
+            expect(run().step).toBe(before.step);
+            expect(text('strike-count')).toBe(before.count);
+            // And it goes on from exactly there.
+            dom.el('resume-btn').click();
+            play(0.5);
+            expect(main.getState().viewTime).toBeCloseTo(before.time + 0.5, 6);
+            expect(strike().aircraft).toBe(2);
+            play(1.2);
+            expect(strike().marked).toBe(false);
+        });
+
+        test('A RESTART CLEARS A STRIKE ON ITS WAY, and so does leaving for the briefing', async () => {
+            await boot();
+            start();
+            aimDown();
+            key('KeyG');
+            play(3);
+            expect(strike().marked).toBe(true);
+            dom.el('pause-btn').click();
+            dom.el('restart-btn').click();
+            expect(strike()).toEqual({ marked: false, aircraft: 0, runs: 0, cues: 0, bursts: 0 });
+            expect(main.getState().viewTime).toBe(0);
+            main.frame(STEP);
+            expect(dom.el('strike-count').classList.contains('hidden')).toBe(true);
+            // Nothing of the old strike arrives in the new run.
+            play(CONFIG.radio.air.delay);
+            expect(strike()).toEqual({ marked: false, aircraft: 0, runs: 0, cues: 0, bursts: 0 });
+            expect(run().used.air).toBe(0);
+
+            aimDown();
+            key('KeyG');
+            play(1);
+            expect(strike().marked).toBe(true);
+            dom.el('pause-btn').click();
+            dom.el('pause-level-btn').click();
+            expect(strike()).toEqual({ marked: false, aircraft: 0, runs: 0, cues: 0, bursts: 0 });
+        });
+
+        test('A STRIKE ON ITS WAY WHEN THE LINE FALLS STILL ARRIVES: its clock runs on once the rules have stopped', async () => {
+            await boot();
+            start();
+            aimDown();
+            key('KeyG');
+            play(CONFIG.radio.air.delay - 2);
+            const at = main.getState().viewTime;
+            const left = strike().cues;
+            // The line falls with two seconds to go.
+            sim().state.health = 0;
+            main.frame(STEP);
+            expect(main.getState().phase).toBe('lost');
+            const stopped = run().step;
+            play(2.3);
+            // The rules have stopped counting, and the strike has not.
+            expect(run().step).toBe(stopped);
+            expect(main.getState().viewTime).toBeCloseTo(at + 2.3 + STEP, 3);
+            expect(strike().marked).toBe(false);
+            expect(strike().cues).toBeLessThan(left - 3);
+            // It hurt nothing: the rules never landed it.
+            expect(run().used.air).toBe(1);
+            expect(cardsUp()).toEqual([]);
+            play(0.5);
+            expect(cardsUp()).toEqual(['end']);
+        });
+
+        test('the page opens with the strike put away, though it was shown for the frame the shaders are compiled on', async () => {
+            await boot();
+            expect(strike()).toEqual({ marked: false, aircraft: 0, runs: 0, cues: 0, bursts: 0 });
         });
     });
 

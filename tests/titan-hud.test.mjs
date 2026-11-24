@@ -16,11 +16,11 @@ import { installThree, uninstallAll } from './helpers/three-stub.mjs';
 
 const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
 const {
-    clockText, kindName, weaponName, levelName, callText, refusalText, sideOf, percentOf,
+    clockText, kindName, weaponName, levelName, callText, refusalText, strikeText, sideOf, percentOf,
     projectToFrame, aimOfFrame, toPixels, placeBar, edgeMarker, shownTitans, healthQuarter,
     createAnnouncer, sentencesFor, resultLine, accuracyOf, createHud
 } = await import('../www/titan/js/hud.js');
-const { REFUSALS } = await import('../www/titan/js/radio.js');
+const { REFUSALS, createRadio, spend, heldAt, nextReturn, sharesAt } = await import('../www/titan/js/radio.js');
 const { createSim } = await import('../www/titan/js/sim.js');
 const { fovFor, aimCamera } = await import('../www/titan/js/stage.js');
 const { aimRay } = await import('../www/titan/js/field.js');
@@ -264,6 +264,57 @@ describe('NO MARKER FOR A TITAN THE FOG IS HIDING (PRD 15.1.4)', () => {
             dom.uninstall();
             uninstallAll();
         }
+    });
+});
+
+describe('A REFUSED CALL IS SAID TOO, while it is still news (TASKS T3)', () => {
+    const context = { titans: [], maxHealth: 100, healthBefore: 100, total: 5 };
+
+    test('every reason is a sentence for the live region, and a call that goes through is said as before', () => {
+        for (const reason of REFUSALS) {
+            const said = sentencesFor([{ type: 'call', call: 'ammo', ok: false, reason }], context);
+            expect(said).toEqual([{ text: refusalText(reason), passing: true }]);
+        }
+        expect(sentencesFor([{ type: 'call', call: 'air', ok: true }], context)).toEqual([{ text: callText('air'), topic: 'call-air' }]);
+    });
+
+    test('it is said at once when nothing else is being said', () => {
+        const announcer = createAnnouncer(2.5);
+        announcer.say(refusalText('belt-full'), { passing: true });
+        expect(announcer.next(0)).toBe(refusalText('belt-full'));
+    });
+
+    test('IT GIVES WAY TO ANYTHING NEWER: a reason nobody heard is not read out after the thing that came next', () => {
+        const announcer = createAnnouncer(2.5);
+        announcer.say('Walker emerging on the left.');
+        expect(announcer.next(0)).toBe('Walker emerging on the left.');
+        // Three keys mashed while that is being read.
+        announcer.say(refusalText('belt-full'), { passing: true });
+        announcer.say(refusalText('whole'), { passing: true });
+        announcer.say(refusalText('no-target'), { passing: true });
+        expect(announcer.pending()).toBe(1);
+        // And then something that matters.
+        announcer.say(callText('ammo'), { topic: 'call-ammo' });
+        expect(announcer.pending()).toBe(1);
+        expect(announcer.next(2.5)).toBe(callText('ammo'));
+        expect(announcer.next(5)).toBeNull();
+    });
+
+    test('left alone, the last reason given is the one that is said', () => {
+        const announcer = createAnnouncer(2.5);
+        announcer.say('Walker emerging on the left.');
+        announcer.next(0);
+        announcer.say(refusalText('belt-full'), { passing: true });
+        announcer.say(refusalText('no-target'), { passing: true });
+        expect(announcer.next(2.5)).toBe(refusalText('no-target'));
+    });
+
+    test('a strike that lands says whether it found anything, in the same words on the screen and aloud', () => {
+        expect(strikeText(2)).toBe('The air strike landed on target.');
+        expect(strikeText(1)).toBe('The air strike landed on target.');
+        expect(strikeText(0)).toBe('The air strike landed wide.');
+        expect(sentencesFor([{ type: 'strike-landed', x: 0, z: -300, hurt: [3] }], context)).toEqual([{ text: 'The air strike landed on target.' }]);
+        expect(sentencesFor([{ type: 'strike-landed', x: 0, z: -300, hurt: [] }], context)).toEqual([{ text: 'The air strike landed wide.' }]);
     });
 });
 
@@ -516,6 +567,138 @@ describe('the HUD on the page', () => {
         expect(hidden('prompt')).toBe(false);
         hud.prompt(null);
         expect(hidden('prompt')).toBe(true);
+    });
+
+    describe('THE RADIO, DRAWN (TASKS T3)', () => {
+        const pips = () => dom.el('radio-pips').children;
+        const fills = () => pips().map((pip) => pip.children[0].style.height);
+        const chip = (call) => dom.el(`call-${call}`);
+        const off = (call) => chip(call).classList.contains('unavailable');
+
+        test('THE PIPS MATCH THE POOL: one each, full while its call is held, and each spent one refilling on its own timer', () => {
+            const radio = createRadio(CONFIG.difficulty.medium);
+            const at = (time) => hud.update(snap({
+                held: heldAt(radio, time), nextCall: nextReturn(radio, time), pips: sharesAt(radio, time)
+            }), WIDE, time);
+            at(0);
+            expect(fills()).toEqual(['100%', '100%', '100%']);
+            expect(pips().map((pip) => pip.classList.contains('spent'))).toEqual([false, false, false]);
+            // Two calls, ten seconds apart, on a wait of forty-five.
+            spend(radio, 0);
+            spend(radio, 10);
+            at(10);
+            expect(pips().map((pip) => pip.classList.contains('spent'))).toEqual([false, true, true]);
+            expect(fills()).toEqual(['100%', '22%', '0%']);
+            expect(text('radio-count')).toBe('1 of 3');
+            at(32.5);
+            expect(fills()).toEqual(['100%', '72%', '50%']);
+            // The first is back: it is full, and solid again. The second is nearly there.
+            at(45);
+            expect(pips().map((pip) => pip.classList.contains('spent'))).toEqual([false, false, true]);
+            expect(fills()).toEqual(['100%', '100%', '77%']);
+            expect(text('radio-count')).toBe('2 of 3');
+            // A breath before it returns it is still spent, and not shown as full.
+            at(54.99);
+            expect(fills()[2]).toBe('99%');
+            expect(pips()[2].classList.contains('spent')).toBe(true);
+            at(55);
+            expect(fills()).toEqual(['100%', '100%', '100%']);
+            expect(pips().map((pip) => pip.classList.contains('spent'))).toEqual([false, false, false]);
+        });
+
+        test('a pip is the dot and the fill inside it, and a new run makes them again', () => {
+            for (const pip of pips()) {
+                expect(pip.className).toBe('radio-pip');
+                expect(pip.children).toHaveLength(1);
+                expect(pip.children[0].className).toBe('radio-pip-fill');
+            }
+            hud.update(snap({ held: 1, pips: [1, 0.4, 0.1] }), WIDE, 0);
+            hud.reset({ difficulty: 'hard', calls: 2 });
+            expect(pips()).toHaveLength(2);
+            hud.update(snap({ held: 2, pips: [1, 1] }), WIDE, 0);
+            expect(fills()).toEqual(['100%', '100%']);
+        });
+
+        test('without the shares, a held call is full and a spent one is empty', () => {
+            hud.update(snap({ held: 1, nextCall: 9 }), WIDE, 0);
+            expect(fills()).toEqual(['100%', '0%', '0%']);
+        });
+
+        test('a fill that has not moved a whole percent is not written again', () => {
+            const fill = pips()[2].children[0];
+            let writes = 0;
+            let held = '';
+            Object.defineProperty(fill.style, 'height', { get: () => held, set: (v) => { held = v; writes += 1; } });
+            for (let i = 0; i < 20; i++) hud.update(snap({ held: 2, pips: [1, 1, 0.4 + i * 0.0001] }), WIDE, i / 60);
+            expect(writes).toBe(1);
+            hud.update(snap({ held: 2, pips: [1, 1, 0.42] }), WIDE, 1);
+            expect(writes).toBe(2);
+        });
+
+        test('A CALL THAT WOULD DO NOTHING IS SHOWN AS ONE, each chip by its own reason, and said so to a screen reader', () => {
+            hud.update(snap({ calls: { ammo: 'belt-full', repair: null, air: 'no-target' } }), WIDE, 0);
+            expect(['ammo', 'repair', 'air'].map(off)).toEqual([true, false, true]);
+            expect(['ammo', 'repair', 'air'].map((call) => chip(call).getAttribute('aria-disabled'))).toEqual(['true', 'false', 'true']);
+            hud.update(snap({ calls: { ammo: null, repair: 'repairing', air: null } }), WIDE, 0);
+            expect(['ammo', 'repair', 'air'].map(off)).toEqual([false, true, false]);
+            expect(['ammo', 'repair', 'air'].map((call) => chip(call).getAttribute('aria-disabled'))).toEqual(['false', 'true', 'false']);
+        });
+
+        test('EVERY REFUSAL THE RULES CAN GIVE SHOWS ITS CHIP AS UNAVAILABLE, and none of them switches the button off', () => {
+            for (const reason of REFUSALS) {
+                for (const call of ['ammo', 'repair', 'air']) {
+                    hud.update(snap({ calls: { ammo: null, repair: null, air: null, [call]: reason } }), WIDE, 0);
+                    expect([reason, call, off(call)]).toEqual([reason, call, true]);
+                    // It can still be pressed, and the press says why (aim.js
+                    // hands it over, and the rules answer with the reason).
+                    expect(chip(call).disabled).not.toBe(true);
+                    expect(chip(call).getAttribute('disabled')).toBeNull();
+                }
+            }
+        });
+
+        test('with nothing said about the calls the chips are left as they are, and a new run opens them all', () => {
+            hud.update(snap({ calls: { ammo: 'belt-full', repair: 'whole', air: 'no-target' } }), WIDE, 0);
+            hud.update(snap({ calls: null }), WIDE, 0);
+            hud.update(snap(), WIDE, 0);
+            expect(['ammo', 'repair', 'air'].map(off)).toEqual([true, true, true]);
+            hud.reset({ difficulty: 'easy', calls: 3 });
+            expect(['ammo', 'repair', 'air'].map(off)).toEqual([false, false, false]);
+            expect(chip('air').getAttribute('aria-disabled')).toBe('false');
+        });
+
+        test('A REPAIR UNDER WAY: a word beside the number, and a stretch of the bar that shows how far it will fill', () => {
+            hud.update(snap({ health: 40, repair: 0 }), WIDE, 0);
+            expect(text('health-note')).toBe('');
+            expect(dom.el('health-promise').style.width).toBe('0%');
+            expect(dom.el('game-hud').classList.contains('repairing')).toBe(false);
+            // Thirty-five health on its way.
+            hud.update(snap({ health: 40, repair: 35 }), WIDE, 0);
+            expect(text('health-note')).toBe('Repairing');
+            expect(dom.el('health-fill').style.width).toBe('40%');
+            expect(dom.el('health-promise').style.width).toBe('75%');
+            expect(dom.el('game-hud').classList.contains('repairing')).toBe(true);
+            // Part way: the fill climbs toward the promise, which stays put.
+            hud.update(snap({ health: 61, repair: 14 }), WIDE, 1);
+            expect(dom.el('health-fill').style.width).toBe('61%');
+            expect(dom.el('health-promise').style.width).toBe('75%');
+            // Struck during it: the promise falls with the bar (PRD 10.3.2).
+            hud.update(snap({ health: 51, repair: 14 }), WIDE, 2);
+            expect(dom.el('health-promise').style.width).toBe('65%');
+            // Never past whole.
+            hud.update(snap({ health: 90, repair: 30 }), WIDE, 3);
+            expect(dom.el('health-promise').style.width).toBe('100%');
+            hud.update(snap({ health: 100, repair: 0 }), WIDE, 4);
+            expect(text('health-note')).toBe('');
+            expect(dom.el('health-promise').style.width).toBe('0%');
+            expect(dom.el('game-hud').classList.contains('repairing')).toBe(false);
+        });
+
+        test('a new run is not left saying a repair is under way', () => {
+            hud.update(snap({ health: 40, repair: 35 }), WIDE, 0);
+            hud.reset({ difficulty: 'easy', calls: 3 });
+            expect(dom.el('game-hud').classList.contains('repairing')).toBe(false);
+        });
     });
 
     test('what is spoken goes to the live region, a sentence at a time', () => {

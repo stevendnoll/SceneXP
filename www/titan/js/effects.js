@@ -1,8 +1,9 @@
 // © 2026 Continuum Commerce LLC. MIT licensed.
 /**
- * effects.js - what the gun's fire looks like. At T0 that is the tracers and
- * nothing else: a stream that flies straight and fades into the fog. They
- * hit nothing yet. Sparks, dust, blasts and the air strike are T2 to T7.
+ * effects.js - what the gun's fire looks like, and the small marks the
+ * rules leave: tracers, a spark where a round lands, dust under a foot, the
+ * sparks of a repair. The air strike draws itself (airstrike.js) out of the
+ * pool made here. The spectacle is T7.
  *
  * A TRACER IS A RIBBON AND A DOT, NOT A LINE. A line is one pixel wide on
  * nearly every device and cannot carry a headline feature. Each tracer is
@@ -127,7 +128,7 @@ export function glowAt(u, v) {
 }
 
 /** The soft square as a small texture, drawn in code. */
-function glowTexture(side = 32) {
+export function glowTexture(side = 32) {
     const data = new Uint8Array(side * side * 4);
     for (let y = 0; y < side; y++) {
         for (let x = 0; x < side; x++) {
@@ -259,15 +260,26 @@ export function createTracers(scene, config) {
 // ---- Bursts: a spark where a round lands, dust where a foot comes down --------
 
 /**
- * How a burst `age` seconds old is drawn: `{ size, strength }`, or null when
- * its life is over. It swells quickly and thins as it goes, so it reads as
- * a puff and not as a disc switched on and off.
+ * How a burst `age` seconds old is drawn: `{ size, strength, lift }`, or
+ * null when its life is over. It swells quickly and thins as it goes, so it
+ * reads as a puff and not as a disc switched on and off.
+ *
+ * Two things a kind may ask for (the air strike's do). `rise` is meters a
+ * second it climbs, and `lift` is how far that has carried it. `swell` is
+ * the share of its life it takes to reach full brightness: a blast with a
+ * swell comes up over a moment instead of switching on, which is the
+ * difference between an explosion and a flash (PRD 16.5).
  */
 export function burstAt(age, spec) {
     const u = age / spec.life;
     if (!(u >= 0) || u >= 1) return null;
     const grown = 1 - (1 - u) * (1 - u);
-    return { size: spec.size * (0.3 + 0.7 * grown), strength: (1 - u) * (1 - u) };
+    const risen = spec.swell > 0 ? Math.min(1, u / spec.swell) : 1;
+    return {
+        size: spec.size * (0.3 + 0.7 * grown),
+        strength: (1 - u) * (1 - u) * risen,
+        lift: (spec.rise || 0) * age
+    };
 }
 
 /**
@@ -282,21 +294,36 @@ export function burstAt(age, spec) {
  *
  * THESE ARE PLAIN MARKS (TASKS T2): enough to see where a round went and
  * that it counted. The spectacle is T7.
+ *
+ * ANOTHER POOL CAN BE MADE WITH ITS OWN KINDS (`kinds`, `size`, `name`). The
+ * air strike has two, so a strike's smoke never takes a slot from the gun's
+ * sparks and the gun's pool stays sized for the gun.
+ *
+ * A `dark` POOL TAKES LIGHT AWAY INSTEAD OF ADDING IT: each square darkens
+ * what is behind it by its color (three's subtractive blending, which in
+ * this release must be told its colors are premultiplied, or it draws
+ * nothing and logs an error). That is smoke and dust seen against a pale
+ * sky, where added light hardly shows. A kind's `color` is then the share of
+ * red, green and blue it removes. It fades to nothing the same way an
+ * additive one does, by its color going to black, so it looks after its own
+ * fog in the same way and carries the same flag.
  */
-export function createBursts(scene, config) {
-    const kinds = config.bursts;
+export function createBursts(scene, config, {
+    kinds = config.bursts, size = kinds.sparks + kinds.dust, name = 'bursts', dark = false
+} = {}) {
     const fog = config.fog;
-    const size = kinds.sparks + kinds.dust;
 
     const material = new THREE.MeshBasicMaterial({
-        color: 0xffffff, map: glowTexture(), transparent: true, blending: THREE.AdditiveBlending,
+        color: 0xffffff, map: glowTexture(), transparent: true,
+        blending: dark ? THREE.SubtractiveBlending : THREE.AdditiveBlending, premultipliedAlpha: dark,
         depthWrite: false, side: THREE.DoubleSide, fog: false
     });
     material.userData.selfFog = true;
     const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), material, size);
-    mesh.name = 'bursts';
+    mesh.name = name;
     mesh.frustumCulled = false;
-    mesh.renderOrder = 1000;
+    // Smoke first, and fire over it.
+    mesh.renderOrder = dark ? 999 : 1000;
 
     const matrix = new THREE.Matrix4();
     const tint = new THREE.Color();
@@ -304,7 +331,10 @@ export function createBursts(scene, config) {
     for (const [name, spec] of Object.entries(kinds)) {
         if (spec && typeof spec === 'object') colors[name] = new THREE.Color(spec.color);
     }
+    // What a kind nobody defined is drawn as: a plain spark, where there is one.
+    const plain = colors.spark ? 'spark' : Object.keys(colors)[0];
     const pool = [];
+    const lifted = [0, 0, 0];
     let next = 0;
 
     const hide = (index) => {
@@ -312,7 +342,7 @@ export function createBursts(scene, config) {
         mesh.setMatrixAt(index, matrix);
     };
     for (let i = 0; i < size; i++) {
-        pool.push({ active: false, age: 0, kind: 'spark', at: [0, 0, 0] });
+        pool.push({ active: false, age: 0, kind: plain, at: [0, 0, 0] });
         hide(i);
         // A color from the start, so the first burst does not recompile.
         mesh.setColorAt(i, tint.setRGB(0, 0, 0));
@@ -326,7 +356,7 @@ export function createBursts(scene, config) {
         next = (next + 1) % size;
         b.active = true;
         b.age = 0;
-        b.kind = colors[kind] ? kind : 'spark';
+        b.kind = colors[kind] ? kind : plain;
         b.at = [point[0], point[1], point[2]];
     }
 
@@ -337,13 +367,18 @@ export function createBursts(scene, config) {
             if (!b.active) continue;
             b.age += delta;
             const drawn = burstAt(b.age, kinds[b.kind]);
-            const numbers = drawn ? billboardMatrix(b.at, from, drawn.size) : null;
+            if (drawn) {
+                lifted[0] = b.at[0];
+                lifted[1] = b.at[1] + drawn.lift;
+                lifted[2] = b.at[2];
+            }
+            const numbers = drawn ? billboardMatrix(lifted, from, drawn.size) : null;
             if (!numbers) {
                 b.active = false;
                 hide(i);
                 continue;
             }
-            const far = Math.hypot(b.at[0] - from[0], b.at[1] - from[1], b.at[2] - from[2]);
+            const far = Math.hypot(lifted[0] - from[0], lifted[1] - from[1], lifted[2] - from[2]);
             matrix.fromArray(numbers);
             mesh.setMatrixAt(i, matrix);
             tint.copy(colors[b.kind]).multiplyScalar(drawn.strength * visibility(far, fog));
@@ -365,32 +400,69 @@ export function createBursts(scene, config) {
     return { mesh, material, burst, update, clear, active: () => pool.filter((b) => b.active).length, size };
 }
 
-// ---- Stand-ins for what T3 and T4 draw properly -----------------------------------
+// ---- The repair: sparks of welding along the parapet -----------------------------
 
 /**
- * Plain shapes for three things the rules already do and their own
- * milestones will draw properly: the ring on the plain where an air strike
- * is marked (T3), a weapon icon hanging in the air (T4), and a rocket in
- * flight (T4). They are here so a whole run can be played now: an icon that
- * could be shot but not seen, or a strike with no mark, would be a rule the
- * visitor cannot play.
+ * Where the `index`th spark of a repair shows: on top of the parapet's front
+ * wall, within `repairView.half` meters of the gun. Each is a golden-ratio
+ * step along the wall from the last, so two that follow each other in time
+ * are never side by side, and the same repair looks the same every time.
+ */
+export function weldSpot(index, config) {
+    const wall = config.world.parapet;
+    const look = config.repairView;
+    const share = (index * 0.6180339887498949) % 1;
+    return [(share * 2 - 1) * look.half, config.world.ridge.top + wall.height + look.above, wall.front];
+}
+
+/** How many sparks a repair has shown `seconds` after it began: one at
+ *  once, and `perSecond` after that. */
+export function weldCount(seconds, look) {
+    return seconds >= 0 ? Math.floor(seconds * look.perSecond + 1e-9) + 1 : 0;
+}
+
+/**
+ * The repair, shown in the world (PRD 10.3.1): `sync(repairing, time)` once
+ * a frame, with whether the rules have a repair under way and the rules'
+ * own clock. It lights the sparks that are due into `bursts` and returns how
+ * many. Driven by the rules' clock, so a pause holds it.
+ */
+export function createWelder(bursts, config) {
+    let since = null;
+    let shown = 0;
+    function reset() {
+        since = null;
+        shown = 0;
+    }
+    function sync(repairing, time) {
+        if (!repairing) {
+            reset();
+            return 0;
+        }
+        if (since === null) since = time;
+        const due = weldCount(time - since, config.repairView);
+        let lit = 0;
+        for (; shown < due; shown++, lit++) bursts.burst(weldSpot(shown, config), 'weld');
+        return lit;
+    }
+    return { sync, reset };
+}
+
+// ---- Stand-ins for what T4 draws properly ------------------------------------------
+
+/**
+ * Plain shapes for two things the rules already do and T4 will draw
+ * properly: a weapon icon hanging in the air, and a rocket in flight. They
+ * are here so a whole run can be played now: an icon that could be shot but
+ * not seen would be a rule the visitor cannot play. (The air strike's marker
+ * was a third until T3. It is airstrike.js now.)
  *
- * `sync({ strike, icons, rockets }, delta)` shows what there is this frame.
+ * `sync({ icons, rockets }, delta)` shows what there is this frame.
  */
 export function createStandIns(scene, config) {
     const look = config.standIns;
-    const air = config.radio.air;
     const group = new THREE.Group();
     group.name = 'stand-ins';
-
-    const ring = new THREE.Mesh(
-        new THREE.RingGeometry(air.full - look.marker.width, air.full, 48),
-        new THREE.MeshBasicMaterial({ color: look.marker.color, side: THREE.DoubleSide })
-    );
-    ring.rotation.x = -Math.PI / 2;
-    ring.name = 'strike-marker';
-    ring.visible = false;
-    group.add(ring);
 
     const iconMaterial = new THREE.MeshBasicMaterial({ color: look.icon.color });
     const icons = [];
@@ -416,9 +488,6 @@ export function createStandIns(scene, config) {
 
     function sync(now, delta = 0) {
         turn += delta * 1.6;
-        ring.visible = Boolean(now.strike);
-        // Just clear of the plain, as the blots are.
-        if (now.strike) ring.position.set(now.strike.x, 0.5, now.strike.z);
         icons.forEach((mesh, i) => {
             const icon = now.icons[i];
             mesh.visible = Boolean(icon);
@@ -435,5 +504,5 @@ export function createStandIns(scene, config) {
         });
     }
 
-    return { group, ring, icons, rockets, sync };
+    return { group, icons, rockets, sync };
 }

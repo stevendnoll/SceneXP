@@ -17,7 +17,7 @@ import { anglesTo, aimAtBox, marksman } from './helpers/titan-bot.mjs';
 
 const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
 const {
-    REFUSALS, createRadio, heldAt, nextReturn, spend, refusal, markerFor, strikeShare, stepRepair
+    REFUSALS, createRadio, heldAt, nextReturn, sharesAt, spend, refusal, markerFor, strikeShare, stepRepair
 } = await import('../www/titan/js/radio.js');
 const { createSim } = await import('../www/titan/js/sim.js');
 const { isLiving } = await import('../www/titan/js/titans.js');
@@ -94,6 +94,66 @@ describe('THE POOL: X calls in any Y seconds, exactly', () => {
             expect([name, radio.calls, radio.wait]).toEqual([name, level.calls, level.callSeconds]);
             expect(heldAt(radio, 0)).toBe(level.calls);
         }
+    });
+});
+
+describe('EACH CALL REFILLS ON ITS OWN TIMER (PRD 10.1.2): how full each one is', () => {
+    const level = { calls: 3, callSeconds: 40 };
+
+    test('all full at the start, and a spent one climbs from nothing to full across its wait', () => {
+        const radio = createRadio(level);
+        expect(sharesAt(radio, 0)).toEqual([1, 1, 1]);
+        spend(radio, 10);
+        expect(sharesAt(radio, 10)).toEqual([1, 1, 0]);
+        expect(sharesAt(radio, 20)[2]).toBeCloseTo(0.25, 12);
+        expect(sharesAt(radio, 30)[2]).toBeCloseTo(0.5, 12);
+        expect(sharesAt(radio, 49.999)[2]).toBeGreaterThan(0.99);
+        // Back: a held call is exactly 1, and a spent one is short of it.
+        expect(sharesAt(radio, 49.999)[2]).toBeLessThan(1);
+        expect(sharesAt(radio, 50)).toEqual([1, 1, 1]);
+    });
+
+    test('the fullest first, so the pips fill from the left and the next one back is the next one along', () => {
+        const radio = createRadio(level);
+        spend(radio, 0);
+        spend(radio, 10);
+        spend(radio, 25);
+        const at30 = sharesAt(radio, 30);
+        expect(at30[0]).toBeCloseTo(0.75, 12);
+        expect(at30[1]).toBeCloseTo(0.5, 12);
+        expect(at30[2]).toBeCloseTo(0.125, 12);
+        const at45 = sharesAt(radio, 45);
+        expect(at45[0]).toBe(1);
+        expect(at45[1]).toBeCloseTo(0.875, 12);
+        expect(at45[2]).toBeCloseTo(0.5, 12);
+    });
+
+    test('as many full ones as calls held, at every moment of two thousand generated runs of calling', () => {
+        const random = seeded(8431);
+        for (let run = 0; run < 200; run++) {
+            const radio = createRadio({ calls: 1 + Math.floor(random() * 4), callSeconds: 5 + random() * 50 });
+            let time = 0;
+            for (let i = 0; i < 10; i++) {
+                time += random() * 30;
+                if (random() < 0.7) spend(radio, time);
+                const shares = sharesAt(radio, time);
+                expect(shares).toHaveLength(radio.calls);
+                expect(shares.filter((share) => share === 1)).toHaveLength(heldAt(radio, time));
+                for (let k = 1; k < shares.length; k++) expect(shares[k]).toBeLessThanOrEqual(shares[k - 1]);
+                for (const share of shares) expect(share >= 0 && share <= 1).toBe(true);
+                // The fullest of the spent ones is the one the HUD counts down to.
+                const spent = shares.filter((share) => share < 1);
+                if (spent.length) expect((1 - spent[0]) * radio.wait).toBeCloseTo(nextReturn(radio, time), 6);
+            }
+        }
+    });
+
+    test('asking how full they are changes nothing', () => {
+        const radio = createRadio(level);
+        spend(radio, 3);
+        const before = JSON.stringify(radio);
+        sharesAt(radio, 20);
+        expect(JSON.stringify(radio)).toBe(before);
     });
 });
 
@@ -366,3 +426,107 @@ describe('the three calls, through the rules', () => {
         expect(hp - titan.hp).toBeLessThan(AIR.damage * 0.9);
     });
 });
+
+describe('WHAT A CALL\'S CHIP SHOWS IS WHAT PRESSING IT WOULD DO (TASKS T3)', () => {
+    const DOWN = anglesTo([0, 0, -300], CONFIG);
+    const KEY = { ammo: 'callAmmo', repair: 'callRepair', air: 'callAir' };
+
+    test('at the start: the belt is full, nothing is damaged, and the gun is on the sky', () => {
+        const sim = createSim(CONFIG, 'medium');
+        sim.step({});
+        expect(sim.refusals()).toEqual({ ammo: 'belt-full', repair: 'whole', air: 'no-target' });
+        // With the reticle on the plain the strike can be called.
+        sim.step({ yaw: DOWN.yaw, pitch: DOWN.pitch });
+        expect(sim.refusals().air).toBeNull();
+    });
+
+    test('asking changes nothing: not the pool, not the belt, not a step of the run', () => {
+        const sim = createSim(CONFIG, 'medium');
+        for (let i = 0; i < 120; i++) sim.step({ fire: true, yaw: DOWN.yaw, pitch: DOWN.pitch });
+        sim.drain();
+        const before = JSON.stringify([sim.state.radio, sim.state.gun, sim.state.health, sim.state.step]);
+        for (let i = 0; i < 20; i++) sim.refusals();
+        expect(JSON.stringify([sim.state.radio, sim.state.gun, sim.state.health, sim.state.step])).toBe(before);
+        expect(sim.drain()).toEqual([]);
+    });
+
+    test('through whole scripted runs, every call pressed is answered exactly as the chips say', () => {
+        // A press is decided at the end of a step. A call that is REFUSED
+        // changes nothing, so what the chips say after that step is what was
+        // just decided, word for word. A call that goes through must have
+        // been open, and its chip then shows what it set going.
+        const BUSY = { ammo: 'reloading', repair: 'repairing', air: 'strike-inbound' };
+        const random = seeded(77);
+        for (const level of ['easy', 'medium', 'hard']) {
+            const sim = createSim(CONFIG, level);
+            const seen = new Set();
+            let asked = 0;
+            let agreed = 0;
+            for (let step = 0; step < 150 * HZ && sim.state.phase === 'running'; step++) {
+                const aim = step % 400 < 200 ? DOWN : { yaw: 0, pitch: 0.3 };
+                const input = { yaw: aim.yaw, pitch: aim.pitch, fire: step % 900 < 500 };
+                if (random() > 0.02) {
+                    sim.step(input);
+                    sim.drain();
+                    continue;
+                }
+                const kind = ['ammo', 'repair', 'air'][Math.floor(random() * 3)];
+                const before = sim.refusals()[kind];
+                sim.step({ ...input, [KEY[kind]]: true });
+                const call = sim.drain().find((e) => e.type === 'call');
+                expect(call).toBeDefined();
+                const after = sim.refusals()[kind];
+                asked += 1;
+                seen.add(call.ok ? 'ok' : call.reason);
+                if (call.ok) expect([level, step, kind, after]).toEqual([level, step, kind, BUSY[kind]]);
+                else expect([level, step, kind, after]).toEqual([level, step, kind, call.reason]);
+                // What the chip showed the frame BEFORE is the same answer,
+                // but for the rare step on which the thing it hangs on
+                // changed (a reload ending, the belt just emptied).
+                if (before === (call.ok ? null : call.reason)) agreed += 1;
+                // Let go, so the next press is a press.
+                sim.step(input);
+                sim.drain();
+                step += 1;
+            }
+            expect(asked).toBeGreaterThan(40);
+            expect(agreed / asked).toBeGreaterThan(0.9);
+            // Both answers were met, and more than one reason for a no.
+            expect(seen.has('ok')).toBe(true);
+            expect(seen.size).toBeGreaterThanOrEqual(4);
+        }
+    });
+
+    test('each reason the chips can show, from the one thing that causes it', () => {
+        const sim = createSim(CONFIG, 'medium');
+        const hold = { yaw: DOWN.yaw, pitch: DOWN.pitch };
+        // Fire some, and call for ammunition: a belt is on its way.
+        for (let i = 0; i < 60; i++) sim.step({ ...hold, fire: true });
+        expect(sim.refusals().ammo).toBeNull();
+        sim.step({ ...hold, callAmmo: true });
+        expect(sim.refusals().ammo).toBe('reloading');
+        // A strike marked: another cannot be.
+        sim.step({ ...hold, callAir: true });
+        expect(sim.refusals().air).toBe('strike-inbound');
+        // Damage, and a repair: another cannot be started.
+        sim.state.health = 40;
+        expect(sim.refusals().repair).toBeNull();
+        sim.step({ ...hold, callRepair: true });
+        expect(sim.refusals().repair).toBe('repairing');
+        // Three calls made, so the pool is empty: when the belt is short
+        // again, that is the reason.
+        for (let i = 0; i < CONFIG.gun.reload * HZ + 5; i++) sim.step({ ...hold, fire: true });
+        expect(sim.refusals().ammo).toBe('no-calls');
+        // What the caller already knows the reticle is on is taken at its word.
+        expect(sim.refusals({ kind: 'sky', t: 1, point: [0, 0, 0] }).air).toBe('strike-inbound');
+    });
+
+    test('the reticle the page already worked out is used as given, and decides the strike\'s chip', () => {
+        const sim = createSim(CONFIG, 'medium');
+        sim.step({ yaw: DOWN.yaw, pitch: DOWN.pitch });
+        expect(sim.refusals(sim.sight()).air).toBeNull();
+        expect(sim.refusals({ kind: 'sky', t: 760, point: [0, 500, -500] }).air).toBe('no-target');
+        expect(sim.refusals({ kind: 'ground', t: 300, point: [0, 0, -300] }).air).toBeNull();
+    });
+});
+

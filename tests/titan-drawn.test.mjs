@@ -29,7 +29,7 @@ const {
     fovFor, acrossFor, aimCamera, aimDirection, turnByAim, gunPoint, skyColorAt, rgbOf, buildScene
 } = await import('../www/titan/js/stage.js');
 const { createTitanView, seamColorAt, blotOpacity } = await import('../www/titan/js/titanview.js');
-const { createGunView } = await import('../www/titan/js/gunview.js');
+const { createGunView, reloadPose } = await import('../www/titan/js/gunview.js');
 const { shapesOf, cornersOf, firstHit } = await import('../www/titan/js/zones.js');
 const { createTitan, stepTitan, hurtTitan, poseOf } = await import('../www/titan/js/titans.js');
 
@@ -127,6 +127,138 @@ describe('aiming', () => {
             expect(y).toBeLessThan(-0.2);
             expect(y).toBeGreaterThan(-1);
         }
+    });
+});
+
+describe('THE RELOAD IS SEEN AT THE GUN (PRD 10.2.1, TASKS T3)', () => {
+    const LOOK = CONFIG.gunView.reload;
+    const REST = { dip: 0, roll: 0, can: 0 };
+
+    test('AT REST AT BOTH ENDS, and outside a reload: it begins and ends without a jump', () => {
+        for (const share of [0, 1, -0.2, 1.4, null, undefined, NaN]) expect([share, reloadPose(share, LOOK)]).toEqual([share, REST]);
+        // And it leaves and comes back to rest smoothly: a frame in, it has barely moved.
+        const frame = 1 / (CONFIG.gun.reload * CONFIG.sim.hz);
+        for (const share of [frame, 1 - frame]) {
+            const pose = reloadPose(share, LOOK);
+            expect(pose.dip).toBeLessThan(LOOK.dip * 0.01);
+            expect(pose.can).toBe(0);
+        }
+    });
+
+    test('never a jump: from one frame of a reload to the next, nothing moves more than a little', () => {
+        const frames = CONFIG.gun.reload * CONFIG.sim.hz;
+        let before = reloadPose(0, LOOK);
+        for (let i = 1; i <= frames; i++) {
+            const now = reloadPose(i / frames, LOOK);
+            expect(Math.abs(now.dip - before.dip)).toBeLessThan(LOOK.dip * 0.07);
+            expect(Math.abs(now.roll - before.roll)).toBeLessThan(LOOK.roll * 0.07);
+            expect(Math.abs(now.can - before.can)).toBeLessThan(LOOK.drop * 0.07);
+            before = now;
+        }
+    });
+
+    test('down, held while the can is changed, and level again: the can leaves only once the gun is down and is back before it rises', () => {
+        // Fully down through the middle.
+        for (const share of [0.25, 0.4, 0.5, 0.6, 0.75]) {
+            expect(reloadPose(share, LOOK).dip).toBeCloseTo(LOOK.dip, 9);
+            expect(reloadPose(share, LOOK).roll).toBeCloseTo(LOOK.roll, 9);
+        }
+        // The can is all the way out between a third and just past half.
+        for (const share of [0.36, 0.45, 0.54]) expect(reloadPose(share, LOOK).can).toBeCloseTo(LOOK.drop, 9);
+        // Still on the gun as it starts to tip, and back on before it levels.
+        expect(reloadPose(0.15, LOOK).can).toBe(0);
+        expect(reloadPose(0.8, LOOK).can).toBeCloseTo(0, 9);
+        expect(reloadPose(0.1, LOOK).dip).toBeGreaterThan(0);
+        expect(reloadPose(0.9, LOOK).dip).toBeGreaterThan(0);
+        // Nothing ever past its limit.
+        for (let share = 0; share <= 1; share += 0.01) {
+            const pose = reloadPose(share, LOOK);
+            expect(pose.dip >= 0 && pose.dip <= LOOK.dip + 1e-12).toBe(true);
+            expect(pose.can >= 0 && pose.can <= LOOK.drop + 1e-12).toBe(true);
+        }
+    });
+
+    describe('on the real gun', () => {
+        let camera;
+        let gun;
+        const at = (object) => object.getWorldPosition(new THREE.Vector3());
+        beforeEach(() => {
+            camera = cameraFor(16 / 9);
+            gun = createGunView(camera, CONFIG);
+            camera.updateMatrixWorld(true);
+        });
+
+        test('the ammunition can is on the gun\'s left, in the frame on every screen, and below the middle of it', () => {
+            for (const [name, aspect] of SHAPES) {
+                const cam = cameraFor(aspect);
+                const view = createGunView(cam, CONFIG);
+                cam.updateMatrixWorld(true);
+                const can = at(view.can).project(cam);
+                expect([name, can.x < 0, can.x > -1, can.y < -0.2, can.y > -1]).toEqual([name, true, true, true, true]);
+                // Its belt runs up from it toward the gun.
+                const feed = at(view.feed);
+                expect(feed.y).toBeGreaterThan(at(view.can).y);
+                expect(Math.abs(feed.x)).toBeLessThan(Math.abs(at(view.can).x));
+            }
+        });
+
+        test('at rest it is the gun it always was: nothing turned, and the muzzle where the tracers leave it', () => {
+            const pose = gun.apply({ reload: null });
+            camera.updateMatrixWorld(true);
+            expect(pose).toEqual(REST);
+            expect(gun.body.rotation.x).toBeCloseTo(0, 12);
+            expect(gun.body.rotation.z).toBeCloseTo(0, 12);
+            const tip = at(gun.tip);
+            const mine = gunPoint(CONFIG.gun.muzzle, 0, 0, CONFIG.seat.eyeHeight);
+            expect([tip.x, tip.y, tip.z].map((v) => Number(v.toFixed(9)))).toEqual([mine.x, mine.y, mine.z].map((v) => Number(v.toFixed(9))));
+            expect(gun.feed.visible).toBe(true);
+        });
+
+        test('mid-reload the muzzle is down, the gun leans away from the can, and the can has dropped out of the frame', () => {
+            const rest = { tip: at(gun.tip), can: at(gun.can) };
+            const pose = gun.apply({ reload: 0.45 });
+            camera.updateMatrixWorld(true);
+            expect(pose.dip).toBeCloseTo(LOOK.dip, 9);
+            const tip = at(gun.tip);
+            // The muzzle has come down by about its distance from the mount times the tip.
+            expect(rest.tip.y - tip.y).toBeGreaterThan(0.2);
+            // It is still in the frame: the gun tips, it does not leave.
+            expect(tip.clone().project(camera).y).toBeGreaterThan(-1);
+            // Leaning to the right: the left plate of the shield is the higher one.
+            const plates = gun.body.children.filter((child) => child.name === 'shield').map(at).sort((a, b) => a.x - b.x);
+            expect(plates[0].y).toBeGreaterThan(plates[1].y);
+            // The can is gone below the frame, and its belt with it.
+            expect(at(gun.can).y).toBeLessThan(rest.can.y - LOOK.drop * 0.8);
+            expect(at(gun.can).project(camera).y).toBeLessThan(-1);
+            expect(gun.feed.visible).toBe(false);
+        });
+
+        test('IT TURNS ABOUT ITS MOUNT, NOT ABOUT THE EYE: the shield barely moves while the muzzle swings', () => {
+            const before = gun.body.children.filter((child) => child.name === 'shield').map(at);
+            const tipBefore = at(gun.tip);
+            gun.apply({ reload: 0.5 });
+            camera.updateMatrixWorld(true);
+            const after = gun.body.children.filter((child) => child.name === 'shield').map(at);
+            const moved = Math.max(...after.map((p, i) => p.distanceTo(before[i])));
+            expect(moved).toBeLessThan(0.06);
+            expect(at(gun.tip).distanceTo(tipBefore)).toBeGreaterThan(moved * 4);
+        });
+
+        test('when the reload ends everything is exactly where it was', () => {
+            const rest = { tip: at(gun.tip), can: at(gun.can) };
+            for (const share of [0.1, 0.45, 0.9]) gun.apply({ reload: share });
+            gun.apply({ reload: null });
+            camera.updateMatrixWorld(true);
+            expect(at(gun.tip).distanceTo(rest.tip)).toBeLessThan(1e-9);
+            expect(at(gun.can).distanceTo(rest.can)).toBeLessThan(1e-9);
+            expect(gun.feed.visible).toBe(true);
+        });
+    });
+
+    test('the whole of it fits the time the rules give a reload', () => {
+        // The pose is a share of the reload, so it cannot outlast it. What
+        // can be wrong is the reload being too short to read.
+        expect(CONFIG.gun.reload).toBeGreaterThanOrEqual(1.5);
     });
 });
 

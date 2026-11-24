@@ -27,6 +27,14 @@
  * the radio's pips carry a count, a weak-point hit turns the reticle's mark
  * to a different SHAPE, and a marker says which way with an arrow.
  *
+ * A CALL THAT WOULD DO NOTHING IS SHOWN AS ONE (PRD 10.1.1, TASKS T3). Each
+ * call's chip is drawn hollow, with a broken edge, while the rules would
+ * refuse it, and says so to a screen reader (`aria-disabled`). It is NOT
+ * switched off: pressing it still answers, in words, with the reason. A
+ * button that silently does nothing teaches nobody why. What is shown comes
+ * from the rules' own answer (sim.js `refusals`), so the chip and the press
+ * cannot disagree.
+ *
  * THE LIVE REGION SPEAKS ONE SENTENCE AT A TIME, A FEW SECONDS APART
  * (PRD 18.5). A fight makes dozens of events a second. Read out as they
  * came they would be noise, and a screen reader would still be reading the
@@ -74,6 +82,9 @@ const REFUSALS = {
 /** What the HUD says when a call is made, and when one is refused. */
 export const callText = (call) => CALLS[call] || '';
 export const refusalText = (reason) => REFUSALS[reason] || REFUSALS['no-calls'];
+
+/** What is said when a strike lands, by whether it hurt anything. */
+export const strikeText = (hurt) => (hurt > 0 ? 'The air strike landed on target.' : 'The air strike landed wide.');
 
 /** Which side of the gun a bearing is on, in words. */
 export function sideOf(bearing) {
@@ -193,20 +204,22 @@ export function healthQuarter(health, max) {
  * queues one, `next(time)` returns the one to speak now or null. A sentence
  * with a `topic` replaces an unspoken one on the same topic (only the
  * latest health matters), the queue keeps the newest few, and an `urgent`
- * one (the result) is spoken at once and clears the rest.
+ * one (the result) is spoken at once and clears the rest. A `passing` one
+ * (why a call was refused) is worth saying only while it is the latest
+ * thing: it is dropped the moment anything newer is queued.
  */
 export function createAnnouncer(gap, keep = 3) {
     let queue = [];
     let last = -Infinity;
     return {
-        say(text, { topic = null, urgent = false } = {}) {
+        say(text, { topic = null, urgent = false, passing = false } = {}) {
             if (!text) return;
             if (urgent) {
                 queue = [{ text, urgent: true }];
                 return;
             }
-            if (topic) queue = queue.filter((one) => one.topic !== topic);
-            queue.push({ text, topic });
+            queue = queue.filter((one) => !one.passing && (!topic || one.topic !== topic));
+            queue.push({ text, topic, passing });
             // The oldest gives way: by the time it could be read it is history.
             while (queue.length > keep) queue.shift();
         },
@@ -223,7 +236,8 @@ export function createAnnouncer(gap, keep = 3) {
 /**
  * The sentences a batch of the rules' events is worth (PRD 18.5): a titan
  * emerging and from which side, the emplacement's health at each quarter, a
- * call made, a strike landing, an icon appearing, and the result.
+ * call made or why it was refused, a strike landing, an icon appearing, and
+ * the result.
  * `context` is `{ titans, maxHealth, healthBefore, total }`.
  */
 export function sentencesFor(events, context) {
@@ -241,8 +255,12 @@ export function sentencesFor(events, context) {
             }
         } else if (event.type === 'call' && event.ok) {
             out.push({ text: callText(event.call), topic: `call-${event.call}` });
+        } else if (event.type === 'call') {
+            // Somebody listening who presses a key and hears nothing has
+            // been told nothing. The reason is said, if it is still news.
+            out.push({ text: refusalText(event.reason), passing: true });
         } else if (event.type === 'strike-landed') {
-            out.push({ text: event.hurt.length ? 'The air strike landed on target.' : 'The air strike landed wide.' });
+            out.push({ text: strikeText(event.hurt.length) });
         } else if (event.type === 'icon-shown') {
             out.push({ text: `New weapon ${sideOf(Math.atan2(event.point[0], -event.point[2]))}: ${weaponName(event.weapon)}. Shoot its icon to take it.` });
         } else if (event.type === 'result') {
@@ -284,6 +302,7 @@ export function createHud({ doc, config, touch = false }) {
     const el = {
         root: $('game-hud'), mark: $('hit-mark'), titans: $('titans-left'), clock: $('run-clock'),
         level: $('run-level'), healthFill: $('health-fill'), healthNumber: $('health-number'),
+        healthPromise: $('health-promise'), healthNote: $('health-note'),
         weapon: $('weapon-name'), belt: $('belt-count'), beltNote: $('belt-note'),
         pips: $('radio-pips'), radioCount: $('radio-count'), radioNext: $('radio-next'),
         strike: $('strike-count'), notice: $('hud-notice'), prompt: $('prompt'),
@@ -291,6 +310,8 @@ export function createHud({ doc, config, touch = false }) {
         focusName: $('focus-name'), focusFill: $('focus-fill'), focusNumber: $('focus-number'),
         live: $('announcer'), calls: $('call-buttons')
     };
+    // The three calls' chips. On a touch screen they are the buttons.
+    const chips = { ammo: $('call-ammo'), repair: $('call-repair'), air: $('call-air') };
     const announcer = createAnnouncer(config.hud.announceGap);
     const written = new Map();
     let markUntil = 0;
@@ -306,6 +327,27 @@ export function createHud({ doc, config, touch = false }) {
 
     function shown(node, on) {
         if (node) node.classList.toggle('hidden', !on);
+    }
+
+    /** A size as a whole percent, written only when it has changed. */
+    function percent(node, property, value) {
+        const key = `${property}:${value}`;
+        if (!node || written.get(node) === key) return;
+        written.set(node, key);
+        node.style[property] = `${value}%`;
+    }
+
+    /** Show each call's chip as available, or not (`off[call]` is the reason
+     *  the rules would refuse it, or null). */
+    function chipsShow(off) {
+        for (const call of Object.keys(chips)) {
+            const chip = chips[call];
+            const refused = Boolean(off && off[call]);
+            if (!chip || written.get(chip) === refused) continue;
+            written.set(chip, refused);
+            chip.classList.toggle('unavailable', refused);
+            chip.setAttribute('aria-disabled', refused ? 'true' : 'false');
+        }
     }
 
     function make(tag, className, parent) {
@@ -338,9 +380,14 @@ export function createHud({ doc, config, touch = false }) {
     function reset(run) {
         text(el.level, levelName(run.difficulty));
         if (el.pips) {
-            while (pips.length) el.pips.removeChild(pips.pop());
-            for (let i = 0; i < run.calls; i++) pips.push(make('span', 'radio-pip', el.pips));
+            while (pips.length) el.pips.removeChild(pips.pop().node);
+            for (let i = 0; i < run.calls; i++) {
+                const node = make('span', 'radio-pip', el.pips);
+                pips.push({ node, fill: make('span', 'radio-pip-fill', node) });
+            }
         }
+        chipsShow(null);
+        if (el.root) el.root.classList.remove('repairing');
         for (const bar of bars) shown(bar.node, false);
         for (const marker of markers) shown(marker.node, false);
         shown(el.focus, false);
@@ -368,6 +415,12 @@ export function createHud({ doc, config, touch = false }) {
         text(el.healthNumber, String(Math.ceil(snap.health)));
         if (el.healthFill) el.healthFill.style.width = `${health}%`;
         if (el.root) el.root.classList.toggle('low-health', snap.health <= snap.maxHealth / 4);
+        // A repair under way: a hatched stretch of the bar says how far it
+        // will fill, and a word says what is happening (PRD 10.3.1).
+        const owed = Math.max(0, Number(snap.repair) || 0);
+        percent(el.healthPromise, 'width', owed > 0 ? percentOf((snap.health + owed) / snap.maxHealth) : 0);
+        text(el.healthNote, owed > 0 ? 'Repairing' : '');
+        if (el.root) el.root.classList.toggle('repairing', owed > 0);
 
         // The belt, or the pickup's shots, with a word when it needs one.
         text(el.weapon, weaponName(snap.weapon));
@@ -383,9 +436,16 @@ export function createHud({ doc, config, touch = false }) {
             text(el.beltNote, snap.belt === 0 ? 'Empty. Firing reserve' : (low ? 'Low' : 'rounds'));
         }
 
-        pips.forEach((pip, i) => pip.classList.toggle('spent', i >= snap.held));
+        // A pip for each call, each refilling on its own timer. Without the
+        // shares (an older caller), held ones are full and spent ones empty.
+        pips.forEach((pip, i) => {
+            const share = snap.pips && snap.pips[i] !== undefined ? snap.pips[i] : (i < snap.held ? 1 : 0);
+            pip.node.classList.toggle('spent', share < 1);
+            percent(pip.fill, 'height', share < 1 ? Math.floor(share * 100) : 100);
+        });
         text(el.radioCount, `${snap.held} of ${pips.length}`);
         text(el.radioNext, snap.held < pips.length ? `Next in ${Math.ceil(snap.nextCall)} s` : '');
+        if (snap.calls) chipsShow(snap.calls);
 
         shown(el.strike, snap.strikeIn !== null);
         if (snap.strikeIn !== null) text(el.strike, `Air strike in ${Math.ceil(snap.strikeIn)}`);

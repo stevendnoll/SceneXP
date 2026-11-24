@@ -96,7 +96,7 @@
     <title>Titan Defense | SceneXP</title>
 
     <link rel="preload" href="../shared/css/styles-1.0.0.min.css?v=7" as="style">
-    <link rel="preload" href="css/experience.min.css?v=2" as="style">
+    <link rel="preload" href="css/experience.min.css?v=3" as="style">
     <link rel="modulepreload" href="../lib/three/r186/three.min.js">
     <!-- BEGIN generated modulepreload (npm run build): every module this page imports, fetched at once -->
     <link rel="modulepreload" href="js/main.min.js">
@@ -115,6 +115,7 @@
     <link rel="modulepreload" href="js/titanview.min.js">
     <link rel="modulepreload" href="js/gunview.min.js">
     <link rel="modulepreload" href="js/effects.min.js">
+    <link rel="modulepreload" href="js/airstrike.min.js">
     <link rel="modulepreload" href="js/aim.min.js">
     <link rel="modulepreload" href="js/hud.min.js">
     <link rel="modulepreload" href="js/teach.min.js">
@@ -131,7 +132,7 @@
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
 
     <link rel="stylesheet" href="../shared/css/styles-1.0.0.min.css?v=7">
-    <link rel="stylesheet" href="css/experience.min.css?v=2">
+    <link rel="stylesheet" href="css/experience.min.css?v=3">
 
     <!-- When JS is off, the 3D scene can't run: swap in a static fallback layout.
          A <noscript> <link> is CSP-safe (no inline styles). -->
@@ -222,8 +223,11 @@
         <div class="hud-gauges">
             <div class="gauge-row">
                 <span class="hud-label">Emplacement</span>
-                <span class="bar-track health-track"><span id="health-fill" class="bar-fill health-fill"></span></span>
+                <!-- The hatched stretch is a repair under way: how far the
+                     bar will fill when it is done. -->
+                <span class="bar-track health-track"><span id="health-promise" class="bar-promise"></span><span id="health-fill" class="bar-fill health-fill"></span></span>
                 <span id="health-number" class="hud-value">100</span>
+                <span id="health-note" class="hud-note"></span>
             </div>
             <div class="gauge-row">
                 <span id="weapon-name" class="hud-label">Machine gun</span>
@@ -253,7 +257,9 @@
 
     <!-- The three calls. On a touch screen these are the buttons. With a
          mouse the pointer is locked to the view and cannot click anything,
-         so they are keys, and each chip shows its key. -->
+         so they are keys, and each chip shows its key. A call that would do
+         nothing just now is drawn hollow with a broken edge (hud.js sets
+         .unavailable and aria-disabled), and pressing it still says why. -->
     <div id="call-buttons" class="call-buttons">
         <button id="call-ammo" class="call-btn" type="button" aria-label="Request ammunition">
             <span class="call-key" aria-hidden="true">R</span><span class="call-name" aria-hidden="true">AMMO</span>

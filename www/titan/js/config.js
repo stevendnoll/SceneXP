@@ -378,6 +378,103 @@ export const TITAN_CONFIG = Object.freeze({
         }
     },
 
+    // ---- The radio as it is seen (TASKS T3) -----------------------------------
+
+    // THE AIR STRIKE'S OWN SEQUENCE (airstrike.js, PRD 10.4.4). None of this
+    // decides anything: the rules hurt what is inside the radius on the step
+    // the strike lands, and these numbers are only what that looks like.
+    //
+    // THE MARKER IS BUILT TO BE SEEN FROM A LOW SEAT. The eye is thirteen
+    // meters up, so a ring lying on the plain three hundred meters out is a
+    // line a pixel or two thick. What reads at that angle stands up: a flare
+    // that never dims below `floor` however deep in the fog it is (it is the
+    // visitor's own mark, so it gives nothing away), never smaller than
+    // `minAngle` radians across, with a column of red smoke climbing off it.
+    //
+    // THE AIRCRAFT CROSS THE VIEW, THEY DO NOT FLY DOWN IT. A line of blasts
+    // laid along the line of sight is seen end on, as one blast that goes
+    // off five times. So the aircraft come over the line from behind and to
+    // one side and cross the marker `crossing` radians off the line from the
+    // gun, toward the middle of the plain, and their blasts walk across the
+    // frame. They fly `height` meters up, over every titan's head (the apex
+    // is two hundred), which also means they pass no titan through the
+    // chest.
+    //
+    // THE BLASTS ARE NEVER MORE THAN THREE IN ANY SECOND (PRD 16.1). Five of
+    // them walk along the aircraft's path `every` seconds apart, the middle
+    // one on the marker on the step the strike lands, and each swells in and
+    // fades instead of switching on. tests/titan-airstrike counts them.
+    airstrike: {
+        ring: { width: 6, color: 0xff5a2a },
+        flare: { height: 6, size: 12, minAngle: 0.022, floor: 0.4, color: 0xff7a48 },
+        smoke: { every: 0.3 },
+        // Two aircraft, the second `trail` meters behind the first and
+        // `apart` to its side. The leader is over the marker `early`
+        // seconds before the strike lands, since what it dropped is still
+        // falling. Each is drawn for `span` meters either side of the
+        // marker, which begins and ends deep enough in the fog that neither
+        // end is seen.
+        aircraft: {
+            count: 2, speed: 200, height: 230, crossing: 50 * DEG, early: 1,
+            apart: 44, trail: 50, span: 760,
+            color: 0x3a3835,
+            // Each part is a box: its size, and where its middle is, with
+            // the nose toward +Z.
+            parts: [
+                { name: 'fuselage', size: [3, 3, 22], at: [0, 0, 0] },
+                { name: 'wing', size: [19, 0.8, 5.5], at: [0, 0.2, -1.5] },
+                { name: 'tailplane', size: [8, 0.6, 3], at: [0, 0.4, -9.5] },
+                { name: 'fin', size: [0.8, 4.6, 4], at: [0, 3.2, -9] }
+            ]
+        },
+        // `spacing` meters and `every` seconds from one blast to the next.
+        // Five at thirty-five meters reach from one edge of the strike's
+        // full effect to the other.
+        blasts: { count: 5, spacing: 35, every: 0.34, height: 14, dustAfter: 0.25, dustHeight: 22 },
+        // THE STRIKE'S OWN TWO POOLS of soft squares (effects.js
+        // createBursts), so a strike never borrows a spark from the gun.
+        // `rise` is meters a second upward, and `swell` the share of its
+        // life a burst takes to come up to full strength.
+        //
+        // What glows is ADDED to the frame, as the gun's sparks are.
+        glow: {
+            pool: 12,
+            blast: { size: 64, life: 1.5, swell: 0.12, rise: 6, color: 0xffb468 },
+            core: { size: 30, life: 0.55, swell: 0.25, rise: 4, color: 0xfff0c8 }
+        },
+        // SMOKE AND DUST ARE TAKEN AWAY FROM THE FRAME, NOT ADDED TO IT. The
+        // fog here is pale amber, and light added to a pale ground is a
+        // faint paler patch: a marker nobody finds. So these darken what is
+        // behind them, and a `color` here is NOT the color seen. It is the
+        // share of red, green and blue a puff REMOVES at its thickest. The
+        // smoke takes most of the green and blue and leaves signal red. The
+        // dust takes a little of everything, and more of the blue.
+        dark: {
+            pool: 32,
+            smoke: { size: 17, life: 5, swell: 0.1, rise: 14, color: 0x38a8c0 },
+            dust: { size: 92, life: 6, swell: 0.2, rise: 5, color: 0x3c4c66 }
+        }
+    },
+
+    // THE REPAIR AS IT IS SEEN (effects.js createWelder, PRD 10.3.1): small
+    // sparks of welding along the top of the parapet, within `half` meters
+    // of the gun and `above` the wall, for as long as the repair runs. FEWER
+    // THAN THREE A SECOND, and small, on purpose: they are two and a half
+    // meters from the eye, where anything larger or quicker would be a
+    // flicker across the bottom of the frame (PRD 16.1).
+    repairView: { perSecond: 2.5, half: 1.6, above: 0.12 },
+
+    // THE RELOAD AS IT IS SEEN (gunview.js reloadPose, PRD 10.2.1). The gun
+    // tips forward on its mount by `dip` radians and leans by `roll`, the
+    // ammunition can on its left side drops `drop` meters out of the frame
+    // and a full one comes up in its place, and the gun is level again as
+    // the reload ends.
+    gunView: {
+        can: { size: [0.13, 0.12, 0.26], at: [-0.17, -0.08, 0.5], color: 0x4d5238 },
+        feed: { size: [0.1, 0.025, 0.1], at: [-0.1, -0.005, 0.5], color: 0xb08a3c },
+        reload: { dip: 0.2, roll: 0.14, drop: 0.6 }
+    },
+
     difficulty: {
         easy: { titanHealth: 0.8, titanSpeed: 0.85, limit: 2, titanDamage: 0.75, calls: 3, callSeconds: 30 },
         medium: { titanHealth: 1, titanSpeed: 1, limit: 3, titanDamage: 1, calls: 3, callSeconds: 45 },
@@ -550,13 +647,14 @@ export const TITAN_CONFIG = Object.freeze({
         puff: { size: 9, life: 0.9, color: 0xb8956a },
         footfall: { size: 34, life: 1.6, color: 0xb8956a },
         blast: { size: 46, life: 1.3, color: 0xffc078 },
-        strike: { size: 90, life: 2.2, color: 0xffd9a0 }
+        // A spark of welding on the parapet, while a repair runs.
+        weld: { size: 0.2, life: 0.4, swell: 0.25, color: 0xcfe4ff }
     },
 
-    // Stand-ins for what T3 and T4 will draw properly: the strike's marker
-    // on the plain, a weapon icon, and a rocket in the air.
+    // Stand-ins for what T4 will draw properly: a weapon icon, and a rocket
+    // in the air. (The strike's marker was one until T3. It is airstrike.js
+    // now.)
     standIns: {
-        marker: { color: 0xff5a2a, width: 6 },
         icon: { color: 0xffe9a8 },
         rocket: { color: 0xffe2b0, length: 5, width: 0.9 }
     },
@@ -584,6 +682,9 @@ export const TITAN_CONFIG = Object.freeze({
         // the stage before.
         stage: { lights: 635, silhouette: 480, emerged: 375 },
         // The point in a stride a posed titan is frozen at.
-        stride: 0.3
+        stride: 0.3,
+        // `?strike`: how many seconds into a run it is called, unless the
+        // address says, and how far out it is marked on an empty plain.
+        strike: { start: 45, ahead: 300 }
     }
 });

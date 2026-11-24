@@ -218,6 +218,63 @@ describe('main.js, booted without a browser', () => {
             expect(main.getState().result).toMatchObject({ result: 'lost', felled: 0, total: 14 });
         });
 
+        test('?strike is a run with an air strike called at once, where the nearest titan will be when it lands', async () => {
+            const main = await boot({ hostname: 'localhost', search: '?strike&difficulty=medium' });
+            const s = main.getState();
+            expect(s).toMatchObject({ mode: 'game', phase: 'playing', card: null, difficulty: 'medium', stopped: false });
+            expect(s.run.time).toBeCloseTo(CONFIG.qa.strike.start, 6);
+            expect(s.run.used.air).toBe(0);
+            // The gun was put on the spot, and the first frame makes the call.
+            expect(s.pitch).toBeLessThan(0);
+            main.frame(1 / 60);
+            expect(main.getState().run.used.air).toBe(1);
+            expect(main.getState().strike).toMatchObject({ marked: true, runs: 1 });
+            expect(dom.el('strike-count').textContent).toBe('Air strike in 10');
+            // It plays on from there, as any run does.
+            for (let i = 0; i < 120; i++) main.frame(1 / 60);
+            expect(dom.el('strike-count').textContent).toBe('Air strike in 8');
+            // A start time of its own is kept.
+            dom.uninstall();
+            const late = await boot({ hostname: 'localhost', search: '?strike&t=60' });
+            expect(late.getState().run.time).toBeCloseTo(60, 6);
+        });
+
+        test('?strike=9.5 HOLDS the moment nine and a half seconds after the call, with the gun free to look round it', async () => {
+            const main = await boot({ hostname: 'localhost', search: '?strike=9.5&difficulty=medium' });
+            const s = main.getState();
+            expect(s).toMatchObject({ phase: 'playing', card: null, stopped: true });
+            expect(s.run.used.air).toBe(1);
+            expect(s.run.time).toBeCloseTo(CONFIG.qa.strike.start + 9.5 + 1 / 60, 6);
+            // Half a second before it lands: the marker is burning, the
+            // aircraft are in the air, and the first blast has gone off.
+            expect(s.strike.marked).toBe(true);
+            expect(s.strike.aircraft).toBe(2);
+            expect(s.strike.bursts).toBeGreaterThan(10);
+            expect(dom.el('strike-count').textContent).toBe('Air strike in 1');
+            // Held: frames go by and nothing moves on.
+            for (let i = 0; i < 120; i++) main.frame(1 / 60);
+            expect(main.getState().run.time).toBe(s.run.time);
+            expect(main.getState().viewTime).toBe(s.viewTime);
+            expect(main.getState().strike).toEqual(s.strike);
+            // But the gun turns, so the moment can be looked round.
+            fire(dom.documentStub, 'keydown', { code: 'ArrowUp', target: dom.documentStub.body, preventDefault() {} });
+            for (let i = 0; i < 30; i++) main.frame(1 / 60);
+            expect(main.getState().pitch).toBeGreaterThan(s.pitch);
+            expect(main.getState().run.time).toBe(s.run.time);
+            // A restart from there is an ordinary run, which plays.
+            dom.el('pause-btn').click();
+            dom.el('restart-btn').click();
+            expect(main.getState()).toMatchObject({ phase: 'playing', stopped: false });
+            for (let i = 0; i < 60; i++) main.frame(1 / 60);
+            expect(main.getState().run.time).toBeCloseTo(1, 6);
+        });
+
+        test('NOT FROM THE PUBLIC SITE: ?strike there is the ordinary page', async () => {
+            const main = await boot({ search: '?strike=9.5' });
+            expect(main.getState()).toMatchObject({ phase: 'briefing', card: 'briefing', stopped: false, run: null });
+            expect(cardsUp()).toEqual(['briefing']);
+        });
+
         test('?card= holds a card open, and ?end= the end card with sample numbers', async () => {
             let main = await boot({ hostname: 'localhost', search: '?card=pause&difficulty=hard' });
             expect(main.getState()).toMatchObject({ phase: 'paused', card: 'pause', difficulty: 'hard' });
@@ -414,6 +471,12 @@ describe('the page carries what the scene and the site need', () => {
         // out. A card that only faded would hold Tab for the whole of play.
         expect(css).toMatch(/\.td-dialog\.hidden,\s*\.game-hud \.hidden\s*\{\s*display: none;/);
         expect(source).toMatch(/installCardFocusTrap\(\{ signal \}\)/);
+        // A hidden thing is compiled when it is first drawn. The strike's
+        // marker and aircraft are shown for the one frame the shaders are
+        // compiled on, and put away after, or the first call for air
+        // support would stutter. Nothing here can draw, so the order is
+        // held as text.
+        expect(source).toMatch(/strikeView\.warm\(true\);\s*frame\(0\);[\s\S]{0,200}await warmShaders\([^;]*;\s*strikeView\.warm\(false\);/);
         expect(source).toMatch(/installCardScrollReset\(\{ signal \}\)/);
         // Each has a primary action for focus to land on.
         for (const id of ['start-btn', 'resume-btn', 'settings-done-btn', 'again-btn']) {
@@ -482,6 +545,24 @@ describe('the page carries what the scene and the site need', () => {
         expect(rule('.radio-pip.spent')).toMatch(/border-style: dotted/);
         // Low health is a doubled frame and a word.
         expect(css).toMatch(/\.game-hud\.low-health \.health-track::after \{\s*content: "LOW";/);
+        // A pip refills from the bottom, inside a dot that keeps its place.
+        expect(rule('.radio-pip-fill')).toMatch(/bottom: 0;/);
+        expect(rule('.radio-pip')).toMatch(/overflow: hidden/);
+        // A call that would do nothing has a broken edge, a struck-through
+        // name and a hollow key: three changes of shape, and no new color.
+        expect(rule('.call-btn.unavailable')).toMatch(/border-style: dashed/);
+        expect(rule('.call-btn.unavailable .call-name')).toMatch(/text-decoration: line-through/);
+        expect(rule('.call-btn.unavailable .call-key')).toMatch(/background: transparent/);
+        expect(rule('.call-btn.unavailable .call-key')).toMatch(/box-shadow: inset/);
+        // It is not hidden, and can still be pressed.
+        for (const selector of ['.call-btn.unavailable', '.is-touch .call-btn.unavailable']) {
+            expect(rule(selector)).not.toMatch(/display: none|pointer-events: none|visibility: hidden/);
+        }
+        // A repair's promise is hatched, so it is told from the fill by its
+        // pattern, and the word beside the number says it again.
+        expect(rule('.bar-promise')).toMatch(/repeating-linear-gradient/);
+        expect(visible).toMatch(/id="health-promise" class="bar-promise"><\/span><span id="health-fill"/);
+        expect(visible).toMatch(/id="health-number"[\s\S]{0,60}id="health-note" class="hud-note"/);
         // Every bar on the page has a number beside it.
         expect(visible).toMatch(/id="health-fill"[\s\S]{0,80}id="health-number"/);
         expect(visible).toMatch(/id="focus-fill"[\s\S]{0,80}id="focus-number"/);

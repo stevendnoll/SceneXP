@@ -18,6 +18,12 @@
  *                               with nobody having fired (two titans out)
  *   ?card=pause                 a card held open: briefing, pause, settings
  *   ?end=won                    the end card, with sample numbers (won, lost)
+ *   ?strike                     a run with an air strike called at once, on
+ *                               the spot the nearest titan will have walked
+ *                               to when it lands
+ *   ?strike=9.5                 the same, HELD that many seconds after the
+ *                               call (10 is the landing), with the gun free
+ *                               to look round the stopped moment
  *
  * A PHONE IS NOT LOCALHOST. A phone opening Steve's Mac over the house
  * network sees an address like 192.168.1.20, so the private network ranges
@@ -46,7 +52,7 @@ export function isQaHost(location = (typeof window !== 'undefined' ? window.loca
 /** Nothing asked for: the page as a visitor gets it. */
 export const NO_QA = Object.freeze({
     pose: null, distance: null, look: null, stage: null, walk: null, fog: true, stats: false, frozen: false,
-    start: null, difficulty: null, card: null, end: null
+    start: null, difficulty: null, card: null, end: null, strike: null
 });
 
 const DIFFICULTIES = ['easy', 'medium', 'hard'];
@@ -93,7 +99,46 @@ export function qaOptions(search, config) {
         start: /^\d{1,3}$/.test(params.get('t') || '') ? Math.min(600, Number(params.get('t'))) : null,
         difficulty: oneOf(DIFFICULTIES, params.get('difficulty')),
         card: oneOf(CARDS, params.get('card')),
-        end: oneOf(ENDS, params.get('end'))
+        end: oneOf(ENDS, params.get('end')),
+        strike: strikeOf(params)
+    };
+}
+
+/** `?strike` is `{ hold: null }`, and `?strike=9.5` holds the moment that
+ *  many seconds after the call, to a tenth and no more than twenty. */
+function strikeOf(params) {
+    if (!params.has('strike')) return null;
+    const raw = params.get('strike') || '';
+    return { hold: /^\d{1,2}(\.\d)?$/.test(raw) ? Math.min(20, Number(raw)) : null };
+}
+
+/**
+ * Where the screenshot strike is aimed: `{ yaw, pitch, x, z }`, the point on
+ * the plain the nearest living titan will have walked to when the strike
+ * lands, or a spot straight ahead when the plain is empty. A titan does not
+ * walk past its own standing spot, and the gun cannot mark nearer than the
+ * radio allows.
+ */
+export function strikeSpot(titans, config) {
+    const air = config.radio.air;
+    let range = config.qa.strike.ahead;
+    let bearing = 0;
+    const nearest = titans.slice().sort((a, b) => a.range - b.range)[0];
+    if (nearest) {
+        const lane = nearest.lane;
+        const pace = nearest.build.step * nearest.speed / nearest.build.stepSeconds;
+        const walked = Math.min(lane.length, nearest.walked + pace * air.delay);
+        const x = lane.from.x + lane.dir.x * walked;
+        const z = lane.from.z + lane.dir.z * walked;
+        range = Math.hypot(x, z);
+        bearing = Math.atan2(x, -z);
+    }
+    range = Math.max(air.nearest, Math.min(air.farthest, range));
+    return {
+        yaw: bearing,
+        pitch: -Math.atan2(config.seat.eyeHeight, range),
+        x: range * Math.sin(bearing),
+        z: -range * Math.cos(bearing)
     };
 }
 

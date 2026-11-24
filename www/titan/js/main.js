@@ -2,10 +2,12 @@
 /**
  * main.js - the orchestrator. Working title Titan Defense (specs/titan).
  *
- * MILESTONE T2: A COMPLETE RUN, STILL IN BOXES. The rules (sim.js) drive the
- * page. A briefing card, a difficulty, a run that can be won and lost, a
- * pause, an end card, and a HUD that says what is going on. Everything
- * drawn is still the gray-box: box titans, box landmarks, plain sparks.
+ * MILESTONE T3: THE RADIO CAN BE SEEN. T2 made a complete run in boxes: a
+ * briefing card, a difficulty, a run that can be won and lost, a pause, an
+ * end card, and a HUD that says what is going on. T3 draws what the three
+ * calls do: the reload at the gun (gunview.js), the repair on the parapet
+ * and in the health bar, and the air strike's own sequence (airstrike.js).
+ * Everything is still the gray-box: box titans, box landmarks, plain sparks.
  *
  * THE PAGE IS A THIN LOOP ROUND THE RULES. Each frame it reads the gun,
  * earns the rule steps the frame is worth (sim.js `takeSteps`), steps the
@@ -33,11 +35,16 @@
  * THE PAGE IS UNLISTED: `noindex`, no directory card, no sitemap line. See
  * tests/directory.test.mjs UNRELEASED.
  *
+ * THE AIR STRIKE KEEPS THE RULES' CLOCK, AND THEN ITS OWN. While a run is on,
+ * the time handed to airstrike.js is the rules' (`viewTime`), so a pause
+ * holds its aircraft in the air. Once the run is decided the rules stop
+ * counting, and that clock runs on with the frames, so a strike on its way
+ * when the line falls still arrives while the last titan comes down.
+ *
  * What is NOT here yet, on purpose. The proof-of-work gate and the usage
- * pings arrive together at T11. The air strike's own sequence is T3 and the
- * weapon icons' is T4: both PLAY now, behind plain stand-ins (effects.js),
- * because a run cannot be won without the radio. Sound is T8, and the
- * opening and the two ending shots are T9.
+ * pings arrive together at T11. The weapon icons' own look is T4: they PLAY
+ * now, behind plain stand-ins (effects.js). Sound is T8, and the opening and
+ * the two ending shots are T9.
  *
  * ON A LOCAL SERVER the address can name a moment to hold for a screenshot
  * (qa.js): a posed titan, a run started part way in, a card held open.
@@ -54,20 +61,21 @@ import { buildOf, jointsOf } from './rig.min.js';
 import { placeWalker, walkPlacement, speedOf, blendPose } from './gait.min.js';
 import { laneOf, isLiving } from './titans.min.js';
 import { createSim, takeSteps } from './sim.min.js';
-import { heldAt, nextReturn } from './radio.min.js';
+import { heldAt, nextReturn, sharesAt } from './radio.min.js';
 import { createStage, aimCamera, gunPoint, fovFor } from './stage.min.js';
 import { buildWorld } from './world.min.js';
 import { createTitanView } from './titanview.min.js';
 import { createGunView } from './gunview.min.js';
-import { createTracers, createBursts, createStandIns } from './effects.min.js';
+import { createTracers, createBursts, createStandIns, createWelder } from './effects.min.js';
+import { createStrikeView } from './airstrike.min.js';
 import { createAim } from './aim.min.js';
 import {
     createHud, projectToFrame, aimOfFrame, clockText, levelName, weaponName, callText, refusalText,
-    sentencesFor, resultLine, accuracyOf
+    strikeText, sentencesFor, resultLine, accuracyOf
 } from './hud.min.js';
 import { createTeach, stepTeach, factsOf, promptText, howToPlay } from './teach.min.js';
 import { createStore } from './store.min.js';
-import { isQaHost, qaOptions, NO_QA, fpsOf, statsLines } from './qa.min.js';
+import { isQaHost, qaOptions, strikeSpot, NO_QA, fpsOf, statsLines } from './qa.min.js';
 
 const LEVELS = ['easy', 'medium', 'hard'];
 const CARDS = ['briefing', 'pause', 'settings', 'end'];
@@ -89,6 +97,8 @@ const state = {
     difficulty: 'easy',
     // Seconds until the end card comes up, once a run is decided.
     endIn: 0,
+    // A screenshot state: the run is stopped where it is, with the gun free.
+    stopped: false,
     // The gray-box loop and the posed titan (the screenshot modes).
     walked: 0,
     held: 0,
@@ -103,9 +113,17 @@ let views = [];
 let build = null;
 let lane = null;
 let frozen = null;
+let gunView = null;
 let tracers = null;
 let bursts = null;
 let standIns = null;
+let strikeView = null;
+let welder = null;
+// The clock the air strike is drawn by, in seconds: the rules' own while a
+// run is on, and running on with the frames once it is decided.
+let viewTime = 0;
+// The gun's pose as last drawn (gunview.js reloadPose).
+let gunPose = null;
 let aim = null;
 let hud = null;
 let store = null;
@@ -282,10 +300,12 @@ async function init() {
         views.push(view);
     }
 
-    createGunView(stage.camera, CONFIG);
+    gunView = createGunView(stage.camera, CONFIG);
     tracers = createTracers(stage.scene, CONFIG);
     bursts = createBursts(stage.scene, CONFIG);
     standIns = createStandIns(stage.scene, CONFIG);
+    strikeView = createStrikeView(stage.scene, CONFIG);
+    welder = createWelder(bursts, CONFIG);
     hud = createHud({ doc: document, config: CONFIG, touch: state.mobile });
 
     cleanupController = new AbortController();
@@ -321,10 +341,15 @@ async function init() {
     const first = frozen || walkPlacement(build, lane, state.walked, CONFIG.gait);
     views[0].group.visible = true;
     views[0].apply(first.pose, first.place);
+    // The strike's marker and its aircraft are shown for this one frame
+    // too. A hidden thing is compiled when it is first drawn, and that
+    // would be the moment of the first call for air support.
+    strikeView.warm(true);
     frame(0);
 
     updateLoadingStatus('Almost there…', 85);
     await warmShaders(stage.renderer, [{ scene: stage.scene, camera: stage.camera }]);
+    strikeView.warm(false);
     if (state.mode === 'game') views[0].group.visible = false;
 
     updateLoadingStatus('Ready', 100);
@@ -358,13 +383,33 @@ function openFirst() {
         showEnd();
         return;
     }
-    if (qa.start !== null || qa.card === 'pause') {
-        startRun(state.difficulty, { skip: qa.start || 0 });
+    if (qa.start !== null || qa.card === 'pause' || qa.strike) {
+        const skip = qa.start !== null ? qa.start : (qa.strike ? CONFIG.qa.strike.start : 0);
+        startRun(state.difficulty, { skip });
+        if (qa.strike) demoStrike(qa.strike.hold);
         if (qa.card === 'pause') pause();
         return;
     }
     showCard('briefing');
     if (qa.card === 'settings') openSettings('briefing');
+}
+
+/**
+ * A screenshot state: an air strike called at once, on the spot the nearest
+ * titan will have walked to when it lands. With `hold` a number, the run is
+ * played on that many seconds with nobody at the gun and then HELD, so the
+ * moment can be looked round and captured. Never reached by a visitor.
+ */
+function demoStrike(hold) {
+    if (state.phase !== 'playing') return;
+    const spot = strikeSpot(sim.state.titans.filter(isLiving), CONFIG);
+    aim.set(spot.yaw, spot.pitch);
+    wanted.air = true;
+    if (hold === null) return;
+    // The first frame makes the call. The rest are the seconds after it.
+    const frames = 1 + Math.round(hold * HZ);
+    for (let i = 0; i < frames && state.phase === 'playing'; i++) frameGame(1 / HZ, aim.state);
+    state.stopped = true;
 }
 
 /** Numbers for a screenshot of the end card. Never shown to a visitor. */
@@ -569,6 +614,10 @@ function startRun(difficulty, { skip = 0 } = {}) {
     assigned.clear();
     for (const view of views) view.group.visible = false;
     bursts.clear();
+    strikeView.clear();
+    gunPose = gunView.apply({ reload: null });
+    viewTime = 0;
+    state.stopped = false;
     taps = [];
     wanted.ammo = wanted.repair = wanted.air = false;
     aim.reset();
@@ -610,6 +659,8 @@ function toBriefing() {
     result = null;
     for (const view of views) view.group.visible = false;
     assigned.clear();
+    strikeView.clear();
+    gunPose = gunView.apply({ reload: null });
     resetRun();
     fillBriefing();
     setText('briefing-note', '');
@@ -769,7 +820,9 @@ function handle(events, healthBefore) {
                 if (event.range < CONFIG.fog.far) bursts.burst([event.x, 3, event.z], 'footfall');
                 break;
             case 'strike-landed':
-                bursts.burst([event.x, 12, event.z], 'strike');
+                // The blasts are airstrike.js's. This is the line that says
+                // whether it found anything, which is how leading is learned.
+                hud.notice(strikeText(event.hurt.length), clock);
                 break;
             case 'call':
                 hud.notice(event.ok ? callText(event.call) : refusalText(event.reason), clock);
@@ -840,7 +893,7 @@ function drawTitans(share, view) {
 /** One frame of a run. */
 function frameGame(delta, pointed) {
     if (!sim) return;
-    const running = state.phase === 'playing' && state.card === null;
+    const running = state.phase === 'playing' && state.card === null && !state.stopped;
     const ending = (state.phase === 'won' || state.phase === 'lost') && state.card === null;
     const view = viewNow();
 
@@ -874,8 +927,15 @@ function frameGame(delta, pointed) {
             const events = sim.drain();
             if (events.length) handle(events, healthBefore);
         }
+        // The strike's clock: the rules' while they are counting, and the
+        // frames' once the run is decided (see the head of this file).
+        if (state.phase === 'playing') viewTime = sim.state.time + accumulator;
+        else viewTime += delta;
+        strikeView.sync(sim.state.radio.strike, viewTime, EYE);
+        if (state.phase === 'playing') welder.sync(sim.state.radio.repair > 0, sim.state.time);
         tracers.update(delta, EYE);
         bursts.update(delta, EYE);
+        strikeView.update(delta, EYE);
 
         if (state.phase === 'playing') {
             const prompt = stepTeach(teach, factsOf(sim.state), CONFIG.teach, settings.prompts);
@@ -888,9 +948,7 @@ function frameGame(delta, pointed) {
     }
 
     const titans = drawTitans(Math.min(1, accumulator * HZ), view);
-    standIns.sync({
-        strike: sim.state.radio.strike, icons: sim.state.icons, rockets: sim.flying().rockets
-    }, running || ending ? delta : 0);
+    standIns.sync({ icons: sim.state.icons, rockets: sim.flying().rockets }, running || ending ? delta : 0);
 
     const nearest = sim.state.titans.filter(isLiving).sort((a, b) => a.range - b.range)[0];
     state.range = nearest ? nearest.range : CONFIG.stages.release;
@@ -899,6 +957,8 @@ function frameGame(delta, pointed) {
     const radio = sim.state.radio;
     const gun = sim.state.gun;
     const aimed = running ? sim.sight() : null;
+    // The reload, at the gun: how much of it is done, or none.
+    gunPose = gunView.apply({ reload: gun.reloading > 0 ? 1 - gun.reloading / CONFIG.gun.reload : null });
     hud.update({
         time: sim.state.time,
         left: sim.state.total - sim.state.felled,
@@ -911,6 +971,11 @@ function frameGame(delta, pointed) {
         reloading: gun.reloading,
         held: heldAt(radio, sim.state.time),
         nextCall: nextReturn(radio, sim.state.time),
+        pips: sharesAt(radio, sim.state.time),
+        // Why each call would be refused now, for its chip. Asked of the
+        // rules themselves, so the chip and the press agree.
+        calls: running ? sim.refusals(aimed) : null,
+        repair: radio.repair,
         strikeIn: radio.strike ? Math.max(0, (radio.strike.lands - sim.state.step) / HZ) : null,
         titans,
         focus: aimed && aimed.kind === 'titan' ? aimed.titan.id : null
@@ -1013,6 +1078,9 @@ export function getState() {
         settings: settings ? { ...settings } : null,
         calm: settings ? isCalm() : false,
         waiting: pending !== null,
+        viewTime,
+        strike: strikeView ? strikeView.state() : null,
+        gunPose: gunPose ? { ...gunPose } : null,
         run: sim ? {
             time: sim.state.time, step: sim.state.step, health: sim.state.health, felled: sim.state.felled,
             total: sim.state.total, released: sim.state.released, belt: sim.state.gun.belt,

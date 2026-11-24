@@ -56,6 +56,18 @@ export function nextReturn(radio, time) {
     return soonest === Infinity ? 0 : soonest - time;
 }
 
+/**
+ * How full each call is at `time`, fullest first: 1 for one that is held,
+ * and for one that is spent the share of its wait that has passed. This is
+ * what the HUD's pips draw, each refilling on its own timer (PRD 10.1.2).
+ * A call is spent for no longer than its wait, so a share is never under 0.
+ */
+export function sharesAt(radio, time) {
+    return radio.returns
+        .map((back) => (back <= time ? 1 : 1 - (back - time) / radio.wait))
+        .sort((a, b) => b - a);
+}
+
 /** Spend one held call. False, and nothing spent, if none is held. */
 export function spend(radio, time) {
     // The one that has been back longest, so the list never reorders.
