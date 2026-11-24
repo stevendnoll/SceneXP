@@ -29,6 +29,13 @@
  *   ?weapon=lance&shot=0.1      the same, fired at the nearest titan for
  *                               that many seconds and then HELD, so a shot
  *                               that lasts half a second can be captured
+ *   ?weather=0.8                the storm held at that point of its arc: 0
+ *                               is the opening dusk and 1 the storm proper
+ *   ?flash                      a stroke of lightning HELD at its brightest,
+ *   ?flash=0.15                 or that many seconds in, in the storm's own
+ *                               light unless ?weather= says otherwise
+ *   ?wheel=far                  the wheel at the other of its two places
+ *                               (near, far), while its place is being chosen
  *
  * A PHONE IS NOT LOCALHOST. A phone opening Steve's Mac over the house
  * network sees an address like 192.168.1.20, so the private network ranges
@@ -57,13 +64,15 @@ export function isQaHost(location = (typeof window !== 'undefined' ? window.loca
 /** Nothing asked for: the page as a visitor gets it. */
 export const NO_QA = Object.freeze({
     pose: null, distance: null, look: null, stage: null, walk: null, fog: true, stats: false, frozen: false,
-    start: null, difficulty: null, card: null, end: null, strike: null, weapon: null, shot: null
+    start: null, difficulty: null, card: null, end: null, strike: null, weapon: null, shot: null,
+    weather: null, flash: null, wheel: null
 });
 
 const DIFFICULTIES = ['easy', 'medium', 'hard'];
 const CARDS = ['briefing', 'pause', 'settings'];
 const ENDS = ['won', 'lost'];
 const WEAPONS = ['rockets', 'flak', 'lance'];
+const WHEELS = ['near', 'far'];
 const oneOf = (list, value) => (list.includes(value) ? value : null);
 
 /**
@@ -111,8 +120,27 @@ export function qaOptions(search, config) {
         // Seconds of fire before the moment is held: to a tenth, and no
         // more than ten. It means nothing without a weapon.
         shot: oneOf(WEAPONS, params.get('weapon')) && /^\d(\.\d)?$|^10$/.test(params.get('shot') || '')
-            ? Number(params.get('shot')) : null
+            ? Number(params.get('shot')) : null,
+        weather: weatherOf(params, config),
+        flash: flashOf(params, config),
+        wheel: oneOf(WHEELS, params.get('wheel'))
     };
+}
+
+/** `?flash` holds a stroke at the config's moment, and `?flash=0.15` that
+ *  many seconds in: to a hundredth, and under a second. */
+function flashOf(params, config) {
+    if (!params.has('flash')) return null;
+    const raw = params.get('flash') || '';
+    return /^0(\.\d{1,2})?$/.test(raw) ? Number(raw) : config.qa.flash;
+}
+
+/** Where on the storm's arc the look is held, 0 to 1, or null to let it run.
+ *  A held flash with nothing said of the weather is seen in the storm. */
+function weatherOf(params, config) {
+    const raw = params.get('weather');
+    if (raw !== null && /^(0(\.\d{1,2})?|1(\.0{1,2})?)$/.test(raw)) return Number(raw);
+    return flashOf(params, config) !== null ? 1 : null;
 }
 
 /** `?strike` is `{ hold: null }`, and `?strike=9.5` holds the moment that

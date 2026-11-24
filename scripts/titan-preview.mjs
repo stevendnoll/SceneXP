@@ -10,7 +10,7 @@
  * Writes to specs/titan/previews/ (git-ignored):
  *
  *   builds.png        every kind of titan, standing and mid-stride, beside a
- *                     power pylon, a bus and a person, with no fog
+ *                     light mast, an airliner and a person, with no fog
  *   stride.png        one step of the walker in ten frames, from the side
  *   poses.png         a walker in every pose the rules hold: closing its
  *                     feet, standing, wound up, struck, down on each knee,
@@ -23,6 +23,12 @@
  *   weapons-wide.png  the three weapon icons as they hang (new, half gone,
  *   weapons-tall.png  nearly gone), a rocket in the air, and the gun with
  *                     each weapon on it (TASKS T4)
+ *   setting-wide.png  the place from the seat (TASKS E1): at rest in the
+ *   setting-tall.png  opening's light, the gun at each limit, at rest in
+ *                     the storm, in a flash of lightning, and with the fog
+ *                     off
+ *   wheel-wide.png    the wheel at each of its two places, from the seat
+ *   map.png           the airfield from above, with every lane on it
  *   strike-wide.png   an air strike in seven moments, from the flare going
  *   strike-tall.png   down to the dust standing. The flare, the smoke and
  *                     the blasts are soft additive squares on the page,
@@ -56,7 +62,11 @@ const { visibility, buildLanes, laneById, walkedAtRange } = await import('../www
 const { buildOf, jointsOf } = await import('../www/titan/js/rig.js');
 const { placeWalker, placeStanding } = await import('../www/titan/js/gait.js');
 const { fovFor, aimCamera } = await import('../www/titan/js/stage.js');
-const { pylonSpots } = await import('../www/titan/js/world.js');
+const { landHalf, barSpots, stripeSpots, barricadeSpots, mastSpots } = await import('../www/titan/js/world.js');
+const { createCityView } = await import('../www/titan/js/cityview.js');
+const { wheelSite } = await import('../www/titan/js/skyline.js');
+const { lookAt, flashed } = await import('../www/titan/js/weather.js');
+const { laneOf } = await import('../www/titan/js/titans.js');
 const { createTitan, stepTitan, hurtTitan, poseOf } = await import('../www/titan/js/titans.js');
 const { createTitanView } = await import('../www/titan/js/titanview.js');
 const { createGunView } = await import('../www/titan/js/gunview.js');
@@ -71,12 +81,16 @@ const OUT = path.join(ROOT, 'specs', 'titan', 'previews');
 const FOG = C.fog.color;
 const bgOf = (hex) => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255];
 
+/** The stand-in fog: its color and its two distances. The config's own
+ *  unless a look (weather.js) says otherwise. */
+let HAZE = { color: FOG, near: C.fog.near, far: C.fog.far };
+
 /** `color` as it shows through the stand-in fog at `distance`. */
 function fogged(color, distance) {
-    const k = visibility(distance, C.fog);
+    const k = visibility(distance, HAZE);
     let out = 0;
     for (const shift of [16, 8, 0]) {
-        const far = (FOG >> shift) & 255;
+        const far = (HAZE.color >> shift) & 255;
         const near = (color >> shift) & 255;
         out |= Math.round(far + (near - far) * k) << shift;
     }
@@ -113,11 +127,14 @@ async function drawBuilds() {
             titan.apply(placed.pose, { ...placed.place, x: 0, z: 0 });
             titan.seam.color.setHex(C.titans.look.seam);
             root.add(titan.group);
-            const p = C.world.pylons;
+            // A light mast and an airliner, the airfield's own rulers.
+            const p = C.world.masts;
             root.add(box(p.shaft, p.height, p.shaft, p.color, 46, p.height / 2, 0));
-            root.add(box(p.arm, p.shaft / 2, p.shaft / 2, p.color, 46, p.height - p.shaft, 0));
-            const b = C.world.bus;
-            root.add(box(b.width, b.height, b.length, b.color, -42, b.height / 2, 6));
+            root.add(box(p.head, p.shaft, p.shaft, p.color, 46, p.height - p.shaft / 2, 0));
+            const a = C.world.airliner;
+            root.add(box(a.body, a.body, a.length, a.color, -48, a.belly + a.body / 2, 6));
+            root.add(box(a.wing, 0.9, a.chord, a.color, -48, a.belly + a.body * 0.3, 8));
+            root.add(box(0.9, a.fin, a.finLength, a.color, -48, a.belly + a.body + a.fin / 2, 6 - (a.length - a.finLength) / 2));
             root.add(createPerson({ x: -36, z: 22, rotationY: 0 }));
             const cam = new THREE.PerspectiveCamera(30, CELL.w / CELL.h, 1, 2000);
             cam.position.set(150, 60, 330);
@@ -232,31 +249,69 @@ async function drawPoses(kind = 'walker') {
 
 // ---- frames: the game camera's own view -------------------------------------
 
-/** The battlefield in front of the seat, as plain meshes, fog tinted. */
-function battlefield() {
+/**
+ * The battlefield in front of the seat, as plain meshes, fog tinted: the
+ * airfield of TASKS E1. `city` adds the fallen city, for a frame the fog is
+ * off in or a flash shows it in, and `wheel` names which of its two places
+ * the wheel stands at.
+ */
+function battlefield({ city = false, wheel = null, reach = 700 } = {}) {
     const root = new THREE.Group();
     const W = C.world;
-    for (let z = 12; z < 700; z += 24) {
-        root.add(box(1500, 0.2, 24, fogged(W.ground.color, z + 12), 0, -0.1, -(z + 12)));
+    // The land and the bay, in strips across, each tinted by its distance.
+    for (let z = 12; z < reach; z += 24) {
+        const mid = z + 12;
+        const left = landHalf(mid, -1, C);
+        const right = landHalf(mid, 1, C);
+        root.add(box(left + right, 0.2, 24, fogged(W.ground.color, mid), (right - left) / 2, -0.1, -mid));
+        root.add(box(900, 0.2, 24, fogged(C.sea.color, Math.hypot(mid, left + 200)), -left - 450, C.sea.level, -mid));
+        root.add(box(900, 0.2, 24, fogged(C.sea.color, Math.hypot(mid, right + 200)), right + 450, C.sea.level, -mid));
+        root.add(box(W.runway.half * 2, 0.1, 24, fogged(W.runway.color, mid), 0, 0.1, -mid));
     }
-    const h = W.highway;
-    root.add(box(h.span, h.deck, h.width, fogged(h.color, h.range), 0, h.top - h.deck / 2, -h.range));
-    const p = W.pylons;
-    for (const spot of pylonSpots(p)) {
-        const far = Math.hypot(spot.x, spot.z);
-        root.add(box(p.shaft, p.height, p.shaft, fogged(p.color, far), spot.x, p.height / 2, spot.z));
-        root.add(box(p.arm, p.shaft / 2, p.shaft / 2, fogged(p.color, far), spot.x, p.height - p.shaft, spot.z));
+    // The bay beside and a little behind the gun.
+    for (const side of [-1, 1]) {
+        const half = landHalf(0, side, C);
+        root.add(box(900, 0.2, 60, C.sea.color, side * (half + 450), C.sea.level, 18));
+        root.add(box(half, 0.2, 60, W.ground.color, side * half / 2, -0.1, 18));
     }
-    const t = W.waterTower;
-    root.add(box(t.radius * 2, t.tank, t.radius * 2, fogged(t.color, Math.hypot(t.x, t.z)), t.x, t.height - t.tank / 2, t.z));
-    root.add(box(t.leg * 2, t.height - t.tank, t.leg * 2, fogged(t.color, Math.hypot(t.x, t.z)), t.x, (t.height - t.tank) / 2, t.z));
-    const bus = W.bus;
-    for (const s of W.buses) {
-        const turned = Math.abs(Math.sin(s.turn)) > 0.5;
-        root.add(box(turned ? bus.length : bus.width, bus.height, turned ? bus.width : bus.length,
-            fogged(bus.color, Math.hypot(s.x, s.z)), s.x, s.y + bus.height / 2, s.z));
+    for (const mark of [...stripeSpots(W.runway), ...barSpots(W.runway)]) {
+        if (-mark.z > reach) continue;
+        root.add(box(mark.width, 0.1, mark.length, fogged(W.runway.paint, -mark.z), mark.x, 0.25, mark.z));
     }
-    // The ridge's lip and the parapet, ahead of the seat only.
+    const a = W.airliner;
+    for (const spot of barricadeSpots(W.barricade)) {
+        const color = fogged(a.color, Math.hypot(spot.x, spot.z));
+        root.add(box(a.length, a.body, a.body, color, spot.x, a.belly + a.body / 2, spot.z));
+        root.add(box(a.chord, 0.9, a.wing, color, spot.x - spot.nose * a.length * 0.04, a.belly + a.body * 0.3, spot.z));
+        root.add(box(a.finLength, a.fin, 0.9, color, spot.x - spot.nose * (a.length - a.finLength) / 2, a.belly + a.body + a.fin / 2, spot.z));
+    }
+    const m = W.masts;
+    for (const spot of mastSpots(m)) {
+        const color = fogged(m.color, Math.hypot(spot.x, spot.z));
+        root.add(box(m.shaft, m.height, m.shaft, color, spot.x, m.height / 2, spot.z));
+        root.add(box(m.head, m.shaft, m.shaft, color, spot.x, m.height - m.shaft / 2, spot.z));
+    }
+    const t = W.tower;
+    const towerColor = fogged(t.color, Math.hypot(t.x, t.z));
+    root.add(box(t.shaft, t.height - t.cabHeight, t.shaft, towerColor, t.x, (t.height - t.cabHeight) / 2, t.z));
+    root.add(box(t.cab, t.cabHeight, t.cab, towerColor, t.x, t.height - t.cabHeight / 2, t.z));
+    for (const h of W.hangars) {
+        root.add(box(h.width, h.height, h.depth, fogged(W.hangar.color, Math.hypot(h.x, h.z)), h.x, h.height / 2, h.z));
+    }
+    // The wheel and, when asked for, the city: the page's own meshes, each
+    // tinted as a whole by its distance.
+    const view = createCityView(new THREE.Group(), C, { wheel });
+    const site = wheelSite(C, wheel || C.city.wheel.site);
+    const wheelColor = fogged(C.city.wheel.color, site.range);
+    view.wheel.traverse((o) => { if (o.isMesh) o.material.color.setHex(wheelColor); });
+    view.pier.material.color.setHex(fogged(W.seawall.color, site.range));
+    root.add(view.wheel, view.pier);
+    if (city) {
+        view.city.visible = true;
+        view.city.material = new THREE.MeshLambertMaterial({ color: fogged(C.city.color, 1100) });
+        root.add(view.city);
+    }
+    // The berm's lip and the parapet, ahead of the seat only.
     const r = W.ridge;
     root.add(box(200, r.top, 6, r.color, 0, r.top / 2, r.front + 3));
     const wall = W.parapet;
@@ -268,6 +323,107 @@ function battlefield() {
     }
     root.add(people);
     return root;
+}
+
+// ---- setting: the place, from the seat ---------------------------------------
+
+const hexOf = (c) => (Math.round(c[0] * 255) << 16) | (Math.round(c[1] * 255) << 8) | Math.round(c[2] * 255);
+
+/** The stand-in fog for a look (weather.js lookAt, with or without a flash). */
+function hazeOf(look, on = true) {
+    return { color: hexOf(look.fog), near: on ? look.near : 1e6, far: on ? look.far : 2e6 };
+}
+
+/** A titan of `kind` walked down lane `id` to `distance` meters, tinted. */
+function titanAt(kind, id, distance) {
+    const build = buildOf(kind, C.titans);
+    const own = laneOf(kind, id, C);
+    const view = createTitanView(build, C);
+    const walked = walkedAtRange(own, distance);
+    const steps = Math.floor(walked / build.step);
+    const placed = placeWalker(build, own, (steps + C.qa.stride) * build.step, C.gait);
+    view.apply(placed.pose, placed.place);
+    view.stone.color.setHex(fogged(C.titans.look.stone, distance));
+    for (const blot of Object.values(view.blots)) blot.visible = false;
+    return view.group;
+}
+
+const SETTING = [
+    { label: 'at rest, the opening', yaw: 0, look: lookAt(0, C), titans: [['walker', 3, 375]] },
+    { label: 'left limit', yaw: -65, look: lookAt(0, C), titans: [['strider', 1, 300]] },
+    { label: 'right limit', yaw: 65, look: lookAt(0, C), titans: [['walker', 5, 300]] },
+    { label: 'at rest, the storm', yaw: 0, look: lookAt(1, C), titans: [['walker', 3, 375], ['brute', 4, 520]] },
+    { label: 'a flash', yaw: 0, look: flashed(lookAt(1, C), 0.7, C.weather), city: true, titans: [['walker', 3, 375], ['brute', 4, 640], ['walker', 1, 690]] },
+    { label: 'fog off', yaw: 0, look: lookAt(0, C), fog: false, city: true, titans: [['walker', 3, 375]] }
+];
+
+function seatCamera(aspect, yaw, pitch = 0) {
+    const cam = new THREE.PerspectiveCamera(fovFor(aspect, C.lens), aspect, C.lens.near, C.lens.far);
+    cam.position.set(0, C.seat.eyeHeight, 0);
+    cam.rotation.order = 'YXZ';
+    aimCamera(cam, yaw * Math.PI / 180, pitch);
+    return cam;
+}
+
+async function drawSetting(name, aspect, cellH, frames = SETTING, file = `setting-${name}.png`) {
+    const CELL = { w: Math.round(cellH * aspect), h: cellH };
+    const COLS = Math.min(frames.length, aspect > 1 ? 3 : 6);
+    const rows = Math.ceil(frames.length / COLS);
+    const sheetW = CELL.w * COLS;
+    const sheet = new Uint8Array(sheetW * CELL.h * rows * 3).fill(255);
+    frames.forEach((f, i) => {
+        HAZE = hazeOf(f.look, f.fog !== false);
+        const root = battlefield({ city: Boolean(f.city), wheel: f.wheel || null, reach: f.fog === false || f.city ? 760 : 700 });
+        for (const [kind, id, distance] of f.titans || []) root.add(titanAt(kind, id, distance));
+        const cam = seatCamera(aspect, f.yaw, (f.pitch || 0) * Math.PI / 180);
+        root.add(cam);
+        place(sheet, sheetW, render(root, cam, CELL.w, CELL.h, { bg: bgOf(HAZE.color), shadows: false }), CELL.w, CELL.h, i % COLS, Math.floor(i / COLS));
+    });
+    HAZE = { color: FOG, near: C.fog.near, far: C.fog.far };
+    const out = path.join(OUT, file);
+    await writeFile(out, png(sheetW, CELL.h * rows, sheet));
+    console.log(`${file}: ${frames.map((f) => f.label).join(' | ')} -> ${out}`);
+}
+
+const WHEELS = [
+    { label: 'near, at rest', yaw: 0, look: lookAt(0, C), wheel: 'near', titans: [['walker', 5, 380]] },
+    { label: 'near, turned to it', yaw: 40, pitch: 6, look: lookAt(0, C), wheel: 'near', titans: [['walker', 5, 380]] },
+    { label: 'near, the storm', yaw: 40, pitch: 6, look: lookAt(1, C), wheel: 'near', titans: [['walker', 5, 380]] },
+    { label: 'far, at rest', yaw: 0, look: lookAt(0, C), wheel: 'far', titans: [['walker', 5, 380]] },
+    { label: 'far, turned to it', yaw: 40, pitch: 6, look: lookAt(0, C), wheel: 'far', titans: [['walker', 5, 380]] },
+    { label: 'far, the storm', yaw: 40, pitch: 6, look: lookAt(1, C), wheel: 'far', titans: [['walker', 5, 380]] }
+];
+
+// ---- map: the airfield from above ---------------------------------------------
+
+async function drawMap() {
+    HAZE = { color: 0xffffff, near: 1e6, far: 2e6 };
+    const root = battlefield({ city: true, reach: 760 });
+    // Every lane, as a line on the ground, and the fog's two distances.
+    for (const spec of C.lanes) {
+        const own = laneOf('walker', spec.id, C);
+        const mid = { x: (own.from.x + own.to.x) / 2, z: (own.from.z + own.to.z) / 2 };
+        const line = box(3, 0.5, own.length, 0xc0392b, mid.x, 1.5, mid.z);
+        line.rotation.y = own.heading;
+        root.add(line);
+    }
+    for (const range of [C.stages.emerged, C.fog.far]) {
+        for (let b = -70; b <= 70; b += 2) {
+            const rad = b * Math.PI / 180;
+            root.add(box(6, 0.5, 6, range === C.fog.far ? 0x2c3e50 : 0x2980b9, range * Math.sin(rad), 1.5, -range * Math.cos(rad)));
+        }
+    }
+    const W = 900;
+    const H = 760;
+    const cam = new THREE.PerspectiveCamera(40, W / H, 10, 6000);
+    cam.position.set(0, 1500, -420);
+    cam.up.set(0, 0, -1);
+    cam.lookAt(0, 0, -420);
+    root.add(cam);
+    HAZE = { color: FOG, near: C.fog.near, far: C.fog.far };
+    const out = path.join(OUT, 'map.png');
+    await writeFile(out, png(W, H, render(root, cam, W, H, { bg: [70, 84, 86], shadows: false })));
+    console.log(`map: lanes in red, emerged in blue, the fog's far distance in dark blue -> ${out}`);
 }
 
 const FRAMES = [
@@ -498,6 +654,12 @@ if (want('frames')) {
     await drawFrames('wide', 16 / 9, 300);
     await drawFrames('tall', 9 / 19.5, 520);
 }
+if (want('setting')) {
+    await drawSetting('wide', 16 / 9, 300);
+    await drawSetting('tall', 9 / 19.5, 520);
+    await drawSetting('wide', 16 / 9, 300, WHEELS, 'wheel-wide.png');
+}
+if (want('map')) await drawMap();
 if (want('reload')) {
     await drawReload('wide', 16 / 9, 420);
     await drawReload('tall', 9 / 19.5, 640);

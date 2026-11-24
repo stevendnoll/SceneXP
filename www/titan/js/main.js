@@ -11,6 +11,11 @@
  * line, and the weapon in hand on the gun. Everything is still the
  * gray-box: box titans, box landmarks, plain sparks.
  *
+ * E1 IS THE PLACE, IN BOXES (TASKS E1): the airfield (world.js), Corner
+ * Office's city in ruins and the wheel (cityview.js), the bay (sea.js), and
+ * a storm that follows the fight (weather.js, stormview.js). `frameSetting`
+ * moves all of it. It reads the run and has no way to write to it.
+ *
  * THE PAGE IS A THIN LOOP ROUND THE RULES. Each frame it reads the gun,
  * earns the rule steps the frame is worth (sim.js `takeSteps`), steps the
  * rules that many times, hands what happened to whoever draws or says it,
@@ -51,7 +56,7 @@
  * (qa.js): a posed titan, a run started part way in, a card held open.
  */
 
-import { TITAN_CONFIG as CONFIG } from './config.min.js';
+import { TITAN_CONFIG as CONFIG, TITAN_LIGHTNING } from './config.min.js';
 import { warmShaders } from '../../shared/js/warmup-1.0.0.min.js';
 import { installCardFocusTrap, installCardScrollReset } from '../../shared/js/boot-1.0.0.min.js';
 import {
@@ -66,6 +71,10 @@ import { giveWeapon } from './gun.min.js';
 import { heldAt, nextReturn, sharesAt } from './radio.min.js';
 import { createStage, aimCamera, gunPoint, fovFor } from './stage.min.js';
 import { buildWorld } from './world.min.js';
+import { createCityView } from './cityview.min.js';
+import { createSea } from './sea.min.js';
+import { createStormView } from './stormview.min.js';
+import { aimOf, stepWeather, weatherAt, lookAt, flashed } from './weather.min.js';
 import { createTitanView } from './titanview.min.js';
 import { createGunView } from './gunview.min.js';
 import { createTracers, createBursts, createWelder } from './effects.min.js';
@@ -107,7 +116,11 @@ const state = {
     held: 0,
     range: CONFIG.stages.release,
     stage: 'hidden',
-    rounds: 0
+    rounds: 0,
+    // Where on the storm's arc the look is, 0 to 1 (weather.js), and the
+    // lightning's flash as last drawn.
+    weather: 0,
+    flash: 0
 };
 
 let qa = NO_QA;
@@ -122,6 +135,22 @@ let bursts = null;
 let weaponView = null;
 let strikeView = null;
 let welder = null;
+// The setting: the city and the wheel, the bay, and the storm.
+let cityView = null;
+let sea = null;
+let storm = null;
+// The clock the setting moves by, in seconds. It holds while a run is
+// paused, so the sea and the wheel stop with everything else.
+let sceneTime = 0;
+// The clock the storm runs on: the rules' own while a run is on, so the same
+// run has the same storm, and running on with the frames once it is decided.
+// And the run's clock when the weather was last moved along its arc.
+let stormTime = 0;
+let weatherTime = 0;
+// When this run's last air strike lands, or landed, on the run's clock. Kept
+// after the landing, since the rules forget a strike the step it lands and
+// the lightning keeps clear of it for a while longer.
+let strikeLands = null;
 // The clock the air strike is drawn by, in seconds: the rules' own while a
 // run is on, and running on with the frames once it is decided.
 let viewTime = 0;
@@ -289,8 +318,15 @@ async function init() {
     stage = createStage(el.canvas, CONFIG, { mobile: state.mobile });
     if (!qa.fog) stage.setFog(false);
 
-    updateLoadingStatus('Laying out the plain…', 45);
+    updateLoadingStatus('Laying out the airfield…', 45);
     buildWorld(stage.scene, CONFIG);
+    cityView = createCityView(stage.scene, CONFIG, { wheel: qa.wheel });
+    sea = createSea(stage.scene, CONFIG, { mobile: state.mobile });
+    storm = createStormView(stage.scene, stage.camera, CONFIG, TITAN_LIGHTNING, {
+        mobile: state.mobile, calm: isCalm()
+    });
+    if (qa.weather !== null) state.weather = qa.weather;
+    if (qa.flash !== null) storm.hold(qa.flash);
 
     updateLoadingStatus('Waking the titans…', 65);
     build = buildOf(qa.pose || qa.walk || CONFIG.loop.kind, CONFIG.titans);
@@ -352,11 +388,14 @@ async function init() {
     strikeView.warm(true);
     weaponView.warm(true);
     frame(0);
+    // The city too: a flash is no moment to compile it.
+    cityView.show(true);
 
     updateLoadingStatus('Almost there…', 85);
     await warmShaders(stage.renderer, [{ scene: stage.scene, camera: stage.camera }]);
     strikeView.warm(false);
     weaponView.warm(false);
+    cityView.show(!qa.fog);
     if (state.mode === 'game') views[0].group.visible = false;
 
     updateLoadingStatus('Ready', 100);
@@ -651,6 +690,13 @@ function startRun(difficulty, { skip = 0 } = {}) {
     weaponView.clear();
     gunPose = gunView.reset();
     viewTime = 0;
+    // The storm starts again with the run, unless the address is holding it.
+    state.weather = qa.weather !== null ? qa.weather : 0;
+    // (`weatherTime` needs no putting back: it is set to the run's clock on
+    // every frame of play, and time gone backward moves no weather.)
+    stormTime = 0;
+    strikeLands = null;
+    storm.reset();
     state.stopped = false;
     taps = [];
     wanted.ammo = wanted.repair = wanted.air = false;
@@ -1068,13 +1114,56 @@ function frameQa(delta, pointed) {
     tracers.update(delta, EYE);
 }
 
-/** One frame: the gun, the rules, and the draw. */
+/**
+ * One frame of the setting: where the storm is on its arc, the look that
+ * goes with it, the lightning, the sea, the wheel and the fires. It reads
+ * the run and writes nothing to it (PRD 7.3: the background decides
+ * nothing). It holds while a run is paused or stopped for a capture.
+ */
+function frameSetting(delta) {
+    const held = state.phase === 'paused' || state.stopped || (state.card !== null && state.phase === 'playing');
+    const moved = held ? 0 : delta;
+    sceneTime += moved;
+    const run = state.mode === 'game' && sim ? sim.state : null;
+    const playing = Boolean(run) && state.phase === 'playing';
+    if (playing) {
+        // Moved along its arc by the RULES' seconds, not the frames', so a
+        // run started part way in (`?t=`) arrives in the weather it would
+        // have had. (All of the skipped seconds are spent at once against
+        // where the weather is aiming now, which is near enough for a
+        // screenshot and is not a path a visitor takes.)
+        if (qa.weather === null) {
+            const aim = aimOf(run.released, run.total, CONFIG.weather);
+            state.weather = stepWeather(state.weather, aim, run.time - weatherTime, CONFIG.weather);
+        }
+        weatherTime = run.time;
+        stormTime = run.time;
+    } else {
+        stormTime += moved;
+    }
+    const weather = weatherAt(state.weather, CONFIG.weather);
+    if (playing && run.radio.strike) strikeLands = run.radio.strike.lands / HZ;
+    state.flash = storm.sync({
+        time: stormTime,
+        weather,
+        released: playing ? run.released : 0,
+        strikeAt: playing ? strikeLands : null
+    });
+    stage.setLook(flashed(lookAt(state.weather, CONFIG), state.flash, CONFIG.weather));
+    sea.update(sceneTime, weather.sea);
+    cityView.update(sceneTime);
+    // The city is drawn only while there is something to see it by.
+    cityView.show(!qa.fog || state.flash > 0.02);
+}
+
+/** One frame: the gun, the rules, the setting, and the draw. */
 export function frame(delta) {
     clock += delta;
     const pointed = aim.update(delta);
     aimCamera(stage.camera, pointed.yaw, pointed.pitch);
     if (state.mode === 'game') frameGame(delta, pointed);
     else frameQa(delta, pointed);
+    frameSetting(delta);
     hud.tick(clock);
     stage.draw(delta);
     if (stats) updateStats(delta);
@@ -1140,6 +1229,9 @@ export function getState() {
         viewTime,
         strike: strikeView ? strikeView.state() : null,
         weapons: weaponView ? weaponView.state() : null,
+        sceneTime,
+        storm: storm ? storm.state() : null,
+        city: cityView ? cityView.state() : null,
         gunPose: gunPose ? { ...gunPose } : null,
         run: sim ? {
             time: sim.state.time, step: sim.state.step, health: sim.state.health, felled: sim.state.felled,

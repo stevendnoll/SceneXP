@@ -269,6 +269,140 @@ describe('main.js, booted without a browser', () => {
             expect(main.getState().run.time).toBeCloseTo(1, 6);
         });
 
+        test('?weather= holds the storm where the address says, before a run and all the way through one', async () => {
+            const main = await boot({ hostname: 'localhost', search: '?weather=1' });
+            expect(main.getState().weather).toBe(1);
+            main.frame(1 / 60);
+            expect(main.getState().storm.raining).toBe(true);
+            dom.el('start-btn').click();
+            for (let i = 0; i < 300; i++) main.frame(1 / 60);
+            // Nothing has been released that would have brought a storm.
+            expect(main.getState().run.released).toBe(1);
+            expect(main.getState().weather).toBe(1);
+            dom.uninstall();
+            dom = null;
+            const mild = await boot({ hostname: 'localhost', search: '?weather=0.6&t=120&difficulty=medium' });
+            expect(mild.getState().weather).toBe(0.6);
+            for (let i = 0; i < 120; i++) mild.frame(1 / 60);
+            expect(mild.getState().weather).toBe(0.6);
+            dom.uninstall();
+            dom = null;
+            // Held at the opening, with a run far enough in that its own
+            // weather would have come on.
+            const dry = await boot({ hostname: 'localhost', search: '?weather=0&t=120&difficulty=medium' });
+            for (let i = 0; i < 120; i++) dry.frame(1 / 60);
+            expect(dry.getState().run.released).toBeGreaterThanOrEqual(3);
+            expect(dry.getState().weather).toBe(0);
+            dom.uninstall();
+            dom = null;
+            const free = await boot({ hostname: 'localhost', search: '?t=120&difficulty=medium' });
+            for (let i = 0; i < 120; i++) free.frame(1 / 60);
+            expect(free.getState().weather).toBeGreaterThan(0.1);
+        });
+
+        test('in the storm a stroke falls behind each release, and a new run starts the storm again', async () => {
+            const main = await boot({ hostname: 'localhost', search: '?weather=1' });
+            dom.el('start-btn').click();
+            // The first titan sets out at two seconds, and its stroke comes
+            // a little after. Nothing else is due this soon.
+            for (let i = 0; i < 6 * 60; i++) main.frame(1 / 60);
+            expect(main.getState().run.released).toBe(1);
+            expect(main.getState().storm.asked).toBe(1);
+            expect(main.getState().storm.struck).toBe(1);
+            dom.el('pause-btn').click();
+            dom.el('restart-btn').click();
+            expect(main.getState().storm).toMatchObject({ asked: 0, struck: 0 });
+            for (let i = 0; i < 6 * 60; i++) main.frame(1 / 60);
+            expect(main.getState().storm.asked).toBe(1);
+        });
+
+        test('NO STROKE ROUND AN AIR STRIKE\'S LANDING: the one behind a release is dropped when a strike lands on top of it', async () => {
+            // Medium sends its second titan at forty-seven seconds, so its
+            // stroke is due a little before fifty. A strike called at forty
+            // lands at fifty.
+            const strokes = async (call) => {
+                const main = await boot({ hostname: 'localhost', search: '?weather=1&difficulty=medium' });
+                dom.el('start-btn').click();
+                const key = (code, type = 'keydown') => fire(dom.documentStub, type, { code, target: dom.documentStub.body, preventDefault() {} });
+                for (let i = 0; i < 39 * 60; i++) main.frame(1 / 60);
+                if (call) {
+                    key('ArrowDown');
+                    for (let i = 0; i < 30; i++) main.frame(1 / 60);
+                    key('ArrowDown', 'keyup');
+                    key('KeyG');
+                    for (let i = 0; i < 30; i++) main.frame(1 / 60);
+                } else {
+                    for (let i = 0; i < 60; i++) main.frame(1 / 60);
+                }
+                for (let i = 0; i < 14 * 60; i++) main.frame(1 / 60);
+                const s = main.getState();
+                dom.uninstall();
+                dom = null;
+                return { struck: s.storm.struck, air: s.run.used.air, released: s.run.released, time: s.run.time };
+            };
+            const without = await strokes(false);
+            const withStrike = await strokes(true);
+            expect(withStrike.air).toBe(1);
+            expect(without.air).toBe(0);
+            expect(without.released).toBe(2);
+            expect(withStrike.released).toBe(2);
+            expect(withStrike.struck).toBe(without.struck - 1);
+        });
+
+        test('?flash HOLDS A STROKE OF LIGHTNING at its brightest, in the storm, with the city shown by it', async () => {
+            const main = await boot({ hostname: 'localhost', search: '?flash' });
+            main.frame(1 / 60);
+            const s = main.getState();
+            expect(s.storm.held).toBe(CONFIG.qa.flash);
+            expect(s.flash).toBeGreaterThan(0.3);
+            expect(s.weather).toBe(1);
+            expect(s.city.shown).toBe(true);
+            // Held: frames go by and it is the same flash.
+            for (let i = 0; i < 120; i++) main.frame(1 / 60);
+            expect(main.getState().flash).toBe(s.flash);
+            // The moment asked for, and a later one is dimmer.
+            dom.uninstall();
+            dom = null;
+            const late = await boot({ hostname: 'localhost', search: '?flash=0.25&pose=walker&d=640' });
+            late.frame(1 / 60);
+            expect(late.getState().storm.held).toBe(0.25);
+            expect(late.getState().flash).toBeGreaterThan(0);
+            expect(late.getState().flash).toBeLessThan(s.flash);
+            expect(late.getState().mode).toBe('pose');
+        });
+
+        test('?wheel=far stands the wheel at the other of its two places', async () => {
+            const main = await boot({ hostname: 'localhost', search: '?wheel=far' });
+            expect(main.getState().city.wheel).toEqual(CONFIG.city.wheel.sites.far);
+            dom.uninstall();
+            dom = null;
+            const plain = await boot({ hostname: 'localhost', search: '?stats' });
+            expect(plain.getState().city.wheel).toEqual(CONFIG.city.wheel.sites[CONFIG.city.wheel.site]);
+        });
+
+        test('with the fog off the city is drawn, so the whole map can be laid out by eye', async () => {
+            const main = await boot({ hostname: 'localhost', search: '?fog=off' });
+            main.frame(1 / 60);
+            expect(main.getState().city.shown).toBe(true);
+            dom.uninstall();
+            dom = null;
+            const foggy = await boot({ hostname: 'localhost', search: '?pose=walker' });
+            foggy.frame(1 / 60);
+            expect(foggy.getState().city.shown).toBe(false);
+        });
+
+        test('NOT FROM THE PUBLIC SITE: the setting\'s addresses there are the ordinary page, in the opening\'s weather', async () => {
+            for (const search of ['?weather=1', '?flash', '?wheel=far', '?fog=off']) {
+                const main = await boot({ search });
+                main.frame(1 / 60);
+                const s = main.getState();
+                expect([search, s.weather, s.flash, s.storm.held, s.city.shown]).toEqual([search, 0, 0, null, false]);
+                expect(s.city.wheel).toEqual(CONFIG.city.wheel.sites[CONFIG.city.wheel.site]);
+                dom.uninstall();
+                dom = null;
+            }
+        });
+
         test('NOT FROM THE PUBLIC SITE: ?strike there is the ordinary page', async () => {
             const main = await boot({ search: '?strike=9.5' });
             expect(main.getState()).toMatchObject({ phase: 'briefing', card: 'briefing', stopped: false, run: null });

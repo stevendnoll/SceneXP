@@ -87,7 +87,8 @@ describe('what an address asks for', () => {
         expect(ask('?stats').stats).toBe(true);
         expect(ask('?stats=1&fog=off&pose=walker&d=200&look=up')).toEqual({
             pose: 'walker', distance: 200, look: 'up', stage: null, walk: null, fog: false, stats: true, frozen: true,
-            start: null, difficulty: null, card: null, end: null, strike: null, weapon: null, shot: null
+            start: null, difficulty: null, card: null, end: null, strike: null, weapon: null, shot: null,
+            weather: null, flash: null, wheel: null
         });
         expect(ask('?look=down').look).toBeNull();
     });
@@ -251,5 +252,56 @@ describe('the readout', () => {
             '41 draws · 23k tris',
             'titan 380 m · emerged'
         ]);
+    });
+});
+
+describe('the setting\'s addresses (TASKS E1)', () => {
+    const ask = (search) => qaOptions(search, CONFIG);
+
+    test('?weather= holds the storm at a point of its arc, 0 to 1, and anything else lets it run', () => {
+        expect(ask('?weather=0').weather).toBe(0);
+        expect(ask('?weather=0.8').weather).toBe(0.8);
+        expect(ask('?weather=0.25').weather).toBe(0.25);
+        expect(ask('?weather=1').weather).toBe(1);
+        expect(ask('?weather=1.0').weather).toBe(1);
+        for (const bad of ['', '2', '1.5', '-0.2', 'storm', '0.123', '.5', '1.01']) {
+            expect([bad, ask(`?weather=${bad}`).weather]).toEqual([bad, null]);
+        }
+        expect(ask('').weather).toBeNull();
+        expect(ask('?pose=walker').weather).toBeNull();
+    });
+
+    test('?flash holds a stroke at its brightest, and ?flash=0.15 that many seconds in, under a second', () => {
+        expect(ask('?flash').flash).toBe(CONFIG.qa.flash);
+        expect(ask('?flash=').flash).toBe(CONFIG.qa.flash);
+        expect(ask('?flash=0.15').flash).toBe(0.15);
+        expect(ask('?flash=0').flash).toBe(0);
+        expect(ask('?flash=0.3').flash).toBe(0.3);
+        // Anything it cannot read is the config's own moment, not a broken page.
+        for (const odd of ['2', '1.5', 'now', '-1', '0.123']) expect([odd, ask(`?flash=${odd}`).flash]).toEqual([odd, CONFIG.qa.flash]);
+        expect(ask('').flash).toBeNull();
+        expect(ask('?weather=1').flash).toBeNull();
+    });
+
+    test('A HELD FLASH IS SEEN IN THE STORM, unless the address says what the weather is', () => {
+        expect(ask('?flash').weather).toBe(1);
+        expect(ask('?flash=0.2').weather).toBe(1);
+        expect(ask('?flash&weather=0.5').weather).toBe(0.5);
+        expect(ask('?flash&weather=0').weather).toBe(0);
+        // A weather it cannot read is the storm, not the run's own.
+        expect(ask('?flash&weather=dark').weather).toBe(1);
+    });
+
+    test('?wheel= stands the wheel at the other of its two places, and nowhere else', () => {
+        expect(ask('?wheel=near').wheel).toBe('near');
+        expect(ask('?wheel=far').wheel).toBe('far');
+        for (const bad of ['', 'middle', 'FAR', '1']) expect([bad, ask(`?wheel=${bad}`).wheel]).toEqual([bad, null]);
+        expect(Object.keys(CONFIG.city.wheel.sites).sort()).toEqual(['far', 'near']);
+    });
+
+    test('they sit beside every other address and change none of them', () => {
+        const all = ask('?pose=apex&d=160&look=up&weather=0.6&wheel=far&flash=0.1&stats');
+        expect(all).toMatchObject({ pose: 'apex', distance: 160, look: 'up', stats: true, weather: 0.6, wheel: 'far', flash: 0.1 });
+        expect(NO_QA).toMatchObject({ weather: null, flash: null, wheel: null });
     });
 });

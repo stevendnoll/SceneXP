@@ -1,0 +1,427 @@
+// © 2026 Continuum Commerce LLC. MIT licensed.
+/**
+ * The bay (www/titan/js/sea.js): the waves as arithmetic, the shader text
+ * written from the same table, and the mesh on both flanks.
+ *
+ * THE SHADER IS A STRING, AND NOTHING CHECKS A STRING BUT A TEST. There is no
+ * GPU here, so the surface that is drawn cannot be run. What can be held is
+ * that the text carries the very numbers `waveAt` uses, wave by wave, and
+ * that the lines of three's own shader it is hung on are still there.
+ */
+import { loadRealThree } from './helpers/real-three.mjs';
+
+const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
+const {
+    FADE_FROM, waveNumbers, greatest, steepness, waveAt, glsl, seaChunk, spliceSea, coastRange, firstWetBearing,
+    rayRanges, TUCK, seaGrid, createSea
+} = await import('../www/titan/js/sea.js');
+const { onSpit, landHalf } = await import('../www/titan/js/world.js');
+const { weatherAt } = await import('../www/titan/js/weather.js');
+
+const DEG = Math.PI / 180;
+const SEA = CONFIG.sea;
+
+describe('the waves, as numbers', () => {
+    const numbers = waveNumbers(SEA);
+
+    test('each wave is its length, its height and the way it travels', () => {
+        expect(numbers).toHaveLength(SEA.waves.length);
+        numbers.forEach((n, i) => {
+            const wave = SEA.waves[i];
+            expect(n.k).toBeCloseTo(Math.PI * 2 / wave.length, 12);
+            // Deep water: a longer wave runs faster.
+            expect(n.w).toBeCloseTo(Math.sqrt(SEA.gravity * n.k), 12);
+            expect(n.up).toBe(wave.height / 2);
+            expect(n.along).toBeCloseTo(wave.height / 2 * wave.sharp, 12);
+            expect(Math.hypot(n.dx, n.dz)).toBeCloseTo(1, 12);
+            // A bearing of zero is straight ahead of the gun, down -Z.
+            expect(Math.atan2(n.dx, -n.dz)).toBeCloseTo(wave.bearing, 12);
+            expect(n.reach).toBe(wave.reach);
+        });
+        const speed = numbers.map((n) => n.w / n.k);
+        for (let i = 1; i < speed.length; i++) expect(speed[i]).toBeLessThan(speed[i - 1]);
+    });
+
+    test('THE SEA NEVER REACHES THE AIRFIELD: its highest crest is under the ground the titans walk on', () => {
+        expect(greatest(SEA)).toBeCloseTo(SEA.waves.reduce((n, w) => n + w.height / 2, 0), 12);
+        expect(SEA.level + greatest(SEA)).toBeLessThan(-0.3);
+        // And it is a real sea: more than two meters from still water.
+        expect(greatest(SEA)).toBeGreaterThan(2);
+    });
+
+    test('it is steep enough to read as rough, and no crest folds over on itself', () => {
+        expect(steepness(SEA)).toBeCloseTo(numbers.reduce((n, w) => n + w.k * w.along, 0), 12);
+        expect(steepness(SEA)).toBeGreaterThan(0.3);
+        expect(steepness(SEA)).toBeLessThan(0.8);
+    });
+
+    test('GERSTNER, NOT SINES: the water is carried forward at a crest and back in a trough', () => {
+        const one = { ...SEA, waves: [{ length: 40, height: 2, bearing: 90 * DEG, sharp: 0.8, reach: 5000 }] };
+        const [n] = waveNumbers(one);
+        // A quarter of a wave on from a rising node is the crest.
+        const crest = waveAt(40 / 4, 0, 0, 1, one);
+        const trough = waveAt(-40 / 4, 0, 0, 1, one);
+        const node = waveAt(0, 0, 0, 1, one);
+        expect(crest.y).toBeCloseTo(1, 9);
+        expect(trough.y).toBeCloseTo(-1, 9);
+        expect(node.y).toBeCloseTo(0, 9);
+        // At the node the water is furthest forward (the way the wave
+        // travels, +X here), and at crest and trough it is where it rests.
+        expect(node.x).toBeCloseTo(n.along, 9);
+        expect(crest.x).toBeCloseTo(0, 9);
+        expect(node.z).toBeCloseTo(0, 9);
+        // So the surface between node and crest is squeezed into less room
+        // than between trough and node: narrow crests, broad troughs.
+        const rise = (10 + crest.x) - (0 + node.x);
+        const fall = (0 + node.x) - (-10 + trough.x);
+        expect(rise).toBeLessThan(fall);
+    });
+
+    test('it travels: the same shape a moment later, further along the way it is going', () => {
+        const one = { ...SEA, waves: [{ length: 40, height: 2, bearing: 90 * DEG, sharp: 0.8, reach: 5000 }] };
+        const [n] = waveNumbers(one);
+        const speed = n.w / n.k;
+        const a = waveAt(3, 0, 0, 1, one);
+        const b = waveAt(3 + speed * 1.5, 0, 1.5, 1, one);
+        expect(b.y).toBeCloseTo(a.y, 9);
+        expect(b.x).toBeCloseTo(a.x, 9);
+        // Across the way it travels, nothing changes.
+        expect(waveAt(3, 25, 0, 1, one).y).toBeCloseTo(a.y, 9);
+    });
+
+    test('the sea\'s size scales all of it, and a sea of no size is still water', () => {
+        const full = waveAt(210, -90, 3.3, 1, SEA);
+        const half = waveAt(210, -90, 3.3, 0.5, SEA);
+        expect(half.y).toBeCloseTo(full.y / 2, 12);
+        expect(half.x).toBeCloseTo(full.x / 2, 12);
+        expect(half.z).toBeCloseTo(full.z / 2, 12);
+        const none = waveAt(210, -90, 3.3, 0, SEA);
+        expect(Math.abs(none.x) + Math.abs(none.y) + Math.abs(none.z)).toBe(0);
+        expect(Math.abs(full.y)).toBeGreaterThan(0.01);
+    });
+
+    test('it never stands higher than its greatest, anywhere, at any moment', () => {
+        let high = 0;
+        for (let i = 0; i < 4000; i++) {
+            const y = waveAt(150 + (i * 37) % 400, -((i * 53) % 500), i * 0.173, 1, SEA).y;
+            high = Math.max(high, Math.abs(y));
+        }
+        expect(high).toBeLessThanOrEqual(greatest(SEA) + 1e-9);
+        // And somewhere it gets most of the way there.
+        expect(high).toBeGreaterThan(greatest(SEA) * 0.6);
+    });
+
+    test('A WAVE IS FADED OUT BEFORE THE MESH IS TOO COARSE TO CARRY IT: whole to most of its reach, and gone at it', () => {
+        const one = { ...SEA, waves: [{ length: 12, height: 1, bearing: 0, sharp: 0.5, reach: 300 }] };
+        // A point at each distance, chosen on a crest.
+        const heightAt = (range) => {
+            let best = 0;
+            for (let d = 0; d < 12; d += 0.25) best = Math.max(best, Math.abs(waveAt(0, -(range + d), 0, 1, one).y));
+            return best;
+        };
+        expect(heightAt(100)).toBeCloseTo(0.5, 3);
+        expect(heightAt(300 * FADE_FROM - 14)).toBeCloseTo(0.5, 3);
+        expect(heightAt(300)).toBe(0);
+        expect(heightAt(400)).toBe(0);
+        const mid = heightAt(300 * (FADE_FROM + 1) / 2 - 6);
+        expect(mid).toBeGreaterThan(0.1);
+        expect(mid).toBeLessThan(0.4);
+        // The shortest waves are the first to go.
+        const reaches = SEA.waves.map((w) => w.reach);
+        const lengths = SEA.waves.map((w) => w.length);
+        for (let i = 1; i < reaches.length; i++) {
+            expect(lengths[i]).toBeLessThan(lengths[i - 1]);
+            expect(reaches[i]).toBeLessThan(reaches[i - 1]);
+        }
+    });
+});
+
+describe('the shader, written from the same table', () => {
+    const chunk = seaChunk(SEA);
+
+    test('a number is written the way GLSL reads one', () => {
+        expect(glsl(3)).toBe('3.00000');
+        expect(glsl(-0.5)).toBe('-0.50000');
+        expect(glsl(1 / 3)).toBe('0.33333');
+        expect(glsl(1200)).toBe('1200.00000');
+    });
+
+    test('ONE BLOCK A WAVE, CARRYING THAT WAVE\'S OWN NUMBERS, in the order of the table', () => {
+        let from = 0;
+        for (const n of waveNumbers(SEA)) {
+            const turn = `float turn = ${glsl(n.k)} * ( ${glsl(n.dx)} * p.x + ${glsl(n.dz)} * p.z ) - ${glsl(n.w)} * uSeaTime;`;
+            const at = chunk.head.indexOf(turn, from);
+            expect([turn, at > from - 1 && at >= 0]).toEqual([turn, true]);
+            const block = chunk.head.slice(at, chunk.head.indexOf('}', at));
+            expect(block).toContain(`o.x += fade * ${glsl(n.along * n.dx)} * c;`);
+            expect(block).toContain(`o.z += fade * ${glsl(n.along * n.dz)} * c;`);
+            expect(block).toContain(`o.y += fade * ${glsl(n.up)} * sin( turn );`);
+            const fade = `float fade = 1.0 - smoothstep( ${glsl(n.reach * FADE_FROM)}, ${glsl(n.reach)}, far );`;
+            expect(chunk.head.lastIndexOf(fade, at)).toBeGreaterThanOrEqual(from);
+            from = at + 1;
+        }
+        expect(chunk.head.split('float turn =')).toHaveLength(SEA.waves.length + 1);
+    });
+
+    test('the distance a wave fades by is measured from the gun, and the whole of it is scaled by the sea\'s size', () => {
+        expect(chunk.head).toContain('float far = length( p.xz );');
+        expect(chunk.head).toContain('return o * uSeaSize;');
+        expect(chunk.head).toContain('uniform float uSeaTime;');
+        expect(chunk.head).toContain('uniform float uSeaSize;');
+    });
+
+    test('a vertex is moved by the wave, and how high it stands is handed on as a share of the greatest height', () => {
+        expect(chunk.move).toContain('vec3 seaMove = seaWave( transformed );');
+        expect(chunk.move).toContain('transformed += seaMove;');
+        expect(chunk.move).toContain(`vSeaCrest = seaMove.y / ${glsl(greatest(SEA))};`);
+    });
+
+    test('THE TOPS OF THE WAVES ARE WHITE: foam from the config\'s share of the greatest height to its other', () => {
+        expect(chunk.foam).toBe(`diffuseColor.rgb = mix( diffuseColor.rgb, uSeaFoam, smoothstep( ${glsl(SEA.cap[0])}, ${glsl(SEA.cap[1])}, vSeaCrest ) );`);
+        expect(SEA.cap[0]).toBeLessThan(SEA.cap[1]);
+        // The opening's sea, at its own size, has hardly a white top on it,
+        // and the storm's has plenty.
+        expect(weatherAt(0, CONFIG.weather).sea).toBeLessThan(SEA.cap[1]);
+        expect(SEA.cap[1]).toBeLessThan(1);
+    });
+
+    test('the text is the arithmetic: read back out of the shader, the numbers give the same surface as waveAt', () => {
+        // The shader cannot be run here, so its constants are read out of
+        // its text and the same sum is done with them.
+        const blocks = chunk.head.split('{').slice(2).map((text) => {
+            const n = (pattern) => Number(pattern.exec(text)[1]);
+            const turn = /float turn = (-?[\d.]+) \* \( (-?[\d.]+) \* p\.x \+ (-?[\d.]+) \* p\.z \) - (-?[\d.]+) \* uSeaTime/.exec(text);
+            return {
+                r0: n(/smoothstep\( (-?[\d.]+),/), r1: n(/smoothstep\( -?[\d.]+, (-?[\d.]+),/),
+                k: Number(turn[1]), dx: Number(turn[2]), dz: Number(turn[3]), w: Number(turn[4]),
+                ox: n(/o\.x \+= fade \* (-?[\d.]+)/), oz: n(/o\.z \+= fade \* (-?[\d.]+)/), oy: n(/o\.y \+= fade \* (-?[\d.]+)/)
+            };
+        });
+        expect(blocks).toHaveLength(SEA.waves.length);
+        const step = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+        for (const [x, z, t] of [[160, -40, 0], [-220, -310, 4.2], [300, 80, 11.7], [-150, -20, 0.6]]) {
+            const out = { x: 0, y: 0, z: 0 };
+            const far = Math.hypot(x, z);
+            for (const b of blocks) {
+                const fade = 1 - step(b.r0, b.r1, far);
+                const turn = b.k * (b.dx * x + b.dz * z) - b.w * t;
+                out.x += fade * b.ox * Math.cos(turn);
+                out.z += fade * b.oz * Math.cos(turn);
+                out.y += fade * b.oy * Math.sin(turn);
+            }
+            const want = waveAt(x, z, t, 1, SEA);
+            // The text keeps five places, and a phase is a number in the
+            // hundreds times one of them.
+            expect(out.y).toBeCloseTo(want.y, 1);
+            expect(out.x).toBeCloseTo(want.x, 1);
+            expect(out.z).toBeCloseTo(want.z, 1);
+        }
+    });
+});
+
+describe('the mesh on both flanks', () => {
+    test('A RAY FROM THE GUN LEAVES THE LAND ONCE: how far along it the water begins, on either flank', () => {
+        for (const side of [-1, 1]) {
+            for (const bearing of [45, 60, 75, 90, 105, 120]) {
+                const b = bearing * DEG;
+                const coast = coastRange(b, side, CONFIG);
+                const at = (range) => [side * range * Math.sin(b), -range * Math.cos(b)];
+                expect(onSpit(...at(coast - 0.5), CONFIG)).toBe(true);
+                expect(onSpit(...at(coast + 0.5), CONFIG)).toBe(false);
+                // And it does not come back onto the land further out.
+                for (let range = coast + 5; range < SEA.mesh.far; range += 7) expect(onSpit(...at(range), CONFIG)).toBe(false);
+            }
+        }
+        // Square to the left of the gun, the water is the land's half width
+        // away, and the apron keeps it further off on the right.
+        expect(coastRange(90 * DEG, -1, CONFIG)).toBeCloseTo(landHalf(0, -1, CONFIG), 3);
+        expect(coastRange(90 * DEG, 1, CONFIG)).toBeCloseTo(landHalf(0, 1, CONFIG), 3);
+        // Straight ahead a ray is on the runway all the way to the fog.
+        expect(coastRange(0, -1, CONFIG)).toBe(SEA.mesh.far);
+        expect(coastRange(10 * DEG, 1, CONFIG)).toBe(SEA.mesh.far);
+    });
+
+    test('A RING ROUND THE GUN CAN CROSS THE APRON\'S EDGE TWICE, which is why the mesh is rays', () => {
+        // The fault a mesh of rings had. At 360 meters on the right flank:
+        // water, then the apron's corner, then water again.
+        const at = (bearing) => onSpit(360 * Math.sin(bearing * DEG), -360 * Math.cos(bearing * DEG), CONFIG);
+        expect([at(30), at(47), at(57), at(80)]).toEqual([true, false, true, false]);
+    });
+
+    test('the rays begin where the first one reaches water inside the fog, the same on both flanks out there', () => {
+        for (const side of [-1, 1]) {
+            const first = firstWetBearing(side, CONFIG);
+            expect(coastRange(first - 0.01, side, CONFIG)).toBe(SEA.mesh.far);
+            expect(coastRange(first + 0.01, side, CONFIG)).toBeLessThan(SEA.mesh.far);
+        }
+        // Out by the fog the apron is long gone, and the flanks are mirrors.
+        expect(firstWetBearing(1, CONFIG)).toBeCloseTo(firstWetBearing(-1, CONFIG), 6);
+        // Inside a desktop frame at rest, which sees 45 degrees either way.
+        expect(firstWetBearing(-1, CONFIG) / DEG).toBeLessThan(40);
+        expect(firstWetBearing(-1, CONFIG) / DEG).toBeGreaterThan(30);
+    });
+
+    test('along a ray the vertices are close together near the gun and wider apart further out', () => {
+        const ranges = rayRanges(140, 646, 54);
+        expect(ranges).toHaveLength(55);
+        expect(ranges[0]).toBeCloseTo(140, 9);
+        expect(ranges[54]).toBeCloseTo(646, 9);
+        for (let i = 2; i < ranges.length; i++) {
+            expect(ranges[i] - ranges[i - 1]).toBeGreaterThan(ranges[i - 1] - ranges[i - 2]);
+        }
+        // Near the gun a vertex is a few meters from the next, which is what
+        // the shortest wave needs.
+        expect(ranges[1] - ranges[0]).toBeLessThan(SEA.waves[SEA.waves.length - 1].length / 2);
+        expect(SEA.mesh.far).toBeGreaterThan(CONFIG.fog.far);
+        expect(SEA.mesh.far).toBeLessThan(CONFIG.stages.release);
+    });
+
+    test('EVERY VERTEX IS AT STILL WATER, and all but the first of each ray, tucked under the land\'s edge, are over water', () => {
+        const grid = seaGrid(CONFIG);
+        const per = grid.rings + 1;
+        const count = grid.positions.length / 3;
+        expect(count).toBe(2 * (grid.columns + 1) * per);
+        let wet = 0;
+        let land = 0;
+        let tucked = 0;
+        for (let i = 0; i < count; i++) {
+            const x = grid.positions[i * 3];
+            const z = grid.positions[i * 3 + 2];
+            expect(grid.positions[i * 3 + 1]).toBeCloseTo(SEA.level, 5);
+            const along = i % per;
+            if (onSpit(x, z, CONFIG)) {
+                land += 1;
+                // Only what is tucked under the land's edge: no further in
+                // from the coast along its own ray than the tuck.
+                const side = x < 0 ? -1 : 1;
+                const coast = coastRange(Math.atan2(Math.abs(x), -z), side, CONFIG);
+                expect(coast - Math.hypot(x, z)).toBeLessThanOrEqual(TUCK + 1e-3);
+                if (along === 0) tucked += 1;
+            } else {
+                wet += 1;
+                expect(Math.hypot(x, z)).toBeLessThanOrEqual(SEA.mesh.far + 1e-3);
+            }
+        }
+        expect(wet).toBeGreaterThan(count * 0.9);
+        // Every ray begins under the land, so no gap shows at the edge.
+        expect(tucked).toBe(2 * (grid.columns + 1));
+        expect(land).toBeGreaterThanOrEqual(tucked);
+        expect(TUCK).toBeGreaterThan(2);
+    });
+
+    test('both flanks, round to behind the frame, and every triangle faces up', () => {
+        const grid = seaGrid(CONFIG);
+        const xs = [];
+        let behind = 0;
+        for (let i = 0; i < grid.positions.length; i += 3) {
+            xs.push(grid.positions[i]);
+            if (grid.positions[i + 2] > 0) behind += 1;
+        }
+        expect(xs.filter((x) => x < 0).length).toBe(xs.length / 2);
+        expect(behind).toBeGreaterThan(100);
+        expect(SEA.mesh.behind).toBeGreaterThan((CONFIG.seat.yawLimit / DEG + 46) * DEG);
+        expect(grid.index.length).toBe(2 * grid.rings * grid.columns * 6);
+        let flipped = 0;
+        for (let i = 0; i < grid.index.length; i += 3) {
+            const p = (n) => [grid.positions[grid.index[i + n] * 3], grid.positions[grid.index[i + n] * 3 + 2]];
+            const [a, b, c] = [p(0), p(1), p(2)];
+            // The normal's Y, from the two edges on the ground plan.
+            const up = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]);
+            if (!(up > 0)) flipped += 1;
+        }
+        expect(flipped).toBe(0);
+    });
+
+    test('a phone gets a coarser mesh over the same water', () => {
+        const desk = seaGrid(CONFIG);
+        const phone = seaGrid(CONFIG, { mobile: true });
+        expect(phone.rings).toBe(SEA.mesh.mobile.rings);
+        expect(phone.columns).toBe(SEA.mesh.mobile.columns);
+        expect(phone.positions.length).toBeLessThan(desk.positions.length / 2);
+        const reach = (grid) => Math.max(...Array.from({ length: grid.positions.length / 3 }, (_, i) => Math.hypot(grid.positions[i * 3], grid.positions[i * 3 + 2])));
+        expect(reach(phone)).toBeCloseTo(reach(desk), 3);
+    });
+});
+
+describe('as it is built, on real three.js', () => {
+    let THREE;
+    let scene;
+    let sea;
+    beforeAll(async () => {
+        THREE = await loadRealThree();
+        globalThis.THREE = THREE;
+        scene = new THREE.Scene();
+        sea = createSea(scene, CONFIG);
+        scene.updateMatrixWorld(true);
+    });
+    afterAll(() => { delete globalThis.THREE; });
+
+    test('THE FOUR LINES OF THREE\'S OWN SHADER IT HANGS ON ARE STILL THERE, and the sea is spliced in after each', () => {
+        const lambert = THREE.ShaderLib.lambert;
+        const shader = { vertexShader: lambert.vertexShader, fragmentShader: lambert.fragmentShader, uniforms: {} };
+        expect(spliceSea(shader, SEA)).toBe(true);
+        const chunk = seaChunk(SEA);
+        expect(shader.vertexShader).toContain(`#include <common>\n${chunk.head}`);
+        expect(shader.vertexShader).toContain(`#include <begin_vertex>\n\t${chunk.move}`);
+        expect(shader.fragmentShader).toContain(`#include <common>\n${chunk.tail}`);
+        expect(shader.fragmentShader).toContain(`#include <color_fragment>\n\t${chunk.foam}`);
+        // The move comes before three projects the vertex, so the fog and
+        // the flat shading are worked out from where the water really is.
+        expect(shader.vertexShader.indexOf(chunk.move)).toBeLessThan(shader.vertexShader.indexOf('#include <project_vertex>'));
+        expect(shader.vertexShader.indexOf(chunk.move)).toBeLessThan(shader.vertexShader.indexOf('#include <fog_vertex>'));
+        // Flat shading takes its normals from the moved surface.
+        expect(THREE.ShaderChunk.normal_fragment_begin).toContain('dFdx( vViewPosition )');
+    });
+
+    test('a shader missing any one of the four is left exactly as it was, and says so', () => {
+        const lambert = THREE.ShaderLib.lambert;
+        for (const [which, line] of [['vertexShader', '#include <common>'], ['vertexShader', '#include <begin_vertex>'], ['fragmentShader', '#include <common>'], ['fragmentShader', '#include <color_fragment>']]) {
+            const shader = { vertexShader: lambert.vertexShader, fragmentShader: lambert.fragmentShader, uniforms: {} };
+            shader[which] = shader[which].replace(line, '// reworded');
+            const before = { ...shader };
+            expect(spliceSea(shader, SEA)).toBe(false);
+            expect(shader.vertexShader).toBe(before.vertexShader);
+            expect(shader.fragmentShader).toBe(before.fragmentShader);
+        }
+    });
+
+    test('the material is three\'s own, flat shaded, and takes the stage\'s fog: no exception is made for the sea', () => {
+        const material = sea.mesh.material;
+        expect(material.isMeshLambertMaterial).toBe(true);
+        expect(material.flatShading).toBe(true);
+        expect(material.fog).toBe(true);
+        expect(material.userData.selfFog).toBeUndefined();
+        expect(material.color.getHex(THREE.SRGBColorSpace)).toBe(SEA.color);
+        // Compiling it hands the shader the sea's own uniforms.
+        const lambert = THREE.ShaderLib.lambert;
+        const shader = { vertexShader: lambert.vertexShader, fragmentShader: lambert.fragmentShader, uniforms: {} };
+        material.onBeforeCompile(shader);
+        expect(shader.uniforms.uSeaTime).toBe(sea.uniforms.uSeaTime);
+        expect(shader.uniforms.uSeaSize).toBe(sea.uniforms.uSeaSize);
+        expect(shader.uniforms.uSeaFoam.value.getHex(THREE.SRGBColorSpace)).toBe(SEA.foam);
+        expect(material.customProgramCacheKey()).toBe('titan-sea');
+        // Its vertices move in the shader, so it is never culled by where
+        // they rest.
+        expect(sea.mesh.frustumCulled).toBe(false);
+    });
+
+    test('update hands the clock and the sea\'s size to the shader', () => {
+        expect(sea.uniforms.uSeaSize.value).toBe(CONFIG.weather.sea.calm);
+        sea.update(12.5, 0.8);
+        expect(sea.uniforms.uSeaTime.value).toBe(12.5);
+        expect(sea.uniforms.uSeaSize.value).toBe(0.8);
+    });
+
+    test('the mesh is the grid, and there is still water under and beyond it, lower than any trough', () => {
+        const grid = seaGrid(CONFIG);
+        expect(sea.mesh.geometry.getAttribute('position').count).toBe(grid.positions.length / 3);
+        expect(sea.mesh.geometry.index.count).toBe(grid.index.length);
+        const still = new THREE.Box3().setFromObject(sea.still);
+        expect(still.max.y).toBeLessThan(SEA.level - greatest(SEA));
+        expect(still.max.y).toBeGreaterThan(SEA.level - greatest(SEA) - 1);
+        // Out past the city, for when the fog lifts.
+        expect(still.min.z).toBeLessThanOrEqual(-(CONFIG.world.spit.shore + CONFIG.world.spit.cityDeep));
+        expect(sea.still.material.fog).toBe(true);
+        expect(scene.getObjectByName('bay').children).toHaveLength(2);
+    });
+});

@@ -3,9 +3,10 @@
  * config.js - the game's one plain settings object.
  *
  * Working title Titan Defense (specs/titan). The visitor mans a gun on a
- * ridge and titans the size of skyscrapers walk out of the fog toward it.
- * Units are meters. The gun's pivot is the origin, the visitor looks down
- * the negative Z axis, +X is to their right, and the plain is at height zero.
+ * berm across the end of a runway, and titans the size of skyscrapers walk
+ * out of the fog and down it. Units are meters. The gun's pivot is the
+ * origin, the visitor looks down the negative Z axis, +X is to their right,
+ * and the airfield is at height zero.
  * A bearing is measured from straight ahead, positive to the right.
  *
  * MILESTONE T0 IS A GRAY-BOX: one box titan, box landmarks, a box gun. It
@@ -203,44 +204,164 @@ export const TITAN_CONFIG = Object.freeze({
         { id: 5, from: 30 * DEG, to: 52 * DEG, stand: 95 }
     ],
 
-    // Things whose size everybody knows (PRD 7.1). At T0 they are plain
-    // boxes at their real sizes and places.
+    // ---- The place (TASKS E1) ------------------------------------------------
+
+    // THE AIRFIELD, IN BOXES. The gun is dug in on a berm across the seaward
+    // end of a runway that runs straight back to the city (PRD 7.1). The
+    // titans walk down it, the bay is on both flanks, and no lane, standing
+    // spot or distance above has moved to make room for any of it: the land
+    // is whatever the lanes need, and a margin.
     world: {
-        ground: { size: 7000, color: 0xa88560 },
-        ridge: { top: 11.4, width: 700, depth: 40, front: -10, color: 0x86785f },
+        ground: { color: 0xa88560 },
+        // THE SPIT. Its edge on each flank is a straight line `margin` meters
+        // outside the outer lane's centerline (world.js landHalf works that
+        // out from the lanes themselves), so the water comes as near as the
+        // titans allow. `back` is how far the land runs behind the gun, and
+        // `shore` is where the spit meets the city's waterfront, beyond the
+        // distance a titan is released at. The right flank carries the
+        // apron: `width` more land out to `from` meters, gone by `to`.
+        spit: {
+            margin: 60,
+            back: 60,
+            shore: 760,
+            step: 20,
+            apron: { width: 160, from: 180, to: 260 },
+            // The city's own ground, either side and beyond.
+            cityHalf: 2600,
+            cityDeep: 2600
+        },
+        // THE BERM, which every draft before the fourth called the ridge. Its
+        // top is where the seat is, and it reaches the land's edge and stops.
+        ridge: { top: 11.4, width: 268, depth: 40, front: -10, color: 0x86785f },
         parapet: { height: 0.85, front: -2.4, half: 2.6, thick: 0.6, color: 0x7a705f },
-        highway: {
-            range: 300, top: 12, deck: 2, width: 26, span: 1700,
-            pierEvery: 42, pier: 3, color: 0x7f776b
+        // THE RUNWAY IS THE RULER. Its stripes are `length` long and `gap`
+        // apart, and a pair of broad bars lies across it every `every`
+        // meters: the fog is complete at the fourth pair, and a titan has
+        // emerged between the second and the third. `lift` keeps the paint
+        // clear of the ground it lies on.
+        runway: {
+            half: 30, from: -14, to: -760, lift: 0.04, color: 0x55514c, paint: 0xd9d2c2,
+            stripe: { length: 30, gap: 20, width: 1.2, from: 40 },
+            bars: { every: 150, length: 42, width: 8, aside: 13 },
+            lights: { every: 60, size: 1.7, height: 0.6, color: 0xfff1cf }
         },
-        // THE PYLONS STAND WHERE A TITAN EMERGES, not nearer. At 220 meters
-        // the preview showed them drawn almost as tall as a titan at 380,
-        // which says "a little bigger than a pylon". At 360 a titan walks
-        // out of the fog among them and they reach its hip.
-        pylons: {
-            range: 360, height: 45, shaft: 4, arm: 26, every: 90,
-            from: -405, to: 405, color: 0x6a655f
+        // The barricade: airliners nose to tail across the field, where the
+        // highway was and for the same reason. Each is three boxes at E1.
+        airliner: { length: 64, body: 6, belly: 3.4, wing: 58, chord: 9, fin: 12, finLength: 9, color: 0xd9d4c9 },
+        barricade: { range: 300, every: 72, from: -216, to: 216 },
+        // THE MASTS STAND WHERE A TITAN EMERGES, as the pylons did, and for
+        // the reason the pylons were moved there: at 220 meters they were
+        // drawn almost as tall as a titan at 380. They come to its hip, and
+        // the middle lane runs between two of them.
+        masts: {
+            range: 360, height: 45, shaft: 2.6, head: 11, every: 90,
+            from: -225, to: 225, color: 0x6a655f, lamp: 0xffe6b8
         },
-        waterTower: { x: 158, z: -150, height: 40, tank: 10, radius: 9, leg: 2.2, color: 0x8d8478 },
-        bus: { length: 12, width: 2.6, height: 3.2, color: 0xb9a05a },
-        buses: [
-            { x: -62, y: 12, z: -300, turn: 90 * DEG },
-            { x: 118, y: 12, z: -300, turn: 90 * DEG },
-            { x: 26, y: 0, z: -64, turn: 12 * DEG }
+        tower: { x: 300, z: -150, height: 80, shaft: 11, cab: 19, cabHeight: 9, color: 0x8d8478 },
+        hangars: [
+            { x: 250, z: -62, width: 70, depth: 84, height: 23 },
+            { x: 258, z: -176, width: 62, depth: 70, height: 21 }
         ],
+        hangar: { color: 0x7f776b },
+        seawall: { height: 1.8, thick: 3, color: 0x6f6a62 },
         // Two figures from the shared person part beside the gun. A person
-        // next to a pylon next to a titan is the strongest scale cue there is.
+        // next to a mast next to a titan is the strongest scale cue there is.
         // The first stands close enough to straight ahead that a phone held
         // upright, which sees 33 degrees across, has a person in its frame.
         people: [
             { x: -1.9, z: -8.5, shirt: 0x5b6348, pants: 0x3f4433 },
             { x: 4.4, z: -9.5, shirt: 0x5b6348, pants: 0x3f4433 }
-        ],
-        // The far city, which the fog must hide completely during play.
-        city: {
-            range: 900, depth: 520, width: 2400, count: 110,
-            minHeight: 50, maxHeight: 260, seed: 1954, color: 0x5d5650
+        ]
+    },
+
+    // THE CITY IS CORNER OFFICE'S, FROM THE OTHER SIDE (skyline.js). Its
+    // towers stand where www/office/js/city.js puts them, from the same seed.
+    // This block holds only what this game does with them: where the seat is
+    // in Corner Office's frame, which slice is kept, and how it is ruined.
+    city: {
+        // Corner Office's shore is 640 meters west of the office. The seat
+        // is `world.spit.shore` further west again, so the office's own tower
+        // stands dead ahead at their sum.
+        officeShore: 640,
+        // Kept: towers within `half` meters either side of the runway's
+        // line. (Corner Office builds no further east than 400 meters past
+        // the office, so nothing kept is more than 2,350 meters from the
+        // gun, inside the lens's reach.)
+        cut: { half: 1500 },
+        // The office never looks south, so Corner Office builds nothing
+        // there. Seen from the bay, that would be an empty right-hand side.
+        // The same rules fill it in from a second seed.
+        southSeed: 20261124,
+        // The ruin, by a seeded roll for each tower: `whole` of them stand
+        // untouched, `leaning` lean on a neighbor by between the two angles,
+        // `fallen` are rubble, and the rest are broken off between the two
+        // `kept` shares of their height. `burning` is the share with a fire.
+        ruin: {
+            seed: 1954, whole: 0.14, leaning: 0.13, fallen: 0.2,
+            kept: [0.32, 0.88], lean: [5 * DEG, 13 * DEG], stump: [0.04, 0.16], burning: 0.3
+        },
+        color: 0x5d5650,
+        dark: 0x45403c,
+        // THE FAR GLOWS HANG AT THE FOG'S FAR EDGE, not at the city (PLANNING
+        // 7.1). A titan is released behind them and its shape first shows in
+        // front of them. `gap` is the bearing either side of the runway's
+        // line that is kept dark, so a titan's first lights are not lost in
+        // a fire (PLANNING 18, risk 11).
+        glow: {
+            count: 12, range: [612, 648], gap: 9 * DEG, spread: 62 * DEG, seed: 77,
+            width: [120, 230], height: [50, 95], lift: 22,
+            color: 0xa8381a, strength: 0.42, flicker: 0.3, rate: [0.6, 1.9]
+        },
+        // THE WHEEL, AS CORNER OFFICE DRAWS IT (wheel.js, two and a half
+        // times life above its deck): 135 meters to its top. It has two
+        // places to be tried (PLANNING 5.8), each on a pier outside lane 5:
+        // `near` is 446 meters off at 48 degrees, a clear ghost of a shape,
+        // and `far` is 530 at 44, little more than its lamps. NOTHING NEARER
+        // THE MIDDLE CLEARS A TITAN. Measured: at 42 degrees or less, a wheel
+        // inside the fog's reach is walked through by whatever comes down
+        // lane 5. tests/titan-world holds both places clear.
+        wheel: {
+            radius: 59.5, hub: 75.5, deck: 4, tube: 2, apart: 12, spokes: 12, lamps: 96,
+            legs: 32, color: 0x8a8580,
+            sites: { near: { x: 330, z: -300 }, far: { x: 368, z: -381 } },
+            site: 'near',
+            // One turn in this many seconds, and which lamps are dead.
+            turn: 150, dead: 0.3, deadSeed: 5,
+            // A lamp is seen through fog that hides the rim: never dimmer
+            // than `floor` of itself, and `size` meters across.
+            lamp: { color: 0xffd9a0, size: 3.2, floor: 0.4 }
         }
+    },
+
+    // THE BAY (sea.js). Gerstner waves, not sines: a sine has crests and
+    // troughs of one shape and reads as corrugated iron (High Water's first
+    // lesson). `level` is the still water's height, below the airfield, and
+    // the waves at their largest never reach the airfield's own height. Each
+    // wave is its length and height (trough to crest) in meters, the bearing
+    // it travels on, how sharp its crests are (how far the water is carried
+    // forward at a crest, as a share of half its height), and `reach`, the
+    // distance from the gun by which it has been faded out, because the
+    // mesh out there is too coarse to carry it. A wind sea in a narrow bay:
+    // short and steep, which is what reads as rough from a low seat.
+    sea: {
+        level: -3.3,
+        color: 0x4f5a58,
+        foam: 0xd8d6cc,
+        // Where on a wave, as a share of the greatest height, foam begins
+        // and is complete.
+        cap: [0.42, 0.78],
+        // The mesh on each flank: rays turning from the land's edge round to
+        // `behind` degrees, `columns` of them, each with `rings` stretches
+        // from the land's edge out to `far` meters.
+        mesh: { far: 646, behind: 122 * DEG, rings: 54, columns: 60, mobile: { rings: 34, columns: 36 } },
+        waves: [
+            { length: 58, height: 2.0, bearing: 62 * DEG, sharp: 0.8, reach: 2000 },
+            { length: 37, height: 1.5, bearing: 96 * DEG, sharp: 0.8, reach: 1400 },
+            { length: 24, height: 1.0, bearing: 38 * DEG, sharp: 0.8, reach: 800 },
+            { length: 15, height: 0.6, bearing: 121 * DEG, sharp: 0.8, reach: 420 },
+            { length: 9.5, height: 0.35, bearing: 71 * DEG, sharp: 0.7, reach: 250 }
+        ],
+        gravity: 9.81
     },
 
     // ---- Light and sky ------------------------------------------------------
@@ -263,6 +384,116 @@ export const TITAN_CONFIG = Object.freeze({
         flatTo: 28,
         zenithAt: 75,
         zenith: 0x74605c
+    },
+
+    // ---- The storm (TASKS E1) -------------------------------------------------
+
+    // ONE STORM, AUTHORED, THE SAME EVERY RUN (PRD 7.4). It follows the
+    // fight and not the clock: the weather aims at a point on its arc given
+    // by how many of the run's titans have been released (none of it before
+    // `from` of them, all of it at the last, which is the apex), and eases
+    // there at no more than `rate` of the arc a second, so no release makes
+    // the light jump. 0 is the opening, the dusk above. 1 is the storm.
+    //
+    // `storm` is the look at 1, in the same terms as `fog`, `sky` and
+    // `light` above, which are the look at 0. THE FOG'S DISTANCES ARE NOT IN
+    // IT. The weather changes what color the fog is and never how far it
+    // reaches.
+    weather: {
+        from: 0.2,
+        rate: 1 / 50,
+        // Where on the arc each thing begins and is complete.
+        dark: [0.08, 0.9],
+        rain: [0.5, 0.95],
+        wind: [0, 0.7],
+        // The sea's size, as a share of its largest: the opening's, and where
+        // on the arc it has grown to all of it.
+        sea: { calm: 0.5, full: 0.8 },
+        // Lightning begins here.
+        lightning: 0.72,
+        storm: {
+            fog: 0x4f4944,
+            zenith: 0x1b1a1f,
+            sun: { color: 0xc9a48a, intensity: 0.35 },
+            sky: { color: 0xb7bfc8, ground: 0x4a4138, intensity: 1.15 }
+        },
+        // A FLASH SHOWS WHAT IS STANDING IN THE FOG, for as long as it lasts
+        // (stage.js setLook). The fog and the sky go `strength` of the way
+        // to `color` at a flash of 1, and the fog's far distance eases out
+        // to `reveal`. At a flash of 0 nothing is changed at all.
+        flash: { color: 0xdfe4ee, strength: 0.72, reveal: 1600 },
+        // A stroke `after` seconds behind each titan's release, which is
+        // what shows the newcomer, and others between `every[0]` and
+        // `every[1]` seconds apart. None within `clear` seconds of an air
+        // strike's landing.
+        strokes: { after: 2.6, every: [8, 19], clear: 2.5, seed: 4071 },
+        rainfall: {
+            count: 1300, mobile: 500, fall: 26, length: 2.6, slant: 0.22, seed: 20260930,
+            // A box of air round the eye, and a little ahead of it.
+            box: { x: [-34, 34], y: [-6, 30], z: [-70, 8] },
+            color: 0xd4d8dc, opacity: 0.34
+        }
+    },
+
+    // THE FLASH GOVERNOR (comfort.js). No more than `most` large flashes in
+    // any `window` seconds, over the whole frame and not for each effect.
+    // `keep` is how many of those a kind of effect must leave free for the
+    // kinds above it, so the visitor's own are never crowded out.
+    comfort: {
+        window: 1,
+        most: 3,
+        keep: { visitor: 0, strike: 0, storm: 1, background: 2 }
+    },
+
+    // The lightning, in the shape the shared part reads (the block below the
+    // config hands it over). THE GAME DECIDES WHEN (weather.js): `rate` is
+    // zero for the whole of a run, so the part's own schedule never fires,
+    // and every stroke is asked for. A stroke is one swell, never two
+    // (`strokeChance` 0), and `minGapSeconds` is the part's own floor under
+    // the governor's.
+    lightning: {
+        rate: [{ at: 0, value: 0 }],
+        minGapSeconds: 0.5,
+        strokeChance: 0,
+        strokeGapSeconds: 0.4,
+        secondStrokePower: 0.78,
+        attackSeconds: 0.05,
+        decaySeconds: 0.3,
+        // Over the city, and so always behind the fog.
+        azimuthDegrees: 34,
+        boltAzimuthDegrees: 26,
+        boltFrameMarginDegrees: 3.5,
+        boltFrameMinFraction: 0.4,
+        boltChance: [{ at: 0, value: 0.6 }],
+        farMetres: 2400,
+        nearMetres: 1100,
+        approach: [{ at: 0, value: 0.5 }],
+        approachSpread: 0.5,
+        referenceMetres: 1100,
+        skyGain: 1,
+        lightIntensity: 1.6,
+        lightColor: 0xcfe0ff,
+        reduced: { gain: 0.26, strokeChance: 0, attackSeconds: 0.2, decaySeconds: 0.6 },
+        bolt: {
+            baseHeightMetres: 700,
+            iterations: 6,
+            jitterMetres: 52,
+            jitterDecay: 0.52,
+            branchFrom: 1,
+            branchTo: 3,
+            branchChance: 0.3,
+            branchGenerations: 2,
+            branchLength: 0.55,
+            branchSpreadDegrees: 42,
+            branchThin: 0.55,
+            branchDim: 0.52,
+            branchJitterDecay: 0.7,
+            maxSegments: 512,
+            widthRadians: 0.0045,
+            intensity: 1.6,
+            coreColor: 0xffffff,
+            glowColor: 0x8fa2e8
+        }
     },
 
     // ---- The gun --------------------------------------------------------------
@@ -842,6 +1073,20 @@ export const TITAN_CONFIG = Object.freeze({
         strike: { start: 45, ahead: 300 },
         // `?weapon=`: how many seconds into a run it is put in hand, unless
         // the address says. Two titans are out by then on Medium.
-        weapon: { start: 75 }
+        weapon: { start: 75 },
+        // `?flash` with no number: how many seconds into a stroke of
+        // lightning the moment is held. The flash is at its brightest.
+        flash: 0.06
     }
+});
+
+/**
+ * The lightning's settings in the shape the shared part reads (High Water's):
+ * a story's length under `storm.seconds`, the lightning under
+ * `storm.lightning`, and the lens under `camera.fov`. A run has no fixed
+ * length, and the part only uses it to clamp curves that here are flat.
+ */
+export const TITAN_LIGHTNING = Object.freeze({
+    storm: Object.freeze({ seconds: 86400, lightning: TITAN_CONFIG.lightning }),
+    camera: Object.freeze({ fov: TITAN_CONFIG.lens.wideFov })
 });

@@ -901,3 +901,124 @@ describe('the sky\'s colors', () => {
         }
     });
 });
+
+describe('THE SETTING, THROUGH THE LENS (TASKS E1)', () => {
+    let coastRange;
+    let wheelSite;
+    let wheelSpan;
+    let barSpots;
+    beforeAll(async () => {
+        ({ coastRange } = await import('../www/titan/js/sea.js'));
+        ({ wheelSite, wheelSpan } = await import('../www/titan/js/skyline.js'));
+        ({ barSpots } = await import('../www/titan/js/world.js'));
+    });
+    const W = CONFIG.world;
+    /** Where a point lands across the frame: -1 is the left edge, +1 the right. */
+    const acrossIn = (camera, point) => new THREE.Vector3(point[0], point[1], point[2]).project(camera).x;
+
+    test('THE LOW SEAT FLATTENS THE BAY: with the gun at its left limit, all the water there is to see is a band a few percent of the frame tall', () => {
+        const yaw = -CONFIG.seat.yawLimit;
+        const shares = {};
+        for (const [name, aspect] of SHAPES) {
+            const camera = cameraFor(aspect, yaw, 0);
+            // Straight down the gun's line: from where the land ends to
+            // where the fog has taken everything.
+            const coast = coastRange(CONFIG.seat.yawLimit, -1, CONFIG);
+            const at = (range) => [range * Math.sin(yaw), CONFIG.sea.level, -range * Math.cos(yaw)];
+            const near = heightIn(camera, at(coast));
+            const far = heightIn(camera, at(CONFIG.fog.far));
+            // Both below the horizon, the far one nearer it.
+            expect(near).toBeLessThan(far);
+            expect(far).toBeLessThan(0);
+            shares[name] = (far - near) / 2;
+            // The water begins about a hundred and fifty meters off.
+            expect(coast).toBeGreaterThan(130);
+            expect(coast).toBeLessThan(170);
+        }
+        // Seven percent of a desktop's height, and less of a phone's. This
+        // is why the sea is made rough in its OUTLINE (PLANNING 5.8): there
+        // is no room in a band this thin for shading to show.
+        expect(shares.wide).toBeGreaterThan(0.05);
+        expect(shares.wide).toBeLessThan(0.09);
+        for (const name of ['tall', 'taller', 'flat']) {
+            expect(shares[name]).toBeGreaterThan(0.03);
+            expect(shares[name]).toBeLessThan(0.09);
+        }
+    });
+
+    test('at rest a desktop sees no water at all near the gun: the land\'s edge beside the line is outside the frame', () => {
+        const camera = cameraFor(16 / 9);
+        for (const side of [-1, 1]) {
+            // The nearest water on each flank, level with the gun.
+            const edge = [side * W.ridge.width / 2, CONFIG.sea.level, -1];
+            expect(Math.abs(acrossIn(camera, edge))).toBeGreaterThan(1);
+        }
+    });
+
+    test('THE RUNWAY IS A RULER FOR THE FIRST THREE HUNDRED METERS: its bars close up toward the horizon, and the far pairs are a few pixels apart', () => {
+        const camera = cameraFor(16 / 9);
+        const ranges = [...new Set(barSpots(W.runway).map((b) => b.range))].slice(0, 4);
+        // On a frame 900 pixels tall.
+        const px = ranges.map((range) => heightIn(camera, [0, 0, -range]) * 450);
+        for (let i = 1; i < px.length; i++) {
+            expect(px[i]).toBeGreaterThan(px[i - 1]);
+            expect(px[i]).toBeLessThan(0);
+        }
+        const gaps = px.slice(1).map((y, i) => y - px[i]);
+        // 150 to 300 is easily told apart, and each gap is smaller than the
+        // one before: about 33, 11 and 6 pixels.
+        expect(gaps[0]).toBeGreaterThan(25);
+        expect(gaps[1]).toBeGreaterThan(8);
+        expect(gaps[1]).toBeLessThan(gaps[0] / 2);
+        expect(gaps[2]).toBeGreaterThan(4);
+        expect(gaps[2]).toBeLessThan(8);
+        // And they are across the runway, well inside the frame.
+        for (const bar of barSpots(W.runway).slice(0, 8)) expect(Math.abs(acrossIn(camera, [bar.x, 0, bar.z]))).toBeLessThan(0.2);
+    });
+
+    test('THE WHEEL: at rest a desktop has its near rim in the frame and its hub just out, and turned to lane five the whole of it', () => {
+        const rest = cameraFor(16 / 9);
+        const wheel = CONFIG.city.wheel;
+        for (const which of ['near', 'far']) {
+            const site = wheelSite(CONFIG, which);
+            const [a, b] = wheelSpan(CONFIG, which);
+            const inner = Math.abs(a.x) < Math.abs(b.x) ? a : b;
+            const outer = inner === a ? b : a;
+            // Its inner rim, at the hub's height, is inside the frame.
+            expect([which, Math.abs(acrossIn(rest, [inner.x, wheel.hub, inner.z])) < 1]).toEqual([which, true]);
+            // Its top is under the top of the frame with the gun level (and
+            // high in it: at the frame's edge a thing is drawn taller).
+            expect(heightIn(rest, [site.x, wheel.hub + wheel.radius, site.z])).toBeLessThan(0.9);
+            expect(heightIn(rest, [site.x, wheel.hub + wheel.radius, site.z])).toBeGreaterThan(0.2);
+            // Turned to where lane five's titan stands, all of it is in.
+            const five = CONFIG.lanes.find((spec) => spec.id === 5);
+            const turned = cameraFor(16 / 9, five.to, 0);
+            for (const p of [inner, outer]) expect(Math.abs(acrossIn(turned, [p.x, wheel.hub, p.z]))).toBeLessThan(1);
+        }
+        // The near one's hub is just outside a desktop's frame at rest, and
+        // the far one's just inside. That is the trade between them.
+        const hub = (which) => { const s = wheelSite(CONFIG, which); return acrossIn(rest, [s.x, wheel.hub, s.z]); };
+        expect(hub('near')).toBeGreaterThan(1);
+        expect(hub('near')).toBeLessThan(1.15);
+        expect(hub('far')).toBeLessThan(1);
+        expect(hub('far')).toBeGreaterThan(0.85);
+    });
+
+    test('a phone held upright sees neither the wheel nor the water at rest, and both once the gun is turned to lane five or lane one', () => {
+        const rest = cameraFor(9 / 19.5);
+        const site = wheelSite(CONFIG);
+        const [a, b] = wheelSpan(CONFIG);
+        for (const p of [a, b]) expect(Math.abs(acrossIn(rest, [p.x, CONFIG.city.wheel.hub, p.z]))).toBeGreaterThan(1);
+        const five = CONFIG.lanes.find((spec) => spec.id === 5);
+        const turned = cameraFor(9 / 19.5, five.to, 0);
+        expect(Math.abs(acrossIn(turned, [site.x, CONFIG.city.wheel.hub, site.z]))).toBeLessThan(1);
+        // And to lane one, where there is water behind the titan.
+        const one = CONFIG.lanes.find((spec) => spec.id === 1);
+        const left = cameraFor(9 / 19.5, one.to, 0);
+        const coast = coastRange(-one.to, -1, CONFIG);
+        const water = [(coast + 60) * Math.sin(one.to), CONFIG.sea.level, -(coast + 60) * Math.cos(one.to)];
+        expect(Math.abs(acrossIn(left, water))).toBeLessThan(0.1);
+        expect(heightIn(left, water)).toBeGreaterThan(-1);
+        expect(heightIn(left, water)).toBeLessThan(0);
+    });
+});

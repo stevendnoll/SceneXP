@@ -1185,6 +1185,133 @@ describe('a visitor at the page', () => {
         });
     });
 
+    describe('THE SETTING DECIDES NOTHING, AND FOLLOWS THE FIGHT (TASKS E1)', () => {
+        const W = CONFIG.weather;
+
+        test('before a run it is the opening\'s weather: no rain, no lightning, the city not drawn, and the setting already moving', async () => {
+            await boot();
+            play(2);
+            const s = main.getState();
+            expect(s.weather).toBe(0);
+            expect(s.flash).toBe(0);
+            expect(s.storm).toMatchObject({ asked: 0, struck: 0, raining: false, held: null });
+            expect(s.city.shown).toBe(false);
+            expect(s.sceneTime).toBeCloseTo(2, 6);
+        });
+
+        test('THE WEATHER WAITS FOR THE TITANS: nothing until enough have set out, and then it creeps', async () => {
+            await boot();
+            start('easy');
+            // Easy sends five. The first is out at two seconds, which is
+            // not yet more than a fifth of them.
+            play(40);
+            expect(run().released).toBe(1);
+            expect(main.getState().weather).toBe(0);
+            // The second is out at forty-seven, and the weather begins to
+            // move, at its own rate and no faster.
+            play(8);
+            expect(run().released).toBe(2);
+            const early = main.getState().weather;
+            expect(early).toBeGreaterThan(0);
+            expect(early).toBeLessThanOrEqual((run().time - 46.9) * W.rate);
+            expect(early).toBeGreaterThan((run().time - 47.1) * W.rate - 2 * STEP * W.rate);
+            const before = main.getState().weather;
+            play(1);
+            expect(main.getState().weather - before).toBeCloseTo(W.rate, 6);
+            // And it stops where two of five aim it, with the third titan
+            // held back by a full plain.
+            play(20);
+            expect(run().released).toBe(2);
+            expect(main.getState().weather).toBeCloseTo((2 / 5 - W.from) / (1 - W.from), 9);
+        });
+
+        test('it is moved by the RULES\' seconds: the same weather at twenty frames a second as at sixty', async () => {
+            await boot();
+            start('easy');
+            play(55);
+            const smooth = main.getState().weather;
+            const at = run().time;
+            dom.uninstall();
+            await boot();
+            start('easy');
+            while (run().time < at - 1e-9) main.frame(1 / 20);
+            expect(run().time).toBeCloseTo(at, 1);
+            expect(main.getState().weather).toBeCloseTo(smooth, 2);
+            expect(smooth).toBeGreaterThan(0.1);
+        });
+
+        test('a frame that took too long is not weather either: it moves by what the rules were stepped, and no more', async () => {
+            await boot();
+            start('easy');
+            play(50);
+            const before = main.getState().weather;
+            const at = run().time;
+            // Thirty frames of a tenth of a second each. The rules take
+            // five steps of any frame and throw the rest away.
+            for (let i = 0; i < 30; i++) main.frame(0.1);
+            const stepped = run().time - at;
+            expect(stepped).toBeCloseTo(30 * CONFIG.sim.maxSteps / HZ, 6);
+            expect(main.getState().weather - before).toBeCloseTo(stepped * W.rate, 9);
+            expect(stepped).toBeLessThan(2.9);
+        });
+
+        test('A PAUSE HOLDS THE SETTING: the weather, the sea\'s clock and the storm stop with everything else', async () => {
+            await boot();
+            start('easy');
+            play(52);
+            dom.el('pause-btn').click();
+            expect(main.getState().phase).toBe('paused');
+            main.frame(STEP);
+            const held = main.getState();
+            play(5);
+            const after = main.getState();
+            expect(after.weather).toBe(held.weather);
+            expect(after.sceneTime).toBe(held.sceneTime);
+            expect(after.storm).toEqual(held.storm);
+            dom.el('resume-btn').click();
+            play(1);
+            expect(main.getState().sceneTime).toBeGreaterThan(held.sceneTime + 0.9);
+            expect(main.getState().weather).toBeGreaterThan(held.weather);
+        });
+
+        test('a new run starts in the opening\'s weather again', async () => {
+            await boot();
+            start('easy');
+            play(60);
+            expect(main.getState().weather).toBeGreaterThan(0.1);
+            dom.el('pause-btn').click();
+            dom.el('restart-btn').click();
+            expect(main.getState().weather).toBe(0);
+            play(10);
+            expect(main.getState().weather).toBe(0);
+            expect(main.getState().storm).toMatchObject({ asked: 0, struck: 0 });
+            // And it comes on again when this run's titans bring it, not
+            // when the last run's clock says.
+            play(42);
+            expect(run().released).toBe(2);
+            expect(main.getState().weather).toBeGreaterThan(0.05);
+            expect(main.getState().weather).toBeLessThanOrEqual((run().time - 46.9) * W.rate);
+        });
+
+        test('THE CITY IS NOT DRAWN IN PLAY: the fog hides it, so it is switched off', async () => {
+            await boot();
+            start('easy');
+            play(5);
+            expect(main.getState().city.shown).toBe(false);
+            expect(main.getState().flash).toBe(0);
+        });
+
+        test('THE RUN IS THE SAME RUN WITH THE SETTING IN IT: the rules are stepped exactly as before', async () => {
+            await boot();
+            start('medium');
+            play(30);
+            // The numbers the rules give thirty seconds into Medium with
+            // nobody firing, which no storm, sea or city may move.
+            expect(run()).toMatchObject({ step: 30 * HZ, health: 100, felled: 0, released: 1, belt: CONFIG.gun.belt, fired: 0 });
+            expect(run().time).toBeCloseTo(30, 9);
+        });
+    });
+
     describe('how a run ends', () => {
         /** Step the page until its run is decided. Five rule steps a frame. */
         const untilDecided = (limit = 600) => {

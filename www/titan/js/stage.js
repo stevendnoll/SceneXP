@@ -38,9 +38,24 @@
  *    material that looks after its own fading says so with
  *    `userData.selfFog`, and tests/titan-fog holds every other material in
  *    the scene to taking scene fog.
+ *
+ * THE LOOK CHANGES THROUGH A RUN (TASKS E1), and none of the four facts is
+ * touched by it. A storm comes in (weather.js), and `setLook` sets the fog's
+ * color, the sky, the sun and the fill from it each frame. The dome does not
+ * keep a copy of the fog's color to fall out of step with: each vertex
+ * carries only HOW FAR UP THE GRADIENT it is, 0 across the flat band, and
+ * the shader mixes from the fog's color to the zenith's by that. So the
+ * band is the fog's color whatever that color is, by construction.
+ *
+ * A FLASH OF LIGHTNING IS A LOOK TOO (weather.js flashed): the fog and the
+ * sky brighten together, and the fog's far distance eases out, so what
+ * stands in the fog is dark against it for as long as the flash lasts. It
+ * is the only thing that ever moves the fog's distances, and at a flash of
+ * zero they are the config's.
  */
 
 import { createResolution } from '../../shared/js/resolution-1.0.0.min.js';
+import { lookAt } from './weather.min.js';
 
 const DEG = Math.PI / 180;
 
@@ -85,49 +100,68 @@ export function rgbOf(hex) {
 }
 
 /**
+ * How far up the sky's gradient a point `elevation` degrees above the
+ * horizon is: 0 all the way across the flat band, which is the fog's own
+ * color, easing to 1 at the zenith's.
+ */
+export function skyRise(elevation, sky) {
+    if (elevation <= sky.flatTo) return 0;
+    const t = Math.min(1, (elevation - sky.flatTo) / (sky.zenithAt - sky.flatTo));
+    return t * t * (3 - 2 * t);
+}
+
+/**
  * The sky's color `elevation` degrees above the horizon, as seen on the
  * screen: the fog's own color to `flatTo`, then easing to the zenith.
  */
 export function skyColorAt(elevation, sky, fogColor) {
     const low = rgbOf(fogColor);
-    if (elevation <= sky.flatTo) return low;
     const high = rgbOf(sky.zenith);
-    const t = Math.min(1, (elevation - sky.flatTo) / (sky.zenithAt - sky.flatTo));
-    const k = t * t * (3 - 2 * t);
+    const k = skyRise(elevation, sky);
     return low.map((v, i) => v + (high[i] - v) * k);
 }
 
-/** The dome: a sphere seen from inside, colored by height, drawn last. */
-function buildSky(config) {
+const SKY_COLOR = '#include <color_fragment>';
+const SKY_MIX = 'diffuseColor.rgb = mix( uSkyLow, uSkyHigh, vColor.r );';
+
+/**
+ * The dome: a sphere seen from inside, drawn last. Each vertex carries how
+ * far up the gradient it is (`skyRise`), and `uniforms` holds the two colors
+ * the shader mixes between: the fog's, and the zenith's.
+ */
+function buildSky(config, uniforms) {
     const sky = config.sky;
     const geometry = new THREE.SphereGeometry(sky.radius, 32, 24);
     const position = geometry.getAttribute('position');
     const count = Number(position && position.count) || 0;
-    const colors = new Float32Array(count * 3);
-    const linear = new THREE.Color();
+    const rise = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
         const y = position.getY(i) / sky.radius;
         const elevation = Math.asin(Math.max(-1, Math.min(1, y))) / DEG;
-        const [r, g, b] = skyColorAt(elevation, sky, config.fog.color);
-        // Vertex colors are read as linear, so the screen color is converted.
-        linear.setRGB(r, g, b, THREE.SRGBColorSpace);
-        colors[i * 3] = linear.r;
-        colors[i * 3 + 1] = linear.g;
-        colors[i * 3 + 2] = linear.b;
+        rise.fill(skyRise(elevation, sky), i * 3, i * 3 + 3);
     }
-    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(rise, 3));
 
     const material = new THREE.MeshBasicMaterial({
         vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false
     });
     material.userData.selfFog = true;
-    // Pinned to the far plane: drawn last, it loses the depth test to
-    // anything already drawn at any distance and wins only where nothing was.
     material.onBeforeCompile = (shader) => {
+        // Pinned to the far plane: drawn last, it loses the depth test to
+        // anything already drawn at any distance and wins only where
+        // nothing was.
         shader.vertexShader = shader.vertexShader.replace(
             '#include <project_vertex>',
             '#include <project_vertex>\n\tgl_Position.z = gl_Position.w;'
         );
+        // The color is not the vertex's own. It is the fog's, or on the way
+        // from it to the zenith's.
+        if (typeof shader.fragmentShader === 'string' && shader.fragmentShader.includes(SKY_COLOR)) {
+            shader.fragmentShader = shader.fragmentShader
+                .replace('#include <common>', '#include <common>\nuniform vec3 uSkyLow;\nuniform vec3 uSkyHigh;')
+                .replace(SKY_COLOR, SKY_MIX);
+            if (shader.uniforms) Object.assign(shader.uniforms, uniforms);
+        }
     };
     const dome = new THREE.Mesh(geometry, material);
     dome.name = 'sky';
@@ -156,7 +190,11 @@ export function buildScene(config, { aspect = 16 / 9 } = {}) {
     // What the dome does not cover is this color too.
     scene.background = new THREE.Color(config.fog.color);
 
-    const sky = buildSky(config);
+    const skyLook = {
+        uSkyLow: { value: new THREE.Color(config.fog.color) },
+        uSkyHigh: { value: new THREE.Color(config.sky.zenith) }
+    };
+    const sky = buildSky(config, skyLook);
     sky.position.set(0, config.seat.eyeHeight, 0);
     scene.add(sky);
 
@@ -174,7 +212,43 @@ export function buildScene(config, { aspect = 16 / 9 } = {}) {
     fill.name = 'sky-fill';
     scene.add(fill);
 
-    return { scene, camera, fog, sky, sun, fill };
+    // Whether the fog is on, or pushed out past everything for the layout
+    // capture, and the distances the last look asked for.
+    let fogOn = true;
+    let reach = { near: config.fog.near, far: config.fog.far };
+    const applyFog = () => {
+        fog.near = fogOn ? reach.near : lens.far * 2;
+        fog.far = fogOn ? reach.far : lens.far * 4;
+    };
+    const SRGB = THREE.SRGBColorSpace;
+
+    /**
+     * Set the look (weather.js lookAt, with or without a flash in it): the
+     * fog's color and with it the background and the dome's flat band, the
+     * zenith, the fog's distances, the sun and the fill.
+     */
+    function setLook(look) {
+        fog.color.setRGB(look.fog[0], look.fog[1], look.fog[2], SRGB);
+        scene.background.setRGB(look.fog[0], look.fog[1], look.fog[2], SRGB);
+        skyLook.uSkyLow.value.setRGB(look.fog[0], look.fog[1], look.fog[2], SRGB);
+        skyLook.uSkyHigh.value.setRGB(look.zenith[0], look.zenith[1], look.zenith[2], SRGB);
+        reach = { near: look.near, far: look.far };
+        applyFog();
+        sun.color.setRGB(look.sun.color[0], look.sun.color[1], look.sun.color[2], SRGB);
+        sun.intensity = look.sun.intensity;
+        fill.color.setRGB(look.fill.color[0], look.fill.color[1], look.fill.color[2], SRGB);
+        fill.groundColor.setRGB(look.fill.ground[0], look.fill.ground[1], look.fill.ground[2], SRGB);
+        fill.intensity = look.fill.intensity;
+    }
+
+    /** Fog on, or pushed out past everything for the layout capture. */
+    function setFog(on) {
+        fogOn = Boolean(on);
+        applyFog();
+    }
+
+    setLook(lookAt(0, config));
+    return { scene, camera, fog, sky, skyLook, sun, fill, setLook, setFog };
 }
 
 /** Point the camera: `yaw` to the right and `pitch` up, both radians. */
@@ -214,8 +288,8 @@ export function gunPoint(local, yaw, pitch, eyeHeight) {
 
 /**
  * The stage on a canvas: `buildScene` plus the renderer and the shared
- * adaptive resolution part. `resize()` on every change of window shape,
- * `draw(delta)` once a frame, and `setFog(on)` for the layout capture.
+ * adaptive resolution part. `resize()` on every change of window shape and
+ * `draw(delta)` once a frame. `setLook` and `setFog` are the scene's own.
  */
 export function createStage(canvas, config, { mobile = false } = {}) {
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: !mobile, powerPreference: 'high-performance' });
@@ -241,12 +315,6 @@ export function createStage(canvas, config, { mobile = false } = {}) {
         renderer.render(built.scene, built.camera);
     }
 
-    /** Fog on, or pushed out past everything for the layout capture. */
-    function setFog(on) {
-        built.fog.near = on ? config.fog.near : config.lens.far * 2;
-        built.fog.far = on ? config.fog.far : config.lens.far * 4;
-    }
-
     resize();
-    return { ...built, renderer, resolution, resize, draw, setFog };
+    return { ...built, renderer, resolution, resize, draw };
 }

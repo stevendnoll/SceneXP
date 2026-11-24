@@ -5,10 +5,16 @@
  *
  * A titan dissolves into the fog only if the fog, the sky behind it and the
  * far ground are the same color on the screen, and only if nothing in the
- * scene is quietly exempt. So this suite builds the whole gray-box scene
- * and walks it: every material either takes scene fog or is on the short
- * list of things that fade themselves, and the sky is the fog's own color
- * as high as a titan can reach.
+ * scene is quietly exempt. So this suite builds the whole scene, the
+ * airfield, the bay, the city and the storm with it, and walks it: every
+ * material either takes scene fog or is on the short list of things that
+ * fade themselves, and the sky is the fog's own color as high as a titan
+ * can reach.
+ *
+ * THE LOOK CHANGES THROUGH A RUN NOW (TASKS E1), so "the same color" has to
+ * hold at every point of the storm and in the middle of a flash, not once.
+ * And two things stayed fixed that the rest of the game is measured on: the
+ * fog's distances, and the stage as T0 built it when there is no storm.
  *
  * There is no GPU here, so nothing is drawn. What a shader will do is held
  * by its text ("GLSL is a string under test"), and color by arithmetic.
@@ -16,9 +22,14 @@
 import { readFile } from 'node:fs/promises';
 import { loadRealThree } from './helpers/real-three.mjs';
 
-const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
-const { buildScene, rgbOf } = await import('../www/titan/js/stage.js');
-const { buildWorld, pierSpots, pylonSpots, cityBlocks, seeded } = await import('../www/titan/js/world.js');
+const { TITAN_CONFIG: CONFIG, TITAN_LIGHTNING } = await import('../www/titan/js/config.js');
+const { buildScene, skyRise } = await import('../www/titan/js/stage.js');
+const { buildWorld } = await import('../www/titan/js/world.js');
+const { createCityView } = await import('../www/titan/js/cityview.js');
+const { createSea } = await import('../www/titan/js/sea.js');
+const { createStormView } = await import('../www/titan/js/stormview.js');
+const { lookAt, flashed } = await import('../www/titan/js/weather.js');
+const { glowSpots, wheelSite } = await import('../www/titan/js/skyline.js');
 const { buildOf } = await import('../www/titan/js/rig.js');
 const { createTitanView } = await import('../www/titan/js/titanview.js');
 const { createGunView } = await import('../www/titan/js/gunview.js');
@@ -30,13 +41,16 @@ const DEG = Math.PI / 180;
 
 let THREE;
 let built;
-let world;
+let city;
 
 beforeAll(async () => {
     THREE = await loadRealThree();
     globalThis.THREE = THREE;
     built = buildScene(CONFIG, { aspect: 16 / 9 });
-    world = buildWorld(built.scene, CONFIG);
+    buildWorld(built.scene, CONFIG);
+    city = createCityView(built.scene, CONFIG);
+    createSea(built.scene, CONFIG);
+    createStormView(built.scene, built.camera, CONFIG, TITAN_LIGHTNING);
     for (const kind of Object.keys(CONFIG.titans.kinds)) {
         built.scene.add(createTitanView(buildOf(kind, CONFIG.titans), CONFIG).group);
     }
@@ -82,9 +96,9 @@ describe('the fog itself', () => {
 });
 
 describe('everything in the scene', () => {
-    test('the scene is the whole gray-box: the world, four titans, the gun, the tracers, the sky', () => {
+    test('the scene is the whole of it: the airfield, the bay, the city and the storm, four titans, the gun, the tracers, the sky', () => {
         const names = new Set(drawn().map((o) => o.name));
-        for (const name of ['ground', 'ridge', 'parapet', 'highway', 'highway-piers', 'pylons', 'pylon-arms', 'buses', 'city', 'sky', 'tracers', 'bursts', 'strike-marker', 'strike-flare', 'strike-glow', 'strike-smoke', 'fuselage', 'wing', 'emblem-rockets-part', 'emblem-flak-part', 'emblem-lance-part', 'icon-tick', 'rocket-body', 'rocket-flame', 'rocket-glow', 'lance-beam', 'weapon-glow', 'weapon-smoke', 'barrel', 'ammo-can', 'feed', 'rockets-tube', 'flak-brake', 'lance-rail', 'pelvis-box', 'kneeL-box', 'seam-head', 'blot-L']) {
+        for (const name of ['ground', 'ridge', 'parapet', 'runway', 'runway-paint', 'runway-lights', 'airliners', 'airliner-wings', 'airliner-fins', 'masts', 'mast-heads', 'mast-lamps', 'control-cab', 'hangars', 'seawall', 'sea', 'sea-far', 'city', 'wheel-rim', 'wheel-spoke', 'wheel-leg', 'wheel-lamps', 'wheel-pier', 'city-glows', 'rain', 'lightning', 'sky', 'tracers', 'bursts', 'strike-marker', 'strike-flare', 'strike-glow', 'strike-smoke', 'fuselage', 'wing', 'emblem-rockets-part', 'emblem-flak-part', 'emblem-lance-part', 'icon-tick', 'rocket-body', 'rocket-flame', 'rocket-glow', 'lance-beam', 'weapon-glow', 'weapon-smoke', 'barrel', 'ammo-can', 'feed', 'rockets-tube', 'flak-brake', 'lance-rail', 'pelvis-box', 'kneeL-box', 'seam-head', 'blot-L']) {
             expect([name, names.has(name)]).toEqual([name, true]);
         }
         expect(drawn().length).toBeGreaterThan(100);
@@ -106,7 +120,11 @@ describe('everything in the scene', () => {
         expect(offenders).toEqual([]);
         // THE SHORT LIST. A new name here is a new thing that must dim
         // itself by `visibility`, and is added on purpose or not at all.
-        expect([...exempt].sort()).toEqual(['bursts', 'lance-beam', 'rocket-glow', 'seam', 'sky', 'strike-flare', 'strike-glow', 'strike-smoke', 'tracers', 'weapon-glow', 'weapon-smoke']);
+        // E1 added three: the city's far glows, the wheel's lamps, and the
+        // lightning's channel. Each is added light. THE SEA, THE RAIN, THE
+        // RUNWAY'S LIGHTS AND THE MASTS' LAMPS ARE NOT ON IT: they take the
+        // fog, so none of them can give away what it hides.
+        expect([...exempt].sort()).toEqual(['bursts', 'city-glows', 'lance-beam', 'lightning', 'rocket-glow', 'seam', 'sky', 'strike-flare', 'strike-glow', 'strike-smoke', 'tracers', 'weapon-glow', 'weapon-smoke', 'wheel-lamps']);
     });
 
     test('the people beside the gun are real figures, and they take the fog like everything else', () => {
@@ -153,28 +171,180 @@ describe('the sky', () => {
         expect(shader.vertexShader).toContain('#include <project_vertex>\n\tgl_Position.z = gl_Position.w;');
     });
 
-    test('IT IS THE FOG\'S COLOR UP TO THE FLAT BAND, vertex by vertex, and darker above', () => {
+    test('EVERY VERTEX OF THE FLAT BAND CARRIES NOTHING BUT "THE FOG\'S COLOR": no rise at all, as high as a titan can reach', () => {
         const position = built.sky.geometry.getAttribute('position');
         const color = built.sky.geometry.getAttribute('color');
-        const fog = new THREE.Color().setRGB(...rgbOf(CONFIG.fog.color), THREE.SRGBColorSpace);
-        const zenith = new THREE.Color().setRGB(...rgbOf(CONFIG.sky.zenith), THREE.SRGBColorSpace);
         let low = 0;
         let high = 0;
+        let between = 0;
         for (let i = 0; i < position.count; i++) {
             const elevation = Math.asin(Math.max(-1, Math.min(1, position.getY(i) / CONFIG.sky.radius))) / DEG;
+            const rise = color.getX(i);
+            expect(color.getY(i)).toBe(rise);
+            expect(color.getZ(i)).toBe(rise);
+            expect(rise).toBeCloseTo(skyRise(elevation, CONFIG.sky), 5);
             if (elevation <= CONFIG.sky.flatTo) {
                 low += 1;
-                expect(color.getX(i)).toBeCloseTo(fog.r, 6);
-                expect(color.getY(i)).toBeCloseTo(fog.g, 6);
-                expect(color.getZ(i)).toBeCloseTo(fog.b, 6);
+                expect(rise).toBe(0);
             } else if (elevation >= CONFIG.sky.zenithAt) {
                 high += 1;
-                expect(color.getX(i)).toBeCloseTo(zenith.r, 6);
+                expect(rise).toBe(1);
+            } else {
+                between += 1;
+                // (Kept as 32-bit floats, so the very top of the gradient
+                // may round to the whole of it.)
+                expect(rise).toBeGreaterThan(0);
+                expect(rise).toBeLessThanOrEqual(1);
             }
         }
         expect(low).toBeGreaterThan(position.count / 2);
         expect(high).toBeGreaterThan(0);
+        expect(between).toBeGreaterThan(0);
         expect(built.sky.material.vertexColors).toBe(true);
+        // The apex's head at the moment it has emerged is under the band's top.
+        const apex = buildOf('apex', CONFIG.titans);
+        expect(Math.atan2(apex.height - CONFIG.seat.eyeHeight, CONFIG.stages.emerged) / DEG).toBeLessThan(CONFIG.sky.flatTo);
+    });
+
+    test('THE SHADER MIXES FROM THE FOG\'S COLOR TO THE ZENITH\'S BY THAT RISE, and the line of three\'s it replaces is still there', () => {
+        expect(THREE.ShaderLib.basic.fragmentShader).toContain('#include <color_fragment>');
+        expect(THREE.ShaderLib.basic.fragmentShader).toContain('#include <common>');
+        const shader = {
+            vertexShader: THREE.ShaderLib.basic.vertexShader, fragmentShader: THREE.ShaderLib.basic.fragmentShader, uniforms: {}
+        };
+        built.sky.material.onBeforeCompile(shader);
+        expect(shader.fragmentShader).toContain('diffuseColor.rgb = mix( uSkyLow, uSkyHigh, vColor.r );');
+        expect(shader.fragmentShader).not.toContain('#include <color_fragment>');
+        expect(shader.fragmentShader).toContain('uniform vec3 uSkyLow;\nuniform vec3 uSkyHigh;');
+        // The very uniforms the stage writes the look into.
+        expect(shader.uniforms.uSkyLow).toBe(built.skyLook.uSkyLow);
+        expect(shader.uniforms.uSkyHigh).toBe(built.skyLook.uSkyHigh);
+        // The fog's color goes through the output encode once and three's
+        // own fog color goes through none, so the two are held as what is
+        // seen on the screen.
+        expect(built.skyLook.uSkyLow.value.getHex(THREE.SRGBColorSpace)).toBe(CONFIG.fog.color);
+        expect(built.skyLook.uSkyHigh.value.getHex(THREE.SRGBColorSpace)).toBe(CONFIG.sky.zenith);
+    });
+});
+
+describe('THE LOOK CHANGES, AND THE FOG, THE SKY AND THE BACKGROUND CHANGE TOGETHER', () => {
+    const seen = (color) => color.getHex(THREE.SRGBColorSpace);
+    const hexOf = (c) => (Math.round(c[0] * 255) << 16) | (Math.round(c[1] * 255) << 8) | Math.round(c[2] * 255);
+    afterAll(() => { built.setFog(true); built.setLook(lookAt(0, CONFIG)); });
+
+    test('WITH NO STORM THE STAGE IS AS T0 BUILT IT: the config\'s fog, sky, sun and fill, to the last digit', () => {
+        built.setLook(lookAt(0, CONFIG));
+        expect(seen(built.fog.color)).toBe(CONFIG.fog.color);
+        expect(seen(built.scene.background)).toBe(CONFIG.fog.color);
+        expect(built.fog.near).toBe(CONFIG.fog.near);
+        expect(built.fog.far).toBe(CONFIG.fog.far);
+        expect(seen(built.sun.color)).toBe(CONFIG.light.sun.color);
+        expect(built.sun.intensity).toBe(CONFIG.light.sun.intensity);
+        expect(seen(built.fill.color)).toBe(CONFIG.light.sky.color);
+        expect(seen(built.fill.groundColor)).toBe(CONFIG.light.sky.ground);
+        expect(built.fill.intensity).toBe(CONFIG.light.sky.intensity);
+        // Exactly the colors three makes of the config's own numbers.
+        const fog = new THREE.Color(CONFIG.fog.color);
+        expect(built.fog.color.r).toBe(fog.r);
+        expect(built.fog.color.g).toBe(fog.g);
+        expect(built.fog.color.b).toBe(fog.b);
+        const sun = new THREE.Color(CONFIG.light.sun.color);
+        expect(built.sun.color.b).toBe(sun.b);
+    });
+
+    test('AT FIVE POINTS OF THE STORM the fog, the background and the dome\'s flat band are one color, and the fog reaches no further', () => {
+        const colors = [];
+        for (const at of [0, 0.25, 0.5, 0.75, 1]) {
+            const look = lookAt(at, CONFIG);
+            built.setLook(look);
+            const fog = seen(built.fog.color);
+            expect(fog).toBe(hexOf(look.fog));
+            expect(seen(built.scene.background)).toBe(fog);
+            expect(seen(built.skyLook.uSkyLow.value)).toBe(fog);
+            // Not three numbers that happen to agree: the same three.
+            for (const channel of ['r', 'g', 'b']) {
+                expect(built.scene.background[channel]).toBe(built.fog.color[channel]);
+                expect(built.skyLook.uSkyLow.value[channel]).toBe(built.fog.color[channel]);
+            }
+            expect(seen(built.skyLook.uSkyHigh.value)).toBe(hexOf(look.zenith));
+            expect(built.fog.near).toBe(CONFIG.fog.near);
+            expect(built.fog.far).toBe(CONFIG.fog.far);
+            expect(built.sun.intensity).toBeCloseTo(look.sun.intensity, 12);
+            expect(built.fill.intensity).toBeCloseTo(look.fill.intensity, 12);
+            expect(seen(built.sun.color)).toBe(hexOf(look.sun.color));
+            expect(seen(built.fill.color)).toBe(hexOf(look.fill.color));
+            expect(seen(built.fill.groundColor)).toBe(hexOf(look.fill.ground));
+            colors.push(fog);
+        }
+        // It really does change: five different fogs, ending on the storm's.
+        expect(new Set(colors).size).toBe(5);
+        expect(colors[0]).toBe(CONFIG.fog.color);
+        expect(colors[4]).toBe(CONFIG.weather.storm.fog);
+    });
+
+    test('IN A FLASH they are still one color, brighter, and the fog reaches out to show what stands in it', () => {
+        const storm = lookAt(1, CONFIG);
+        for (const level of [0.2, 0.6, 1]) {
+            const look = flashed(storm, level, CONFIG.weather);
+            built.setLook(look);
+            const fog = seen(built.fog.color);
+            expect(seen(built.scene.background)).toBe(fog);
+            expect(seen(built.skyLook.uSkyLow.value)).toBe(fog);
+            expect(built.fog.color.r).toBeGreaterThan(new THREE.Color(CONFIG.weather.storm.fog).r);
+            expect(built.fog.far).toBe(look.far);
+            expect(built.fog.far).toBeGreaterThan(CONFIG.fog.far);
+            expect(built.fog.near).toBe(CONFIG.fog.near);
+        }
+        expect(built.fog.far).toBe(CONFIG.weather.flash.reveal);
+        // The flash dies, and the fog is back where every measurement has it.
+        built.setLook(flashed(storm, 0, CONFIG.weather));
+        expect(built.fog.far).toBe(CONFIG.fog.far);
+        expect(seen(built.fog.color)).toBe(CONFIG.weather.storm.fog);
+    });
+
+    test('the fog can still be pushed away for the layout capture, whatever the look, and comes back to the look\'s own distances', () => {
+        built.setLook(lookAt(0.5, CONFIG));
+        built.setFog(false);
+        expect(built.fog.near).toBeGreaterThan(CONFIG.lens.far);
+        expect(built.fog.far).toBeGreaterThan(built.fog.near);
+        // A look set while it is off does not bring it back.
+        built.setLook(flashed(lookAt(1, CONFIG), 1, CONFIG.weather));
+        expect(built.fog.near).toBeGreaterThan(CONFIG.lens.far);
+        built.setFog(true);
+        expect(built.fog.near).toBe(CONFIG.fog.near);
+        expect(built.fog.far).toBe(CONFIG.weather.flash.reveal);
+    });
+});
+
+describe('light that shows through the fog', () => {
+    test('NO GLOW STANDS NEARER THAN THE FOG\'S FAR DISTANCE, so a titan is never a dark shape against the fires before the fog would have shown it', () => {
+        const matrix = new THREE.Matrix4();
+        const at = new THREE.Vector3();
+        const glows = built.scene.getObjectByName('city-glows');
+        expect(glows.count).toBe(glowSpots(CONFIG.city.glow).length);
+        for (let i = 0; i < glows.count; i++) {
+            glows.getMatrixAt(i, matrix);
+            at.setFromMatrixPosition(matrix);
+            const range = Math.hypot(at.x, at.z);
+            expect(range).toBeGreaterThan(CONFIG.fog.far);
+            expect(range).toBeGreaterThan(CONFIG.stages.silhouette);
+            // And in front of where a titan is released, so one setting
+            // out is behind them and cannot be a hole in them.
+            expect(range).toBeLessThan(CONFIG.stages.release);
+        }
+        // They read the depth, so a titan that HAS walked out covers them.
+        expect(glows.material.depthTest).toBe(true);
+    });
+
+    test('the wheel is inside the fog\'s reach, where its rim takes the fog and its lamps do not', () => {
+        expect(wheelSite(CONFIG).range).toBeLessThan(CONFIG.fog.far);
+        expect(built.scene.getObjectByName('wheel-rim').material.fog).toBe(true);
+        expect(built.scene.getObjectByName('wheel-lamps').material.fog).toBe(false);
+    });
+
+    test('the city takes the fog, and is not drawn until something shows it', () => {
+        expect(city.city.material.fog).toBe(true);
+        expect(city.city.visible).toBe(false);
     });
 });
 
@@ -191,48 +361,8 @@ describe('the light', () => {
     });
 });
 
-describe('where the gray-box things stand', () => {
+describe('where the seat is', () => {
     const W = CONFIG.world;
-
-    test('the highway crosses the whole plain on its piers', () => {
-        const piers = pierSpots(W.highway);
-        expect(piers[0].x).toBe(-W.highway.span / 2);
-        expect(piers[piers.length - 1].x).toBeGreaterThan(W.highway.span / 2 - W.highway.pierEvery);
-        for (const p of piers) expect(p.z).toBe(-W.highway.range);
-        expect(built.scene.getObjectByName('highway-piers').count).toBe(piers.length);
-        // A titan emerges beyond it and has to step over it.
-        expect(W.highway.range).toBeLessThan(CONFIG.stages.emerged);
-    });
-
-    test('THE PYLONS STAND WHERE A TITAN EMERGES, and the middle lane runs between two of them', () => {
-        const spots = pylonSpots(W.pylons);
-        expect(built.scene.getObjectByName('pylons').count).toBe(spots.length);
-        expect(Math.abs(W.pylons.range - CONFIG.stages.emerged)).toBeLessThan(40);
-        // Under half a walker's height: they come to about its hip.
-        expect(W.pylons.height).toBeLessThan(buildOf('walker', CONFIG.titans).hipHeight);
-        const nearest = Math.min(...spots.map((s) => Math.abs(s.x)));
-        expect(nearest).toBeGreaterThan(buildOf('walker', CONFIG.titans).shoulderHalf + 10);
-    });
-
-    test('the city is beyond the fog, every time the same', () => {
-        const blocks = cityBlocks(W.city);
-        expect(blocks).toHaveLength(W.city.count);
-        expect(blocks).toEqual(cityBlocks(W.city));
-        for (const b of blocks) {
-            expect(-b.z - b.depth).toBeGreaterThan(CONFIG.fog.far);
-            expect(b.height).toBeGreaterThanOrEqual(W.city.minHeight);
-            expect(b.height).toBeLessThanOrEqual(W.city.maxHeight);
-        }
-        expect(world.city.count).toBe(W.city.count);
-        // The seeded source is a source: the same seed, the same numbers.
-        const a = seeded(7);
-        const b = seeded(7);
-        const c = seeded(8);
-        const first = [a(), a(), a()];
-        expect([b(), b(), b()]).toEqual(first);
-        expect([c(), c(), c()]).not.toEqual(first);
-        for (const v of first) { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThan(1); }
-    });
 
     test('the ridge is under the seat and the parapet is below the eye', () => {
         const ridge = new THREE.Box3().setFromObject(built.scene.getObjectByName('ridge'));
