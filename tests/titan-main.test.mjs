@@ -1329,7 +1329,13 @@ describe('a visitor at the page', () => {
             expect(main.getState().ambient.begun).toBeGreaterThan(before);
             expect(main.getState().ambient.rounds).toBe(0);
             // It walks out of the fog, and the neighbors turn to it and fire.
-            play(26);
+            // On its way down the runway its feet send the gulls up.
+            let gulls = 0;
+            for (let i = 0; i < 26 * HZ; i++) {
+                main.frame(STEP);
+                gulls = Math.max(gulls, main.getState().ambient.gulls);
+            }
+            expect(gulls).toBeGreaterThanOrEqual(1);
             expect(main.getState().stage).toBe('emerged');
             expect(main.getState().ambient.rounds).toBeGreaterThan(10);
             expect(main.getState().ambient.yaw.some((yaw) => yaw !== 0)).toBe(true);

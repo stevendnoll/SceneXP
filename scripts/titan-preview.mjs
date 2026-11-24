@@ -29,6 +29,10 @@
  *                     off
  *   wheel-wide.png    the wheel at each of its two places, from the seat
  *   map.png           the airfield from above, with every lane on it
+ *   ambient-wide.png  the background's own shapes (TASKS E3): a neighboring
+ *                     gun in its sandbags, the fighter, the transport, the
+ *                     wreckage and its column, a searchlight and the
+ *                     windsock, and the line as it is from the seat
  *   strike-wide.png   an air strike in seven moments, from the flare going
  *   strike-tall.png   down to the dust standing. The flare, the smoke and
  *                     the blasts are soft additive squares on the page,
@@ -67,6 +71,8 @@ const { createCityView } = await import('../www/titan/js/cityview.js');
 const { wheelSite, ruined } = await import('../www/titan/js/skyline.js');
 const { lookAt, flashed } = await import('../www/titan/js/weather.js');
 const { laneOf } = await import('../www/titan/js/titans.js');
+const { createAmbientView } = await import('../www/titan/js/ambientview.js');
+const { sandbagSpots, gunPoint } = await import('../www/titan/js/ambient.js');
 const { createTitan, stepTitan, hurtTitan, poseOf } = await import('../www/titan/js/titans.js');
 const { createTitanView } = await import('../www/titan/js/titanview.js');
 const { createGunView } = await import('../www/titan/js/gunview.js');
@@ -419,6 +425,100 @@ const WHEELS = [
     { label: 'far, the storm', yaw: 40, pitch: 6, look: lookAt(1, C), wheel: 'far', titans: [['walker', 5, 380]] }
 ];
 
+// ---- ambient: the background's own shapes ------------------------------------
+
+/** The background's solid things, with what the rasterizer cannot draw (its
+ *  instanced pools) taken out and the sandbags put back as plain boxes. */
+function ambientShapes() {
+    const root = new THREE.Group();
+    const view = createAmbientView(root, C);
+    for (const hidden of [view.sandbags, view.birds, view.glows, view.smoke, view.embers, view.tracers.mesh, view.sparks.mesh]) hidden.visible = false;
+    for (const one of view.lights) one.beam.visible = false;
+    const G = C.ambient.guns;
+    C.ambient.guns.spots.forEach((_, index) => {
+        for (const bag of sandbagSpots(index, C)) {
+            const mesh = box(G.bag[0], G.bag[1], G.bag[2], G.sand, bag.x, C.world.ridge.top + G.bag[1] / 2, bag.z);
+            mesh.rotation.y = bag.turn;
+            root.add(mesh);
+        }
+    });
+    return { root, view };
+}
+
+async function drawAmbient() {
+    const CELL = { w: 420, h: 300 };
+    const COLS = 3;
+    const cells = [];
+    const shot = (root, from, to, fov = 34) => {
+        const cam = new THREE.PerspectiveCamera(fov, CELL.w / CELL.h, 0.5, 4000);
+        cam.position.set(from[0], from[1], from[2]);
+        cam.lookAt(to[0], to[1], to[2]);
+        root.add(cam);
+        cells.push(render(root, cam, CELL.w, CELL.h, { bg: [226, 214, 196] }));
+    };
+    // A neighboring gun, from in front of it and a little to one side.
+    {
+        const { root, view } = ambientShapes();
+        root.add(box(60, 0.4, 30, C.world.ridge.color, 0, C.world.ridge.top - 0.2, -4));
+        view.guns[1].cradle.rotation.set(0.25, -0.4, 0);
+        const at = gunPoint(1, C);
+        root.add(createPerson({ x: at[0] + 3.2, z: at[2] + 1.2, rotationY: Math.PI }).translateY(C.world.ridge.top));
+        shot(root, [at[0] - 6, at[1] + 3.5, at[2] - 11], [at[0], at[1] - 0.2, at[2]]);
+    }
+    // The fighter, and the transport, each with a person's height beside it.
+    for (const [which, far] of [['fighters', 34], ['transport', 70]]) {
+        const { root, view } = ambientShapes();
+        const plane = which === 'fighters' ? view.fighters[0] : view.transport;
+        plane.visible = true;
+        plane.position.set(0, 40, -200);
+        plane.rotation.set(0, 0, 0);
+        root.add(box(0.6, 1.8, 0.6, 0x5b6348, 0, 40 - 3, -200));
+        shot(root, [far * 0.8, 40 + far * 0.45, -200 + far], [0, 40, -200]);
+    }
+    // The wreckage in the air, and the column where it lands.
+    {
+        const { root, view } = ambientShapes();
+        root.add(box(400, 0.2, 400, C.sea.color, -300, C.sea.level, -250));
+        view.chunk.visible = true;
+        view.chunk.position.set(-270, 40, -250);
+        view.chunk.rotation.set(0.8, 0.5, 0);
+        view.splash.visible = true;
+        view.splash.position.set(-300, C.sea.level, -250);
+        const W = C.ambient.pieces.wreckage.splash;
+        const tiers = [[W.width * 2.4, 0.22], [W.width * 1.3, 0.62], [W.width * 0.6, 1]];
+        view.splash.children.forEach((tier, i) => {
+            tier.scale.set(tiers[i][0], W.height * tiers[i][1], tiers[i][0]);
+            tier.position.y = W.height * tiers[i][1] / 2;
+        });
+        root.add(box(0.6, 1.8, 0.6, 0x5b6348, -288, C.sea.level + 0.9, -244));
+        shot(root, [-240, 30, -170], [-292, 18, -250]);
+    }
+    // A searchlight and the windsock.
+    {
+        const { root, view } = ambientShapes();
+        root.add(box(300, 0.4, 120, C.world.ground.color, 0, -0.2, -40));
+        const S = C.ambient.windsock;
+        view.pivot.rotation.set(0, 0.1, -0.25);
+        root.add(createPerson({ x: S.x + 2.5, z: S.z + 1, rotationY: Math.PI }));
+        shot(root, [S.x - 4, 6, S.z - 22], [S.x + 2, 6, S.z]);
+    }
+    // The line, from the seat, turned to its right-hand limit.
+    {
+        const { root } = ambientShapes();
+        const field = battlefield({ city: true, reach: 760 });
+        root.add(field);
+        const cam = seatCamera(CELL.w / CELL.h, 65, -4 * Math.PI / 180);
+        root.add(cam);
+        cells.push(render(root, cam, CELL.w, CELL.h, { bg: bgOf(FOG), shadows: false }));
+    }
+    const rows = Math.ceil(cells.length / COLS);
+    const sheet = new Uint8Array(CELL.w * COLS * CELL.h * rows * 3).fill(255);
+    cells.forEach((cell, i) => place(sheet, CELL.w * COLS, cell, CELL.w, CELL.h, i % COLS, Math.floor(i / COLS)));
+    const out = path.join(OUT, 'ambient-wide.png');
+    await writeFile(out, png(CELL.w * COLS, CELL.h * rows, sheet));
+    console.log(`ambient: a neighboring gun | the fighter | the transport | wreckage and its column | the windsock | the line from the seat -> ${out}`);
+}
+
 // ---- map: the airfield from above ---------------------------------------------
 
 async function drawMap() {
@@ -685,6 +785,7 @@ if (want('setting')) {
     await drawSetting('wide', 16 / 9, 300, WHEELS, 'wheel-wide.png');
 }
 if (want('map')) await drawMap();
+if (want('ambient')) await drawAmbient();
 if (want('reload')) {
     await drawReload('wide', 16 / 9, 420);
     await drawReload('tall', 9 / 19.5, 640);

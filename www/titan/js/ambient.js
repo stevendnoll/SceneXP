@@ -411,3 +411,168 @@ export function emberPositions(spots, seconds, carried, embers, lift = 0, out = 
 export function lightShare(clear, floor) {
     return Math.max(floor, Math.min(1, clear));
 }
+
+// ---- Dressed (TASKS E3) -----------------------------------------------------------
+
+/**
+ * How far back a barrel is, in meters, `since` seconds after its round: all
+ * of its kick at once, and home again by `settle`.
+ */
+export function recoilAt(since, guns) {
+    if (!(since >= 0) || since >= guns.settle) return 0;
+    const u = since / guns.settle;
+    return guns.kick * (1 - u) * (1 - u);
+}
+
+/** Where gun `index`'s sandbags stand: `{ x, z, turn }` each, in an arc
+ *  across its front. */
+export function sandbagSpots(index, config) {
+    const G = config.ambient.guns;
+    const at = gunPoint(index, config);
+    const out = [];
+    for (let i = 0; i < G.bags; i++) {
+        const angle = (i / (G.bags - 1) - 0.5) * G.arc;
+        out.push({ x: at[0] + Math.sin(angle) * G.ring, z: at[2] - Math.cos(angle) * G.ring, turn: -angle });
+    }
+    return out;
+}
+
+/** How many puffs of trail something has laid when it has flown `flown`
+ *  meters, one every `every`. */
+export function puffsBy(flown, every) {
+    return flown > 0 ? Math.floor(flown / every) : 0;
+}
+
+/** How far along an arc a point `u` of the way is, in meters, near enough:
+ *  the arc walked in twenty straight pieces. */
+export function arcLength(from, to, peak, u) {
+    let length = 0;
+    let last = from;
+    const steps = Math.max(1, Math.ceil(u * 20));
+    for (let i = 1; i <= steps; i++) {
+        const at = arcAt(from, to, peak, (u * i) / steps);
+        length += Math.hypot(at[0] - last[0], at[1] - last[1], at[2] - last[2]);
+        last = at;
+    }
+    return length;
+}
+
+/**
+ * A puff of smoke `age` seconds old that began at `from`: where it is (risen,
+ * and leaning with the wind, which blows toward +X), how big, and how much of
+ * itself is left, or null once it is gone.
+ */
+export function puffAt(from, age, wind, kind) {
+    const u = age / kind.life;
+    if (!(u >= 0) || u >= 1) return null;
+    return {
+        point: [from[0] + kind.lean * wind * age * (0.4 + u), from[1] + kind.rise * age, from[2]],
+        size: kind.size * (0.5 + 1.5 * u),
+        strength: (1 - u) * Math.min(1, u * 6)
+    };
+}
+
+/** How many puffs a fire has sent up by `time`, one every `every` seconds. */
+export function puffsOf(time, every) {
+    return time > 0 ? Math.floor(time / every) : 0;
+}
+
+/** How bright a fire's flame is at `time`, 0.55 to 1: it never holds still. */
+export function flameAt(index, time) {
+    const t = time * 7 + index * 3.1;
+    return 0.775 + 0.14 * Math.sin(t) + 0.085 * Math.sin(t * 2.7 + 1.3);
+}
+
+/**
+ * Where searchlight `index` points at `time`: a yaw (to the right) and a
+ * pitch (up), sweeping slowly and never the same way as its neighbor.
+ */
+export function beamAim(index, time, lights) {
+    const spot = lights.spots[index];
+    const yaw = spot.bearing + lights.swing * Math.sin(time * lights.rate[0] + index * 2.1);
+    const mid = (lights.pitch[0] + lights.pitch[1]) / 2;
+    const half = (lights.pitch[1] - lights.pitch[0]) / 2;
+    return { yaw, pitch: mid + half * Math.sin(time * lights.rate[1] + index * 1.3) };
+}
+
+/** How brightly a searchlight shows: faint at dusk, and more as it darkens. */
+export function beamShare(dark, lights) {
+    return lerp(lights.dim, lights.bright, Math.max(0, Math.min(1, dark)));
+}
+
+/** The radar's turn at `time`, radians. */
+export function radarTurn(time, radar) {
+    return (time / radar.turn) * Math.PI * 2;
+}
+
+/**
+ * How the windsock hangs: `droop` radians below level (none of it in a full
+ * wind) and a `sway` from side to side that never stops.
+ */
+export function windsockAt(time, wind, sock) {
+    const w = Math.max(0, Math.min(1, wind));
+    return {
+        droop: sock.droop * (1 - w) + sock.flutter * Math.sin(time * (3 + w * 5)),
+        sway: sock.flutter * (0.5 + w) * Math.sin(time * (2.3 + w * 4) + 1)
+    };
+}
+
+// ---- Gulls --------------------------------------------------------------------------
+
+/** The flocks at rest: one a spot, none of them in the air. `upAt` is when a
+ *  flock last went up, or null. */
+export function createGulls(gulls) {
+    const random = seeded(gulls.seed);
+    return {
+        flocks: gulls.spots.map((spot) => ({
+            spot,
+            upAt: null,
+            birds: Array.from({ length: gulls.each }, () => ({
+                dx: (random() * 2 - 1) * gulls.spread, dz: (random() * 2 - 1) * gulls.spread,
+                way: random() * Math.PI * 2, phase: random()
+            }))
+        }))
+    };
+}
+
+/**
+ * Send up any resting flock a foot has come down near. `steps` are this
+ * frame's footfalls, `{ x, z }` each. A flock in the air stays there for its
+ * `seconds`, and comes down where it went up. Returns how many went up.
+ */
+export function stepGulls(state, steps, time, gulls) {
+    let went = 0;
+    for (const flock of state.flocks) {
+        if (flock.upAt !== null && time - flock.upAt >= gulls.seconds) flock.upAt = null;
+        if (flock.upAt !== null) continue;
+        if (steps.some((step) => Math.hypot(step.x - flock.spot.x, step.z - flock.spot.z) < gulls.scare)) {
+            flock.upAt = time;
+            went += 1;
+        }
+    }
+    return went;
+}
+
+/**
+ * One gull at `time`: `{ point, heading, wings }`. At rest it stands where it
+ * was, wings folded (`wings` 0). In the air it goes up and out the way it
+ * faces, wheels round, and comes back, beating its wings (`wings` from -1 to
+ * 1).
+ */
+export function gullAt(flock, bird, time, gulls) {
+    const rest = [flock.spot.x + bird.dx, 0.4, flock.spot.z + bird.dz];
+    if (flock.upAt === null) return { point: rest, heading: bird.way, wings: 0 };
+    const u = Math.max(0, Math.min(1, (time - flock.upAt) / gulls.seconds));
+    // Up and out and back: nothing at either end, all of it in the middle.
+    const away = Math.sin(u * Math.PI);
+    const way = bird.way + u * 4.2;
+    return {
+        point: [
+            rest[0] + Math.sin(way) * gulls.out * away * (0.6 + 0.4 * bird.phase),
+            rest[1] + gulls.up * away * (0.7 + 0.3 * bird.phase),
+            rest[2] + Math.cos(way) * gulls.out * away * (0.6 + 0.4 * bird.phase)
+        ],
+        heading: way + Math.PI / 2,
+        wings: Math.sin((time * gulls.flap + bird.phase) * Math.PI * 2)
+    };
+}

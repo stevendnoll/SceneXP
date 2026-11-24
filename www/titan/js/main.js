@@ -190,8 +190,10 @@ const was = new Map();
 const now = new Map();
 // Which view is drawing which titan.
 const assigned = new Map();
-// What the background is told of the titans this frame (ambientview.js).
+// What the background is told of the titans this frame (ambientview.js), and
+// where their feet have come down since it was last told.
 let watched = [];
+let footfalls = [];
 
 const el = {};
 const EYE = { x: 0, y: CONFIG.seat.eyeHeight, z: 0 };
@@ -713,6 +715,7 @@ function startRun(difficulty, { skip = 0 } = {}) {
     strikeLands = null;
     storm.reset();
     ambient.reset();
+    footfalls = [];
     state.stopped = false;
     taps = [];
     wanted.ammo = wanted.repair = wanted.air = false;
@@ -928,6 +931,7 @@ function handle(events, healthBefore) {
                 else weaponView.blast(event.point);
                 break;
             case 'footfall':
+                footfalls.push({ x: event.x, z: event.z });
                 // Dust where a foot comes down, once the titan can be seen at all.
                 if (event.range < CONFIG.fog.far) bursts.burst([event.x, 3, event.z], 'footfall');
                 break;
@@ -1181,10 +1185,14 @@ function frameSetting(delta) {
         time: stormTime,
         delta: moved,
         titans: playing ? watched : [],
+        steps: playing ? footfalls : [],
         strength: strengthOf(qa.ambient, { mobile: state.mobile, calm: isCalm() }, CONFIG.ambient),
         wind: weather.wind,
+        dark: weather.dark,
+        calm: isCalm(),
         strikeAt: playing ? strikeLands : null
     });
+    footfalls = [];
     sea.update(sceneTime, weather.sea);
     cityView.update(sceneTime);
     // The city is drawn only while there is something to see it by.

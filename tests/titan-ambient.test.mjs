@@ -22,8 +22,11 @@ import { loadRealThree } from './helpers/real-three.mjs';
 const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
 const {
     strengthOf, hushed, createAmbient, lengthOf, drawPiece, stepAmbient, arcAt, rocketAt, aircraftOf, wreckageAt,
-    gunTarget, aimTo, turnToward, roundsBy, roundTo, gunPoint, emberSpots, emberPositions, blowOf, lightShare
+    gunTarget, aimTo, turnToward, roundsBy, roundTo, gunPoint, emberSpots, emberPositions, blowOf, lightShare,
+    recoilAt, sandbagSpots, puffsBy, arcLength, puffAt, puffsOf, flameAt, beamAim, beamShare, radarTurn, windsockAt,
+    createGulls, stepGulls, gullAt
 } = await import('../www/titan/js/ambient.js');
+const { onSpit, laneAside } = await import('../www/titan/js/world.js');
 const { createAmbientView } = await import('../www/titan/js/ambientview.js');
 const { isLand, landHalf } = await import('../www/titan/js/world.js');
 const { seeded, wheelSite } = await import('../www/titan/js/skyline.js');
@@ -619,9 +622,24 @@ describe('as it is drawn, on real three.js', () => {
             expect(light.material.blending).toBe(THREE.AdditiveBlending);
             expect(light.material.depthWrite).toBe(false);
         }
+        // Smoke takes light away, and fades itself the same way.
+        expect(view.smoke.material.fog).toBe(false);
+        expect(view.smoke.material.userData.selfFog).toBe(true);
+        expect(view.smoke.material.blending).toBe(THREE.SubtractiveBlending);
+        // three r186 draws a subtractive material only when it is premultiplied.
+        expect(view.smoke.material.premultipliedAlpha).toBe(true);
+        for (const one of view.lights) {
+            expect(one.beam.material.fog).toBe(false);
+            expect(one.beam.material.userData.selfFog).toBe(true);
+            expect(one.beam.material.blending).toBe(THREE.AdditiveBlending);
+        }
+        let solid = 0;
         view.group.traverse((object) => {
-            if (object.material) expect([object.name, object.material.fog]).toEqual([object.name, true]);
+            if (!object.material || object.name === 'searchlight-beam') return;
+            solid += 1;
+            expect([object.name, object.material.fog]).toEqual([object.name, true]);
         });
+        expect(solid).toBeGreaterThan(40);
     });
 
     test('THE NEIGHBORS\' TRACERS ARE NOT THE VISITOR\'S: thinner, dimmer, and cold where the visitor\'s are warm', () => {
@@ -807,5 +825,570 @@ describe('as it is drawn, on real three.js', () => {
                 expect([aspect.toFixed(2), time, thirds.every((n) => n > 0)]).toEqual([aspect.toFixed(2), time, true]);
             }
         }
+    });
+});
+
+describe('DRESSED (TASKS E3): the arithmetic of the new pieces', () => {
+    const G = A.guns;
+
+    test('a barrel kicks all the way back at its round, is home again by the time it settles, and only ever comes forward', () => {
+        expect(recoilAt(0, G)).toBe(G.kick);
+        expect(recoilAt(G.settle, G)).toBe(0);
+        expect(recoilAt(G.settle * 5, G)).toBe(0);
+        expect(recoilAt(-0.1, G)).toBe(0);
+        expect(recoilAt(Infinity, G)).toBe(0);
+        let last = G.kick;
+        for (let since = 0; since <= G.settle; since += G.settle / 20) {
+            expect(recoilAt(since, G)).toBeLessThanOrEqual(last + 1e-12);
+            last = recoilAt(since, G);
+        }
+        // Home before the next round of a burst is due.
+        expect(G.settle).toBeLessThan(1 / G.rate);
+        expect(G.kick).toBeLessThan(G.barrel[2] / 4);
+    });
+
+    test('each gun has a low ring of sandbags across its front, and none behind it', () => {
+        G.spots.forEach((spot, index) => {
+            const bags = sandbagSpots(index, CONFIG);
+            const at = gunPoint(index, CONFIG);
+            expect(bags).toHaveLength(G.bags);
+            for (const bag of bags) {
+                expect(Math.hypot(bag.x - at[0], bag.z - at[2])).toBeCloseTo(G.ring, 9);
+                // Toward the field, which is where the titans are.
+                expect(bag.z).toBeLessThan(at[2] + G.ring * Math.cos(G.arc / 2) + 1e-9);
+                expect(bag.z).toBeLessThan(at[2] + 1);
+            }
+            // The middle one is dead ahead of the gun, square to it.
+            const middle = bags[(G.bags - 1) / 2];
+            expect(middle.x).toBeCloseTo(at[0], 9);
+            expect(middle.z).toBeCloseTo(at[2] - G.ring, 9);
+            expect(middle.turn).toBeCloseTo(0, 12);
+            expect(bags[0].x).toBeLessThan(at[0]);
+            expect(bags[G.bags - 1].x).toBeGreaterThan(at[0]);
+        });
+        // Lower than the barrels, so nothing is fired through them.
+        expect(G.bag[1]).toBeLessThan(G.height);
+        expect(G.ring).toBeLessThan(G.barrel[2]);
+    });
+
+    test('a trail is laid by distance flown, a puff every so many meters, so a pause lays none', () => {
+        expect(puffsBy(0, 46)).toBe(0);
+        expect(puffsBy(45.9, 46)).toBe(0);
+        expect(puffsBy(46, 46)).toBe(1);
+        expect(puffsBy(460.5, 46)).toBe(10);
+        expect(puffsBy(-20, 46)).toBe(0);
+        // An arc with no peak is a straight line, and its length is the line's.
+        expect(arcLength([0, 0, 0], [300, 0, -400], 0, 1)).toBeCloseTo(500, 6);
+        expect(arcLength([0, 0, 0], [300, 0, -400], 0, 0.5)).toBeCloseTo(250, 6);
+        // With a peak it is longer, and it only ever grows along the way.
+        const from = [0, 16, 60];
+        const to = [100, 0, -640];
+        expect(arcLength(from, to, P.salvo.peak, 1)).toBeGreaterThan(Math.hypot(100, 16, 700));
+        let last = 0;
+        for (let u = 0.05; u <= 1; u += 0.05) {
+            const now = arcLength(from, to, P.salvo.peak, u);
+            expect(now).toBeGreaterThan(last);
+            last = now;
+        }
+        // A rocket lays a dozen or two on its way, not hundreds.
+        expect(puffsBy(last, A.trail.rocket)).toBeGreaterThan(10);
+        expect(puffsBy(last, A.trail.rocket)).toBeLessThan(30);
+    });
+
+    test('A PUFF OF SMOKE RISES, SWELLS, LEANS WITH THE WIND AND IS GONE: and in still air it stands straight up', () => {
+        const K = A.smoke.column;
+        const from = [10, 20, -300];
+        expect(puffAt(from, -0.1, 1, K)).toBeNull();
+        expect(puffAt(from, K.life, 1, K)).toBeNull();
+        const young = puffAt(from, K.life * 0.1, 1, K);
+        const old = puffAt(from, K.life * 0.9, 1, K);
+        expect(old.point[1]).toBeGreaterThan(young.point[1]);
+        expect(old.point[1]).toBeCloseTo(20 + K.rise * K.life * 0.9, 9);
+        expect(old.size).toBeGreaterThan(young.size * 1.5);
+        // Downwind, which is toward +X, and further the older it is.
+        expect(young.point[0]).toBeGreaterThan(10);
+        expect(old.point[0] - 10).toBeGreaterThan((young.point[0] - 10) * 9);
+        expect(old.point[2]).toBe(-300);
+        const still = puffAt(from, K.life * 0.9, 0, K);
+        expect(still.point[0]).toBe(10);
+        expect(still.point[1]).toBe(old.point[1]);
+        // It comes in from nothing and goes out to nothing.
+        expect(puffAt(from, 0, 1, K).strength).toBe(0);
+        expect(puffAt(from, K.life * 0.3, 1, K).strength).toBeGreaterThan(0.5);
+        expect(puffAt(from, K.life * 0.999, 1, K).strength).toBeLessThan(0.01);
+        // A trail is small and brief beside a column.
+        expect(A.smoke.trail.life).toBeLessThan(K.life / 3);
+        expect(A.smoke.trail.size).toBeLessThan(K.size / 2);
+    });
+
+    test('a fire sends up a puff every so often, and its flame never holds still or goes out', () => {
+        expect(puffsOf(0, 0.42)).toBe(0);
+        expect(puffsOf(0.41, 0.42)).toBe(0);
+        expect(puffsOf(4.3, 0.42)).toBe(10);
+        expect(puffsOf(-3, 0.42)).toBe(0);
+        const seen = new Set();
+        for (let time = 0; time < 20; time += 0.05) {
+            const level = flameAt(0, time);
+            expect(level).toBeGreaterThanOrEqual(0.55 - 1e-12);
+            expect(level).toBeLessThanOrEqual(1 + 1e-12);
+            seen.add(level.toFixed(2));
+        }
+        expect(seen.size).toBeGreaterThan(20);
+        expect(flameAt(1, 3)).not.toBe(flameAt(0, 3));
+        // The two fires are on the land, clear of the gun, one to each side.
+        const [left, right] = A.fires.spots;
+        expect(left.at[0]).toBeLessThan(0);
+        expect(right.at[0]).toBeGreaterThan(0);
+        for (const fire of A.fires.spots) {
+            expect(onSpit(fire.at[0], fire.at[2], CONFIG)).toBe(true);
+            expect(Math.hypot(fire.at[0], fire.at[2])).toBeGreaterThan(150);
+        }
+        // One is an airliner of the barricade, and the other a hangar's roof.
+        expect(left.at[2]).toBe(-CONFIG.world.barricade.range);
+        expect(CONFIG.world.hangars.some((h) => h.x === right.at[0] && h.z === right.at[2] && h.height === right.at[1])).toBe(true);
+        // A column's smoke for a whole life fits the pool beside a salvo's trails.
+        const columns = A.fires.spots.length * Math.ceil(A.smoke.column.life / A.fires.every);
+        expect(columns).toBeLessThan(A.smoke.pool * 0.4);
+    });
+
+    test('THE SEARCHLIGHTS SWEEP THE SKY AND NEVER THE FIELD: always well above level, inside their swing, and never together', () => {
+        const L = A.searchlights;
+        const seen = L.spots.map(() => ({ yaw: new Set(), low: Infinity, high: -Infinity }));
+        for (let time = 0; time < 240; time += 0.25) {
+            const aims = L.spots.map((_, index) => beamAim(index, time, L));
+            aims.forEach((aim, index) => {
+                expect(Math.abs(aim.yaw - L.spots[index].bearing)).toBeLessThanOrEqual(L.swing + 1e-12);
+                expect(aim.pitch).toBeGreaterThanOrEqual(L.pitch[0] - 1e-12);
+                expect(aim.pitch).toBeLessThanOrEqual(L.pitch[1] + 1e-12);
+                seen[index].yaw.add(aim.yaw.toFixed(2));
+                seen[index].low = Math.min(seen[index].low, aim.pitch);
+                seen[index].high = Math.max(seen[index].high, aim.pitch);
+            });
+            expect(aims[0].yaw).not.toBe(aims[1].yaw);
+        }
+        for (const one of seen) {
+            expect(one.yaw.size).toBeGreaterThan(60);
+            expect(one.high - one.low).toBeGreaterThan((L.pitch[1] - L.pitch[0]) * 0.9);
+        }
+        // Above the tallest titan's head where it stands, so a beam never
+        // lies across the thing being aimed at.
+        expect(L.pitch[0] / DEG).toBeGreaterThan(15);
+        // Faint at dusk, and brighter as the storm darkens.
+        expect(beamShare(0, L)).toBe(L.dim);
+        expect(beamShare(1, L)).toBe(L.bright);
+        expect(beamShare(0.5, L)).toBeCloseTo((L.dim + L.bright) / 2, 12);
+        expect(beamShare(7, L)).toBe(L.bright);
+        expect(L.dim).toBeLessThan(0.1);
+        // At either end of the line, outside the neighboring guns.
+        expect(L.spots[0].x).toBeLessThan(Math.min(...A.guns.spots.map((s) => s.x)));
+        expect(L.spots[1].x).toBeGreaterThan(Math.max(...A.guns.spots.map((s) => s.x)));
+    });
+
+    test('the radar turns once in its seconds, and the windsock stands out as the wind rises and never hangs still', () => {
+        expect(radarTurn(0, A.radar)).toBe(0);
+        expect(radarTurn(A.radar.turn, A.radar)).toBeCloseTo(Math.PI * 2, 12);
+        const S = A.windsock;
+        const calm = [];
+        const windy = [];
+        for (let time = 0; time < 30; time += 0.1) {
+            calm.push(windsockAt(time, 0, S));
+            windy.push(windsockAt(time, 1, S));
+        }
+        const mean = (list, key) => list.reduce((n, v) => n + v[key], 0) / list.length;
+        expect(mean(calm, 'droop')).toBeCloseTo(S.droop, 1);
+        expect(mean(windy, 'droop')).toBeCloseTo(0, 1);
+        for (const list of [calm, windy]) {
+            expect(new Set(list.map((v) => v.droop.toFixed(3))).size).toBeGreaterThan(20);
+            expect(new Set(list.map((v) => v.sway.toFixed(3))).size).toBeGreaterThan(20);
+        }
+        // It whips harder in a wind.
+        const reach = (list) => Math.max(...list.map((v) => Math.abs(v.sway)));
+        expect(reach(windy)).toBeGreaterThan(reach(calm) * 2);
+        expect(windsockAt(3, 5, S)).toEqual(windsockAt(3, 1, S));
+        // Beside the runway and not on it, on the land, near the gun.
+        expect(Math.abs(S.x)).toBeGreaterThan(CONFIG.world.runway.half);
+        expect(onSpit(S.x, S.z, CONFIG)).toBe(true);
+    });
+});
+
+describe('the gulls', () => {
+    const Q = A.gulls;
+
+    test('a flock at each spot, every bird near it, the same every time, on the land where a titan will walk', () => {
+        const state = createGulls(Q);
+        expect(state.flocks).toHaveLength(Q.spots.length);
+        expect(createGulls(Q)).toEqual(state);
+        state.flocks.forEach((flock, i) => {
+            expect(flock.spot).toBe(Q.spots[i]);
+            expect(flock.upAt).toBeNull();
+            expect(flock.birds).toHaveLength(Q.each);
+            for (const bird of flock.birds) {
+                expect(Math.abs(bird.dx)).toBeLessThanOrEqual(Q.spread);
+                expect(Math.abs(bird.dz)).toBeLessThanOrEqual(Q.spread);
+            }
+            expect(onSpit(flock.spot.x, flock.spot.z, CONFIG)).toBe(true);
+            // Within a foot's scare of some lane, or it would never go up.
+            const nearest = Math.min(...CONFIG.lanes.map((spec) => Math.abs(laneAside(spec, -flock.spot.z, CONFIG.stages.release) - flock.spot.x)));
+            expect([i, nearest < Q.scare]).toEqual([i, true]);
+        });
+    });
+
+    test('A FOOT COMING DOWN NEAR A FLOCK SENDS IT UP, and only that flock', () => {
+        const state = createGulls(Q);
+        const spot = Q.spots[1];
+        expect(stepGulls(state, [], 5, Q)).toBe(0);
+        // Just outside its scare: nothing.
+        expect(stepGulls(state, [{ x: spot.x + Q.scare + 1, z: spot.z }], 5, Q)).toBe(0);
+        const others = Q.spots.filter((s, i) => i !== 1 && Math.hypot(s.x - spot.x - 20, s.z - spot.z) < Q.scare).length;
+        expect(stepGulls(state, [{ x: spot.x + 20, z: spot.z }], 6, Q)).toBe(1 + others);
+        expect(state.flocks[1].upAt).toBe(6);
+        expect(state.flocks.filter((flock) => flock.upAt !== null)).toHaveLength(1 + others);
+    });
+
+    test('a flock in the air is not sent up again, and it comes down when its time is up, ready for the next foot', () => {
+        const state = createGulls(Q);
+        const step = [{ x: Q.spots[0].x, z: Q.spots[0].z }];
+        stepGulls(state, step, 10, Q);
+        expect(stepGulls(state, step, 12, Q)).toBe(0);
+        expect(state.flocks[0].upAt).toBe(10);
+        stepGulls(state, [], 10 + Q.seconds - 0.01, Q);
+        expect(state.flocks[0].upAt).toBe(10);
+        stepGulls(state, [], 10 + Q.seconds, Q);
+        expect(state.flocks[0].upAt).toBeNull();
+        expect(stepGulls(state, step, 10 + Q.seconds + 1, Q)).toBe(1);
+        expect(state.flocks[0].upAt).toBe(10 + Q.seconds + 1);
+    });
+
+    test('at rest a gull stands where it was with its wings folded, and in the air it goes up and out, beats its wings, and comes back', () => {
+        const state = createGulls(Q);
+        const flock = state.flocks[0];
+        const bird = flock.birds[0];
+        const rest = gullAt(flock, bird, 3, Q);
+        expect(rest.point).toEqual([flock.spot.x + bird.dx, 0.4, flock.spot.z + bird.dz]);
+        expect(rest.wings).toBe(0);
+        expect(gullAt(flock, bird, 9, Q)).toEqual(rest);
+        flock.upAt = 20;
+        // The moment it goes up and the moment it lands, it is where it rests.
+        for (const time of [20, 20 + Q.seconds]) {
+            const at = gullAt(flock, bird, time, Q).point;
+            at.forEach((v, i) => expect(v).toBeCloseTo(rest.point[i], 6));
+        }
+        let highest = 0;
+        let furthest = 0;
+        const wings = new Set();
+        for (let time = 20; time <= 20 + Q.seconds; time += 0.05) {
+            const now = gullAt(flock, bird, time, Q);
+            highest = Math.max(highest, now.point[1]);
+            furthest = Math.max(furthest, Math.hypot(now.point[0] - rest.point[0], now.point[2] - rest.point[2]));
+            expect(Math.abs(now.wings)).toBeLessThanOrEqual(1);
+            expect(now.point[1]).toBeGreaterThanOrEqual(0.4 - 1e-9);
+            wings.add(Math.sign(now.wings));
+        }
+        expect(highest).toBeGreaterThan(Q.up * 0.65);
+        expect(highest).toBeLessThanOrEqual(Q.up + 0.5);
+        expect(furthest).toBeGreaterThan(Q.out * 0.5);
+        expect(furthest).toBeLessThanOrEqual(Q.out + 1e-9);
+        expect(wings.has(1) && wings.has(-1)).toBe(true);
+        // Half way up it is at its highest.
+        expect(gullAt(flock, bird, 20 + Q.seconds / 2, Q).point[1]).toBeCloseTo(highest, 1);
+        // Under a walker's waist, so a flock never hides a weak point.
+        expect(Q.up).toBeLessThan(buildOf('walker', CONFIG.titans).height / 2);
+    });
+});
+
+describe('DRESSED (TASKS E3): as it is drawn, on real three.js', () => {
+    let THREE;
+    beforeAll(async () => {
+        THREE = await loadRealThree();
+        globalThis.THREE = THREE;
+    });
+    afterAll(() => { delete globalThis.THREE; });
+
+    const make = (options = {}) => {
+        const built = buildScene(CONFIG, { aspect: 16 / 9 });
+        return { built, view: createAmbientView(built.scene, CONFIG, options) };
+    };
+    const emerged = (x = 40, range = 300) => ({ living: true, stage: 'emerged', range, chest: [x, 62, -range] });
+    const frames = (view, seconds, of, from = 0, each = () => {}) => {
+        for (let step = 1; step <= seconds * HZ; step++) {
+            const time = from + step / HZ;
+            view.sync({ time, delta: 1 / HZ, titans: [], strength: 1, ...of(time) });
+            each(time);
+        }
+    };
+    const sizeOf = (object) => new THREE.Box3().setFromObject(object).getSize(new THREE.Vector3());
+
+    test('a neighboring gun is a base in a ring of sandbags, with a shield, a breech and two barrels that turn together', () => {
+        const { view } = make();
+        expect(view.sandbags.count).toBe(A.guns.spots.length * A.guns.bags);
+        for (const gun of view.guns) {
+            const names = gun.cradle.children.map((child) => child.name).sort();
+            expect(names).toEqual(['neighbor-barrel', 'neighbor-barrel', 'neighbor-breech', 'neighbor-shield']);
+            expect(gun.barrels).toHaveLength(2);
+            // The barrels reach out past the shield, toward the field.
+            const shield = gun.cradle.children.find((child) => child.name === 'neighbor-shield');
+            expect(gun.barrels[0].position.z - A.guns.barrel[2] / 2).toBeLessThan(shield.position.z - 1);
+        }
+        // A bag sits on the berm, in front of its gun.
+        const matrix = new THREE.Matrix4();
+        const at = new THREE.Vector3();
+        view.sandbags.getMatrixAt(0, matrix);
+        at.setFromMatrixPosition(matrix);
+        expect(at.y).toBeCloseTo(CONFIG.world.ridge.top + A.guns.bag[1] / 2, 6);
+    });
+
+    test('ITS BARRELS KICK BACK WHEN IT FIRES AND COME HOME, and a small flash stands at the muzzle, unless effects are calmer', () => {
+        const run = (calm) => {
+            const { view } = make();
+            const target = emerged(120, 300);
+            let most = 0;
+            let kicked = 0;
+            const home = -A.guns.barrel[2] / 2;
+            // Before the first set piece, so the only lights are the two
+            // fires' and the muzzles'.
+            frames(view, 8, () => ({ titans: [target], calm }), 0, () => {
+                most = Math.max(most, view.state().lights);
+                for (const gun of view.guns) kicked = Math.max(kicked, gun.barrels[0].position.z - home);
+            });
+            return { most, kicked, rounds: view.state().rounds, view, home };
+        };
+        const plain = run(false);
+        const calm = run(true);
+        expect(plain.rounds).toBeGreaterThan(20);
+        expect(calm.rounds).toBe(plain.rounds);
+        // Both barrels of a gun together, back by no more than the kick.
+        expect(plain.kicked).toBeGreaterThan(A.guns.kick * 0.5);
+        expect(plain.kicked).toBeLessThanOrEqual(A.guns.kick + 1e-9);
+        expect(calm.kicked).toBeCloseTo(plain.kicked, 9);
+        // The fires are two lights each. A muzzle's flash is one more.
+        const fires = A.fires.spots.length * 2;
+        expect(calm.most).toBe(fires);
+        expect(plain.most).toBeGreaterThan(fires);
+        expect(plain.most).toBeLessThanOrEqual(fires + A.guns.spots.length);
+        // And once the firing stops, every barrel is home.
+        frames(plain.view, 2, () => ({ titans: [] }), 8);
+        for (const gun of plain.view.guns) for (const barrel of gun.barrels) expect(barrel.position.z).toBeCloseTo(plain.home, 9);
+        expect(A.guns.flash).toBeLessThan(0.1);
+    });
+
+    test('THE BACKGROUND\'S AIRCRAFT ARE NOT THE AIR STRIKE\'S: a fighter of its own shape, with two fins, and a transport as long as an airliner', () => {
+        const { view } = make();
+        const names = (plane) => plane.children.map((child) => child.name.replace(/^ambient-(aircraft|transport)-/, '')).sort();
+        const strike = CONFIG.airstrike.aircraft.parts.map((p) => p.name).sort();
+        expect(names(view.fighters[0])).not.toEqual(strike);
+        expect(names(view.fighters[0]).filter((name) => name === 'fin')).toHaveLength(2);
+        expect(names(view.fighters[0]).filter((name) => name === 'wing')).toHaveLength(2);
+        expect(names(view.fighters[1])).toEqual(names(view.fighters[0]));
+        // Smaller than the strike's aircraft is long, and swept.
+        for (const plane of [...view.fighters, view.transport]) plane.visible = true;
+        const fighter = sizeOf(view.fighters[0]);
+        expect(fighter.z).toBeGreaterThan(18);
+        expect(fighter.z).toBeLessThan(26);
+        expect(fighter.x).toBeGreaterThan(12);
+        const wing = view.fighters[0].children.find((child) => child.name.endsWith('wing'));
+        expect(Math.abs(wing.rotation.y)).toBeGreaterThan(0.3);
+        // The transport is an airliner, at the scale it is flown at.
+        const transport = sizeOf(view.transport);
+        expect(transport.z).toBeCloseTo((62 / 2 + 32.5 + 2.5) * P.transport.scale, 0);
+        expect(transport.z / P.transport.scale).toBeGreaterThan(CONFIG.world.airliner.length - 2);
+        expect(names(view.transport).filter((name) => name === 'engine')).toHaveLength(2);
+        expect(transport.x).toBeGreaterThan(transport.z * 0.7);
+    });
+
+    test('a fighter\'s engines burn behind it for as long as it flies, and the transport\'s do not', () => {
+        const { view } = make();
+        const none = { strength: 0 };
+        // Find a pair or a flyover, and count its lights.
+        let burning = 0;
+        let transportLights = null;
+        for (let step = 1; step <= 200 * HZ && burning < 30; step++) {
+            view.sync({ time: step / HZ, delta: 1 / HZ, titans: [], strength: 1 });
+            const s = view.state();
+            const fires = A.fires.spots.length * 2;
+            if (s.flying.length === 1 && s.flying[0] === 'transport') transportLights = s.lights - fires;
+            if (s.flying.length === 1 && (s.flying[0] === 'pair' || s.flying[0] === 'flyover')) {
+                expect(s.lights - fires).toBe(2);
+                burning += 1;
+            }
+        }
+        expect(burning).toBe(30);
+        expect(transportLights).toBe(0);
+        expect(none.strength).toBe(0);
+    });
+
+    test('THE FIRES SMOKE, AND THE SMOKE LEANS WITH THE WIND: more puffs as it burns, further downwind in a storm than at dusk', () => {
+        const lean = (wind) => {
+            const { view } = make();
+            // Held in a hush, so nothing else in the scene smokes.
+            const coming = [{ living: true, stage: 'hidden', range: 690, chest: [0, 60, -690] }];
+            let early = 0;
+            frames(view, 12, () => ({ titans: coming, wind }), 0, (time) => { if (Math.abs(time - 2) < 1e-9) early = view.state().smoke; });
+            const matrix = new THREE.Matrix4();
+            const at = new THREE.Vector3();
+            let furthest = -Infinity;
+            let highest = -Infinity;
+            let drawn = 0;
+            for (let i = 0; i < view.smoke.count; i++) {
+                view.smoke.getMatrixAt(i, matrix);
+                if (matrix.elements[0] === 0 && matrix.elements[5] === 0) continue;
+                at.setFromMatrixPosition(matrix);
+                drawn += 1;
+                if (at.x < 0) furthest = Math.max(furthest, at.x - A.fires.spots[0].at[0]);
+                highest = Math.max(highest, at.y);
+            }
+            return { early, late: view.state().smoke, furthest, highest, drawn };
+        };
+        const still = lean(0);
+        const storm = lean(1);
+        expect(still.early).toBeGreaterThan(2);
+        expect(still.late).toBeGreaterThan(still.early * 2);
+        expect(still.drawn).toBe(still.late);
+        // Standing straight up in still air, and well over to the side in a wind.
+        expect(still.furthest).toBeCloseTo(0, 6);
+        expect(storm.furthest).toBeGreaterThan(30);
+        // As high as the hangars and the towers, and under the pool.
+        expect(still.highest).toBeGreaterThan(40);
+        expect(storm.late).toBeLessThan(A.smoke.pool);
+    });
+
+    test('rockets and wreckage leave trails, the pool is never outgrown, and none of it is left when the background is switched off', () => {
+        const { view } = make();
+        let most = 0;
+        let withSalvo = 0;
+        let withoutAnything = Infinity;
+        for (let step = 1; step <= 240 * HZ; step++) {
+            view.sync({ time: step / HZ, delta: 1 / HZ, titans: [], strength: 1, wind: 0.5 });
+            const s = view.state();
+            most = Math.max(most, s.smoke);
+            if (s.flying.includes('salvo')) withSalvo = Math.max(withSalvo, s.smoke);
+            if (s.flying.length === 0 && step > 30 * HZ) withoutAnything = Math.min(withoutAnything, s.smoke);
+        }
+        // A salvo in the air smokes a good deal more than the fires alone.
+        expect(withSalvo).toBeGreaterThan(withoutAnything + 15);
+        expect(most).toBeLessThanOrEqual(A.smoke.pool);
+        expect(most).toBeLessThan(A.smoke.pool * 0.95);
+        // Switched off: the fires go out and the last of the smoke drifts away.
+        for (let step = 1; step <= 10 * HZ; step++) view.sync({ time: 240 + step / HZ, delta: 1 / HZ, titans: [], strength: 0 });
+        expect(view.state()).toMatchObject({ smoke: 0, lights: 0 });
+    });
+
+    test('the column the wreckage raises is three tiers on the water: a wide low skirt, a body, and a thin core that stands tallest', () => {
+        const { view } = make();
+        const state = createAmbient(A);
+        let piece = null;
+        for (let time = 0; time < 600 && !piece; time += 1 / HZ) piece = stepAmbient(state, { time, hush: false, strength: 1 }, CONFIG).find((p) => p.kind === 'wreckage') || null;
+        const top = piece.at + P.wreckage.seconds + P.wreckage.splash.rise;
+        for (let step = 1; step <= top * HZ; step++) view.sync({ time: step / HZ, delta: 1 / HZ, titans: [], strength: 1 });
+        expect(view.splash.visible).toBe(true);
+        view.splash.updateMatrixWorld(true);
+        const tier = (name) => new THREE.Box3().setFromObject(view.splash.children.find((child) => child.name === name));
+        const [skirt, body, core] = ['splash-skirt', 'splash-body', 'splash-core'].map(tier);
+        for (const one of [skirt, body, core]) expect(one.min.y).toBeCloseTo(CONFIG.sea.level, 3);
+        expect(core.max.y).toBeGreaterThan(body.max.y);
+        expect(body.max.y).toBeGreaterThan(skirt.max.y);
+        expect(skirt.max.x - skirt.min.x).toBeGreaterThan(body.max.x - body.min.x);
+        expect(body.max.x - body.min.x).toBeGreaterThan(core.max.x - core.min.x);
+        expect(core.max.y - core.min.y).toBeGreaterThan(P.wreckage.splash.height * 0.95);
+    });
+
+    test('the searchlights\' beams are in the sky, turn with the arithmetic, and show more as it darkens', () => {
+        const { view } = make();
+        const L = A.searchlights;
+        const lit = (dark) => { view.sync({ time: 12, delta: 1 / HZ, titans: [], strength: 1, dark }); return view.lights.map((one) => one.beam.material.color.r); };
+        const dusk = lit(0);
+        const storm = lit(1);
+        const full = new THREE.Color(L.color).r;
+        dusk.forEach((r, i) => {
+            expect(r).toBeCloseTo(full * L.dim, 9);
+            expect(storm[i]).toBeCloseTo(full * L.bright, 9);
+        });
+        view.lights.forEach((one, i) => {
+            const aim = beamAim(i, 12, L);
+            expect(one.lamp.rotation.x).toBeCloseTo(aim.pitch, 9);
+            expect(one.lamp.rotation.y).toBeCloseTo(-aim.yaw, 9);
+            // The beam's far end is high in the air, ahead of the line.
+            one.lamp.updateMatrixWorld(true);
+            const far = new THREE.Vector3(0, 0, -0.5).applyMatrix4(one.beam.matrixWorld);
+            expect(far.y).toBeGreaterThan(150);
+            expect(far.z).toBeLessThan(-200);
+            expect(new THREE.Box3().setFromObject(one.beam).getSize(new THREE.Vector3()).length()).toBeGreaterThan(L.length * 0.9);
+        });
+        // Switched off, there is no beam.
+        view.sync({ time: 13, delta: 1 / HZ, titans: [], strength: 0, dark: 1 });
+        for (const one of view.lights) expect(one.beam.visible).toBe(false);
+    });
+
+    test('the radar stands on the control tower and turns, and the windsock stands out in a wind', () => {
+        const { view } = make();
+        const tower = CONFIG.world.tower;
+        expect(view.radar.position.x).toBe(tower.x);
+        expect(view.radar.position.z).toBe(tower.z);
+        expect(view.radar.position.y).toBeGreaterThan(tower.height);
+        view.sync({ time: A.radar.turn / 4, delta: 1 / HZ, titans: [], strength: 1 });
+        expect(view.radar.rotation.y).toBeCloseTo(Math.PI / 2, 9);
+        const tip = (wind) => {
+            view.sync({ time: 7, delta: 1 / HZ, titans: [], strength: 1, wind });
+            view.sock.updateMatrixWorld(true);
+            const sock = view.pivot.children[0];
+            return new THREE.Vector3(0.5, 0, 0).applyMatrix4(sock.matrixWorld);
+        };
+        const limp = tip(0);
+        const out = tip(1);
+        // Downwind is +X. In a wind its tip is out to that side and up level
+        // with the pole's top, and in still air it hangs.
+        expect(out.x - A.windsock.x).toBeGreaterThan(A.windsock.length * 0.9);
+        expect(out.y).toBeGreaterThan(limp.y + 2);
+        expect(limp.y).toBeLessThan(A.windsock.pole - 3);
+    });
+
+    test('THE GULLS GO UP FROM UNDER A FOOT: every bird of that flock, off the ground and beating, and they settle again', () => {
+        const { view } = make();
+        const Q = A.gulls;
+        expect(view.birds.count).toBe(Q.spots.length * Q.each);
+        const matrix = new THREE.Matrix4();
+        const at = new THREE.Vector3();
+        const turn = new THREE.Quaternion();
+        const size = new THREE.Vector3();
+        const read = (i) => { view.birds.getMatrixAt(i, matrix); matrix.decompose(at, turn, size); return { y: at.y, span: size.x, x: at.x, z: at.z }; };
+        view.sync({ time: 1, delta: 1 / HZ, titans: [], strength: 1 });
+        expect(view.state().gulls).toBe(0);
+        // At rest: on the ground, wings folded.
+        for (let i = 0; i < Q.each; i++) {
+            expect(read(i).y).toBeCloseTo(0.4, 6);
+            expect(read(i).span).toBeCloseTo(Q.size * 0.3, 6);
+        }
+        // A foot comes down beside the first flock.
+        view.sync({ time: 2, delta: 1 / HZ, titans: [], strength: 1, steps: [{ x: Q.spots[0].x + 10, z: Q.spots[0].z }] });
+        expect(view.state().gulls).toBeGreaterThanOrEqual(1);
+        const spans = new Set();
+        frames(view, 3, () => ({}), 2, () => spans.add(read(0).span.toFixed(1)));
+        for (let i = 0; i < Q.each; i++) expect(read(i).y).toBeGreaterThan(8);
+        // The wings beat: wide and narrow by turns.
+        expect(spans.size).toBeGreaterThan(3);
+        // They come back down where they were.
+        frames(view, Q.seconds, () => ({}), 5);
+        expect(view.state().gulls).toBe(0);
+        expect(read(0).y).toBeCloseTo(0.4, 6);
+        // With the background off there are no gulls to see.
+        view.sync({ time: 40, delta: 1 / HZ, titans: [], strength: 0 });
+        for (let i = 0; i < view.birds.count; i++) {
+            view.birds.getMatrixAt(i, matrix);
+            // Shrunk to nothing: no width, no height, no depth.
+            expect(Math.abs(matrix.elements[0]) + Math.abs(matrix.elements[5]) + Math.abs(matrix.elements[10])).toBe(0);
+        }
+    });
+
+    test('a new run puts the smoke out, lands the gulls and brings every barrel home', () => {
+        const { view } = make();
+        const Q = A.gulls;
+        frames(view, 12, (time) => ({ titans: [emerged(120, 300)], steps: time < 0.1 ? [{ x: Q.spots[0].x, z: Q.spots[0].z }] : [] }));
+        expect(view.state().smoke).toBeGreaterThan(5);
+        expect(view.state().rounds).toBeGreaterThan(0);
+        view.reset();
+        view.sync({ time: 0, delta: 0, titans: [], strength: 1 });
+        expect(view.state()).toMatchObject({ rounds: 0, gulls: 0, begun: 1 });
+        // Only the puffs this very frame sent up.
+        expect(view.state().smoke).toBe(0);
+        for (const gun of view.guns) for (const barrel of gun.barrels) expect(barrel.position.z).toBeCloseTo(-A.guns.barrel[2] / 2, 9);
     });
 });

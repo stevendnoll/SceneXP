@@ -491,7 +491,18 @@ export const TITAN_CONFIG = Object.freeze({
         guns: {
             spots: [{ x: -27, z: -5 }, { x: 29, z: -6 }, { x: -60, z: -4 }, { x: 63, z: -4 }],
             height: 1.5, turn: 0.7, burst: 1.3, rest: 2.3, rate: 7, scatter: 0.014,
-            base: [2.2, 1.1, 2.2], barrel: [0.32, 0.32, 4.6], apart: 0.9, color: 0x4f4b45
+            base: [2.2, 1.1, 2.2], barrel: [0.32, 0.32, 4.6], apart: 0.9, color: 0x4f4b45,
+            // DRESSED (TASKS E3). A barrel kicks back `kick` meters at each
+            // round and is home again in `settle` seconds. The shield turns
+            // with the barrels. A low ring of sandbags stands in front:
+            // `bags` of them round an arc of `arc` radians, `ring` meters
+            // out, each `bag` in size.
+            kick: 0.55, settle: 0.14,
+            shield: [2.9, 1.5, 0.16], breech: [1.5, 0.9, 1.5],
+            bags: 7, arc: 2.5, ring: 3.1, bag: [1.3, 0.55, 0.7], sand: 0x8a7b62,
+            // The flash at the muzzle: small, and only as long as this.
+            // Under calmer effects there is none.
+            flash: 0.06
         },
         // The neighbors' tracers: thinner and dimmer than the visitor's, and
         // cold where the visitor's are warm, so the two streams are never
@@ -541,14 +552,99 @@ export const TITAN_CONFIG = Object.freeze({
                 splash: { height: 44, width: 9, rise: 0.45, fall: 1.7 }
             }
         },
-        // The lights of the set pieces: a rocket, a bloom in the fog, the
-        // wreckage. Added light, seen through the fog with a floor under
-        // it, as a lamp is.
+        // The lights of the background: a rocket, the burst where it
+        // lands, the wreckage, a muzzle, an afterburner, a fire on the
+        // field. Added light, each a soft square.
         glow: {
-            pool: 20, floor: 0.3,
+            pool: 40, floor: 0.3,
             rocket: { size: 5, color: 0xffc27a },
-            bloom: { size: 60, color: 0xb24a1e },
-            wreckage: { size: 16, color: 0xff7a2a }
+            bloom: { size: 46, color: 0xd9682a },
+            wreckage: { size: 16, color: 0xff7a2a },
+            muzzle: { size: 1.9, color: 0xcfe0f2 },
+            burner: { size: 3.4, color: 0x9fc4ff },
+            flame: { size: 15, color: 0xff7a26 }
+        },
+        // SMOKE TAKES LIGHT AWAY (T3's lesson: the sky here is pale, and
+        // light added to a pale ground hardly shows). Each kind's color is
+        // the share of red, green and blue a puff REMOVES. A puff lasts
+        // `life` seconds, swells from `size`, rises `rise` meters a second
+        // and leans with the wind `lean` meters a second at full wind.
+        smoke: {
+            pool: 128,
+            trail: { size: 5, life: 1.5, rise: 1, lean: 3, color: 0x2a2f33 },
+            column: { size: 20, life: 7, rise: 8, lean: 9, color: 0x5a5f64 }
+        },
+        // A rocket lays a puff of trail every this many meters it has flown,
+        // by distance and not by time, so a pause lays none and every screen
+        // sees the same trail. The wreckage does the same.
+        trail: { rocket: 46, wreckage: 30 },
+
+        // THE AIRCRAFT, DRESSED (TASKS E3). A fighter of its own, so the
+        // background's aircraft are never taken for the air strike's, and
+        // the transport as an airliner. Each part is a box: its size, where
+        // its middle is with the nose toward +Z, and a turn about the
+        // upright for a swept wing.
+        aircraft: {
+            color: 0x55585c,
+            fighter: [
+                { name: 'fuselage', size: [2.2, 2.1, 15], at: [0, 0, 0] },
+                { name: 'nose', size: [1.3, 1.2, 5], at: [0, -0.1, 9.6] },
+                { name: 'canopy', size: [1.1, 0.9, 3.2], at: [0, 1.2, 4.6] },
+                { name: 'wing', size: [7.4, 0.35, 6.2], at: [4.3, -0.1, -2.2], turn: -0.5 },
+                { name: 'wing', size: [7.4, 0.35, 6.2], at: [-4.3, -0.1, -2.2], turn: 0.5 },
+                { name: 'tailplane', size: [8.4, 0.3, 2.8], at: [0, 0, -7] },
+                { name: 'fin', size: [0.3, 3.3, 3.4], at: [1.5, 1.9, -6.2] },
+                { name: 'fin', size: [0.3, 3.3, 3.4], at: [-1.5, 1.9, -6.2] }
+            ],
+            // Where its two engines burn, behind it.
+            burners: [[0.75, 0, -8], [-0.75, 0, -8]],
+            // An airliner, 64 meters long (config `world.airliner`).
+            transport: [
+                { name: 'fuselage', size: [6, 6, 62], at: [0, 0, 0] },
+                { name: 'nose', size: [4.2, 4.4, 5], at: [0, -0.5, 32.5] },
+                { name: 'wing', size: [29, 0.9, 9], at: [14.5, -1.6, 0], turn: -0.42 },
+                { name: 'wing', size: [29, 0.9, 9], at: [-14.5, -1.6, 0], turn: 0.42 },
+                { name: 'engine', size: [2.7, 2.9, 6.5], at: [10, -3.6, 3.5] },
+                { name: 'engine', size: [2.7, 2.9, 6.5], at: [-10, -3.6, 3.5] },
+                { name: 'tailplane', size: [21, 0.7, 5.5], at: [0, 0.6, -27.5] },
+                { name: 'fin', size: [0.8, 11.5, 8.5], at: [0, 8.2, -26.5] }
+            ]
+        },
+
+        // FIRE ON THE FIELD. Each burns for the whole of a run: a flame that
+        // flickers at `at` and a column of smoke from it, a puff every
+        // `every` seconds. One is an airliner of the barricade and the
+        // other the roof of the further hangar.
+        fires: {
+            every: 0.42,
+            spots: [{ at: [-144, 9, -300] }, { at: [258, 21, -176] }]
+        },
+
+        // SEARCHLIGHTS at either end of the line, sweeping the sky: each
+        // beam is `length` long and `width` across, turns `swing` radians
+        // either side of its own bearing and tips between the two
+        // `pitch`es. They show more as the storm darkens (`dim` in clear
+        // dusk, `bright` in the storm).
+        searchlights: {
+            spots: [{ x: -112, z: -3, bearing: -0.35 }, { x: 116, z: -3, bearing: 0.4 }],
+            length: 560, width: 7, swing: 0.55, pitch: [0.3, 0.75], rate: [0.19, 0.13],
+            color: 0xcfe0ff, dim: 0.06, bright: 0.42
+        },
+        // The radar on the control tower: one turn in this many seconds.
+        radar: { size: [10, 3, 1.1], lift: 2.4, turn: 5, color: 0x9a968d },
+        // A windsock beside the runway. It stands out as the wind rises
+        // (`droop` radians below level in still air) and never hangs still.
+        windsock: { x: -46, z: -46, pole: 9, length: 5.5, girth: 1, droop: 1.15, flutter: 0.1, color: 0xd9582a },
+
+        // GULLS ON THE FIELD. A flock rests at each spot until a titan's
+        // foot comes down within `scare` meters, then goes up and out and
+        // comes back down when it is safe: `up` meters high, `out` meters
+        // wide, in `seconds`. Drawn `size` meters across, larger than
+        // life, since a gull at 300 meters is otherwise four pixels.
+        gulls: {
+            spots: [{ x: -58, z: -150 }, { x: 92, z: -236 }, { x: -24, z: -338 }, { x: 150, z: -128 }, { x: -150, z: -250 }],
+            each: 9, spread: 13, scare: 75, up: 46, out: 58, seconds: 10, size: 3.2, flap: 3.4,
+            seed: 337, color: 0xf0efe9
         },
         // Embers drifting past the lens: the cheapest depth cue there is.
         embers: {

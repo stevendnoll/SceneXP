@@ -2,13 +2,16 @@
 /**
  * ambientview.js - the background, drawn.
  *
- * AT E2 THIS IS THE MOTION IN BOXES (TASKS E2). Every moving thing is a
- * stand-in, made from the pools and the shapes that already exist, so that
- * how MUCH of it there should be is decided before any of it is made
- * beautiful: the neighboring guns are a box with two barrels, the aircraft
- * are the air strike's own airframe, a rocket is a light, the wreckage is a
- * box with a glow, and the column it raises in the bay is a white box. E3
- * dresses them, in the order Steve ranks them.
+ * E3: THE LIVING BATTLEFIELD, DRESSED (TASKS E3). E2 drew every moving thing
+ * as a stand-in, to settle how MUCH of it there should be. This is the same
+ * background with its own shapes: the neighboring guns in a ring of
+ * sandbags behind a shield, their barrels kicking back and flashing, a
+ * fighter that is not the air strike's aircraft and a transport that is an
+ * airliner, rockets on trails of smoke, wreckage that burns and smokes on
+ * its way down and throws up a column where it lands, two fires on the field
+ * with smoke leaning in the wind, searchlights, a radar, a windsock, and
+ * gulls that go up from under a titan's foot. All still the site's plain
+ * polygons.
  *
  * WHAT IS WHERE IS ambient.js'S. This file reads it and draws, and holds as
  * little as it can.
@@ -18,13 +21,18 @@
  * one another's budget. Their tracers are thinner, dimmer and COLD where
  * the visitor's are warm, so the two are never taken for each other.
  *
- * WHAT IS LIGHT LOOKS AFTER ITS OWN FADING and says so (`selfFog`), and
- * what is solid takes the stage's fog. tests/titan-fog holds both.
+ * LIGHT IS ADDED AND SMOKE IS TAKEN AWAY. The sky here is pale, and light
+ * added to a pale ground hardly shows (T3's lesson), so a trail or a column
+ * of smoke is drawn the way the air strike's is: each puff removes a share
+ * of what is behind it. What is light looks after its own fading and says
+ * so (`selfFog`), smoke does too, and what is solid takes the stage's fog.
+ * tests/titan-fog holds all three.
  */
 
 import {
     createAmbient, stepAmbient, hushed, rocketAt, aircraftOf, wreckageAt, gunTarget, aimTo, turnToward, roundsBy,
-    roundTo, gunPoint, emberSpots, emberPositions, blowOf, lightShare
+    roundTo, gunPoint, emberSpots, emberPositions, blowOf, lightShare, recoilAt, sandbagSpots, puffsBy, arcLength,
+    puffAt, puffsOf, flameAt, beamAim, beamShare, radarTurn, windsockAt, createGulls, stepGulls, gullAt
 } from './ambient.min.js';
 import { createTracers, createBursts, glowTexture, billboardMatrix } from './effects.min.js';
 import { fogAt } from './field.min.js';
@@ -33,77 +41,157 @@ import { fogAt } from './field.min.js';
 export function createAmbientView(scene, config, { mobile = false } = {}) {
     const A = config.ambient;
     const P = A.pieces;
+    const G = A.guns;
     const group = new THREE.Group();
     group.name = 'ambient';
     const cube = new THREE.BoxGeometry(1, 1, 1);
+    const matrix = new THREE.Matrix4();
+    const tint = new THREE.Color();
+    const at3 = new THREE.Vector3();
+    const turn4 = new THREE.Quaternion();
+    const size3 = new THREE.Vector3();
+    const euler = new THREE.Euler(0, 0, 0, 'YXZ');
+    const eyeAt = [0, config.seat.eyeHeight, 0];
+    const eye = { x: eyeAt[0], y: eyeAt[1], z: eyeAt[2] };
 
-    // ---- The neighboring guns: a base, and two barrels that turn and tip.
-    const steel = new THREE.MeshLambertMaterial({ color: A.guns.color, flatShading: true });
-    const guns = A.guns.spots.map((spot, index) => {
+    /** A box of a size at a place, in a parent. */
+    const part = (parent, material, size, at, name) => {
+        const mesh = new THREE.Mesh(cube, material);
+        mesh.scale.set(size[0], size[1], size[2]);
+        mesh.position.set(at[0], at[1], at[2]);
+        mesh.name = name;
+        parent.add(mesh);
+        return mesh;
+    };
+
+    // ---- The neighboring guns: a base in a ring of sandbags, and a shield,
+    // a breech and two barrels that turn and tip together.
+    const steel = new THREE.MeshLambertMaterial({ color: G.color, flatShading: true });
+    const guns = G.spots.map((spot, index) => {
         const at = gunPoint(index, config);
         const mount = new THREE.Group();
         mount.name = 'neighbor-gun';
         mount.position.set(at[0], at[1], at[2]);
-        const base = new THREE.Mesh(cube, steel);
-        base.scale.set(A.guns.base[0], A.guns.base[1], A.guns.base[2]);
-        base.position.y = -A.guns.base[1] / 2;
-        base.name = 'neighbor-base';
-        mount.add(base);
+        part(mount, steel, G.base, [0, -G.base[1] / 2, 0], 'neighbor-base');
         const cradle = new THREE.Group();
         cradle.rotation.order = 'YXZ';
-        for (const side of [-1, 1]) {
-            const barrel = new THREE.Mesh(cube, steel);
-            barrel.scale.set(A.guns.barrel[0], A.guns.barrel[1], A.guns.barrel[2]);
-            // Pointing down -Z, like the visitor's own gun.
-            barrel.position.set(side * A.guns.apart / 2, 0, -A.guns.barrel[2] / 2);
-            barrel.name = 'neighbor-barrel';
-            cradle.add(barrel);
-        }
+        part(cradle, steel, G.shield, [0, 0.1, -0.9], 'neighbor-shield');
+        part(cradle, steel, G.breech, [0, 0, 0.2], 'neighbor-breech');
+        const barrels = [-1, 1].map((side) => part(cradle, steel, G.barrel, [side * G.apart / 2, 0, -G.barrel[2] / 2], 'neighbor-barrel'));
         mount.add(cradle);
         group.add(mount);
-        return { index, at, cradle, yaw: 0, pitch: 0, fired: 0 };
+        return { index, at, cradle, barrels, yaw: 0, pitch: 0, fired: 0, shotAt: -Infinity };
     });
+    // Every gun's sandbags, one draw.
+    const bags = G.spots.flatMap((_, index) => sandbagSpots(index, config));
+    const sandbags = new THREE.InstancedMesh(cube, new THREE.MeshLambertMaterial({ color: G.sand, flatShading: true }), bags.length);
+    sandbags.name = 'neighbor-sandbags';
+    sandbags.frustumCulled = false;
+    bags.forEach((bag, i) => {
+        at3.set(bag.x, config.world.ridge.top + G.bag[1] / 2, bag.z);
+        turn4.setFromEuler(euler.set(0, bag.turn, 0));
+        size3.set(G.bag[0], G.bag[1], G.bag[2]);
+        sandbags.setMatrixAt(i, matrix.compose(at3, turn4, size3));
+    });
+    sandbags.instanceMatrix.needsUpdate = true;
+    group.add(sandbags);
 
     // ---- Their tracers, and the spark where a round ends.
     const tracers = createTracers(scene, { ...config, tracers: A.tracers });
     tracers.mesh.name = 'ambient-tracers';
     const sparks = createBursts(scene, config, { kinds: A.sparks, size: A.sparks.pool, name: 'ambient-sparks' });
 
-    // ---- Aircraft: two of the strike's own airframe, and the transport.
-    const metal = new THREE.MeshLambertMaterial({ color: config.airstrike.aircraft.color, flatShading: true });
-    const airframe = (scale, name) => {
+    // ---- Aircraft: two fighters of the background's own, and the transport.
+    const metal = new THREE.MeshLambertMaterial({ color: A.aircraft.color, flatShading: true });
+    const airframe = (parts, scale, name) => {
         const plane = new THREE.Group();
         plane.name = name;
         plane.rotation.order = 'YXZ';
-        for (const part of config.airstrike.aircraft.parts) {
-            const mesh = new THREE.Mesh(cube, metal);
-            mesh.name = `${name}-${part.name}`;
-            mesh.scale.set(part.size[0], part.size[1], part.size[2]);
-            mesh.position.set(part.at[0], part.at[1], part.at[2]);
-            plane.add(mesh);
-        }
+        for (const spec of parts) part(plane, metal, spec.size, spec.at, `${name}-${spec.name}`).rotation.y = spec.turn || 0;
         plane.scale.setScalar(scale);
         plane.visible = false;
         group.add(plane);
         return plane;
     };
-    const fighters = [airframe(1, 'ambient-aircraft'), airframe(1, 'ambient-aircraft')];
-    // An airliner is about three of the strike's aircraft long.
-    const transport = airframe(config.world.airliner.length / 22 * P.transport.scale, 'ambient-transport');
+    const fighters = [airframe(A.aircraft.fighter, 1, 'ambient-aircraft'), airframe(A.aircraft.fighter, 1, 'ambient-aircraft')];
+    const transport = airframe(A.aircraft.transport, P.transport.scale, 'ambient-transport');
 
-    // ---- Wreckage, and the column it raises in the bay.
-    const chunk = new THREE.Mesh(cube, new THREE.MeshLambertMaterial({ color: config.city.dark, flatShading: true }));
+    // ---- Wreckage, and the column it raises in the bay: a wide low skirt,
+    // a middle, and a thin core that stands tallest.
+    const chunk = new THREE.Group();
     chunk.name = 'wreckage';
-    chunk.scale.setScalar(P.wreckage.size);
+    const rubble = new THREE.MeshLambertMaterial({ color: config.city.dark, flatShading: true });
+    part(chunk, rubble, [P.wreckage.size, P.wreckage.size * 0.6, P.wreckage.size * 0.8], [0, 0, 0], 'wreckage-slab');
+    part(chunk, rubble, [P.wreckage.size * 0.5, P.wreckage.size * 0.9, P.wreckage.size * 0.4], [P.wreckage.size * 0.3, P.wreckage.size * 0.2, 0], 'wreckage-spar').rotation.z = 0.6;
     chunk.visible = false;
     group.add(chunk);
-    const splash = new THREE.Mesh(cube, new THREE.MeshLambertMaterial({ color: config.sea.foam, flatShading: true }));
+    const white = new THREE.MeshLambertMaterial({ color: config.sea.foam, flatShading: true });
+    const splash = new THREE.Group();
     splash.name = 'splash';
+    const W = P.wreckage.splash.width;
+    const column = [
+        { mesh: part(splash, white, [1, 1, 1], [0, 0, 0], 'splash-skirt'), wide: W * 2.4, tall: 0.22 },
+        { mesh: part(splash, white, [1, 1, 1], [0, 0, 0], 'splash-body'), wide: W * 1.3, tall: 0.62 },
+        { mesh: part(splash, white, [1, 1, 1], [0, 0, 0], 'splash-core'), wide: W * 0.6, tall: 1 }
+    ];
+    // Each tier turned a little from the one under it, so the column is
+    // not a stack of squares.
+    column.forEach((tier, i) => { tier.mesh.rotation.y = i * 0.6; });
     splash.visible = false;
     group.add(splash);
+
+    // ---- Searchlights: a housing on the berm, and a beam of added light.
+    const L = A.searchlights;
+    const beamColor = new THREE.Color(L.color);
+    const lights = L.spots.map((spot) => {
+        const lamp = new THREE.Group();
+        lamp.name = 'searchlight';
+        lamp.position.set(spot.x, config.world.ridge.top + 1.4, spot.z);
+        lamp.rotation.order = 'YXZ';
+        part(lamp, steel, [1.6, 1.6, 1.8], [0, 0, 0], 'searchlight-housing');
+        const material = new THREE.MeshBasicMaterial({
+            color: 0x000000, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false
+        });
+        material.userData.selfFog = true;
+        const beam = new THREE.Mesh(cube, material);
+        beam.name = 'searchlight-beam';
+        beam.scale.set(L.width, L.width, L.length);
+        beam.position.z = -L.length / 2 - 1;
+        beam.frustumCulled = false;
+        lamp.add(beam);
+        group.add(lamp);
+        return { lamp, beam };
+    });
+
+    // ---- The radar, turning on the control tower, and the windsock.
+    const tower = config.world.tower;
+    const radar = part(group, new THREE.MeshLambertMaterial({ color: A.radar.color, flatShading: true }),
+        A.radar.size, [tower.x, tower.height + A.radar.lift, tower.z], 'radar');
+    const S = A.windsock;
+    const sock = new THREE.Group();
+    sock.name = 'windsock';
+    sock.position.set(S.x, 0, S.z);
+    part(sock, steel, [0.25, S.pole, 0.25], [0, S.pole / 2, 0], 'windsock-pole');
+    const pivot = new THREE.Group();
+    pivot.position.y = S.pole;
+    // The wind blows toward +X, and the sock stands out that way.
+    part(pivot, new THREE.MeshLambertMaterial({ color: S.color, flatShading: true }), [S.length, S.girth, S.girth], [S.length / 2, 0, 0], 'windsock-sock');
+    sock.add(pivot);
+    group.add(sock);
+
+    // ---- Gulls: one flat pair of wings each, every flock in one draw.
+    const Q = A.gulls;
+    let flocks = createGulls(Q);
+    // Which flocks are drawn at rest already, and whether with the
+    // background on or off.
+    const rested = new Map();
+    const birds = new THREE.InstancedMesh(cube, new THREE.MeshLambertMaterial({ color: Q.color, flatShading: true }), Q.spots.length * Q.each);
+    birds.name = 'gulls';
+    birds.frustumCulled = false;
+    group.add(birds);
     scene.add(group);
 
-    // ---- The lights of the set pieces: one pool of soft squares.
+    // ---- The lights of the background: one pool of soft squares.
     const glowMaterial = new THREE.MeshBasicMaterial({
         color: 0xffffff, map: glowTexture(), transparent: true, blending: THREE.AdditiveBlending,
         depthWrite: false, side: THREE.DoubleSide, fog: false
@@ -113,18 +201,45 @@ export function createAmbientView(scene, config, { mobile = false } = {}) {
     glows.name = 'ambient-glows';
     glows.frustumCulled = false;
     glows.renderOrder = 1001;
-    const matrix = new THREE.Matrix4();
-    const tint = new THREE.Color();
-    const colors = {
-        rocket: new THREE.Color(A.glow.rocket.color), bloom: new THREE.Color(A.glow.bloom.color),
-        wreckage: new THREE.Color(A.glow.wreckage.color)
-    };
+    const colors = {};
+    for (const [name, spec] of Object.entries(A.glow)) if (spec && typeof spec === 'object') colors[name] = new THREE.Color(spec.color);
     for (let i = 0; i < A.glow.pool; i++) {
-        matrix.makeScale(0, 0, 0);
-        glows.setMatrixAt(i, matrix);
+        glows.setMatrixAt(i, matrix.makeScale(0, 0, 0));
         glows.setColorAt(i, tint.setRGB(0, 0, 0));
     }
     scene.add(glows);
+
+    // ---- Smoke: one pool of soft squares that take light away.
+    const K = A.smoke;
+    const smokeMaterial = new THREE.MeshBasicMaterial({
+        color: 0xffffff, map: glowTexture(), transparent: true, blending: THREE.SubtractiveBlending,
+        // three r186 draws a subtractive material only when it is premultiplied.
+        premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide, fog: false
+    });
+    smokeMaterial.userData.selfFog = true;
+    const smoke = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), smokeMaterial, K.pool);
+    smoke.name = 'ambient-smoke';
+    smoke.frustumCulled = false;
+    // Smoke first, and fire over it.
+    smoke.renderOrder = 999;
+    const smokeColors = { trail: new THREE.Color(K.trail.color), column: new THREE.Color(K.column.color) };
+    // `shown` is whether a puff's square is in the mesh, so one that is
+    // gone is shrunk away once and not again every frame.
+    const puffs = Array.from({ length: K.pool }, () => ({ live: false, shown: false, kind: 'trail', born: 0, from: [0, 0, 0] }));
+    let nextPuff = 0;
+    for (let i = 0; i < K.pool; i++) {
+        smoke.setMatrixAt(i, matrix.makeScale(0, 0, 0));
+        smoke.setColorAt(i, tint.setRGB(0, 0, 0));
+    }
+    scene.add(smoke);
+    const puff = (from, kind, time) => {
+        const p = puffs[nextPuff];
+        nextPuff = (nextPuff + 1) % K.pool;
+        p.live = true;
+        p.kind = kind;
+        p.born = time;
+        p.from = [from[0], from[1], from[2]];
+    };
 
     // ---- Embers past the lens.
     const spots = emberSpots(A.embers, mobile ? A.embers.mobile : A.embers.count);
@@ -145,18 +260,21 @@ export function createAmbientView(scene, config, { mobile = false } = {}) {
     // The set pieces in the air now.
     let pieces = [];
     let lit = 0;
+    let wasLit = 0;
     let rounds = 0;
+    let quiet = false;
+    let smoking = 0;
+    // How many puffs each fire has sent up.
+    let sent = A.fires.spots.map(() => 0);
     // The embers' own clock, with the wind in it (ambient.js emberPositions).
     let carried = 0;
-    let quiet = false;
-    const eyeAt = [0, config.seat.eyeHeight, 0];
 
     /** One soft square at a point, as bright as the fog leaves it. */
-    function light(point, kind, strength) {
+    function light(point, kind, strength, scale = 1) {
         if (lit >= A.glow.pool) return;
         const far = Math.hypot(point[0] - eyeAt[0], point[1] - eyeAt[1], point[2] - eyeAt[2]);
         const share = lightShare(1 - fogAt(far, point[1], config.fog), A.glow.floor) * strength;
-        matrix.fromArray(billboardMatrix(point, eyeAt, A.glow[kind].size));
+        matrix.fromArray(billboardMatrix(point, eyeAt, A.glow[kind].size * scale));
         glows.setMatrixAt(lit, matrix);
         glows.setColorAt(lit, tint.copy(colors[kind]).multiplyScalar(share));
         lit += 1;
@@ -168,39 +286,63 @@ export function createAmbientView(scene, config, { mobile = false } = {}) {
         plane.rotation.set(-craft.climb, craft.heading, 0);
     }
 
+    /** A point behind an aircraft, `back` meters along its own tail. */
+    const behind = (craft, back) => {
+        const flat = Math.cos(craft.climb);
+        return [
+            craft.point[0] - Math.sin(craft.heading) * flat * back,
+            craft.point[1] - Math.sin(craft.climb) * back,
+            craft.point[2] - Math.cos(craft.heading) * flat * back
+        ];
+    };
+
     /**
      * One frame. `time` is the clock the background runs on (the run's own
      * while one is on), `delta` the seconds since the last frame (none
      * while paused), `titans` what the rules say of each one out
-     * (`{ living, stage, range, chest }`), `strength` 0 to 1, `wind` 0 to
-     * 1, and `strikeAt` when an air strike lands, or null.
+     * (`{ living, stage, range, chest }`), `steps` this frame's footfalls
+     * (`{ x, z }`), `strength` 0 to 1, `wind` and `dark` 0 to 1 from the
+     * weather, `calm` whether calmer effects are on, and `strikeAt` when an
+     * air strike lands, or null.
      */
-    function sync({ time, delta, titans, strength, wind = 0, strikeAt = null }) {
+    function sync({ time, delta, titans, steps = [], strength, wind = 0, dark = 0, calm = false, strikeAt = null }) {
+        const on = strength > 0;
         quiet = hushed(titans);
         for (const piece of stepAmbient(state, { time, hush: quiet, strikeAt, strength }, config)) pieces.push(piece);
+        lit = 0;
 
         // The neighbors: turn to the nearest emerged titan, and fire at it.
-        const target = strength > 0 ? gunTarget(titans) : null;
+        const target = on ? gunTarget(titans) : null;
         for (const gun of guns) {
             const want = target ? aimTo(gun.at, target.chest) : { yaw: 0, pitch: 0.12 };
-            gun.yaw = turnToward(gun.yaw, want.yaw, A.guns.turn * delta);
-            gun.pitch = turnToward(gun.pitch, want.pitch, A.guns.turn * delta);
+            gun.yaw = turnToward(gun.yaw, want.yaw, G.turn * delta);
+            gun.pitch = turnToward(gun.pitch, want.pitch, G.turn * delta);
             gun.cradle.rotation.set(gun.pitch, -gun.yaw, 0);
-            const due = roundsBy(gun.index, time, strength, A.guns);
+            const due = roundsBy(gun.index, time, strength, G);
             // Only while it has something to fire at, and is pointing at it.
             if (target && due > gun.fired && Math.abs(gun.yaw - want.yaw) < 0.05) {
                 for (let shot = gun.fired; shot < Math.min(due, gun.fired + 3); shot++) {
-                    const round = roundTo(gun.at, target.chest, gun.index, shot, A.guns);
+                    const round = roundTo(gun.at, target.chest, gun.index, shot, G);
                     tracers.fire({ x: gun.at[0], y: gun.at[1], z: gun.at[2] }, { x: round.dir[0], y: round.dir[1], z: round.dir[2] }, round.far);
                     sparks.burst([gun.at[0] + round.dir[0] * round.far, gun.at[1] + round.dir[1] * round.far, gun.at[2] + round.dir[2] * round.far], 'ping');
                     rounds += 1;
+                    gun.shotAt = time;
                 }
             }
             gun.fired = due;
+            // The barrels kick back, and a small flash stands at the muzzle
+            // for a moment (never under calmer effects).
+            const since = time - gun.shotAt;
+            const back = recoilAt(since, G);
+            for (const barrel of gun.barrels) barrel.position.z = -G.barrel[2] / 2 + back;
+            if (!calm && since >= 0 && since < G.flash) {
+                const flat = Math.cos(gun.pitch);
+                const reach = G.barrel[2] + 0.4;
+                light([gun.at[0] + Math.sin(gun.yaw) * flat * reach, gun.at[1] + Math.sin(gun.pitch) * reach, gun.at[2] - Math.cos(gun.yaw) * flat * reach], 'muzzle', 1);
+            }
         }
 
         // The set pieces, each where ambient.js says it is now.
-        lit = 0;
         for (const plane of fighters) plane.visible = false;
         transport.visible = false;
         chunk.visible = false;
@@ -212,7 +354,14 @@ export function createAmbientView(scene, config, { mobile = false } = {}) {
                 for (const rocket of piece.rockets) {
                     const now = rocketAt(rocket, time, P.salvo);
                     if (time < rocket.at || now) alive = true;
-                    if (now) light(now.point, now.flying ? 'rocket' : 'bloom', now.flying ? 1 : now.bloom);
+                    if (!now) continue;
+                    light(now.point, now.flying ? 'rocket' : 'bloom', now.flying ? 1 : now.bloom);
+                    if (now.flying) {
+                        // A puff of trail for every so many meters flown.
+                        const owed = puffsBy(arcLength(rocket.from, rocket.to, P.salvo.peak, (time - rocket.at) / P.salvo.seconds), A.trail.rocket);
+                        if (owed > (rocket.laid || 0)) puff(now.point, 'trail', time);
+                        rocket.laid = owed;
+                    }
                 }
             } else if (piece.kind === 'wreckage') {
                 const now = wreckageAt(piece, time, P.wreckage);
@@ -222,52 +371,144 @@ export function createAmbientView(scene, config, { mobile = false } = {}) {
                         chunk.visible = true;
                         chunk.position.set(now.point[0], now.point[1], now.point[2]);
                         chunk.rotation.set(now.turn, now.turn * 0.7, 0);
-                        light(now.point, 'wreckage', 1);
-                    } else {
-                        splash.visible = now.splash > 0.05;
-                        splash.scale.set(P.wreckage.splash.width, Math.max(0.05, now.splash), P.wreckage.splash.width);
-                        splash.position.set(now.point[0], now.point[1] + now.splash / 2, now.point[2]);
+                        light(now.point, 'wreckage', flameAt(3, time));
+                        const owed = puffsBy(arcLength(piece.from, piece.to, P.wreckage.peak, (time - piece.at) / P.wreckage.seconds), A.trail.wreckage);
+                        if (owed > (piece.laid || 0)) puff(now.point, 'trail', time);
+                        piece.laid = owed;
+                    } else if (now.splash > 0.05) {
+                        splash.visible = true;
+                        splash.position.set(now.point[0], now.point[1], now.point[2]);
+                        for (const tier of column) {
+                            const tall = Math.max(0.05, now.splash * tier.tall);
+                            tier.mesh.scale.set(tier.wide, tall, tier.wide);
+                            tier.mesh.position.y = tall / 2;
+                        }
                     }
                 }
             } else {
                 const craft = aircraftOf(piece, time, P);
                 if (craft.length) {
                     alive = true;
-                    if (piece.kind === 'transport') place(transport, craft[0]);
-                    else craft.forEach((one, i) => place(fighters[i], one));
+                    if (piece.kind === 'transport') {
+                        place(transport, craft[0]);
+                    } else {
+                        craft.forEach((one, i) => {
+                            place(fighters[i], one);
+                            // Its engines, burning behind it.
+                            light(behind(one, 9), 'burner', 1);
+                        });
+                    }
                 }
             }
             if (alive) live.push(piece);
         }
         pieces = live;
-        for (let i = lit; i < A.glow.pool; i++) {
-            matrix.makeScale(0, 0, 0);
-            glows.setMatrixAt(i, matrix);
-        }
+
+        // The fires on the field: a flame that flickers, and its smoke.
+        A.fires.spots.forEach((fire, i) => {
+            if (!on) return;
+            light(fire.at, 'flame', flameAt(i, time));
+            light([fire.at[0] + 5, fire.at[1] + 4, fire.at[2]], 'flame', flameAt(i + 7, time) * 0.7, 0.6);
+            const due = puffsOf(time, A.fires.every);
+            if (due > sent[i]) puff(fire.at, 'column', time);
+            sent[i] = due;
+        });
+
+        // Only the squares that were lit last frame and are not now.
+        for (let i = lit; i < wasLit; i++) glows.setMatrixAt(i, matrix.makeScale(0, 0, 0));
+        wasLit = lit;
         glows.instanceMatrix.needsUpdate = true;
         if (glows.instanceColor) glows.instanceColor.needsUpdate = true;
 
+        // The smoke, each puff where the wind has taken it by now.
+        smoking = 0;
+        for (let i = 0; i < K.pool; i++) {
+            const p = puffs[i];
+            const now = p.live ? puffAt(p.from, time - p.born, wind, K[p.kind]) : null;
+            if (!now) {
+                p.live = false;
+                if (p.shown) smoke.setMatrixAt(i, matrix.makeScale(0, 0, 0));
+                p.shown = false;
+                continue;
+            }
+            p.shown = true;
+            smoking += 1;
+            const far = Math.hypot(now.point[0] - eyeAt[0], now.point[1] - eyeAt[1], now.point[2] - eyeAt[2]);
+            smoke.setMatrixAt(i, matrix.fromArray(billboardMatrix(now.point, eyeAt, now.size)));
+            smoke.setColorAt(i, tint.copy(smokeColors[p.kind]).multiplyScalar(now.strength * (1 - fogAt(far, now.point[1], config.fog))));
+        }
+        smoke.instanceMatrix.needsUpdate = true;
+        if (smoke.instanceColor) smoke.instanceColor.needsUpdate = true;
+
+        // The searchlights, the radar and the windsock.
+        lights.forEach((one, i) => {
+            const aim = beamAim(i, time, L);
+            one.lamp.rotation.set(aim.pitch, -aim.yaw, 0);
+            const share = on ? beamShare(dark, L) : 0;
+            one.beam.visible = share > 0;
+            one.beam.material.color.copy(beamColor).multiplyScalar(share);
+        });
+        radar.rotation.y = radarTurn(time, A.radar);
+        const hang = windsockAt(time, wind, S);
+        pivot.rotation.set(0, hang.sway, -hang.droop);
+
+        // The gulls: any flock a foot has come down by goes up.
+        if (on) stepGulls(flocks, steps, time, Q);
+        let n = 0;
+        for (const flock of flocks.flocks) {
+            // A flock at rest is written once, not every frame.
+            const resting = flock.upAt === null;
+            if (resting && rested.get(flock) === on) {
+                n += flock.birds.length;
+                continue;
+            }
+            rested.set(flock, resting ? on : null);
+            for (const bird of flock.birds) {
+                const now = gullAt(flock, bird, time, Q);
+                at3.set(now.point[0], now.point[1], now.point[2]);
+                turn4.setFromEuler(euler.set(0, now.heading, 0));
+                // Wings out on the beat and half folded between, and folded
+                // away at rest. None at all at no strength.
+                const span = on ? Q.size * (now.wings === 0 && flock.upAt === null ? 0.3 : 0.45 + 0.55 * Math.abs(now.wings)) : 0;
+                size3.set(span, on ? 0.12 : 0, on ? Q.size * 0.32 : 0);
+                birds.setMatrixAt(n, matrix.compose(at3, turn4, size3));
+                n += 1;
+            }
+        }
+        birds.instanceMatrix.needsUpdate = true;
+
         // The embers: fewer of them drawn at less strength.
-        embers.visible = strength > 0;
-        if (embers.visible) {
+        embers.visible = on;
+        if (on) {
             carried += delta * blowOf(wind);
             emberPositions(spots, time, carried, A.embers, config.seat.eyeHeight, emberAt);
             emberGeometry.attributes.position.needsUpdate = true;
             emberGeometry.setDrawRange(0, Math.max(1, Math.round(spots.length * strength)));
         }
 
-        tracers.update(delta, { x: eyeAt[0], y: eyeAt[1], z: eyeAt[2] });
-        sparks.update(delta, { x: eyeAt[0], y: eyeAt[1], z: eyeAt[2] });
+        tracers.update(delta, eye);
+        sparks.update(delta, eye);
     }
 
     /** A new run: nothing in the air, and the schedule from its start. */
     function reset() {
         state = createAmbient(A);
+        flocks = createGulls(Q);
         pieces = [];
         rounds = 0;
         carried = 0;
+        sent = A.fires.spots.map(() => 0);
+        for (let i = 0; i < K.pool; i++) {
+            puffs[i].live = false;
+            if (puffs[i].shown) smoke.setMatrixAt(i, matrix.makeScale(0, 0, 0));
+            puffs[i].shown = false;
+        }
+        smoke.instanceMatrix.needsUpdate = true;
         sparks.clear();
-        for (const gun of guns) gun.fired = 0;
+        for (const gun of guns) {
+            gun.fired = 0;
+            gun.shotAt = -Infinity;
+        }
     }
 
     /** Show one of everything for a frame, so its shader is compiled behind
@@ -281,14 +522,21 @@ export function createAmbientView(scene, config, { mobile = false } = {}) {
     return {
         group,
         guns,
+        sandbags,
         tracers,
         sparks,
         glows,
+        smoke,
         embers,
         fighters,
         transport,
         chunk,
         splash,
+        lights,
+        radar,
+        sock,
+        pivot,
+        birds,
         sync,
         reset,
         warm,
@@ -299,6 +547,8 @@ export function createAmbientView(scene, config, { mobile = false } = {}) {
             rounds,
             tracers: tracers.active(),
             lights: lit,
+            smoke: smoking,
+            gulls: flocks.flocks.filter((flock) => flock.upAt !== null).length,
             yaw: guns.map((gun) => gun.yaw)
         })
     };
