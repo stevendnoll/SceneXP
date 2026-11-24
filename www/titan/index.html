@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en" data-ui-theme="ember">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- Security: restrict resource loading to same-origin (no third-party scripts/styles).
+         No media-src yet: the game makes no sound until its sound milestone,
+         and that sound is made in code with Web Audio, which loads nothing. -->
+    <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+    <!-- A SCENE STILL BEING BUILT (specs/titan, started 2026-11-23). It is
+         kept out of the directory, the sitemap, llms.txt and search until it
+         is released, which means a social card, a directory card, and taking
+         this tag off (see tests/directory UNRELEASED). The name is a working
+         title until a name check has been done. -->
+    <meta name="robots" content="noindex, nofollow">
+
+    <meta name="description" content="Man a gun on a ridge at the edge of a fallen city and hold the line as titans the size of skyscrapers walk out of the fog. A 3D game that runs right in your browser.">
+    <meta name="theme-color" content="#2a1f17">
+    <meta name="author" content="Steve Noll">
+
+    <!-- PER-DEPLOYMENT BLOCK. Crawlers read these without running JavaScript,
+         so they stay literal absolute URLs naming where this page is served
+         (www.scenexp.com/titan). When serving from a new domain, update the
+         canonical, og:url, og:image, twitter:image, and the JSON-LD ids. -->
+    <link rel="canonical" href="https://www.scenexp.com/titan/">
+
+    <!-- Open Graph -->
+    <meta property="og:title" content="Titan Defense">
+    <meta property="og:description" content="Hold the line against titans the size of skyscrapers as they walk out of the fog.">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="SceneXP">
+    <meta property="og:url" content="https://www.scenexp.com/titan/">
+    <meta property="og:locale" content="en_US">
+    <!-- THE SOCIAL CARD IS STILL TO COME. og-titan.jpg will be Steve's
+         capture of a titan coming out of the fog over the gun (1200 by 630,
+         sRGB baked in, see CONTRIBUTING), made once the look is approved.
+         Exactly one og:image, as on every page, since Apple's link preview
+         draws every one it finds. -->
+    <meta property="og:image" content="https://www.scenexp.com/titan/assets/og-titan.jpg?v=1">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="The view over a heavy gun on a ridge at dusk. A titan as tall as a skyscraper walks out of amber fog toward the gun, with glowing seams at its head, chest and knees, past a raised highway and a row of power pylons that reach only to its waist.">
+
+    <!-- Twitter / X -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Titan Defense">
+    <meta name="twitter:description" content="Hold the line against titans the size of skyscrapers as they walk out of the fog.">
+    <meta name="twitter:image" content="https://www.scenexp.com/titan/assets/og-titan.jpg?v=1">
+    <meta name="twitter:image:alt" content="The view over a heavy gun on a ridge at dusk. A titan as tall as a skyscraper walks out of amber fog toward the gun, with glowing seams at its head, chest and knees, past a raised highway and a row of power pylons that reach only to its waist.">
+
+    <!-- Structured data: site identity for search engines.
+         JSON-LD is a data block (not executed), so it is allowed under the CSP. -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebPage",
+      "@id": "https://www.scenexp.com/titan/#webpage",
+      "url": "https://www.scenexp.com/titan/",
+      "name": "Titan Defense",
+      "description": "A first-person 3D defense game in the browser. The visitor mans a gun on a ridge at the edge of a fallen city and holds the line as titans the size of skyscrapers walk out of the fog.",
+      "inLanguage": "en-US",
+      "isPartOf": {
+        "@type": "WebSite",
+        "@id": "https://www.scenexp.com/#website"
+      }
+    }
+    </script>
+    <!-- Breadcrumbs for search results (SceneXP > this scene), so a result for
+         this page names the collection it belongs to. -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "SceneXP",
+          "item": "https://www.scenexp.com/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Titan Defense",
+          "item": "https://www.scenexp.com/titan/"
+        }
+      ]
+    }
+    </script>
+
+    <title>Titan Defense | SceneXP</title>
+
+    <link rel="preload" href="../shared/css/styles-1.0.0.min.css?v=7" as="style">
+    <link rel="preload" href="css/experience.min.css?v=1" as="style">
+    <link rel="modulepreload" href="../lib/three/r186/three.min.js">
+    <!-- BEGIN generated modulepreload (npm run build): every module this page imports, fetched at once -->
+    <link rel="modulepreload" href="js/main.min.js">
+    <link rel="modulepreload" href="js/config.min.js">
+    <link rel="modulepreload" href="../shared/js/warmup-1.0.0.min.js">
+    <link rel="modulepreload" href="js/field.min.js">
+    <link rel="modulepreload" href="js/rig.min.js">
+    <link rel="modulepreload" href="js/gait.min.js">
+    <link rel="modulepreload" href="js/stage.min.js">
+    <link rel="modulepreload" href="js/world.min.js">
+    <link rel="modulepreload" href="js/titanview.min.js">
+    <link rel="modulepreload" href="js/gunview.min.js">
+    <link rel="modulepreload" href="js/effects.min.js">
+    <link rel="modulepreload" href="js/gun.min.js">
+    <link rel="modulepreload" href="js/aim.min.js">
+    <link rel="modulepreload" href="js/qa.min.js">
+    <link rel="modulepreload" href="../shared/js/resolution-1.0.0.min.js">
+    <link rel="modulepreload" href="../shared/js/people-1.0.0.min.js">
+    <!-- END generated modulepreload -->
+
+    <link rel="icon" type="image/svg+xml" href="favicon.svg">
+
+    <link rel="stylesheet" href="../shared/css/styles-1.0.0.min.css?v=7">
+    <link rel="stylesheet" href="css/experience.min.css?v=1">
+
+    <!-- When JS is off, the 3D scene can't run: swap in a static fallback layout.
+         A <noscript> <link> is CSP-safe (no inline styles). -->
+    <noscript>
+        <link rel="stylesheet" href="../shared/css/no-js-1.0.0.min.css">
+    </noscript>
+</head>
+
+<body>
+    <!-- Shown when JavaScript is disabled (and read by non-rendering crawlers). -->
+    <noscript>
+        <div class="noscript-fallback">
+            <h1>Titan Defense</h1>
+            <p>This is a 3D game, and it needs JavaScript to run. You man a
+                heavy gun on a ridge at the edge of a fallen city. The city is
+                empty, since everyone got out in time, and it is lost in the
+                dust of its own collapse. Out of that fog walk titans as tall
+                as skyscrapers, one at a time at first, and your job is to
+                hold the line.</p>
+            <p>The game is still being built, and this page is an early look
+                at it. SceneXP is a home for 3D experiences that run right in
+                your browser.</p>
+            <nav aria-label="Site sections">
+                <ul>
+                    <li><a href="/contact.html">Contact the developer</a></li>
+                    <li><a href="/privacy.html">Privacy</a></li>
+                </ul>
+            </nav>
+        </div>
+    </noscript>
+
+    <div id="loading-screen">
+        <div class="loader-content">
+            <div class="loader-title">TITAN DEFENSE</div>
+            <div class="loader-bar" aria-hidden="true">
+                <div class="loader-progress" id="load-progress"></div>
+            </div>
+            <div class="loader-status" id="load-status" role="status" aria-live="polite">Loading…</div>
+        </div>
+    </div>
+
+    <!-- The start card (T0). Its button is the gesture a browser needs before
+         it will lock the pointer, so the card steps aside on that button and
+         nothing else: a stray click on the backdrop does not start the gun.
+         Escape, P, or the pause button brings it back. The briefing card
+         proper, with the three difficulties, is T2.
+
+         NOT role="dialog", like every scene's welcome overlay. The shared
+         overlay hides by fading (opacity and visibility), so it is still laid
+         out when dismissed, and the shared focus trap, which finds an open
+         card by whether it is laid out, would hold Tab inside a card nobody
+         can see for the whole of play. Nothing else on the page can take
+         focus while this is up, so there is nothing for a trap to do. -->
+    <div id="blocker">
+        <div id="instructions">
+            <h1 id="card-title" class="title">TITAN DEFENSE</h1>
+            <p class="subtitle">An early look at scale and fog</p>
+            <div class="controls-hint">
+                <span>AIM</span> Move the mouse, or use the arrow keys. On a phone, drag a finger across the view.
+                <span>FIRE</span> Hold the left mouse button or the space bar. On a phone, hold the round button.
+                <span>PAUSE</span> Escape, or the button in the corner, brings you back here.
+            </div>
+            <button id="start-btn" type="button" class="start-btn">Take your post</button>
+            <p id="card-note" class="card-note">One titan walks out of the fog toward you, and the gun cannot stop it yet. This is the first build of a game still being made, here to judge how large a titan looks and how well the fog hides it.</p>
+            <a id="explore-link" class="welcome-explore" href="/">More 3D worlds to explore at SceneXP.com</a>
+        </div>
+    </div>
+
+    <canvas id="game-canvas" role="img" aria-label="The view over a heavy gun on a ridge, across a dusty plain toward a wall of amber fog"></canvas>
+
+    <!-- Where the gun points. Hidden until the visitor steps in. -->
+    <div id="reticle" class="reticle" aria-hidden="true"></div>
+
+    <!-- The trigger for a thumb. Shown only on a touch screen, and only while
+         the gun is live (css/experience.css). -->
+    <button id="fire-btn" class="fire-btn" type="button" aria-label="Fire">
+        <span aria-hidden="true">FIRE</span>
+    </button>
+
+    <!-- Pause: brings the start card back, exactly as Escape does, for
+         anybody without a keyboard. Hidden while the card is up: .ui-float
+         is display:none until main.js adds .visible. -->
+    <button id="pause-btn" class="ui-float menu-btn" type="button" title="Pause (Esc)" aria-label="Pause">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 5.5v13M15 5.5v13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none" />
+        </svg>
+    </button>
+
+    <script type="module" src="../lib/three/r186/three.min.js"></script>
+    <script type="module" src="js/main.min.js"></script>
+</body>
+
+</html>

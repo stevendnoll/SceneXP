@@ -1,0 +1,98 @@
+// © 2026 Continuum Commerce LLC. MIT licensed.
+/**
+ * qa.js - screenshot states, on a local server only.
+ *
+ * Steve's QA is screenshot-driven, and most of what needs looking at is a
+ * moment that is hard to reach by playing: a titan exactly at the fog line,
+ * a titan at the standing spot with the gun raised. So the page's address
+ * can name the moment, and the orchestrator holds it.
+ *
+ *   ?pose=walker&d=380          one titan, mid-stride, frozen at 380 meters
+ *   ?pose=apex&d=110&look=up    the same, with the gun raised to its head
+ *   ?stage=lights               a titan held at a stage of its arrival
+ *                               (lights, silhouette, emerged)
+ *   ?walk=strider               the loop, with another kind of titan
+ *   ?fog=off                    the battlefield with the fog pushed away
+ *   ?stats                      a readout of what the last frame cost
+ *
+ * A PHONE IS NOT LOCALHOST. A phone opening Steve's Mac over the house
+ * network sees an address like 192.168.1.20, so the private network ranges
+ * (and a .local name) count as local here. They are reachable only from
+ * inside that network, never from the public site. This is Tornado Alley's
+ * rule (www/tornado/js/perf.js), copied.
+ *
+ * PURE, so all of it is tested without a browser. main.js does the wiring,
+ * and does none of it unless `isQaHost()` says so: a visitor is not meant to
+ * find an address that skips the game.
+ */
+
+/** Whether the page is served from this machine or the house network. */
+export function isQaHost(location = (typeof window !== 'undefined' ? window.location : null)) {
+    if (!location) return false;
+    const host = String(location.hostname || '');
+    if (host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '') return true;
+    if (/\.local$/i.test(host)) return true;
+    const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+    if (!m) return false;
+    const a = Number(m[1]);
+    const b = Number(m[2]);
+    return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
+}
+
+/** Nothing asked for: the page as a visitor gets it. */
+export const NO_QA = Object.freeze({
+    pose: null, distance: null, look: null, stage: null, walk: null, fog: true, stats: false, frozen: false
+});
+
+/**
+ * What the address asks for. Anything it does not understand is ignored, so
+ * a mistyped address is the ordinary page and never a broken one.
+ */
+export function qaOptions(search, config) {
+    const params = new URLSearchParams(search || '');
+    const kinds = Object.keys(config.titans.kinds);
+    const kindOf = (name) => (name !== null && kinds.includes(name) ? name : null);
+
+    const stage = params.get('stage');
+    const staged = stage !== null && Object.prototype.hasOwnProperty.call(config.qa.stage, stage) ? stage : null;
+    let pose = kindOf(params.get('pose'));
+    let distance = null;
+    if (staged) {
+        // A stage is a walker at that stage's distance.
+        pose = pose || 'walker';
+        distance = config.qa.stage[staged];
+    } else if (pose) {
+        // Digits only: Number('') is 0, and an empty ?d= is not a request to
+        // stand a titan on the gun.
+        const raw = params.get('d');
+        const asked = raw !== null && /^\d+(\.\d+)?$/.test(raw) ? Number(raw) : config.stages.emerged;
+        distance = Math.max(40, Math.min(config.stages.release, asked));
+    }
+
+    return {
+        pose,
+        distance,
+        look: params.get('look') === 'up' ? 'up' : null,
+        stage: staged,
+        walk: kindOf(params.get('walk')),
+        fog: params.get('fog') !== 'off',
+        stats: params.has('stats'),
+        frozen: pose !== null
+    };
+}
+
+/** Frames per second over a window of `frames` frames taking `seconds`. */
+export function fpsOf(frames, seconds) {
+    return seconds > 0 ? frames / seconds : 0;
+}
+
+/** The readout's lines, from what main.js measured. */
+export function statsLines({ fps, readout, calls, triangles, width, height, range, stage }) {
+    const px = `${Math.round(width * readout.ratio)} x ${Math.round(height * readout.ratio)}`;
+    return [
+        `${fps.toFixed(1)} fps · ${readout.frameMs.toFixed(1)} ms`,
+        `ratio ${readout.ratio.toFixed(2)} of ${readout.ceiling.toFixed(2)} · ${px} px`,
+        `${calls} draws · ${Math.round(triangles / 1000)}k tris`,
+        `titan ${Math.round(range)} m · ${stage}`
+    ];
+}

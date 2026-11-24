@@ -1,0 +1,137 @@
+/* © 2026 Continuum Commerce LLC. MIT licensed. */
+
+/* ============================================================
+   Titan Defense, working title (www/titan) experience styles
+   Loaded after the shared stylesheet, so these rules layer on
+   top of ../shared/css/styles-1.0.0.css.
+
+   T0, the gray-box: the start card's button and note, the
+   reticle, and the trigger for a thumb. The HUD proper is T2.
+   ============================================================ */
+
+/* The start card steps aside on its button and nothing else, so the
+   backdrop is not a thing to click. */
+#blocker {
+    cursor: default;
+}
+
+#instructions {
+    max-width: 40rem;
+}
+
+#instructions .subtitle {
+    margin-bottom: 2rem;
+}
+
+.start-btn {
+    display: inline-block;
+    margin: 1.75rem auto 0;
+    padding: 0.9rem 2.4rem;
+    font: inherit;
+    font-size: 1.125rem;
+    letter-spacing: 0.08em;
+    color: var(--ui-on-accent);
+    background: var(--ui-accent);
+    border: 2px solid var(--ui-accent-strong);
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.start-btn:hover {
+    background: var(--ui-accent-strong);
+}
+
+.start-btn:focus-visible {
+    outline: 3px solid var(--ui-title);
+    outline-offset: 4px;
+}
+
+.start-btn:active {
+    transform: scale(0.98);
+}
+
+.card-note {
+    margin: 1.5rem auto 0;
+    max-width: 34rem;
+    font-size: 0.9rem;
+    line-height: 1.55;
+    color: var(--ui-subtitle);
+}
+
+/* ---- The reticle ---------------------------------------------------------
+   A ring and a dot, dead center. Light with a dark edge, so it reads against
+   pale fog and against a dark titan alike. */
+.reticle {
+    display: none;
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    width: 26px;
+    height: 26px;
+    margin: -13px 0 0 -13px;
+    border: 2px solid rgba(255, 244, 228, 0.9);
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px rgba(20, 12, 6, 0.65), inset 0 0 0 1px rgba(20, 12, 6, 0.65);
+    pointer-events: none;
+    z-index: 90;
+}
+
+.reticle::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 4px;
+    height: 4px;
+    margin: -2px 0 0 -2px;
+    border-radius: 50%;
+    background: rgba(255, 244, 228, 0.95);
+    box-shadow: 0 0 0 1px rgba(20, 12, 6, 0.65);
+}
+
+.reticle.visible {
+    display: block;
+}
+
+/* ---- The trigger ----------------------------------------------------------
+   Under the left thumb, on a touch screen only. Large enough to hold without
+   looking, and clear of the bottom edge's home indicator. */
+.fire-btn {
+    display: none;
+    position: fixed;
+    left: max(22px, env(safe-area-inset-left));
+    bottom: max(26px, env(safe-area-inset-bottom));
+    width: 92px;
+    height: 92px;
+    padding: 0;
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    color: var(--ui-title);
+    background: rgba(var(--ui-accent-rgb), 0.28);
+    border: 2px solid rgba(var(--ui-accent-rgb), 0.85);
+    border-radius: 50%;
+    align-items: center;
+    justify-content: center;
+    z-index: 110;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+
+.fire-btn:active {
+    background: rgba(var(--ui-accent-rgb), 0.5);
+}
+
+.is-touch .fire-btn.visible {
+    display: flex;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .start-btn {
+        transition: none;
+    }
+}

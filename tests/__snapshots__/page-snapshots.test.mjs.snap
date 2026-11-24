@@ -7985,6 +7985,153 @@ html [lang="en"]
             ".""
 `;
 
+exports[`www/titan/index.html 1`] = `
+"<!doctype html>
+html [data-ui-theme="ember" lang="en"]
+  head
+    meta [charset="UTF-8"]
+    meta [content="width=device-width, initial-scale=1.0" name="viewport"]
+    meta [content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'" http-equiv="Content-Security-Policy"]
+    meta [content="strict-origin-when-cross-origin" name="referrer"]
+    meta [content="noindex, nofollow" name="robots"]
+    meta [content="Man a gun on a ridge at the edge of a fallen city and hold the line as titans the size of skyscrapers walk out of the fog. A 3D game that runs right in your browser." name="description"]
+    meta [content="#2a1f17" name="theme-color"]
+    meta [content="Steve Noll" name="author"]
+    link [href="https://www.scenexp.com/titan/" rel="canonical"]
+    meta [content="Titan Defense" property="og:title"]
+    meta [content="Hold the line against titans the size of skyscrapers as they walk out of the fog." property="og:description"]
+    meta [content="website" property="og:type"]
+    meta [content="SceneXP" property="og:site_name"]
+    meta [content="https://www.scenexp.com/titan/" property="og:url"]
+    meta [content="en_US" property="og:locale"]
+    meta [content="https://www.scenexp.com/titan/assets/og-titan.jpg?v=1" property="og:image"]
+    meta [content="image/jpeg" property="og:image:type"]
+    meta [content="1200" property="og:image:width"]
+    meta [content="630" property="og:image:height"]
+    meta [content="The view over a heavy gun on a ridge at dusk. A titan as tall as a skyscraper walks out of amber fog toward the gun, with glowing seams at its head, chest and knees, past a raised highway and a row of power pylons that reach only to its waist." property="og:image:alt"]
+    meta [content="summary_large_image" name="twitter:card"]
+    meta [content="Titan Defense" name="twitter:title"]
+    meta [content="Hold the line against titans the size of skyscrapers as they walk out of the fog." name="twitter:description"]
+    meta [content="https://www.scenexp.com/titan/assets/og-titan.jpg?v=1" name="twitter:image"]
+    meta [content="The view over a heavy gun on a ridge at dusk. A titan as tall as a skyscraper walks out of amber fog toward the gun, with glowing seams at its head, chest and knees, past a raised highway and a row of power pylons that reach only to its waist." name="twitter:image:alt"]
+    script [type="application/ld+json"]
+      {
+        "@context": "https://schema.org",
+        "@type": "WebPage",
+        "@id": "https://www.scenexp.com/titan/#webpage",
+        "url": "https://www.scenexp.com/titan/",
+        "name": "Titan Defense",
+        "description": "A first-person 3D defense game in the browser. The visitor mans a gun on a ridge at the edge of a fallen city and holds the line as titans the size of skyscrapers walk out of the fog.",
+        "inLanguage": "en-US",
+        "isPartOf": {
+          "@type": "WebSite",
+          "@id": "https://www.scenexp.com/#website"
+        }
+      }
+    script [type="application/ld+json"]
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "SceneXP",
+            "item": "https://www.scenexp.com/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Titan Defense",
+            "item": "https://www.scenexp.com/titan/"
+          }
+        ]
+      }
+    title
+      "Titan Defense | SceneXP"
+    link [as="style" href="../shared/css/styles-1.0.0.min.css?v=7" rel="preload"]
+    link [as="style" href="css/experience.min.css?v=1" rel="preload"]
+    link [href="../lib/three/r186/three.min.js" rel="modulepreload"]
+    link [href="js/main.min.js" rel="modulepreload"]
+    link [href="js/config.min.js" rel="modulepreload"]
+    link [href="../shared/js/warmup-1.0.0.min.js" rel="modulepreload"]
+    link [href="js/field.min.js" rel="modulepreload"]
+    link [href="js/rig.min.js" rel="modulepreload"]
+    link [href="js/gait.min.js" rel="modulepreload"]
+    link [href="js/stage.min.js" rel="modulepreload"]
+    link [href="js/world.min.js" rel="modulepreload"]
+    link [href="js/titanview.min.js" rel="modulepreload"]
+    link [href="js/gunview.min.js" rel="modulepreload"]
+    link [href="js/effects.min.js" rel="modulepreload"]
+    link [href="js/gun.min.js" rel="modulepreload"]
+    link [href="js/aim.min.js" rel="modulepreload"]
+    link [href="js/qa.min.js" rel="modulepreload"]
+    link [href="../shared/js/resolution-1.0.0.min.js" rel="modulepreload"]
+    link [href="../shared/js/people-1.0.0.min.js" rel="modulepreload"]
+    link [href="favicon.svg" rel="icon" type="image/svg+xml"]
+    link [href="../shared/css/styles-1.0.0.min.css?v=7" rel="stylesheet"]
+    link [href="css/experience.min.css?v=1" rel="stylesheet"]
+    noscript
+      link [href="../shared/css/no-js-1.0.0.min.css" rel="stylesheet"]
+  body
+    noscript
+      div.noscript-fallback
+        h1
+          "Titan Defense"
+        p
+          "This is a 3D game, and it needs JavaScript to run. You man a heavy gun on a ridge at the edge of a fallen city. The city is empty, since everyone got out in time, and it is lost in the dust of its own collapse. Out of that fog walk titans as tall as skyscrapers, one at a time at first, and your job is to hold the line."
+        p
+          "The game is still being built, and this page is an early look at it. SceneXP is a home for 3D experiences that run right in your browser."
+        nav [aria-label="Site sections"]
+          ul
+            li
+              a [href="/contact.html"]
+                "Contact the developer"
+            li
+              a [href="/privacy.html"]
+                "Privacy"
+    div#loading-screen
+      div.loader-content
+        div.loader-title
+          "TITAN DEFENSE"
+        div.loader-bar [aria-hidden="true"]
+          div.loader-progress#load-progress
+        div.loader-status#load-status [aria-live="polite" role="status"]
+          "Loading…"
+    div#blocker
+      div#instructions
+        h1#card-title.title
+          "TITAN DEFENSE"
+        p.subtitle
+          "An early look at scale and fog"
+        div.controls-hint
+          span
+            "AIM"
+          "Move the mouse, or use the arrow keys. On a phone, drag a finger across the view."
+          span
+            "FIRE"
+          "Hold the left mouse button or the space bar. On a phone, hold the round button."
+          span
+            "PAUSE"
+          "Escape, or the button in the corner, brings you back here."
+        button#start-btn.start-btn [type="button"]
+          "Take your post"
+        p#card-note.card-note
+          "One titan walks out of the fog toward you, and the gun cannot stop it yet. This is the first build of a game still being made, here to judge how large a titan looks and how well the fog hides it."
+        a#explore-link.welcome-explore [href="/"]
+          "More 3D worlds to explore at SceneXP.com"
+    canvas#game-canvas [aria-label="The view over a heavy gun on a ridge, across a dusty plain toward a wall of amber fog" role="img"]
+    div#reticle.reticle [aria-hidden="true"]
+    button#fire-btn.fire-btn [aria-label="Fire" type="button"]
+      span [aria-hidden="true"]
+        "FIRE"
+    button#pause-btn.ui-float.menu-btn [aria-label="Pause" title="Pause (Esc)" type="button"]
+      svg [aria-hidden="true" viewbox="0 0 24 24"]
+        path [d="M9 5.5v13M15 5.5v13" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.4"]
+    script [src="../lib/three/r186/three.min.js" type="module"]
+    script [src="js/main.min.js" type="module"]"
+`;
+
 exports[`www/tornado/index.html 1`] = `
 "<!doctype html>
 html [data-ui-theme="surf" lang="en"]

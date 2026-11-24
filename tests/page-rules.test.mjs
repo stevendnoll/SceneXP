@@ -76,7 +76,9 @@ const WITHHELD_CARDS = ['www/interstate/index.html', 'www/seedtoseed/index.html'
 // Meme Studio (2026-10-27, M0) waited for its card until the boxes and the
 // figures were built and the look approved, and left with its release on
 // 2026-10-28.
-const PENDING_CARDS = ['www/starfall/index.html'];
+// Titan Defense, a working title (2026-11-23, T0 gray-box) waits for its
+// card until the titans, the world and the look are approved (T11).
+const PENDING_CARDS = ['www/starfall/index.html', 'www/titan/index.html'];
 
 /** Pages reached only through a link somebody shares, never by browsing.
  *  They carry full preview tags, so the link looks right in a message, and

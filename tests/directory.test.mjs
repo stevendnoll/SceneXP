@@ -115,7 +115,9 @@ const IGNORED_DIRS = ['js', 'css', 'assets', 'shared', 'lib', 'snaps'];
 // everywhere.
 // Meme Studio (www/meme) joined at M0 on 2026-10-27, on the meme-1 branch,
 // and left at its M7 release on 2026-10-28, into the directory.
-const UNRELEASED = ['starfall'];
+// Titan Defense, a working title (www/titan), joined at T0 on 2026-11-23, on
+// the titan-1 branch: a gray-box of one titan walking out of the fog.
+const UNRELEASED = ['starfall', 'titan'];
 
 // SITE PAGES IN FOLDERS. Your Avatar draws a figure on a canvas, so the scan
 // below finds it with the scenes, but it is not an experience: it is the page
