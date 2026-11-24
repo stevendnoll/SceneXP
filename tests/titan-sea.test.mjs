@@ -12,7 +12,7 @@ import { loadRealThree } from './helpers/real-three.mjs';
 
 const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
 const {
-    FADE_FROM, waveNumbers, greatest, steepness, waveAt, glsl, seaChunk, spliceSea, coastRange, firstWetBearing,
+    FADE_FROM, waveNumbers, greatest, steepness, waveAt, glsl, seaChunk, spliceSea, coastRange, reachesWater, firstWetBearing,
     rayRanges, TUCK, seaGrid, createSea
 } = await import('../www/titan/js/sea.js');
 const { onSpit, landHalf } = await import('../www/titan/js/world.js');
@@ -228,17 +228,20 @@ describe('the mesh on both flanks', () => {
                 const at = (range) => [side * range * Math.sin(b), -range * Math.cos(b)];
                 expect(onSpit(...at(coast - 0.5), CONFIG)).toBe(true);
                 expect(onSpit(...at(coast + 0.5), CONFIG)).toBe(false);
-                // And it does not come back onto the land further out.
+                // And it does not come back onto the spit further out.
                 for (let range = coast + 5; range < SEA.mesh.far; range += 7) expect(onSpit(...at(range), CONFIG)).toBe(false);
+                expect(reachesWater(b, side, CONFIG)).toBe(true);
             }
         }
         // Square to the left of the gun, the water is the land's half width
         // away, and the apron keeps it further off on the right.
         expect(coastRange(90 * DEG, -1, CONFIG)).toBeCloseTo(landHalf(0, -1, CONFIG), 3);
         expect(coastRange(90 * DEG, 1, CONFIG)).toBeCloseTo(landHalf(0, 1, CONFIG), 3);
-        // Straight ahead a ray is on the runway all the way to the fog.
-        expect(coastRange(0, -1, CONFIG)).toBe(SEA.mesh.far);
-        expect(coastRange(10 * DEG, 1, CONFIG)).toBe(SEA.mesh.far);
+        // Straight ahead a ray is on the runway all the way to the city's
+        // waterfront, where the spit ends and there is no water.
+        expect(coastRange(0, -1, CONFIG)).toBeCloseTo(CONFIG.world.spit.shore, 3);
+        expect(reachesWater(0, -1, CONFIG)).toBe(false);
+        expect(reachesWater(10 * DEG, 1, CONFIG)).toBe(false);
     });
 
     test('A RING ROUND THE GUN CAN CROSS THE APRON\'S EDGE TWICE, which is why the mesh is rays', () => {
@@ -248,11 +251,11 @@ describe('the mesh on both flanks', () => {
         expect([at(30), at(47), at(57), at(80)]).toEqual([true, false, true, false]);
     });
 
-    test('the rays begin where the first one reaches water inside the fog, the same on both flanks out there', () => {
+    test('the rays begin where the first one reaches water, the same on both flanks out there', () => {
         for (const side of [-1, 1]) {
             const first = firstWetBearing(side, CONFIG);
-            expect(coastRange(first - 0.01, side, CONFIG)).toBe(SEA.mesh.far);
-            expect(coastRange(first + 0.01, side, CONFIG)).toBeLessThan(SEA.mesh.far);
+            expect(reachesWater(first - 0.01, side, CONFIG)).toBe(false);
+            expect(reachesWater(first + 0.01, side, CONFIG)).toBe(true);
         }
         // Out by the fog the apron is long gone, and the flanks are mirrors.
         expect(firstWetBearing(1, CONFIG)).toBeCloseTo(firstWetBearing(-1, CONFIG), 6);
@@ -272,8 +275,12 @@ describe('the mesh on both flanks', () => {
         // Near the gun a vertex is a few meters from the next, which is what
         // the shortest wave needs.
         expect(ranges[1] - ranges[0]).toBeLessThan(SEA.waves[SEA.waves.length - 1].length / 2);
-        expect(SEA.mesh.far).toBeGreaterThan(CONFIG.fog.far);
-        expect(SEA.mesh.far).toBeLessThan(CONFIG.stages.release);
+        // WITH NO FOG THE MESH'S FAR EDGE IS IN PLAIN VIEW: it reaches past
+        // the city's waterfront, and every wave has faded to nothing by
+        // then, so moving water gives way to still water with no edge.
+        expect(SEA.mesh.far).toBeGreaterThan(CONFIG.world.spit.shore * 1.5);
+        for (const wave of SEA.waves) expect(wave.reach).toBeLessThanOrEqual(SEA.mesh.far);
+        expect(waveAt(-SEA.mesh.far, 0, 7.3, 1, SEA)).toEqual({ x: 0, y: 0, z: 0 });
     });
 
     test('EVERY VERTEX IS AT STILL WATER, and all but the first of each ray, tucked under the land\'s edge, are over water', () => {

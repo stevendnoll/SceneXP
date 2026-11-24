@@ -122,7 +122,9 @@ const state = {
     // Where on the storm's arc the look is, 0 to 1 (weather.js), and the
     // lightning's flash as last drawn.
     weather: 0,
-    flash: 0
+    flash: 0,
+    // Whether the scene has its fog (config `fog.on`, or `?fog=on`).
+    foggy: false
 };
 
 let qa = NO_QA;
@@ -323,7 +325,10 @@ async function init() {
 
     updateLoadingStatus('Raising the dust…', 20);
     stage = createStage(el.canvas, CONFIG, { mobile: state.mobile });
-    if (!qa.fog) stage.setFog(false);
+    // The fog is off unless the config has it on, or a local address asks
+    // for it (`?fog=on`), and `?fog=off` always takes it away.
+    state.foggy = CONFIG.fog.on ? qa.fog : qa.fogOn;
+    stage.setFog(state.foggy);
 
     updateLoadingStatus('Laying out the airfield…', 45);
     buildWorld(stage.scene, CONFIG);
@@ -354,7 +359,7 @@ async function init() {
     weaponView = createWeaponView(stage.scene, CONFIG);
     strikeView = createStrikeView(stage.scene, CONFIG);
     welder = createWelder(bursts, CONFIG);
-    hud = createHud({ doc: document, config: CONFIG, touch: state.mobile });
+    hud = createHud({ doc: document, config: CONFIG, touch: state.mobile, foggy: state.foggy });
 
     cleanupController = new AbortController();
     const signal = cleanupController.signal;
@@ -405,7 +410,7 @@ async function init() {
     strikeView.warm(false);
     weaponView.warm(false);
     ambient.warm(false);
-    cityView.show(!qa.fog);
+    cityView.show(!state.foggy);
     if (state.mode === 'game') views[0].group.visible = false;
 
     updateLoadingStatus('Ready', 100);
@@ -1183,7 +1188,7 @@ function frameSetting(delta) {
     sea.update(sceneTime, weather.sea);
     cityView.update(sceneTime);
     // The city is drawn only while there is something to see it by.
-    cityView.show(!qa.fog || state.flash > 0.02);
+    cityView.show(!state.foggy || state.flash > 0.02);
 }
 
 /** One frame: the gun, the rules, the setting, and the draw. */

@@ -12,7 +12,10 @@
  *   ?stage=lights               a titan held at a stage of its arrival
  *                               (lights, silhouette, emerged)
  *   ?walk=strider               the loop, with another kind of titan
- *   ?fog=off                    the battlefield with the fog pushed away
+ *   ?fog=on                     the fog as it was until 2026-11-24, a bank
+ *                               on the field with the city over it (the
+ *                               game's own lights are not dimmed for it)
+ *   ?fog=off                    the fog pushed away, which is the default
  *   ?fog=thin                   the fog thinned and pushed far out instead,
  *                               to set beside the bank it is by default
  *   ?stats                      a readout of what the last frame cost
@@ -69,7 +72,7 @@ export function isQaHost(location = (typeof window !== 'undefined' ? window.loca
 export const NO_QA = Object.freeze({
     pose: null, distance: null, look: null, stage: null, walk: null, fog: true, stats: false, frozen: false,
     start: null, difficulty: null, card: null, end: null, strike: null, weapon: null, shot: null,
-    weather: null, flash: null, wheel: null, thin: false, ambient: null
+    weather: null, flash: null, wheel: null, thin: false, ambient: null, fogOn: false
 });
 
 const DIFFICULTIES = ['easy', 'medium', 'hard'];
@@ -130,7 +133,9 @@ export function qaOptions(search, config) {
         flash: flashOf(params, config),
         wheel: oneOf(WHEELS, params.get('wheel')),
         thin: params.get('fog') === 'thin',
-        ambient: oneOf(STRENGTHS, params.get('ambient'))
+        ambient: oneOf(STRENGTHS, params.get('ambient')),
+        // The fog asked for by name. `thin` is a fog too.
+        fogOn: params.get('fog') === 'on' || params.get('fog') === 'thin'
     };
 }
 

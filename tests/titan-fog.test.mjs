@@ -22,7 +22,12 @@
 import { readFile } from 'node:fs/promises';
 import { loadRealThree } from './helpers/real-three.mjs';
 
-const { TITAN_CONFIG: CONFIG, TITAN_LIGHTNING } = await import('../www/titan/js/config.js');
+const { TITAN_CONFIG: SHIPPED, TITAN_LIGHTNING } = await import('../www/titan/js/config.js');
+// THE GAME SHIPS WITH ITS FOG OFF (Steve, 2026-11-24), and the fog is kept:
+// `?fog=on` shows it, and the stages of a titan's arrival are still named by
+// its distances. So this suite, which is about what the fog does, turns it
+// on. What ships is held at the foot of the file.
+const CONFIG = { ...SHIPPED, fog: { ...SHIPPED.fog, on: true } };
 const { buildScene, skyRise } = await import('../www/titan/js/stage.js');
 const { buildWorld } = await import('../www/titan/js/world.js');
 const { createCityView } = await import('../www/titan/js/cityview.js');
@@ -30,7 +35,7 @@ const { createSea } = await import('../www/titan/js/sea.js');
 const { createStormView } = await import('../www/titan/js/stormview.js');
 const { createAmbientView } = await import('../www/titan/js/ambientview.js');
 const { lookAt, flashed } = await import('../www/titan/js/weather.js');
-const { glowSpots, wheelSite } = await import('../www/titan/js/skyline.js');
+const { glowSpots, fireSpots, ruined, wheelSite } = await import('../www/titan/js/skyline.js');
 const { buildOf } = await import('../www/titan/js/rig.js');
 const { createTitanView } = await import('../www/titan/js/titanview.js');
 const { createGunView } = await import('../www/titan/js/gunview.js');
@@ -391,5 +396,73 @@ describe('where the seat is', () => {
         expect(ground.position.y).toBe(0);
         const blot = built.scene.getObjectByName('blot-R');
         expect(blot.position.y === 0 || blot.position.y > 0.1).toBe(true);
+    });
+});
+
+describe('AS IT SHIPS, THE FOG IS OFF (Steve, 2026-11-24)', () => {
+    let open;
+    let view;
+    beforeAll(() => {
+        open = buildScene(SHIPPED, { aspect: 16 / 9 });
+        view = createCityView(open.scene, SHIPPED);
+        open.scene.updateMatrixWorld(true);
+    });
+    const seen = (color) => color.getHex(THREE.SRGBColorSpace);
+
+    test('the scene\'s fog is pushed out past everything the lens can reach, from the first frame', () => {
+        expect(SHIPPED.fog.on).toBe(false);
+        expect(open.fog.near).toBeGreaterThan(SHIPPED.lens.far);
+        expect(open.fog.far).toBeGreaterThan(open.fog.near);
+    });
+
+    test('A LOOK DOES NOT BRING IT BACK: the storm changes the sky and the light, and a flash too, and there is still no fog', () => {
+        for (const look of [lookAt(0, SHIPPED), lookAt(1, SHIPPED), flashed(lookAt(1, SHIPPED), 1, SHIPPED.weather)]) {
+            open.setLook(look);
+            expect(open.fog.near).toBeGreaterThan(SHIPPED.lens.far);
+            // The sky's low band and what is behind it are still one color.
+            expect(seen(open.scene.background)).toBe(seen(open.skyLook.uSkyLow.value));
+        }
+        open.setLook(lookAt(1, SHIPPED));
+        expect(seen(open.scene.background)).toBe(SHIPPED.weather.storm.fog);
+        expect(open.sun.intensity).toBeCloseTo(SHIPPED.weather.storm.sun.intensity, 12);
+        // It can still be asked for, as `?fog=on` does.
+        open.setFog(true);
+        expect(open.fog.near).toBe(SHIPPED.fog.near);
+        expect(open.fog.far).toBe(SHIPPED.fog.far);
+        open.setFog(false);
+        open.setLook(lookAt(0, SHIPPED));
+    });
+
+    test('THE FIRES ARE ON THE BURNING TOWERS, not hung in the air where a fog\'s edge would have been', () => {
+        const spots = fireSpots(SHIPPED);
+        const burning = ruined(SHIPPED).filter((t) => t.burning);
+        expect(view.glows.count).toBe(spots.length);
+        expect(spots.length).toBe(SHIPPED.city.glow.count);
+        expect(spots).toEqual(fireSpots(SHIPPED));
+        const matrix = new THREE.Matrix4();
+        const at = new THREE.Vector3();
+        spots.forEach((spot, i) => {
+            view.glows.getMatrixAt(i, matrix);
+            at.setFromMatrixPosition(matrix);
+            // At the top of a tower that burns.
+            const tower = burning.find((t) => Math.abs(t.x - at.x) < 0.5 && Math.abs(t.z - at.z) < 0.5);
+            expect(tower).toBeDefined();
+            expect(at.y).toBeCloseTo(tower.base + tower.stands, 3);
+            expect(Math.hypot(at.x, at.z)).toBeGreaterThan(SHIPPED.world.spit.shore);
+            expect(spot.width).toBeGreaterThan(Math.max(tower.w, tower.d));
+        });
+        // Spread across the skyline, left and right.
+        const bearings = spots.map((s) => s.bearing);
+        expect(Math.min(...bearings)).toBeLessThan(-0.3);
+        expect(Math.max(...bearings)).toBeGreaterThan(0.3);
+        for (let i = 1; i < bearings.length; i++) expect(bearings[i]).toBeGreaterThanOrEqual(bearings[i - 1]);
+        // No two on one tower.
+        expect(new Set(spots.map((s) => `${s.range.toFixed(2)}:${s.bearing.toFixed(5)}`)).size).toBe(spots.length);
+    });
+
+    test('the wheel\'s lamps are as bright as they are, with no fog to dim them to their floor', () => {
+        const lamp = new THREE.Color(SHIPPED.city.wheel.lamp.color);
+        expect(view.lamps.material.color.r).toBeCloseTo(lamp.r, 9);
+        expect(view.lamps.material.color.b).toBeCloseTo(lamp.b, 9);
     });
 });

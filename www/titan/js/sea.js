@@ -176,11 +176,11 @@ export function spliceSea(shader, sea) {
  * THE MESH IS LAID ALONG RAYS AND NOT IN RINGS BECAUSE OF THIS: a ray from
  * the gun leaves the land once, wherever it points, but a ring round the gun
  * can cross the apron's edge from land to water and back again, and a mesh
- * of rings had flipped triangles there (tests/titan-sea found them). Never
- * more than `most`, which is what a ray that is still on the land there
- * answers: the search's far end never moves in.
+ * of rings had flipped triangles there (tests/titan-sea found them). A ray
+ * that points up the runway leaves the spit at the city's waterfront, where
+ * there is no water (`reachesWater`).
  */
-export function coastRange(bearing, side, config, most = config.sea.mesh.far) {
+export function coastRange(bearing, side, config, most = config.world.spit.shore * 2) {
     const dry = (range) => onSpit(side * range * Math.sin(bearing), -range * Math.cos(bearing), config);
     let lo = 0;
     let hi = most;
@@ -193,17 +193,24 @@ export function coastRange(bearing, side, config, most = config.sea.mesh.far) {
 }
 
 /**
+ * Whether a ray from the gun comes to water: it leaves the spit by its side
+ * and not by its far end, which is the city's waterfront.
+ */
+export function reachesWater(bearing, side, config) {
+    return coastRange(bearing, side, config) * Math.cos(bearing) < config.world.spit.shore - 1;
+}
+
+/**
  * The first bearing, turning out from straight ahead, whose ray reaches
- * water inside the mesh's reach. Nearer the middle than this, a ray is on
- * the airfield all the way to the fog.
+ * water. Nearer the middle than this, a ray is on the airfield all the way
+ * to the city.
  */
 export function firstWetBearing(side, config) {
-    const far = config.sea.mesh.far;
     let lo = 0;
     let hi = Math.PI / 2;
     for (let i = 0; i < 40; i++) {
         const mid = (lo + hi) / 2;
-        if (coastRange(mid, side, config) < far) hi = mid;
+        if (reachesWater(mid, side, config)) hi = mid;
         else lo = mid;
     }
     return hi;

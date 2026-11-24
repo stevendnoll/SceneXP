@@ -16,7 +16,12 @@
 import { loadRealThree } from './helpers/real-three.mjs';
 import { installThree, uninstallAll } from './helpers/three-stub.mjs';
 
-const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
+const { TITAN_CONFIG: SHIPPED } = await import('../www/titan/js/config.js');
+// THE GAME SHIPS WITH ITS FOG OFF (Steve, 2026-11-24), and the fog is kept:
+// `?fog=on` shows it, and the stages of a titan's arrival are still named by
+// its distances. So this suite, which is about what the fog does, turns it
+// on. What ships is held at the foot of the file.
+const CONFIG = { ...SHIPPED, fog: { ...SHIPPED.fog, on: true } };
 const {
     smoothstep, visibility, fogAt, seamVisibility, STAGES, stageAt, pointAt, bearingOf, rangeOf,
     buildLanes, laneById, lanePoint, walkedAtRange, laneFor, aimRay, groundAt
@@ -418,5 +423,29 @@ describe('what the rules added: a lane for one kind, the aim, and the plain', ()
         expect(bearingOf({ x: hit.point[0], z: hit.point[2] })).toBeCloseTo(0.2, 9);
         expect(groundAt(eye, aimRay(0, 0))).toBeNull();
         expect(groundAt(eye, aimRay(0, 0.3))).toBeNull();
+    });
+});
+
+describe('THE FOG IS OFF, AS THE GAME SHIPS (Steve, 2026-11-24: "Let\'s just go with the ?fog=off look as the default")', () => {
+    test('one switch in the config, and with it all of everything shows at any distance and any height', () => {
+        expect(SHIPPED.fog.on).toBe(false);
+        for (const distance of [0, 100, 380, 600, 700, 2500]) {
+            expect(visibility(distance, SHIPPED.fog)).toBe(1);
+            for (const height of [0, 60, 150, 400]) expect(fogAt(distance, height, SHIPPED.fog)).toBe(0);
+        }
+    });
+
+    test('the fog is kept, not deleted: turned on, it is the bank it was, and its distances still name the stages', () => {
+        expect(visibility(600, CONFIG.fog)).toBe(0);
+        expect(fogAt(700, 50, CONFIG.fog)).toBe(1);
+        expect(SHIPPED.fog.near).toBe(100);
+        expect(SHIPPED.fog.far).toBe(SHIPPED.stages.silhouette);
+        expect(stageAt(650, SHIPPED.stages)).toBe('lights');
+        expect(stageAt(300, SHIPPED.stages)).toBe('emerged');
+        // Only an explicit "off" is off: a fog that says nothing is on.
+        const { on, ...unsaid } = CONFIG.fog;
+        expect(on).toBe(true);
+        expect(visibility(600, unsaid)).toBe(0);
+        expect(fogAt(700, 50, unsaid)).toBe(1);
     });
 });

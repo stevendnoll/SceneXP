@@ -253,7 +253,7 @@ export function buildScene(config, { aspect = 16 / 9 } = {}) {
 
     // Whether the fog is on, or pushed out past everything for the layout
     // capture, and the distances the last look asked for.
-    let fogOn = true;
+    let fogOn = config.fog.on !== false;
     let reach = { near: config.fog.near, far: config.fog.far };
     const applyFog = () => {
         fog.near = fogOn ? reach.near : lens.far * 2;

@@ -344,6 +344,35 @@ export function glowSpots(glow) {
     return out;
 }
 
+/**
+ * The fires, for a scene with no fog: one on each of up to `count` of the
+ * city's burning towers, spread across the skyline, each at its tower's top
+ * and about as wide as the tower. The same shape `glowSpots` gives, with
+ * `y`, the height of its middle. With the fog off there is no fog's edge
+ * for a glow to hang at, and a fire belongs on what is burning.
+ */
+export function fireSpots(config, city = OFFICE) {
+    const glow = config.city.glow;
+    const random = seeded(glow.seed);
+    const burning = ruined(config, city).filter((tower) => tower.burning)
+        .sort((a, b) => Math.atan2(a.x, -a.z) - Math.atan2(b.x, -b.z));
+    const count = Math.min(glow.count, burning.length);
+    const out = [];
+    for (let i = 0; i < count; i++) {
+        const tower = burning[Math.floor((i + 0.5) * burning.length / count)];
+        out.push({
+            bearing: Math.atan2(tower.x, -tower.z),
+            range: Math.hypot(tower.x, tower.z),
+            width: Math.max(tower.w, tower.d) * 2.4,
+            height: Math.max(tower.w, tower.d) * 1.8,
+            y: tower.base + tower.stands,
+            phase: random() * Math.PI * 2,
+            rate: glow.rate[0] + (glow.rate[1] - glow.rate[0]) * random()
+        });
+    }
+    return out;
+}
+
 /** How bright a glow is at `seconds`: its strength, breathing. */
 export function glowLevel(spot, seconds, glow) {
     const wave = Math.sin(seconds * spot.rate + spot.phase) * 0.6 + Math.sin(seconds * spot.rate * 2.7 + spot.phase * 1.9) * 0.4;

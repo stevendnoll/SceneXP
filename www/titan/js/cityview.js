@@ -28,7 +28,7 @@
 
 import {
     ruined, towerBoxes, boxTriangles, BOX_FLOATS, wheelSite, wheelParts, lampSpots, wheelTurn,
-    lampShare, glowSpots, glowLevel
+    lampShare, glowSpots, fireSpots, glowLevel
 } from './skyline.min.js';
 import { visibility } from './field.min.js';
 import { glowTexture } from './effects.min.js';
@@ -152,7 +152,9 @@ function buildPier(config, site) {
 /** The far glows, one soft square each, turned to face the gun. */
 function buildGlows(config) {
     const G = config.city.glow;
-    const spots = glowSpots(G);
+    // On the burning towers themselves when there is no fog, and at the
+    // fog's far edge when there is.
+    const spots = config.fog.on === false ? fireSpots(config) : glowSpots(G);
     const material = new THREE.MeshBasicMaterial({
         color: 0xffffff, map: glowTexture(), transparent: true, blending: THREE.AdditiveBlending,
         depthWrite: false, fog: false
@@ -165,7 +167,8 @@ function buildGlows(config) {
     const scale = new THREE.Vector3();
     const up = new THREE.Vector3(0, 1, 0);
     spots.forEach((spot, i) => {
-        position.set(spot.range * Math.sin(spot.bearing), G.lift + spot.height / 2, -spot.range * Math.cos(spot.bearing));
+        const y = spot.y === undefined ? G.lift + spot.height / 2 : spot.y;
+        position.set(spot.range * Math.sin(spot.bearing), y, -spot.range * Math.cos(spot.bearing));
         turn.setFromAxisAngle(up, -spot.bearing);
         scale.set(spot.width, spot.height, 1);
         matrix.compose(position, turn, scale);

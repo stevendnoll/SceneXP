@@ -11,7 +11,12 @@
  */
 import { loadRealThree } from './helpers/real-three.mjs';
 
-const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
+const { TITAN_CONFIG: SHIPPED } = await import('../www/titan/js/config.js');
+// THE GAME SHIPS WITH ITS FOG OFF (Steve, 2026-11-24), and the fog is kept:
+// `?fog=on` shows it, and the stages of a titan's arrival are still named by
+// its distances. So this suite, which is about what the fog does, turns it
+// on. What ships is held at the foot of the file.
+const CONFIG = { ...SHIPPED, fog: { ...SHIPPED.fog, on: true } };
 const {
     tracerWidth, ribbonMatrix, billboardMatrix, tracerSpan, glowAt, PER_TRACER, createTracers,
     burstAt, createBursts, weldSpot, weldCount, createWelder
@@ -630,5 +635,30 @@ describe('the repair, shown on the parapet', () => {
                 delete globalThis.THREE;
             }
         });
+    });
+});
+
+describe('AS IT SHIPS, WITH THE FOG OFF, nothing that glows is dimmed by a fog that is not there', () => {
+    let THREE;
+    beforeAll(async () => { THREE = await loadRealThree(); globalThis.THREE = THREE; });
+    afterAll(() => { delete globalThis.THREE; });
+
+    test('a tracer is as bright at the far end of its flight as at the muzzle, and a burst at 500 meters as one at 50', () => {
+        expect(SHIPPED.fog.on).toBe(false);
+        const eye = { x: 0, y: SHIPPED.seat.eyeHeight, z: 0 };
+        const read = (mesh, i) => { const c = new THREE.Color(); mesh.getColorAt(i, c); return c.r; };
+        const bursts = createBursts(new THREE.Scene(), SHIPPED);
+        bursts.burst([0, 20, -50], 'blast');
+        bursts.burst([0, 20, -500], 'blast');
+        bursts.update(0.01, eye);
+        expect(read(bursts.mesh, 0)).toBeGreaterThan(0.5);
+        expect(read(bursts.mesh, 1)).toBeCloseTo(read(bursts.mesh, 0), 6);
+        const tracers = createTracers(new THREE.Scene(), SHIPPED);
+        tracers.fire({ x: 0, y: 13, z: -2 }, { x: 0, y: 0, z: -1 });
+        tracers.update(0.05, eye);
+        const near = read(tracers.mesh, 1);
+        tracers.update(0.6, eye);
+        expect(tracers.active()).toBe(1);
+        expect(read(tracers.mesh, 1)).toBeCloseTo(near, 6);
     });
 });

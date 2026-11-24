@@ -15,7 +15,11 @@
  */
 import { loadRealThree } from './helpers/real-three.mjs';
 
-const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
+const { TITAN_CONFIG: SHIPPED } = await import('../www/titan/js/config.js');
+// The game ships with its fog off (Steve, 2026-11-24). The fog is kept, and
+// this suite holds the glows at its edge and the lamps seen through it, so
+// it turns the fog on. What ships with it off is held in tests/titan-fog.
+const CONFIG = { ...SHIPPED, fog: { ...SHIPPED.fog, on: true } };
 const {
     OFFICE, shoreZ, elevation, seeded, blockAt, districtOf, officeTowers, southTowers, seatOf, turned, cityShore,
     cityGround, plan, ruin, ruined, wheelSite, wheelSpan, lampShare, glowSpots, glowLevel, leanPoint, towerBoxes,

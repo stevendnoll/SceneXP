@@ -14,7 +14,11 @@ import { loadRealThree } from './helpers/real-three.mjs';
 import { installDom } from './helpers/dom-stub.mjs';
 import { installThree, uninstallAll } from './helpers/three-stub.mjs';
 
-const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
+const { TITAN_CONFIG: SHIPPED } = await import('../www/titan/js/config.js');
+// The game ships with its fog off (Steve, 2026-11-24). Most of what a HUD
+// may show and when was decided by the fog, and the fog is kept, so this
+// suite turns it on. What the HUD does with it off is held at the foot.
+const CONFIG = { ...SHIPPED, fog: { ...SHIPPED.fog, on: true } };
 const {
     clockText, kindName, weaponName, levelName, callText, refusalText, strikeText, sideOf, percentOf,
     projectToFrame, aimOfFrame, toPixels, placeBar, edgeMarker, placeIcon, iconText, shownTitans, fromStage, healthQuarter,
@@ -920,5 +924,52 @@ describe('the HUD on the page', () => {
         expect(writes).toBe(1);
         hud.update(snap({ time: 13.01 }), WIDE, 1);
         expect(writes).toBe(2);
+    });
+});
+
+describe('WITH THE FOG OFF, AS IT SHIPS, NOTHING IS HIDDEN, so the HUD waits for nothing', () => {
+    const IN = { x: 0.2, y: 0.3, ahead: true };
+    const ASIDE = { x: 2, y: 0, ahead: true };
+    const titan = (id, stage, head) => ({ id, kind: 'walker', stage, living: true, share: 0.5, head });
+    const snap = (titans, focus = null) => ({
+        time: 30, left: 14, health: 100, maxHealth: 100, weapon: 'mg', belt: 200, beltMax: 250, shots: 0,
+        reloading: 0, held: 2, nextCall: 0, strikeIn: null, focus, titans
+    });
+    let dom;
+    const shownIn = (id) => dom.el(id).children.map((node) => !node.classList.contains('hidden'));
+    const make = (options = {}) => {
+        const hud = createHud({ doc: dom.documentStub, config: SHIPPED, ...options });
+        hud.reset({ difficulty: 'hard', calls: 2 });
+        return hud;
+    };
+    beforeEach(() => { installThree(); dom = installDom(); });
+    afterEach(() => { dom.uninstall(); uninstallAll(); });
+
+    test('EVERY TITAN OFF TO THE SIDE HAS ITS MARKER from the moment it sets out, whatever stage the rules have it at', () => {
+        expect(SHIPPED.fog.on).toBe(false);
+        const hud = make();
+        hud.update(snap([titan(1, 'hidden', ASIDE), titan(2, 'lights', { x: -2, y: 0, ahead: true }), titan(3, 'silhouette', ASIDE), titan(4, 'emerged', ASIDE)]), WIDE, 0);
+        expect(shownIn('edge-markers').slice(0, 4)).toEqual([true, true, true, true]);
+    });
+
+    test('and one aimed at has its bar, however far out it is', () => {
+        const hud = make();
+        hud.update(snap([titan(1, 'hidden', IN)], 1), WIDE, 0);
+        expect(shownIn('titan-bars')[0]).toBe(true);
+        expect(dom.el('focus-bar').classList.contains('hidden')).toBe(false);
+        // Still only the one aimed at.
+        hud.update(snap([titan(1, 'hidden', IN), titan(2, 'emerged', { x: -0.3, y: 0.2, ahead: true })], 1), WIDE, 0.1);
+        expect(shownIn('titan-bars').slice(0, 2)).toEqual([true, false]);
+    });
+
+    test('a HUD told there is fog, as `?fog=on` tells it, waits as it used to: the config still names the two stages', () => {
+        expect(SHIPPED.hud.barFrom).toBe('silhouette');
+        expect(SHIPPED.hud.markerFrom).toBe('emerged');
+        const hud = make({ foggy: true });
+        hud.update(snap([titan(1, 'hidden', ASIDE), titan(3, 'silhouette', ASIDE), titan(4, 'emerged', ASIDE)], 1), WIDE, 0);
+        // Of the two the fog has shown, only the one that has emerged is
+        // pointed at, and the one still hidden has nothing at all.
+        expect(shownIn('edge-markers')).toEqual([false, true, false, false, false, false]);
+        expect(shownIn('titan-bars')).toEqual([false, false, false, false, false, false]);
     });
 });

@@ -8105,7 +8105,7 @@ html [data-ui-theme="ember" lang="en"]
         h1
           "Titan Defense"
         p
-          "This is a 3D game, and it needs JavaScript to run. You man a heavy gun on a ridge at the edge of a fallen city. The city is empty, since everyone got out in time, and it is lost in the dust of its own collapse. Out of that fog walk titans as tall as skyscrapers, one at a time at first, and your job is to hold the line."
+          "This is a 3D game, and it needs JavaScript to run. You man a heavy gun at the end of a runway, across the water from a fallen city. The city is empty, since everyone got out in time. Out of it walk titans as tall as skyscrapers, one at a time at first, and your job is to hold the line."
         p
           "You aim with the mouse, the arrow keys or a thumb, and hold the trigger to fire. A radio brings ammunition, repairs and air support, a few calls at a time. There are three difficulties. The game is still being built, and this page is an early look at it. SceneXP is a home for 3D experiences that run right in your browser."
         nav [aria-label="Site sections"]
@@ -8126,7 +8126,7 @@ html [data-ui-theme="ember" lang="en"]
           "Loading…"
     h1.sr-only
       "Titan Defense"
-    canvas#game-canvas [aria-label="The view over a heavy gun on a ridge, across a dusty plain toward a wall of amber fog" role="img"]
+    canvas#game-canvas [aria-label="The view over a heavy gun at the end of a runway, across an airfield toward a fallen city" role="img"]
     div#game-hud.game-hud [aria-hidden="true"]
       div#reticle.reticle
         span#hit-mark.hit-mark
@@ -8209,7 +8209,7 @@ html [data-ui-theme="ember" lang="en"]
         h2#briefing-title.td-title
           "TITAN DEFENSE"
         p.td-premise
-          "Titans as tall as skyscrapers are walking out of the fog toward the last line, and you are on its gun."
+          "Titans as tall as skyscrapers are walking out of the fallen city toward the last line, and you are on its gun."
         ul.td-how
           li#how-1
           li#how-2

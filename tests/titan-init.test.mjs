@@ -380,15 +380,26 @@ describe('main.js, booted without a browser', () => {
             expect(plain.getState().city.wheel).toEqual(CONFIG.city.wheel.sites[CONFIG.city.wheel.site]);
         });
 
-        test('with the fog off the city is drawn, so the whole map can be laid out by eye', async () => {
-            const main = await boot({ hostname: 'localhost', search: '?fog=off' });
-            main.frame(1 / 60);
-            expect(main.getState().city.shown).toBe(true);
+        test('THE FOG IS OFF UNLESS IT IS ASKED FOR: the city is drawn, and ?fog=on brings the fog back and hides it', async () => {
+            for (const search of ['?pose=walker', '?fog=off', '']) {
+                const main = await boot({ hostname: 'localhost', search });
+                main.frame(1 / 60);
+                expect([search, main.getState().foggy, main.getState().city.shown]).toEqual([search, false, true]);
+                dom.uninstall();
+                dom = null;
+            }
+            const foggy = await boot({ hostname: 'localhost', search: '?fog=on&pose=walker' });
+            foggy.frame(1 / 60);
+            expect(foggy.getState().foggy).toBe(true);
+            expect(foggy.getState().city.shown).toBe(false);
             dom.uninstall();
             dom = null;
-            const foggy = await boot({ hostname: 'localhost', search: '?pose=walker' });
-            foggy.frame(1 / 60);
-            expect(foggy.getState().city.shown).toBe(false);
+            // In the fog, a flash of lightning shows the city for as long as
+            // it lasts.
+            const flash = await boot({ hostname: 'localhost', search: '?fog=on&flash' });
+            flash.frame(1 / 60);
+            expect(flash.getState()).toMatchObject({ foggy: true });
+            expect(flash.getState().city.shown).toBe(true);
         });
 
         test('THE BACKGROUND DECIDES NOTHING: the same run, to the last number, with it off and with all of it', async () => {
@@ -422,6 +433,7 @@ describe('main.js, booted without a browser', () => {
             const main = await boot({ hostname: 'localhost', search: '?fog=thin&pose=walker&d=640' });
             main.frame(1 / 60);
             expect(main.getState().qa).toMatchObject({ fog: true, thin: true });
+            expect(main.getState().foggy).toBe(true);
             expect(main.getState().city.shown).toBe(false);
             dom.uninstall();
             dom = null;
@@ -430,11 +442,12 @@ describe('main.js, booted without a browser', () => {
         });
 
         test('NOT FROM THE PUBLIC SITE: the setting\'s addresses there are the ordinary page, in the opening\'s weather', async () => {
-            for (const search of ['?weather=1', '?flash', '?wheel=far', '?fog=off', '?fog=thin', '?ambient=high']) {
+            for (const search of ['?weather=1', '?flash', '?wheel=far', '?fog=on', '?fog=thin', '?ambient=high']) {
                 const main = await boot({ search });
                 main.frame(1 / 60);
                 const s = main.getState();
-                expect([search, s.weather, s.flash, s.storm.held, s.city.shown]).toEqual([search, 0, 0, null, false]);
+                // No fog, so the city is drawn, as it is for every visitor.
+                expect([search, s.weather, s.flash, s.storm.held, s.foggy, s.city.shown]).toEqual([search, 0, 0, null, false, true]);
                 expect(s.qa.ambient).toBeNull();
                 expect(s.city.wheel).toEqual(CONFIG.city.wheel.sites[CONFIG.city.wheel.site]);
                 dom.uninstall();

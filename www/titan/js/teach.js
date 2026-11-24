@@ -104,8 +104,8 @@ export function stepTeach(teach, facts, config, on = true) {
 
 const WORDS = {
     fire: {
-        keys: 'Those lights in the fog are a titan. Hold the left mouse button, or Space, to fire.',
-        touch: 'Those lights in the fog are a titan. Hold FIRE with one thumb and drag with the other to aim.'
+        keys: 'That is a titan, coming down the runway. Hold the left mouse button, or Space, to fire.',
+        touch: 'That is a titan, coming down the runway. Hold FIRE with one thumb and drag with the other to aim.'
     },
     aim: {
         keys: 'Aim for the glowing seams. The head, the neck and the knees are the weak points.',

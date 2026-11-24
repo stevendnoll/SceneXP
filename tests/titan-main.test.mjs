@@ -1188,14 +1188,16 @@ describe('a visitor at the page', () => {
     describe('THE SETTING DECIDES NOTHING, AND FOLLOWS THE FIGHT (TASKS E1)', () => {
         const W = CONFIG.weather;
 
-        test('before a run it is the opening\'s weather: no rain, no lightning, the city not drawn, and the setting already moving', async () => {
+        test('before a run it is the opening\'s weather: no rain, no lightning, the city in plain view, and the setting already moving', async () => {
             await boot();
             play(2);
             const s = main.getState();
             expect(s.weather).toBe(0);
             expect(s.flash).toBe(0);
             expect(s.storm).toMatchObject({ asked: 0, struck: 0, raining: false, held: null });
-            expect(s.city.shown).toBe(false);
+            // The game ships with its fog off, so nothing hides the city.
+            expect(s.foggy).toBe(false);
+            expect(s.city.shown).toBe(true);
             expect(s.sceneTime).toBeCloseTo(2, 6);
         });
 
@@ -1293,12 +1295,15 @@ describe('a visitor at the page', () => {
             expect(main.getState().weather).toBeLessThanOrEqual((run().time - 46.9) * W.rate);
         });
 
-        test('THE CITY IS NOT DRAWN IN PLAY: the fog hides it, so it is switched off', async () => {
+        test('THE CITY IS DRAWN FOR THE WHOLE OF A RUN: there is no fog to hide it (Steve, 2026-11-24)', async () => {
             await boot();
             start('easy');
             play(5);
-            expect(main.getState().city.shown).toBe(false);
-            expect(main.getState().flash).toBe(0);
+            expect(main.getState()).toMatchObject({ foggy: false, flash: 0 });
+            expect(main.getState().city.shown).toBe(true);
+            dom.el('pause-btn').click();
+            main.frame(STEP);
+            expect(main.getState().city.shown).toBe(true);
         });
 
         test('THE BACKGROUND GOES QUIET WHILE A TITAN COMES THROUGH THE FOG, and the neighbors open fire once it has walked out', async () => {

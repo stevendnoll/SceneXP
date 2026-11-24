@@ -88,7 +88,7 @@ describe('what an address asks for', () => {
         expect(ask('?stats=1&fog=off&pose=walker&d=200&look=up')).toEqual({
             pose: 'walker', distance: 200, look: 'up', stage: null, walk: null, fog: false, stats: true, frozen: true,
             start: null, difficulty: null, card: null, end: null, strike: null, weapon: null, shot: null,
-            weather: null, flash: null, wheel: null, thin: false, ambient: null
+            weather: null, flash: null, wheel: null, thin: false, ambient: null, fogOn: false
         });
         expect(ask('?look=down').look).toBeNull();
     });
@@ -297,6 +297,18 @@ describe('the setting\'s addresses (TASKS E1)', () => {
         expect(ask('?wheel=far').wheel).toBe('far');
         for (const bad of ['', 'middle', 'FAR', '1']) expect([bad, ask(`?wheel=${bad}`).wheel]).toEqual([bad, null]);
         expect(Object.keys(CONFIG.city.wheel.sites).sort()).toEqual(['far', 'near']);
+    });
+
+    test('THE FOG IS ASKED FOR BY NAME NOW THAT IT SHIPS OFF: ?fog=on brings it back, and so does asking for it thin', () => {
+        expect(ask('?fog=on').fogOn).toBe(true);
+        expect(ask('?fog=thin').fogOn).toBe(true);
+        expect(ask('?fog=off').fogOn).toBe(false);
+        expect(ask('').fogOn).toBe(false);
+        expect(ask('?fog=ON').fogOn).toBe(false);
+        expect(ask('?fog=').fogOn).toBe(false);
+        expect(NO_QA.fogOn).toBe(false);
+        // The switch itself, which the page reads when no address says.
+        expect(CONFIG.fog.on).toBe(false);
     });
 
     test('?fog=thin leaves the fog on and asks for it thinned, and nothing else does', () => {

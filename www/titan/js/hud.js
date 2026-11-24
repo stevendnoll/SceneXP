@@ -359,7 +359,11 @@ const POOL = 6;
  * on a touch screen. Returns `{ show, reset, update, mark, notice, prompt,
  * speak, tick }`.
  */
-export function createHud({ doc, config, touch = false }) {
+export function createHud({ doc, config, touch = false, foggy = config.fog.on !== false }) {
+    // WITH NO FOG NOTHING IS HIDDEN, so a bar and a marker are for every
+    // titan on the field. With fog, each waits for its own stage.
+    const barFrom = foggy ? config.hud.barFrom : 'hidden';
+    const markerFrom = foggy ? config.hud.markerFrom : 'hidden';
     const $ = (id) => doc.getElementById(id);
     const hud = { ...config.hud, barHalf: 46 };
     const el = {
@@ -547,8 +551,8 @@ export function createHud({ doc, config, touch = false }) {
         // away.
         if (snap.focus !== null && snap.focus !== undefined) watched = { id: snap.focus, until: now + hud.barLinger };
         const watching = watched && now < watched.until ? watched.id : null;
-        const list = fromStage(snap.titans, hud.barFrom);
-        const marked = fromStage(snap.titans, hud.markerFrom);
+        const list = fromStage(snap.titans, barFrom);
+        const marked = fromStage(snap.titans, markerFrom);
         for (let i = 0; i < POOL; i++) {
             const titan = list[i];
             const bar = bars[i];

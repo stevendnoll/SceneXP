@@ -80,7 +80,18 @@ export const TITAN_CONFIG = Object.freeze({
     // everything a walker's height or less is hidden exactly as it was:
     // the bank's top is just over a walker's head, the titan every number
     // in this game is tuned on. The taller kinds show their heads over it.
+    //
+    // AND THE FOG IS OFF (Steve, 2026-11-24, having looked at the wall, the
+    // bank and the open view: "The fog doesn't look any better. Let's just
+    // go with the ?fog=off look as the default"). `on: false` is that one
+    // decision in one place. The scene's fog is pushed out past everything
+    // (stage.js), nothing that dims itself by the fog is dimmed (field.js
+    // `visibility` and `fogAt` answer "all of it shows"), and the city is
+    // always drawn. Everything above is kept, and `?fog=on` on a local
+    // server shows it, because the distances still name the stages of a
+    // titan's arrival, which the rules and the HUD go by.
     fog: {
+        on: false,
         near: 100,
         far: 600,
         color: 0xc9a074,
@@ -367,10 +378,14 @@ export const TITAN_CONFIG = Object.freeze({
         // The mesh on each flank: rays turning from the land's edge round to
         // `behind` degrees, `columns` of them, each with `rings` stretches
         // from the land's edge out to `far` meters.
-        mesh: { far: 646, behind: 122 * DEG, rings: 54, columns: 60, mobile: { rings: 34, columns: 36 } },
+        // WITH NO FOG THE MESH'S FAR EDGE IS IN PLAIN VIEW, so it reaches
+        // well past the city's waterfront and every wave has faded to
+        // nothing by the time it ends (`reach`, below): moving water gives
+        // way to still water with no edge to see.
+        mesh: { far: 1300, behind: 122 * DEG, rings: 60, columns: 60, mobile: { rings: 38, columns: 36 } },
         waves: [
-            { length: 58, height: 2.0, bearing: 62 * DEG, sharp: 0.8, reach: 2000 },
-            { length: 37, height: 1.5, bearing: 96 * DEG, sharp: 0.8, reach: 1400 },
+            { length: 58, height: 2.0, bearing: 62 * DEG, sharp: 0.8, reach: 1280 },
+            { length: 37, height: 1.5, bearing: 96 * DEG, sharp: 0.8, reach: 1000 },
             { length: 24, height: 1.0, bearing: 38 * DEG, sharp: 0.8, reach: 800 },
             { length: 15, height: 0.6, bearing: 121 * DEG, sharp: 0.8, reach: 420 },
             { length: 9.5, height: 0.35, bearing: 71 * DEG, sharp: 0.7, reach: 250 }
@@ -968,6 +983,12 @@ export const TITAN_CONFIG = Object.freeze({
         // the frame's edge still waits for "emerged": a bar is drawn on a
         // titan the visitor is looking at, and a marker points at one they
         // are not, which is the fog's to give away (PRD 15.1.4).
+        //
+        // THESE TWO ARE FOR A SCENE WITH FOG. With the fog off, as it ships
+        // (`fog.on`), a titan is in plain view from the moment it sets out
+        // and there is nothing for either to wait for, so the HUD gives
+        // both to every titan on the field (hud.js). A bar is still only
+        // for the titan under the reticle.
         barFrom: 'silhouette',
         // ONLY THE TITAN UNDER THE RETICLE HAS A BAR (Steve's QA of E1: a
         // bar hung over a titan that was not yet out of the fog, and "maybe

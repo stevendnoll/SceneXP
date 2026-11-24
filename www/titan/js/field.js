@@ -28,6 +28,8 @@ export function smoothstep(edge0, edge1, x) {
  * `smoothstep( fogNear, fogFar, vFogDepth )`.
  */
 export function visibility(distance, fog) {
+    // With the fog off, all of everything shows, at any distance.
+    if (fog.on === false) return 1;
     return 1 - smoothstep(fog.near, fog.far, distance);
 }
 
@@ -41,6 +43,7 @@ export function visibility(distance, fog) {
  * these same numbers, and tests/titan-field holds the two together.
  */
 export function fogAt(distance, height, fog) {
+    if (fog.on === false) return 0;
     const bank = smoothstep(fog.near, fog.far, distance);
     const B = fog.bank;
     const haze = Math.min(bank, B.haze.most * smoothstep(fog.near * B.haze.near, fog.far * B.haze.far, distance));

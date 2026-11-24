@@ -17,7 +17,12 @@
  */
 import { loadRealThree } from './helpers/real-three.mjs';
 
-const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
+const { TITAN_CONFIG: SHIPPED } = await import('../www/titan/js/config.js');
+// THE GAME SHIPS WITH ITS FOG OFF (Steve, 2026-11-24), and the fog is kept:
+// `?fog=on` shows it, and the stages of a titan's arrival are still named by
+// its distances. So this suite, which is about what the fog does, turns it
+// on. What ships is held at the foot of the file.
+const CONFIG = { ...SHIPPED, fog: { ...SHIPPED.fog, on: true } };
 const {
     ticksLeft, tickAt, rocketShown, rocketGlow, trailOwed, beamSegments, beamAt, beamVisibility,
     PICKUPS, PER_SEGMENT, createWeaponView
@@ -661,5 +666,15 @@ describe('the view, on real three', () => {
         view.warm(false);
         expect(view.icons[0].group.visible).toBe(false);
         expect(view.rockets[0].visible).toBe(false);
+    });
+});
+
+describe('AS IT SHIPS, WITH THE FOG OFF', () => {
+    test('a rocket\'s glow and the lance\'s line are seen whole all the way out', () => {
+        expect(SHIPPED.fog.on).toBe(false);
+        for (const distance of [40, 300, 700]) {
+            expect(rocketGlow(distance, SHIPPED).strength).toBe(1);
+            expect(beamVisibility(distance, SHIPPED)).toBe(1);
+        }
     });
 });

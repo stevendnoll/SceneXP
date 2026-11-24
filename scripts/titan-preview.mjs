@@ -379,7 +379,7 @@ const SETTING = [
     { label: 'right limit', yaw: 65, look: lookAt(0, C), city: true, titans: [['walker', 5, 300]] },
     { label: 'at rest, the storm', yaw: 0, look: lookAt(1, C), city: true, titans: [['walker', 3, 375], ['brute', 4, 520]] },
     { label: 'a flash', yaw: 0, look: flashed(lookAt(1, C), 0.7, C.weather), city: true, titans: [['walker', 3, 375], ['brute', 4, 640], ['walker', 1, 690]] },
-    { label: 'fog off', yaw: 0, look: lookAt(0, C), fog: false, city: true, titans: [['walker', 3, 375]] }
+    { label: 'the fog as it was', yaw: 0, look: lookAt(0, C), fog: true, city: true, titans: [['walker', 3, 375]] }
 ];
 
 function seatCamera(aspect, yaw, pitch = 0) {
@@ -397,8 +397,8 @@ async function drawSetting(name, aspect, cellH, frames = SETTING, file = `settin
     const sheetW = CELL.w * COLS;
     const sheet = new Uint8Array(sheetW * CELL.h * rows * 3).fill(255);
     frames.forEach((f, i) => {
-        HAZE = hazeOf(f.look, f.fog !== false);
-        const root = battlefield({ city: Boolean(f.city), wheel: f.wheel || null, reach: f.fog === false || f.city ? 760 : 700 });
+        HAZE = hazeOf(f.look, f.fog === undefined ? C.fog.on !== false : f.fog);
+        const root = battlefield({ city: f.city !== false, wheel: f.wheel || null, reach: 760 });
         for (const [kind, id, distance] of f.titans || []) root.add(titanAt(kind, id, distance));
         const cam = seatCamera(aspect, f.yaw, (f.pitch || 0) * Math.PI / 180);
         root.add(cam);

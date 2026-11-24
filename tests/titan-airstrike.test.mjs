@@ -14,7 +14,12 @@
  */
 import { loadRealThree } from './helpers/real-three.mjs';
 
-const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
+const { TITAN_CONFIG: SHIPPED } = await import('../www/titan/js/config.js');
+// THE GAME SHIPS WITH ITS FOG OFF (Steve, 2026-11-24), and the fog is kept:
+// `?fog=on` shows it, and the stages of a titan's arrival are still named by
+// its distances. So this suite, which is about what the fog does, turns it
+// on. What ships is held at the foot of the file.
+const CONFIG = { ...SHIPPED, fog: { ...SHIPPED.fog, on: true } };
 const {
     pathOf, timesOf, blastsOf, cuesOf, aircraftAt, flareVisibility, flareSize, createStrikeView
 } = await import('../www/titan/js/airstrike.js');
@@ -586,5 +591,13 @@ describe('the config\'s promises about the look', () => {
             expect((c >> shift) & 255).toBeGreaterThan(40);
             expect((c >> shift) & 255).toBeLessThan(128);
         }
+    });
+});
+
+describe('AS IT SHIPS, WITH THE FOG OFF', () => {
+    test('the flare is seen whole at any distance, and the aircraft are in plain view for the whole of their pass', () => {
+        expect(SHIPPED.fog.on).toBe(false);
+        for (const distance of [120, 300, 650]) expect(flareVisibility(distance, SHIPPED)).toBe(1);
+        expect(visibility(900, SHIPPED.fog)).toBe(1);
     });
 });
