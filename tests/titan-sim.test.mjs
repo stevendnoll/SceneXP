@@ -246,20 +246,25 @@ describe('A ROUND IS DECIDED WHEN IT IS FIRED AND LANDS WHEN IT ARRIVES', () => 
         expect(stepFor(sim, steps - 1, aim).filter((e) => e.type === 'hit')).toHaveLength(0);
         expect(titan.hp).toBe(hp);
         const hit = stepFor(sim, 1, aim).find((e) => e.type === 'hit');
-        expect(hit).toMatchObject({ id: titan.id, zone: 'chest', weak: true, weapon: 'mg' });
+        // The chest takes half as much damage again, and is NOT called a
+        // weak point: it is where anybody aims.
+        expect(hit).toMatchObject({ id: titan.id, zone: 'chest', weak: false, weapon: 'mg' });
         expect(hit.damage).toBeCloseTo(CONFIG.gun.damage * CONFIG.zones.chest, 9);
+        expect(CONFIG.zones.chest).toBeGreaterThan(1);
         expect(titan.hp).toBeCloseTo(hp - hit.damage, 9);
         expect(sim.flying().pending).toHaveLength(0);
-        expect(sim.state.stats).toMatchObject({ fired: 1, hits: 1, weak: 1 });
+        expect(sim.state.stats).toMatchObject({ fired: 1, hits: 1, weak: 0 });
     });
 
-    test('each zone is worth its multiplier, and the body is worth one', () => {
+    test('each zone is worth its multiplier, the body is worth one, and A WEAK POINT IS THE HEAD, THE NECK OR A KNEE', () => {
         for (const [box, zone] of [['head', 'head'], ['neck', 'neck'], ['kneeL', 'knee'], ['chest', 'chest'], ['pelvis', 'body'], ['thighR', 'body']]) {
             const { sim, titan } = walkedIn(250);
             const events = stepFor(sim, 30, (s) => ({ ...aimAtBox(s, titan, box, CONFIG), fire: s.state.stats.fired === 0 }));
             const hit = events.find((e) => e.type === 'hit');
-            expect([box, hit.zone, hit.weak]).toEqual([box, zone, zone !== 'body']);
+            expect([box, hit.zone, hit.weak]).toEqual([box, zone, ['head', 'neck', 'knee'].includes(zone)]);
             expect(hit.damage).toBeCloseTo(CONFIG.gun.damage * multiplierOf(zone, CONFIG.zones), 9);
+            // And the end card counts what the reticle marked.
+            expect([box, sim.state.stats.weak]).toEqual([box, hit.weak ? 1 : 0]);
         }
     });
 

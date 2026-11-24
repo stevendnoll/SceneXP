@@ -17,8 +17,8 @@ import { installThree, uninstallAll } from './helpers/three-stub.mjs';
 const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
 const {
     clockText, kindName, weaponName, levelName, callText, refusalText, strikeText, sideOf, percentOf,
-    projectToFrame, aimOfFrame, toPixels, placeBar, edgeMarker, shownTitans, healthQuarter,
-    createAnnouncer, sentencesFor, resultLine, accuracyOf, createHud
+    projectToFrame, aimOfFrame, toPixels, placeBar, edgeMarker, shownTitans, fromStage, healthQuarter,
+    createAnnouncer, sentencesFor, resultLine, resultDetail, accuracyOf, createHud
 } = await import('../www/titan/js/hud.js');
 const { REFUSALS, createRadio, spend, heldAt, nextReturn, sharesAt } = await import('../www/titan/js/radio.js');
 const { createSim } = await import('../www/titan/js/sim.js');
@@ -92,6 +92,11 @@ describe('words', () => {
         // A loss says which titan it fell at: the one that was not felled.
         expect(resultLine({ result: 'lost', felled: 5, total: 9 })).toBe('The line fell at titan 6 of 9.');
         expect(resultLine({ result: 'lost', felled: 9, total: 9 })).toBe('The line fell at titan 9 of 9.');
+        // Under the end card's title, which has said which way it went, the
+        // same news without saying it again.
+        expect(resultDetail({ result: 'won', felled: 14, total: 14 })).toBe('All 14 titans are down.');
+        expect(resultDetail({ result: 'lost', felled: 5, total: 9 })).toBe('It fell at titan 6 of 9.');
+        expect(resultDetail({ result: 'lost', felled: 9, total: 9 })).toBe('It fell at titan 9 of 9.');
         expect(accuracyOf({ fired: 200, hits: 150, weak: 60 })).toEqual({ accuracy: 75, weak: 40 });
         expect(accuracyOf({ fired: 0, hits: 0, weak: 0 })).toEqual({ accuracy: 0, weak: 0 });
     });
@@ -229,41 +234,105 @@ describe('A TITAN\'S BAR IS HELD TO THE FRAME\'S EDGE (PRD 8.6.2)', () => {
     });
 });
 
-describe('NO MARKER FOR A TITAN THE FOG IS HIDING (PRD 15.1.4)', () => {
-    const titan = (id, stage, living = true) => ({ id, kind: 'walker', stage, living, share: 0.5, head: { x: 2, y: 0, ahead: true } });
+describe('A BAR WITH THE SILHOUETTE, A MARKER ONLY ONCE IT HAS EMERGED (PRD 8.6 and 15.1.4)', () => {
+    const IN = { x: 0.2, y: 0.3, ahead: true };
+    const ASIDE = { x: 2, y: 0, ahead: true };
+    const titan = (id, stage, living = true, head = ASIDE) => ({ id, kind: 'walker', stage, living, share: 0.5, head });
 
-    test('only the living that have emerged are shown anything about', () => {
-        const all = [titan(1, 'hidden'), titan(2, 'lights'), titan(3, 'silhouette'), titan(4, 'emerged'), titan(5, 'emerged', false)];
+    test('the config names the two stages, and the bar\'s comes first', () => {
+        expect(CONFIG.hud.barFrom).toBe('silhouette');
+        expect(CONFIG.hud.markerFrom).toBe('emerged');
+        // A bar at 600 meters, where the body's first trace shows, and a
+        // marker at 380.
+        expect(CONFIG.stages[CONFIG.hud.barFrom]).toBeGreaterThan(CONFIG.stages[CONFIG.hud.markerFrom] + 150);
+    });
+
+    test('the living that have reached a stage, or passed it', () => {
+        const all = [titan(1, 'hidden'), titan(2, 'lights'), titan(3, 'silhouette'), titan(4, 'emerged'), titan(5, 'emerged', false), titan(6, 'silhouette', false)];
+        expect(fromStage(all, 'hidden').map((t) => t.id)).toEqual([1, 2, 3, 4]);
+        expect(fromStage(all, 'lights').map((t) => t.id)).toEqual([2, 3, 4]);
+        expect(fromStage(all, 'silhouette').map((t) => t.id)).toEqual([3, 4]);
+        expect(fromStage(all, 'emerged').map((t) => t.id)).toEqual([4]);
+        // A stage nobody defined is nobody, not everybody.
+        expect(fromStage(all, 'arrived')).toEqual([]);
+        expect(fromStage(all, undefined)).toEqual([]);
+        // What a marker may point at is unchanged: the emerged.
         expect(shownTitans(all).map((t) => t.id)).toEqual([4]);
     });
 
-    test('on the page: a titan in the fog, off to the side, with half its health gone, raises no bar and no marker', () => {
-        installThree();
-        const dom = installDom();
-        try {
-            const hud = createHud({ doc: dom.documentStub, config: CONFIG });
+    describe('on the page', () => {
+        let dom;
+        let hud;
+        const snap = (titans, focus = null) => ({
+            time: 30, left: 14, health: 100, maxHealth: 100, weapon: 'mg', belt: 200, beltMax: 250, shots: 0,
+            reloading: 0, held: 2, nextCall: 0, strikeIn: null, focus, titans
+        });
+        const up = (nodes) => nodes.map((node) => !node.classList.contains('hidden'));
+        const bars = () => up(dom.el('titan-bars').children);
+        const markers = () => up(dom.el('edge-markers').children);
+        const none = () => new Array(hud.pool).fill(false);
+        beforeEach(() => {
+            installThree();
+            dom = installDom();
+            hud = createHud({ doc: dom.documentStub, config: CONFIG });
             hud.reset({ difficulty: 'hard', calls: 2 });
-            const snap = {
-                time: 30, left: 14, health: 100, maxHealth: 100, weapon: 'mg', belt: 200, beltMax: 250, shots: 0,
-                reloading: 0, held: 2, nextCall: 0, strikeIn: null, focus: 3,
-                titans: [titan(1, 'hidden'), titan(2, 'lights'), titan(3, 'silhouette')]
-            };
-            hud.update(snap, WIDE, 0);
-            const bars = dom.el('titan-bars').children;
-            const markers = dom.el('edge-markers').children;
-            expect(bars).toHaveLength(hud.pool);
-            for (const node of [...bars, ...markers]) expect(node.classList.contains('hidden')).toBe(true);
-            // Nor the larger bar, though the reticle is on one of them.
-            expect(dom.el('focus-bar').classList.contains('hidden')).toBe(true);
-            // The moment one emerges, it has its marker.
-            snap.titans[2] = titan(3, 'emerged');
-            hud.update(snap, WIDE, 0.1);
-            expect(markers[0].classList.contains('hidden')).toBe(false);
-            expect(dom.el('focus-bar').classList.contains('hidden')).toBe(false);
-        } finally {
+        });
+        afterEach(() => {
             dom.uninstall();
             uninstallAll();
-        }
+        });
+
+        test('A TITAN THAT IS A SILHOUETTE IN THE FRAME HAS ITS BAR, with its number, long before it has emerged', () => {
+            hud.update(snap([titan(3, 'silhouette', true, IN)]), WIDE, 0);
+            expect(bars()[0]).toBe(true);
+            expect(markers()).toEqual(none());
+            const bar = dom.el('titan-bars').children[0];
+            expect(bar.children[1].textContent).toBe('50%');
+            // And the larger bar, when the reticle is on it.
+            expect(dom.el('focus-bar').classList.contains('hidden')).toBe(true);
+            hud.update(snap([titan(3, 'silhouette', true, IN)], 3), WIDE, 0.1);
+            expect(dom.el('focus-bar').classList.contains('hidden')).toBe(false);
+            expect(dom.el('focus-number').textContent).toBe('50%');
+        });
+
+        test('one that is only lights in the fog, or not yet that, has nothing, wherever it is', () => {
+            hud.update(snap([titan(1, 'hidden', true, IN), titan(2, 'lights', true, IN), titan(7, 'lights')], 2), WIDE, 0);
+            expect(bars()).toEqual(none());
+            expect(markers()).toEqual(none());
+            expect(dom.el('focus-bar').classList.contains('hidden')).toBe(true);
+        });
+
+        test('NO MARKER FOR A TITAN THE FOG IS HIDING: a silhouette off to the side raises no marker, AND NO BAR HELD AT THE EDGE IN ITS PLACE', () => {
+            // A bar held at the side of the frame for a titan out of it
+            // would be a marker by another name.
+            for (const head of [ASIDE, { x: -3, y: 0.2, ahead: true }, { x: 2, y: 0, ahead: false }, { x: -2, y: 0, ahead: false }]) {
+                hud.update(snap([titan(3, 'silhouette', true, head)]), WIDE, 0);
+                expect(bars()).toEqual(none());
+                expect(markers()).toEqual(none());
+            }
+            // The moment it emerges, it has its marker, and still no bar.
+            hud.update(snap([titan(3, 'emerged')]), WIDE, 0.1);
+            expect(markers()[0]).toBe(true);
+            expect(bars()).toEqual(none());
+        });
+
+        test('a silhouette whose head is out of the TOP of the frame keeps its bar, held under the top edge', () => {
+            hud.update(snap([titan(3, 'silhouette', true, { x: 0.1, y: 1.8, ahead: true })]), WIDE, 0);
+            expect(bars()[0]).toBe(true);
+            expect(dom.el('titan-bars').children[0].classList.contains('held')).toBe(true);
+        });
+
+        test('a silhouette in the frame and an emerged titan off to the side: a bar for the one, a marker for the other', () => {
+            hud.update(snap([titan(3, 'silhouette', true, IN), titan(4, 'emerged')]), WIDE, 0);
+            expect(bars().slice(0, 2)).toEqual([true, false]);
+            expect(markers().slice(0, 2)).toEqual([false, true]);
+        });
+
+        test('a falling titan has neither', () => {
+            hud.update(snap([titan(3, 'silhouette', false, IN), titan(4, 'emerged', false)]), WIDE, 0);
+            expect(bars()).toEqual(none());
+            expect(markers()).toEqual(none());
+        });
     });
 });
 

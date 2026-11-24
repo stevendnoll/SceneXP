@@ -255,6 +255,81 @@ describe('THE RELOAD IS SEEN AT THE GUN (PRD 10.2.1, TASKS T3)', () => {
         });
     });
 
+    describe('THE CAN IS SMALL, AND HARD AGAINST THE BARREL (Steve\'s captures, 2026-11-24)', () => {
+        const SPEC = CONFIG.gunView.can;
+        const BARREL = 0.1;
+
+        /** The rectangle a set of world points covers in the frame, x and y from -1 to 1. */
+        function rectOf(points, camera) {
+            const seen = points.map((p) => new THREE.Vector3(p[0], p[1], p[2]).project(camera));
+            return {
+                x0: Math.min(...seen.map((v) => v.x)), x1: Math.max(...seen.map((v) => v.x)),
+                y0: Math.min(...seen.map((v) => v.y)), y1: Math.max(...seen.map((v) => v.y))
+            };
+        }
+        const areaOf = (r) => Math.max(0, r.x1 - r.x0) * Math.max(0, r.y1 - r.y0);
+        const overlap = (a, b) => areaOf({
+            x0: Math.max(a.x0, b.x0), x1: Math.min(a.x1, b.x1), y0: Math.max(a.y0, b.y0), y1: Math.min(a.y1, b.y1)
+        });
+        /** The can's eight corners in the world, on a gun built onto `camera`. */
+        function canCorners(camera) {
+            const gun = createGunView(camera, CONFIG);
+            camera.updateMatrixWorld(true);
+            const box = new THREE.Box3().setFromObject(gun.can);
+            const out = [];
+            for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) out.push([x, y, z]);
+            return out;
+        }
+
+        test('it touches the barrel\'s side: no gap between them, and it is not inside it', () => {
+            // `at` is from the muzzle, and the barrel is a tenth of a meter across.
+            const inner = SPEC.at[0] + SPEC.size[0] / 2;
+            expect(inner).toBeCloseTo(-BARREL / 2, 9);
+            // Narrower than the barrel, and no taller.
+            expect(SPEC.size[0]).toBeLessThan(BARREL);
+            expect(SPEC.size[1]).toBeLessThan(BARREL);
+            // Its top is not above the barrel's.
+            expect(SPEC.at[1] + SPEC.size[1] / 2).toBeLessThanOrEqual(BARREL / 2);
+        });
+
+        test('IT DOES NOT SIT OVER A KNEE: with the gun on the chest of a titan at the line, most of each knee is clear of it', () => {
+            // The knees are a weak point the visitor is told to aim for, and
+            // at the line they are in the lower frame, where the gun is. At
+            // its first size, a hand's width clear of the barrel, the can
+            // covered most of one.
+            const level = CONFIG.difficulty.medium;
+            for (const kind of KINDS) {
+                const titan = createTitan(1, { kind, lane: 3 }, CONFIG, level);
+                titan.walked = titan.lane.length;
+                titan.state = 'waiting';
+                titan.t = 0;
+                const placed = poseOf(titan, CONFIG);
+                const frames = framesOf(titan.build, placed.pose, placed.place);
+                const shapes = shapesOf(titan.build);
+                const chest = shapes.find((shape) => shape.name === 'chest');
+                const middle = pointIn(frames[chest.bone], chest.center);
+                const pitch = Math.atan2(middle[1] - CONFIG.seat.eyeHeight, Math.hypot(middle[0], middle[2]));
+                for (const [name, aspect] of SHAPES) {
+                    const camera = cameraFor(aspect, Math.atan2(middle[0], -middle[2]), pitch);
+                    const can = rectOf(canCorners(camera), camera);
+                    for (const knee of shapes.filter((shape) => shape.zone === 'knee')) {
+                        const rect = rectOf(cornersOf(frames[knee.bone], knee), camera);
+                        const covered = overlap(can, rect) / areaOf(rect);
+                        expect([kind, name, knee.name, covered < 0.3]).toEqual([kind, name, knee.name, true]);
+                    }
+                }
+            }
+        });
+
+        test('it is a small thing in the frame: under a hundredth of it, on a wide screen and a tall one', () => {
+            for (const [name, aspect] of SHAPES) {
+                const camera = cameraFor(aspect);
+                const share = areaOf(rectOf(canCorners(camera), camera)) / 4;
+                expect([name, share < 0.01]).toEqual([name, true]);
+            }
+        });
+    });
+
     test('the whole of it fits the time the rules give a reload', () => {
         // The pose is a share of the reload, so it cannot outlast it. What
         // can be wrong is the reload being too short to read.

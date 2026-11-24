@@ -15,7 +15,11 @@
  *            player with a fixed chance to hit would be as good in the fog
  *            as up close, and the fog is where that matters most. The share
  *            of rounds that land is an OUTCOME, reported in the table.
- *   weak     how often it chooses a weak point to aim at.
+ *   weak     how often it chooses a seam to aim at: the head, the neck, a
+ *            knee or the chest, each of which takes more damage. (The
+ *            rules call only the first three "weak points" since
+ *            2026-11-24, and mark only those. A player still aims for all
+ *            four, so a run reports both: `seamRate` and `weakRate`.)
  *   react    seconds before it fires on a new target.
  *   slew     how fast it can swing the gun, degrees a second.
  *   from     the stage of a titan's arrival at which it starts to shoot.
@@ -299,6 +303,9 @@ export function playRun(config, difficulty, playerName, seed, { maxSeconds = 120
     const fellAt = [];
     let blows = 0;
     let arrived = 0;
+    // Rounds that hurt a titan, and how many of those were on a seam.
+    let landed = 0;
+    let seams = 0;
     const limit = maxSeconds * config.sim.hz;
     while (sim.state.phase === 'running' && sim.state.step < limit) {
         sim.step(bot.input(sim));
@@ -310,6 +317,9 @@ export function playRun(config, difficulty, playerName, seed, { maxSeconds = 120
                 blows += 1;
             } else if (event.type === 'arrived') {
                 arrived += 1;
+            } else if (event.type === 'hit' && !event.spent) {
+                landed += 1;
+                if (event.zone !== 'body') seams += 1;
             }
         }
     }
@@ -323,6 +333,7 @@ export function playRun(config, difficulty, playerName, seed, { maxSeconds = 120
         fired: stats.fired,
         hitRate: stats.fired ? stats.hits / stats.fired : 0,
         weakRate: stats.hits ? stats.weak / stats.hits : 0,
+        seamRate: landed ? seams / landed : 0,
         calls: { ...radio.used },
         icons: stats.icons,
         fellAt,
@@ -347,6 +358,7 @@ export function playMany(config, difficulty, playerName, runs, seed = 1) {
         lostAt: mean(all.filter((run) => run.result === 'lost').map((run) => run.felled)),
         hitRate: mean(all.map((run) => run.hitRate)),
         weakRate: mean(all.map((run) => run.weakRate)),
+        seamRate: mean(all.map((run) => run.seamRate)),
         ammo: mean(all.map((run) => run.calls.ammo)),
         repair: mean(all.map((run) => run.calls.repair)),
         air: mean(all.map((run) => run.calls.air)),

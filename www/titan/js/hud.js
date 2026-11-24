@@ -19,9 +19,13 @@
  *     hundred meters tall and its head is usually out of the top, and a bar
  *     drawn up there is a bar nobody sees, so it is held at the nearest
  *     point inside the frame instead (`placeBar`).
- *   - NO MARKER FOR A TITAN THE FOG IS HIDING (PRD 15.1.4). Bars and edge
- *     markers are given only for titans that have emerged (`shownTitans`),
- *     so the HUD can never give away what the fog has not.
+ *   - NO MARKER FOR A TITAN THE FOG IS HIDING (PRD 15.1.4). A marker at
+ *     the frame's edge is given only for a titan that has emerged, so the
+ *     HUD never points at what the fog has not given away. A BAR COMES
+ *     SOONER, with the titan's silhouette, but only over a titan that is in
+ *     the frame: a bar held at the side of the frame for a titan out of it
+ *     would be a marker by another name (`fromStage`, and the config's
+ *     `hud.barFrom` and `hud.markerFrom`).
  *
  * NOTHING IS TOLD BY COLOR ALONE (PRD 15.1.3). Every bar carries its number,
  * the radio's pips carry a count, a weak-point hit turns the reticle's mark
@@ -42,7 +46,7 @@
  * what has gone stale, and lets the result through at once.
  */
 
-import { aimRay, bearingOf } from './field.min.js';
+import { aimRay, bearingOf, STAGES } from './field.min.js';
 
 const DEG = Math.PI / 180;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -185,11 +189,20 @@ export function edgeMarker(projected, frame, hud) {
 }
 
 /**
- * The titans the HUD may show anything about: living ones that have
- * EMERGED. Each is `{ id, kind, share, stage, living }` at least.
+ * The living titans that have reached a stage of their arrival, or passed
+ * it: `fromStage(titans, 'silhouette')` is every living titan that is a
+ * silhouette or has emerged. Each is `{ id, kind, share, stage, living }`
+ * at least. A stage nobody defined is nobody.
  */
+export function fromStage(titans, stage) {
+    const least = STAGES.indexOf(stage);
+    if (least < 0) return [];
+    return titans.filter((titan) => titan.living && STAGES.indexOf(titan.stage) >= least);
+}
+
+/** The titans a marker at the frame's edge may point at: the EMERGED. */
 export function shownTitans(titans) {
-    return titans.filter((titan) => titan.living && titan.stage === 'emerged');
+    return fromStage(titans, 'emerged');
 }
 
 // ---- The live region ---------------------------------------------------------
@@ -270,11 +283,24 @@ export function sentencesFor(events, context) {
     return out;
 }
 
-/** What happened, in plain words (PRD 13.5 and 13.9). */
+/** Which titan a lost run fell to: the one after the last it felled. */
+const fellTo = (result) => Math.min(result.total, result.felled + 1);
+
+/** What happened, in plain words (PRD 13.5 and 13.9). Whole, for somebody
+ *  who is only listening. */
 export function resultLine(result) {
     if (result.result === 'won') return `The line held. All ${result.total} titans are down.`;
-    const next = Math.min(result.total, result.felled + 1);
-    return `The line fell at titan ${next} of ${result.total}.`;
+    return `The line fell at titan ${fellTo(result)} of ${result.total}.`;
+}
+
+/**
+ * The same, for under the end card's title. The title has already said
+ * which way it went ("The line held"), and the card said it twice until
+ * Steve's capture of 2026-11-24 showed the two lines one over the other.
+ */
+export function resultDetail(result) {
+    if (result.result === 'won') return `All ${result.total} titans are down.`;
+    return `It fell at titan ${fellTo(result)} of ${result.total}.`;
 }
 
 /** The share of shots that landed, and of those the share on a weak point,
@@ -450,17 +476,22 @@ export function createHud({ doc, config, touch = false }) {
         shown(el.strike, snap.strikeIn !== null);
         if (snap.strikeIn !== null) text(el.strike, `Air strike in ${Math.ceil(snap.strikeIn)}`);
 
-        // Bars and markers, for the titans the fog is not hiding.
-        const list = shownTitans(snap.titans);
+        // A bar for each titan that is at least a silhouette and in the
+        // frame, and a marker at the frame's edge for one that has emerged
+        // and is off to a side. One that is off to a side and has NOT
+        // emerged gets neither: that is the fog's to give away.
+        const list = fromStage(snap.titans, hud.barFrom);
+        const marked = fromStage(snap.titans, hud.markerFrom);
         for (let i = 0; i < POOL; i++) {
             const titan = list[i];
             const bar = bars[i];
             const marker = markers[i];
             const at = titan ? placeBar(titan.head, frame, hud) : null;
-            const edge = titan ? edgeMarker(titan.head, frame, hud) : null;
-            shown(bar.node, Boolean(at) && !edge);
+            const aside = titan ? edgeMarker(titan.head, frame, hud) : null;
+            const edge = aside && marked.includes(titan) ? aside : null;
+            shown(bar.node, Boolean(at) && !aside);
             shown(marker.node, Boolean(edge));
-            if (at && !edge) {
+            if (at && !aside) {
                 place(bar.node, at.x, at.y);
                 bar.node.classList.toggle('held', at.held);
                 bar.fill.style.width = `${percentOf(titan.share)}%`;

@@ -120,9 +120,14 @@ describe('the boxes a titan is scored against', () => {
         for (let i = 1; i < worth.length; i++) expect(worth[i]).toBeLessThan(worth[i - 1]);
         expect(worth[worth.length - 1]).toBe(1);
         expect(multiplierOf('elbow', CONFIG.zones)).toBe(1);
-        expect(WEAK).toEqual(['head', 'neck', 'knee', 'chest']);
-        expect(isWeak('knee')).toBe(true);
-        expect(isWeak('body')).toBe(false);
+        // THE WEAK POINTS ARE THE THREE SMALL ONES. The chest takes more
+        // damage too, and is not one: it is thirty meters wide and is
+        // where anybody aims, so a mark for it is a mark on every round.
+        expect(WEAK).toEqual(['head', 'neck', 'knee']);
+        expect(ZONES.map(isWeak)).toEqual([true, true, true, false, false]);
+        expect(multiplierOf('chest', CONFIG.zones)).toBeGreaterThan(1);
+        // Every weak point is worth more than the chest is.
+        for (const zone of WEAK) expect(multiplierOf(zone, CONFIG.zones)).toBeGreaterThan(multiplierOf('chest', CONFIG.zones));
     });
 });
 

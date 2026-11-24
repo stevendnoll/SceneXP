@@ -9,6 +9,7 @@
  *
  *   fire     the first titan can be seen           until a round is fired
  *   aim      the first rounds have landed          until one lands on a weak point
+ *                                                  (the head, the neck or a knee)
  *   ammo     the belt is running low               until ammunition is called
  *   repair   the emplacement has been struck       until a repair is called
  *   air      a second titan is out on the plain    until a strike is called
@@ -107,8 +108,8 @@ const WORDS = {
         touch: 'Those lights in the fog are a titan. Hold FIRE with one thumb and drag with the other to aim.'
     },
     aim: {
-        keys: 'Aim for the glowing seams. The head, neck, chest and knees take more damage.',
-        touch: 'Aim for the glowing seams. The head, neck, chest and knees take more damage.'
+        keys: 'Aim for the glowing seams. The head, the neck and the knees are the weak points.',
+        touch: 'Aim for the glowing seams. The head, the neck and the knees are the weak points.'
     },
     ammo: {
         keys: 'Your belt is running low. Press R to request ammunition.',

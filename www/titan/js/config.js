@@ -76,8 +76,10 @@ export const TITAN_CONFIG = Object.freeze({
     // released at `release`, already walking and quite invisible. Its seams
     // begin to show at `seamGone` and count as the "lights" stage inside
     // `lights`. The body's first trace is at the fog's far distance,
-    // `silhouette`. It has "emerged" at `emerged`, where its health bar will
-    // appear. `seamFull` is where the seams reach full brightness.
+    // `silhouette`. It has "emerged" at `emerged`, where the HUD will mark
+    // its bearing if it is off to a side. (Its health bar appears earlier,
+    // with its silhouette: `hud.barFrom`.) `seamFull` is where the seams
+    // reach full brightness.
     stages: {
         release: 700,
         seamGone: 680,
@@ -469,9 +471,17 @@ export const TITAN_CONFIG = Object.freeze({
     // ammunition can on its left side drops `drop` meters out of the frame
     // and a full one comes up in its place, and the gun is level again as
     // the reload ends.
+    //
+    // THE CAN IS SMALL, AND HARD AGAINST THE BARREL (Steve's captures,
+    // 2026-11-24). At its first size, a hand's width clear of the gun, it
+    // was the largest dark thing in the lower frame and sat over a knee of
+    // any titan at the line, which is a weak point the visitor is told to
+    // aim for. It is about half that now in each direction and touches the
+    // barrel's side, and tests/titan-drawn holds that most of each knee of
+    // a titan at the line is clear of it, for every kind on every screen.
     gunView: {
-        can: { size: [0.13, 0.12, 0.26], at: [-0.17, -0.08, 0.5], color: 0x4d5238 },
-        feed: { size: [0.1, 0.025, 0.1], at: [-0.1, -0.005, 0.5], color: 0xb08a3c },
+        can: { size: [0.08, 0.07, 0.16], at: [-0.09, -0.06, 0.7], color: 0x4d5238 },
+        feed: { size: [0.06, 0.02, 0.06], at: [-0.06, -0.015, 0.7], color: 0xb08a3c },
         reload: { dip: 0.2, roll: 0.14, drop: 0.6 }
     },
 
@@ -604,6 +614,17 @@ export const TITAN_CONFIG = Object.freeze({
 
     // The HUD (hud.js). Sizes are CSS pixels and times are seconds.
     hud: {
+        // WHEN A TITAN GETS ITS BAR, AND WHEN ITS MARKER, each the name of a
+        // stage of its arrival (field.js STAGES). The bar came with
+        // "emerged", at 380 meters, until Steve's QA of 2026-11-24: a
+        // titan, an Apex above all, is plainly in view and being hit long
+        // before that. It comes with the silhouette now, at 600 meters,
+        // which is as soon as there is a shape to hang it on. The marker at
+        // the frame's edge still waits for "emerged": a bar is drawn on a
+        // titan the visitor is looking at, and a marker points at one they
+        // are not, which is the fog's to give away (PRD 15.1.4).
+        barFrom: 'silhouette',
+        markerFrom: 'emerged',
         // A titan's bar sits this far above its head, and never nearer the
         // frame's edge than `edge`. The corners are kept clear of it by
         // `top` and `bottom`, where the chips and the gauges live.

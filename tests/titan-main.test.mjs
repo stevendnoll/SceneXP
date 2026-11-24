@@ -971,7 +971,7 @@ describe('a visitor at the page', () => {
             expect(dom.documentStub.activeElement).toBe(dom.el('again-btn'));
             for (const id of ['game-hud', 'fire-btn', 'pause-btn', 'call-buttons']) expect([id, shown(id)]).toEqual([id, false]);
             expect(text('end-title')).toBe('The line fell');
-            expect(text('end-summary')).toBe('The line fell at titan 1 of 5. Every titan you felled bought the line time. You are welcome to try again.');
+            expect(text('end-summary')).toBe('It fell at titan 1 of 5. Every titan you felled bought the line time. You are welcome to try again.');
             expect(text('end-felled')).toBe('0 of 5');
             expect(text('end-accuracy')).toBe('0%');
             expect(text('end-calls')).toBe('None');
@@ -1031,12 +1031,15 @@ describe('a visitor at the page', () => {
             play(CONFIG.wait.end + 0.2);
             expect(cardsUp()).toEqual(['end']);
             expect(text('end-title')).toBe('The line held');
-            expect(text('end-summary')).toBe('The line held. All 5 titans are down. That is your best time on Easy.');
+            // The title has said the line held. The line under it does not say it again.
+            expect(text('end-summary')).toBe('All 5 titans are down. That is your best time on Easy.');
             expect(text('end-felled')).toBe('5 of 5');
             expect(text('end-accuracy')).toMatch(/^\d+%$/);
             // (The trigger was held between titans too, so most rounds met the sky.)
             expect(Number(text('end-accuracy').slice(0, -1))).toBeGreaterThan(0);
-            expect(text('end-weak')).toBe('100%');
+            // Every round was on the chest, which takes more damage and is
+            // not called a weak point: those are the head, the neck, a knee.
+            expect(text('end-weak')).toBe('0%');
             expect(text('end-best')).toBe(text('end-time'));
             expect(JSON.parse(globalThis.localStorage.getItem(KEYS.best))).toEqual({ easy: result.time, medium: null, hard: null });
             // Behind the card the run is over: its clock does not run on.
@@ -1053,7 +1056,7 @@ describe('a visitor at the page', () => {
             winEasy();
             expect(main.getState().result).toMatchObject({ isBest: false, best: 5 });
             play(CONFIG.wait.end + 0.2);
-            expect(text('end-summary')).toBe('The line held. All 5 titans are down. Thank you for holding it.');
+            expect(text('end-summary')).toBe('All 5 titans are down. Thank you for holding it.');
             expect(text('end-best')).toBe('0:05');
             expect(JSON.parse(globalThis.localStorage.getItem(KEYS.best)).easy).toBe(5);
             dom.uninstall();

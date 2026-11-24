@@ -334,7 +334,13 @@
 /* The radio's calls: a pip each. A spent pip is hollow, not missing, so how
    many there are stays readable, and the count beside them says it again.
    EACH REFILLS ON ITS OWN TIMER: the fill inside a spent pip climbs from the
-   bottom as its call comes back, and its edge stays dotted until it has. */
+   bottom as its call comes back.
+
+   A SPENT PIP IS A PLAIN, FINER RING. Its edge was dotted at first, and a
+   ten pixel dot with a dotted edge is drawn as a ring of teeth: a small
+   cog (Steve's captures, 2026-11-24). A held pip has a heavy edge and is
+   full. A spent one has a hairline edge, drawn in a little, and is empty
+   or part full. That is told by weight and by fill, not by color. */
 .radio-pips {
     display: inline-flex;
     gap: 4px;
@@ -362,7 +368,9 @@
 
 .radio-pip.spent {
     background: transparent;
-    border-style: dotted;
+    border-width: 1px;
+    margin: 1px;
+    border-color: rgba(255, 244, 228, 0.75);
 }
 
 /* ---- One line of notice, the countdown, and the prompt ------------------ */

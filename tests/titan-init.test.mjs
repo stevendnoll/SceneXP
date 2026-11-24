@@ -296,7 +296,7 @@ describe('main.js, booted without a browser', () => {
 
             main = await boot({ hostname: 'localhost', search: '?end=lost' });
             expect(dom.el('end-title').textContent).toBe('The line fell');
-            expect(dom.el('end-summary').textContent).toMatch(/^The line fell at titan 4 of 5\./);
+            expect(dom.el('end-summary').textContent).toMatch(/^It fell at titan 4 of 5\./);
             expect(dom.el('end-best').textContent).toBe('None yet');
         });
     });
@@ -359,11 +359,16 @@ describe('the orchestrator\'s pure pieces', () => {
         expect(main.callsLine({ ammo: 4, repair: 1, air: 1 })).toBe('6 (4 ammunition, 1 repair, 1 air strike)');
         expect(main.callsLine({ ammo: 0, repair: 2, air: 3 })).toBe('5 (2 repairs, 3 air strikes)');
         const won = { result: 'won', felled: 9, total: 9, difficulty: 'medium' };
-        expect(main.endSummary({ ...won, isBest: true })).toBe('The line held. All 9 titans are down. That is your best time on Medium.');
-        expect(main.endSummary({ ...won, isBest: false })).toBe('The line held. All 9 titans are down. Thank you for holding it.');
+        expect(main.endSummary({ ...won, isBest: true })).toBe('All 9 titans are down. That is your best time on Medium.');
+        expect(main.endSummary({ ...won, isBest: false })).toBe('All 9 titans are down. Thank you for holding it.');
         // A loss says how close it was, and invites another go (PRD 13.9).
         const lost = main.endSummary({ result: 'lost', felled: 5, total: 9, difficulty: 'medium' });
-        expect(lost).toMatch(/^The line fell at titan 6 of 9\./);
+        expect(lost).toMatch(/^It fell at titan 6 of 9\./);
+        // THE CARD DOES NOT SAY IT TWICE: its title is "The line held" or
+        // "The line fell", and the line under it never begins with either.
+        for (const line of [lost, main.endSummary({ ...won, isBest: true }), main.endSummary({ ...won, isBest: false })]) {
+            expect(line).not.toMatch(/The line (held|fell)/);
+        }
         expect(lost).toMatch(/welcome to try again/);
         for (const line of [lost, main.endSummary({ ...won, isBest: true })]) expect(line).not.toMatch(/[—;]/);
     });
@@ -540,9 +545,13 @@ describe('the page carries what the scene and the site need', () => {
         expect(rule('.hit-mark.weak')).toMatch(/transform: rotate\(45deg\)/);
         expect(rule('.hit-mark.weak')).toMatch(/width: 46px/);
         expect(rule('.hit-mark.hit')).not.toMatch(/border:/);
-        // A spent pip keeps its place and changes its shape of line.
+        // A spent pip keeps its place, is empty or part full, and has a
+        // finer edge drawn in by the same amount, so the row does not
+        // shift. NOT a dotted edge: on a ten pixel dot that is a cog.
         expect(rule('.radio-pip.spent')).toMatch(/background: transparent/);
-        expect(rule('.radio-pip.spent')).toMatch(/border-style: dotted/);
+        expect(rule('.radio-pip.spent')).toMatch(/border-width: 1px;\s*margin: 1px;/);
+        expect(rule('.radio-pip')).toMatch(/border: 2px solid/);
+        expect(rule('.radio-pip.spent')).not.toMatch(/dotted|dashed/);
         // Low health is a doubled frame and a word.
         expect(css).toMatch(/\.game-hud\.low-health \.health-track::after \{\s*content: "LOW";/);
         // A pip refills from the bottom, inside a dot that keeps its place.

@@ -29,8 +29,17 @@ import { BONES, boxOf, kneeBoxOf, pointIn } from './rig.min.js';
 /** The zones, dearest first. */
 export const ZONES = Object.freeze(['head', 'neck', 'knee', 'chest', 'body']);
 
-/** The zones a hit is called a weak point for. */
-export const WEAK = Object.freeze(['head', 'neck', 'knee', 'chest']);
+/**
+ * The zones a hit is called a weak point for: the three small ones. THE
+ * CHEST IS NOT ONE OF THEM, though it takes half as much damage again (the
+ * multipliers are the config's, and the brief's four zones all have one).
+ * It was, until Steve's first whole run (2026-11-24): the chest is thirty
+ * meters wide and is where anybody aims, so 96 percent of his hits were
+ * "weak point" hits, the reticle's diamond showed on nearly every round,
+ * and a mark that is always there says nothing. A weak point is something
+ * a visitor has to choose to aim at.
+ */
+export const WEAK = Object.freeze(['head', 'neck', 'knee']);
 
 const ZONE_OF = { head: 'head', neck: 'neck', chest: 'chest' };
 
@@ -73,7 +82,7 @@ export function multiplierOf(zone, zones) {
     return zones[zone] || zones.body;
 }
 
-/** Whether a zone is one of the four weak points. */
+/** Whether a zone is one of the weak points: the head, the neck, a knee. */
 export function isWeak(zone) {
     return WEAK.includes(zone);
 }

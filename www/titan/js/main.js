@@ -71,7 +71,7 @@ import { createStrikeView } from './airstrike.min.js';
 import { createAim } from './aim.min.js';
 import {
     createHud, projectToFrame, aimOfFrame, clockText, levelName, weaponName, callText, refusalText,
-    strikeText, sentencesFor, resultLine, accuracyOf
+    strikeText, sentencesFor, resultDetail, accuracyOf
 } from './hud.min.js';
 import { createTeach, stepTeach, factsOf, promptText, howToPlay } from './teach.min.js';
 import { createStore } from './store.min.js';
@@ -223,9 +223,10 @@ export function callsLine(used) {
     return `${total} (${parts.join(', ')})`;
 }
 
-/** What the end card says under its title (PRD 13.5 and 13.9). */
+/** What the end card says under its title (PRD 13.5 and 13.9). The title
+ *  has said which way it went, so this starts with what it has not. */
 export function endSummary(outcome) {
-    const line = resultLine(outcome);
+    const line = resultDetail(outcome);
     if (outcome.result === 'won') {
         return outcome.isBest
             ? `${line} That is your best time on ${levelName(outcome.difficulty)}.`

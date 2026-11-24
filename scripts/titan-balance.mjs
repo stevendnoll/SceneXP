@@ -13,7 +13,8 @@
  *   lost at  how many titans had fallen when a lost run ended
  *   hits     the share of shots that hurt a titan. An OUTCOME of how steady
  *            the player's aim is, not a setting
- *   weak     of those, the share on a weak point
+ *   seam     of those, the share on a seam: head, neck, knee or chest
+ *   weak     of those, the share on a weak point: head, neck or knee
  *   ammo, repair, air   calls made in a run
  *   icons    weapon icons taken
  *   fell at  how far out a titan was when it fell, on average
@@ -39,7 +40,7 @@ const pad = (value, width) => String(value).padStart(width);
 const clock = (seconds) => (seconds ? `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}` : '-');
 
 console.log(`Titan Defense balance, ${runs} runs a row, seed ${seed}`);
-console.log('difficulty  player      wins  won in  lost at  hits  weak  ammo  repair  air  icons  fell at  arrived  blows');
+console.log('difficulty  player      wins  won in  lost at  hits  seam  weak  ammo  repair  air  icons  fell at  arrived  blows');
 for (const difficulty of ['easy', 'medium', 'hard']) {
     for (const player of Object.keys(PLAYERS)) {
         const r = playMany(CONFIG, difficulty, player, runs, seed);
@@ -49,6 +50,7 @@ for (const difficulty of ['easy', 'medium', 'hard']) {
             pad(clock(r.wonSeconds), 7),
             pad(r.wins === runs ? '-' : r.lostAt.toFixed(1), 8),
             pad(`${Math.round(r.hitRate * 100)}%`, 5),
+            pad(`${Math.round(r.seamRate * 100)}%`, 5),
             pad(`${Math.round(r.weakRate * 100)}%`, 5),
             pad(r.ammo.toFixed(1), 5),
             pad(r.repair.toFixed(1), 7),

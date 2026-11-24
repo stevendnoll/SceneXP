@@ -11,6 +11,7 @@ import { marksman } from './helpers/titan-bot.mjs';
 const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
 const { PROMPTS, createTeach, factsOf, stepTeach, promptText, howToPlay } = await import('../www/titan/js/teach.js');
 const { createSim } = await import('../www/titan/js/sim.js');
+const { WEAK } = await import('../www/titan/js/zones.js');
 
 const T = CONFIG.teach;
 /** Facts of a run in which nothing has happened yet. */
@@ -129,7 +130,12 @@ describe('what a run says about itself', () => {
         expect(seen).toMatchObject({ seen: true, out: 0, fired: 0 });
         expect(seen.time).toBeCloseTo(9, 9);
         // Fire: a round is fired, and then lands.
+        // On the chest for five seconds: rounds land, and none is a weak point.
         marksman(sim, CONFIG, (s) => s.state.stats.weak > 0, { box: 'chest', seconds: 5 });
+        expect(factsOf(sim.state).hits).toBeGreaterThan(20);
+        expect(factsOf(sim.state).weak).toBe(0);
+        // On the head: the first that lands is one.
+        marksman(sim, CONFIG, (s) => s.state.stats.weak > 0, { box: 'head', seconds: 5 });
         expect(factsOf(sim.state)).toMatchObject({ seen: true, weak: 1 });
         expect(factsOf(sim.state).fired).toBeGreaterThan(0);
         expect(factsOf(sim.state).beltShare).toBeLessThan(1);
@@ -174,6 +180,22 @@ describe('the words', () => {
         expect(promptText('ammo', true)).toMatch(/Tap AMMO/);
         expect(promptText('pickup', true)).toMatch(/Tap it/);
         expect(promptText('nonsense')).toBe('');
+    });
+
+    test('THE AIM TIP NAMES THE WEAK POINTS THE RULES MARK, and no others: it goes when one of them is hit', () => {
+        // The tip is retired by the first round on a weak point. If it named
+        // the chest, a visitor would hit the chest and watch it stay.
+        const words = { head: /\bhead\b/, neck: /\bneck\b/, knee: /\bknees\b/, chest: /\bchest\b/ };
+        for (const touch of [false, true]) {
+            const tip = promptText('aim', touch);
+            for (const zone of ['head', 'neck', 'knee', 'chest']) {
+                expect([touch, zone, words[zone].test(tip)]).toEqual([touch, zone, WEAK.includes(zone)]);
+            }
+            expect(tip).toMatch(/weak points\.$/);
+        }
+        // The briefing's line is about the seams, which glow on all four
+        // and take more damage on all four.
+        for (const touch of [false, true]) expect(howToPlay(touch)[1]).toMatch(/head, neck, chest and knees/);
     });
 
     test('the briefing\'s three lines say how to aim and fire, where to aim, and what the radio is', () => {

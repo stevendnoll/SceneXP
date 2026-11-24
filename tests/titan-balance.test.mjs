@@ -82,19 +82,31 @@ describe('the scripted players', () => {
         expect(first.every((v) => v >= 0 && v < 1)).toBe(true);
     });
 
-    test('they play the game a visitor plays: they hit most of what they aim at, and the sharper ones find the weak points', () => {
+    test('they play the game a visitor plays: they hit most of what they aim at, and the sharper ones find the seams', () => {
         const hits = {};
         const weak = {};
+        const seam = {};
         for (const player of Object.keys(PLAYERS)) {
             const run = playRun(CONFIG, 'easy', player, SEED, { maxSeconds: 150 });
             hits[player] = run.hitRate;
             weak[player] = run.weakRate;
+            seam[player] = run.seamRate;
+            // A weak point is a seam, so there are never more of them.
+            expect(run.weakRate).toBeLessThanOrEqual(run.seamRate);
             expect(run.fired).toBeGreaterThan(150);
             // A titan is a hundred meters tall. Nobody misses it often.
             expect([player, run.hitRate > 0.7, run.hitRate <= 1]).toEqual([player, true, true]);
         }
-        expect(weak.competent).toBeGreaterThan(weak.modest);
-        expect(weak.skilled).toBeGreaterThan(weak.competent);
+        // Each sharper player puts more of its rounds on a seam.
+        expect(seam.competent).toBeGreaterThan(seam.modest);
+        expect(seam.skilled).toBeGreaterThan(seam.competent);
+        // The three small ones, which are all the rules call a weak point,
+        // are another matter and are NOT ordered by skill. These players
+        // are chest shooters by design: the sharper one opens fire deeper
+        // in the fog, where only the chest is a fair target, and has felled
+        // a titan before its head or its knees are worth going for. So each
+        // lands some rounds on them, and nothing more is claimed.
+        for (const player of Object.keys(PLAYERS)) expect([player, weak[player] > 0]).toEqual([player, true]);
         expect(hits.skilled).toBeGreaterThan(hits.modest);
     });
 });
