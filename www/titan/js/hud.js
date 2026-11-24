@@ -26,6 +26,11 @@
  *     the frame: a bar held at the side of the frame for a titan out of it
  *     would be a marker by another name (`fromStage`, and the config's
  *     `hud.barFrom` and `hud.markerFrom`).
+ *   - AND ONLY OVER THE TITAN UNDER THE RETICLE (Steve's QA of E1). A bar
+ *     over every titan hung one in the fog before its titan had walked
+ *     out. Now the bar over the head, and the larger one with the kind's
+ *     name, are both for the titan being aimed at, and stay a moment after
+ *     the reticle leaves it (`hud.barLinger`).
  *
  * NOTHING IS TOLD BY COLOR ALONE (PRD 15.1.3). Every bar carries its number,
  * the radio's pips carry a count, a weak-point hit turns the reticle's mark
@@ -374,6 +379,9 @@ export function createHud({ doc, config, touch = false }) {
     const written = new Map();
     let markUntil = 0;
     let noticeUntil = 0;
+    // The titan whose bar is up: the last one under the reticle, and until
+    // when.
+    let watched = null;
 
     /** Write text only when it has changed: the DOM is not touched sixty
      *  times a second for a number that moves once. */
@@ -478,6 +486,7 @@ export function createHud({ doc, config, touch = false }) {
         if (el.mark) el.mark.className = 'hit-mark';
         markUntil = 0;
         noticeUntil = 0;
+        watched = null;
     }
 
     function place(node, x, y) {
@@ -531,10 +540,13 @@ export function createHud({ doc, config, touch = false }) {
         shown(el.strike, snap.strikeIn !== null);
         if (snap.strikeIn !== null) text(el.strike, `Air strike in ${Math.ceil(snap.strikeIn)}`);
 
-        // A bar for each titan that is at least a silhouette and in the
-        // frame, and a marker at the frame's edge for one that has emerged
-        // and is off to a side. One that is off to a side and has NOT
-        // emerged gets neither: that is the fog's to give away.
+        // A bar for the titan under the reticle, if it is at least a
+        // silhouette and in the frame, and a marker at the frame's edge for
+        // any that has emerged and is off to a side. One that is off to a
+        // side and has NOT emerged gets neither: that is the fog's to give
+        // away.
+        if (snap.focus !== null && snap.focus !== undefined) watched = { id: snap.focus, until: now + hud.barLinger };
+        const watching = watched && now < watched.until ? watched.id : null;
         const list = fromStage(snap.titans, hud.barFrom);
         const marked = fromStage(snap.titans, hud.markerFrom);
         for (let i = 0; i < POOL; i++) {
@@ -544,9 +556,10 @@ export function createHud({ doc, config, touch = false }) {
             const at = titan ? placeBar(titan.head, frame, hud) : null;
             const aside = titan ? edgeMarker(titan.head, frame, hud) : null;
             const edge = aside && marked.includes(titan) ? aside : null;
-            shown(bar.node, Boolean(at) && !aside);
+            const barred = Boolean(at) && !aside && titan.id === watching;
+            shown(bar.node, barred);
             shown(marker.node, Boolean(edge));
-            if (at && !aside) {
+            if (barred) {
                 place(bar.node, at.x, at.y);
                 bar.node.classList.toggle('held', at.held);
                 bar.fill.style.width = `${percentOf(titan.share)}%`;
@@ -577,7 +590,7 @@ export function createHud({ doc, config, touch = false }) {
         }
 
         // The titan under the reticle, larger, with its name.
-        const focus = snap.focus === null ? null : list.find((titan) => titan.id === snap.focus);
+        const focus = watching === null ? null : list.find((titan) => titan.id === watching);
         shown(el.focus, Boolean(focus));
         if (focus) {
             text(el.focusName, kindName(focus.kind));

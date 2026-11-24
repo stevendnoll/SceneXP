@@ -75,6 +75,8 @@ import { createCityView } from './cityview.min.js';
 import { createSea } from './sea.min.js';
 import { createStormView } from './stormview.min.js';
 import { aimOf, stepWeather, weatherAt, lookAt, flashed } from './weather.min.js';
+import { createAmbientView } from './ambientview.min.js';
+import { strengthOf } from './ambient.min.js';
 import { createTitanView } from './titanview.min.js';
 import { createGunView } from './gunview.min.js';
 import { createTracers, createBursts, createWelder } from './effects.min.js';
@@ -139,6 +141,9 @@ let welder = null;
 let cityView = null;
 let sea = null;
 let storm = null;
+// The background: the neighboring guns, the rockets, the aircraft, the
+// wreckage and the embers (ambientview.js).
+let ambient = null;
 // The clock the setting moves by, in seconds. It holds while a run is
 // paused, so the sea and the wheel stop with everything else.
 let sceneTime = 0;
@@ -183,6 +188,8 @@ const was = new Map();
 const now = new Map();
 // Which view is drawing which titan.
 const assigned = new Map();
+// What the background is told of the titans this frame (ambientview.js).
+let watched = [];
 
 const el = {};
 const EYE = { x: 0, y: CONFIG.seat.eyeHeight, z: 0 };
@@ -325,6 +332,7 @@ async function init() {
     storm = createStormView(stage.scene, stage.camera, CONFIG, TITAN_LIGHTNING, {
         mobile: state.mobile, calm: isCalm()
     });
+    ambient = createAmbientView(stage.scene, CONFIG, { mobile: state.mobile });
     if (qa.weather !== null) state.weather = qa.weather;
     if (qa.flash !== null) storm.hold(qa.flash);
 
@@ -388,13 +396,15 @@ async function init() {
     strikeView.warm(true);
     weaponView.warm(true);
     frame(0);
-    // The city too: a flash is no moment to compile it.
+    // And what play keeps hidden, so it compiles now.
     cityView.show(true);
+    ambient.warm(true);
 
     updateLoadingStatus('Almost there…', 85);
     await warmShaders(stage.renderer, [{ scene: stage.scene, camera: stage.camera }]);
     strikeView.warm(false);
     weaponView.warm(false);
+    ambient.warm(false);
     cityView.show(!qa.fog);
     if (state.mode === 'game') views[0].group.visible = false;
 
@@ -697,6 +707,7 @@ function startRun(difficulty, { skip = 0 } = {}) {
     stormTime = 0;
     strikeLands = null;
     storm.reset();
+    ambient.reset();
     state.stopped = false;
     taps = [];
     wanted.ammo = wanted.repair = wanted.air = false;
@@ -962,6 +973,7 @@ function viewFor(titan) {
  *  Returns what the HUD needs to know of each. */
 function drawTitans(share, view) {
     const drawn = [];
+    watched = [];
     for (const titan of sim.state.titans) {
         const target = viewFor(titan);
         const after = now.get(titan.id);
@@ -969,11 +981,15 @@ function drawTitans(share, view) {
         const placed = between(was.get(titan.id), after, share);
         target.apply(placed.pose, placed.place);
         target.group.visible = true;
-        const head = jointsOf(titan.build, placed.pose, placed.place).headTop;
+        const joints = jointsOf(titan.build, placed.pose, placed.place);
+        const head = joints.headTop;
         drawn.push({
             id: titan.id, kind: titan.kind, stage: titan.stage, living: isLiving(titan),
             share: titan.hp / titan.maxHp, head: projectToFrame(head, view)
         });
+        // What the background is told of it: where it is, and its chest.
+        const chest = [(joints.waist[0] + joints.neckBase[0]) / 2, (joints.waist[1] + joints.neckBase[1]) / 2, (joints.waist[2] + joints.neckBase[2]) / 2];
+        watched.push({ living: isLiving(titan), stage: titan.stage, range: titan.range, chest });
     }
     // A view whose titan the rules have forgotten is free again.
     for (const [id, target] of assigned) {
@@ -1149,7 +1165,21 @@ function frameSetting(delta) {
         released: playing ? run.released : 0,
         strikeAt: playing ? strikeLands : null
     });
-    stage.setLook(flashed(lookAt(state.weather, CONFIG), state.flash, CONFIG.weather));
+    const look = lookAt(state.weather, CONFIG);
+    // `?fog=thin`: the same look with the fog pushed out, for comparison.
+    if (qa.thin) Object.assign(look, CONFIG.qa.thin);
+    stage.setLook(flashed(look, state.flash, CONFIG.weather));
+    // The background, on the storm's clock: the run's own while one is on.
+    // It is told what the rules say of each titan, and nothing it could
+    // change.
+    ambient.sync({
+        time: stormTime,
+        delta: moved,
+        titans: playing ? watched : [],
+        strength: strengthOf(qa.ambient, { mobile: state.mobile, calm: isCalm() }, CONFIG.ambient),
+        wind: weather.wind,
+        strikeAt: playing ? strikeLands : null
+    });
     sea.update(sceneTime, weather.sea);
     cityView.update(sceneTime);
     // The city is drawn only while there is something to see it by.
@@ -1231,6 +1261,7 @@ export function getState() {
         weapons: weaponView ? weaponView.state() : null,
         sceneTime,
         storm: storm ? storm.state() : null,
+        ambient: ambient ? ambient.state() : null,
         city: cityView ? cityView.state() : null,
         gunPose: gunPose ? { ...gunPose } : null,
         run: sim ? {

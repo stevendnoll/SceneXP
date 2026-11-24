@@ -67,10 +67,24 @@ export const TITAN_CONFIG = Object.freeze({
     // `color` is the color ON THE SCREEN. Fog is applied after the output
     // encode, the sky's lower band is this same color, and the far ground
     // fades to it, which is what lets a titan dissolve into it.
+    //
+    // THE FOG IS A BANK, NOT A WALL (Steve's QA of E1: "the fog is either
+    // too dense or too close to the camera, completely hiding the city
+    // landscape"). It lies on the bay and the airfield, as thick as ever up
+    // to `bank.top[0]` meters, and thins to nothing by `bank.top[1]`. Above
+    // it there is only haze, which is far thinner and reaches far further:
+    // it begins at `haze.near` times the fog's near distance, is at its
+    // most (`haze.most` of the fog's color) by `haze.far` times its far
+    // one, and is never thicker than the bank at the same distance. So the
+    // city's towers stand up out of the fog, hazy with distance, and
+    // everything a walker's height or less is hidden exactly as it was:
+    // the bank's top is just over a walker's head, the titan every number
+    // in this game is tuned on. The taller kinds show their heads over it.
     fog: {
         near: 100,
         far: 600,
-        color: 0xc9a074
+        color: 0xc9a074,
+        bank: { top: [105, 180], haze: { near: 2, far: 5.5, most: 0.82 } }
     },
 
     // A titan's arrival, by its distance from the gun (PRD 8.3). It is
@@ -432,6 +446,100 @@ export const TITAN_CONFIG = Object.freeze({
             // A box of air round the eye, and a little ahead of it.
             box: { x: [-34, 34], y: [-6, 30], z: [-70, 8] },
             color: 0xd4d8dc, opacity: 0.34
+        }
+    },
+
+    // ---- The background (TASKS E2) ---------------------------------------------
+
+    // EVERYTHING HERE MOVES AND DECIDES NOTHING (PRD 7.3). The neighboring
+    // guns, the rockets, the aircraft and the wreckage are a view of the run:
+    // ambient.js reads the rules' state and has no way to write to it.
+    //
+    // ONE STRENGTH, 0 TO 1, SCALES ALL OF IT (`strengths`): how often a set
+    // piece comes, how fast the neighbors fire, how many embers drift. A
+    // desktop starts at `desktop`, a phone at `mobile`, and with calmer
+    // effects whatever that is is multiplied by `calm`. On a local server
+    // the address can ask for any of them (`?ambient=`), which is how Steve
+    // chooses (PRD 25, item 33).
+    ambient: {
+        strengths: { off: 0, low: 0.35, mid: 0.65, high: 1 },
+        desktop: 'mid',
+        mobile: 'low',
+        calm: 0.3,
+        seed: 6021,
+
+        // THE NEIGHBORING GUNS: where each stands on the berm, how fast it
+        // turns (radians a second), and how it fires: `burst` seconds on and
+        // `rest` off, `rate` rounds a second at full strength, each round
+        // `scatter` radians off true. They turn to the nearest titan that
+        // has EMERGED and to nothing the fog still hides.
+        guns: {
+            spots: [{ x: -27, z: -5 }, { x: 29, z: -6 }, { x: -60, z: -4 }, { x: 63, z: -4 }],
+            height: 1.5, turn: 0.7, burst: 1.3, rest: 2.3, rate: 7, scatter: 0.014,
+            base: [2.2, 1.1, 2.2], barrel: [0.32, 0.32, 4.6], apart: 0.9, color: 0x4f4b45
+        },
+        // The neighbors' tracers: thinner and dimmer than the visitor's, and
+        // cold where the visitor's are warm, so the two streams are never
+        // mistaken for each other (PRD 7.3, third manner).
+        tracers: {
+            pool: 48, speed: 620, length: 22, width: 0.045, minAngle: 0.0008, halo: 3.5, dot: 3.5,
+            reach: 640, core: 0x9fbfe0, glow: 0x24476f
+        },
+        // Where a neighbor's round ends on a titan: a small cold spark, and
+        // nothing else. It scores nothing.
+        sparks: { pool: 24, ping: { size: 2.4, life: 0.18, color: 0x9fc2e8 } },
+
+        // THE SET PIECES. One begins every `every[0]` to `every[1]` seconds
+        // at full strength, and that long divided by the strength at less.
+        // NONE BEGINS WHILE A TITAN IS BETWEEN ITS RELEASE AND ITS
+        // SILHOUETTE (the hush), nor within `clear` seconds of an air
+        // strike's landing, and the next waits `settle` seconds after
+        // either. Every one is over inside `longest` seconds, so one that
+        // began just before a release has gone by the time the shape shows.
+        pieces: {
+            every: [7, 13], first: 9, settle: 3, clear: 4, longest: 8,
+            weights: { salvo: 3, pair: 2, flyover: 2, wreckage: 3 },
+            // A ripple of rockets from behind the line, over the gun, into
+            // the fog: how many, how far apart, where from and to, how high
+            // the arc, how long the flight, and the bloom where each lands.
+            salvo: {
+                count: [5, 10], gap: 0.16, seconds: 4.2, peak: 150, bloom: 1.3,
+                from: { x: [-110, 110], y: 16, z: 60 },
+                to: { range: [625, 690], bearing: 26 * DEG }
+            },
+            // Two aircraft crossing high, above the fog bank, well out.
+            pair: { range: [500, 590], height: 262, speed: 215, span: 800, apart: 42 },
+            // Two from behind the line, over the gun and away, climbing.
+            flyover: { x: [-80, 80], from: [172, 280], to: [340, -1000], speed: 190, apart: 38 },
+            // The last transport out, once, as a run begins: low and slow,
+            // away over the bay to the left. It is how the picture says the
+            // city is empty.
+            transport: { from: [-90, 60, 150], to: [-780, 280, -540], speed: 92, scale: 0.55 },
+            // Burning wreckage thrown high out of the fog. It falls in the
+            // bay on the left flank, never on the land, and a white column
+            // stands where it lands.
+            wreckage: {
+                seconds: 5.4, peak: 250, size: 7,
+                from: { range: 690, bearing: 24 * DEG, y: 30 },
+                // Near enough that the fog leaves the column to be seen.
+                land: { aside: [45, 130], depth: [110, 300] },
+                splash: { height: 44, width: 9, rise: 0.45, fall: 1.7 }
+            }
+        },
+        // The lights of the set pieces: a rocket, a bloom in the fog, the
+        // wreckage. Added light, seen through the fog with a floor under
+        // it, as a lamp is.
+        glow: {
+            pool: 20, floor: 0.3,
+            rocket: { size: 5, color: 0xffc27a },
+            bloom: { size: 60, color: 0xb24a1e },
+            wreckage: { size: 16, color: 0xff7a2a }
+        },
+        // Embers drifting past the lens: the cheapest depth cue there is.
+        embers: {
+            count: 110, mobile: 45, seed: 1871, size: 0.2, color: 0xff9648,
+            box: { x: [-32, 32], y: [-5, 24], z: [-64, 6] },
+            drift: [2.4, 0.7, 0.9], sway: 1.3
         }
     },
 
@@ -861,6 +969,12 @@ export const TITAN_CONFIG = Object.freeze({
         // titan the visitor is looking at, and a marker points at one they
         // are not, which is the fog's to give away (PRD 15.1.4).
         barFrom: 'silhouette',
+        // ONLY THE TITAN UNDER THE RETICLE HAS A BAR (Steve's QA of E1: a
+        // bar hung over a titan that was not yet out of the fog, and "maybe
+        // we only show the health bar while the user is aiming at the
+        // titan"). It stays up this many seconds after the reticle leaves,
+        // so a burst walked across a titan does not flicker it.
+        barLinger: 1.2,
         markerFrom: 'emerged',
         // A titan's bar sits this far above its head, and never nearer the
         // frame's edge than `edge`. The corners are kept clear of it by
@@ -1076,7 +1190,11 @@ export const TITAN_CONFIG = Object.freeze({
         weapon: { start: 75 },
         // `?flash` with no number: how many seconds into a stroke of
         // lightning the moment is held. The flash is at its brightest.
-        flash: 0.06
+        flash: 0.06,
+        // `?fog=thin`: the fog pushed out to these two distances, for
+        // setting beside the bank. It shows the whole city, and a titan
+        // from the moment it sets out, which is what it costs.
+        thin: { near: 250, far: 1900 }
     }
 });
 

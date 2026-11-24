@@ -13,6 +13,8 @@
  *                               (lights, silhouette, emerged)
  *   ?walk=strider               the loop, with another kind of titan
  *   ?fog=off                    the battlefield with the fog pushed away
+ *   ?fog=thin                   the fog thinned and pushed far out instead,
+ *                               to set beside the bank it is by default
  *   ?stats                      a readout of what the last frame cost
  *   ?t=75&difficulty=medium     a real run, started that many seconds in
  *                               with nobody having fired (two titans out)
@@ -34,6 +36,8 @@
  *   ?flash                      a stroke of lightning HELD at its brightest,
  *   ?flash=0.15                 or that many seconds in, in the storm's own
  *                               light unless ?weather= says otherwise
+ *   ?ambient=high               how much background there is: off, low, mid
+ *                               or high, while its strength is being chosen
  *   ?wheel=far                  the wheel at the other of its two places
  *                               (near, far), while its place is being chosen
  *
@@ -65,7 +69,7 @@ export function isQaHost(location = (typeof window !== 'undefined' ? window.loca
 export const NO_QA = Object.freeze({
     pose: null, distance: null, look: null, stage: null, walk: null, fog: true, stats: false, frozen: false,
     start: null, difficulty: null, card: null, end: null, strike: null, weapon: null, shot: null,
-    weather: null, flash: null, wheel: null
+    weather: null, flash: null, wheel: null, thin: false, ambient: null
 });
 
 const DIFFICULTIES = ['easy', 'medium', 'hard'];
@@ -73,6 +77,7 @@ const CARDS = ['briefing', 'pause', 'settings'];
 const ENDS = ['won', 'lost'];
 const WEAPONS = ['rockets', 'flak', 'lance'];
 const WHEELS = ['near', 'far'];
+const STRENGTHS = ['off', 'low', 'mid', 'high'];
 const oneOf = (list, value) => (list.includes(value) ? value : null);
 
 /**
@@ -123,7 +128,9 @@ export function qaOptions(search, config) {
             ? Number(params.get('shot')) : null,
         weather: weatherOf(params, config),
         flash: flashOf(params, config),
-        wheel: oneOf(WHEELS, params.get('wheel'))
+        wheel: oneOf(WHEELS, params.get('wheel')),
+        thin: params.get('fog') === 'thin',
+        ambient: oneOf(STRENGTHS, params.get('ambient'))
     };
 }
 

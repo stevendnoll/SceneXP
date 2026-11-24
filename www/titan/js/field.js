@@ -32,6 +32,23 @@ export function visibility(distance, fog) {
 }
 
 /**
+ * How much of the fog's color is over a thing `distance` meters from the
+ * eye and `height` meters above the airfield: 0 is none, 1 is all of it.
+ * THE FOG IS A BANK. Inside it, up to its top, this is the fog's own curve,
+ * the complement of `visibility`. Above it there is only haze, thinner and
+ * reaching further, and never more than the bank would be at that distance.
+ * Between the two it is between the two. stage.js writes the shader from
+ * these same numbers, and tests/titan-field holds the two together.
+ */
+export function fogAt(distance, height, fog) {
+    const bank = smoothstep(fog.near, fog.far, distance);
+    const B = fog.bank;
+    const haze = Math.min(bank, B.haze.most * smoothstep(fog.near * B.haze.near, fog.far * B.haze.far, distance));
+    const low = 1 - smoothstep(B.top[0], B.top[1], height);
+    return haze + (bank - haze) * low;
+}
+
+/**
  * How brightly a titan's seams show at `distance`. THEIR OWN CURVE, gentler
  * than the fog's and reaching further, which is the whole of the "lights"
  * stage: for the eighty meters between `seamGone` and the fog's far edge the

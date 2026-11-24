@@ -88,7 +88,7 @@ describe('what an address asks for', () => {
         expect(ask('?stats=1&fog=off&pose=walker&d=200&look=up')).toEqual({
             pose: 'walker', distance: 200, look: 'up', stage: null, walk: null, fog: false, stats: true, frozen: true,
             start: null, difficulty: null, card: null, end: null, strike: null, weapon: null, shot: null,
-            weather: null, flash: null, wheel: null
+            weather: null, flash: null, wheel: null, thin: false, ambient: null
         });
         expect(ask('?look=down').look).toBeNull();
     });
@@ -297,6 +297,26 @@ describe('the setting\'s addresses (TASKS E1)', () => {
         expect(ask('?wheel=far').wheel).toBe('far');
         for (const bad of ['', 'middle', 'FAR', '1']) expect([bad, ask(`?wheel=${bad}`).wheel]).toEqual([bad, null]);
         expect(Object.keys(CONFIG.city.wheel.sites).sort()).toEqual(['far', 'near']);
+    });
+
+    test('?fog=thin leaves the fog on and asks for it thinned, and nothing else does', () => {
+        expect(ask('?fog=thin')).toMatchObject({ fog: true, thin: true });
+        expect(ask('?fog=off')).toMatchObject({ fog: false, thin: false });
+        expect(ask('?fog=on')).toMatchObject({ fog: true, thin: false });
+        expect(ask('').thin).toBe(false);
+        expect(ask('?fog=THIN').thin).toBe(false);
+        // Further out than the bank in both distances, and inside the lens.
+        expect(CONFIG.qa.thin.near).toBeGreaterThan(CONFIG.fog.near);
+        expect(CONFIG.qa.thin.far).toBeGreaterThan(CONFIG.world.spit.shore * 2);
+        expect(CONFIG.qa.thin.far).toBeLessThan(CONFIG.lens.far);
+    });
+
+    test('?ambient= asks for the background at one of its four strengths, and anything else is the device\'s own', () => {
+        for (const name of ['off', 'low', 'mid', 'high']) expect(ask(`?ambient=${name}`).ambient).toBe(name);
+        for (const bad of ['', 'loud', 'HIGH', '1', 'none']) expect([bad, ask(`?ambient=${bad}`).ambient]).toEqual([bad, null]);
+        expect(ask('').ambient).toBeNull();
+        // The very names the config gives a strength to.
+        expect(Object.keys(CONFIG.ambient.strengths).sort()).toEqual(['high', 'low', 'mid', 'off']);
     });
 
     test('they sit beside every other address and change none of them', () => {

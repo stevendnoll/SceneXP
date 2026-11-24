@@ -28,6 +28,7 @@ const { buildWorld } = await import('../www/titan/js/world.js');
 const { createCityView } = await import('../www/titan/js/cityview.js');
 const { createSea } = await import('../www/titan/js/sea.js');
 const { createStormView } = await import('../www/titan/js/stormview.js');
+const { createAmbientView } = await import('../www/titan/js/ambientview.js');
 const { lookAt, flashed } = await import('../www/titan/js/weather.js');
 const { glowSpots, wheelSite } = await import('../www/titan/js/skyline.js');
 const { buildOf } = await import('../www/titan/js/rig.js');
@@ -51,6 +52,7 @@ beforeAll(async () => {
     city = createCityView(built.scene, CONFIG);
     createSea(built.scene, CONFIG);
     createStormView(built.scene, built.camera, CONFIG, TITAN_LIGHTNING);
+    createAmbientView(built.scene, CONFIG);
     for (const kind of Object.keys(CONFIG.titans.kinds)) {
         built.scene.add(createTitanView(buildOf(kind, CONFIG.titans), CONFIG).group);
     }
@@ -98,7 +100,7 @@ describe('the fog itself', () => {
 describe('everything in the scene', () => {
     test('the scene is the whole of it: the airfield, the bay, the city and the storm, four titans, the gun, the tracers, the sky', () => {
         const names = new Set(drawn().map((o) => o.name));
-        for (const name of ['ground', 'ridge', 'parapet', 'runway', 'runway-paint', 'runway-lights', 'airliners', 'airliner-wings', 'airliner-fins', 'masts', 'mast-heads', 'mast-lamps', 'control-cab', 'hangars', 'seawall', 'sea', 'sea-far', 'city', 'wheel-rim', 'wheel-spoke', 'wheel-leg', 'wheel-lamps', 'wheel-pier', 'city-glows', 'rain', 'lightning', 'sky', 'tracers', 'bursts', 'strike-marker', 'strike-flare', 'strike-glow', 'strike-smoke', 'fuselage', 'wing', 'emblem-rockets-part', 'emblem-flak-part', 'emblem-lance-part', 'icon-tick', 'rocket-body', 'rocket-flame', 'rocket-glow', 'lance-beam', 'weapon-glow', 'weapon-smoke', 'barrel', 'ammo-can', 'feed', 'rockets-tube', 'flak-brake', 'lance-rail', 'pelvis-box', 'kneeL-box', 'seam-head', 'blot-L']) {
+        for (const name of ['ground', 'ridge', 'parapet', 'runway', 'runway-paint', 'runway-lights', 'airliners', 'airliner-wings', 'airliner-fins', 'masts', 'mast-heads', 'mast-lamps', 'control-cab', 'hangars', 'seawall', 'sea', 'sea-far', 'city', 'wheel-rim', 'wheel-spoke', 'wheel-leg', 'wheel-lamps', 'wheel-pier', 'city-glows', 'rain', 'lightning', 'neighbor-base', 'neighbor-barrel', 'ambient-aircraft-fuselage', 'ambient-transport-wing', 'wreckage', 'splash', 'ambient-tracers', 'ambient-sparks', 'ambient-glows', 'ambient-embers', 'sky', 'tracers', 'bursts', 'strike-marker', 'strike-flare', 'strike-glow', 'strike-smoke', 'fuselage', 'wing', 'emblem-rockets-part', 'emblem-flak-part', 'emblem-lance-part', 'icon-tick', 'rocket-body', 'rocket-flame', 'rocket-glow', 'lance-beam', 'weapon-glow', 'weapon-smoke', 'barrel', 'ammo-can', 'feed', 'rockets-tube', 'flak-brake', 'lance-rail', 'pelvis-box', 'kneeL-box', 'seam-head', 'blot-L']) {
             expect([name, names.has(name)]).toEqual([name, true]);
         }
         expect(drawn().length).toBeGreaterThan(100);
@@ -124,7 +126,11 @@ describe('everything in the scene', () => {
         // lightning's channel. Each is added light. THE SEA, THE RAIN, THE
         // RUNWAY'S LIGHTS AND THE MASTS' LAMPS ARE NOT ON IT: they take the
         // fog, so none of them can give away what it hides.
-        expect([...exempt].sort()).toEqual(['bursts', 'city-glows', 'lance-beam', 'lightning', 'rocket-glow', 'seam', 'sky', 'strike-flare', 'strike-glow', 'strike-smoke', 'tracers', 'weapon-glow', 'weapon-smoke', 'wheel-lamps']);
+        // E2 added four more, all of them light: the neighbors' tracers and
+        // the sparks where their rounds end, the set pieces' lights, and
+        // the embers. THE NEIGHBORS' GUNS, THE AIRCRAFT, THE WRECKAGE AND
+        // ITS COLUMN ARE NOT ON IT.
+        expect([...exempt].sort()).toEqual(['ambient-embers', 'ambient-glows', 'ambient-sparks', 'ambient-tracers', 'bursts', 'city-glows', 'lance-beam', 'lightning', 'rocket-glow', 'seam', 'sky', 'strike-flare', 'strike-glow', 'strike-smoke', 'tracers', 'weapon-glow', 'weapon-smoke', 'wheel-lamps']);
     });
 
     test('the people beside the gun are real figures, and they take the fog like everything else', () => {

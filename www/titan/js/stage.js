@@ -26,6 +26,13 @@
  *    would mean nothing. `patchFog` swaps that one line for the true
  *    distance, for every built-in material at once.
  *
+ *    AND THE FOG IS A BANK, NOT A WALL (Steve's QA of E1: the fog hid the
+ *    whole city). The same patch gives every vertex its height above the
+ *    airfield, and the fog is as thick as ever up to the bank's top and
+ *    only haze above it, so the skyline stands up out of the fog. Every
+ *    measured thing in the game is a walker's height or less, and is in
+ *    the bank, fogged exactly as before (field.js fogAt).
+ *
  * 3. THE SKY MUST BE FOG COLORED WHEREVER A TITAN CAN BE. The tallest
  *    titan's head at the fog line is about 15 degrees above the horizon, so
  *    the dome is flat fog color to `sky.flatTo` (25) and only then begins
@@ -77,20 +84,52 @@ export function acrossFor(aspect, fov) {
 
 const FOG_AXIS = 'vFogDepth = - mvPosition.z;';
 const FOG_DISTANCE = 'vFogDepth = length( mvPosition.xyz );';
+// How high a vertex is above the airfield: its place in the camera's frame,
+// turned back into the world's. (The second column of the view matrix is
+// the world's up as the camera sees it.)
+const FOG_HEIGHT = 'vFogHeight = dot( viewMatrix[ 1 ].xyz, mvPosition.xyz ) + cameraPosition.y;';
+const FOG_VARYING = 'varying float vFogDepth;';
+const FOG_HEIGHT_VARYING = 'varying float vFogHeight;';
+const FOG_FACTOR = 'float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );';
+
+/** A number as GLSL will read it: always with a decimal point. */
+const glsl = (value) => Number(value).toFixed(4);
 
 /**
- * Measure fog from the eye rather than along the camera's axis (fact 2
- * above). Edits three's own shader chunk, once, before any material
- * compiles. Returns false if the line it replaces is not there, which is
- * what a three.js upgrade that reworded it would look like, and a test
- * holds that it is.
+ * The fog's own lines of shader, for a bank (config `fog.bank`): the bank's
+ * curve, the haze above it, how far under the bank's top this pixel is, and
+ * the mix. field.js `fogAt` is the same arithmetic as plain numbers.
  */
-export function patchFog(three = THREE) {
+export function bankFactor(bank) {
+    return [
+        'float fogBank = smoothstep( fogNear, fogFar, vFogDepth );',
+        `float fogHaze = min( fogBank, ${glsl(bank.haze.most)} * smoothstep( fogNear * ${glsl(bank.haze.near)}, fogFar * ${glsl(bank.haze.far)}, vFogDepth ) );`,
+        `float fogLow = 1.0 - smoothstep( ${glsl(bank.top[0])}, ${glsl(bank.top[1])}, vFogHeight );`,
+        'float fogFactor = mix( fogHaze, fogBank, fogLow );'
+    ].join('\n\t\t');
+}
+
+/**
+ * Make three's fog this scene's: measured from the eye rather than along
+ * the camera's axis (fact 2 above), and a bank with haze over it rather
+ * than a wall (`bank`, the config's `fog.bank`). Edits three's own shader
+ * chunks, once, before any material compiles, so every built-in material
+ * is fogged the same way. Returns false, having changed nothing, if any
+ * line it replaces is not there, which is what a three.js upgrade that
+ * reworded one would look like, and a test holds that they are.
+ */
+export function patchFog(three, bank) {
     const chunks = three && three.ShaderChunk;
     if (!chunks || typeof chunks.fog_vertex !== 'string') return false;
     if (chunks.fog_vertex.includes(FOG_DISTANCE)) return true;
     if (!chunks.fog_vertex.includes(FOG_AXIS)) return false;
-    chunks.fog_vertex = chunks.fog_vertex.replace(FOG_AXIS, FOG_DISTANCE);
+    const whole = [chunks.fog_pars_vertex, chunks.fog_pars_fragment].every((text) => typeof text === 'string' && text.includes(FOG_VARYING))
+        && typeof chunks.fog_fragment === 'string' && chunks.fog_fragment.includes(FOG_FACTOR);
+    if (!whole) return false;
+    chunks.fog_vertex = chunks.fog_vertex.replace(FOG_AXIS, `${FOG_DISTANCE}\n\t${FOG_HEIGHT}`);
+    chunks.fog_pars_vertex = chunks.fog_pars_vertex.replace(FOG_VARYING, `${FOG_VARYING}\n\t${FOG_HEIGHT_VARYING}`);
+    chunks.fog_pars_fragment = chunks.fog_pars_fragment.replace(FOG_VARYING, `${FOG_VARYING}\n\t${FOG_HEIGHT_VARYING}`);
+    chunks.fog_fragment = chunks.fog_fragment.replace(FOG_FACTOR, bankFactor(bank));
     return true;
 }
 
@@ -175,7 +214,7 @@ function buildSky(config, uniforms) {
  * so a test can build all of it on real three and walk what is in it.
  */
 export function buildScene(config, { aspect = 16 / 9 } = {}) {
-    patchFog();
+    patchFog(THREE, config.fog.bank);
     const scene = new THREE.Scene();
     const lens = config.lens;
 

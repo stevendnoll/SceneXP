@@ -391,12 +391,51 @@ describe('main.js, booted without a browser', () => {
             expect(foggy.getState().city.shown).toBe(false);
         });
 
+        test('THE BACKGROUND DECIDES NOTHING: the same run, to the last number, with it off and with all of it', async () => {
+            const played = async (search) => {
+                const main = await boot({ hostname: 'localhost', search });
+                // Hold the trigger down on whatever is straight ahead.
+                fire(dom.documentStub, 'keydown', { code: 'Space', target: dom.documentStub.body, preventDefault() {} });
+                for (let i = 0; i < 20 * 60; i++) main.frame(1 / 60);
+                const s = main.getState();
+                dom.uninstall();
+                dom = null;
+                return { run: s.run, ambient: s.ambient };
+            };
+            const off = await played('?t=75&difficulty=medium&ambient=off');
+            const high = await played('?t=75&difficulty=medium&ambient=high');
+            const mid = await played('?t=75&difficulty=medium');
+            expect(high.run).toEqual(off.run);
+            expect(mid.run).toEqual(off.run);
+            // And the run was a real one: rounds were fired and landed.
+            expect(off.run.fired).toBeGreaterThan(100);
+            expect(off.run.time).toBeCloseTo(95, 1);
+            // With it off there was none of it, and with it on there was.
+            expect(off.ambient).toMatchObject({ begun: 0, rounds: 0, tracers: 0 });
+            expect(high.ambient.rounds).toBeGreaterThan(20);
+            expect(high.ambient.begun).toBeGreaterThan(0);
+            expect(mid.ambient.rounds).toBeGreaterThan(0);
+            expect(mid.ambient.rounds).toBeLessThan(high.ambient.rounds);
+        });
+
+        test('?fog=thin pushes the fog out to its two far distances, for setting beside the bank, and the page is otherwise itself', async () => {
+            const main = await boot({ hostname: 'localhost', search: '?fog=thin&pose=walker&d=640' });
+            main.frame(1 / 60);
+            expect(main.getState().qa).toMatchObject({ fog: true, thin: true });
+            expect(main.getState().city.shown).toBe(false);
+            dom.uninstall();
+            dom = null;
+            const plain = await boot({ hostname: 'localhost', search: '?pose=walker&d=640' });
+            expect(plain.getState().qa.thin).toBe(false);
+        });
+
         test('NOT FROM THE PUBLIC SITE: the setting\'s addresses there are the ordinary page, in the opening\'s weather', async () => {
-            for (const search of ['?weather=1', '?flash', '?wheel=far', '?fog=off']) {
+            for (const search of ['?weather=1', '?flash', '?wheel=far', '?fog=off', '?fog=thin', '?ambient=high']) {
                 const main = await boot({ search });
                 main.frame(1 / 60);
                 const s = main.getState();
                 expect([search, s.weather, s.flash, s.storm.held, s.city.shown]).toEqual([search, 0, 0, null, false]);
+                expect(s.qa.ambient).toBeNull();
                 expect(s.city.wheel).toEqual(CONFIG.city.wheel.sites[CONFIG.city.wheel.site]);
                 dom.uninstall();
                 dom = null;

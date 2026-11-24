@@ -1301,6 +1301,73 @@ describe('a visitor at the page', () => {
             expect(main.getState().flash).toBe(0);
         });
 
+        test('THE BACKGROUND GOES QUIET WHILE A TITAN COMES THROUGH THE FOG, and the neighbors open fire once it has walked out', async () => {
+            await boot();
+            start('easy');
+            // The transport is leaving as the run begins.
+            play(1);
+            expect(main.getState().ambient.flying).toEqual(['transport']);
+            expect(main.getState().ambient.hush).toBe(false);
+            // The first titan sets out at two seconds, and for as long as it
+            // is in the fog no set piece begins.
+            play(4);
+            expect(main.getState().ambient.hush).toBe(true);
+            const before = main.getState().ambient.begun;
+            play(9);
+            expect(run().released).toBe(1);
+            expect(main.getState().ambient.hush).toBe(true);
+            expect(main.getState().ambient.begun).toBe(before);
+            expect(main.getState().ambient.rounds).toBe(0);
+            // Its shape shows, and the set pieces begin again.
+            play(20);
+            expect(main.getState().ambient.hush).toBe(false);
+            expect(main.getState().ambient.begun).toBeGreaterThan(before);
+            expect(main.getState().ambient.rounds).toBe(0);
+            // It walks out of the fog, and the neighbors turn to it and fire.
+            play(26);
+            expect(main.getState().stage).toBe('emerged');
+            expect(main.getState().ambient.rounds).toBeGreaterThan(10);
+            expect(main.getState().ambient.yaw.some((yaw) => yaw !== 0)).toBe(true);
+            // None of which did anything to it.
+            expect(run()).toMatchObject({ felled: 0, health: 100, fired: 0 });
+        });
+
+        test('a pause holds the background too, and a new run starts it again', async () => {
+            await boot();
+            start('easy');
+            play(62);
+            dom.el('pause-btn').click();
+            main.frame(STEP);
+            const held = JSON.stringify(main.getState().ambient);
+            play(4);
+            expect(JSON.stringify(main.getState().ambient)).toBe(held);
+            dom.el('restart-btn').click();
+            expect(main.getState().ambient).toMatchObject({ begun: 0, rounds: 0, flying: [] });
+            play(1);
+            expect(main.getState().ambient.flying).toEqual(['transport']);
+        });
+
+        test('a phone starts with less of it, and with calmer effects there is less again', async () => {
+            const { strengthOf } = await import('../www/titan/js/ambient.js');
+            await boot();
+            start('easy');
+            play(70);
+            const desk = main.getState().ambient.rounds;
+            dom.uninstall();
+            await boot({ touch: true });
+            start('easy');
+            play(70);
+            const phone = main.getState().ambient.rounds;
+            dom.uninstall();
+            await boot({ reduced: true });
+            start('easy');
+            play(70);
+            const calm = main.getState().ambient.rounds;
+            expect(desk).toBeGreaterThan(phone);
+            expect(phone).toBeGreaterThan(calm);
+            expect(strengthOf(null, { calm: true }, CONFIG.ambient)).toBeLessThan(CONFIG.ambient.strengths.low);
+        });
+
         test('THE RUN IS THE SAME RUN WITH THE SETTING IN IT: the rules are stepped exactly as before', async () => {
             await boot();
             start('medium');

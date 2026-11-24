@@ -58,13 +58,13 @@ import { render, png, place } from './preview-raster.mjs';
 const THREE = await loadRealThree();
 globalThis.THREE = THREE;
 const { TITAN_CONFIG: C } = await import('../www/titan/js/config.js');
-const { visibility, buildLanes, laneById, walkedAtRange } = await import('../www/titan/js/field.js');
+const { visibility, fogAt, buildLanes, laneById, walkedAtRange } = await import('../www/titan/js/field.js');
 const { buildOf, jointsOf } = await import('../www/titan/js/rig.js');
 const { placeWalker, placeStanding } = await import('../www/titan/js/gait.js');
 const { fovFor, aimCamera } = await import('../www/titan/js/stage.js');
 const { landHalf, barSpots, stripeSpots, barricadeSpots, mastSpots } = await import('../www/titan/js/world.js');
 const { createCityView } = await import('../www/titan/js/cityview.js');
-const { wheelSite } = await import('../www/titan/js/skyline.js');
+const { wheelSite, ruined } = await import('../www/titan/js/skyline.js');
 const { lookAt, flashed } = await import('../www/titan/js/weather.js');
 const { laneOf } = await import('../www/titan/js/titans.js');
 const { createTitan, stepTitan, hurtTitan, poseOf } = await import('../www/titan/js/titans.js');
@@ -88,6 +88,21 @@ let HAZE = { color: FOG, near: C.fog.near, far: C.fog.far };
 /** `color` as it shows through the stand-in fog at `distance`. */
 function fogged(color, distance) {
     const k = visibility(distance, HAZE);
+    let out = 0;
+    for (const shift of [16, 8, 0]) {
+        const far = (HAZE.color >> shift) & 255;
+        const near = (color >> shift) & 255;
+        out |= Math.round(far + (near - far) * k) << shift;
+    }
+    return out;
+}
+
+/**
+ * `color` as it shows through the stand-in fog at a `distance` and a
+ * `height`: the bank below, and only haze above it (field.js fogAt).
+ */
+function foggedAt(color, distance, height) {
+    const k = 1 - fogAt(distance, height, { near: HAZE.near, far: HAZE.far, bank: C.fog.bank });
     let out = 0;
     for (const shift of [16, 8, 0]) {
         const far = (HAZE.color >> shift) & 255;
@@ -306,10 +321,20 @@ function battlefield({ city = false, wheel = null, reach = 700 } = {}) {
     view.wheel.traverse((o) => { if (o.isMesh) o.material.color.setHex(wheelColor); });
     view.pier.material.color.setHex(fogged(W.seawall.color, site.range));
     root.add(view.wheel, view.pier);
+    // The city, a slab of each tower at a time, since the fog is a bank
+    // and what a tower shows depends on how high up it you look. (The
+    // rasterizer tints a whole mesh one color, so one mesh will not do.)
     if (city) {
-        view.city.visible = true;
-        view.city.material = new THREE.MeshLambertMaterial({ color: fogged(C.city.color, 1100) });
-        root.add(view.city);
+        const SLAB = 30;
+        for (const tower of ruined(C)) {
+            const far = Math.hypot(tower.x, tower.z);
+            for (let low = 0; low < tower.stands; low += SLAB) {
+                const tall = Math.min(SLAB, tower.stands - low);
+                const tint = foggedAt(C.city.dark, far, tower.base + low + tall / 2);
+                if (tint === HAZE.color) continue;
+                root.add(box(tower.w, tall, tower.d, tint, tower.x, tower.base + low + tall / 2, tower.z));
+            }
+        }
     }
     // The berm's lip and the parapet, ahead of the seat only.
     const r = W.ridge;
@@ -349,10 +374,10 @@ function titanAt(kind, id, distance) {
 }
 
 const SETTING = [
-    { label: 'at rest, the opening', yaw: 0, look: lookAt(0, C), titans: [['walker', 3, 375]] },
-    { label: 'left limit', yaw: -65, look: lookAt(0, C), titans: [['strider', 1, 300]] },
-    { label: 'right limit', yaw: 65, look: lookAt(0, C), titans: [['walker', 5, 300]] },
-    { label: 'at rest, the storm', yaw: 0, look: lookAt(1, C), titans: [['walker', 3, 375], ['brute', 4, 520]] },
+    { label: 'at rest, the opening', yaw: 0, look: lookAt(0, C), city: true, titans: [['walker', 3, 375]] },
+    { label: 'left limit', yaw: -65, look: lookAt(0, C), city: true, titans: [['strider', 1, 300]] },
+    { label: 'right limit', yaw: 65, look: lookAt(0, C), city: true, titans: [['walker', 5, 300]] },
+    { label: 'at rest, the storm', yaw: 0, look: lookAt(1, C), city: true, titans: [['walker', 3, 375], ['brute', 4, 520]] },
     { label: 'a flash', yaw: 0, look: flashed(lookAt(1, C), 0.7, C.weather), city: true, titans: [['walker', 3, 375], ['brute', 4, 640], ['walker', 1, 690]] },
     { label: 'fog off', yaw: 0, look: lookAt(0, C), fog: false, city: true, titans: [['walker', 3, 375]] }
 ];

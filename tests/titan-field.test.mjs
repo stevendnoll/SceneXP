@@ -18,10 +18,12 @@ import { installThree, uninstallAll } from './helpers/three-stub.mjs';
 
 const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
 const {
-    smoothstep, visibility, seamVisibility, STAGES, stageAt, pointAt, bearingOf, rangeOf,
+    smoothstep, visibility, fogAt, seamVisibility, STAGES, stageAt, pointAt, bearingOf, rangeOf,
     buildLanes, laneById, lanePoint, walkedAtRange, laneFor, aimRay, groundAt
 } = await import('../www/titan/js/field.js');
-const { patchFog } = await import('../www/titan/js/stage.js');
+const { patchFog, bankFactor } = await import('../www/titan/js/stage.js');
+const { buildOf } = await import('../www/titan/js/rig.js');
+const { ruined } = await import('../www/titan/js/skyline.js');
 
 const DEG = Math.PI / 180;
 
@@ -55,7 +57,7 @@ describe('the fog curve', () => {
         const THREE = await loadRealThree();
         // The fragment half: a smoothstep between the fog's two distances,
         // mixed toward the fog's color. field.js mirrors exactly this.
-        expect(THREE.ShaderChunk.fog_fragment).toContain('smoothstep( fogNear, fogFar, vFogDepth )');
+        expect(THREE.ShaderChunk.fog_fragment).toContain('float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );');
         expect(THREE.ShaderChunk.fog_fragment).toContain('mix( gl_FragColor.rgb, fogColor, fogFactor )');
         // And the fog is still the last thing in a lit material's shader,
         // after tone mapping and the output encode, which is why this scene
@@ -67,24 +69,170 @@ describe('the fog curve', () => {
     });
 });
 
-describe('fog measured from the eye, not along the camera\'s axis', () => {
-    test('three measures depth along the axis until it is patched, and from the eye after', async () => {
-        const THREE = await loadRealThree();
-        expect(THREE.ShaderChunk.fog_vertex).toContain('vFogDepth = - mvPosition.z;');
-        expect(patchFog(THREE)).toBe(true);
-        expect(THREE.ShaderChunk.fog_vertex).toContain('vFogDepth = length( mvPosition.xyz );');
-        expect(THREE.ShaderChunk.fog_vertex).not.toContain('- mvPosition.z');
-        // Asked again, it has nothing to do and says so.
-        const once = THREE.ShaderChunk.fog_vertex;
-        expect(patchFog(THREE)).toBe(true);
-        expect(THREE.ShaderChunk.fog_vertex).toBe(once);
+describe('THE FOG IS A BANK, NOT A WALL (Steve\'s QA of E1: the fog hid the whole city)', () => {
+    const FOG = CONFIG.fog;
+    const B = FOG.bank;
+
+    test('INSIDE THE BANK IT IS THE FOG AS IT ALWAYS WAS: at any distance, up to the bank\'s top', () => {
+        for (const distance of [0, 90, 150, 380, 520, 600, 700, 1500]) {
+            for (const height of [0, 13, 60, 100, B.top[0]]) {
+                expect(fogAt(distance, height, FOG)).toBeCloseTo(1 - visibility(distance, FOG), 12);
+            }
+        }
     });
 
-    test('a three.js that rewords the line is reported, not silently left alone', () => {
-        expect(patchFog({ ShaderChunk: { fog_vertex: '#ifdef USE_FOG\n\tvFogDepth = somethingNew;\n#endif' } })).toBe(false);
-        expect(patchFog({ ShaderChunk: {} })).toBe(false);
-        expect(patchFog({})).toBe(false);
-        expect(patchFog(null)).toBe(false);
+    test('EVERY WALKER IS IN IT, HEAD AND ALL: the titan every number in the game is tuned on is fogged exactly as before', () => {
+        const walker = buildOf('walker', CONFIG.titans);
+        expect(walker.height).toBeLessThanOrEqual(B.top[0]);
+        expect(B.top[0] - walker.height).toBeLessThan(15);
+        // So at the moment it is released it is all fog, and at the moment
+        // it has emerged it is as visible as the plan's table says.
+        expect(fogAt(CONFIG.stages.release, walker.height, FOG)).toBe(1);
+        expect(fogAt(CONFIG.stages.silhouette, walker.height, FOG)).toBe(1);
+        expect(1 - fogAt(CONFIG.stages.emerged, walker.height, FOG)).toBeCloseTo(0.41, 2);
+    });
+
+    test('ABOVE THE BANK THERE IS ONLY HAZE: thin, reaching far, and never thicker than the bank at the same distance', () => {
+        const above = B.top[1] + 50;
+        for (const distance of [100, 250, 400, 600, 1000, 1500, 2300, 4000]) {
+            const haze = fogAt(distance, above, FOG);
+            expect(haze).toBeLessThanOrEqual(1 - visibility(distance, FOG) + 1e-12);
+            expect(haze).toBeLessThanOrEqual(B.haze.most + 1e-12);
+            expect(haze).toBeGreaterThanOrEqual(0);
+        }
+        // The same from the bank's top up, however high.
+        expect(fogAt(1400, B.top[1], FOG)).toBe(fogAt(1400, 900, FOG));
+        // A tower's top at the city's middle is mostly seen, and one at its
+        // back is hazier, and neither is ever all of the way gone.
+        expect(fogAt(1400, above, FOG)).toBeLessThan(0.35);
+        expect(fogAt(2300, above, FOG)).toBeGreaterThan(fogAt(1400, above, FOG));
+        expect(fogAt(9000, above, FOG)).toBeCloseTo(B.haze.most, 12);
+        expect(B.haze.most).toBeLessThan(1);
+        // Near the gun there is none at all, as before.
+        expect(fogAt(FOG.near, above, FOG)).toBe(0);
+        expect(fogAt(FOG.near * B.haze.near, above, FOG)).toBe(0);
+    });
+
+    test('through the bank\'s top it thins from the one to the other, and only ever thins with height', () => {
+        for (const distance of [500, 700, 1200]) {
+            let last = fogAt(distance, 0, FOG);
+            for (let height = 0; height <= 300; height += 5) {
+                const now = fogAt(distance, height, FOG);
+                expect(now).toBeLessThanOrEqual(last + 1e-12);
+                last = now;
+            }
+            const mid = fogAt(distance, (B.top[0] + B.top[1]) / 2, FOG);
+            expect(mid).toBeCloseTo((fogAt(distance, 0, FOG) + fogAt(distance, B.top[1], FOG)) / 2, 12);
+        }
+        // And with distance it only ever thickens, at any height.
+        for (const height of [0, 120, 160, 400]) {
+            let last = 0;
+            for (let distance = 0; distance <= 4000; distance += 25) {
+                const now = fogAt(distance, height, FOG);
+                expect(now).toBeGreaterThanOrEqual(last - 1e-12);
+                last = now;
+            }
+        }
+    });
+
+    test('THE CITY STANDS UP OUT OF IT: dozens of its towers have tops that are mostly seen, and nothing a walker\'s height is', () => {
+        const city = ruined(CONFIG);
+        const seen = (t) => 1 - fogAt(Math.hypot(t.x, t.z), t.base + t.stands, FOG);
+        expect(city.filter((t) => seen(t) > 0.5).length).toBeGreaterThan(40);
+        expect(city.filter((t) => seen(t) > 0.3).length).toBeGreaterThan(55);
+        for (const t of city) if (t.base + t.stands <= B.top[0]) expect(seen(t)).toBe(0);
+        // Before this, not one of them was.
+        expect(city.filter((t) => visibility(Math.hypot(t.x, t.z), FOG) > 0).length).toBe(0);
+    });
+
+    test('the taller kinds show their heads over it: the apex plainly from the moment it sets out, a brute as a hint', () => {
+        const head = (kind) => 1 - fogAt(CONFIG.stages.release, buildOf(kind, CONFIG.titans).height - 7, FOG);
+        expect(head('walker')).toBe(0);
+        expect(head('strider')).toBeGreaterThan(0);
+        expect(head('brute')).toBeGreaterThan(0.15);
+        expect(head('brute')).toBeLessThan(0.5);
+        expect(head('apex')).toBeGreaterThan(0.85);
+        // Its knees and its chest are still in the bank.
+        expect(fogAt(CONFIG.stages.release, 60, FOG)).toBe(1);
+    });
+
+    test('THE SHADER IS WRITTEN FROM THE SAME NUMBERS, and read back out of its text they give the same fog', () => {
+        const text = bankFactor(B);
+        expect(text).toContain('float fogBank = smoothstep( fogNear, fogFar, vFogDepth );');
+        expect(text).toContain('float fogFactor = mix( fogHaze, fogBank, fogLow );');
+        const haze = /float fogHaze = min\( fogBank, ([\d.]+) \* smoothstep\( fogNear \* ([\d.]+), fogFar \* ([\d.]+), vFogDepth \) \);/.exec(text);
+        const low = /float fogLow = 1\.0 - smoothstep\( ([\d.]+), ([\d.]+), vFogHeight \);/.exec(text);
+        expect(haze).not.toBeNull();
+        expect(low).not.toBeNull();
+        expect(haze.slice(1).map(Number)).toEqual([B.haze.most, B.haze.near, B.haze.far]);
+        expect(low.slice(1).map(Number)).toEqual(B.top);
+        // The same sum, done with the numbers in the text.
+        const [most, near, far] = haze.slice(1).map(Number);
+        const [top0, top1] = low.slice(1).map(Number);
+        for (const [distance, height] of [[380, 50], [700, 133], [700, 193], [1000, 150], [1400, 250], [446, 120], [2000, 90]]) {
+            const bank = smoothstep(FOG.near, FOG.far, distance);
+            const thin = Math.min(bank, most * smoothstep(FOG.near * near, FOG.far * far, distance));
+            const under = 1 - smoothstep(top0, top1, height);
+            expect(thin + (bank - thin) * under).toBeCloseTo(fogAt(distance, height, FOG), 12);
+        }
+    });
+});
+
+describe('fog measured from the eye, not along the camera\'s axis', () => {
+    test('three measures depth along the axis until it is patched, and from the eye after, with a height for the bank', async () => {
+        const THREE = await loadRealThree();
+        expect(THREE.ShaderChunk.fog_vertex).toContain('vFogDepth = - mvPosition.z;');
+        expect(patchFog(THREE, CONFIG.fog.bank)).toBe(true);
+        expect(THREE.ShaderChunk.fog_vertex).toContain('vFogDepth = length( mvPosition.xyz );');
+        expect(THREE.ShaderChunk.fog_vertex).not.toContain('- mvPosition.z');
+        // How high the vertex is above the airfield: the camera's own up
+        // column of the view matrix, back in the world's frame.
+        expect(THREE.ShaderChunk.fog_vertex).toContain('vFogHeight = dot( viewMatrix[ 1 ].xyz, mvPosition.xyz ) + cameraPosition.y;');
+        expect(THREE.ShaderChunk.fog_pars_vertex).toContain('varying float vFogHeight;');
+        expect(THREE.ShaderChunk.fog_pars_fragment).toContain('varying float vFogHeight;');
+        expect(THREE.ShaderChunk.fog_fragment).toContain(bankFactor(CONFIG.fog.bank));
+        expect(THREE.ShaderChunk.fog_fragment).not.toContain('float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );');
+        // Still mixed toward the fog's color by that factor.
+        expect(THREE.ShaderChunk.fog_fragment).toContain('gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );');
+        // Asked again, it has nothing to do and says so.
+        const once = { ...THREE.ShaderChunk };
+        expect(patchFog(THREE, CONFIG.fog.bank)).toBe(true);
+        for (const chunk of ['fog_vertex', 'fog_pars_vertex', 'fog_pars_fragment', 'fog_fragment']) {
+            expect(THREE.ShaderChunk[chunk]).toBe(once[chunk]);
+        }
+    });
+
+    test('the height is the world\'s, whichever way the gun is turned: three\'s own matrices give it back', async () => {
+        const THREE = await loadRealThree();
+        // What the shader's line computes, done with three's own camera.
+        for (const [yaw, pitch] of [[0, 0], [1.1, 0.4], [-0.9, 1.2], [0.3, -0.1]]) {
+            const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.4, 3000);
+            camera.position.set(0, CONFIG.seat.eyeHeight, 0);
+            camera.rotation.order = 'YXZ';
+            camera.rotation.set(pitch, -yaw, 0);
+            camera.updateMatrixWorld(true);
+            const view = camera.matrixWorldInverse;
+            for (const point of [[40, 0, -300], [-200, 150, -900], [10, 260, -1400]]) {
+                const mv = new THREE.Vector3(...point).applyMatrix4(view);
+                const e = view.elements;
+                const height = e[4] * mv.x + e[5] * mv.y + e[6] * mv.z + camera.position.y;
+                expect(height).toBeCloseTo(point[1], 9);
+            }
+        }
+    });
+
+    test('a three.js that rewords ANY of the lines is reported, and nothing is half changed', async () => {
+        expect(patchFog({ ShaderChunk: { fog_vertex: '#ifdef USE_FOG\n\tvFogDepth = somethingNew;\n#endif' } }, CONFIG.fog.bank)).toBe(false);
+        expect(patchFog({ ShaderChunk: {} }, CONFIG.fog.bank)).toBe(false);
+        expect(patchFog({}, CONFIG.fog.bank)).toBe(false);
+        expect(patchFog(null, CONFIG.fog.bank)).toBe(false);
+        const THREE = await loadRealThree();
+        for (const chunk of ['fog_pars_vertex', 'fog_pars_fragment', 'fog_fragment']) {
+            const chunks = { ...THREE.ShaderChunk, [chunk]: '// reworded' };
+            const before = { ...chunks };
+            expect([chunk, patchFog({ ShaderChunk: chunks }, CONFIG.fog.bank)]).toEqual([chunk, false]);
+            expect(chunks).toEqual(before);
+        }
     });
 
     test('under the test stub there is no shader to patch, and nothing throws', () => {

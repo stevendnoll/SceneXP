@@ -282,17 +282,54 @@ describe('A BAR WITH THE SILHOUETTE, A MARKER ONLY ONCE IT HAS EMERGED (PRD 8.6 
             uninstallAll();
         });
 
-        test('A TITAN THAT IS A SILHOUETTE IN THE FRAME HAS ITS BAR, with its number, long before it has emerged', () => {
+        test('ONLY THE TITAN UNDER THE RETICLE HAS A BAR: a silhouette in the frame has none until it is aimed at, and then its bar and the larger one', () => {
             hud.update(snap([titan(3, 'silhouette', true, IN)]), WIDE, 0);
-            expect(bars()[0]).toBe(true);
+            expect(bars()).toEqual(none());
             expect(markers()).toEqual(none());
+            expect(dom.el('focus-bar').classList.contains('hidden')).toBe(true);
+            // The reticle comes onto it.
+            hud.update(snap([titan(3, 'silhouette', true, IN)], 3), WIDE, 0.1);
+            expect(bars()[0]).toBe(true);
             const bar = dom.el('titan-bars').children[0];
             expect(bar.children[1].textContent).toBe('50%');
-            // And the larger bar, when the reticle is on it.
-            expect(dom.el('focus-bar').classList.contains('hidden')).toBe(true);
-            hud.update(snap([titan(3, 'silhouette', true, IN)], 3), WIDE, 0.1);
             expect(dom.el('focus-bar').classList.contains('hidden')).toBe(false);
             expect(dom.el('focus-number').textContent).toBe('50%');
+        });
+
+        test('of several in the frame, the one aimed at has the bar and the others have none', () => {
+            const three = [titan(3, 'emerged', true, IN), titan(4, 'silhouette', true, { x: 0.4, y: 0.2, ahead: true }), titan(5, 'emerged', true, { x: -0.4, y: 0.2, ahead: true })];
+            hud.update(snap(three, 4), WIDE, 0);
+            expect(bars().slice(0, 3)).toEqual([false, true, false]);
+            // The reticle moves to another, and the bar moves with it at once.
+            hud.update(snap(three, 5), WIDE, 0.1);
+            expect(bars().slice(0, 3)).toEqual([false, false, true]);
+        });
+
+        test('IT STAYS A MOMENT AFTER THE RETICLE LEAVES, so a burst walked across a titan does not flicker it, and then it goes', () => {
+            const one = [titan(3, 'emerged', true, IN)];
+            hud.update(snap(one, 3), WIDE, 10);
+            hud.update(snap(one), WIDE, 10 + CONFIG.hud.barLinger - 0.05);
+            expect(bars()[0]).toBe(true);
+            expect(dom.el('focus-bar').classList.contains('hidden')).toBe(false);
+            hud.update(snap(one), WIDE, 10 + CONFIG.hud.barLinger + 0.05);
+            expect(bars()).toEqual(none());
+            expect(dom.el('focus-bar').classList.contains('hidden')).toBe(true);
+            // Aimed at again while it lingers, the moment starts again.
+            hud.update(snap(one, 3), WIDE, 20);
+            hud.update(snap(one, 3), WIDE, 21);
+            hud.update(snap(one), WIDE, 21 + CONFIG.hud.barLinger - 0.05);
+            expect(bars()[0]).toBe(true);
+            expect(CONFIG.hud.barLinger).toBeGreaterThan(0.5);
+            expect(CONFIG.hud.barLinger).toBeLessThan(3);
+        });
+
+        test('a new run starts with no bar up, whoever was being aimed at when the last one ended', () => {
+            const one = [titan(3, 'emerged', true, IN)];
+            hud.update(snap(one, 3), WIDE, 5);
+            hud.reset({ difficulty: 'easy', calls: 3 });
+            hud.update(snap(one), WIDE, 5.1);
+            expect(bars()).toEqual(none());
+            expect(dom.el('focus-bar').classList.contains('hidden')).toBe(true);
         });
 
         test('one that is only lights in the fog, or not yet that, has nothing, wherever it is', () => {
@@ -306,30 +343,30 @@ describe('A BAR WITH THE SILHOUETTE, A MARKER ONLY ONCE IT HAS EMERGED (PRD 8.6 
             // A bar held at the side of the frame for a titan out of it
             // would be a marker by another name.
             for (const head of [ASIDE, { x: -3, y: 0.2, ahead: true }, { x: 2, y: 0, ahead: false }, { x: -2, y: 0, ahead: false }]) {
-                hud.update(snap([titan(3, 'silhouette', true, head)]), WIDE, 0);
+                hud.update(snap([titan(3, 'silhouette', true, head)], 3), WIDE, 0);
                 expect(bars()).toEqual(none());
                 expect(markers()).toEqual(none());
             }
             // The moment it emerges, it has its marker, and still no bar.
-            hud.update(snap([titan(3, 'emerged')]), WIDE, 0.1);
+            hud.update(snap([titan(3, 'emerged')], 3), WIDE, 0.1);
             expect(markers()[0]).toBe(true);
             expect(bars()).toEqual(none());
         });
 
         test('a silhouette whose head is out of the TOP of the frame keeps its bar, held under the top edge', () => {
-            hud.update(snap([titan(3, 'silhouette', true, { x: 0.1, y: 1.8, ahead: true })]), WIDE, 0);
+            hud.update(snap([titan(3, 'silhouette', true, { x: 0.1, y: 1.8, ahead: true })], 3), WIDE, 0);
             expect(bars()[0]).toBe(true);
             expect(dom.el('titan-bars').children[0].classList.contains('held')).toBe(true);
         });
 
         test('a silhouette in the frame and an emerged titan off to the side: a bar for the one, a marker for the other', () => {
-            hud.update(snap([titan(3, 'silhouette', true, IN), titan(4, 'emerged')]), WIDE, 0);
+            hud.update(snap([titan(3, 'silhouette', true, IN), titan(4, 'emerged')], 3), WIDE, 0);
             expect(bars().slice(0, 2)).toEqual([true, false]);
             expect(markers().slice(0, 2)).toEqual([false, true]);
         });
 
         test('a falling titan has neither', () => {
-            hud.update(snap([titan(3, 'silhouette', false, IN), titan(4, 'emerged', false)]), WIDE, 0);
+            hud.update(snap([titan(3, 'silhouette', false, IN), titan(4, 'emerged', false)], 3), WIDE, 0);
             expect(bars()).toEqual(none());
             expect(markers()).toEqual(none());
         });
@@ -553,22 +590,26 @@ describe('the HUD on the page', () => {
         expect(dom.el('health-fill').style.width).toBe('1%');
     });
 
-    test('each emerged titan has a bar with its number, placed where the rule says, and marked when it is held', () => {
+    test('the titan aimed at has a bar with its number, placed where the rule says, and marked when it is held', () => {
         const inFrame = { x: 0.2, y: 0.3, ahead: true };
         const above = { x: -0.5, y: 2.4, ahead: true };
-        hud.update(snap({ titans: [emerged(1, inFrame, 0.42), emerged(2, above, 1)] }), WIDE, 0);
+        const two = [emerged(1, inFrame, 0.42), emerged(2, above, 1)];
+        hud.update(snap({ titans: two, focus: 1 }), WIDE, 0);
         const bars = dom.el('titan-bars').children;
-        expect(bars.map((b) => b.classList.contains('hidden'))).toEqual([false, false, true, true, true, true]);
+        expect(bars.map((b) => b.classList.contains('hidden'))).toEqual([false, true, true, true, true, true]);
         const first = placeBar(inFrame, WIDE, HUD);
         expect(bars[0].style.transform).toBe(`translate(${Math.round(first.x)}px, ${Math.round(first.y)}px)`);
         expect(bars[0].classList.contains('held')).toBe(false);
         expect(bars[0].children[1].textContent).toBe('42%');
         expect(bars[0].children[0].children[0].style.width).toBe('42%');
+        // The other one, whose head is out of the top of the frame.
+        hud.update(snap({ titans: two, focus: 2 }), WIDE, 0.1);
+        expect(bars.map((b) => b.classList.contains('hidden'))).toEqual([true, false, true, true, true, true]);
         expect(bars[1].classList.contains('held')).toBe(true);
         expect(bars[1].style.transform).toBe(`translate(${Math.round(placeBar(above, WIDE, HUD).x)}px, ${HUD.top}px)`);
         // The titan goes, and its bar with it.
-        hud.update(snap({ titans: [emerged(2, above, 1)] }), WIDE, 0.1);
-        expect(bars.map((b) => b.classList.contains('hidden'))).toEqual([false, true, true, true, true, true]);
+        hud.update(snap({ titans: [emerged(1, inFrame, 0.42)], focus: null }), WIDE, 0.2);
+        expect(bars.map((b) => b.classList.contains('hidden'))).toEqual([true, true, true, true, true, true]);
     });
 
     test('one off to the side has a marker at that edge with its name and number, instead of a bar', () => {
@@ -591,7 +632,10 @@ describe('the HUD on the page', () => {
         expect(hidden('focus-bar')).toBe(false);
         expect([text('focus-name'), text('focus-number')]).toEqual(['Apex', '66%']);
         expect(dom.el('focus-fill').style.width).toBe('66%');
+        // It stays a moment after the reticle leaves, and then goes.
         hud.update(snap({ titans, focus: null }), WIDE, 0.1);
+        expect(hidden('focus-bar')).toBe(false);
+        hud.update(snap({ titans, focus: null }), WIDE, CONFIG.hud.barLinger + 0.1);
         expect(hidden('focus-bar')).toBe(true);
     });
 
