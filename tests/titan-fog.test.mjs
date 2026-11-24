@@ -22,7 +22,7 @@ const { buildWorld, pierSpots, pylonSpots, cityBlocks, seeded } = await import('
 const { buildOf } = await import('../www/titan/js/rig.js');
 const { createTitanView } = await import('../www/titan/js/titanview.js');
 const { createGunView } = await import('../www/titan/js/gunview.js');
-const { createTracers } = await import('../www/titan/js/effects.js');
+const { createTracers, createBursts, createStandIns } = await import('../www/titan/js/effects.js');
 
 const DEG = Math.PI / 180;
 
@@ -40,6 +40,8 @@ beforeAll(async () => {
     }
     createGunView(built.camera, CONFIG);
     createTracers(built.scene, CONFIG);
+    createBursts(built.scene, CONFIG);
+    createStandIns(built.scene, CONFIG);
     built.scene.updateMatrixWorld(true);
 });
 afterAll(() => { delete globalThis.THREE; });
@@ -79,7 +81,7 @@ describe('the fog itself', () => {
 describe('everything in the scene', () => {
     test('the scene is the whole gray-box: the world, four titans, the gun, the tracers, the sky', () => {
         const names = new Set(drawn().map((o) => o.name));
-        for (const name of ['ground', 'ridge', 'parapet', 'highway', 'highway-piers', 'pylons', 'pylon-arms', 'buses', 'city', 'sky', 'tracers', 'barrel', 'pelvis-box', 'seam-head', 'blot-L']) {
+        for (const name of ['ground', 'ridge', 'parapet', 'highway', 'highway-piers', 'pylons', 'pylon-arms', 'buses', 'city', 'sky', 'tracers', 'bursts', 'strike-marker', 'icon', 'rocket', 'barrel', 'pelvis-box', 'kneeL-box', 'seam-head', 'blot-L']) {
             expect([name, names.has(name)]).toEqual([name, true]);
         }
         expect(drawn().length).toBeGreaterThan(100);
@@ -101,7 +103,7 @@ describe('everything in the scene', () => {
         expect(offenders).toEqual([]);
         // THE SHORT LIST. A new name here is a new thing that must dim
         // itself by `visibility`, and is added on purpose or not at all.
-        expect([...exempt].sort()).toEqual(['seam', 'sky', 'tracers']);
+        expect([...exempt].sort()).toEqual(['bursts', 'seam', 'sky', 'tracers']);
     });
 
     test('the people beside the gun are real figures, and they take the fog like everything else', () => {

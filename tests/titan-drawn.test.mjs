@@ -409,19 +409,71 @@ describe('WHAT IS SCORED IS WHAT IS DRAWN (PLANNING 6.3)', () => {
             const mesh = view.group.getObjectByName(`knee${which}-box`);
             expect(mesh.parent).toBe(view.bones[`shin${which}`]);
             expect(mesh.material).toBe(view.stone);
-            const p = mesh.geometry.parameters;
-            expect([p.width, p.height, p.depth]).toEqual(build.knee);
+            // A unit cube, scaled to the block.
+            expect(mesh.scale.toArray()).toEqual(build.knee);
         }
         // Bend the left knee a right angle: the block has turned with the shin.
         view.apply({ shinL: { x: Math.PI / 2 } }, { x: 0, y: build.hipHeight, z: 0, heading: 0 });
         view.group.updateMatrixWorld(true);
         const up = view.group.getObjectByName('kneeL-box').localToWorld(new THREE.Vector3(0, 1, 0))
-            .sub(view.group.getObjectByName('kneeL-box').getWorldPosition(new THREE.Vector3()));
+            .sub(view.group.getObjectByName('kneeL-box').getWorldPosition(new THREE.Vector3())).normalize();
         expect(up.y).toBeCloseTo(0, 6);
         expect(Math.abs(up.z)).toBeCloseTo(1, 6);
         // And its seam is in front of the block, not buried in it.
         const seam = view.bones.shinL.children.find((c) => c.name === 'seam-knee');
         expect(seam.position.z).toBeGreaterThan(build.knee[2] / 2);
+    });
+});
+
+describe('ONE VIEW SERVES EVERY KIND', () => {
+    test('rebuilt for another kind, a view is box for box the view that kind was made with', () => {
+        const pose = walkPose(buildOf('walker', CONFIG.titans), 0.3, 'L', CONFIG.gait);
+        for (const from of KINDS) {
+            for (const to of KINDS) {
+                const made = createTitanView(buildOf(to, CONFIG.titans), CONFIG);
+                const reused = createTitanView(buildOf(from, CONFIG.titans), CONFIG);
+                reused.rebuild(buildOf(to, CONFIG.titans));
+                expect(reused.build.kind).toBe(to);
+                expect(reused.group.name).toBe(`titan-${to}`);
+                const place = { x: 40, y: buildOf(to, CONFIG.titans).hipHeight, z: -300, heading: 0.3 };
+                made.apply(pose, place);
+                reused.apply(pose, place);
+                made.group.updateMatrixWorld(true);
+                reused.group.updateMatrixWorld(true);
+                const boxes = (view) => {
+                    const out = {};
+                    view.group.traverse((node) => {
+                        if (node.isMesh) out[node.name] = new THREE.Box3().setFromObject(node);
+                    });
+                    return out;
+                };
+                const a = boxes(made);
+                const b = boxes(reused);
+                expect(Object.keys(b).sort()).toEqual(Object.keys(a).sort());
+                for (const name of Object.keys(a)) {
+                    for (const end of ['min', 'max']) {
+                        expect(b[name][end].distanceTo(a[name][end])).toBeLessThan(1e-4);
+                    }
+                }
+            }
+        }
+    });
+
+    test('and nothing is made to do it: the same meshes, the same two materials, the same cube', () => {
+        const view = createTitanView(buildOf('walker', CONFIG.titans), CONFIG);
+        const before = [];
+        view.group.traverse((node) => { if (node.isMesh) before.push(node); });
+        const cube = view.group.getObjectByName('chest-box').geometry;
+        view.rebuild(buildOf('apex', CONFIG.titans));
+        const after = [];
+        view.group.traverse((node) => { if (node.isMesh) after.push(node); });
+        expect(after).toEqual(before);
+        for (const mesh of after.filter((m) => m.name.endsWith('-box'))) {
+            expect(mesh.geometry).toBe(cube);
+            expect(mesh.material).toBe(view.stone);
+        }
+        // An apex is twice a walker.
+        expect(view.group.getObjectByName('chest-box').scale.y).toBeCloseTo(52, 9);
     });
 });
 

@@ -13,7 +13,8 @@ import { loadRealThree } from './helpers/real-three.mjs';
 
 const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
 const {
-    tracerWidth, ribbonMatrix, billboardMatrix, tracerSpan, glowAt, PER_TRACER, createTracers
+    tracerWidth, ribbonMatrix, billboardMatrix, tracerSpan, glowAt, PER_TRACER, createTracers,
+    burstAt, createBursts, createStandIns
 } = await import('../www/titan/js/effects.js');
 
 const T = CONFIG.tracers;
@@ -237,5 +238,251 @@ describe('the pool, on real three', () => {
         expect(drawn(0)).toBe(false);
         expect(drawn(1)).toBe(false);
         expect(drawn(2)).toBe(true);
+    });
+});
+
+describe('a tracer flies to where its round lands', () => {
+    let THREE;
+    let tracers;
+    const eye = { x: 0, y: CONFIG.seat.eyeHeight, z: 0 };
+    const muzzle = { x: 0, y: CONFIG.seat.eyeHeight + CONFIG.gun.muzzle.y, z: CONFIG.gun.muzzle.z };
+    const ahead = { x: 0, y: 0, z: -1 };
+    beforeAll(async () => { THREE = await loadRealThree(); });
+    beforeEach(() => {
+        globalThis.THREE = THREE;
+        tracers = createTracers(new THREE.Scene(), CONFIG);
+    });
+    afterEach(() => { delete globalThis.THREE; });
+
+    test('its head stops at the distance it was given, and it is spent when its tail gets there', () => {
+        expect(tracerSpan(0.1, T, 50)).toEqual({ head: 50, tail: 40, spent: false });
+        expect(tracerSpan((50 + T.length) / T.speed, T, 50).spent).toBe(true);
+        expect(tracerSpan(0.02, T, 50)).toEqual({ head: 14, tail: 0, spent: false });
+    });
+
+    test('a round at a titan a hundred meters off is gone in a fifth of a second, and one into the sky flies on', () => {
+        tracers.fire(muzzle, ahead, 100);
+        tracers.fire(muzzle, ahead);
+        tracers.update(0.1, eye);
+        expect(tracers.active()).toBe(2);
+        // The near one's head is at its hundred meters, not seventy on.
+        const m = new THREE.Matrix4();
+        tracers.mesh.getMatrixAt(2, m);
+        expect(m.elements[14]).toBeCloseTo(muzzle.z - 70, 3);
+        tracers.update(0.1, eye);
+        expect(tracers.active()).toBe(1);
+        tracers.update(1, eye);
+        expect(tracers.active()).toBe(0);
+    });
+
+    test('never further than a tracer is followed, and never nowhere', () => {
+        tracers.fire(muzzle, ahead, 1e6);
+        tracers.update((T.reach + T.length) / T.speed - 0.01, eye);
+        expect(tracers.active()).toBe(1);
+        tracers.update(0.02, eye);
+        expect(tracers.active()).toBe(0);
+        tracers.fire(muzzle, ahead, 0);
+        tracers.update(0.001, eye);
+        expect(tracers.active()).toBe(1);
+    });
+});
+
+describe('bursts: a spark where a round lands, dust where a foot comes down', () => {
+    let THREE;
+    let scene;
+    let bursts;
+    const B = CONFIG.bursts;
+    const eye = { x: 0, y: CONFIG.seat.eyeHeight, z: 0 };
+    beforeAll(async () => { THREE = await loadRealThree(); });
+    beforeEach(() => {
+        globalThis.THREE = THREE;
+        scene = new THREE.Scene();
+        bursts = createBursts(scene, CONFIG);
+    });
+    afterEach(() => { delete globalThis.THREE; });
+
+    const matrixAt = (index) => {
+        const m = new THREE.Matrix4();
+        bursts.mesh.getMatrixAt(index, m);
+        return m;
+    };
+    const colorAt = (index) => {
+        const c = new THREE.Color();
+        bursts.mesh.getColorAt(index, c);
+        return c;
+    };
+    const sizeAt = (index) => new THREE.Vector3().setFromMatrixColumn(matrixAt(index), 0).length();
+
+    test('a burst swells and thins over its life, and is gone at the end of it', () => {
+        const spec = B.spark;
+        const start = burstAt(0, spec);
+        const middle = burstAt(spec.life / 2, spec);
+        expect(start.strength).toBe(1);
+        expect(start.size).toBeCloseTo(spec.size * 0.3, 9);
+        expect(middle.size).toBeGreaterThan(start.size);
+        expect(middle.size).toBeLessThan(spec.size);
+        expect(middle.strength).toBeCloseTo(0.25, 9);
+        expect(burstAt(spec.life, spec)).toBeNull();
+        expect(burstAt(spec.life * 3, spec)).toBeNull();
+        expect(burstAt(-1, spec)).toBeNull();
+        expect(burstAt(NaN, spec)).toBeNull();
+        // Never larger than it is meant to be, and never brighter than at first.
+        for (let u = 0; u < 1; u += 0.05) {
+            const now = burstAt(u * spec.life, spec);
+            expect(now.size).toBeLessThanOrEqual(spec.size + 1e-9);
+            expect(now.strength).toBeLessThanOrEqual(1);
+        }
+    });
+
+    test('one mesh for all of them, added once, with nothing drawn until something bursts', () => {
+        expect(scene.children).toEqual([bursts.mesh]);
+        expect(bursts.mesh.name).toBe('bursts');
+        expect(bursts.size).toBe(B.sparks + B.dust);
+        expect(bursts.mesh.count).toBe(bursts.size);
+        expect(bursts.active()).toBe(0);
+        for (let i = 0; i < bursts.size; i++) expect(matrixAt(i).determinant()).toBe(0);
+        // A color on every instance from the start, so the first burst compiles nothing.
+        expect(bursts.mesh.instanceColor).not.toBeNull();
+    });
+
+    test('ADDITIVE, WITH ITS OWN FOG, like the tracers', () => {
+        expect(bursts.material.blending).toBe(THREE.AdditiveBlending);
+        expect(bursts.material.fog).toBe(false);
+        expect(bursts.material.userData.selfFog).toBe(true);
+        expect(bursts.material.depthWrite).toBe(false);
+    });
+
+    test('a spark is where the round landed, facing the eye, and a weak point\'s is larger and brighter', () => {
+        const at = [30, 60, -200];
+        bursts.burst(at, 'spark');
+        bursts.burst(at, 'weak');
+        bursts.update(0.05, eye);
+        expect(bursts.active()).toBe(2);
+        for (const index of [0, 1]) {
+            const m = matrixAt(index).elements;
+            expect([m[12], m[13], m[14]].map((v) => Math.round(v))).toEqual(at);
+        }
+        expect(sizeAt(1)).toBeGreaterThan(sizeAt(0) * 1.5);
+        const plain = colorAt(0);
+        const weak = colorAt(1);
+        expect(weak.r + weak.g + weak.b).toBeGreaterThan(plain.r + plain.g + plain.b);
+        expect(B.weak.life).toBeGreaterThan(B.spark.life);
+    });
+
+    test('it dims with the fog, as everything additive must', () => {
+        bursts.burst([0, 20, -120], 'blast');
+        bursts.burst([0, 20, -560], 'blast');
+        bursts.update(0.05, eye);
+        const near = colorAt(0);
+        const far = colorAt(1);
+        expect(far.r).toBeLessThan(near.r * 0.2);
+        bursts.burst([0, 20, -900], 'blast');
+        bursts.update(0.01, eye);
+        expect(colorAt(2).r).toBe(0);
+    });
+
+    test('each burst is put away at the end of its own life', () => {
+        bursts.burst([0, 10, -100], 'spark');
+        bursts.burst([0, 10, -100], 'footfall');
+        bursts.update(B.spark.life + 0.01, eye);
+        expect(bursts.active()).toBe(1);
+        expect(matrixAt(0).determinant()).toBe(0);
+        bursts.update(B.footfall.life, eye);
+        expect(bursts.active()).toBe(0);
+    });
+
+    test('THE POOL NEVER GROWS: more bursts than it holds reuse the oldest, and a held trigger never wraps it', () => {
+        for (let i = 0; i < bursts.size * 3; i++) bursts.burst([i, 10, -100], 'footfall');
+        bursts.update(0.01, eye);
+        expect(bursts.active()).toBe(bursts.size);
+        expect(bursts.mesh.count).toBe(bursts.size);
+        // Ten rounds a second, each a spark, and a puff for each that missed.
+        const most = CONFIG.gun.roundsPerSecond * (B.weak.life + B.puff.life);
+        expect(bursts.size).toBeGreaterThan(most * 2);
+    });
+
+    test('a kind nobody defined is a plain spark, and a new run puts everything out', () => {
+        bursts.burst([0, 10, -100], 'confetti');
+        bursts.update(0.01, eye);
+        expect(bursts.active()).toBe(1);
+        expect(sizeAt(0)).toBeLessThan(B.spark.size);
+        bursts.clear();
+        expect(bursts.active()).toBe(0);
+        expect(matrixAt(0).determinant()).toBe(0);
+    });
+
+    test('every kind the page asks for is in the config, with a size, a life and a color', () => {
+        for (const kind of ['spark', 'weak', 'spent', 'puff', 'footfall', 'blast', 'strike']) {
+            expect([kind, B[kind].size > 0, B[kind].life > 0, Number.isInteger(B[kind].color)]).toEqual([kind, true, true, true]);
+        }
+        // Nothing here is a flash: the largest is far off and takes seconds.
+        expect(B.strike.life).toBeGreaterThan(1.5);
+    });
+});
+
+describe('the stand-ins for what T3 and T4 draw properly', () => {
+    let THREE;
+    let scene;
+    let standIns;
+    beforeAll(async () => { THREE = await loadRealThree(); });
+    beforeEach(() => {
+        globalThis.THREE = THREE;
+        scene = new THREE.Scene();
+        standIns = createStandIns(scene, CONFIG);
+    });
+    afterEach(() => { delete globalThis.THREE; });
+
+    const nothing = { strike: null, icons: [], rockets: [] };
+
+    test('nothing shows until the rules have something to show', () => {
+        standIns.sync(nothing);
+        expect(standIns.ring.visible).toBe(false);
+        expect(standIns.icons.map((m) => m.visible)).toEqual([false, false]);
+        expect(standIns.rockets.every((m) => !m.visible)).toBe(true);
+        expect(standIns.rockets).toHaveLength(CONFIG.weapons.rockets.shots);
+    });
+
+    test('the strike\'s marker is a ring on the plain, as wide as the strike\'s full effect, where it was marked', () => {
+        standIns.sync({ ...nothing, strike: { x: 40, z: -260, lands: 900 } });
+        expect(standIns.ring.visible).toBe(true);
+        expect(standIns.ring.position.x).toBe(40);
+        expect(standIns.ring.position.z).toBe(-260);
+        // Lying on the plain, just clear of it.
+        expect(standIns.ring.position.y).toBeGreaterThan(0);
+        expect(standIns.ring.position.y).toBeLessThan(1);
+        expect(standIns.ring.rotation.x).toBeCloseTo(-Math.PI / 2, 12);
+        expect(standIns.ring.geometry.parameters.outerRadius).toBe(CONFIG.radio.air.full);
+        standIns.sync(nothing);
+        expect(standIns.ring.visible).toBe(false);
+    });
+
+    test('an icon hangs where the rules say it is, as big as the rules score it, and turns', () => {
+        const icon = { id: 1, weapon: 'rockets', point: [8, 28, -34] };
+        standIns.sync({ ...nothing, icons: [icon] }, 0.5);
+        expect(standIns.icons[0].visible).toBe(true);
+        expect(standIns.icons[0].position.toArray()).toEqual(icon.point);
+        expect(standIns.icons[0].geometry.parameters.radius).toBe(CONFIG.pickups.size / 2);
+        const turned = standIns.icons[0].rotation.y;
+        standIns.sync({ ...nothing, icons: [icon] }, 0.5);
+        expect(standIns.icons[0].rotation.y).toBeGreaterThan(turned);
+        expect(standIns.icons[1].visible).toBe(false);
+    });
+
+    test('a rocket is drawn where it is, pointing the way it is going', () => {
+        const dir = [0.6, 0.0, -0.8];
+        standIns.sync({ ...nothing, rockets: [{ pos: [10, 30, -50], dir, flown: 60 }] });
+        const mesh = standIns.rockets[0];
+        expect(mesh.visible).toBe(true);
+        expect(mesh.position.toArray()).toEqual([10, 30, -50]);
+        // Its long axis lies along its flight.
+        const axis = new THREE.Vector3(0, 0, 1).applyQuaternion(mesh.quaternion);
+        expect(Math.abs(axis.x * dir[0] + axis.y * dir[1] + axis.z * dir[2])).toBeCloseTo(1, 6);
+        expect(standIns.rockets[1].visible).toBe(false);
+    });
+
+    test('EVERYTHING HERE TAKES SCENE FOG: none of it glows through the dust', () => {
+        scene.traverse((object) => {
+            if (object.material) expect([object.name, object.material.fog]).toEqual([object.name, true]);
+        });
     });
 });

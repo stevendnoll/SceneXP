@@ -84,9 +84,30 @@ describe('what an address asks for', () => {
         expect(ask('?fog=on').fog).toBe(true);
         expect(ask('?stats').stats).toBe(true);
         expect(ask('?stats=1&fog=off&pose=walker&d=200&look=up')).toEqual({
-            pose: 'walker', distance: 200, look: 'up', stage: null, walk: null, fog: false, stats: true, frozen: true
+            pose: 'walker', distance: 200, look: 'up', stage: null, walk: null, fog: false, stats: true, frozen: true,
+            start: null, difficulty: null, card: null, end: null
         });
         expect(ask('?look=down').look).toBeNull();
+    });
+
+    test('a run started part way in, on a difficulty', () => {
+        expect(ask('?t=75&difficulty=medium')).toMatchObject({ start: 75, difficulty: 'medium', frozen: false });
+        expect(ask('?t=0').start).toBe(0);
+        // Whole seconds, and never so many that a mistyped address stalls the page.
+        expect(ask('?t=100000').start).toBeNull();
+        expect(ask('?t=999').start).toBe(600);
+        for (const bad of ['?t=', '?t=-5', '?t=1.5', '?t=soon', '?t=1e3']) expect([bad, ask(bad).start]).toEqual([bad, null]);
+        for (const level of ['easy', 'medium', 'hard']) expect(ask(`?difficulty=${level}`).difficulty).toBe(level);
+        for (const bad of ['?difficulty=', '?difficulty=Easy', '?difficulty=nightmare']) expect(ask(bad).difficulty).toBeNull();
+    });
+
+    test('a card held open, and the end card', () => {
+        for (const card of ['briefing', 'pause', 'settings']) expect(ask(`?card=${card}`).card).toBe(card);
+        for (const end of ['won', 'lost']) expect(ask(`?end=${end}`).end).toBe(end);
+        // The end card is asked for by its own name, not as a card.
+        expect(ask('?card=end').card).toBeNull();
+        expect(ask('?end=drawn').end).toBeNull();
+        expect(ask('')).toEqual(NO_QA);
     });
 });
 

@@ -489,6 +489,78 @@ export const TITAN_CONFIG = Object.freeze({
         keyFloor: 0.12
     },
 
+    // ---- The page around the run (TASKS T2) -----------------------------------
+
+    // What is kept in this browser between visits (store.js), and nothing
+    // else is. The privacy policy names all three.
+    storage: {
+        best: 'scenexp.titan.best',
+        difficulty: 'scenexp.titan.difficulty',
+        settings: 'scenexp.titan.settings'
+    },
+
+    // The settings on the Controls and settings card, and what each starts
+    // at. `lookSpeed` multiplies every way of turning the gun.
+    settings: {
+        lookSpeed: { min: 0.4, max: 2.5, step: 0.1, start: 1 }
+    },
+
+    // The HUD (hud.js). Sizes are CSS pixels and times are seconds.
+    hud: {
+        // A titan's bar sits this far above its head, and never nearer the
+        // frame's edge than `edge`. The corners are kept clear of it by
+        // `top` and `bottom`, where the chips and the gauges live.
+        headroom: 16,
+        edge: 14,
+        top: 64,
+        bottom: 132,
+        // How long a mark on the reticle shows, and a line of notice.
+        hitMark: 0.16,
+        notice: 2.8,
+        // The live region says one thing at a time, this far apart.
+        announceGap: 2.5,
+        // Under this share of a belt, the count is flagged as low.
+        lowBelt: 0.25
+    },
+
+    // The prompts (teach.js). One shows at a time, and one that is never
+    // acted on steps aside after `giveUp` seconds so the next can be seen.
+    teach: {
+        giveUp: 22,
+        lowBelt: 0.25
+    },
+
+    // A touch that ends this soon and has moved this little is a tap, and a
+    // tap on an icon takes it.
+    tap: { seconds: 0.3, travel: 14 },
+
+    // How long the browser is given to hand over the mouse before the card
+    // says it did not, and how long after a run ends its card comes up.
+    wait: { lock: 1.2, end: 2.6 },
+
+    // Plain marks for what the rules do (effects.js): a spark where a round
+    // lands, a brighter one on a weak point, dust where one meets the plain
+    // or a foot comes down. Sizes are meters, grown over a life in seconds.
+    bursts: {
+        sparks: 40,
+        dust: 32,
+        spark: { size: 5, life: 0.22, color: 0xffb060 },
+        weak: { size: 11, life: 0.34, color: 0xfff0c8 },
+        spent: { size: 3, life: 0.16, color: 0x8a6a4a },
+        puff: { size: 9, life: 0.9, color: 0xb8956a },
+        footfall: { size: 34, life: 1.6, color: 0xb8956a },
+        blast: { size: 46, life: 1.3, color: 0xffc078 },
+        strike: { size: 90, life: 2.2, color: 0xffd9a0 }
+    },
+
+    // Stand-ins for what T3 and T4 will draw properly: the strike's marker
+    // on the plain, a weapon icon, and a rocket in the air.
+    standIns: {
+        marker: { color: 0xff5a2a, width: 6 },
+        icon: { color: 0xffe9a8 },
+        rocket: { color: 0xffe2b0, length: 5, width: 0.9 }
+    },
+
     // ---- Rendering --------------------------------------------------------------
 
     render: {

@@ -17,6 +17,16 @@
  *   followed by its own pointer id, so the two thumbs never borrow each
  *   other's movement, and letting go of one leaves the other working.
  *
+ * THE THREE CALLS (ammunition, repair, air support) come in here too, as a
+ * key each and, on a touch screen, a button each. A locked pointer cannot
+ * click a button, so on a desktop they are keys and the HUD shows which. A
+ * call is asked for once per press and handed over once (`takeCalls`).
+ *
+ * A TAP IS NOT A DRAG. A touch on the canvas that ends quickly, having
+ * barely moved, is reported as a tap at that place (`takeTaps`), which is
+ * how a finger takes a weapon icon. It still turned the gun by the pixel or
+ * two it moved, and nobody can tell.
+ *
  * NO THREE. The gun's direction is two plain numbers, `yaw` to the right
  * and `pitch` up, in radians, clamped to the seat's limits. The caller turns
  * a camera with them.
@@ -59,6 +69,28 @@ export function keyOf(code) {
     return KEYS[code] || null;
 }
 
+const CALL_KEYS = {
+    KeyR: 'ammo', Digit1: 'ammo', Numpad1: 'ammo',
+    KeyF: 'repair', Digit2: 'repair', Numpad2: 'repair',
+    KeyG: 'air', Digit3: 'air', Numpad3: 'air'
+};
+
+/** The three calls. */
+export const CALLS = Object.freeze(['ammo', 'repair', 'air']);
+
+/** Which call a key code makes, or null. */
+export function callOf(code) {
+    return CALL_KEYS[code] || null;
+}
+
+/**
+ * Whether a touch was a tap: it ended within `tap.seconds` and moved no
+ * more than `tap.travel` pixels in all.
+ */
+export function isTap(milliseconds, travel, tap) {
+    return milliseconds >= 0 && milliseconds <= tap.seconds * 1000 && travel <= tap.travel;
+}
+
 /**
  * Whether a key press belongs to its target and not to the gun: a form
  * control, something editable, or anything inside an open modal card. A
@@ -81,23 +113,40 @@ export function keyBelongsElsewhere(target, key) {
  * Wire a gun's input. `isActive()` says whether the gun is live (false
  * behind a card), and nothing turns or fires while it is not.
  *
- * Returns `{ state, update(delta), lock(), reset(), set(yaw, pitch) }`.
- * `state` is `{ yaw, pitch, fire, locked }`, read after `update`.
+ * Returns `{ state, update(delta), lock(), canLock(), reset(), set(yaw,
+ * pitch), configure({ speed, invert }), takeCalls(), takeTaps() }`. `state`
+ * is `{ yaw, pitch, fire, locked }`, read after `update`.
+ *
+ * `callButtons` is `{ ammo, repair, air }`, the touch buttons. `tap` is the
+ * config's. `onLockError` is told when the browser refuses the mouse.
+ * `relock` asks for the mouse again on a click of the canvas while the gun
+ * is live without it (a visitor who started on the keys and reaches for the
+ * mouse).
  */
-export function createAim({ canvas, fireButton, seat, aim, signal, isActive = () => true, onLock = () => {}, doc = document, win = window } = {}) {
+export function createAim({
+    canvas, fireButton, callButtons = {}, seat, aim, tap = { seconds: 0.3, travel: 14 }, signal,
+    isActive = () => true, onLock = () => {}, onLockError = () => {}, relock = false,
+    doc = document, win = window
+} = {}) {
     const state = { yaw: 0, pitch: 0, fire: false, locked: false };
+    // The visitor's settings: every way of turning is scaled by `speed`,
+    // and `invert` swaps up and down.
+    const feel = { speed: 1, invert: false };
+    const calls = { ammo: false, repair: false, air: false };
+    let taps = [];
     const held = { left: false, right: false, up: false, down: false, fire: false };
     // Seconds each axis has been held, for the build-up.
     const ramp = { x: 0, y: 0 };
     const press = { mouse: false, touch: false };
-    const drag = { id: null, x: 0, y: 0 };
+    const drag = { id: null, x: 0, y: 0, since: 0, travel: 0 };
     let fireId = null;
     const on = (target, type, fn, extra) => {
         if (target && target.addEventListener) target.addEventListener(type, fn, { signal, ...extra });
     };
 
     function turn(dYaw, dPitch) {
-        const next = clampAim(state.yaw + dYaw, state.pitch + dPitch, seat);
+        const up = feel.invert ? -dPitch : dPitch;
+        const next = clampAim(state.yaw + dYaw * feel.speed, state.pitch + up * feel.speed, seat);
         state.yaw = next.yaw;
         state.pitch = next.pitch;
     }
@@ -105,6 +154,16 @@ export function createAim({ canvas, fireButton, seat, aim, signal, isActive = ()
     // ---- Keys ---------------------------------------------------------------
 
     on(doc, 'keydown', (event) => {
+        const call = callOf(event.code);
+        if (call) {
+            // Once per press: a held key repeats, and a call is not a trigger.
+            if (event.defaultPrevented || event.repeat || !isActive()) return;
+            if (event.ctrlKey || event.metaKey || event.altKey) return;
+            if (keyBelongsElsewhere(event.target, call)) return;
+            event.preventDefault();
+            calls[call] = true;
+            return;
+        }
         const key = keyOf(event.code);
         if (!key || event.defaultPrevented || !isActive()) return;
         if (keyBelongsElsewhere(event.target, key)) return;
@@ -132,8 +191,13 @@ export function createAim({ canvas, fireButton, seat, aim, signal, isActive = ()
         if (!state.locked || !isActive()) return;
         turn((event.movementX || 0) * aim.mouse, -(event.movementY || 0) * aim.mouse);
     });
+    on(doc, 'pointerlockerror', () => onLockError());
     on(canvas, 'mousedown', (event) => {
-        if (!state.locked || !isActive() || event.button !== 0) return;
+        if (!isActive() || event.button !== 0) return;
+        if (!state.locked) {
+            if (relock) lock();
+            return;
+        }
         press.mouse = true;
     });
     // On the document, since a press can end anywhere.
@@ -148,6 +212,8 @@ export function createAim({ canvas, fireButton, seat, aim, signal, isActive = ()
         drag.id = event.pointerId;
         drag.x = event.clientX;
         drag.y = event.clientY;
+        drag.since = event.timeStamp || 0;
+        drag.travel = 0;
         if (canvas.setPointerCapture) {
             try { canvas.setPointerCapture(event.pointerId); } catch (e) { /* not capturable */ }
         }
@@ -155,14 +221,29 @@ export function createAim({ canvas, fireButton, seat, aim, signal, isActive = ()
     on(canvas, 'pointermove', (event) => {
         if (event.pointerId !== drag.id) return;
         if (isActive()) turn((event.clientX - drag.x) * aim.touch, -(event.clientY - drag.y) * aim.touch);
+        drag.travel += Math.hypot(event.clientX - drag.x, event.clientY - drag.y);
         drag.x = event.clientX;
         drag.y = event.clientY;
     });
-    const endDrag = (event) => {
+    on(canvas, 'pointerup', (event) => {
+        if (event.pointerId !== drag.id) return;
+        drag.id = null;
+        if (isActive() && isTap((event.timeStamp || 0) - drag.since, drag.travel, tap)) {
+            taps.push({ x: event.clientX, y: event.clientY });
+        }
+    });
+    // A touch the browser took away (a system gesture) was not a tap.
+    on(canvas, 'pointercancel', (event) => {
         if (event.pointerId === drag.id) drag.id = null;
-    };
-    on(canvas, 'pointerup', endDrag);
-    on(canvas, 'pointercancel', endDrag);
+    });
+
+    // The three calls, as buttons. A click, so a thumb, a mouse and Enter
+    // on a focused button are all the same press.
+    for (const call of CALLS) {
+        on(callButtons[call], 'click', () => {
+            if (isActive()) calls[call] = true;
+        });
+    }
 
     on(fireButton, 'pointerdown', (event) => {
         if (!isActive() || fireId !== null) return;
@@ -203,11 +284,39 @@ export function createAim({ canvas, fireButton, seat, aim, signal, isActive = ()
     /** Ask the browser for the mouse. It may say no, and a refusal is not an
      *  error: the keys still aim. */
     function lock() {
-        if (!canvas || !canvas.requestPointerLock) return;
+        if (!canLock()) return;
         try {
             const asked = canvas.requestPointerLock();
-            if (asked && asked.catch) asked.catch(() => {});
-        } catch (e) { /* refused */ }
+            // Newer browsers answer with a promise, older ones with an event.
+            if (asked && asked.catch) asked.catch(() => onLockError());
+        } catch (e) {
+            onLockError();
+        }
+    }
+
+    /** Whether this browser can hand over the mouse at all. */
+    function canLock() {
+        return Boolean(canvas && canvas.requestPointerLock);
+    }
+
+    /** The visitor's look settings. */
+    function configure({ speed = feel.speed, invert = feel.invert } = {}) {
+        feel.speed = Number.isFinite(speed) && speed > 0 ? speed : 1;
+        feel.invert = Boolean(invert);
+    }
+
+    /** The calls asked for since last time, each handed over once. */
+    function takeCalls() {
+        const out = { ...calls };
+        calls.ammo = calls.repair = calls.air = false;
+        return out;
+    }
+
+    /** The taps since last time, as `{ x, y }` in the page's pixels. */
+    function takeTaps() {
+        const out = taps;
+        taps = [];
+        return out;
     }
 
     /** Let go of everything held: on a pause, and when the window loses focus. */
@@ -218,6 +327,8 @@ export function createAim({ canvas, fireButton, seat, aim, signal, isActive = ()
         fireId = null;
         ramp.x = ramp.y = 0;
         state.fire = false;
+        calls.ammo = calls.repair = calls.air = false;
+        taps = [];
     }
 
     /** Point the gun somewhere, inside its limits. */
@@ -227,5 +338,5 @@ export function createAim({ canvas, fireButton, seat, aim, signal, isActive = ()
         state.pitch = next.pitch;
     }
 
-    return { state, update, lock, reset, set };
+    return { state, update, lock, canLock, reset, set, configure, takeCalls, takeTaps };
 }

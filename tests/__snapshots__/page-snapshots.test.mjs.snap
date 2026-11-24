@@ -6327,6 +6327,10 @@ html [lang="en"]
               "When you clear the whole lawn before the clock runs out, the leaf blower game keeps your fastest time, just the number of seconds, in your browser's local storage, so you have a time to beat. The Forget my best time button on the welcome card clears it on the spot. The person on leaf duty is your avatar, described below. A character chosen on the game's own card before October 26, 2026 is moved into your avatar the next time the game opens, and the old record is removed."
             li
               strong
+                "Your best times in Titan Defense."
+              "Titan Defense, a game that is still being built, keeps your fastest winning time on each difficulty, just the number of seconds, along with the difficulty you chose last and your control settings, in your browser's local storage. The Forget my best times button on its end card clears the times on the spot."
+            li
+              strong
                 "Your avatar."
               "When you save an avatar on the Your Avatar page, its choices are kept in your browser's local storage: its face, eyes, expression, hair, build, clothes and shoes, each one picked from a short list or, for a color, from your browser's color picker. The one thing you can type is a name for the back of a sports jersey, if you want one there, and it is kept the same way, with the avatar. Beside them is a small picture of its face, drawn right on your device. Nothing about your avatar is ever sent to us, and it is never in our usage pings. The page's pings, described below, count only what kind of thing was done, such as a save or a change to the hair, and never what was chosen. A link or a file you make to move it to another device holds only those choices, a jersey's name among them, and the part of the link that holds them is never sent to our server. A picture or a short video you export of your avatar is made right on your device and handed only to your own share sheet or downloads folder. The Forget my avatar button on that page clears it on the spot."
             li
@@ -6372,7 +6376,7 @@ html [lang="en"]
             ". We are happy to explain anything in more detail."
           p
             em
-              "Last updated November 2, 2026."
+              "Last updated November 23, 2026."
     footer.site-footer
       div.container.site-footer-inner
         div.footer-brand
@@ -8050,30 +8054,38 @@ html [data-ui-theme="ember" lang="en"]
     title
       "Titan Defense | SceneXP"
     link [as="style" href="../shared/css/styles-1.0.0.min.css?v=7" rel="preload"]
-    link [as="style" href="css/experience.min.css?v=1" rel="preload"]
+    link [as="style" href="css/experience.min.css?v=2" rel="preload"]
     link [href="../lib/three/r186/three.min.js" rel="modulepreload"]
     link [href="js/main.min.js" rel="modulepreload"]
     link [href="js/config.min.js" rel="modulepreload"]
     link [href="../shared/js/warmup-1.0.0.min.js" rel="modulepreload"]
+    link [href="../shared/js/boot-1.0.0.min.js" rel="modulepreload"]
+    link [href="../shared/js/gamestate-1.0.0.min.js" rel="modulepreload"]
     link [href="js/field.min.js" rel="modulepreload"]
     link [href="js/rig.min.js" rel="modulepreload"]
     link [href="js/gait.min.js" rel="modulepreload"]
     link [href="js/titans.min.js" rel="modulepreload"]
+    link [href="js/sim.min.js" rel="modulepreload"]
+    link [href="js/radio.min.js" rel="modulepreload"]
     link [href="js/stage.min.js" rel="modulepreload"]
     link [href="js/world.min.js" rel="modulepreload"]
     link [href="js/titanview.min.js" rel="modulepreload"]
     link [href="js/gunview.min.js" rel="modulepreload"]
     link [href="js/effects.min.js" rel="modulepreload"]
-    link [href="js/gun.min.js" rel="modulepreload"]
     link [href="js/aim.min.js" rel="modulepreload"]
+    link [href="js/hud.min.js" rel="modulepreload"]
+    link [href="js/teach.min.js" rel="modulepreload"]
+    link [href="js/store.min.js" rel="modulepreload"]
     link [href="js/qa.min.js" rel="modulepreload"]
+    link [href="js/zones.min.js" rel="modulepreload"]
+    link [href="js/waves.min.js" rel="modulepreload"]
+    link [href="js/gun.min.js" rel="modulepreload"]
+    link [href="js/pickups.min.js" rel="modulepreload"]
     link [href="../shared/js/resolution-1.0.0.min.js" rel="modulepreload"]
     link [href="../shared/js/people-1.0.0.min.js" rel="modulepreload"]
-    link [href="js/zones.min.js" rel="modulepreload"]
-    link [href="js/pickups.min.js" rel="modulepreload"]
     link [href="favicon.svg" rel="icon" type="image/svg+xml"]
     link [href="../shared/css/styles-1.0.0.min.css?v=7" rel="stylesheet"]
-    link [href="css/experience.min.css?v=1" rel="stylesheet"]
+    link [href="css/experience.min.css?v=2" rel="stylesheet"]
     noscript
       link [href="../shared/css/no-js-1.0.0.min.css" rel="stylesheet"]
   body
@@ -8084,7 +8096,7 @@ html [data-ui-theme="ember" lang="en"]
         p
           "This is a 3D game, and it needs JavaScript to run. You man a heavy gun on a ridge at the edge of a fallen city. The city is empty, since everyone got out in time, and it is lost in the dust of its own collapse. Out of that fog walk titans as tall as skyscrapers, one at a time at first, and your job is to hold the line."
         p
-          "The game is still being built, and this page is an early look at it. SceneXP is a home for 3D experiences that run right in your browser."
+          "You aim with the mouse, the arrow keys or a thumb, and hold the trigger to fire. A radio brings ammunition, repairs and air support, a few calls at a time. There are three difficulties. The game is still being built, and this page is an early look at it. SceneXP is a home for 3D experiences that run right in your browser."
         nav [aria-label="Site sections"]
           ul
             li
@@ -8101,36 +8113,243 @@ html [data-ui-theme="ember" lang="en"]
           div.loader-progress#load-progress
         div.loader-status#load-status [aria-live="polite" role="status"]
           "Loading…"
-    div#blocker
-      div#instructions
-        h1#card-title.title
-          "TITAN DEFENSE"
-        p.subtitle
-          "An early look at scale and fog"
-        div.controls-hint
-          span
-            "AIM"
-          "Move the mouse, or use the arrow keys. On a phone, drag a finger across the view."
-          span
-            "FIRE"
-          "Hold the left mouse button or the space bar. On a phone, hold the round button."
-          span
-            "PAUSE"
-          "Escape, or the button in the corner, brings you back here."
-        button#start-btn.start-btn [type="button"]
-          "Take your post"
-        p#card-note.card-note
-          "One titan walks out of the fog toward you, and the gun cannot stop it yet. This is the first build of a game still being made, here to judge how large a titan looks and how well the fog hides it."
-        a#explore-link.welcome-explore [href="/"]
-          "More 3D worlds to explore at SceneXP.com"
+    h1.sr-only
+      "Titan Defense"
     canvas#game-canvas [aria-label="The view over a heavy gun on a ridge, across a dusty plain toward a wall of amber fog" role="img"]
-    div#reticle.reticle [aria-hidden="true"]
+    div#game-hud.game-hud [aria-hidden="true"]
+      div#reticle.reticle
+        span#hit-mark.hit-mark
+      div.hud-chips
+        div.hud-chip
+          span.hud-label
+            "Titans left"
+          span#titans-left.hud-value
+            "0"
+        div.hud-chip
+          span.hud-label
+            "Time"
+          span#run-clock.hud-value
+            "0:00"
+        div.hud-chip
+          span#run-level.hud-value
+            "Easy"
+      div#prompt.hud-prompt.hidden
+      div#focus-bar.focus-bar.hidden
+        span#focus-name.focus-name
+          "Walker"
+        span.bar-track
+          span#focus-fill.bar-fill
+        span#focus-number.bar-number
+          "100%"
+      div#titan-bars
+      div#edge-markers
+      div#strike-count.hud-strike.hidden
+      div#hud-notice.hud-notice.hidden
+      div.hud-gauges
+        div.gauge-row
+          span.hud-label
+            "Emplacement"
+          span.bar-track.health-track
+            span#health-fill.bar-fill.health-fill
+          span#health-number.hud-value
+            "100"
+        div.gauge-row
+          span#weapon-name.hud-label
+            "Machine gun"
+          span#belt-count.hud-value.belt-count
+            "250"
+          span#belt-note.hud-note
+            "rounds"
+        div.gauge-row
+          span.hud-label
+            "Radio"
+          span#radio-pips.radio-pips
+          span#radio-count.hud-value
+            "3 of 3"
+          span#radio-next.hud-note
+    p#announcer.sr-only [aria-live="polite" role="status"]
     button#fire-btn.fire-btn [aria-label="Fire" type="button"]
       span [aria-hidden="true"]
         "FIRE"
+    div#call-buttons.call-buttons
+      button#call-ammo.call-btn [aria-label="Request ammunition" type="button"]
+        span.call-key [aria-hidden="true"]
+          "R"
+        span.call-name [aria-hidden="true"]
+          "AMMO"
+      button#call-repair.call-btn [aria-label="Call for repairs" type="button"]
+        span.call-key [aria-hidden="true"]
+          "F"
+        span.call-name [aria-hidden="true"]
+          "REPAIR"
+      button#call-air.call-btn [aria-label="Call air support on the reticle" type="button"]
+        span.call-key [aria-hidden="true"]
+          "G"
+        span.call-name [aria-hidden="true"]
+          "AIR"
     button#pause-btn.ui-float.menu-btn [aria-label="Pause" title="Pause (Esc)" type="button"]
       svg [aria-hidden="true" viewbox="0 0 24 24"]
         path [d="M9 5.5v13M15 5.5v13" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.4"]
+    div#briefing-card.td-dialog.hidden [aria-labelledby="briefing-title" aria-modal="true" role="dialog"]
+      div.td-card
+        h2#briefing-title.td-title
+          "TITAN DEFENSE"
+        p.td-premise
+          "Titans as tall as skyscrapers are walking out of the fog toward the last line, and you are on its gun."
+        ul.td-how
+          li#how-1
+          li#how-2
+          li#how-3
+        fieldset.td-levels
+          legend
+            "Difficulty"
+          label.td-level [for="level-easy"]
+            input#level-easy [checked name="level" type="radio" value="easy"]
+            span.td-level-name
+              "Easy"
+            span.td-level-note
+              "Five titans. A good first run."
+            span#best-easy.td-level-best
+          label.td-level [for="level-medium"]
+            input#level-medium [name="level" type="radio" value="medium"]
+            span.td-level-name
+              "Medium"
+            span.td-level-note
+              "Nine titans. Aim for the seams and spend your calls well."
+            span#best-medium.td-level-best
+          label.td-level [for="level-hard"]
+            input#level-hard [name="level" type="radio" value="hard"]
+            span.td-level-name
+              "Hard"
+            span.td-level-note
+              "Fourteen titans. Learn where the weapons appear."
+            span#best-hard.td-level-best
+        button#start-btn.td-primary [type="button"]
+          "Take your post"
+        p#briefing-note.td-note [role="status"]
+        button#briefing-settings-btn.td-quiet [type="button"]
+          "Controls and settings"
+        a#explore-link.td-link [href="/"]
+          "More 3D worlds to explore at SceneXP.com"
+    div#pause-card.td-dialog.hidden [aria-labelledby="pause-title" aria-modal="true" role="dialog"]
+      div.td-card
+        h2#pause-title.td-title
+          "Holding fire"
+        p#pause-summary.td-premise
+        button#resume-btn.td-primary [type="button"]
+          "Resume"
+        p#pause-note.td-note [role="status"]
+        div.td-actions
+          button#restart-btn.td-quiet [type="button"]
+            "Restart this run"
+          button#pause-level-btn.td-quiet [type="button"]
+            "Change difficulty"
+          button#pause-settings-btn.td-quiet [type="button"]
+            "Controls and settings"
+        a#pause-home-link.td-link [href="/"]
+          "Leave for SceneXP.com"
+    div#settings-card.td-dialog.hidden [aria-labelledby="settings-title" aria-modal="true" role="dialog"]
+      div.td-card
+        h2#settings-title.td-title
+          "Controls and settings"
+        dl.td-controls
+          div
+            dt
+              "Aim"
+            dd
+              "The mouse, or the arrow keys, or W A S D. On a touch screen, drag a thumb."
+          div
+            dt
+              "Fire"
+            dd
+              "The left mouse button, or Space. On a touch screen, hold FIRE."
+          div
+            dt
+              "Ammunition"
+            dd
+              "R, or 1"
+          div
+            dt
+              "Repair"
+            dd
+              "F, or 2"
+          div
+            dt
+              "Air support"
+            dd
+              "G, or 3. It lands ten seconds later, where the reticle was."
+          div
+            dt
+              "Pause"
+            dd
+              "Escape, or P"
+        div.td-settings
+          label.td-setting [for="look-speed"]
+            span
+              "Look speed"
+            input#look-speed [max="2.5" min="0.4" step="0.1" type="range" value="1"]
+            output#look-speed-value [for="look-speed"]
+              "1.0"
+          label.td-check [for="invert-look"]
+            input#invert-look [type="checkbox"]
+            span
+              "Invert up and down"
+          label.td-check [for="calm-effects"]
+            input#calm-effects [type="checkbox"]
+            span
+              "Calmer effects"
+          label.td-check [for="show-prompts"]
+            input#show-prompts [checked type="checkbox"]
+            span
+              "Show tips while playing"
+        button#settings-done-btn.td-primary [type="button"]
+          "Done"
+    div#end-card.td-dialog.hidden [aria-labelledby="end-title" aria-modal="true" role="dialog"]
+      div.td-card
+        h2#end-title.td-title
+          "The line held"
+        p#end-summary.td-premise
+        dl.td-stats
+          div
+            dt
+              "Time"
+            dd#end-time
+              "0:00"
+          div
+            dt
+              "Titans felled"
+            dd#end-felled
+              "0 of 0"
+          div
+            dt
+              "Shots on target"
+            dd#end-accuracy
+              "0%"
+          div
+            dt
+              "Of those, on a weak point"
+            dd#end-weak
+              "0%"
+          div
+            dt
+              "Radio calls"
+            dd#end-calls
+              "0"
+          div
+            dt#end-best-label
+              "Best time on Easy"
+            dd#end-best
+              "None yet"
+        button#again-btn.td-primary [type="button"]
+          "Play again"
+        p#end-note.td-note [role="status"]
+        div.td-actions
+          button#end-level-btn.td-quiet [type="button"]
+            "Change difficulty"
+          button#forget-best-btn.td-quiet [type="button"]
+            "Forget my best times"
+        a#end-home-link.td-link [href="/"]
+          "More 3D worlds to explore at SceneXP.com"
     script [src="../lib/three/r186/three.min.js" type="module"]
     script [src="js/main.min.js" type="module"]"
 `;

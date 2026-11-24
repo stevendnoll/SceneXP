@@ -2,50 +2,94 @@
 /**
  * main.js - the orchestrator. Working title Titan Defense (specs/titan).
  *
- * MILESTONE T0, THE GRAY-BOX. One box titan walks out of the fog down the
- * middle lane, past landmarks that are boxes, stands at the line for a few
- * seconds, and starts again. A box gun aims with a mouse, the keys or a
- * thumb, and fires plain tracers that hit nothing. There are no rules, no
- * HUD and no score. It exists so that two things can be judged by eye on a
- * phone and on a desktop before anything is built on them: whether a titan
- * reads as enormous, and whether the fog works.
+ * MILESTONE T2: A COMPLETE RUN, STILL IN BOXES. The rules (sim.js) drive the
+ * page. A briefing card, a difficulty, a run that can be won and lost, a
+ * pause, an end card, and a HUD that says what is going on. Everything
+ * drawn is still the gray-box: box titans, box landmarks, plain sparks.
+ *
+ * THE PAGE IS A THIN LOOP ROUND THE RULES. Each frame it reads the gun,
+ * earns the rule steps the frame is worth (sim.js `takeSteps`), steps the
+ * rules that many times, hands what happened to whoever draws or says it,
+ * and draws. Nothing here decides anything about the game. A pause is
+ * simply not stepping, which is why every timer in the game stops with it.
+ *
+ * WHAT IS DRAWN IS A LITTLE BEHIND THE RULES, ON PURPOSE. The rules move in
+ * sixtieths of a second and a screen may draw twice as often, so each titan
+ * is drawn part way between where the rules last had it and where they have
+ * it now. On a 120 hertz screen that is the difference between a fist that
+ * comes down smoothly and one that comes down in steps.
+ *
+ * THE PHASES are the shared game state part's: briefing, playing, paused,
+ * won, lost. Which CARD is up is kept beside it, since two of them (the
+ * briefing and the settings) share a phase.
+ *
+ * THE MOUSE IS ASKED FOR, AND THE ANSWER IS WAITED FOR. On a desktop the
+ * run begins, and resumes, when the browser hands over the pointer. A
+ * browser may refuse for a second after Escape, and a game that had started
+ * anyway would be running with a free cursor that does nothing. So a
+ * refusal leaves the card up and says so, and a second refusal goes ahead
+ * on the keys, which aim on their own.
  *
  * THE PAGE IS UNLISTED: `noindex`, no directory card, no sitemap line. See
  * tests/directory.test.mjs UNRELEASED.
  *
  * What is NOT here yet, on purpose. The proof-of-work gate and the usage
- * pings arrive together at T11: the proof exists to vouch for the pings, so
- * solving it now would be work for nothing. The rules exist (sim.js, T1) and
- * this page does not run them yet: T2 puts them behind the gun. Until then
- * the loop borrows two things from them, the lane each kind walks and the
- * half step that closes its feet at the line. Sound is T8.
+ * pings arrive together at T11. The air strike's own sequence is T3 and the
+ * weapon icons' is T4: both PLAY now, behind plain stand-ins (effects.js),
+ * because a run cannot be won without the radio. Sound is T8, and the
+ * opening and the two ending shots are T9.
  *
  * ON A LOCAL SERVER the address can name a moment to hold for a screenshot
- * (qa.js). A posed titan is frozen, the start card is skipped, and the gun
- * still turns, so a capture is one address and one keypress.
+ * (qa.js): a posed titan, a run started part way in, a card held open.
  */
 
 import { TITAN_CONFIG as CONFIG } from './config.min.js';
 import { warmShaders } from '../../shared/js/warmup-1.0.0.min.js';
-import { lanePoint, walkedAtRange, stageAt, rangeOf } from './field.min.js';
+import { installCardFocusTrap, installCardScrollReset } from '../../shared/js/boot-1.0.0.min.js';
+import {
+    initGameState, transition, onStateChange, resetRun, disposeGameState
+} from '../../shared/js/gamestate-1.0.0.min.js';
+import { lanePoint, walkedAtRange, stageAt, rangeOf, aimRay } from './field.min.js';
 import { buildOf, jointsOf } from './rig.min.js';
-import { placeWalker, walkPlacement, speedOf } from './gait.min.js';
-import { laneOf } from './titans.min.js';
-import { createStage, aimCamera, aimDirection, gunPoint } from './stage.min.js';
+import { placeWalker, walkPlacement, speedOf, blendPose } from './gait.min.js';
+import { laneOf, isLiving } from './titans.min.js';
+import { createSim, takeSteps } from './sim.min.js';
+import { heldAt, nextReturn } from './radio.min.js';
+import { createStage, aimCamera, gunPoint, fovFor } from './stage.min.js';
 import { buildWorld } from './world.min.js';
 import { createTitanView } from './titanview.min.js';
 import { createGunView } from './gunview.min.js';
-import { createTracers } from './effects.min.js';
-import { stepCadence } from './gun.min.js';
+import { createTracers, createBursts, createStandIns } from './effects.min.js';
 import { createAim } from './aim.min.js';
+import {
+    createHud, projectToFrame, aimOfFrame, clockText, levelName, weaponName, callText, refusalText,
+    sentencesFor, resultLine, accuracyOf
+} from './hud.min.js';
+import { createTeach, stepTeach, factsOf, promptText, howToPlay } from './teach.min.js';
+import { createStore } from './store.min.js';
 import { isQaHost, qaOptions, NO_QA, fpsOf, statsLines } from './qa.min.js';
 
+const LEVELS = ['easy', 'medium', 'hard'];
+const CARDS = ['briefing', 'pause', 'settings', 'end'];
+// The control a card puts focus on when it opens: its primary action.
+const FIRST = { briefing: 'start-btn', pause: 'resume-btn', settings: 'settings-done-btn', end: 'again-btn' };
+// How many titans can be on the plain at once: four alive on Hard, and two
+// still falling.
+const VIEWS = 6;
+
 const state = {
-    // 'loading', then 'card' (the start card is up), then 'playing'.
+    // 'loading', then the shared game state part's phase: 'briefing',
+    // 'playing', 'paused', 'won', 'lost'.
     phase: 'loading',
+    // 'game', or one of the two screenshot modes: 'pose' and 'loop'.
+    mode: 'game',
+    // The card that is up, or null.
+    card: null,
     mobile: false,
-    // How far down its lane the looping titan has walked, and how long it
-    // has stood at the line.
+    difficulty: 'easy',
+    // Seconds until the end card comes up, once a run is decided.
+    endIn: 0,
+    // The gray-box loop and the posed titan (the screenshot modes).
     walked: 0,
     held: 0,
     range: CONFIG.stages.release,
@@ -55,28 +99,51 @@ const state = {
 
 let qa = NO_QA;
 let stage = null;
-let titan = null;
+let views = [];
 let build = null;
 let lane = null;
 let frozen = null;
 let tracers = null;
+let bursts = null;
+let standIns = null;
 let aim = null;
+let hud = null;
+let store = null;
+let settings = null;
+let sim = null;
+let teach = null;
+let result = null;
 let stats = null;
 let cleanupController = null;
 let last = 0;
-// Primed, so the first frame with the trigger held fires at once.
-let cadence = 1 / CONFIG.gun.roundsPerSecond;
+let clock = 0;
+let accumulator = 0;
 let hadLock = false;
+// A start or a resume that is waiting on the mouse: `{ go, note }`.
+let pending = null;
+let lockTimer = null;
+let refusedOnce = false;
+// Where the settings card goes back to.
+let settingsFrom = 'briefing';
+// Calls and taps asked for and not yet handed to the rules.
+const wanted = { ammo: false, repair: false, air: false };
+let taps = [];
+// Each titan as the rules had it a step ago and have it now, by id.
+const was = new Map();
+const now = new Map();
+// Which view is drawing which titan.
+const assigned = new Map();
 
 const el = {};
 const EYE = { x: 0, y: CONFIG.seat.eyeHeight, z: 0 };
+const HZ = CONFIG.sim.hz;
 
 // ---- Pure pieces, exported for the suite ----------------------------------
 
 /**
  * One stretch of the gray-box loop: walk the whole lane (its whole steps and
  * the half step that closes the feet, field.js laneFor), stand square on the
- * spot for `hold` seconds, and start again.
+ * spot for `hold` seconds, and start again. A screenshot mode now (`?walk=`).
  */
 export function loopWalk(walked, held, delta, titanBuild, titanLane, hold) {
     const end = titanLane.length;
@@ -111,6 +178,44 @@ export function lookAtHead(titanBuild, pose, place, eyeHeight) {
     };
 }
 
+/**
+ * A titan part way between where the rules had it and where they have it:
+ * `share` of the way from `before` to `after`, each a `{ pose, place }`. A
+ * titan the rules have only just released has no `before`, and is `after`.
+ */
+export function between(before, after, share) {
+    if (!before || share >= 1) return after;
+    const a = before.place;
+    const b = after.place;
+    const mix = (key) => (a[key] || 0) + ((b[key] || 0) - (a[key] || 0)) * share;
+    return {
+        pose: blendPose(before.pose, after.pose, share),
+        place: { x: mix('x'), y: mix('y'), z: mix('z'), heading: mix('heading') }
+    };
+}
+
+/** The calls a run made, as the end card says them. */
+export function callsLine(used) {
+    const total = used.ammo + used.repair + used.air;
+    if (!total) return 'None';
+    const parts = [];
+    if (used.ammo) parts.push(`${used.ammo} ammunition`);
+    if (used.repair) parts.push(`${used.repair} ${used.repair === 1 ? 'repair' : 'repairs'}`);
+    if (used.air) parts.push(`${used.air} air ${used.air === 1 ? 'strike' : 'strikes'}`);
+    return `${total} (${parts.join(', ')})`;
+}
+
+/** What the end card says under its title (PRD 13.5 and 13.9). */
+export function endSummary(outcome) {
+    const line = resultLine(outcome);
+    if (outcome.result === 'won') {
+        return outcome.isBest
+            ? `${line} That is your best time on ${levelName(outcome.difficulty)}.`
+            : `${line} Thank you for holding it.`;
+    }
+    return `${line} Every titan you felled bought the line time. You are welcome to try again.`;
+}
+
 /** A phone or a tablet, asked once. */
 function detectMobile() {
     if (typeof window === 'undefined') return false;
@@ -118,20 +223,44 @@ function detectMobile() {
     return Boolean(coarse) || Math.min(window.innerWidth, window.innerHeight) < 600;
 }
 
+/** The camera, as the HUD's arithmetic wants it. */
+function viewNow() {
+    const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    return {
+        eye: [EYE.x, EYE.y, EYE.z],
+        yaw: aim.state.yaw,
+        pitch: aim.state.pitch,
+        fov: fovFor(aspect, CONFIG.lens),
+        aspect
+    };
+}
+
 // ---- Init -------------------------------------------------------------------
 
 async function init() {
-    el.canvas = document.getElementById('game-canvas');
-    el.blocker = document.getElementById('blocker');
-    el.start = document.getElementById('start-btn');
-    el.pause = document.getElementById('pause-btn');
-    el.reticle = document.getElementById('reticle');
-    el.fire = document.getElementById('fire-btn');
+    const ids = [
+        'game-canvas', 'game-hud', 'fire-btn', 'pause-btn', 'call-ammo', 'call-repair', 'call-air',
+        'briefing-card', 'pause-card', 'settings-card', 'end-card', 'start-btn', 'briefing-note',
+        'briefing-settings-btn', 'explore-link', 'level-easy', 'level-medium', 'level-hard',
+        'best-easy', 'best-medium', 'best-hard', 'how-1', 'how-2', 'how-3',
+        'resume-btn', 'pause-note', 'pause-summary', 'restart-btn', 'pause-level-btn', 'pause-settings-btn',
+        'pause-home-link', 'settings-done-btn', 'look-speed', 'look-speed-value', 'invert-look',
+        'calm-effects', 'show-prompts', 'end-title', 'end-summary', 'end-time', 'end-felled', 'end-accuracy',
+        'end-weak', 'end-calls', 'end-best', 'end-best-label', 'again-btn', 'end-note', 'end-level-btn',
+        'forget-best-btn', 'end-home-link'
+    ];
+    for (const id of ids) el[id] = document.getElementById(id);
+    el.canvas = el['game-canvas'];
     if (!el.canvas || typeof THREE === 'undefined') return;
 
     state.mobile = detectMobile();
     if (state.mobile) document.body.classList.add('is-touch');
     if (isQaHost()) qa = qaOptions(window.location.search, CONFIG);
+    state.mode = qa.frozen ? 'pose' : (qa.walk ? 'loop' : 'game');
+
+    store = createStore(CONFIG.storage, CONFIG.settings);
+    settings = store.settings();
+    state.difficulty = qa.difficulty || store.difficulty() || 'easy';
     applySiteLinks();
 
     updateLoadingStatus('Raising the dust…', 20);
@@ -141,27 +270,40 @@ async function init() {
     updateLoadingStatus('Laying out the plain…', 45);
     buildWorld(stage.scene, CONFIG);
 
-    updateLoadingStatus('Waking a titan…', 65);
+    updateLoadingStatus('Waking the titans…', 65);
     build = buildOf(qa.pose || qa.walk || CONFIG.loop.kind, CONFIG.titans);
     // The lane this kind walks: a taller titan stops further out.
     lane = laneOf(build.kind, CONFIG.loop.lane, CONFIG);
-    titan = createTitanView(build, CONFIG);
-    stage.scene.add(titan.group);
+    // Every view the game will ever need, made before the first frame.
+    for (let i = 0; i < VIEWS; i++) {
+        const view = createTitanView(build, CONFIG);
+        view.group.visible = false;
+        stage.scene.add(view.group);
+        views.push(view);
+    }
 
     createGunView(stage.camera, CONFIG);
     tracers = createTracers(stage.scene, CONFIG);
+    bursts = createBursts(stage.scene, CONFIG);
+    standIns = createStandIns(stage.scene, CONFIG);
+    hud = createHud({ doc: document, config: CONFIG, touch: state.mobile });
 
     cleanupController = new AbortController();
     const signal = cleanupController.signal;
     aim = createAim({
         canvas: el.canvas,
-        fireButton: el.fire,
+        fireButton: el['fire-btn'],
+        callButtons: { ammo: el['call-ammo'], repair: el['call-repair'], air: el['call-air'] },
         seat: CONFIG.seat,
         aim: CONFIG.aim,
+        tap: CONFIG.tap,
         signal,
-        isActive: () => state.phase === 'playing',
-        onLock: onLockChange
+        isActive: gunIsLive,
+        onLock: onLockChange,
+        onLockError: lockRefused,
+        relock: !state.mobile
     });
+    applySettings();
 
     if (qa.frozen) {
         frozen = frozenPlacement(build, lane, qa.distance, CONFIG.qa.stride, CONFIG.gait);
@@ -172,12 +314,18 @@ async function init() {
     }
 
     setupEventListeners(signal);
+    fillBriefing();
+    fillSettings();
     // One frame's worth of everything in place, so the shaders warmed below
     // are the ones the first real frame draws.
+    const first = frozen || walkPlacement(build, lane, state.walked, CONFIG.gait);
+    views[0].group.visible = true;
+    views[0].apply(first.pose, first.place);
     frame(0);
 
     updateLoadingStatus('Almost there…', 85);
     await warmShaders(stage.renderer, [{ scene: stage.scene, camera: stage.camera }]);
+    if (state.mode === 'game') views[0].group.visible = false;
 
     updateLoadingStatus('Ready', 100);
     const loading = document.getElementById('loading-screen');
@@ -186,13 +334,48 @@ async function init() {
     if (isQaHost()) installQaHooks();
     if (qa.stats) installStats();
 
-    state.phase = 'card';
-    // A posed titan needs no start card: the address already said what to show.
-    if (qa.frozen) begin({ lock: false });
-    else if (el.start) el.start.focus();
+    initGameState({});
+    onStateChange((next) => { state.phase = next; });
+    state.phase = 'briefing';
+    openFirst();
 
     last = performance.now();
     stage.renderer.setAnimationLoop(animate);
+}
+
+/** What the page opens on: the briefing, or what the address asked for. */
+function openFirst() {
+    if (state.mode !== 'game') {
+        // A posed titan, or the loop: nothing to read, and the gun is live.
+        showCard(null);
+        if (el['game-hud']) el['game-hud'].classList.add('bare');
+        setChromeVisible(true);
+        return;
+    }
+    if (qa.end) {
+        result = sampleResult(qa.end);
+        state.phase = qa.end;
+        showEnd();
+        return;
+    }
+    if (qa.start !== null || qa.card === 'pause') {
+        startRun(state.difficulty, { skip: qa.start || 0 });
+        if (qa.card === 'pause') pause();
+        return;
+    }
+    showCard('briefing');
+    if (qa.card === 'settings') openSettings('briefing');
+}
+
+/** Numbers for a screenshot of the end card. Never shown to a visitor. */
+function sampleResult(which) {
+    const won = which === 'won';
+    const total = CONFIG.waves[state.difficulty].length;
+    return {
+        result: which, difficulty: state.difficulty, time: won ? 263 : 148, felled: won ? total : total - 2,
+        total, fired: 1840, hits: 1612, weak: 742, used: { ammo: 6, repair: 2, air: 1 },
+        best: won ? 263 : null, isBest: won
+    };
 }
 
 function updateLoadingStatus(message, progress) {
@@ -203,131 +386,572 @@ function updateLoadingStatus(message, progress) {
 }
 
 function applySiteLinks() {
-    const explore = document.getElementById('explore-link');
-    if (explore) explore.href = CONFIG.site.home.path;
-}
-
-// ---- The start card and the pause -----------------------------------------
-
-function setChromeVisible(on) {
-    for (const node of [el.pause, el.reticle, el.fire]) {
-        if (node) node.classList.toggle('visible', on);
+    for (const id of ['explore-link', 'pause-home-link', 'end-home-link']) {
+        if (el[id]) el[id].href = CONFIG.site.home.path;
     }
 }
 
-/** Step in from the start card: the gun goes live and, on a desktop, the
- *  mouse is asked for. This runs from the button's own click, which is the
- *  gesture a browser needs before it will lock the pointer. */
-function begin({ lock = true } = {}) {
-    if (state.phase !== 'card') return;
-    state.phase = 'playing';
-    if (el.blocker) el.blocker.classList.add('hidden');
-    setChromeVisible(true);
-    if (el.start && el.start.blur) el.start.blur();
-    if (lock && !state.mobile) aim.lock();
+// ---- The cards ----------------------------------------------------------------
+
+function setText(id, words) {
+    if (el[id]) el[id].textContent = words;
 }
 
-/** Back to the start card. Everything held is let go. */
-function pause() {
-    if (state.phase !== 'playing') return;
-    state.phase = 'card';
-    aim.reset();
+/** The gun is live when nothing is being read: no card, and a run on. */
+function gunIsLive() {
+    if (state.mode !== 'game') return true;
+    return state.phase === 'playing' && state.card === null;
+}
+
+/** The HUD, the trigger and the pause button: up while the gun is live. */
+function setChromeVisible(on) {
+    const run = state.mode === 'game';
+    hud.show(on, on && run);
+    if (el['fire-btn']) el['fire-btn'].classList.toggle('visible', on);
+    if (el['pause-btn']) el['pause-btn'].classList.toggle('visible', on && run);
+}
+
+/** Put one card up (or none), and focus its primary action. */
+function showCard(name) {
+    state.card = name;
+    for (const card of CARDS) {
+        if (el[`${card}-card`]) el[`${card}-card`].classList.toggle('hidden', card !== name);
+    }
+    setChromeVisible(name === null && sim !== null);
+    if (name) {
+        // The cursor is not held captive behind a card.
+        releaseMouse();
+        const first = el[FIRST[name]];
+        if (first && first.focus) first.focus();
+    } else if (document.activeElement && document.activeElement.blur) {
+        // Space is the trigger. It must not press whatever was focused last.
+        document.activeElement.blur();
+    }
+}
+
+function releaseMouse() {
     hadLock = false;
+    clearPending();
     if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
-    if (el.blocker) el.blocker.classList.remove('hidden');
-    setChromeVisible(false);
-    if (el.start) el.start.focus();
+}
+
+/** The briefing's three lines, its chosen difficulty and the best times. */
+function fillBriefing() {
+    howToPlay(state.mobile).forEach((line, i) => setText(`how-${i + 1}`, line));
+    const bests = store.bests();
+    for (const level of LEVELS) {
+        if (el[`level-${level}`]) el[`level-${level}`].checked = level === state.difficulty;
+        setText(`best-${level}`, bests[level] === null ? '' : `Your best: ${clockText(bests[level])}`);
+    }
+}
+
+/** The difficulty the briefing's radios say. */
+function chosenLevel() {
+    return LEVELS.find((level) => el[`level-${level}`] && el[`level-${level}`].checked) || state.difficulty;
+}
+
+function fillSettings() {
+    if (el['look-speed']) el['look-speed'].value = String(settings.lookSpeed);
+    setText('look-speed-value', settings.lookSpeed.toFixed(1));
+    if (el['invert-look']) el['invert-look'].checked = settings.invert;
+    if (el['calm-effects']) el['calm-effects'].checked = settings.calm;
+    if (el['show-prompts']) el['show-prompts'].checked = settings.prompts;
+}
+
+/** Read the settings card, keep what it says, and act on it. */
+function readSettings() {
+    store.setSettings({
+        lookSpeed: Number(el['look-speed'] ? el['look-speed'].value : settings.lookSpeed),
+        invert: Boolean(el['invert-look'] && el['invert-look'].checked),
+        calm: Boolean(el['calm-effects'] && el['calm-effects'].checked),
+        prompts: Boolean(el['show-prompts'] && el['show-prompts'].checked)
+    });
+    // What was kept is what is used: the store holds a look speed to its limits.
+    settings = store.settings();
+    setText('look-speed-value', settings.lookSpeed.toFixed(1));
+    applySettings();
+}
+
+function applySettings() {
+    aim.configure({ speed: settings.lookSpeed, invert: settings.invert });
+    if (!settings.prompts && hud) hud.prompt(null);
+}
+
+/** Whether effects are to be calm: the visitor's setting, or the device's.
+ *  Nothing reads it yet (there is nothing to calm until T7). It is kept and
+ *  reported now so the setting on the card is not a switch to nothing. */
+function isCalm() {
+    const asks = typeof window !== 'undefined' && window.matchMedia
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    return Boolean(settings && settings.calm) || Boolean(asks);
+}
+
+function openSettings(from) {
+    settingsFrom = from;
+    fillSettings();
+    showCard('settings');
+}
+
+// ---- The mouse ----------------------------------------------------------------
+
+function clearPending() {
+    pending = null;
+    if (lockTimer !== null) {
+        clearTimeout(lockTimer);
+        lockTimer = null;
+    }
+}
+
+/**
+ * Do `go` once the mouse question is settled. On a touch screen, or where
+ * the browser cannot hand the mouse over at all, that is at once.
+ */
+function withMouse(go, note) {
+    setText(note, '');
+    if (state.mobile || !aim.canLock() || aim.state.locked) {
+        go();
+        return;
+    }
+    clearPending();
+    pending = { go, note };
+    lockTimer = setTimeout(lockRefused, CONFIG.wait.lock * 1000);
+    aim.lock();
 }
 
 /** Escape is how a browser hands the mouse back, so a lock that was held and
- *  is now gone is a pause. A lock that was never granted is not: the keys
- *  still aim. */
+ *  is now gone is a pause. */
 function onLockChange(locked) {
     if (locked) {
         hadLock = true;
+        refusedOnce = false;
+        if (pending) {
+            const { go } = pending;
+            clearPending();
+            go();
+        }
         return;
     }
-    if (hadLock) pause();
+    if (hadLock) {
+        hadLock = false;
+        pause();
+    }
 }
 
+/** The browser did not hand the mouse over. Once: say so, and wait to be
+ *  asked again. Twice: go ahead, and the keys aim. */
+function lockRefused() {
+    if (!pending) return;
+    const { go, note } = pending;
+    clearPending();
+    if (refusedOnce) {
+        refusedOnce = false;
+        go();
+        return;
+    }
+    refusedOnce = true;
+    setText(note, 'Your browser kept the mouse just now, which it does for a moment after Escape. Please press the button again. If it happens twice, the run goes ahead and the arrow keys will aim.');
+}
+
+// ---- A run ----------------------------------------------------------------------
+
+/** Begin a run on `difficulty`. `skip` seconds of it are played out first
+ *  with nobody at the gun (a screenshot state). */
+function startRun(difficulty, { skip = 0 } = {}) {
+    state.difficulty = LEVELS.includes(difficulty) ? difficulty : 'easy';
+    store.setDifficulty(state.difficulty);
+    sim = createSim(CONFIG, state.difficulty);
+    teach = createTeach();
+    result = null;
+    accumulator = 0;
+    state.endIn = 0;
+    was.clear();
+    now.clear();
+    assigned.clear();
+    for (const view of views) view.group.visible = false;
+    bursts.clear();
+    taps = [];
+    wanted.ammo = wanted.repair = wanted.air = false;
+    aim.reset();
+    aim.set(0, 0);
+    hud.reset({ difficulty: state.difficulty, calls: sim.state.radio.calls });
+
+    for (let i = 0; i < skip * HZ && sim.state.phase === 'running'; i++) sim.step({});
+    const skipped = skip ? sim.drain().filter((event) => event.type === 'result') : [];
+
+    resetRun();
+    transition('playing');
+    showCard(null);
+    for (const event of skipped) onResult(event);
+}
+
+/** Stop everything, and say where things stand. */
+function pause() {
+    if (state.mode !== 'game' || state.phase !== 'playing') return;
+    transition('paused');
+    aim.reset();
+    const left = sim.state.total - sim.state.felled;
+    setText('pause-summary', `${levelName(state.difficulty)}. ${left} ${left === 1 ? 'titan' : 'titans'} left, and ${clockText(sim.state.time)} on the clock.`);
+    setText('pause-note', '');
+    showCard('pause');
+}
+
+function resume() {
+    if (state.phase !== 'paused') return;
+    withMouse(() => {
+        transition('playing');
+        showCard(null);
+        last = performance.now();
+    }, 'pause-note');
+}
+
+/** Leave the run for the briefing, to choose again. */
+function toBriefing() {
+    sim = null;
+    result = null;
+    for (const view of views) view.group.visible = false;
+    assigned.clear();
+    resetRun();
+    fillBriefing();
+    setText('briefing-note', '');
+    showCard('briefing');
+}
+
+/** The run is decided. The card waits a moment, for the last fall. */
+function onResult(event) {
+    if (result) return;
+    const best = event.result === 'won' ? store.recordBest(state.difficulty, event.time) : null;
+    result = {
+        ...event,
+        difficulty: state.difficulty,
+        used: { ...sim.state.radio.used },
+        best: best ? best.best : store.bests()[state.difficulty],
+        isBest: Boolean(best && best.isNew)
+    };
+    transition(event.result);
+    aim.reset();
+    state.endIn = CONFIG.wait.end;
+    hud.prompt(null);
+}
+
+function showEnd() {
+    state.endIn = 0;
+    const { accuracy, weak } = accuracyOf(result);
+    setText('end-title', result.result === 'won' ? 'The line held' : 'The line fell');
+    setText('end-summary', endSummary(result));
+    setText('end-time', clockText(result.time));
+    setText('end-felled', `${result.felled} of ${result.total}`);
+    setText('end-accuracy', `${accuracy}%`);
+    setText('end-weak', `${weak}%`);
+    setText('end-calls', callsLine(result.used));
+    setText('end-best-label', `Best time on ${levelName(result.difficulty)}`);
+    setText('end-best', result.best === null ? 'None yet' : clockText(result.best));
+    setText('end-note', '');
+    showCard('end');
+}
+
+// ---- Wiring ------------------------------------------------------------------
+
 function setupEventListeners(signal) {
+    const on = (id, type, fn) => {
+        if (el[id]) el[id].addEventListener(type, fn, { signal });
+    };
     window.addEventListener('resize', () => stage.resize(), { signal });
+
+    // Make each card's aria-modal true, and bring a reopened card back to
+    // its top.
+    installCardFocusTrap({ signal });
+    installCardScrollReset({ signal });
 
     // Keep the view from being pinch-zoomed by iOS Safari, which ignores
     // user-scalable=no. Safari-only gesture events, this page only.
     ['gesturestart', 'gesturechange', 'gestureend'].forEach((type) =>
         document.addEventListener(type, (e) => e.preventDefault(), { passive: false, signal }));
 
-    if (el.start) el.start.addEventListener('click', () => begin(), { signal });
-    if (el.pause) el.pause.addEventListener('click', () => pause(), { signal });
+    on('start-btn', 'click', () => {
+        const level = chosenLevel();
+        withMouse(() => startRun(level), 'briefing-note');
+    });
+    on('briefing-settings-btn', 'click', () => openSettings('briefing'));
+    on('pause-btn', 'click', () => pause());
+    on('resume-btn', 'click', () => resume());
+    on('restart-btn', 'click', () => withMouse(() => startRun(state.difficulty), 'pause-note'));
+    on('pause-level-btn', 'click', () => toBriefing());
+    on('pause-settings-btn', 'click', () => openSettings('pause'));
+    on('settings-done-btn', 'click', () => {
+        readSettings();
+        showCard(settingsFrom === 'pause' ? 'pause' : 'briefing');
+    });
+    for (const id of ['look-speed', 'invert-look', 'calm-effects', 'show-prompts']) {
+        on(id, 'input', () => readSettings());
+        on(id, 'change', () => readSettings());
+    }
+    on('again-btn', 'click', () => withMouse(() => startRun(state.difficulty), 'end-note'));
+    on('end-level-btn', 'click', () => toBriefing());
+    on('forget-best-btn', 'click', () => {
+        store.forgetBests();
+        setText('end-best', 'None yet');
+        setText('end-note', 'Your best times are forgotten.');
+    });
 
     document.addEventListener('keydown', (event) => {
         if (event.defaultPrevented || event.repeat) return;
         if (event.code !== 'Escape' && event.code !== 'KeyP') return;
         const tag = event.target && event.target.tagName ? String(event.target.tagName).toUpperCase() : '';
         if (event.code === 'KeyP' && (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT')) return;
-        if (state.phase === 'playing' && !qa.frozen) pause();
+        if (state.phase === 'playing' && state.card === null) pause();
+        else if (event.code === 'Escape' && state.card === 'pause') resume();
+        else if (event.code === 'Escape' && state.card === 'settings') el['settings-done-btn'].click();
     }, { signal });
 
     // A hidden tab, and a page put away in the back and forward cache, both
-    // come back to the start card and never to a gun that is already live.
+    // come back paused and never to a gun that is already live.
     document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'hidden' && !qa.frozen) pause();
+        if (document.visibilityState === 'hidden') pause();
     }, { signal });
-    window.addEventListener('pagehide', () => { if (!qa.frozen) pause(); }, { signal });
+    window.addEventListener('pagehide', () => pause(), { signal });
+    // A page brought back from that cache runs nothing by itself. Another
+    // tab may have set a best time or a setting since.
+    window.addEventListener('pageshow', (event) => {
+        if (!event || !event.persisted) return;
+        pause();
+        settings = store.settings();
+        applySettings();
+        if (state.card === 'briefing') fillBriefing();
+    }, { signal });
 }
 
 // ---- The frame --------------------------------------------------------------
 
 function animate() {
-    const now = performance.now();
+    const stamp = performance.now();
     // A frame longer than a tenth of a second is a tab coming back, not time
-    // the titan should be made to catch up on.
-    const delta = Math.min(Math.max((now - last) / 1000, 0), 0.1);
-    last = now;
+    // the run should be made to catch up on.
+    const delta = Math.min(Math.max((stamp - last) / 1000, 0), 0.1);
+    last = stamp;
     frame(delta);
 }
 
-/** Fire one round: from the muzzle, at the point straight down the sight. */
-function fireRound(yaw, pitch) {
+/**
+ * A tracer from the muzzle to where its round will land: `sight` is the
+ * unit direction the round was fired along from the eye, and `distance` how
+ * far along it the round lands.
+ */
+function fireTracer(sight, distance, yaw, pitch) {
     const muzzle = gunPoint(CONFIG.gun.muzzle, yaw, pitch, EYE.y);
-    const sight = aimDirection(yaw, pitch);
-    const dx = EYE.x + sight.x * CONFIG.gun.convergeAt - muzzle.x;
-    const dy = EYE.y + sight.y * CONFIG.gun.convergeAt - muzzle.y;
-    const dz = EYE.z + sight.z * CONFIG.gun.convergeAt - muzzle.z;
+    const dx = EYE.x + sight[0] * distance - muzzle.x;
+    const dy = EYE.y + sight[1] * distance - muzzle.y;
+    const dz = EYE.z + sight[2] * distance - muzzle.z;
     const length = Math.hypot(dx, dy, dz) || 1;
-    tracers.fire(muzzle, { x: dx / length, y: dy / length, z: dz / length });
+    tracers.fire(muzzle, { x: dx / length, y: dy / length, z: dz / length }, length);
     state.rounds += 1;
 }
 
-/** One frame: the gun, the titan, the tracers, and the draw. */
-export function frame(delta) {
-    const playing = state.phase === 'playing';
-    const pointed = aim.update(delta);
-    aimCamera(stage.camera, pointed.yaw, pointed.pitch);
+/** Hand what the rules did to whoever draws it or says it. */
+function handle(events, healthBefore) {
+    for (const event of events) {
+        switch (event.type) {
+            case 'fired':
+                // A rocket is a thing in the air, drawn as one (the stand-ins).
+                if (event.weapon !== 'rockets') fireTracer(event.dir, event.distance, sim.state.aim.yaw, sim.state.aim.pitch);
+                break;
+            case 'hit':
+                bursts.burst(event.point, event.spent ? 'spent' : (event.weak ? 'weak' : 'spark'));
+                if (!event.spent) hud.mark(event.weak ? 'weak' : 'hit', clock);
+                break;
+            case 'ground':
+                bursts.burst(event.point, 'puff');
+                break;
+            case 'burst':
+                bursts.burst(event.point, 'blast');
+                break;
+            case 'footfall':
+                // Dust where a foot comes down, once the titan can be seen at all.
+                if (event.range < CONFIG.fog.far) bursts.burst([event.x, 3, event.z], 'footfall');
+                break;
+            case 'strike-landed':
+                bursts.burst([event.x, 12, event.z], 'strike');
+                break;
+            case 'call':
+                hud.notice(event.ok ? callText(event.call) : refusalText(event.reason), clock);
+                break;
+            case 'icon-shown':
+                hud.notice(`New weapon: ${weaponName(event.weapon)}. Shoot its icon to take it.`, clock);
+                break;
+            case 'icon-taken':
+                hud.notice(`${weaponName(event.weapon)} in hand.`, clock);
+                break;
+            case 'weapon':
+                if (event.weapon === 'mg') hud.notice('Back to the machine gun.', clock);
+                break;
+            case 'belt-empty':
+                hud.notice('Belt empty. Firing from the reserve.', clock);
+                break;
+            case 'result':
+                onResult(event);
+                break;
+            default:
+        }
+    }
+    hud.speak(sentencesFor(events, {
+        titans: sim.state.titans, maxHealth: sim.state.maxHealth, healthBefore, total: sim.state.total
+    }));
+}
 
+/** A view for a titan: its own if it has one, or one nobody is using. */
+function viewFor(titan) {
+    let view = assigned.get(titan.id);
+    if (view) return view;
+    const used = new Set(assigned.values());
+    view = views.find((one) => !used.has(one));
+    if (!view) return null;
+    assigned.set(titan.id, view);
+    view.rebuild(titan.build);
+    return view;
+}
+
+/** Draw every titan the rules hold, part way between two rule steps.
+ *  Returns what the HUD needs to know of each. */
+function drawTitans(share, view) {
+    const drawn = [];
+    for (const titan of sim.state.titans) {
+        const target = viewFor(titan);
+        const after = now.get(titan.id);
+        if (!target || !after) continue;
+        const placed = between(was.get(titan.id), after, share);
+        target.apply(placed.pose, placed.place);
+        target.group.visible = true;
+        const head = jointsOf(titan.build, placed.pose, placed.place).headTop;
+        drawn.push({
+            id: titan.id, kind: titan.kind, stage: titan.stage, living: isLiving(titan),
+            share: titan.hp / titan.maxHp, head: projectToFrame(head, view)
+        });
+    }
+    // A view whose titan the rules have forgotten is free again.
+    for (const [id, target] of assigned) {
+        if (sim.state.titans.some((titan) => titan.id === id)) continue;
+        target.group.visible = false;
+        assigned.delete(id);
+        was.delete(id);
+        now.delete(id);
+    }
+    return drawn;
+}
+
+/** One frame of a run. */
+function frameGame(delta, pointed) {
+    if (!sim) return;
+    const running = state.phase === 'playing' && state.card === null;
+    const ending = (state.phase === 'won' || state.phase === 'lost') && state.card === null;
+    const view = viewNow();
+
+    if (running || ending) {
+        const earned = takeSteps(accumulator, delta, CONFIG);
+        accumulator = earned.accumulator;
+        if (running) {
+            const calls = aim.takeCalls();
+            for (const call of Object.keys(wanted)) wanted[call] = wanted[call] || calls[call];
+            for (const tap of aim.takeTaps()) {
+                taps.push(aimOfFrame(tap.x / window.innerWidth * 2 - 1, 1 - tap.y / window.innerHeight * 2, view));
+            }
+        }
+        const healthBefore = sim.state.health;
+        for (let i = 0; i < earned.steps; i++) {
+            if (i === earned.steps - 1) {
+                for (const titan of sim.state.titans) was.set(titan.id, sim.placed(titan));
+            }
+            const input = { yaw: pointed.yaw, pitch: pointed.pitch, fire: running && pointed.fire };
+            // A call and a tap are handed over once, on the first step that
+            // can take them, and are not lost by a frame that earned none.
+            if (i === 0 && running) {
+                Object.assign(input, { callAmmo: wanted.ammo, callRepair: wanted.repair, callAir: wanted.air, taps });
+                wanted.ammo = wanted.repair = wanted.air = false;
+                taps = [];
+            }
+            sim.step(input);
+        }
+        if (earned.steps) {
+            for (const titan of sim.state.titans) now.set(titan.id, sim.placed(titan));
+            const events = sim.drain();
+            if (events.length) handle(events, healthBefore);
+        }
+        tracers.update(delta, EYE);
+        bursts.update(delta, EYE);
+
+        if (state.phase === 'playing') {
+            const prompt = stepTeach(teach, factsOf(sim.state), CONFIG.teach, settings.prompts);
+            hud.prompt(prompt ? promptText(prompt, state.mobile) : null);
+        }
+        if (state.endIn > 0) {
+            state.endIn -= delta;
+            if (state.endIn <= 0) showEnd();
+        }
+    }
+
+    const titans = drawTitans(Math.min(1, accumulator * HZ), view);
+    standIns.sync({
+        strike: sim.state.radio.strike, icons: sim.state.icons, rockets: sim.flying().rockets
+    }, running || ending ? delta : 0);
+
+    const nearest = sim.state.titans.filter(isLiving).sort((a, b) => a.range - b.range)[0];
+    state.range = nearest ? nearest.range : CONFIG.stages.release;
+    state.stage = nearest ? nearest.stage : 'hidden';
+
+    const radio = sim.state.radio;
+    const gun = sim.state.gun;
+    const aimed = running ? sim.sight() : null;
+    hud.update({
+        time: sim.state.time,
+        left: sim.state.total - sim.state.felled,
+        health: sim.state.health,
+        maxHealth: sim.state.maxHealth,
+        weapon: gun.weapon,
+        belt: gun.belt,
+        beltMax: gun.beltMax,
+        shots: gun.shots,
+        reloading: gun.reloading,
+        held: heldAt(radio, sim.state.time),
+        nextCall: nextReturn(radio, sim.state.time),
+        strikeIn: radio.strike ? Math.max(0, (radio.strike.lands - sim.state.step) / HZ) : null,
+        titans,
+        focus: aimed && aimed.kind === 'titan' ? aimed.titan.id : null
+    }, { width: window.innerWidth, height: window.innerHeight }, clock);
+}
+
+/** One frame of a screenshot mode: the posed titan, or the loop. */
+function frameQa(delta, pointed) {
     let placed = frozen;
     if (!placed) {
-        if (playing) {
-            const next = loopWalk(state.walked, state.held, delta, build, lane, CONFIG.loop.hold);
-            state.walked = next.walked;
-            state.held = next.held;
-        }
+        const next = loopWalk(state.walked, state.held, delta, build, lane, CONFIG.loop.hold);
+        state.walked = next.walked;
+        state.held = next.held;
         placed = walkPlacement(build, lane, state.walked, CONFIG.gait);
     }
-    titan.apply(placed.pose, placed.place);
+    views[0].group.visible = true;
+    views[0].apply(placed.pose, placed.place);
     state.range = placed.range;
     state.stage = stageAt(placed.range, CONFIG.stages);
-
+    // The gun fires plain tracers that hit nothing, as it did at T0.
+    const interval = 1 / CONFIG.gun.roundsPerSecond;
     if (pointed.fire) {
-        const due = stepCadence(cadence, delta, 1 / CONFIG.gun.roundsPerSecond, CONFIG.gun.maxPerFrame);
-        cadence = due.accumulator;
-        for (let i = 0; i < due.rounds; i++) fireRound(pointed.yaw, pointed.pitch);
+        accumulator += delta;
+        while (accumulator >= interval) {
+            accumulator -= interval;
+            fireTracer(aimRay(pointed.yaw, pointed.pitch), CONFIG.gun.convergeAt, pointed.yaw, pointed.pitch);
+        }
     } else {
-        cadence = 1 / CONFIG.gun.roundsPerSecond;
+        accumulator = interval;
     }
-    if (playing) tracers.update(delta, EYE);
+    tracers.update(delta, EYE);
+}
 
+/** One frame: the gun, the rules, and the draw. */
+export function frame(delta) {
+    clock += delta;
+    const pointed = aim.update(delta);
+    aimCamera(stage.camera, pointed.yaw, pointed.pitch);
+    if (state.mode === 'game') frameGame(delta, pointed);
+    else frameQa(delta, pointed);
+    hud.tick(clock);
     stage.draw(delta);
     if (stats) updateStats(delta);
 }
@@ -371,7 +995,7 @@ function updateStats(delta) {
 
 /** Console hooks for the screenshot pass. */
 function installQaHooks() {
-    // Where the titan is and what the gun is doing, right now.
+    // Where the run is and what the gun is doing, right now.
     window.titanState = () => getState();
     // Full resolution, held, for a capture.
     window.titanCapture = (on = true) => stage.resolution.pin(on);
@@ -384,7 +1008,18 @@ export function getState() {
         kind: build ? build.kind : null,
         yaw: aim ? aim.state.yaw : 0,
         pitch: aim ? aim.state.pitch : 0,
-        tracers: tracers ? tracers.active() : 0
+        tracers: tracers ? tracers.active() : 0,
+        bursts: bursts ? bursts.active() : 0,
+        settings: settings ? { ...settings } : null,
+        calm: settings ? isCalm() : false,
+        waiting: pending !== null,
+        run: sim ? {
+            time: sim.state.time, step: sim.state.step, health: sim.state.health, felled: sim.state.felled,
+            total: sim.state.total, released: sim.state.released, belt: sim.state.gun.belt,
+            weapon: sim.state.gun.weapon, fired: sim.state.stats.fired, titans: sim.state.titans.length,
+            used: { ...sim.state.radio.used }
+        } : null,
+        result: result ? { ...result } : null
     };
 }
 
@@ -434,4 +1069,7 @@ if (typeof document !== 'undefined') {
 }
 
 export { init };
-export const __test__ = { begin, pause, onLockChange, fireRound, hasWebGL };
+export const __test__ = {
+    pause, resume, startRun, toBriefing, onLockChange, lockRefused, showEnd, hasWebGL, disposeGameState,
+    sim: () => sim, aim: () => aim
+};

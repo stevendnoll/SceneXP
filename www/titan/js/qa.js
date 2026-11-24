@@ -14,6 +14,10 @@
  *   ?walk=strider               the loop, with another kind of titan
  *   ?fog=off                    the battlefield with the fog pushed away
  *   ?stats                      a readout of what the last frame cost
+ *   ?t=75&difficulty=medium     a real run, started that many seconds in
+ *                               with nobody having fired (two titans out)
+ *   ?card=pause                 a card held open: briefing, pause, settings
+ *   ?end=won                    the end card, with sample numbers (won, lost)
  *
  * A PHONE IS NOT LOCALHOST. A phone opening Steve's Mac over the house
  * network sees an address like 192.168.1.20, so the private network ranges
@@ -41,8 +45,14 @@ export function isQaHost(location = (typeof window !== 'undefined' ? window.loca
 
 /** Nothing asked for: the page as a visitor gets it. */
 export const NO_QA = Object.freeze({
-    pose: null, distance: null, look: null, stage: null, walk: null, fog: true, stats: false, frozen: false
+    pose: null, distance: null, look: null, stage: null, walk: null, fog: true, stats: false, frozen: false,
+    start: null, difficulty: null, card: null, end: null
 });
+
+const DIFFICULTIES = ['easy', 'medium', 'hard'];
+const CARDS = ['briefing', 'pause', 'settings'];
+const ENDS = ['won', 'lost'];
+const oneOf = (list, value) => (list.includes(value) ? value : null);
 
 /**
  * What the address asks for. Anything it does not understand is ignored, so
@@ -77,7 +87,13 @@ export function qaOptions(search, config) {
         walk: kindOf(params.get('walk')),
         fog: params.get('fog') !== 'off',
         stats: params.has('stats'),
-        frozen: pose !== null
+        frozen: pose !== null,
+        // A run begun this many seconds in. Whole seconds, and not so many
+        // that a mistyped address stalls the page stepping through them.
+        start: /^\d{1,3}$/.test(params.get('t') || '') ? Math.min(600, Number(params.get('t'))) : null,
+        difficulty: oneOf(DIFFICULTIES, params.get('difficulty')),
+        card: oneOf(CARDS, params.get('card')),
+        end: oneOf(ENDS, params.get('end'))
     };
 }
 

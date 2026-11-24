@@ -96,34 +96,42 @@
     <title>Titan Defense | SceneXP</title>
 
     <link rel="preload" href="../shared/css/styles-1.0.0.min.css?v=7" as="style">
-    <link rel="preload" href="css/experience.min.css?v=1" as="style">
+    <link rel="preload" href="css/experience.min.css?v=2" as="style">
     <link rel="modulepreload" href="../lib/three/r186/three.min.js">
     <!-- BEGIN generated modulepreload (npm run build): every module this page imports, fetched at once -->
     <link rel="modulepreload" href="js/main.min.js">
     <link rel="modulepreload" href="js/config.min.js">
     <link rel="modulepreload" href="../shared/js/warmup-1.0.0.min.js">
+    <link rel="modulepreload" href="../shared/js/boot-1.0.0.min.js">
+    <link rel="modulepreload" href="../shared/js/gamestate-1.0.0.min.js">
     <link rel="modulepreload" href="js/field.min.js">
     <link rel="modulepreload" href="js/rig.min.js">
     <link rel="modulepreload" href="js/gait.min.js">
     <link rel="modulepreload" href="js/titans.min.js">
+    <link rel="modulepreload" href="js/sim.min.js">
+    <link rel="modulepreload" href="js/radio.min.js">
     <link rel="modulepreload" href="js/stage.min.js">
     <link rel="modulepreload" href="js/world.min.js">
     <link rel="modulepreload" href="js/titanview.min.js">
     <link rel="modulepreload" href="js/gunview.min.js">
     <link rel="modulepreload" href="js/effects.min.js">
-    <link rel="modulepreload" href="js/gun.min.js">
     <link rel="modulepreload" href="js/aim.min.js">
+    <link rel="modulepreload" href="js/hud.min.js">
+    <link rel="modulepreload" href="js/teach.min.js">
+    <link rel="modulepreload" href="js/store.min.js">
     <link rel="modulepreload" href="js/qa.min.js">
+    <link rel="modulepreload" href="js/zones.min.js">
+    <link rel="modulepreload" href="js/waves.min.js">
+    <link rel="modulepreload" href="js/gun.min.js">
+    <link rel="modulepreload" href="js/pickups.min.js">
     <link rel="modulepreload" href="../shared/js/resolution-1.0.0.min.js">
     <link rel="modulepreload" href="../shared/js/people-1.0.0.min.js">
-    <link rel="modulepreload" href="js/zones.min.js">
-    <link rel="modulepreload" href="js/pickups.min.js">
     <!-- END generated modulepreload -->
 
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
 
     <link rel="stylesheet" href="../shared/css/styles-1.0.0.min.css?v=7">
-    <link rel="stylesheet" href="css/experience.min.css?v=1">
+    <link rel="stylesheet" href="css/experience.min.css?v=2">
 
     <!-- When JS is off, the 3D scene can't run: swap in a static fallback layout.
          A <noscript> <link> is CSP-safe (no inline styles). -->
@@ -143,7 +151,10 @@
                 dust of its own collapse. Out of that fog walk titans as tall
                 as skyscrapers, one at a time at first, and your job is to
                 hold the line.</p>
-            <p>The game is still being built, and this page is an early look
+            <p>You aim with the mouse, the arrow keys or a thumb, and hold the
+                trigger to fire. A radio brings ammunition, repairs and air
+                support, a few calls at a time. There are three difficulties.
+                The game is still being built, and this page is an early look
                 at it. SceneXP is a home for 3D experiences that run right in
                 your browser.</p>
             <nav aria-label="Site sections">
@@ -165,37 +176,74 @@
         </div>
     </div>
 
-    <!-- The start card (T0). Its button is the gesture a browser needs before
-         it will lock the pointer, so the card steps aside on that button and
-         nothing else: a stray click on the backdrop does not start the gun.
-         Escape, P, or the pause button brings it back. The briefing card
-         proper, with the three difficulties, is T2.
-
-         NOT role="dialog", like every scene's welcome overlay. The shared
-         overlay hides by fading (opacity and visibility), so it is still laid
-         out when dismissed, and the shared focus trap, which finds an open
-         card by whether it is laid out, would hold Tab inside a card nobody
-         can see for the whole of play. Nothing else on the page can take
-         focus while this is up, so there is nothing for a trap to do. -->
-    <div id="blocker">
-        <div id="instructions">
-            <h1 id="card-title" class="title">TITAN DEFENSE</h1>
-            <p class="subtitle">An early look at scale and fog</p>
-            <div class="controls-hint">
-                <span>AIM</span> Move the mouse, or use the arrow keys. On a phone, drag a finger across the view.
-                <span>FIRE</span> Hold the left mouse button or the space bar. On a phone, hold the round button.
-                <span>PAUSE</span> Escape, or the button in the corner, brings you back here.
-            </div>
-            <button id="start-btn" type="button" class="start-btn">Take your post</button>
-            <p id="card-note" class="card-note">One titan walks out of the fog toward you, and the gun cannot stop it yet. This is the first build of a game still being made, here to judge how large a titan looks and how well the fog hides it.</p>
-            <a id="explore-link" class="welcome-explore" href="/">More 3D worlds to explore at SceneXP.com</a>
-        </div>
-    </div>
+    <!-- The live page's heading. Screen-reader only: the three cards carry
+         the visible titles, and each is hidden while another is up or the
+         run is on, so without this one a visitor navigating by heading
+         would find nothing during play. -->
+    <h1 class="sr-only">Titan Defense</h1>
 
     <canvas id="game-canvas" role="img" aria-label="The view over a heavy gun on a ridge, across a dusty plain toward a wall of amber fog"></canvas>
 
-    <!-- Where the gun points. Hidden until the visitor steps in. -->
-    <div id="reticle" class="reticle" aria-hidden="true"></div>
+    <!-- THE HUD. Decoration to a screen reader (aria-hidden): what matters
+         in it is said by the live region below, one sentence at a time.
+         Named game-hud and not hud, which the shared stylesheet owns and
+         hides. Everything in it is at the frame's edges, because the subject
+         of this game is tall (PRD 15.1). hud.js fills it. -->
+    <div id="game-hud" class="game-hud" aria-hidden="true">
+        <!-- Where the gun points, and the mark a hit leaves on it: four
+             ticks for a hit, and a different SHAPE, a diamond, for a weak
+             point, so the two are not told apart by color. -->
+        <div id="reticle" class="reticle"><span id="hit-mark" class="hit-mark"></span></div>
+
+        <div class="hud-chips">
+            <div class="hud-chip"><span class="hud-label">Titans left</span> <span id="titans-left" class="hud-value">0</span></div>
+            <div class="hud-chip"><span class="hud-label">Time</span> <span id="run-clock" class="hud-value">0:00</span></div>
+            <div class="hud-chip"><span id="run-level" class="hud-value">Easy</span></div>
+        </div>
+
+        <!-- One prompt at a time, the first time each thing matters. -->
+        <div id="prompt" class="hud-prompt hidden"></div>
+
+        <!-- The titan under the reticle, larger, with its name. -->
+        <div id="focus-bar" class="focus-bar hidden">
+            <span id="focus-name" class="focus-name">Walker</span>
+            <span class="bar-track"><span id="focus-fill" class="bar-fill"></span></span>
+            <span id="focus-number" class="bar-number">100%</span>
+        </div>
+
+        <!-- A bar for each titan that has emerged, and a marker at the
+             frame's edge for one that is off to a side. Built by hud.js. -->
+        <div id="titan-bars"></div>
+        <div id="edge-markers"></div>
+
+        <div id="strike-count" class="hud-strike hidden"></div>
+        <div id="hud-notice" class="hud-notice hidden"></div>
+
+        <div class="hud-gauges">
+            <div class="gauge-row">
+                <span class="hud-label">Emplacement</span>
+                <span class="bar-track health-track"><span id="health-fill" class="bar-fill health-fill"></span></span>
+                <span id="health-number" class="hud-value">100</span>
+            </div>
+            <div class="gauge-row">
+                <span id="weapon-name" class="hud-label">Machine gun</span>
+                <span id="belt-count" class="hud-value belt-count">250</span>
+                <span id="belt-note" class="hud-note">rounds</span>
+            </div>
+            <div class="gauge-row">
+                <span class="hud-label">Radio</span>
+                <span id="radio-pips" class="radio-pips"></span>
+                <span id="radio-count" class="hud-value">3 of 3</span>
+                <span id="radio-next" class="hud-note"></span>
+            </div>
+        </div>
+    </div>
+
+    <!-- What a screen reader hears of a run: a titan emerging and from which
+         side, the emplacement's health at each quarter, a call made, a
+         strike landing, a weapon appearing, the result. One sentence at a
+         time, a few seconds apart (hud.js). -->
+    <p id="announcer" class="sr-only" role="status" aria-live="polite"></p>
 
     <!-- The trigger for a thumb. Shown only on a touch screen, and only while
          the gun is live (css/experience.css). -->
@@ -203,14 +251,148 @@
         <span aria-hidden="true">FIRE</span>
     </button>
 
-    <!-- Pause: brings the start card back, exactly as Escape does, for
-         anybody without a keyboard. Hidden while the card is up: .ui-float
-         is display:none until main.js adds .visible. -->
+    <!-- The three calls. On a touch screen these are the buttons. With a
+         mouse the pointer is locked to the view and cannot click anything,
+         so they are keys, and each chip shows its key. -->
+    <div id="call-buttons" class="call-buttons">
+        <button id="call-ammo" class="call-btn" type="button" aria-label="Request ammunition">
+            <span class="call-key" aria-hidden="true">R</span><span class="call-name" aria-hidden="true">AMMO</span>
+        </button>
+        <button id="call-repair" class="call-btn" type="button" aria-label="Call for repairs">
+            <span class="call-key" aria-hidden="true">F</span><span class="call-name" aria-hidden="true">REPAIR</span>
+        </button>
+        <button id="call-air" class="call-btn" type="button" aria-label="Call air support on the reticle">
+            <span class="call-key" aria-hidden="true">G</span><span class="call-name" aria-hidden="true">AIR</span>
+        </button>
+    </div>
+
+    <!-- Pause, for anybody without a keyboard. Hidden while a card is up:
+         .ui-float is display:none until main.js adds .visible. -->
     <button id="pause-btn" class="ui-float menu-btn" type="button" title="Pause (Esc)" aria-label="Pause">
         <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M9 5.5v13M15 5.5v13" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none" />
         </svg>
     </button>
+
+    <!-- THE FOUR CARDS. Each is a real dialog, hidden with display:none
+         (.td-dialog.hidden), so the shared focus trap, which finds the open
+         card by whether it is laid out, holds Tab inside the one that is up
+         and lets go when none is. Only one is ever up. -->
+
+    <!-- The briefing: what this is, what to do, and how hard. Its button is
+         the gesture a browser needs before it will hand over the mouse. -->
+    <div id="briefing-card" class="td-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="briefing-title">
+        <div class="td-card">
+            <h2 id="briefing-title" class="td-title">TITAN DEFENSE</h2>
+            <p class="td-premise">Titans as tall as skyscrapers are walking out of the fog toward the last line, and you are on its gun.</p>
+            <ul class="td-how">
+                <li id="how-1"></li>
+                <li id="how-2"></li>
+                <li id="how-3"></li>
+            </ul>
+            <fieldset class="td-levels">
+                <legend>Difficulty</legend>
+                <label class="td-level" for="level-easy">
+                    <input type="radio" name="level" id="level-easy" value="easy" checked>
+                    <span class="td-level-name">Easy</span>
+                    <span class="td-level-note">Five titans. A good first run.</span>
+                    <span id="best-easy" class="td-level-best"></span>
+                </label>
+                <label class="td-level" for="level-medium">
+                    <input type="radio" name="level" id="level-medium" value="medium">
+                    <span class="td-level-name">Medium</span>
+                    <span class="td-level-note">Nine titans. Aim for the seams and spend your calls well.</span>
+                    <span id="best-medium" class="td-level-best"></span>
+                </label>
+                <label class="td-level" for="level-hard">
+                    <input type="radio" name="level" id="level-hard" value="hard">
+                    <span class="td-level-name">Hard</span>
+                    <span class="td-level-note">Fourteen titans. Learn where the weapons appear.</span>
+                    <span id="best-hard" class="td-level-best"></span>
+                </label>
+            </fieldset>
+            <button id="start-btn" type="button" class="td-primary">Take your post</button>
+            <p id="briefing-note" class="td-note" role="status"></p>
+            <button id="briefing-settings-btn" type="button" class="td-quiet">Controls and settings</button>
+            <a id="explore-link" class="td-link" href="/">More 3D worlds to explore at SceneXP.com</a>
+        </div>
+    </div>
+
+    <!-- Paused: by Escape, P, the button, a lost mouse, or a hidden tab.
+         Everything stops, the run clock included. -->
+    <div id="pause-card" class="td-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+        <div class="td-card">
+            <h2 id="pause-title" class="td-title">Holding fire</h2>
+            <p id="pause-summary" class="td-premise"></p>
+            <button id="resume-btn" type="button" class="td-primary">Resume</button>
+            <p id="pause-note" class="td-note" role="status"></p>
+            <div class="td-actions">
+                <button id="restart-btn" type="button" class="td-quiet">Restart this run</button>
+                <button id="pause-level-btn" type="button" class="td-quiet">Change difficulty</button>
+                <button id="pause-settings-btn" type="button" class="td-quiet">Controls and settings</button>
+            </div>
+            <a id="pause-home-link" class="td-link" href="/">Leave for SceneXP.com</a>
+        </div>
+    </div>
+
+    <!-- Controls and settings, reached from the briefing and from the pause
+         card, where the pointer is free. Done goes back to whichever. -->
+    <div id="settings-card" class="td-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <div class="td-card">
+            <h2 id="settings-title" class="td-title">Controls and settings</h2>
+            <dl class="td-controls">
+                <div><dt>Aim</dt><dd>The mouse, or the arrow keys, or W A S D. On a touch screen, drag a thumb.</dd></div>
+                <div><dt>Fire</dt><dd>The left mouse button, or Space. On a touch screen, hold FIRE.</dd></div>
+                <div><dt>Ammunition</dt><dd>R, or 1</dd></div>
+                <div><dt>Repair</dt><dd>F, or 2</dd></div>
+                <div><dt>Air support</dt><dd>G, or 3. It lands ten seconds later, where the reticle was.</dd></div>
+                <div><dt>Pause</dt><dd>Escape, or P</dd></div>
+            </dl>
+            <div class="td-settings">
+                <label class="td-setting" for="look-speed">
+                    <span>Look speed</span>
+                    <input type="range" id="look-speed" min="0.4" max="2.5" step="0.1" value="1">
+                    <output id="look-speed-value" for="look-speed">1.0</output>
+                </label>
+                <label class="td-check" for="invert-look">
+                    <input type="checkbox" id="invert-look">
+                    <span>Invert up and down</span>
+                </label>
+                <label class="td-check" for="calm-effects">
+                    <input type="checkbox" id="calm-effects">
+                    <span>Calmer effects</span>
+                </label>
+                <label class="td-check" for="show-prompts">
+                    <input type="checkbox" id="show-prompts" checked>
+                    <span>Show tips while playing</span>
+                </label>
+            </div>
+            <button id="settings-done-btn" type="button" class="td-primary">Done</button>
+        </div>
+    </div>
+
+    <!-- The end: what happened, in plain words, and a few honest numbers. -->
+    <div id="end-card" class="td-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="end-title">
+        <div class="td-card">
+            <h2 id="end-title" class="td-title">The line held</h2>
+            <p id="end-summary" class="td-premise"></p>
+            <dl class="td-stats">
+                <div><dt>Time</dt><dd id="end-time">0:00</dd></div>
+                <div><dt>Titans felled</dt><dd id="end-felled">0 of 0</dd></div>
+                <div><dt>Shots on target</dt><dd id="end-accuracy">0%</dd></div>
+                <div><dt>Of those, on a weak point</dt><dd id="end-weak">0%</dd></div>
+                <div><dt>Radio calls</dt><dd id="end-calls">0</dd></div>
+                <div><dt id="end-best-label">Best time on Easy</dt><dd id="end-best">None yet</dd></div>
+            </dl>
+            <button id="again-btn" type="button" class="td-primary">Play again</button>
+            <p id="end-note" class="td-note" role="status"></p>
+            <div class="td-actions">
+                <button id="end-level-btn" type="button" class="td-quiet">Change difficulty</button>
+                <button id="forget-best-btn" type="button" class="td-quiet">Forget my best times</button>
+            </div>
+            <a id="end-home-link" class="td-link" href="/">More 3D worlds to explore at SceneXP.com</a>
+        </div>
+    </div>
 
     <script type="module" src="../lib/three/r186/three.min.js"></script>
     <script type="module" src="js/main.min.js"></script>

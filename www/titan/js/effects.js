@@ -110,10 +110,10 @@ export function billboardMatrix(point, eye, size) {
  * Where a tracer `age` seconds old has got to: how far its head and its tail
  * are from the muzzle, and whether it is spent.
  */
-export function tracerSpan(age, tracers) {
-    const head = Math.min(tracers.speed * age, tracers.reach);
+export function tracerSpan(age, tracers, reach = tracers.reach) {
+    const head = Math.min(tracers.speed * age, reach);
     const tail = Math.max(0, tracers.speed * age - tracers.length);
-    return { head, tail, spent: tail >= tracers.reach };
+    return { head, tail, spent: tail >= reach };
 }
 
 /**
@@ -148,9 +148,10 @@ function glowTexture(side = 32) {
 export const PER_TRACER = 3;
 
 /**
- * The tracer pool, added to `scene`. `fire(origin, direction)` starts one
- * (both are objects with x, y, z, and the direction is a unit vector).
- * `update(delta, eye)` moves them all.
+ * The tracer pool, added to `scene`. `fire(origin, direction, distance)`
+ * starts one (both are objects with x, y, z, and the direction is a unit
+ * vector). It flies `distance` meters, to where its round lands, and is
+ * gone. `update(delta, eye)` moves them all.
  */
 export function createTracers(scene, config) {
     const cfg = config.tracers;
@@ -197,7 +198,7 @@ export function createTracers(scene, config) {
     }
 
     for (let i = 0; i < size; i++) {
-        pool.push({ active: false, age: 0, ox: 0, oy: 0, oz: 0, dx: 0, dy: 0, dz: -1 });
+        pool.push({ active: false, age: 0, reach: cfg.reach, ox: 0, oy: 0, oz: 0, dx: 0, dy: 0, dz: -1 });
         hideTracer(i);
         // Every instance has a color from the start. The first one set is
         // what switches instance colors on in the shader, and that must not
@@ -209,11 +210,14 @@ export function createTracers(scene, config) {
 
     /** Start a tracer. The oldest is reused when the pool is full, which a
      *  pool sized for the cadence never is. */
-    function fire(origin, direction) {
+    function fire(origin, direction, distance = cfg.reach) {
         const t = pool[next];
         next = (next + 1) % size;
         t.active = true;
         t.age = 0;
+        // It flies as far as its round does, and no further than a tracer
+        // is ever followed.
+        t.reach = Math.max(1, Math.min(cfg.reach, distance));
         t.ox = origin.x; t.oy = origin.y; t.oz = origin.z;
         t.dx = direction.x; t.dy = direction.y; t.dz = direction.z;
     }
@@ -224,7 +228,7 @@ export function createTracers(scene, config) {
             const t = pool[i];
             if (!t.active) continue;
             t.age += delta;
-            const span = tracerSpan(t.age, cfg);
+            const span = tracerSpan(t.age, cfg, t.reach);
             if (span.spent) {
                 t.active = false;
                 hideTracer(i);
@@ -250,4 +254,186 @@ export function createTracers(scene, config) {
     }
 
     return { mesh, material, fire, update, active, size };
+}
+
+// ---- Bursts: a spark where a round lands, dust where a foot comes down --------
+
+/**
+ * How a burst `age` seconds old is drawn: `{ size, strength }`, or null when
+ * its life is over. It swells quickly and thins as it goes, so it reads as
+ * a puff and not as a disc switched on and off.
+ */
+export function burstAt(age, spec) {
+    const u = age / spec.life;
+    if (!(u >= 0) || u >= 1) return null;
+    const grown = 1 - (1 - u) * (1 - u);
+    return { size: spec.size * (0.3 + 0.7 * grown), strength: (1 - u) * (1 - u) };
+}
+
+/**
+ * The burst pool: one instanced mesh of soft squares that face the camera.
+ * `burst(point, kind)` starts one, `kind` naming an entry of the config's
+ * `bursts` (a spark, a weak-point spark, a puff of dust, a footfall, a
+ * blast). `update(delta, eye)` grows and fades them all.
+ *
+ * ADDITIVE, LIKE THE TRACERS, and for the same reason it fades to black and
+ * looks after its own fog. Dust here is light caught in dust, which at dusk
+ * is what dust mostly is. Dust that hides what is behind it is T7.
+ *
+ * THESE ARE PLAIN MARKS (TASKS T2): enough to see where a round went and
+ * that it counted. The spectacle is T7.
+ */
+export function createBursts(scene, config) {
+    const kinds = config.bursts;
+    const fog = config.fog;
+    const size = kinds.sparks + kinds.dust;
+
+    const material = new THREE.MeshBasicMaterial({
+        color: 0xffffff, map: glowTexture(), transparent: true, blending: THREE.AdditiveBlending,
+        depthWrite: false, side: THREE.DoubleSide, fog: false
+    });
+    material.userData.selfFog = true;
+    const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), material, size);
+    mesh.name = 'bursts';
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 1000;
+
+    const matrix = new THREE.Matrix4();
+    const tint = new THREE.Color();
+    const colors = {};
+    for (const [name, spec] of Object.entries(kinds)) {
+        if (spec && typeof spec === 'object') colors[name] = new THREE.Color(spec.color);
+    }
+    const pool = [];
+    let next = 0;
+
+    const hide = (index) => {
+        matrix.makeScale(0, 0, 0);
+        mesh.setMatrixAt(index, matrix);
+    };
+    for (let i = 0; i < size; i++) {
+        pool.push({ active: false, age: 0, kind: 'spark', at: [0, 0, 0] });
+        hide(i);
+        // A color from the start, so the first burst does not recompile.
+        mesh.setColorAt(i, tint.setRGB(0, 0, 0));
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    scene.add(mesh);
+
+    /** Start a burst at `[x, y, z]`. An unknown kind is a plain spark. */
+    function burst(point, kind = 'spark') {
+        const b = pool[next];
+        next = (next + 1) % size;
+        b.active = true;
+        b.age = 0;
+        b.kind = colors[kind] ? kind : 'spark';
+        b.at = [point[0], point[1], point[2]];
+    }
+
+    function update(delta, eye) {
+        const from = [eye.x, eye.y, eye.z];
+        for (let i = 0; i < size; i++) {
+            const b = pool[i];
+            if (!b.active) continue;
+            b.age += delta;
+            const drawn = burstAt(b.age, kinds[b.kind]);
+            const numbers = drawn ? billboardMatrix(b.at, from, drawn.size) : null;
+            if (!numbers) {
+                b.active = false;
+                hide(i);
+                continue;
+            }
+            const far = Math.hypot(b.at[0] - from[0], b.at[1] - from[1], b.at[2] - from[2]);
+            matrix.fromArray(numbers);
+            mesh.setMatrixAt(i, matrix);
+            tint.copy(colors[b.kind]).multiplyScalar(drawn.strength * visibility(far, fog));
+            mesh.setColorAt(i, tint);
+        }
+        mesh.instanceMatrix.needsUpdate = true;
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+
+    /** Put every burst out, for a new run. */
+    function clear() {
+        for (let i = 0; i < size; i++) {
+            pool[i].active = false;
+            hide(i);
+        }
+        mesh.instanceMatrix.needsUpdate = true;
+    }
+
+    return { mesh, material, burst, update, clear, active: () => pool.filter((b) => b.active).length, size };
+}
+
+// ---- Stand-ins for what T3 and T4 draw properly -----------------------------------
+
+/**
+ * Plain shapes for three things the rules already do and their own
+ * milestones will draw properly: the ring on the plain where an air strike
+ * is marked (T3), a weapon icon hanging in the air (T4), and a rocket in
+ * flight (T4). They are here so a whole run can be played now: an icon that
+ * could be shot but not seen, or a strike with no mark, would be a rule the
+ * visitor cannot play.
+ *
+ * `sync({ strike, icons, rockets }, delta)` shows what there is this frame.
+ */
+export function createStandIns(scene, config) {
+    const look = config.standIns;
+    const air = config.radio.air;
+    const group = new THREE.Group();
+    group.name = 'stand-ins';
+
+    const ring = new THREE.Mesh(
+        new THREE.RingGeometry(air.full - look.marker.width, air.full, 48),
+        new THREE.MeshBasicMaterial({ color: look.marker.color, side: THREE.DoubleSide })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.name = 'strike-marker';
+    ring.visible = false;
+    group.add(ring);
+
+    const iconMaterial = new THREE.MeshBasicMaterial({ color: look.icon.color });
+    const icons = [];
+    for (let i = 0; i < 2; i++) {
+        const mesh = new THREE.Mesh(new THREE.OctahedronGeometry(config.pickups.size / 2), iconMaterial);
+        mesh.name = 'icon';
+        mesh.visible = false;
+        group.add(mesh);
+        icons.push(mesh);
+    }
+
+    const rocketMaterial = new THREE.MeshBasicMaterial({ color: look.rocket.color });
+    const rockets = [];
+    for (let i = 0; i < config.weapons.rockets.shots; i++) {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(look.rocket.width, look.rocket.width, look.rocket.length), rocketMaterial);
+        mesh.name = 'rocket';
+        mesh.visible = false;
+        group.add(mesh);
+        rockets.push(mesh);
+    }
+    scene.add(group);
+    let turn = 0;
+
+    function sync(now, delta = 0) {
+        turn += delta * 1.6;
+        ring.visible = Boolean(now.strike);
+        // Just clear of the plain, as the blots are.
+        if (now.strike) ring.position.set(now.strike.x, 0.5, now.strike.z);
+        icons.forEach((mesh, i) => {
+            const icon = now.icons[i];
+            mesh.visible = Boolean(icon);
+            if (!icon) return;
+            mesh.position.set(icon.point[0], icon.point[1], icon.point[2]);
+            mesh.rotation.y = turn;
+        });
+        rockets.forEach((mesh, i) => {
+            const rocket = now.rockets[i];
+            mesh.visible = Boolean(rocket);
+            if (!rocket) return;
+            mesh.position.set(rocket.pos[0], rocket.pos[1], rocket.pos[2]);
+            mesh.lookAt(rocket.pos[0] + rocket.dir[0], rocket.pos[1] + rocket.dir[1], rocket.pos[2] + rocket.dir[2]);
+        });
+    }
+
+    return { group, ring, icons, rockets, sync };
 }

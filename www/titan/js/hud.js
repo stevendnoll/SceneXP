@@ -1,0 +1,470 @@
+// © 2026 Continuum Commerce LLC. MIT licensed.
+/**
+ * hud.js - what the visitor is told while they play: the reticle's marks,
+ * the emplacement's health, the belt, the radio, the titans' bars, the
+ * markers at the frame's edge, one line of notice, one prompt, and a live
+ * region for anyone listening instead of looking.
+ *
+ * The HUD is HTML over the canvas. Positions are written through the CSSOM
+ * (`style.transform`), which the page's security policy allows where a
+ * style attribute it would not.
+ *
+ * THE RULES OF PLACING ARE PURE, at the top, and tested without a page:
+ *
+ *   - `projectToFrame` says where a point in the world is in the frame, by
+ *     the same arithmetic the camera does. tests/titan-hud holds it to a
+ *     real three.js camera.
+ *   - A TITAN'S BAR IS HELD TO THE FRAME'S EDGE (PRD 8.6.2). It sits above
+ *     the head while the head is in the frame. A titan at the line is a
+ *     hundred meters tall and its head is usually out of the top, and a bar
+ *     drawn up there is a bar nobody sees, so it is held at the nearest
+ *     point inside the frame instead (`placeBar`).
+ *   - NO MARKER FOR A TITAN THE FOG IS HIDING (PRD 15.1.4). Bars and edge
+ *     markers are given only for titans that have emerged (`shownTitans`),
+ *     so the HUD can never give away what the fog has not.
+ *
+ * NOTHING IS TOLD BY COLOR ALONE (PRD 15.1.3). Every bar carries its number,
+ * the radio's pips carry a count, a weak-point hit turns the reticle's mark
+ * to a different SHAPE, and a marker says which way with an arrow.
+ *
+ * THE LIVE REGION SPEAKS ONE SENTENCE AT A TIME, A FEW SECONDS APART
+ * (PRD 18.5). A fight makes dozens of events a second. Read out as they
+ * came they would be noise, and a screen reader would still be reading the
+ * first when the run ended. `createAnnouncer` keeps a short queue, drops
+ * what has gone stale, and lets the result through at once.
+ */
+
+import { aimRay, bearingOf } from './field.min.js';
+
+const DEG = Math.PI / 180;
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+// ---- Words ------------------------------------------------------------------
+
+/** A run clock: minutes and seconds. */
+export function clockText(seconds) {
+    const whole = Math.max(0, Math.floor(Number(seconds) || 0));
+    return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+}
+
+const KINDS = { walker: 'Walker', strider: 'Strider', brute: 'Brute', apex: 'Apex' };
+const WEAPONS = { mg: 'Machine gun', rockets: 'Rockets', flak: 'Flak cannon', lance: 'Lance' };
+const LEVELS = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+
+export const kindName = (kind) => KINDS[kind] || 'Titan';
+export const weaponName = (weapon) => WEAPONS[weapon] || 'Machine gun';
+export const levelName = (difficulty) => LEVELS[difficulty] || 'Medium';
+
+const CALLS = {
+    ammo: 'Ammunition is on its way.',
+    repair: 'Repairs are under way.',
+    air: 'Air support is inbound. Ten seconds.'
+};
+
+const REFUSALS = {
+    'belt-full': 'Your belt is already full.',
+    reloading: 'A new belt is already on its way.',
+    whole: 'The emplacement is not damaged.',
+    repairing: 'Repairs are already under way.',
+    'strike-inbound': 'An air strike is already on its way.',
+    'no-target': 'Aim at the plain or at a titan to mark an air strike.',
+    'no-calls': 'The radio is busy. Calls come back one at a time.'
+};
+
+/** What the HUD says when a call is made, and when one is refused. */
+export const callText = (call) => CALLS[call] || '';
+export const refusalText = (reason) => REFUSALS[reason] || REFUSALS['no-calls'];
+
+/** Which side of the gun a bearing is on, in words. */
+export function sideOf(bearing) {
+    if (bearing < -12 * DEG) return 'on the left';
+    if (bearing > 12 * DEG) return 'on the right';
+    return 'straight ahead';
+}
+
+/** A share as a whole percent that is never 0 while anything is left. */
+export function percentOf(share) {
+    const p = clamp(Number(share) || 0, 0, 1) * 100;
+    return p > 0 ? Math.max(1, Math.round(p)) : 0;
+}
+
+// ---- Where things are in the frame ---------------------------------------
+
+/** The camera's own axes for an aim: right, up and forward, each a unit. */
+function axesOf(yaw, pitch) {
+    const forward = aimRay(yaw, pitch);
+    const right = [Math.cos(yaw), 0, Math.sin(yaw)];
+    const up = [
+        right[1] * forward[2] - right[2] * forward[1],
+        right[2] * forward[0] - right[0] * forward[2],
+        right[0] * forward[1] - right[1] * forward[0]
+    ];
+    return { right, up, forward };
+}
+
+/**
+ * Where a world point is in the frame: `{ x, y, ahead }`, x and y from -1
+ * to 1 with +y up (the frame's edges are at 1), and `ahead` false for a
+ * point behind the camera, whose x says only which side it is on. `view` is `{ eye, yaw, pitch, fov, aspect }`, the
+ * vertical field of view in degrees.
+ */
+export function projectToFrame(point, view) {
+    const { right, up, forward } = axesOf(view.yaw, view.pitch);
+    const d = [point[0] - view.eye[0], point[1] - view.eye[1], point[2] - view.eye[2]];
+    const depth = d[0] * forward[0] + d[1] * forward[1] + d[2] * forward[2];
+    const t = Math.tan(view.fov * DEG / 2);
+    const across = d[0] * right[0] + d[1] * right[1] + d[2] * right[2];
+    // BEHIND THE CAMERA IS A REAL PLACE FOR A TITAN TO BE. The gun turns 65
+    // degrees and the far lane on the other side is 52 degrees out: 117
+    // apart, which is behind the plane of the lens. Such a point has no
+    // place in the frame, but it does have a SIDE, and the marker needs it.
+    if (!(depth > 1e-6)) return { x: across < 0 ? -2 : 2, y: 0, ahead: false };
+    return {
+        x: across / (depth * t * view.aspect),
+        y: (d[0] * up[0] + d[1] * up[1] + d[2] * up[2]) / (depth * t),
+        ahead: true
+    };
+}
+
+/**
+ * The aim that points at a place in the frame: the reverse of
+ * `projectToFrame`. `nx` and `ny` run from -1 to 1 with +y up. This is how a
+ * tap on the glass becomes a direction the rules can test against an icon.
+ */
+export function aimOfFrame(nx, ny, view) {
+    const { right, up, forward } = axesOf(view.yaw, view.pitch);
+    const t = Math.tan(view.fov * DEG / 2);
+    const d = [0, 1, 2].map((i) => forward[i] + right[i] * nx * t * view.aspect + up[i] * ny * t);
+    const length = Math.hypot(d[0], d[1], d[2]);
+    return { yaw: Math.atan2(d[0], -d[2]), pitch: Math.asin(clamp(d[1] / length, -1, 1)) };
+}
+
+/** A point in the frame as CSS pixels from its top left corner. */
+export function toPixels(projected, frame) {
+    return { x: (projected.x + 1) / 2 * frame.width, y: (1 - projected.y) / 2 * frame.height };
+}
+
+/**
+ * Where a titan's bar goes, in CSS pixels, for the top of its head as
+ * projected: `{ x, y, held }`, or null for a head behind the camera. Above
+ * the head while that is inside the frame, and otherwise HELD at the nearest
+ * point of the band the HUD leaves clear, with `held` true.
+ */
+export function placeBar(projected, frame, hud) {
+    if (!projected || !projected.ahead) return null;
+    const at = toPixels(projected, frame);
+    const want = { x: at.x, y: at.y - hud.headroom };
+    const x = clamp(want.x, hud.edge + hud.barHalf, frame.width - hud.edge - hud.barHalf);
+    const y = clamp(want.y, hud.top, frame.height - hud.bottom);
+    return { x, y, held: x !== want.x || y !== want.y };
+}
+
+/**
+ * A marker at the frame's edge for something out of view to one side:
+ * `{ side, y }`, or null when it is inside the frame from side to side (out
+ * of the top is the bar's business, not a marker's).
+ */
+export function edgeMarker(projected, frame, hud) {
+    if (!projected) return null;
+    // A point behind the camera is off to the side its x says.
+    if (projected.ahead && Math.abs(projected.x) <= 1) return null;
+    const side = projected.x < 0 ? 'left' : 'right';
+    const y = projected.ahead ? toPixels(projected, frame).y : frame.height / 2;
+    return { side, y: clamp(y, hud.top, frame.height - hud.bottom) };
+}
+
+/**
+ * The titans the HUD may show anything about: living ones that have
+ * EMERGED. Each is `{ id, kind, share, stage, living }` at least.
+ */
+export function shownTitans(titans) {
+    return titans.filter((titan) => titan.living && titan.stage === 'emerged');
+}
+
+// ---- The live region ---------------------------------------------------------
+
+/** Which quarter of its health the emplacement is in: 4 when whole, 0 when gone. */
+export function healthQuarter(health, max) {
+    return clamp(Math.ceil(4 * health / max - 1e-9), 0, 4);
+}
+
+/**
+ * One sentence at a time, at least `gap` seconds apart. `say(text, opts)`
+ * queues one, `next(time)` returns the one to speak now or null. A sentence
+ * with a `topic` replaces an unspoken one on the same topic (only the
+ * latest health matters), the queue keeps the newest few, and an `urgent`
+ * one (the result) is spoken at once and clears the rest.
+ */
+export function createAnnouncer(gap, keep = 3) {
+    let queue = [];
+    let last = -Infinity;
+    return {
+        say(text, { topic = null, urgent = false } = {}) {
+            if (!text) return;
+            if (urgent) {
+                queue = [{ text, urgent: true }];
+                return;
+            }
+            if (topic) queue = queue.filter((one) => one.topic !== topic);
+            queue.push({ text, topic });
+            // The oldest gives way: by the time it could be read it is history.
+            while (queue.length > keep) queue.shift();
+        },
+        next(time) {
+            if (!queue.length) return null;
+            if (!queue[0].urgent && time - last < gap) return null;
+            last = time;
+            return queue.shift().text;
+        },
+        pending: () => queue.length
+    };
+}
+
+/**
+ * The sentences a batch of the rules' events is worth (PRD 18.5): a titan
+ * emerging and from which side, the emplacement's health at each quarter, a
+ * call made, a strike landing, an icon appearing, and the result.
+ * `context` is `{ titans, maxHealth, healthBefore, total }`.
+ */
+export function sentencesFor(events, context) {
+    const out = [];
+    let health = context.healthBefore;
+    for (const event of events) {
+        if (event.type === 'stage' && event.stage === 'emerged') {
+            const titan = context.titans.find((one) => one.id === event.id);
+            if (titan) out.push({ text: `${kindName(titan.kind)} emerging ${sideOf(bearingOf(titan.lane.to))}.` });
+        } else if (event.type === 'damaged') {
+            const before = healthQuarter(health, context.maxHealth);
+            health = event.health;
+            if (healthQuarter(health, context.maxHealth) < before && health > 0) {
+                out.push({ text: `Emplacement at ${percentOf(health / context.maxHealth)} percent.`, topic: 'health' });
+            }
+        } else if (event.type === 'call' && event.ok) {
+            out.push({ text: callText(event.call), topic: `call-${event.call}` });
+        } else if (event.type === 'strike-landed') {
+            out.push({ text: event.hurt.length ? 'The air strike landed on target.' : 'The air strike landed wide.' });
+        } else if (event.type === 'icon-shown') {
+            out.push({ text: `New weapon ${sideOf(Math.atan2(event.point[0], -event.point[2]))}: ${weaponName(event.weapon)}. Shoot its icon to take it.` });
+        } else if (event.type === 'result') {
+            out.push({ text: resultLine(event), urgent: true });
+        }
+    }
+    return out;
+}
+
+/** What happened, in plain words (PRD 13.5 and 13.9). */
+export function resultLine(result) {
+    if (result.result === 'won') return `The line held. All ${result.total} titans are down.`;
+    const next = Math.min(result.total, result.felled + 1);
+    return `The line fell at titan ${next} of ${result.total}.`;
+}
+
+/** The share of shots that landed, and of those the share on a weak point,
+ *  as whole percents. Nothing fired is nothing, not a division by zero. */
+export function accuracyOf(result) {
+    return {
+        accuracy: result.fired > 0 ? Math.round(100 * result.hits / result.fired) : 0,
+        weak: result.hits > 0 ? Math.round(100 * result.weak / result.hits) : 0
+    };
+}
+
+// ---- The page ------------------------------------------------------------------
+
+/** How many bars and markers are built: four titans on Hard, with room. */
+const POOL = 6;
+
+/**
+ * The HUD on a page. `doc` is the document, `touch` whether the visitor is
+ * on a touch screen. Returns `{ show, reset, update, mark, notice, prompt,
+ * speak, tick }`.
+ */
+export function createHud({ doc, config, touch = false }) {
+    const $ = (id) => doc.getElementById(id);
+    const hud = { ...config.hud, barHalf: 46 };
+    const el = {
+        root: $('game-hud'), mark: $('hit-mark'), titans: $('titans-left'), clock: $('run-clock'),
+        level: $('run-level'), healthFill: $('health-fill'), healthNumber: $('health-number'),
+        weapon: $('weapon-name'), belt: $('belt-count'), beltNote: $('belt-note'),
+        pips: $('radio-pips'), radioCount: $('radio-count'), radioNext: $('radio-next'),
+        strike: $('strike-count'), notice: $('hud-notice'), prompt: $('prompt'),
+        bars: $('titan-bars'), markers: $('edge-markers'), focus: $('focus-bar'),
+        focusName: $('focus-name'), focusFill: $('focus-fill'), focusNumber: $('focus-number'),
+        live: $('announcer'), calls: $('call-buttons')
+    };
+    const announcer = createAnnouncer(config.hud.announceGap);
+    const written = new Map();
+    let markUntil = 0;
+    let noticeUntil = 0;
+
+    /** Write text only when it has changed: the DOM is not touched sixty
+     *  times a second for a number that moves once. */
+    function text(node, value) {
+        if (!node || written.get(node) === value) return;
+        written.set(node, value);
+        node.textContent = value;
+    }
+
+    function shown(node, on) {
+        if (node) node.classList.toggle('hidden', !on);
+    }
+
+    function make(tag, className, parent) {
+        const node = doc.createElement(tag);
+        node.className = className;
+        if (parent) parent.appendChild(node);
+        return node;
+    }
+
+    // A bar for each titan that can be out at once, built once and reused.
+    const bars = [];
+    const markers = [];
+    for (let i = 0; i < POOL; i++) {
+        const bar = make('div', 'titan-bar hidden', el.bars);
+        const track = make('span', 'bar-track', bar);
+        bars.push({ node: bar, fill: make('span', 'bar-fill', track), number: make('span', 'bar-number', bar) });
+        const marker = make('div', 'edge-marker hidden', el.markers);
+        markers.push({ node: marker, arrow: make('span', 'edge-arrow', marker), label: make('span', 'edge-label', marker) });
+    }
+    const pips = [];
+
+    /** Put the HUD up, or take it down. `calls` is the three call buttons,
+     *  which a screenshot mode with no run leaves off. */
+    function show(on, calls = on) {
+        if (el.root) el.root.classList.toggle('visible', on);
+        if (el.calls) el.calls.classList.toggle('visible', calls);
+    }
+
+    /** A new run: its difficulty, how many calls it holds, everything cleared. */
+    function reset(run) {
+        text(el.level, levelName(run.difficulty));
+        if (el.pips) {
+            while (pips.length) el.pips.removeChild(pips.pop());
+            for (let i = 0; i < run.calls; i++) pips.push(make('span', 'radio-pip', el.pips));
+        }
+        for (const bar of bars) shown(bar.node, false);
+        for (const marker of markers) shown(marker.node, false);
+        shown(el.focus, false);
+        shown(el.strike, false);
+        shown(el.notice, false);
+        shown(el.prompt, false);
+        if (el.mark) el.mark.className = 'hit-mark';
+        markUntil = 0;
+        noticeUntil = 0;
+    }
+
+    function place(node, x, y) {
+        node.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    }
+
+    /**
+     * One frame. `snap` is what the run looks like now (main.js builds it),
+     * `frame` the window's size in CSS pixels, `now` a clock in seconds.
+     */
+    function update(snap, frame, now) {
+        text(el.titans, String(snap.left));
+        text(el.clock, clockText(snap.time));
+
+        const health = percentOf(snap.health / snap.maxHealth);
+        text(el.healthNumber, String(Math.ceil(snap.health)));
+        if (el.healthFill) el.healthFill.style.width = `${health}%`;
+        if (el.root) el.root.classList.toggle('low-health', snap.health <= snap.maxHealth / 4);
+
+        // The belt, or the pickup's shots, with a word when it needs one.
+        text(el.weapon, weaponName(snap.weapon));
+        if (snap.weapon !== 'mg') {
+            text(el.belt, String(snap.shots));
+            text(el.beltNote, 'shots');
+        } else if (snap.reloading > 0) {
+            text(el.belt, '...');
+            text(el.beltNote, 'Reloading');
+        } else {
+            text(el.belt, String(snap.belt));
+            const low = snap.belt / snap.beltMax < config.hud.lowBelt;
+            text(el.beltNote, snap.belt === 0 ? 'Empty. Firing reserve' : (low ? 'Low' : 'rounds'));
+        }
+
+        pips.forEach((pip, i) => pip.classList.toggle('spent', i >= snap.held));
+        text(el.radioCount, `${snap.held} of ${pips.length}`);
+        text(el.radioNext, snap.held < pips.length ? `Next in ${Math.ceil(snap.nextCall)} s` : '');
+
+        shown(el.strike, snap.strikeIn !== null);
+        if (snap.strikeIn !== null) text(el.strike, `Air strike in ${Math.ceil(snap.strikeIn)}`);
+
+        // Bars and markers, for the titans the fog is not hiding.
+        const list = shownTitans(snap.titans);
+        for (let i = 0; i < POOL; i++) {
+            const titan = list[i];
+            const bar = bars[i];
+            const marker = markers[i];
+            const at = titan ? placeBar(titan.head, frame, hud) : null;
+            const edge = titan ? edgeMarker(titan.head, frame, hud) : null;
+            shown(bar.node, Boolean(at) && !edge);
+            shown(marker.node, Boolean(edge));
+            if (at && !edge) {
+                place(bar.node, at.x, at.y);
+                bar.node.classList.toggle('held', at.held);
+                bar.fill.style.width = `${percentOf(titan.share)}%`;
+                text(bar.number, `${percentOf(titan.share)}%`);
+            }
+            if (edge) {
+                place(marker.node, edge.side === 'left' ? hud.edge : frame.width - hud.edge, edge.y);
+                // The arrow is drawn by the stylesheet, and `right` turns it.
+                marker.node.classList.toggle('right', edge.side === 'right');
+                text(marker.label, `${kindName(titan.kind)} ${percentOf(titan.share)}%`);
+            }
+        }
+
+        // The titan under the reticle, larger, with its name.
+        const focus = snap.focus === null ? null : list.find((titan) => titan.id === snap.focus);
+        shown(el.focus, Boolean(focus));
+        if (focus) {
+            text(el.focusName, kindName(focus.kind));
+            text(el.focusNumber, `${percentOf(focus.share)}%`);
+            if (el.focusFill) el.focusFill.style.width = `${percentOf(focus.share)}%`;
+        }
+
+        if (markUntil && now >= markUntil && el.mark) {
+            el.mark.className = 'hit-mark';
+            markUntil = 0;
+        }
+        if (noticeUntil && now >= noticeUntil) {
+            shown(el.notice, false);
+            noticeUntil = 0;
+        }
+        tick(now);
+    }
+
+    /** Mark the reticle: 'hit', or 'weak' for a weak point (another shape). */
+    function mark(kind, now) {
+        if (!el.mark) return;
+        el.mark.className = `hit-mark ${kind === 'weak' ? 'weak' : 'hit'}`;
+        markUntil = now + config.hud.hitMark;
+    }
+
+    /** One line, for a few seconds: a call made, or why one was refused. */
+    function notice(words, now) {
+        if (!el.notice || !words) return;
+        text(el.notice, words);
+        shown(el.notice, true);
+        noticeUntil = now + config.hud.notice;
+    }
+
+    /** The prompt, or none. */
+    function prompt(words) {
+        shown(el.prompt, Boolean(words));
+        if (words) text(el.prompt, words);
+    }
+
+    /** Queue sentences for the live region. */
+    function speak(sentences) {
+        for (const one of sentences) announcer.say(one.text, one);
+    }
+
+    /** Let the live region say its next sentence, if it is time. */
+    function tick(now) {
+        const words = announcer.next(now);
+        if (words && el.live) el.live.textContent = words;
+    }
+
+    return { show, reset, update, mark, notice, prompt, speak, tick, touch, pool: POOL };
+}

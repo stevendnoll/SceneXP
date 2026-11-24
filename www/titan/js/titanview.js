@@ -2,10 +2,10 @@
 /**
  * titanview.js - a titan, drawn.
  *
- * AT T0 A TITAN IS A STACK OF BOXES: one box a bone, on the real skeleton,
- * with a glowing seam at each of the four weak points and a soft dark blot
- * under each foot. That is enough to answer whether a hundred meters reads
- * as a hundred meters. The stone is T5, and it hangs on these same groups.
+ * UNTIL T5 A TITAN IS A STACK OF BOXES: one box a bone, on the real
+ * skeleton, a block on each knee, a glowing seam at each of the four weak
+ * points and a soft dark blot under each foot. The stone is T5, and it
+ * hangs on these same groups.
  *
  * THE SKELETON IS rig.js's, NOT A COPY OF IT. One THREE group is made for
  * each entry of `BONES`, placed at that entry's own offset, and turned each
@@ -44,30 +44,43 @@ export function blotOpacity(height, blot) {
 }
 
 /**
- * Build a titan of one build. Returns `{ group, bones, apply }`:
- * `apply(pose, place)` poses and places it, dims its seams for its distance
- * from the gun, and moves the blots under its feet.
+ * Build a titan's view. Returns `{ group, bones, blots, seam, stone, apply,
+ * rebuild, build }`. `apply(pose, place)` poses and places it, dims its
+ * seams for its distance from the gun, and moves the blots under its feet.
+ *
+ * ONE VIEW SERVES EVERY KIND. Each box is the same unit cube, scaled to its
+ * bone, so `rebuild(build)` turns a walker's view into an apex's by moving
+ * and scaling what is already there. The page makes six views once, before
+ * the first frame, and hands them out as titans are released: nothing is
+ * built, and no shader is compiled, in the middle of a fight.
  */
 export function createTitanView(build, config) {
     const look = config.titans.look;
     const group = new THREE.Group();
-    group.name = `titan-${build.kind}`;
 
     const stone = new THREE.MeshLambertMaterial({ color: look.stone, flatShading: true });
     const seam = new THREE.MeshBasicMaterial({ color: look.seam, fog: false });
     seam.userData.selfFog = true;
+    const cube = new THREE.BoxGeometry(1, 1, 1);
+
+    /** A unit cube that `shape` (a size and a center) is laid onto later. */
+    const boxed = (name, material, parent) => {
+        const mesh = new THREE.Mesh(cube, material);
+        mesh.name = name;
+        parent.add(mesh);
+        return mesh;
+    };
+    const lay = (mesh, shape) => {
+        mesh.scale.set(shape.size[0], shape.size[1], shape.size[2]);
+        mesh.position.set(shape.center[0], shape.center[1], shape.center[2]);
+    };
 
     const bones = {};
+    const boxes = {};
     for (const bone of BONES) {
         const pivot = new THREE.Group();
         pivot.name = bone.name;
-        const at = bone.at(build);
-        pivot.position.set(at[0], at[1], at[2]);
-        const shape = boxOf(build, bone);
-        const mesh = new THREE.Mesh(new THREE.BoxGeometry(shape.size[0], shape.size[1], shape.size[2]), stone);
-        mesh.position.set(shape.center[0], shape.center[1], shape.center[2]);
-        mesh.name = `${bone.name}-box`;
-        pivot.add(mesh);
+        boxes[bone.name] = boxed(`${bone.name}-box`, stone, pivot);
         bones[bone.name] = pivot;
         if (bone.parent) bones[bone.parent].add(pivot);
     }
@@ -77,31 +90,20 @@ export function createTitanView(build, config) {
 
     // A block around each knee, on the shin so it turns with it. It is the
     // knee the rules score (zones.js reads the same `kneeBoxOf`).
-    for (const which of ['L', 'R']) {
-        const shape = kneeBoxOf(build);
-        const mesh = new THREE.Mesh(new THREE.BoxGeometry(shape.size[0], shape.size[1], shape.size[2]), stone);
-        mesh.position.set(shape.center[0], shape.center[1], shape.center[2]);
-        mesh.name = `knee${which}-box`;
-        bones[`shin${which}`].add(mesh);
-    }
+    const knees = {};
+    for (const which of ['L', 'R']) knees[which] = boxed(`knee${which}-box`, stone, bones[`shin${which}`]);
 
-    for (const entry of SEAMS) {
-        const shape = seamBoxOf(build, entry);
-        const mesh = new THREE.Mesh(new THREE.BoxGeometry(shape.size[0], shape.size[1], shape.size[2]), seam);
-        mesh.position.set(shape.center[0], shape.center[1], shape.center[2]);
-        mesh.name = `seam-${entry.zone}`;
-        bones[entry.bone].add(mesh);
-    }
+    const seams = SEAMS.map((entry) => ({ entry, mesh: boxed(`seam-${entry.zone}`, seam, bones[entry.bone]) }));
 
     // The blots lie on the plain and do not turn with the titan, so they are
     // the group's children and not the feet's.
     const blots = {};
-    const radius = (build.footFront + build.footBack) * look.blot.radius;
+    const disc = new THREE.CircleGeometry(1, 20);
     for (const which of ['L', 'R']) {
         const material = new THREE.MeshBasicMaterial({
             color: 0x000000, transparent: true, opacity: look.blot.opacity, depthWrite: false
         });
-        const blot = new THREE.Mesh(new THREE.CircleGeometry(radius, 20), material);
+        const blot = new THREE.Mesh(disc, material);
         blot.rotation.x = -Math.PI / 2;
         blot.name = `blot-${which}`;
         blot.renderOrder = 1;
@@ -109,7 +111,25 @@ export function createTitanView(build, config) {
         blots[which] = blot;
     }
 
+    const view = { group, bones, blots, seam, stone, build: null };
+
+    /** Make this the view of a kind: every box and pivot to its size and place. */
+    function rebuild(next) {
+        view.build = next;
+        group.name = `titan-${next.kind}`;
+        for (const bone of BONES) {
+            const at = bone.at(next);
+            bones[bone.name].position.set(at[0], at[1], at[2]);
+            lay(boxes[bone.name], boxOf(next, bone));
+        }
+        for (const which of ['L', 'R']) lay(knees[which], kneeBoxOf(next));
+        for (const { entry, mesh } of seams) lay(mesh, seamBoxOf(next, entry));
+        const radius = (next.footFront + next.footBack) * look.blot.radius;
+        for (const which of ['L', 'R']) blots[which].scale.set(radius, radius, 1);
+    }
+
     function apply(pose, place) {
+        const made = view.build;
         for (const bone of BONES) {
             const angles = pose[bone.name] || {};
             const pivot = bones[bone.name];
@@ -124,9 +144,9 @@ export function createTitanView(build, config) {
         const [r, g, b] = seamColorAt(range, config.stages, look.seam, config.fog.color);
         seam.color.setRGB(r, g, b, THREE.SRGBColorSpace);
 
-        const frames = framesOf(build, pose, place);
+        const frames = framesOf(made, pose, place);
         for (const which of ['L', 'R']) {
-            const sole = soleOf(build, frames, which);
+            const sole = soleOf(made, frames, which);
             const blot = blots[which];
             // Just clear of the ground. At this camera a third of a meter is
             // many meters of depth along the line of sight, so it cannot fight.
@@ -135,5 +155,8 @@ export function createTitanView(build, config) {
         }
     }
 
-    return { group, bones, blots, seam, stone, apply };
+    rebuild(build);
+    view.apply = apply;
+    view.rebuild = rebuild;
+    return view;
 }

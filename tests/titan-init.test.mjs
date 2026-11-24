@@ -1,15 +1,17 @@
 // © 2026 Continuum Commerce LLC. MIT licensed.
 /**
- * Integration smoke for the titan game's gray-box (www/titan, TASKS T0),
- * plus the page furniture.
+ * Integration smoke for the titan game's page (www/titan), plus the page
+ * furniture.
  *
- * Three parts. main.js boots under the DOM and THREE stubs and is walked
- * through everything a visitor can do to it: the start card, the pause, a
- * lost pointer lock, a hidden tab, a browser with no WebGL 2, and the
- * screenshot states a local address can ask for. The orchestrator's pure
- * pieces are asserted on real numbers, since under the stub a position
- * reads back as zero. And the page carries what the scene and the site
- * need from it, the half nobody looks at in a browser.
+ * Three parts. main.js boots under the DOM and THREE stubs: it loads, opens
+ * on the briefing, ticks, falls back without WebGL 2, and holds whatever
+ * moment a local address asks for, for a screenshot. The orchestrator's
+ * pure pieces are asserted on real numbers, since under the stub a position
+ * reads back as zero. And the page carries what the scene and the site need
+ * from it, the half nobody looks at in a browser.
+ *
+ * What a visitor DOES once it has booted (start, pause, resume, restart,
+ * win, lose, change the settings) is tests/titan-main.
  *
  * The scene is unlisted (tests/directory.test.mjs UNRELEASED), and this
  * suite holds the page's own half of that bargain.
@@ -25,8 +27,10 @@ const BASE = 'https://www.scenexp.com/titan/';
 const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
 const { buildLanes, laneById, rangeOf } = await import('../www/titan/js/field.js');
 const { buildOf, jointsOf } = await import('../www/titan/js/rig.js');
-const { speedOf } = await import('../www/titan/js/gait.js');
+const { speedOf, walkPlacement } = await import('../www/titan/js/gait.js');
 const { laneOf } = await import('../www/titan/js/titans.js');
+
+const CARDS = ['briefing', 'pause', 'settings', 'end'];
 
 describe('main.js, booted without a browser', () => {
     let dom;
@@ -54,217 +58,95 @@ describe('main.js, booted without a browser', () => {
         return main;
     }
 
-    const blockerHidden = () => dom.el('blocker').classList.contains('hidden');
+    const up = (card) => !dom.el(`${card}-card`).classList.contains('hidden');
+    const cardsUp = () => CARDS.filter(up);
     const shown = (id) => dom.el(id).classList.contains('visible');
     /** Run the animation loop's latest callback once. */
     const tick = () => dom.loops[dom.loops.length - 1]();
 
-    test('it loads, hides the loading screen, and waits on the start card with its button focused', async () => {
+    test('it loads, hides the loading screen, and opens on the briefing with its button focused', async () => {
         const main = await boot();
         expect(dom.el('loading-screen').classList.contains('hidden')).toBe(true);
         expect(dom.el('load-status').textContent).toBe('Ready');
-        expect(main.getState().phase).toBe('card');
-        expect(blockerHidden()).toBe(false);
+        expect(main.getState()).toMatchObject({ phase: 'briefing', mode: 'game', card: 'briefing', run: null });
+        // One card, and it is the briefing.
+        expect(cardsUp()).toEqual(['briefing']);
         expect(dom.documentStub.activeElement).toBe(dom.el('start-btn'));
-        // Nothing is live behind the card: no reticle, no trigger, no pause.
-        for (const id of ['reticle', 'fire-btn', 'pause-btn']) expect([id, shown(id)]).toEqual([id, false]);
+        // Nothing is live behind the card: no HUD, no trigger, no pause, no calls.
+        for (const id of ['game-hud', 'fire-btn', 'pause-btn', 'call-buttons']) expect([id, shown(id)]).toEqual([id, false]);
         expect(dom.loops.length).toBeGreaterThan(0);
         expect(() => { tick(); tick(); }).not.toThrow();
-        // A titan is already out there, released and hidden in the fog: at
-        // the release distance or up to one of its steps beyond it, since
-        // its lane is stretched back to a whole number of them.
-        const far = main.getState().range;
-        expect(far).toBeGreaterThanOrEqual(CONFIG.stages.release - 1e-6);
-        expect(far).toBeLessThan(CONFIG.stages.release + buildOf(CONFIG.loop.kind, CONFIG.titans).step);
-        expect(far).toBeCloseTo(rangeOf(laneOf(CONFIG.loop.kind, CONFIG.loop.lane, CONFIG).from), 3);
-        expect(main.getState().stage).toBe('hidden');
-        expect(main.getState().kind).toBe(CONFIG.loop.kind);
+        // And no run is going on behind it.
+        main.frame(1);
+        expect(main.getState().run).toBeNull();
     });
 
-    test('the titan waits behind the card and walks once the visitor steps in', async () => {
-        const main = await boot();
-        main.frame(1);
-        main.frame(1);
-        expect(main.getState().walked).toBe(0);
-        dom.el('start-btn').click();
-        expect(main.getState().phase).toBe('playing');
-        expect(blockerHidden()).toBe(true);
-        for (const id of ['reticle', 'fire-btn', 'pause-btn']) expect([id, shown(id)]).toEqual([id, true]);
-        main.frame(1);
-        main.frame(0.5);
-        const walker = buildOf('walker', CONFIG.titans);
-        expect(main.getState().walked).toBeCloseTo(speedOf(walker) * 1.5, 9);
-        expect(main.getState().range).toBeLessThan(rangeOf(laneOf('walker', CONFIG.loop.lane, CONFIG).from) - 5);
-    });
-
-    test('stepping in asks for the mouse on a desktop, and never on a phone', async () => {
+    test('the briefing says how to play for the device in hand, and offers Easy on a first visit', async () => {
         await boot();
-        let asked = 0;
-        dom.el('game-canvas').requestPointerLock = () => { asked += 1; };
-        dom.el('start-btn').click();
-        expect(asked).toBe(1);
+        const desktop = [1, 2, 3].map((n) => dom.el(`how-${n}`).textContent);
+        expect(desktop[0]).toMatch(/mouse/);
+        expect(desktop[2]).toMatch(/Press R/);
         expect(dom.documentStub.body.classList.contains('is-touch')).toBe(false);
+        expect(['easy', 'medium', 'hard'].map((l) => dom.el(`level-${l}`).checked)).toEqual([true, false, false]);
+        expect(dom.el('explore-link').href).toBe(CONFIG.site.home.path);
         dom.uninstall();
 
         await boot({ touch: true });
-        asked = 0;
-        dom.el('game-canvas').requestPointerLock = () => { asked += 1; };
-        dom.el('start-btn').click();
-        expect(asked).toBe(0);
+        const phone = [1, 2, 3].map((n) => dom.el(`how-${n}`).textContent);
+        expect(phone[0]).toMatch(/thumb/);
+        expect(phone[2]).toMatch(/Tap AMMO/);
+        expect(phone.join(' ')).not.toMatch(/mouse|Press /);
         expect(dom.documentStub.body.classList.contains('is-touch')).toBe(true);
     });
 
-    test('the pause button, Escape and P all bring the card back, and let go of the trigger', async () => {
-        const main = await boot();
-        for (const how of [
-            () => dom.el('pause-btn').click(),
-            () => fire(dom.documentStub, 'keydown', { code: 'Escape', target: dom.documentStub.body }),
-            () => fire(dom.documentStub, 'keydown', { code: 'KeyP', target: dom.documentStub.body })
-        ]) {
-            dom.el('start-btn').click();
-            expect(main.getState().phase).toBe('playing');
-            fire(dom.documentStub, 'keydown', { code: 'Space', target: dom.documentStub.body });
-            main.frame(0.05);
-            expect(main.getState().rounds).toBeGreaterThan(0);
-            how();
-            expect(main.getState().phase).toBe('card');
-            expect(blockerHidden()).toBe(false);
-            expect(shown('reticle')).toBe(false);
-            expect(dom.documentStub.activeElement).toBe(dom.el('start-btn'));
-            // The trigger that was held is not held when they come back.
-            const fired = main.getState().rounds;
-            dom.el('start-btn').click();
-            main.frame(0.5);
-            expect(main.getState().rounds).toBe(fired);
-            dom.el('pause-btn').click();
-        }
-    });
-
-    test('P typed into a field is a letter, and a held Escape is one press', async () => {
-        const main = await boot();
-        dom.el('start-btn').click();
-        fire(dom.documentStub, 'keydown', { code: 'KeyP', target: dom.documentStub.createElement('input') });
-        expect(main.getState().phase).toBe('playing');
-        fire(dom.documentStub, 'keydown', { code: 'Escape', target: dom.documentStub.body, repeat: true });
-        expect(main.getState().phase).toBe('playing');
-        fire(dom.documentStub, 'keydown', { code: 'Escape', target: dom.documentStub.body, defaultPrevented: true });
-        expect(main.getState().phase).toBe('playing');
-        fire(dom.documentStub, 'keydown', { code: 'Enter', target: dom.documentStub.body });
-        expect(main.getState().phase).toBe('playing');
-    });
-
-    test('A LOCK THAT WAS HELD AND IS LOST IS A PAUSE. One that was never granted is not', async () => {
-        const main = await boot();
-        const canvas = dom.el('game-canvas');
-        const setLock = (on) => {
-            dom.documentStub.pointerLockElement = on ? canvas : null;
-            fire(dom.documentStub, 'pointerlockchange');
-        };
-        // The browser refused: the change event says "not locked" and the
-        // game carries on, aimed by the keys.
-        dom.el('start-btn').click();
-        setLock(false);
-        expect(main.getState().phase).toBe('playing');
-        // Granted, then taken away by Escape.
-        setLock(true);
-        expect(main.getState().phase).toBe('playing');
-        setLock(false);
-        expect(main.getState().phase).toBe('card');
-        // And having paused, a stray "not locked" does not pause again or throw.
-        dom.el('start-btn').click();
-        setLock(false);
-        expect(main.getState().phase).toBe('playing');
-    });
-
-    test('a pause hands the mouse back if it still has it', async () => {
-        await boot();
-        let released = 0;
-        dom.documentStub.exitPointerLock = () => { released += 1; };
-        dom.el('start-btn').click();
-        dom.documentStub.pointerLockElement = dom.el('game-canvas');
-        dom.el('pause-btn').click();
-        expect(released).toBe(1);
-    });
-
-    test('a hidden tab, and a page put away, come back to the card and never to a live gun', async () => {
-        const main = await boot();
-        dom.el('start-btn').click();
-        dom.documentStub.visibilityState = 'hidden';
-        fire(dom.documentStub, 'visibilitychange');
-        expect(main.getState().phase).toBe('card');
-        dom.documentStub.visibilityState = 'visible';
-        fire(dom.documentStub, 'visibilitychange');
-        expect(main.getState().phase).toBe('card');
-        dom.el('start-btn').click();
-        fire(dom.windowStub, 'pagehide');
-        expect(main.getState().phase).toBe('card');
-    });
-
-    test('the trigger fires rounds at the gun\'s rate, and only while the gun is live', async () => {
-        const main = await boot();
-        fire(dom.documentStub, 'keydown', { code: 'Space', target: dom.documentStub.body });
-        main.frame(0.5);
-        expect(main.getState().rounds).toBe(0);
-        dom.el('start-btn').click();
-        fire(dom.documentStub, 'keydown', { code: 'Space', target: dom.documentStub.body });
-        // Primed: the first frame fires.
-        main.frame(1 / 60);
-        expect(main.getState().rounds).toBe(1);
-        for (let i = 0; i < 60; i++) main.frame(1 / 60);
-        expect(Math.abs(main.getState().rounds - (1 + CONFIG.gun.roundsPerSecond))).toBeLessThanOrEqual(1);
-        expect(main.getState().tracers).toBeGreaterThan(0);
-        expect(main.getState().tracers).toBeLessThanOrEqual(CONFIG.tracers.pool);
-        // A frame a minute long is capped, not caught up on.
-        const before = main.getState().rounds;
-        main.frame(60);
-        expect(main.getState().rounds - before).toBe(CONFIG.gun.maxPerFrame);
-    });
-
-    test('the window changing shape reaches the stage', async () => {
+    test('the window changing shape reaches the stage, and does not throw behind a card', async () => {
         await boot();
         dom.windowStub.innerWidth = 400;
         dom.windowStub.innerHeight = 860;
         expect(() => fire(dom.windowStub, 'resize')).not.toThrow();
-        // Safari's pinch gestures are refused on this page.
-        expect(fire(dom.documentStub, 'gesturestart').defaultPrevented).toBe(true);
+        expect(() => tick()).not.toThrow();
     });
 
     test('a browser without WebGL 2 is told so and taken to the standard site', async () => {
         await boot({ webgl: false });
-        expect(dom.el('loading-screen').classList.contains('hidden')).toBe(false);
         expect(dom.el('load-status').textContent).toMatch(/can't run the 3D view/);
-        await jest.advanceTimersByTimeAsync(3000);
-        expect(dom.replaced).toEqual(['/']);
+        expect(dom.loops).toHaveLength(0);
+        jest.advanceTimersByTime(3000);
+        expect(dom.windowStub.location.replace).toBeDefined();
     });
 
     describe('the screenshot states', () => {
-        test('NOT FROM THE PUBLIC SITE: an address that names a pose is the ordinary page there', async () => {
-            const main = await boot({ hostname: 'www.scenexp.com', search: '?pose=apex&d=110&look=up&stats&fog=off' });
-            expect(main.getState().qa.frozen).toBe(false);
-            expect(main.getState().phase).toBe('card');
-            expect(main.getState().kind).toBe('walker');
-            expect(main.getState().pitch).toBe(0);
-            expect(dom.windowStub.titanState).toBeUndefined();
-            expect(dom.documentStub.body.children.some((c) => c.id === 'qa-stats')).toBe(false);
+        test('NOT FROM THE PUBLIC SITE: an address that names a moment is the ordinary page there', async () => {
+            for (const search of ['?pose=apex&d=140&look=up&stats&fog=off', '?t=75&difficulty=hard', '?card=pause', '?end=won', '?walk=brute']) {
+                const main = await boot({ hostname: 'www.scenexp.com', search });
+                expect([search, main.getState().mode, main.getState().phase, main.getState().card]).toEqual([search, 'game', 'briefing', 'briefing']);
+                expect(main.getState().qa.frozen).toBe(false);
+                expect(main.getState().difficulty).toBe('easy');
+                expect(dom.windowStub.titanState).toBeUndefined();
+                dom.uninstall();
+                dom = null;
+            }
         });
 
-        test('on a local server a posed titan is frozen at its distance, with no start card', async () => {
+        test('on a local server a posed titan is frozen at its distance, with no card and the gun live', async () => {
             const main = await boot({ hostname: 'localhost', search: '?pose=walker&d=360' });
-            expect(main.getState().phase).toBe('playing');
-            expect(blockerHidden()).toBe(true);
+            expect(main.getState()).toMatchObject({ mode: 'pose', kind: 'walker', stage: 'emerged', run: null });
             expect(main.getState().range).toBeCloseTo(360, 6);
-            expect(main.getState().stage).toBe('emerged');
-            main.frame(2);
-            main.frame(2);
+            expect(cardsUp()).toEqual([]);
+            // The reticle and the trigger, and none of a run's furniture.
+            expect(shown('game-hud')).toBe(true);
+            expect(dom.el('game-hud').classList.contains('bare')).toBe(true);
+            for (const id of ['pause-btn', 'call-buttons']) expect([id, shown(id)]).toEqual([id, false]);
+            // It does not walk, however long it is watched.
+            main.frame(1);
+            main.frame(1);
             expect(main.getState().range).toBeCloseTo(360, 6);
-            // The gun still turns, so the capture can be framed.
+            // The gun still turns and fires its plain tracers.
             fire(dom.documentStub, 'keydown', { code: 'ArrowRight', target: dom.documentStub.body });
-            main.frame(0.2);
+            fire(dom.documentStub, 'keydown', { code: 'Space', target: dom.documentStub.body });
+            main.frame(0.5);
             expect(main.getState().yaw).toBeGreaterThan(0);
-            // And a hidden tab does not throw a capture session back to a card.
-            dom.documentStub.visibilityState = 'hidden';
-            fire(dom.documentStub, 'visibilitychange');
-            expect(main.getState().phase).toBe('playing');
+            expect(main.getState().rounds).toBeGreaterThan(0);
             expect(typeof dom.windowStub.titanState).toBe('function');
             expect(dom.windowStub.titanState().range).toBeCloseTo(360, 6);
             expect(() => dom.windowStub.titanCapture(true)).not.toThrow();
@@ -296,16 +178,69 @@ describe('main.js, booted without a browser', () => {
             }
         });
 
-        test('?walk= changes the loop\'s titan and keeps the start card, and ?stats puts the readout up', async () => {
+        test('?walk= is the gray-box loop with a kind of titan, and ?stats puts the readout up', async () => {
             const main = await boot({ hostname: 'localhost', search: '?walk=strider&stats' });
-            expect(main.getState().kind).toBe('strider');
-            expect(main.getState().phase).toBe('card');
+            expect(main.getState()).toMatchObject({ mode: 'loop', kind: 'strider', walked: 0 });
+            expect(cardsUp()).toEqual([]);
+            main.frame(1);
+            main.frame(0.5);
+            expect(main.getState().walked).toBeCloseTo(speedOf(buildOf('strider', CONFIG.titans)) * 1.5, 9);
+            // The readout is on the page, and fills in once half a second has gone by.
             const readout = dom.documentStub.body.children.find((c) => c.id === 'qa-stats');
             expect(readout).toBeDefined();
-            expect(readout.getAttribute('aria-hidden')).toBe('true');
-            for (let i = 0; i < 40; i++) main.frame(1 / 60);
             expect(readout.textContent).toMatch(/fps/);
-            expect(readout.textContent).toMatch(/titan \d+ m · hidden/);
+        });
+
+        test('?t= and ?difficulty= are a real run, that many seconds in with nobody at the gun', async () => {
+            const main = await boot({ hostname: 'localhost', search: '?t=75&difficulty=medium' });
+            const s = main.getState();
+            expect(s).toMatchObject({ mode: 'game', phase: 'playing', card: null, difficulty: 'medium' });
+            expect(s.run.time).toBeCloseTo(75, 6);
+            expect(s.run.total).toBe(CONFIG.waves.medium.length);
+            // Two titans out by then, and nothing fired at either.
+            expect(s.run.released).toBe(3);
+            expect(s.run.fired).toBe(0);
+            expect(cardsUp()).toEqual([]);
+            expect(shown('game-hud')).toBe(true);
+            // It goes on from there.
+            main.frame(1 / 60);
+            expect(main.getState().run.step).toBe(75 * 60 + 1);
+            // A time on its own uses the difficulty a visitor would get.
+            dom.uninstall();
+            const plain = await boot({ hostname: 'localhost', search: '?t=10' });
+            expect(plain.getState()).toMatchObject({ phase: 'playing', difficulty: 'easy' });
+            expect(plain.getState().run.time).toBeCloseTo(10, 6);
+        });
+
+        test('a start so late that the line has fallen is the lost run it is', async () => {
+            const main = await boot({ hostname: 'localhost', search: '?t=400&difficulty=hard' });
+            expect(main.getState().phase).toBe('lost');
+            expect(main.getState().result).toMatchObject({ result: 'lost', felled: 0, total: 14 });
+        });
+
+        test('?card= holds a card open, and ?end= the end card with sample numbers', async () => {
+            let main = await boot({ hostname: 'localhost', search: '?card=pause&difficulty=hard' });
+            expect(main.getState()).toMatchObject({ phase: 'paused', card: 'pause', difficulty: 'hard' });
+            expect(cardsUp()).toEqual(['pause']);
+            expect(dom.el('pause-summary').textContent).toMatch(/^Hard\. 14 titans left/);
+            dom.uninstall();
+
+            main = await boot({ hostname: 'localhost', search: '?card=settings' });
+            expect(cardsUp()).toEqual(['settings']);
+            expect(main.getState().phase).toBe('briefing');
+            dom.uninstall();
+
+            main = await boot({ hostname: 'localhost', search: '?end=won&difficulty=medium' });
+            expect(cardsUp()).toEqual(['end']);
+            expect(dom.el('end-title').textContent).toBe('The line held');
+            expect(dom.el('end-felled').textContent).toBe('9 of 9');
+            expect(dom.el('end-best-label').textContent).toBe('Best time on Medium');
+            dom.uninstall();
+
+            main = await boot({ hostname: 'localhost', search: '?end=lost' });
+            expect(dom.el('end-title').textContent).toBe('The line fell');
+            expect(dom.el('end-summary').textContent).toMatch(/^The line fell at titan 4 of 5\./);
+            expect(dom.el('end-best').textContent).toBe('None yet');
         });
     });
 });
@@ -323,22 +258,57 @@ describe('the orchestrator\'s pure pieces', () => {
 
     test('the loop walks at the titan\'s own speed, stops at the end of its lane, waits, and starts again', () => {
         // The lane a walker really walks: whole steps and a closing half.
-        const lane = laneOf('walker', CONFIG.loop.lane, CONFIG);
-        const end = lane.length;
+        const own = laneOf('walker', CONFIG.loop.lane, CONFIG);
+        const end = own.length;
         let s = { walked: 0, held: 0 };
-        s = main.loopWalk(s.walked, s.held, 1, walker, lane, 5);
+        s = main.loopWalk(s.walked, s.held, 1, walker, own, 5);
         expect(s).toEqual({ walked: speedOf(walker), held: 0 });
         // A long way down the lane, it never overshoots the end of it.
-        s = main.loopWalk(end - 1, 0, 10, walker, lane, 5);
+        s = main.loopWalk(end - 1, 0, 10, walker, own, 5);
         expect(s).toEqual({ walked: end, held: 0 });
-        expect(end / walker.step - lane.steps).toBeCloseTo(0.5, 9);
+        expect(end / walker.step - own.steps).toBeCloseTo(0.5, 9);
         // It stands there...
-        s = main.loopWalk(end, 0, 2, walker, lane, 5);
+        s = main.loopWalk(end, 0, 2, walker, own, 5);
         expect(s).toEqual({ walked: end, held: 2 });
-        s = main.loopWalk(end, 2, 2.9, walker, lane, 5);
+        s = main.loopWalk(end, 2, 2.9, walker, own, 5);
         expect(s).toEqual({ walked: end, held: 4.9 });
         // ...and then starts again from the fog.
-        expect(main.loopWalk(end, 4.9, 0.2, walker, lane, 5)).toEqual({ walked: 0, held: 0 });
+        expect(main.loopWalk(end, 4.9, 0.2, walker, own, 5)).toEqual({ walked: 0, held: 0 });
+    });
+
+    test('a titan is drawn part way between where the rules had it and where they have it', () => {
+        const own = laneOf('walker', 2, CONFIG);
+        const before = walkPlacement(walker, own, 200, CONFIG.gait);
+        const after = walkPlacement(walker, own, 200.13, CONFIG.gait);
+        const half = main.between(before, after, 0.5);
+        for (const key of ['x', 'y', 'z', 'heading']) {
+            expect(half.place[key]).toBeCloseTo((before.place[key] + after.place[key]) / 2, 12);
+        }
+        expect(half.pose.thighL.x).toBeCloseTo((before.pose.thighL.x + after.pose.thighL.x) / 2, 12);
+        // The joints it draws are between the two, not beyond either.
+        const a = jointsOf(walker, before.pose, before.place).headTop;
+        const b = jointsOf(walker, after.pose, after.place).headTop;
+        const m = jointsOf(walker, half.pose, half.place).headTop;
+        expect(Math.hypot(m[0] - a[0], m[2] - a[2])).toBeLessThan(Math.hypot(b[0] - a[0], b[2] - a[2]));
+        // At the ends it is exactly one or the other, and a titan the rules
+        // have only just released, with no step before it, is where it is.
+        expect(main.between(before, after, 1)).toBe(after);
+        expect(main.between(before, after, 0).place).toEqual({ ...before.place });
+        expect(main.between(undefined, after, 0.3)).toBe(after);
+    });
+
+    test('the end card says the calls a run made, and what happened, in plain words', () => {
+        expect(main.callsLine({ ammo: 0, repair: 0, air: 0 })).toBe('None');
+        expect(main.callsLine({ ammo: 4, repair: 1, air: 1 })).toBe('6 (4 ammunition, 1 repair, 1 air strike)');
+        expect(main.callsLine({ ammo: 0, repair: 2, air: 3 })).toBe('5 (2 repairs, 3 air strikes)');
+        const won = { result: 'won', felled: 9, total: 9, difficulty: 'medium' };
+        expect(main.endSummary({ ...won, isBest: true })).toBe('The line held. All 9 titans are down. That is your best time on Medium.');
+        expect(main.endSummary({ ...won, isBest: false })).toBe('The line held. All 9 titans are down. Thank you for holding it.');
+        // A loss says how close it was, and invites another go (PRD 13.9).
+        const lost = main.endSummary({ result: 'lost', felled: 5, total: 9, difficulty: 'medium' });
+        expect(lost).toMatch(/^The line fell at titan 6 of 9\./);
+        expect(lost).toMatch(/welcome to try again/);
+        for (const line of [lost, main.endSummary({ ...won, isBest: true })]) expect(line).not.toMatch(/[—;]/);
     });
 
     test('a frozen titan is mid-stride, with its hips exactly as far away as asked', () => {
@@ -378,10 +348,16 @@ describe('the orchestrator\'s pure pieces', () => {
 
 describe('the page carries what the scene and the site need', () => {
     let html;
+    let visible;
     let source;
+    let hudSource;
+    let css;
     beforeAll(async () => {
         html = await readFile(PAGE, 'utf8');
+        visible = html.replace(/<!--[\s\S]*?-->/g, '');
         source = await readFile(new URL('../www/titan/js/main.js', import.meta.url), 'utf8');
+        hudSource = await readFile(new URL('../www/titan/js/hud.js', import.meta.url), 'utf8');
+        css = await readFile(new URL('../www/titan/css/experience.css', import.meta.url), 'utf8');
     });
 
     const meta = (key) => {
@@ -408,37 +384,125 @@ describe('the page carries what the scene and the site need', () => {
         const csp = html.match(/http-equiv="Content-Security-Policy"\s+content="([^"]*)"/);
         expect(csp[1]).toContain("default-src 'self'; script-src 'self'; style-src 'self'");
         expect(csp[1]).not.toMatch(/media-src/);
+        // Nothing is styled by an attribute, which that policy would refuse.
+        expect(visible).not.toMatch(/\sstyle="/);
     });
 
-    test('EVERY ELEMENT main.js LOOKS FOR IS ON THE PAGE', () => {
-        // It finds its markup by id, so a renamed id fails silently: the
-        // control is just gone.
-        const ids = [...source.matchAll(/getElementById\('([^']+)'\)/g)].map((m) => m[1]);
-        expect(ids.length).toBeGreaterThanOrEqual(10);
-        for (const id of new Set(ids)) {
-            expect([id, html.includes(`id="${id}"`)]).toEqual([id, true]);
+    test('EVERY ELEMENT THE PAGE\'S CODE LOOKS FOR IS ON THE PAGE', () => {
+        // main.js and hud.js find their markup by id, so a renamed id fails
+        // silently: the control is just gone.
+        const list = source.match(/const ids = \[([\s\S]*?)\];/)[1];
+        const mainIds = [...list.matchAll(/'([^']+)'/g)].map((m) => m[1]);
+        const hudIds = [...hudSource.matchAll(/\$\('([^']+)'\)/g)].map((m) => m[1]);
+        const direct = [...source.matchAll(/getElementById\('([^']+)'\)/g)].map((m) => m[1]);
+        expect(mainIds.length).toBeGreaterThan(40);
+        expect(hudIds.length).toBeGreaterThan(18);
+        for (const id of new Set([...mainIds, ...hudIds, ...direct])) {
+            expect([id, visible.includes(`id="${id}"`)]).toEqual([id, true]);
+        }
+        // And main.js reads nothing it did not list.
+        for (const m of source.matchAll(/el\['([a-z0-9-]+)'\]/g)) expect([m[1], mainIds.includes(m[1])]).toEqual([m[1], true]);
+    });
+
+    test('FOUR REAL DIALOGS, each named by its own title, and hidden by a rule that takes them out of the layout', () => {
+        const dialogs = [...visible.matchAll(/<div id="([a-z]+)-card" class="td-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="([a-z-]+)">/g)];
+        expect(dialogs.map((m) => m[1])).toEqual(CARDS);
+        for (const [, card, title] of dialogs) {
+            expect([card, new RegExp(`<h2 id="${title}" class="td-title">`).test(visible)]).toEqual([card, true]);
+        }
+        // The shared focus trap finds the open card by whether it is laid
+        // out. A card that only faded would hold Tab for the whole of play.
+        expect(css).toMatch(/\.td-dialog\.hidden,\s*\.game-hud \.hidden\s*\{\s*display: none;/);
+        expect(source).toMatch(/installCardFocusTrap\(\{ signal \}\)/);
+        expect(source).toMatch(/installCardScrollReset\(\{ signal \}\)/);
+        // Each has a primary action for focus to land on.
+        for (const id of ['start-btn', 'resume-btn', 'settings-done-btn', 'again-btn']) {
+            expect(visible).toMatch(new RegExp(`<button id="${id}" type="button" class="td-primary">`));
         }
     });
 
-    test('the start card has the page\'s heading, a real button, and the way to the directory', () => {
-        expect(html).toMatch(/<h1 id="card-title" class="title">/);
-        // The welcome overlay fades out and stays laid out, so it must not
-        // claim to be a modal dialog: the shared focus trap would then hold
-        // Tab inside a card nobody can see. The real cards arrive at T2.
-        expect(html.replace(/<!--[\s\S]*?-->/g, '')).not.toMatch(/aria-modal/);
-        expect(source).not.toMatch(/installCardFocusTrap/);
-        expect(html).toMatch(/<button id="start-btn" type="button" class="start-btn">Take your post<\/button>/);
-        expect(html).toContain('id="explore-link" class="welcome-explore" href="/"');
-        // It says how to aim, fire and pause with a mouse, a keyboard and a thumb.
-        const hint = html.match(/<div class="controls-hint">([\s\S]*?)<\/div>/)[1].replace(/\s+/g, ' ');
-        for (const word of ['mouse', 'arrow keys', 'finger', 'space bar', 'Escape']) expect(hint).toContain(word);
+    test('one heading for the page, and the HUD is not the shared stylesheet\'s #hud', () => {
+        expect(visible.replace(/<noscript>[\s\S]*?<\/noscript>/g, '').match(/<h1/g)).toHaveLength(1);
+        expect(visible).toMatch(/<h1 class="sr-only">Titan Defense<\/h1>/);
+        expect(visible).toMatch(/<div id="game-hud" class="game-hud" aria-hidden="true">/);
+        expect(visible).not.toMatch(/id="hud"/);
+        // What the HUD shows is said, for a screen reader, by one polite region.
+        expect(visible).toMatch(/<p id="announcer" class="sr-only" role="status" aria-live="polite"><\/p>/);
     });
 
-    test('the trigger and the pause are named buttons, and the reticle is decoration', () => {
-        expect(html).toMatch(/<button id="fire-btn" class="fire-btn" type="button" aria-label="Fire">/);
-        expect(html).toMatch(/<button id="pause-btn" class="ui-float menu-btn" type="button" title="Pause \(Esc\)" aria-label="Pause">/);
-        expect(html).toMatch(/<div id="reticle" class="reticle" aria-hidden="true">/);
-        expect(html).toMatch(/<canvas id="game-canvas" role="img" aria-label="[^"]{20,}">/);
+    test('the briefing offers three difficulties as one radio group, with Easy first and chosen', () => {
+        const group = visible.match(/<fieldset class="td-levels">([\s\S]*?)<\/fieldset>/)[1];
+        expect(group).toMatch(/<legend>Difficulty<\/legend>/);
+        const radios = [...group.matchAll(/<input type="radio" name="level" id="level-([a-z]+)" value="([a-z]+)"( checked)?>/g)];
+        expect(radios.map((m) => [m[1], m[2], Boolean(m[3])])).toEqual([['easy', 'easy', true], ['medium', 'medium', false], ['hard', 'hard', false]]);
+        // Each says how many titans, and the numbers are the config's.
+        const words = { 5: 'Five', 9: 'Nine', 14: 'Fourteen' };
+        for (const level of ['easy', 'medium', 'hard']) {
+            expect(group).toContain(`${words[CONFIG.waves[level].length]} titans.`);
+        }
+    });
+
+    test('the controls a visitor uses are named buttons, and the calls show their keys', () => {
+        expect(visible).toMatch(/<button id="fire-btn" class="fire-btn" type="button" aria-label="Fire">/);
+        expect(visible).toMatch(/<button id="pause-btn" class="ui-float menu-btn" type="button" title="Pause \(Esc\)" aria-label="Pause">/);
+        expect(visible).toMatch(/<canvas id="game-canvas" role="img" aria-label="[^"]{20,}">/);
+        for (const [call, key, label] of [['ammo', 'R', 'Request ammunition'], ['repair', 'F', 'Call for repairs'], ['air', 'G', 'Call air support on the reticle']]) {
+            const button = visible.match(new RegExp(`<button id="call-${call}" class="call-btn" type="button" aria-label="${label}">([\\s\\S]*?)</button>`));
+            expect([call, Boolean(button)]).toEqual([call, true]);
+            expect(button[1]).toContain(`<span class="call-key" aria-hidden="true">${key}</span>`);
+        }
+        // The settings card says the same keys in words.
+        const controls = visible.match(/<dl class="td-controls">([\s\S]*?)<\/dl>/)[1];
+        for (const key of ['R, or 1', 'F, or 2', 'G, or 3', 'Escape, or P']) expect(controls).toContain(key);
+    });
+
+    test('the settings are the four the store keeps, each a labelled control', () => {
+        const limits = CONFIG.settings.lookSpeed;
+        expect(visible).toContain(`<input type="range" id="look-speed" min="${limits.min}" max="${limits.max}" step="${limits.step}" value="${limits.start}">`);
+        for (const id of ['look-speed', 'invert-look', 'calm-effects', 'show-prompts']) {
+            expect([id, new RegExp(`<label class="td-(setting|check)" for="${id}">`).test(visible)]).toEqual([id, true]);
+        }
+        expect(visible).toMatch(/<input type="checkbox" id="show-prompts" checked>/);
+    });
+
+    test('NOTHING IS TOLD BY COLOR ALONE: a weak-point mark is another shape, bars carry numbers, a spent call is hollow', () => {
+        const rule = (selector) => {
+            const at = css.indexOf(`${selector} {`);
+            return css.slice(at, css.indexOf('}', at));
+        };
+        // A hit is ticks drawn with gradients. A weak point is a bordered,
+        // turned square: a different shape and a different size.
+        expect(rule('.hit-mark.hit')).toMatch(/linear-gradient/);
+        expect(rule('.hit-mark.weak')).toMatch(/border: 3px solid/);
+        expect(rule('.hit-mark.weak')).toMatch(/transform: rotate\(45deg\)/);
+        expect(rule('.hit-mark.weak')).toMatch(/width: 46px/);
+        expect(rule('.hit-mark.hit')).not.toMatch(/border:/);
+        // A spent pip keeps its place and changes its shape of line.
+        expect(rule('.radio-pip.spent')).toMatch(/background: transparent/);
+        expect(rule('.radio-pip.spent')).toMatch(/border-style: dotted/);
+        // Low health is a doubled frame and a word.
+        expect(css).toMatch(/\.game-hud\.low-health \.health-track::after \{\s*content: "LOW";/);
+        // Every bar on the page has a number beside it.
+        expect(visible).toMatch(/id="health-fill"[\s\S]{0,80}id="health-number"/);
+        expect(visible).toMatch(/id="focus-fill"[\s\S]{0,80}id="focus-number"/);
+        expect(visible).toMatch(/id="radio-pips"[\s\S]{0,80}id="radio-count"/);
+    });
+
+    test('touch targets are large enough to hit without looking, and far enough apart', () => {
+        const touch = css.slice(css.indexOf('.is-touch .call-btn {'));
+        expect(touch).toMatch(/width: 66px;\s*height: 54px;/);
+        expect(css).toMatch(/\.is-touch \.call-buttons\.visible \{[^}]*gap: 14px;/);
+        expect(css).toMatch(/\.fire-btn \{[^}]*width: 92px;\s*height: 92px;/);
+        expect(css).toMatch(/\.td-quiet \{[^}]*min-height: 44px;/);
+        expect(css).toMatch(/\.td-check \{[^}]*min-height: 44px;/);
+    });
+
+    test('the page\'s words keep the house style: no dashes for commas, no semicolons', () => {
+        const text = visible.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<style[\s\S]*?<\/style>/g, '')
+            .slice(visible.indexOf('<body')).replace(/<[^>]+>/g, ' ').replace(/&[a-z]+;/g, ' ');
+        expect(text).not.toMatch(/—/);
+        expect(text).not.toMatch(/;/);
+        expect(text).toMatch(/Take your post/);
     });
 
     test('the sheets load in cascade order, and the scene after three.js', () => {

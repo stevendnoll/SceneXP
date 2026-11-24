@@ -1,0 +1,541 @@
+// © 2026 Continuum Commerce LLC. MIT licensed.
+/**
+ * The HUD (www/titan/js/hud.js, TASKS T2).
+ *
+ * The rules of placing are pure, and held here on numbers: where a point in
+ * the world is in the frame (checked against a real three.js camera), a
+ * titan's bar held to the frame's edge when its head is out of it, a marker
+ * for one off to a side, and nothing at all for a titan the fog is hiding.
+ *
+ * Then the live region, which must say what matters without becoming noise,
+ * and the HUD's own half of the page, driven through a stand-in document.
+ */
+import { loadRealThree } from './helpers/real-three.mjs';
+import { installDom } from './helpers/dom-stub.mjs';
+import { installThree, uninstallAll } from './helpers/three-stub.mjs';
+
+const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
+const {
+    clockText, kindName, weaponName, levelName, callText, refusalText, sideOf, percentOf,
+    projectToFrame, aimOfFrame, toPixels, placeBar, edgeMarker, shownTitans, healthQuarter,
+    createAnnouncer, sentencesFor, resultLine, accuracyOf, createHud
+} = await import('../www/titan/js/hud.js');
+const { REFUSALS } = await import('../www/titan/js/radio.js');
+const { createSim } = await import('../www/titan/js/sim.js');
+const { fovFor, aimCamera } = await import('../www/titan/js/stage.js');
+const { aimRay } = await import('../www/titan/js/field.js');
+
+const DEG = Math.PI / 180;
+const EYE = [0, CONFIG.seat.eyeHeight, 0];
+const HUD = { ...CONFIG.hud, barHalf: 46 };
+const WIDE = { width: 1280, height: 720 };
+const TALL = { width: 390, height: 844 };
+const viewOf = (frame, yaw = 0, pitch = 0) => {
+    const aspect = frame.width / frame.height;
+    return { eye: EYE, yaw, pitch, fov: fovFor(aspect, CONFIG.lens), aspect };
+};
+
+describe('words', () => {
+    test('a clock is minutes and seconds, and never negative or not a number', () => {
+        expect(clockText(0)).toBe('0:00');
+        expect(clockText(59.9)).toBe('0:59');
+        expect(clockText(60)).toBe('1:00');
+        expect(clockText(412.5)).toBe('6:52');
+        expect(clockText(-3)).toBe('0:00');
+        expect(clockText(undefined)).toBe('0:00');
+    });
+
+    test('every kind, weapon and difficulty has a name, and a stranger has a plain one', () => {
+        for (const kind of Object.keys(CONFIG.titans.kinds)) expect(kindName(kind)).toMatch(/^[A-Z][a-z]+$/);
+        for (const weapon of ['mg', ...Object.keys(CONFIG.weapons)]) expect(weaponName(weapon)).toMatch(/^[A-Z]/);
+        expect(['easy', 'medium', 'hard'].map(levelName)).toEqual(['Easy', 'Medium', 'Hard']);
+        expect(kindName('kraken')).toBe('Titan');
+        expect(weaponName('spoon')).toBe('Machine gun');
+    });
+
+    test('EVERY REFUSAL THE RADIO CAN GIVE HAS ITS SENTENCE, and every call its confirmation', () => {
+        const said = new Set();
+        for (const reason of REFUSALS) {
+            const words = refusalText(reason);
+            expect([reason, words.length > 15]).toEqual([reason, true]);
+            said.add(words);
+        }
+        // Each its own: "the radio is busy" is not the answer to everything.
+        expect(said.size).toBe(REFUSALS.length);
+        for (const call of ['ammo', 'repair', 'air']) expect(callText(call)).toMatch(/\.$/);
+        expect(callText('air')).toMatch(/Ten seconds/);
+        expect(refusalText('something new')).toBe(refusalText('no-calls'));
+    });
+
+    test('the house style: no dashes for commas, no semicolons, a full stop on every sentence', () => {
+        const all = [...REFUSALS.map(refusalText), ...['ammo', 'repair', 'air'].map(callText),
+            resultLine({ result: 'won', felled: 9, total: 9 }), resultLine({ result: 'lost', felled: 3, total: 9 })];
+        for (const words of all) {
+            expect(words).not.toMatch(/[—;]/);
+            expect(words).toMatch(/\.$/);
+        }
+    });
+
+    test('a side is said in words, and a share as a percent that is never nothing while anything is left', () => {
+        expect(sideOf(-0.5)).toBe('on the left');
+        expect(sideOf(0.5)).toBe('on the right');
+        expect(sideOf(0.1)).toBe('straight ahead');
+        expect(percentOf(1)).toBe(100);
+        expect(percentOf(0.004)).toBe(1);
+        expect(percentOf(0)).toBe(0);
+        expect(percentOf(7)).toBe(100);
+        expect(percentOf(NaN)).toBe(0);
+    });
+
+    test('what happened, and how the shooting went', () => {
+        expect(resultLine({ result: 'won', felled: 14, total: 14 })).toBe('The line held. All 14 titans are down.');
+        // A loss says which titan it fell at: the one that was not felled.
+        expect(resultLine({ result: 'lost', felled: 5, total: 9 })).toBe('The line fell at titan 6 of 9.');
+        expect(resultLine({ result: 'lost', felled: 9, total: 9 })).toBe('The line fell at titan 9 of 9.');
+        expect(accuracyOf({ fired: 200, hits: 150, weak: 60 })).toEqual({ accuracy: 75, weak: 40 });
+        expect(accuracyOf({ fired: 0, hits: 0, weak: 0 })).toEqual({ accuracy: 0, weak: 0 });
+    });
+});
+
+describe('WHERE A POINT IS IN THE FRAME', () => {
+    let THREE;
+    beforeAll(async () => { THREE = await loadRealThree(); });
+
+    test('the HUD\'s arithmetic is the camera\'s, for any aim, on a wide frame and a tall one', () => {
+        const points = [[0, 60, -380], [120, 5, -200], [-80, 190, -140], [30, 13, -60], [-300, 0, -650]];
+        for (const frame of [WIDE, TALL]) {
+            for (const [yaw, pitch] of [[0, 0], [0.6, 0.2], [-1.0, 0.9], [0.3, -0.1]]) {
+                const view = viewOf(frame, yaw, pitch);
+                const camera = new THREE.PerspectiveCamera(view.fov, view.aspect, CONFIG.lens.near, CONFIG.lens.far);
+                camera.position.set(...EYE);
+                camera.rotation.order = 'YXZ';
+                aimCamera(camera, yaw, pitch);
+                camera.updateMatrixWorld(true);
+                for (const point of points) {
+                    const mine = projectToFrame(point, view);
+                    const real = new THREE.Vector3(...point).project(camera);
+                    // In front of the camera the two agree to a hair.
+                    if (mine.ahead) {
+                        expect(mine.x).toBeCloseTo(real.x, 6);
+                        expect(mine.y).toBeCloseTo(real.y, 6);
+                    }
+                }
+            }
+        }
+    });
+
+    test('straight down the sight is the middle, right is right, up is up, and behind is behind', () => {
+        const view = viewOf(WIDE, 0.4, 0.3);
+        const d = aimRay(0.4, 0.3);
+        const ahead = projectToFrame([EYE[0] + d[0] * 200, EYE[1] + d[1] * 200, EYE[2] + d[2] * 200], view);
+        expect(ahead.x).toBeCloseTo(0, 12);
+        expect(ahead.y).toBeCloseTo(0, 12);
+        expect(ahead.ahead).toBe(true);
+        const level = viewOf(WIDE);
+        expect(projectToFrame([50, 13, -200], level).x).toBeGreaterThan(0);
+        expect(projectToFrame([0, 60, -200], level).y).toBeGreaterThan(0);
+        expect(projectToFrame([0, 13, 50], level).ahead).toBe(false);
+        // The frame's top edge is at the half field of view.
+        const top = Math.tan(level.fov * DEG / 2) * 200;
+        expect(projectToFrame([0, 13 + top, -200], level).y).toBeCloseTo(1, 9);
+    });
+
+    test('A TAP ON THE GLASS IS A DIRECTION: the aim of a place in the frame is the reverse of projecting to it', () => {
+        for (const frame of [WIDE, TALL]) {
+            for (const [yaw, pitch] of [[0, 0], [0.5, 0.25], [-0.9, 0.6]]) {
+                const view = viewOf(frame, yaw, pitch);
+                for (const [nx, ny] of [[0, 0], [0.7, -0.4], [-0.9, 0.9], [0.2, 0.6]]) {
+                    const at = aimOfFrame(nx, ny, view);
+                    const d = aimRay(at.yaw, at.pitch);
+                    const back = projectToFrame([EYE[0] + d[0] * 100, EYE[1] + d[1] * 100, EYE[2] + d[2] * 100], view);
+                    expect(back.x).toBeCloseTo(nx, 9);
+                    expect(back.y).toBeCloseTo(ny, 9);
+                }
+                // The middle of the frame is where the gun points.
+                const middle = aimOfFrame(0, 0, view);
+                expect(middle.yaw).toBeCloseTo(yaw, 12);
+                expect(middle.pitch).toBeCloseTo(pitch, 12);
+            }
+        }
+    });
+
+    test('pixels run from the top left corner, down', () => {
+        expect(toPixels({ x: -1, y: 1 }, WIDE)).toEqual({ x: 0, y: 0 });
+        expect(toPixels({ x: 1, y: -1 }, WIDE)).toEqual({ x: 1280, y: 720 });
+        expect(toPixels({ x: 0, y: 0 }, TALL)).toEqual({ x: 195, y: 422 });
+    });
+});
+
+describe('A TITAN\'S BAR IS HELD TO THE FRAME\'S EDGE (PRD 8.6.2)', () => {
+    test('above the head, while the head is in the frame', () => {
+        const head = { x: 0.2, y: 0.3, ahead: true };
+        const at = placeBar(head, WIDE, HUD);
+        const pixel = toPixels(head, WIDE);
+        expect(at).toEqual({ x: pixel.x, y: pixel.y - HUD.headroom, held: false });
+    });
+
+    test('a head out of the top of the frame: the bar is held at the top of the clear band, under it', () => {
+        // A walker at the line, the gun level: its head is far above the frame.
+        const head = projectToFrame([0, 100, -90], viewOf(WIDE));
+        expect(head.y).toBeGreaterThan(1);
+        const at = placeBar(head, WIDE, HUD);
+        expect(at.held).toBe(true);
+        expect(at.y).toBe(HUD.top);
+        expect(at.x).toBeCloseTo(WIDE.width / 2, 6);
+    });
+
+    test('never over the chips at the top or the gauges at the bottom, and never off either side', () => {
+        for (const frame of [WIDE, TALL]) {
+            for (let x = -1.6; x <= 1.6; x += 0.2) {
+                for (let y = -1.6; y <= 1.6; y += 0.2) {
+                    const at = placeBar({ x, y, ahead: true }, frame, HUD);
+                    expect(at.y).toBeGreaterThanOrEqual(HUD.top);
+                    expect(at.y).toBeLessThanOrEqual(frame.height - HUD.bottom);
+                    expect(at.x).toBeGreaterThanOrEqual(HUD.edge + HUD.barHalf);
+                    expect(at.x).toBeLessThanOrEqual(frame.width - HUD.edge - HUD.barHalf);
+                    // Held exactly when it is not where the head would put it.
+                    const want = toPixels({ x, y }, frame);
+                    expect(at.held).toBe(at.x !== want.x || at.y !== want.y - HUD.headroom);
+                }
+            }
+        }
+    });
+
+    test('nothing for a head behind the camera, or for no head at all', () => {
+        expect(placeBar({ x: 0, y: 0, ahead: false }, WIDE, HUD)).toBeNull();
+        expect(placeBar(null, WIDE, HUD)).toBeNull();
+    });
+
+    test('a titan off to one side gets a marker at that edge, at its own height, and one in the frame gets none', () => {
+        expect(edgeMarker({ x: 0.9, y: 0.2, ahead: true }, WIDE, HUD)).toBeNull();
+        expect(edgeMarker({ x: 0.2, y: 3, ahead: true }, WIDE, HUD)).toBeNull();
+        const left = edgeMarker({ x: -1.4, y: 0, ahead: true }, WIDE, HUD);
+        expect(left).toEqual({ side: 'left', y: WIDE.height / 2 });
+        const right = edgeMarker({ x: 2.2, y: 5, ahead: true }, WIDE, HUD);
+        expect(right).toEqual({ side: 'right', y: HUD.top });
+        expect(edgeMarker({ x: 1.01, y: -9, ahead: true }, TALL, HUD).y).toBe(TALL.height - HUD.bottom);
+        expect(edgeMarker(null, WIDE, HUD)).toBeNull();
+        // THE GUN TURNED HARD RIGHT, AND A TITAN IN THE FAR LEFT LANE: it is
+        // more than ninety degrees round, behind the plane of the lens. It
+        // still has a side, and the marker is on that side. (The first cut
+        // said such a titan "cannot happen" and pointed right.)
+        for (const frame of [WIDE, TALL]) {
+            const left = projectToFrame([-80, 60, -60], viewOf(frame, 60 * DEG, 0.2));
+            expect(left.ahead).toBe(false);
+            expect(edgeMarker(left, frame, HUD)).toEqual({ side: 'left', y: frame.height / 2 });
+            const right = projectToFrame([80, 60, -60], viewOf(frame, -60 * DEG, 0.2));
+            expect(edgeMarker(right, frame, HUD).side).toBe('right');
+        }
+    });
+});
+
+describe('NO MARKER FOR A TITAN THE FOG IS HIDING (PRD 15.1.4)', () => {
+    const titan = (id, stage, living = true) => ({ id, kind: 'walker', stage, living, share: 0.5, head: { x: 2, y: 0, ahead: true } });
+
+    test('only the living that have emerged are shown anything about', () => {
+        const all = [titan(1, 'hidden'), titan(2, 'lights'), titan(3, 'silhouette'), titan(4, 'emerged'), titan(5, 'emerged', false)];
+        expect(shownTitans(all).map((t) => t.id)).toEqual([4]);
+    });
+
+    test('on the page: a titan in the fog, off to the side, with half its health gone, raises no bar and no marker', () => {
+        installThree();
+        const dom = installDom();
+        try {
+            const hud = createHud({ doc: dom.documentStub, config: CONFIG });
+            hud.reset({ difficulty: 'hard', calls: 2 });
+            const snap = {
+                time: 30, left: 14, health: 100, maxHealth: 100, weapon: 'mg', belt: 200, beltMax: 250, shots: 0,
+                reloading: 0, held: 2, nextCall: 0, strikeIn: null, focus: 3,
+                titans: [titan(1, 'hidden'), titan(2, 'lights'), titan(3, 'silhouette')]
+            };
+            hud.update(snap, WIDE, 0);
+            const bars = dom.el('titan-bars').children;
+            const markers = dom.el('edge-markers').children;
+            expect(bars).toHaveLength(hud.pool);
+            for (const node of [...bars, ...markers]) expect(node.classList.contains('hidden')).toBe(true);
+            // Nor the larger bar, though the reticle is on one of them.
+            expect(dom.el('focus-bar').classList.contains('hidden')).toBe(true);
+            // The moment one emerges, it has its marker.
+            snap.titans[2] = titan(3, 'emerged');
+            hud.update(snap, WIDE, 0.1);
+            expect(markers[0].classList.contains('hidden')).toBe(false);
+            expect(dom.el('focus-bar').classList.contains('hidden')).toBe(false);
+        } finally {
+            dom.uninstall();
+            uninstallAll();
+        }
+    });
+});
+
+describe('THE LIVE REGION SAYS ONE THING AT A TIME, A FEW SECONDS APART (PRD 18.5)', () => {
+    test('the first sentence is said at once, and the next waits its turn', () => {
+        const a = createAnnouncer(2.5);
+        a.say('One.');
+        a.say('Two.');
+        expect(a.next(10)).toBe('One.');
+        expect(a.next(10.1)).toBeNull();
+        expect(a.next(12.4)).toBeNull();
+        expect(a.next(12.5)).toBe('Two.');
+        expect(a.next(30)).toBeNull();
+    });
+
+    test('A BURST OF EVENTS IS NOT A BURST OF SPEECH: over a minute of two sentences a second, it speaks at its own pace', () => {
+        const a = createAnnouncer(CONFIG.hud.announceGap);
+        const spoken = [];
+        for (let t = 0; t < 60; t += 1 / 60) {
+            if (Math.round(t * 60) % 30 === 0) a.say(`Sentence at ${t.toFixed(1)}.`);
+            const words = a.next(t);
+            if (words) spoken.push(t);
+        }
+        expect(spoken.length).toBeLessThanOrEqual(Math.ceil(60 / CONFIG.hud.announceGap) + 1);
+        for (let i = 1; i < spoken.length; i++) expect(spoken[i] - spoken[i - 1]).toBeGreaterThanOrEqual(CONFIG.hud.announceGap - 1e-9);
+        // And what is waiting is never more than a few: old news is dropped.
+        expect(a.pending()).toBeLessThanOrEqual(3);
+    });
+
+    test('only the latest on a topic is kept: the health is said once, as it is now', () => {
+        const a = createAnnouncer(2.5);
+        a.say('A titan emerged.');
+        a.say('Emplacement at 75 percent.', { topic: 'health' });
+        a.say('Emplacement at 50 percent.', { topic: 'health' });
+        a.say('Emplacement at 25 percent.', { topic: 'health' });
+        expect(a.next(0)).toBe('A titan emerged.');
+        expect(a.next(5)).toBe('Emplacement at 25 percent.');
+        expect(a.next(10)).toBeNull();
+    });
+
+    test('the result is said at once, whatever was waiting and however lately it spoke', () => {
+        const a = createAnnouncer(2.5);
+        a.say('One.');
+        expect(a.next(0)).toBe('One.');
+        a.say('Two.');
+        a.say('Three.');
+        a.say('The line held.', { urgent: true });
+        expect(a.next(0.1)).toBe('The line held.');
+        expect(a.next(60)).toBeNull();
+        a.say('');
+        expect(a.pending()).toBe(0);
+    });
+
+    test('the emplacement\'s health is said at each quarter it falls through, and not at every blow', () => {
+        expect([100, 76, 75, 51, 50, 26, 25, 1, 0].map((h) => healthQuarter(h, 100))).toEqual([4, 4, 3, 3, 2, 2, 1, 1, 0]);
+        const blows = [88, 76, 64, 52, 40, 28, 16, 4].map((health, i) => ({ type: 'damaged', id: 1, amount: 12, health, n: i }));
+        const said = sentencesFor(blows, { titans: [], maxHealth: 100, healthBefore: 100, total: 5 });
+        expect(said.map((s) => s.text)).toEqual([
+            'Emplacement at 64 percent.', 'Emplacement at 40 percent.', 'Emplacement at 16 percent.'
+        ]);
+        for (const one of said) expect(one.topic).toBe('health');
+    });
+
+    test('what a real run says: a titan emerging and from which side, a call, a weapon, the result', () => {
+        const sim = createSim(CONFIG, 'medium');
+        const said = [];
+        let before = sim.state.health;
+        while (sim.state.phase === 'running' && sim.state.step < 400 * 60) {
+            sim.step(sim.state.step === 60 ? { callAir: true, yaw: 0, pitch: -0.05 } : {});
+            const events = sim.drain();
+            said.push(...sentencesFor(events, { titans: sim.state.titans, maxHealth: sim.state.maxHealth, healthBefore: before, total: sim.state.total }));
+            before = sim.state.health;
+        }
+        const texts = said.map((s) => s.text);
+        // The first walker comes down the middle, and the second down a lane to the right.
+        expect(texts).toContain('Walker emerging straight ahead.');
+        expect(texts).toContain('Walker emerging on the right.');
+        expect(texts).toContain('Air support is inbound. Ten seconds.');
+        expect(texts).toContain('The air strike landed wide.');
+        expect(texts.some((t) => /^New weapon on the (left|right): Rockets\. Shoot its icon to take it\.$/.test(t))).toBe(true);
+        expect(texts.filter((t) => /^Emplacement at \d+ percent\.$/.test(t))).toHaveLength(3);
+        const last = said[said.length - 1];
+        expect(last).toEqual({ text: 'The line fell at titan 1 of 9.', urgent: true });
+        // Nothing in the fog is given away: a titan is spoken of only as it emerges.
+        expect(texts.filter((t) => /emerging/.test(t)).length).toBeLessThanOrEqual(sim.state.released);
+        for (const t of texts) expect(t).not.toMatch(/[—;]/);
+    });
+});
+
+describe('the HUD on the page', () => {
+    let dom;
+    let hud;
+    beforeEach(() => {
+        installThree();
+        dom = installDom();
+        hud = createHud({ doc: dom.documentStub, config: CONFIG });
+        hud.reset({ difficulty: 'medium', calls: 3 });
+    });
+    afterEach(() => {
+        dom.uninstall();
+        uninstallAll();
+    });
+
+    const text = (id) => dom.el(id).textContent;
+    const hidden = (id) => dom.el(id).classList.contains('hidden');
+    const snap = (over = {}) => ({
+        time: 0, left: 9, health: 100, maxHealth: 100, weapon: 'mg', belt: 250, beltMax: 250, shots: 0,
+        reloading: 0, held: 3, nextCall: 0, strikeIn: null, focus: null, titans: [], ...over
+    });
+    const emerged = (id, head, share = 1, kind = 'walker') => ({ id, kind, stage: 'emerged', living: true, share, head });
+
+    test('a new run: its difficulty, a pip for each call it holds, and nothing left over', () => {
+        expect(text('run-level')).toBe('Medium');
+        expect(dom.el('radio-pips').children).toHaveLength(3);
+        hud.reset({ difficulty: 'hard', calls: 2 });
+        expect(text('run-level')).toBe('Hard');
+        expect(dom.el('radio-pips').children).toHaveLength(2);
+        for (const id of ['focus-bar', 'strike-count', 'hud-notice', 'prompt']) expect([id, hidden(id)]).toEqual([id, true]);
+    });
+
+    test('it goes up and comes down, and a screenshot mode can leave the call buttons off', () => {
+        hud.show(true);
+        expect(dom.el('game-hud').classList.contains('visible')).toBe(true);
+        expect(dom.el('call-buttons').classList.contains('visible')).toBe(true);
+        hud.show(true, false);
+        expect(dom.el('call-buttons').classList.contains('visible')).toBe(false);
+        hud.show(false);
+        expect(dom.el('game-hud').classList.contains('visible')).toBe(false);
+    });
+
+    test('the emplacement, the belt and the radio, each with its number', () => {
+        hud.update(snap({ time: 83, left: 6, health: 61.4, belt: 180, held: 2, nextCall: 11.2 }), WIDE, 0);
+        expect(text('run-clock')).toBe('1:23');
+        expect(text('titans-left')).toBe('6');
+        expect(text('health-number')).toBe('62');
+        expect(dom.el('health-fill').style.width).toBe('61%');
+        expect(text('belt-count')).toBe('180');
+        expect(text('belt-note')).toBe('rounds');
+        expect(text('radio-count')).toBe('2 of 3');
+        expect(text('radio-next')).toBe('Next in 12 s');
+        const pips = dom.el('radio-pips').children;
+        expect(pips.map((p) => p.classList.contains('spent'))).toEqual([false, false, true]);
+        expect(dom.el('game-hud').classList.contains('low-health')).toBe(false);
+    });
+
+    test('the belt says when it is low, when it is empty, when it is reloading, and when another weapon is in hand', () => {
+        hud.update(snap({ belt: 60 }), WIDE, 0);
+        expect(text('belt-note')).toBe('Low');
+        hud.update(snap({ belt: 0 }), WIDE, 0);
+        expect(text('belt-note')).toBe('Empty. Firing reserve');
+        hud.update(snap({ belt: 0, reloading: 1.2 }), WIDE, 0);
+        expect([text('belt-count'), text('belt-note')]).toEqual(['...', 'Reloading']);
+        hud.update(snap({ weapon: 'rockets', shots: 5, belt: 12 }), WIDE, 0);
+        expect([text('weapon-name'), text('belt-count'), text('belt-note')]).toEqual(['Rockets', '5', 'shots']);
+        hud.update(snap({ held: 3 }), WIDE, 0);
+        expect(text('radio-next')).toBe('');
+    });
+
+    test('a quarter of its health or less is flagged, by more than a color', () => {
+        hud.update(snap({ health: 26 }), WIDE, 0);
+        expect(dom.el('game-hud').classList.contains('low-health')).toBe(false);
+        hud.update(snap({ health: 25 }), WIDE, 0);
+        expect(dom.el('game-hud').classList.contains('low-health')).toBe(true);
+        // A sliver left is not shown as nothing.
+        hud.update(snap({ health: 0.3 }), WIDE, 0);
+        expect(text('health-number')).toBe('1');
+        expect(dom.el('health-fill').style.width).toBe('1%');
+    });
+
+    test('each emerged titan has a bar with its number, placed where the rule says, and marked when it is held', () => {
+        const inFrame = { x: 0.2, y: 0.3, ahead: true };
+        const above = { x: -0.5, y: 2.4, ahead: true };
+        hud.update(snap({ titans: [emerged(1, inFrame, 0.42), emerged(2, above, 1)] }), WIDE, 0);
+        const bars = dom.el('titan-bars').children;
+        expect(bars.map((b) => b.classList.contains('hidden'))).toEqual([false, false, true, true, true, true]);
+        const first = placeBar(inFrame, WIDE, HUD);
+        expect(bars[0].style.transform).toBe(`translate(${Math.round(first.x)}px, ${Math.round(first.y)}px)`);
+        expect(bars[0].classList.contains('held')).toBe(false);
+        expect(bars[0].children[1].textContent).toBe('42%');
+        expect(bars[0].children[0].children[0].style.width).toBe('42%');
+        expect(bars[1].classList.contains('held')).toBe(true);
+        expect(bars[1].style.transform).toBe(`translate(${Math.round(placeBar(above, WIDE, HUD).x)}px, ${HUD.top}px)`);
+        // The titan goes, and its bar with it.
+        hud.update(snap({ titans: [emerged(2, above, 1)] }), WIDE, 0.1);
+        expect(bars.map((b) => b.classList.contains('hidden'))).toEqual([false, true, true, true, true, true]);
+    });
+
+    test('one off to the side has a marker at that edge with its name and number, instead of a bar', () => {
+        hud.update(snap({ titans: [emerged(1, { x: 1.7, y: 0.1, ahead: true }, 0.8, 'brute'), emerged(2, { x: -1.2, y: 0, ahead: true }, 0.3)] }), TALL, 0);
+        const bars = dom.el('titan-bars').children;
+        const markers = dom.el('edge-markers').children;
+        expect(bars[0].classList.contains('hidden')).toBe(true);
+        expect(markers[0].classList.contains('hidden')).toBe(false);
+        expect(markers[0].classList.contains('right')).toBe(true);
+        expect(markers[0].children[1].textContent).toBe('Brute 80%');
+        expect(markers[0].style.transform).toMatch(new RegExp(`^translate\\(${TALL.width - HUD.edge}px, `));
+        expect(markers[1].classList.contains('right')).toBe(false);
+        expect(markers[1].children[1].textContent).toBe('Walker 30%');
+        expect(markers[1].style.transform).toMatch(new RegExp(`^translate\\(${HUD.edge}px, `));
+    });
+
+    test('the titan under the reticle has a larger bar, with its kind\'s name', () => {
+        const titans = [emerged(1, { x: 0, y: 0, ahead: true }, 0.66, 'apex'), emerged(2, { x: 0.5, y: 0, ahead: true }, 1)];
+        hud.update(snap({ titans, focus: 1 }), WIDE, 0);
+        expect(hidden('focus-bar')).toBe(false);
+        expect([text('focus-name'), text('focus-number')]).toEqual(['Apex', '66%']);
+        expect(dom.el('focus-fill').style.width).toBe('66%');
+        hud.update(snap({ titans, focus: null }), WIDE, 0.1);
+        expect(hidden('focus-bar')).toBe(true);
+    });
+
+    test('the strike\'s countdown is on the screen for as long as one is on its way', () => {
+        hud.update(snap({ strikeIn: 9.4 }), WIDE, 0);
+        expect(hidden('strike-count')).toBe(false);
+        expect(text('strike-count')).toBe('Air strike in 10');
+        hud.update(snap({ strikeIn: 0.2 }), WIDE, 0);
+        expect(text('strike-count')).toBe('Air strike in 1');
+        hud.update(snap({ strikeIn: null }), WIDE, 0);
+        expect(hidden('strike-count')).toBe(true);
+    });
+
+    test('A HIT MARKS THE RETICLE, A WEAK POINT WITH A DIFFERENT MARK, and each is gone a moment later', () => {
+        hud.mark('hit', 5);
+        expect(dom.el('hit-mark').className).toBe('hit-mark hit');
+        hud.update(snap(), WIDE, 5 + CONFIG.hud.hitMark - 0.01);
+        expect(dom.el('hit-mark').className).toBe('hit-mark hit');
+        hud.update(snap(), WIDE, 5 + CONFIG.hud.hitMark);
+        expect(dom.el('hit-mark').className).toBe('hit-mark');
+        hud.mark('weak', 6);
+        expect(dom.el('hit-mark').className).toBe('hit-mark weak');
+        // A stream of hits keeps it up: each renews it.
+        hud.mark('hit', 6.1);
+        hud.update(snap(), WIDE, 6.2);
+        expect(dom.el('hit-mark').className).toBe('hit-mark hit');
+    });
+
+    test('a notice shows for a few seconds, a prompt until it is taken away', () => {
+        hud.notice('Your belt is already full.', 1);
+        expect(hidden('hud-notice')).toBe(false);
+        expect(text('hud-notice')).toBe('Your belt is already full.');
+        hud.update(snap(), WIDE, 1 + CONFIG.hud.notice - 0.01);
+        expect(hidden('hud-notice')).toBe(false);
+        hud.update(snap(), WIDE, 1 + CONFIG.hud.notice);
+        expect(hidden('hud-notice')).toBe(true);
+        hud.notice('', 9);
+        expect(hidden('hud-notice')).toBe(true);
+        hud.prompt('Hold FIRE.');
+        expect([hidden('prompt'), text('prompt')]).toEqual([false, 'Hold FIRE.']);
+        hud.update(snap(), WIDE, 99);
+        expect(hidden('prompt')).toBe(false);
+        hud.prompt(null);
+        expect(hidden('prompt')).toBe(true);
+    });
+
+    test('what is spoken goes to the live region, a sentence at a time', () => {
+        hud.speak([{ text: 'Walker emerging on the left.' }, { text: 'Ammunition is on its way.', topic: 'call-ammo' }]);
+        hud.tick(0);
+        expect(text('announcer')).toBe('Walker emerging on the left.');
+        hud.tick(1);
+        expect(text('announcer')).toBe('Walker emerging on the left.');
+        hud.tick(CONFIG.hud.announceGap);
+        expect(text('announcer')).toBe('Ammunition is on its way.');
+    });
+
+    test('a number that has not changed is not written again', () => {
+        let writes = 0;
+        const clock = dom.el('run-clock');
+        let held = '';
+        Object.defineProperty(clock, 'textContent', { get: () => held, set: (v) => { held = v; writes += 1; } });
+        for (let i = 0; i < 30; i++) hud.update(snap({ time: 12 + i / 60 }), WIDE, i / 60);
+        expect(writes).toBe(1);
+        hud.update(snap({ time: 13.01 }), WIDE, 1);
+        expect(writes).toBe(2);
+    });
+});

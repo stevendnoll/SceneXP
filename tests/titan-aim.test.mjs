@@ -14,7 +14,7 @@ import { installThree } from './helpers/three-stub.mjs';
 import { installDom, fire } from './helpers/dom-stub.mjs';
 
 const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
-const { clampAim, keyRate, keyOf, keyBelongsElsewhere, createAim } = await import('../www/titan/js/aim.js');
+const { clampAim, keyRate, keyOf, keyBelongsElsewhere, createAim, CALLS, callOf, isTap } = await import('../www/titan/js/aim.js');
 
 const SEAT = CONFIG.seat;
 const AIM = CONFIG.aim;
@@ -79,6 +79,8 @@ describe('the wiring', () => {
     let live;
     let locks;
     let aim;
+    let calls;
+    let refused;
 
     beforeEach(() => {
         installThree();
@@ -89,9 +91,12 @@ describe('the wiring', () => {
         controller = new AbortController();
         live = true;
         locks = [];
+        calls = { ammo: dom.el('call-ammo'), repair: dom.el('call-repair'), air: dom.el('call-air') };
+        refused = 0;
         aim = createAim({
-            canvas, fireButton: button, seat: SEAT, aim: AIM, signal: controller.signal,
-            isActive: () => live, onLock: (locked) => locks.push(locked)
+            canvas, fireButton: button, callButtons: calls, seat: SEAT, aim: AIM, tap: CONFIG.tap,
+            signal: controller.signal, isActive: () => live, onLock: (locked) => locks.push(locked),
+            onLockError: () => { refused += 1; }
         });
     });
     afterEach(() => {
@@ -332,6 +337,230 @@ describe('the wiring', () => {
         await Promise.resolve();
     });
 
+    test('a browser that refuses the mouse is reported, however it says so', async () => {
+        canvas.requestPointerLock = () => Promise.reject(new Error('refused'));
+        aim.lock();
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(refused).toBe(1);
+        canvas.requestPointerLock = () => { throw new Error('refused'); };
+        aim.lock();
+        expect(refused).toBe(2);
+        fire(dom.documentStub, 'pointerlockerror');
+        expect(refused).toBe(3);
+        // And one that grants it says nothing here.
+        canvas.requestPointerLock = () => {};
+        aim.lock();
+        expect(refused).toBe(3);
+        expect(aim.canLock()).toBe(true);
+        delete canvas.requestPointerLock;
+        expect(aim.canLock()).toBe(false);
+    });
+
+    test('a click on the view asks for the mouse again, when the gun is live without it and was told to', () => {
+        let asked = 0;
+        canvas.requestPointerLock = () => { asked += 1; };
+        // Not told to: a click is nothing.
+        fire(canvas, 'mousedown', { button: 0 });
+        expect(asked).toBe(0);
+        const again = createAim({ canvas, seat: SEAT, aim: AIM, signal: controller.signal, isActive: () => live, relock: true });
+        fire(canvas, 'mousedown', { button: 0 });
+        expect(asked).toBe(1);
+        // That click is not a shot.
+        expect(again.update(0.016).fire).toBe(false);
+        // Behind a card it asks for nothing, and nor does the other button.
+        live = false;
+        fire(canvas, 'mousedown', { button: 0 });
+        live = true;
+        fire(canvas, 'mousedown', { button: 2 });
+        expect(asked).toBe(1);
+    });
+
+    describe('the three calls', () => {
+        test('R, F and G, or 1, 2 and 3, and nothing else', () => {
+            expect(CALLS).toEqual(['ammo', 'repair', 'air']);
+            expect(['KeyR', 'Digit1', 'Numpad1'].map(callOf)).toEqual(['ammo', 'ammo', 'ammo']);
+            expect(['KeyF', 'Digit2', 'Numpad2'].map(callOf)).toEqual(['repair', 'repair', 'repair']);
+            expect(['KeyG', 'Digit3', 'Numpad3'].map(callOf)).toEqual(['air', 'air', 'air']);
+            for (const code of ['KeyT', 'Digit4', 'Space', 'Enter', 'KeyA']) expect(callOf(code)).toBeNull();
+            // None of them is also a key that turns or fires the gun.
+            for (const code of ['KeyR', 'KeyF', 'KeyG', 'Digit1', 'Digit2', 'Digit3']) expect(keyOf(code)).toBeNull();
+        });
+
+        test('a press is one call, handed over once', () => {
+            key('keydown', 'KeyR');
+            expect(aim.takeCalls()).toEqual({ ammo: true, repair: false, air: false });
+            expect(aim.takeCalls()).toEqual({ ammo: false, repair: false, air: false });
+            key('keydown', 'KeyF');
+            key('keydown', 'Digit3');
+            expect(aim.takeCalls()).toEqual({ ammo: false, repair: true, air: true });
+        });
+
+        test('A HELD KEY IS ONE CALL, NOT A STREAM OF THEM', () => {
+            key('keydown', 'KeyG');
+            expect(aim.takeCalls().air).toBe(true);
+            for (let i = 0; i < 20; i++) fire(dom.documentStub, 'keydown', { code: 'KeyG', target: body, repeat: true });
+            expect(aim.takeCalls().air).toBe(false);
+        });
+
+        test('not behind a card, not from a field, not with a modifier, and not a key something else took', () => {
+            live = false;
+            key('keydown', 'KeyR');
+            expect(aim.takeCalls().ammo).toBe(false);
+            live = true;
+            // The gun is live, and to prove it:
+            key('keydown', 'KeyR');
+            expect(aim.takeCalls().ammo).toBe(true);
+            key('keydown', 'KeyR', dom.documentStub.createElement('input'));
+            fire(dom.documentStub, 'keydown', { code: 'KeyR', target: body, ctrlKey: true });
+            fire(dom.documentStub, 'keydown', { code: 'KeyR', target: body, metaKey: true });
+            fire(dom.documentStub, 'keydown', { code: 'KeyR', target: body, defaultPrevented: true });
+            expect(aim.takeCalls().ammo).toBe(false);
+            // A focused button does not swallow a letter, as it would Space.
+            key('keydown', 'KeyF', dom.documentStub.createElement('button'));
+            expect(aim.takeCalls().repair).toBe(true);
+        });
+
+        test('on a touch screen each call is its button, and a button behind a card is nothing', () => {
+            calls.repair.click();
+            expect(aim.takeCalls()).toEqual({ ammo: false, repair: true, air: false });
+            calls.ammo.click();
+            calls.air.click();
+            expect(aim.takeCalls()).toEqual({ ammo: true, repair: false, air: true });
+            live = false;
+            calls.ammo.click();
+            expect(aim.takeCalls().ammo).toBe(false);
+        });
+
+        test('a pause forgets a call that was asked for and not yet taken', () => {
+            key('keydown', 'KeyG');
+            aim.reset();
+            expect(aim.takeCalls().air).toBe(false);
+        });
+
+        test('A TOUCH THAT STARTS ON A CONTROL DOES NOT TURN THE GUN', () => {
+            // A thumb goes down on a call button, and slides before it lifts.
+            for (const control of [calls.ammo, calls.repair, calls.air, button]) {
+                touch(control, 'pointerdown', 9, 300, 600);
+                touch(control, 'pointermove', 9, 380, 520);
+                touch(control, 'pointerup', 9, 380, 520);
+            }
+            expect(aim.update(0.016)).toMatchObject({ yaw: 0, pitch: 0 });
+            // And the gun is live: the same slide on the view does turn it.
+            touch(canvas, 'pointerdown', 9, 300, 600);
+            touch(canvas, 'pointermove', 9, 380, 520);
+            expect(aim.state.yaw).toBeGreaterThan(0);
+            expect(aim.state.pitch).toBeGreaterThan(0);
+        });
+    });
+
+    describe('a tap is not a drag', () => {
+        const tap = (id, x, y, ms, dx = 0, dy = 0) => {
+            fire(canvas, 'pointerdown', { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, timeStamp: 1000 });
+            if (dx || dy) fire(canvas, 'pointermove', { pointerId: id, pointerType: 'touch', clientX: x + dx, clientY: y + dy, timeStamp: 1000 + ms / 2 });
+            fire(canvas, 'pointerup', { pointerId: id, pointerType: 'touch', clientX: x + dx, clientY: y + dy, timeStamp: 1000 + ms });
+        };
+
+        test('quick and still is a tap, slow or far is not', () => {
+            const rule = CONFIG.tap;
+            expect(isTap(120, 3, rule)).toBe(true);
+            expect(isTap(rule.seconds * 1000, rule.travel, rule)).toBe(true);
+            expect(isTap(rule.seconds * 1000 + 1, 0, rule)).toBe(false);
+            expect(isTap(50, rule.travel + 1, rule)).toBe(false);
+            expect(isTap(-5, 0, rule)).toBe(false);
+        });
+
+        test('a quick touch on the view is reported where it landed, once', () => {
+            tap(3, 210, 340, 120, 2, -3);
+            expect(aim.takeTaps()).toEqual([{ x: 212, y: 337 }]);
+            expect(aim.takeTaps()).toEqual([]);
+        });
+
+        test('a drag to aim is not a tap, however quick, and nor is a long press', () => {
+            tap(3, 100, 100, 150, 60, 0);
+            tap(4, 100, 100, 900);
+            expect(aim.takeTaps()).toEqual([]);
+            // A wiggle that comes back to where it began has still travelled.
+            fire(canvas, 'pointerdown', { pointerId: 5, pointerType: 'touch', clientX: 50, clientY: 50, timeStamp: 0 });
+            fire(canvas, 'pointermove', { pointerId: 5, pointerType: 'touch', clientX: 70, clientY: 50, timeStamp: 40 });
+            fire(canvas, 'pointermove', { pointerId: 5, pointerType: 'touch', clientX: 50, clientY: 50, timeStamp: 80 });
+            fire(canvas, 'pointerup', { pointerId: 5, pointerType: 'touch', clientX: 50, clientY: 50, timeStamp: 120 });
+            expect(aim.takeTaps()).toEqual([]);
+        });
+
+        test('not behind a card, not a touch the system took away, and a pause forgets one', () => {
+            live = false;
+            tap(3, 10, 10, 100);
+            live = true;
+            fire(canvas, 'pointerdown', { pointerId: 6, pointerType: 'touch', clientX: 10, clientY: 10, timeStamp: 0 });
+            fire(canvas, 'pointercancel', { pointerId: 6, pointerType: 'touch', clientX: 10, clientY: 10, timeStamp: 50 });
+            expect(aim.takeTaps()).toEqual([]);
+            tap(3, 10, 10, 100);
+            aim.reset();
+            expect(aim.takeTaps()).toEqual([]);
+            // The thumb on the trigger is not a tap on the view.
+            fire(button, 'pointerdown', { pointerId: 8, pointerType: 'touch', preventDefault() {} });
+            fire(button, 'pointerup', { pointerId: 8, pointerType: 'touch' });
+            expect(aim.takeTaps()).toEqual([]);
+        });
+    });
+
+    describe('the visitor\'s look settings', () => {
+        test('look speed scales every way of turning: the mouse, a thumb, and the keys', () => {
+            const turnBy = (speed) => {
+                aim.set(0, 0);
+                aim.configure({ speed });
+                lock(true);
+                fire(dom.documentStub, 'mousemove', { movementX: 100, movementY: 0 });
+                const mouse = aim.state.yaw;
+                aim.set(0, 0);
+                touch(canvas, 'pointerdown', 2, 0, 0);
+                touch(canvas, 'pointermove', 2, 50, 0);
+                touch(canvas, 'pointerup', 2, 50, 0);
+                const thumb = aim.state.yaw;
+                aim.set(0, 0);
+                key('keydown', 'ArrowRight');
+                aim.update(0.25);
+                key('keyup', 'ArrowRight');
+                aim.update(0.01);
+                return { mouse, thumb, keys: aim.state.yaw };
+            };
+            const one = turnBy(1);
+            const two = turnBy(2);
+            for (const way of ['mouse', 'thumb', 'keys']) {
+                expect(one[way]).toBeGreaterThan(0);
+                expect([way, two[way] / one[way]]).toEqual([way, expect.closeTo(2, 9)]);
+            }
+        });
+
+        test('invert swaps up and down, and leaves left and right alone', () => {
+            lock(true);
+            fire(dom.documentStub, 'mousemove', { movementX: 40, movementY: -40 });
+            const plain = { ...aim.state };
+            expect(plain.pitch).toBeGreaterThan(0);
+            aim.set(0, 0);
+            aim.configure({ invert: true });
+            fire(dom.documentStub, 'mousemove', { movementX: 40, movementY: -40 });
+            // Down is as far as the seat allows, which is not as far as up.
+            expect(aim.state.pitch).toBeLessThan(0);
+            expect(aim.state.yaw).toBeCloseTo(plain.yaw, 12);
+            aim.set(0, 0);
+            key('keydown', 'ArrowUp');
+            aim.update(0.1);
+            expect(aim.state.pitch).toBeLessThan(0);
+        });
+
+        test('a setting that is not a real speed is the ordinary one', () => {
+            for (const bad of [0, -2, NaN, Infinity]) {
+                aim.set(0, 0);
+                aim.configure({ speed: bad });
+                lock(true);
+                fire(dom.documentStub, 'mousemove', { movementX: 100, movementY: 0 });
+                expect([bad, aim.state.yaw]).toEqual([bad, expect.closeTo(100 * AIM.mouse, 12)]);
+            }
+        });
+    });
+
     test('its listeners go when its signal does', () => {
         controller.abort();
         key('keydown', 'ArrowRight');
@@ -344,5 +573,8 @@ describe('the wiring', () => {
         const bare = createAim({ seat: SEAT, aim: AIM, doc: {}, win: {} });
         expect(bare.update(0.1)).toEqual({ yaw: 0, pitch: 0, fire: false, locked: false });
         expect(() => bare.lock()).not.toThrow();
+        expect(bare.canLock()).toBe(false);
+        expect(bare.takeCalls()).toEqual({ ammo: false, repair: false, air: false });
+        expect(bare.takeTaps()).toEqual([]);
     });
 });
