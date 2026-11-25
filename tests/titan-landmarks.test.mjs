@@ -44,7 +44,7 @@ function authored() {
  */
 function walk(entry) {
     const marks = fresh();
-    const titan = createTitan(1, entry, CONFIG, CONFIG.difficulty.medium);
+    const titan = createTitan(1, entry, CONFIG, CONFIG.difficulty.medium, { risen: true });
     const feet = shapesOf(titan.build).filter((shape) => shape.name.startsWith('foot'));
     const flattened = [];
     const trodden = [];

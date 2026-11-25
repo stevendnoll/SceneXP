@@ -2,13 +2,14 @@
 /**
  * titanview.js - a titan, drawn.
  *
- * A TITAN IS LIVING STONE (TASKS T5). One rock a bone, on the real
- * skeleton, a block of rock on each knee, a glowing seam at each of the
- * four weak points and a soft dark blot under each foot. Until T5 each rock
- * was a plain box, and it is still laid onto its bone exactly as the box
- * was (the same size, the same place), so the stone the visitor sees is
- * inside the box the rules score, and every mesh keeps the name the box
- * had. What the stone IS, is stone.js's.
+ * A TITAN IS LIVING STONE, IN HARD-EDGED SLABS. One block a bone, on the
+ * real skeleton, a block on each knee, a glowing seam at each of the four
+ * weak points and a soft dark blot under each foot. T5 rounded each block
+ * into a rock, and Steve's look at it was that the titans had looked
+ * better before, so the block is the bone's box again (config
+ * `titans.look.rock`). It is still made by stone.js and laid onto its bone
+ * the same way, so what the visitor sees is the box the rules score, and
+ * every mesh keeps its name.
  *
  * DAMAGE SHOWS ON THE CREATURE. Plates of rock lie on its chest, its
  * thighs, its back, its shoulders and its brow, and break away as its
@@ -16,9 +17,9 @@
  * more it is hurt. And when it has fallen it does not vanish: it crumbles,
  * a piece at a time, for as long as the rules let it lie.
  *
- * THE APEX HAS A SILHOUETTE OF ITS OWN: horns, a ridge down its back, a
- * boulder on each shoulder. They are made for every view and shown only
- * when the view is an apex's.
+ * THE APEX HAS A SILHOUETTE OF ITS OWN: a ridge down its back and a slab
+ * on each shoulder. They are made for every view and shown only when the
+ * view is an apex's.
  *
  * THE SKELETON IS rig.js's, NOT A COPY OF IT. One THREE group is made for
  * each entry of `BONES`, placed at that entry's own offset, and turned each
@@ -164,7 +165,11 @@ export function createTitanView(build, config) {
         blots[which] = blot;
     }
 
-    const view = { group, bones, blots, seam, stone, plates, crests, pieces, build: null, lost: 0 };
+    // `shed` is the plates that broke away on the last `apply`: where each
+    // was, how wide, and which way is out from the body, for whoever throws
+    // its pieces into the air (motes.js plateOf).
+    const view = { group, bones, blots, seam, stone, plates, crests, pieces, build: null, lost: 0, shed: [] };
+    const where = new THREE.Vector3();
     // What the last frame did to it, so a frame that changes nothing writes
     // nothing.
     let shownShare = null;
@@ -217,12 +222,19 @@ export function createTitanView(build, config) {
         const crumble = state.crumble || 0;
         // A plate goes when the health passes it, and does not come back
         // until the view is another titan's.
+        const gone = [];
+        view.shed = [];
         if (share !== shownShare) {
+            // Only a plate lost to damage is shed: not one that was never
+            // on this titan as the view first shows it.
+            const hurt = shownShare !== null && share < shownShare;
             shownShare = share;
             view.lost = 0;
             for (const { plate, mesh } of plates) {
+                const stood = mesh.visible;
                 mesh.visible = plateStands(plate, share);
                 if (!mesh.visible) view.lost += 1;
+                if (hurt && stood && !mesh.visible) gone.push(mesh);
             }
         }
         // A fallen titan crumbles: each piece shrinks away in its turn.
@@ -242,6 +254,18 @@ export function createTitanView(build, config) {
                 pivot.rotation.set(angles.x || 0, place.heading || 0, angles.z || 0);
             } else {
                 pivot.rotation.set(angles.x || 0, 0, angles.z || 0);
+            }
+        }
+        // Where each plate that has just gone was, now that the bones are
+        // where this frame has them.
+        if (gone.length && typeof group.updateMatrixWorld === 'function' && typeof gone[0].getWorldPosition === 'function') {
+            group.updateMatrixWorld(true);
+            for (const mesh of gone) {
+                mesh.getWorldPosition(where);
+                const dx = where.x - place.x;
+                const dz = where.z - place.z;
+                const far = Math.hypot(dx, dz) || 1;
+                view.shed.push({ point: [where.x, where.y, where.z], out: [dx / far, 0, dz / far], size: Math.max(mesh.scale.x, mesh.scale.y) });
             }
         }
         const range = Math.hypot(place.x, place.z);

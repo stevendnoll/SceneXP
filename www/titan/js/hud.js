@@ -220,6 +220,16 @@ export function placeIcon(projected, frame, hud) {
     };
 }
 
+/** What a boulder's marker says: what it is, and the whole seconds until
+ *  it lands. */
+export function rockText(left) {
+    return `Rubble ${Math.max(1, Math.ceil(left))} s`;
+}
+
+/** How many boulders can have a marker at once: more than any run has in
+ *  the air together. */
+export const ROCK_MARKERS = 3;
+
 /** What an icon's marker says: its weapon, and the whole seconds it has left. */
 export function iconText(weapon, left) {
     return `${weaponName(weapon)} ${Math.max(1, Math.ceil(left))} s`;
@@ -285,7 +295,7 @@ export function createAnnouncer(gap, keep = 3) {
 
 /**
  * The sentences a batch of the rules' events is worth (PRD 18.5): a titan
- * emerging and from which side, the emplacement's health at each quarter, a
+ * breaking out of the ground and then emerging, and from which side, the emplacement's health at each quarter, a
  * call made or why it was refused, a strike landing, an icon appearing, and
  * the result.
  * `context` is `{ titans, maxHealth, healthBefore, total }`.
@@ -294,7 +304,16 @@ export function sentencesFor(events, context) {
     const out = [];
     let health = context.healthBefore;
     for (const event of events) {
-        if (event.type === 'stage' && event.stage === 'emerged') {
+        if (event.type === 'breach' && event.moment === 'crack') {
+            // Told as it breaks the ground, which is when it can be seen.
+            const titan = context.titans.find((one) => one.id === event.id);
+            if (titan) out.push({ text: `${kindName(titan.kind)} breaking out of the ground ${sideOf(bearingOf(titan.lane.to))}.` });
+        } else if (event.type === 'rock') {
+            // Which side it comes from, for somebody who cannot see it leave.
+            out.push({ text: `Rubble incoming ${sideOf(Math.atan2(event.from[0], -event.from[2]))}. Shoot it out of the air.`, topic: 'rubble' });
+        } else if (event.type === 'rock-shattered') {
+            out.push({ text: 'Rubble shot down.', topic: 'rubble' });
+        } else if (event.type === 'stage' && event.stage === 'emerged') {
             const titan = context.titans.find((one) => one.id === event.id);
             if (titan) out.push({ text: `${kindName(titan.kind)} emerging ${sideOf(bearingOf(titan.lane.to))}.` });
         } else if (event.type === 'damaged') {
@@ -318,6 +337,22 @@ export function sentencesFor(events, context) {
         }
     }
     return out;
+}
+
+/**
+ * WHAT A TITAN DOWN IS WORTH, in words: the city got out in time, and the
+ * last of its people are flying out from this field, a transport for every
+ * titan that falls. `felled` is how many are down now.
+ */
+export function awayText(felled, total) {
+    return felled >= total ? 'Titan down. The last transport is away.' : `Titan down. Transport ${felled} of ${total} is away.`;
+}
+
+/** How many transports got away from a run that was lost, as a sentence. */
+export function awayLine(felled) {
+    if (felled <= 0) return 'No transport got away.';
+    if (felled === 1) return 'One transport got away while you held it.';
+    return `${felled} transports got away while you held it.`;
 }
 
 /** Which titan a lost run fell to: the one after the last it felled. */
@@ -453,6 +488,17 @@ export function createHud({ doc, config, touch = false, foggy = config.fog.on !=
         markerName: make('span', 'edge-label', iconMarker)
     };
 
+    // A marker for a boulder in the air that is off to a side: the visitor
+    // was looking somewhere else when it was thrown. In a layer of their
+    // own, made here (a marker places itself, so the layer needs no rule
+    // of its own in the stylesheet).
+    const rockLayer = make('div', 'rock-marks', el.root);
+    const rockMarkers = [];
+    for (let i = 0; i < ROCK_MARKERS; i++) {
+        const marker = make('div', 'edge-marker rock-marker hidden', rockLayer);
+        rockMarkers.push({ node: marker, arrow: make('span', 'edge-arrow', marker), label: make('span', 'edge-label', marker) });
+    }
+
     /** A glyph's shape is its weapon's class, and nothing else about it. */
     function glyph(node, weapon) {
         if (written.get(node) === weapon) return;
@@ -481,6 +527,7 @@ export function createHud({ doc, config, touch = false, foggy = config.fog.on !=
         if (el.root) el.root.classList.remove('repairing');
         for (const bar of bars) shown(bar.node, false);
         for (const marker of markers) shown(marker.node, false);
+        for (const marker of rockMarkers) shown(marker.node, false);
         shown(el.focus, false);
         shown(icon.label, false);
         shown(icon.marker, false);
@@ -576,6 +623,20 @@ export function createHud({ doc, config, touch = false, foggy = config.fog.on !=
                 text(marker.label, `${kindName(titan.kind)} ${percentOf(titan.share)}%`);
             }
         }
+
+        // A boulder off to a side is pointed at, soonest to land first.
+        const aside = (snap.rocks || [])
+            .map((rock) => ({ rock, edge: edgeMarker(rock.at, frame, hud) }))
+            .filter((one) => one.edge)
+            .sort((a, b) => a.rock.left - b.rock.left);
+        rockMarkers.forEach((marker, i) => {
+            const one = aside[i];
+            shown(marker.node, Boolean(one));
+            if (!one) return;
+            place(marker.node, one.edge.side === 'left' ? hud.edge : frame.width - hud.edge, one.edge.y);
+            marker.node.classList.toggle('right', one.edge.side === 'right');
+            text(marker.label, rockText(one.rock.left));
+        });
 
         // The live icon: its name beside it, or a marker at the edge.
         const live = snap.icons && snap.icons[0] ? snap.icons[0] : null;

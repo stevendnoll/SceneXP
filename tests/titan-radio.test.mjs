@@ -381,7 +381,7 @@ describe('the three calls, through the rules', () => {
     test('a strike badly hurts what is under it, once, by how near it was, and never the emplacement', () => {
         const sim = createSim(CONFIG, 'medium');
         // Let the first walker walk in to the line, untouched.
-        marksman(sim, CONFIG, (s) => s.state.titans.some((t) => t.state !== 'walking'), { fire: false, seconds: 200 });
+        marksman(sim, CONFIG, (s) => s.state.titans.some((t) => t.state !== 'walking' && t.state !== 'rising'), { fire: false, seconds: 200 });
         const titan = sim.state.titans.find(isLiving);
         expect(titan.kind).toBe('walker');
         const hp = titan.hp;

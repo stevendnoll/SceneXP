@@ -65,7 +65,7 @@ import {
 import { lanePoint, walkedAtRange, stageAt, rangeOf, aimRay } from './field.min.js';
 import { buildOf, jointsOf } from './rig.min.js';
 import { placeWalker, walkPlacement, speedOf, blendPose } from './gait.min.js';
-import { laneOf, isLiving, createTitan, stepTitan, hurtTitan, poseOf } from './titans.min.js';
+import { laneOf, isLiving, createTitan, stepTitan, hurtTitan, poseOf, riseShare } from './titans.min.js';
 import { createSim, takeSteps } from './sim.min.js';
 import { giveWeapon } from './gun.min.js';
 import { heldAt, nextReturn, sharesAt } from './radio.min.js';
@@ -78,7 +78,13 @@ import { createSea } from './sea.min.js';
 import { createStormView } from './stormview.min.js';
 import { aimOf, stepWeather, weatherAt, lookAt, flashed } from './weather.min.js';
 import { createAmbientView } from './ambientview.min.js';
-import { strengthOf } from './ambient.min.js';
+import { createMoteView } from './moteview.min.js';
+import { footfallOf, breachOf, shatterOf, impactOf, collapseOf, plateOf } from './motes.min.js';
+import { createBreachView } from './breachview.min.js';
+import { createShake, kick, stepShake, offsetOf, footJolt, breachJolt, joltAt } from './shake.min.js';
+import { createRubbleView } from './rubbleview.min.js';
+import { rockAt, timeLeft } from './rubble.min.js';
+import { strengthOf, lossesOf, soldiersLost } from './ambient.min.js';
 import { createTitanView } from './titanview.min.js';
 import { crumbleOf } from './stone.min.js';
 import { createGunView } from './gunview.min.js';
@@ -88,7 +94,7 @@ import { createWeaponView } from './weaponview.min.js';
 import { createAim } from './aim.min.js';
 import {
     createHud, projectToFrame, aimOfFrame, clockText, levelName, weaponName, callText, refusalText,
-    strikeText, sentencesFor, resultDetail, accuracyOf
+    strikeText, sentencesFor, resultDetail, accuracyOf, awayText, awayLine
 } from './hud.min.js';
 import { createTeach, stepTeach, factsOf, promptText, howToPlay } from './teach.min.js';
 import { createStore } from './store.min.js';
@@ -156,6 +162,28 @@ let storm = null;
 // The background: the neighboring guns, the rockets, the aircraft, the
 // wreckage and the embers (ambientview.js).
 let ambient = null;
+// Everything thrown into the air: spray, dust, clods and pieces of stone
+// (moteview.js). One pool, on the storm's clock.
+let motes = null;
+// The broken ground each titan leaves where it climbed out (breachview.js).
+let breaches = null;
+// How many things have been thrown into the air this run, which is what
+// makes each its own (a seed).
+let thrown = 0;
+// The weight of things, felt at the seat (shake.js).
+const shake = createShake();
+// When the gun last fired, and since when it has been firing without a
+// break (null when it is not), for the smoke off its barrel.
+let firedAt = -Infinity;
+let firingSince = null;
+// The lowest the emplacement's health has been this run, and how many
+// losses the line around it has taken for that (ambient.js lossesOf).
+let lowest = CONFIG.emplacement.health;
+let losses = 0;
+// The boulders the titans throw (rubbleview.js), and the ones still in a
+// fist this frame.
+let rubbleView = null;
+let heldRocks = [];
 // The clock the setting moves by, in seconds. It holds while a run is
 // paused, so the sea and the wheel stop with everything else.
 let sceneTime = 0;
@@ -276,16 +304,20 @@ export function callsLine(used) {
     return `${total} (${parts.join(', ')})`;
 }
 
-/** What the end card says under its title (PRD 13.5 and 13.9). The title
- *  has said which way it went, so this starts with what it has not. */
+/**
+ * What the end card says under its title (PRD 13.5 and 13.9). The title
+ * has said which way it went, so this starts with what it has not. AND IT
+ * SAYS WHAT THE RUN WAS FOR: a transport got away for every titan that
+ * fell, so a lost run is counted in what it saved.
+ */
 export function endSummary(outcome) {
     const line = resultDetail(outcome);
     if (outcome.result === 'won') {
         return outcome.isBest
-            ? `${line} That is your best time on ${levelName(outcome.difficulty)}.`
-            : `${line} Thank you for holding it.`;
+            ? `${line} Every transport got away. That is your best time on ${levelName(outcome.difficulty)}.`
+            : `${line} Every transport got away. Thank you for holding it.`;
     }
-    return `${line} Every titan you felled bought the line time. You are welcome to try again.`;
+    return `${line} ${awayLine(outcome.felled)} You are welcome to try again.`;
 }
 
 /** A phone or a tablet, asked once. */
@@ -326,9 +358,10 @@ async function init() {
     if (!el.canvas || typeof THREE === 'undefined') return;
 
     state.mobile = detectMobile();
+    reducedMotion = null;
     if (state.mobile) document.body.classList.add('is-touch');
     if (isQaHost()) qa = qaOptions(window.location.search, CONFIG);
-    state.mode = qa.frozen ? 'pose' : (qa.walk ? 'loop' : 'game');
+    state.mode = qa.frozen ? 'pose' : (qa.walk || qa.rise ? 'loop' : 'game');
 
     store = createStore(CONFIG.storage, CONFIG.settings);
     settings = store.settings();
@@ -347,16 +380,19 @@ async function init() {
     marks = createLandmarks(flattenSpots(CONFIG));
     soldiers = createSoldierView(stage.scene, CONFIG, { mobile: state.mobile });
     cityView = createCityView(stage.scene, CONFIG, { wheel: qa.wheel });
-    sea = createSea(stage.scene, CONFIG, { mobile: state.mobile });
+    motes = createMoteView(stage.scene, CONFIG, { mobile: state.mobile });
+    sea = createSea(stage.scene, CONFIG, { mobile: state.mobile, motes });
     storm = createStormView(stage.scene, stage.camera, CONFIG, TITAN_LIGHTNING, {
         mobile: state.mobile, calm: isCalm()
     });
-    ambient = createAmbientView(stage.scene, CONFIG, { mobile: state.mobile });
+    ambient = createAmbientView(stage.scene, CONFIG, { mobile: state.mobile, motes });
+    breaches = createBreachView(stage.scene, CONFIG);
+    rubbleView = createRubbleView(stage.scene, CONFIG, { motes });
     if (qa.weather !== null) state.weather = qa.weather;
     if (qa.flash !== null) storm.hold(qa.flash);
 
     updateLoadingStatus('Waking the titans…', 65);
-    build = buildOf(qa.pose || qa.walk || CONFIG.loop.kind, CONFIG.titans);
+    build = buildOf(qa.pose || qa.walk || qa.rise || CONFIG.loop.kind, CONFIG.titans);
     // The lane this kind walks: a taller titan stops further out.
     lane = laneOf(build.kind, CONFIG.loop.lane, CONFIG);
     // Every view the game will ever need, made before the first frame.
@@ -623,13 +659,20 @@ function applySettings() {
     if (!settings.prompts && hud) hud.prompt(null);
 }
 
-/** Whether effects are to be calm: the visitor's setting, or the device's.
- *  Nothing reads it yet (there is nothing to calm until T7). It is kept and
- *  reported now so the setting on the card is not a switch to nothing. */
+// The device's own wish for less motion, asked for once and then read.
+let reducedMotion = null;
+
+/**
+ * Whether effects are to be calm: the visitor's setting, or the device's.
+ * WHAT IT CALMS: the seat does not shake, the light that comes up out of a
+ * breach is not shown, every splash and cloud of dust is thinned, a muzzle
+ * does not flash, and the background as a whole is a fraction of itself.
+ */
 function isCalm() {
-    const asks = typeof window !== 'undefined' && window.matchMedia
-        && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    return Boolean(settings && settings.calm) || Boolean(asks);
+    if (reducedMotion === null && typeof window !== 'undefined' && window.matchMedia) {
+        reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    }
+    return Boolean(settings && settings.calm) || Boolean(reducedMotion && reducedMotion.matches);
 }
 
 function openSettings(from) {
@@ -727,6 +770,17 @@ function startRun(difficulty, { skip = 0 } = {}) {
     strikeLands = null;
     storm.reset();
     ambient.reset();
+    motes.clear();
+    breaches.clear();
+    cityView.reset();
+    rubbleView.clear();
+    heldRocks = [];
+    thrown = 0;
+    shake.trauma = 0;
+    lowest = CONFIG.emplacement.health;
+    losses = 0;
+    firedAt = -Infinity;
+    firingSince = null;
     // Everything a foot flattened is standing again.
     marks = createLandmarks(flattenSpots(CONFIG));
     world.reset();
@@ -934,6 +988,10 @@ function handle(events, healthBefore) {
                 // lance is a line (weaponview.js). The rest are tracers.
                 if (event.weapon === 'lance') fireBeam(event.dir, event.distance, sim.state.aim.yaw, sim.state.aim.pitch);
                 else if (event.weapon !== 'rockets') fireTracer(event.dir, event.distance, sim.state.aim.yaw, sim.state.aim.pitch);
+                // The gun kicks, and the machine gun throws out a casing.
+                if (event.weapon === 'mg') gunView.shot(sim.state.time);
+                firedAt = sim.state.time;
+                if (firingSince === null) firingSince = sim.state.time;
                 break;
             case 'hit':
                 bursts.burst(event.point, event.spent ? 'spent' : (event.weak ? 'weak' : 'spark'));
@@ -947,10 +1005,19 @@ function handle(events, healthBefore) {
                 if (event.weapon === 'flak') weaponView.airburst(event.point);
                 else weaponView.blast(event.point);
                 break;
+            case 'breach':
+                breakGround(event);
+                break;
             case 'footfall':
                 footfalls.push({ x: event.x, z: event.z });
                 // Dust where a foot comes down, once the titan can be seen at all.
                 if (event.range < CONFIG.fog.far) bursts.burst([event.x, 3, event.z], 'footfall');
+                // And driven out along the ground from under it, with the
+                // earth it kicks up (motes.js): less of it far off.
+                throwUp(footfallOf({ x: event.x, z: event.z }, footLength(event.id), seedOf(), CONFIG.motes.footfall,
+                    shareNow() * (event.range > CONFIG.motes.footfall.far ? CONFIG.motes.footfall.farShare : 1)));
+                // And it is felt at the seat, by how long the foot and how near.
+                kick(shake, footJolt(event.range, footLength(event.id), CONFIG.shake));
                 // And whatever it came down on is flattened, in its own dust.
                 for (const hit of stepOn(marks, { x: event.x, z: event.z, foot: footOf(event.id) }, CONFIG.world.reach)) {
                     world.flatten(hit);
@@ -959,11 +1026,37 @@ function handle(events, healthBefore) {
                 break;
             case 'death':
                 fell = true;
+                // And a transport gets away for it (ambientview.js sends one).
+                hud.notice(awayText(sim.state.felled, sim.state.total), clock);
+                break;
+            case 'rock':
+                hud.notice('Rubble incoming. Shoot it out of the air.', clock);
+                break;
+            case 'rock-shattered':
+                // Broken in the air: its pieces go on a little way and fall.
+                throwUp(shatterOf(event.point, event.velocity, event.size, seedOf(), CONFIG.motes.shatter, shareNow()));
+                bursts.burst(event.point, 'weak');
+                hud.notice('Rubble shot down.', clock);
+                break;
+            case 'rock-landed':
+                if (!(event.damage > 0)) break;
+                // On the berm's face: earth comes up over the lip, the seat
+                // is jolted, and the soldiers go down.
+                throwUp(impactOf(event.point, seedOf(), CONFIG.motes.impact, shareNow()));
+                bursts.burst([event.point[0], CONFIG.world.ridge.top + 2, event.point[2]], 'collapse');
+                kick(shake, CONFIG.shake.rubble);
+                footfalls.push({ x: event.point[0], z: event.point[2] });
+                hud.notice('Rubble hit the line.', clock);
                 break;
             case 'strike-landed':
                 // The blasts are airstrike.js's. This is the line that says
                 // whether it found anything, which is how leading is learned.
                 hud.notice(strikeText(event.hurt.length), clock);
+                kick(shake, joltAt(Math.hypot(event.x, event.z), CONFIG.shake.strike));
+                break;
+            case 'strike':
+                // A titan's blow on the emplacement: the hardest jolt there is.
+                kick(shake, CONFIG.shake.blow);
                 break;
             case 'call':
                 hud.notice(event.ok ? callText(event.call) : refusalText(event.reason), clock);
@@ -991,6 +1084,79 @@ function handle(events, healthBefore) {
     }));
 }
 
+/**
+ * The trigger let go after a long burst: a few thin wisps rise from the
+ * muzzle. Small, and below the reticle. Not under calmer effects.
+ */
+function barrelSmoke(pointed) {
+    if (firingSince === null || !sim) return;
+    const S = CONFIG.gunView.smoke;
+    // Still firing: a round within the last fifth of a second.
+    if (sim.state.time - firedAt < 0.2) return;
+    const held = firedAt - firingSince;
+    firingSince = null;
+    if (held < S.after || isCalm()) return;
+    const muzzle = gunPoint(CONFIG.gun.muzzle, pointed.yaw, pointed.pitch, EYE.y);
+    const seed = seedOf();
+    const wisps = [];
+    for (let i = 0; i < S.wisps; i++) {
+        const a = ((seed + i) * 0.6180339887498949) % 1;
+        wisps.push({
+            at: [muzzle.x, muzzle.y, muzzle.z], v: [(a - 0.5) * 0.3, S.rise[0] + (S.rise[1] - S.rise[0]) * a, 0],
+            size: S.size[0] + (S.size[1] - S.size[0]) * a, life: S.life[0] + (S.life[1] - S.life[0]) * a,
+            grow: 2.4, gravity: 0, drag: 0.6, wind: 1.5, color: S.color, born: i * 0.12
+        });
+    }
+    wisps.forEach((wisp, i) => motes.emit([wisp], sim.state.time + i * 0.12));
+}
+
+/** A seed for the next thing thrown into the air: its own, and the same in
+ *  the same run. */
+function seedOf() {
+    thrown += 1;
+    return 9001 + thrown * 7919;
+}
+
+/** How much of a recipe is thrown now: less on a phone, and less again
+ *  under calmer effects. */
+function shareNow() {
+    return motes.share * (isCalm() ? CONFIG.ambient.calm : 1);
+}
+
+/** Throw a list of motes into the air, at the moment the rules have reached
+ *  on the clock the motes are drawn by. */
+function throwUp(list) {
+    motes.emit(list, sim && state.phase === 'playing' ? sim.state.time : stormTime);
+}
+
+/**
+ * A moment of a titan's climb out of the ground (titans.js `breach`): the
+ * ground is broken there, slabs and dust go up, and a light the color of
+ * its seams comes up out of the pit.
+ */
+function breakGround(event, climber = null) {
+    const titan = climber || (sim ? sim.state.titans.find((one) => one.id === event.id) : null);
+    const spot = { x: event.x, z: event.z };
+    if (titan) breaches.breakGround(event.id, spot, event.height, titan.lane.dir);
+    throwUp(breachOf(spot, event.height, event.moment, seedOf(), CONFIG.motes.breach, shareNow()));
+    if (!isCalm() && (event.moment === 'crack' || event.moment === 'heave')) breaches.light(spot, event.height);
+    // A tremor, even from that far: the heave most of all.
+    kick(shake, breachJolt(event.range, event.height, CONFIG.shake) * (event.moment === 'heave' ? 1 : 0.5));
+    // And as it heaves itself out, the city behind it gives way: a tower
+    // comes down, and for the apex several, one after another.
+    if (event.moment === 'heave') {
+        const K = CONFIG.city.collapse;
+        const bearing = Math.atan2(event.x, -event.z);
+        for (let i = 0; i < (event.kind === 'apex' ? K.apex : 1); i++) {
+            const tower = cityView.topple(bearing, i * K.apart);
+            if (!tower) break;
+            // Its dust, as it goes: thrown for the moment it starts to fall.
+            const dust = collapseOf(tower, tower.stands, seedOf(), CONFIG.motes.collapse, shareNow());
+            motes.emit(dust, (sim && state.phase === 'playing' ? sim.state.time : stormTime) + i * K.apart + K.seconds * 0.45);
+        }
+    }
+}
+
 /** A view for a titan: its own if it has one, or one nobody is using. */
 function viewFor(titan) {
     let view = assigned.get(titan.id);
@@ -1008,6 +1174,7 @@ function viewFor(titan) {
 function drawTitans(share, view) {
     const drawn = [];
     watched = [];
+    heldRocks = [];
     for (const titan of sim.state.titans) {
         const target = viewFor(titan);
         const after = now.get(titan.id);
@@ -1017,12 +1184,20 @@ function drawTitans(share, view) {
         // long as the rules let it lie.
         target.apply(placed.pose, placed.place, { share: titan.hp / titan.maxHp, crumble: crumbleOf(titan.fall, CONFIG.fall.lie) });
         target.group.visible = true;
+        // The ground it is climbing out of heaves up with it.
+        breaches.grow(titan.id, riseShare(titan));
+        // A plate that has just broken away comes off in pieces, and falls.
+        for (const piece of target.shed) throwUp(plateOf(piece.point, piece.out, piece.size, seedOf(), CONFIG.motes.plate, shareNow()));
         const joints = jointsOf(titan.build, placed.pose, placed.place);
         const head = joints.headTop;
         drawn.push({
             id: titan.id, kind: titan.kind, stage: titan.stage, living: isLiving(titan),
             share: titan.hp / titan.maxHp, head: projectToFrame(head, view)
         });
+        // The boulder growing out of its fist, while it winds up to throw.
+        if (titan.throwing && !titan.throwing.flung && isLiving(titan)) {
+            heldRocks.push({ point: joints[`hand${titan.throwing.side}`], size: CONFIG.rubble.size * titan.build.height, t: titan.throwing.t });
+        }
         // What the background is told of it: where it is, and its chest.
         const chest = [(joints.waist[0] + joints.neckBase[0]) / 2, (joints.waist[1] + joints.neckBase[1]) / 2, (joints.waist[2] + joints.neckBase[2]) / 2];
         watched.push({ living: isLiving(titan), stage: titan.stage, range: titan.range, chest });
@@ -1083,6 +1258,7 @@ function frameGame(delta, pointed) {
         if (state.phase === 'playing') welder.sync(sim.state.radio.repair > 0, sim.state.time);
         tracers.update(delta, EYE);
         bursts.update(delta, EYE);
+        breaches.update(delta, EYE);
         strikeView.update(delta, EYE);
         weaponView.update(delta, EYE);
 
@@ -1096,7 +1272,13 @@ function frameGame(delta, pointed) {
         }
     }
 
+    gunView.update(state.phase === 'playing' ? sim.state.time + accumulator : viewTime, isCalm());
+    barrelSmoke(pointed);
     const titans = drawTitans(Math.min(1, accumulator * HZ), view);
+    rubbleView.sync({
+        rocks: sim.state.rocks, held: heldRocks, lead: running ? accumulator : 0,
+        time: state.phase === 'playing' ? sim.state.time : stormTime
+    }, EYE);
     weaponView.sync({
         icons: sim.state.icons, rockets: sim.flying().rockets, time: sim.state.time
     }, running || ending ? delta : 0, EYE);
@@ -1134,6 +1316,9 @@ function frameGame(delta, pointed) {
             id: icon.id, weapon: icon.weapon, left: icon.until - sim.state.time, at: projectToFrame(icon.point, view)
         })),
         strikeIn: radio.strike ? Math.max(0, (radio.strike.lands - sim.state.step) / HZ) : null,
+        // The boulders in the air: where each is in the frame, and how long
+        // it has left, for a marker when one is off to a side.
+        rocks: sim.state.rocks.map((rock) => ({ id: rock.id, left: timeLeft(rock), at: projectToFrame(rockAt(rock), view) })),
         titans,
         focus: aimed && aimed.kind === 'titan' ? aimed.titan.id : null
     }, { width: window.innerWidth, height: window.innerHeight }, clock);
@@ -1145,13 +1330,20 @@ function footOf(id) {
     return titan ? titan.build.footFront : 0;
 }
 
+/** The whole length of that titan's foot, heel to toe: what its dust is
+ *  sized by. A walker's, if the titan is gone. */
+function footLength(id) {
+    const titan = sim ? sim.state.titans.find((one) => one.id === id) : null;
+    return titan ? titan.build.footFront + titan.build.footBack : CONFIG.motes.footfall.foot;
+}
+
 // The titan `?death=` is watching die, by the rules themselves.
 let dying = null;
 
 /** One frame of `?death=`: a titan struck down, falling, crumbling, again. */
 function frameDeath(delta) {
     if (!dying || dying.gone) {
-        dying = createTitan(1, { kind: build.kind, lane: CONFIG.loop.lane }, CONFIG, CONFIG.difficulty.medium);
+        dying = createTitan(1, { kind: build.kind, lane: CONFIG.loop.lane }, CONFIG, CONFIG.difficulty.medium, { risen: true });
         dying.walked = walkedAtRange(dying.lane, qa.distance);
         views[0].rebuild(build);
         hurtTitan(dying, { amount: Infinity, side: 'L', away: 1, ...CONFIG.qa.death.blows[qa.death] }, CONFIG, []);
@@ -1165,10 +1357,42 @@ function frameDeath(delta) {
     tracers.update(delta, EYE);
 }
 
+// The titan `?rise=` is watching climb out of the ground, by the rules
+// themselves.
+let climbing = null;
+
+/** One frame of `?rise=`: a titan climbs out, walks three steps, and the
+ *  next one climbs out of the same ground. */
+function frameRise(delta) {
+    if (!climbing || climbing.walked > climbing.build.step * 3) {
+        climbing = createTitan(climbing ? climbing.id + 1 : 1, { kind: build.kind, lane: CONFIG.loop.lane }, CONFIG, CONFIG.difficulty.medium);
+        views[0].rebuild(build);
+        breaches.clear();
+    }
+    const events = [];
+    stepTitan(climbing, delta, CONFIG, events);
+    for (const event of events) {
+        if (event.type === 'breach') breakGround(event, climbing);
+        else if (event.type === 'footfall') throwUp(footfallOf({ x: event.x, z: event.z }, build.footFront + build.footBack, seedOf(), CONFIG.motes.footfall, shareNow()));
+    }
+    const placed = poseOf(climbing, CONFIG);
+    views[0].group.visible = true;
+    views[0].apply(placed.pose, placed.place);
+    breaches.grow(climbing.id, riseShare(climbing));
+    breaches.update(delta, EYE);
+    state.range = climbing.range;
+    state.stage = climbing.stage;
+    tracers.update(delta, EYE);
+}
+
 /** One frame of a screenshot mode: the posed titan, or the loop. */
 function frameQa(delta, pointed) {
     if (qa.death) {
         frameDeath(delta);
+        return;
+    }
+    if (qa.rise) {
+        frameRise(delta);
         return;
     }
     let placed = frozen;
@@ -1231,6 +1455,13 @@ function frameSetting(delta) {
         released: playing ? run.released : 0,
         strikeAt: playing ? strikeLands : null
     });
+    // THE LINE TAKES LOSSES as the emplacement does, and keeps them.
+    if (run) {
+        lowest = Math.min(lowest, run.health);
+        const now_ = lossesOf(lowest, run.maxHealth, CONFIG.ambient.losses);
+        if (now_ > losses && playing) hud.notice(now_ >= CONFIG.ambient.losses.at.length ? 'The line is breaking. Hold it.' : 'A gun on the line is down.', clock);
+        losses = now_;
+    }
     const look = lookAt(state.weather, CONFIG);
     // `?fog=thin`: the same look with the fog pushed out, for comparison.
     if (qa.thin) Object.assign(look, CONFIG.qa.thin);
@@ -1247,7 +1478,10 @@ function frameSetting(delta) {
         wind: weather.wind,
         dark: weather.dark,
         calm: isCalm(),
-        strikeAt: playing ? strikeLands : null
+        strikeAt: playing ? strikeLands : null,
+        losses,
+        // A transport for the start of the run, and one for every titan down.
+        away: playing ? 1 + run.felled : 0
     });
     // The soldiers are told the same, and outside a run they aim at whatever
     // a screenshot address has put in front of them.
@@ -1256,14 +1490,34 @@ function frameSetting(delta) {
         titans: playing ? watched : (state.mode === 'game' ? [] : [{ living: true, range: state.range }]),
         steps: playing ? footfalls : [],
         fell,
-        calm: isCalm()
+        calm: isCalm(),
+        lost: soldiersLost(losses, CONFIG.ambient.losses)
     });
     fell = false;
     footfalls = [];
-    sea.update(sceneTime, weather.sea);
+    motes.update(stormTime, EYE, weather.wind);
+    // The sea keeps the setting's clock, which never starts again, so its
+    // waves do not jump when a run begins. Its spray is thrown into the
+    // motes' pool, which is on the storm's.
+    sea.update(sceneTime, weather.sea, weather.dark, stormTime);
     cityView.update(sceneTime);
     // The city is drawn only while there is something to see it by.
     cityView.show(!state.foggy || state.flash > 0.02);
+}
+
+/**
+ * Add the seat's shake to the camera, which has just been aimed. Only the
+ * camera: the gun's aim, and so where a round goes, is the rules' and is
+ * not touched. It holds in a pause, and there is none under calmer effects.
+ */
+function jolt(delta) {
+    const held = state.phase === 'paused' || state.stopped || state.card !== null;
+    if (!held) stepShake(shake, delta, CONFIG.shake);
+    const off = offsetOf(shake, CONFIG.shake, isCalm());
+    stage.camera.rotation.x += off.pitch;
+    stage.camera.rotation.y += off.yaw;
+    stage.camera.rotation.z = off.roll;
+    stage.camera.position.y = EYE.y + off.lift;
 }
 
 /** One frame: the gun, the rules, the setting, and the draw. */
@@ -1271,6 +1525,7 @@ export function frame(delta) {
     clock += delta;
     const pointed = aim.update(delta);
     aimCamera(stage.camera, pointed.yaw, pointed.pitch);
+    jolt(delta);
     if (state.mode === 'game') frameGame(delta, pointed);
     else frameQa(delta, pointed);
     frameSetting(delta);
@@ -1341,8 +1596,13 @@ export function getState() {
         weapons: weaponView ? weaponView.state() : null,
         sceneTime,
         death: dying ? { fall: dying.fall.kind, crumble: crumbleOf(dying.fall, CONFIG.fall.lie), gone: dying.gone } : null,
+        rise: climbing ? { id: climbing.id, state: climbing.state, share: riseShare(climbing), walked: climbing.walked } : null,
         storm: storm ? storm.state() : null,
         ambient: ambient ? ambient.state() : null,
+        motes: motes ? motes.state() : null,
+        breaches: breaches ? breaches.state() : null,
+        shake: shake.trauma,
+        losses,
         city: cityView ? cityView.state() : null,
         flattened: marks ? marks.flattened : 0,
         soldiers: soldiers ? soldiers.state() : null,
@@ -1351,6 +1611,7 @@ export function getState() {
             time: sim.state.time, step: sim.state.step, health: sim.state.health, felled: sim.state.felled,
             total: sim.state.total, released: sim.state.released, belt: sim.state.gun.belt,
             weapon: sim.state.gun.weapon, fired: sim.state.stats.fired, titans: sim.state.titans.length,
+            rocks: sim.state.rocks.length, shotDown: sim.state.stats.rocks, landed: sim.state.stats.landed,
             used: { ...sim.state.radio.used }
         } : null,
         result: result ? { ...result } : null

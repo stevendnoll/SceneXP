@@ -16,17 +16,19 @@
  */
 
 import { buildCrowdParts, createCrowdView, ARM_POSES } from '../../shared/js/crowd-1.0.0.min.js';
-import { soldierSpots, trenchBags, trenchStrips, momentOf, felt, stanceOf, flashing, rifleAt, muzzleOf } from './soldiers.min.js';
+import { soldierSpots, trenchBags, trenchStrips, momentOf, felt, stanceOf, flashing, rifleAt, muzzleOf, standing } from './soldiers.min.js';
 import { glowTexture } from './effects.min.js';
 import { lumpOf, stood } from './landmarkview.min.js';
 
 const POSES = ['down', 'aim', 'up'];
 
 /**
- * The soldiers in the scene. `sync({ time, titans, steps, fell, calm })` is
- * told the moment: the storm's clock, what the rules say of each titan
- * (`{ living, range }`), this frame's footfalls (`{ x, z }`), and whether a
- * titan fell this frame. `reset()` is a new run.
+ * The soldiers in the scene. `sync({ time, titans, steps, fell, calm, lost })`
+ * is told the moment: the storm's clock, what the rules say of each titan
+ * (`{ living, range }`), this frame's footfalls (`{ x, z }`), whether a
+ * titan fell this frame, and the share of the line that is gone (the line
+ * takes losses as the emplacement does: ambient.js soldiersLost). `reset()`
+ * is a new run.
  */
 export function createSoldierView(scene, config, { mobile = false } = {}) {
     const S = config.world.soldiers;
@@ -108,12 +110,35 @@ export function createSoldierView(scene, config, { mobile = false } = {}) {
     let cheerAt = -Infinity;
     let firing = 0;
     let moment = momentOf({ time: 0 }, S);
+    // The share of the line that is gone, as last drawn.
+    let gone_ = 0;
+
+    /** Take those who are lost off the line, or put everybody back. */
+    function muster(lost) {
+        if (lost === gone_) return;
+        gone_ = lost;
+        crowd.set(members.filter((member) => standing(member.spot, lost)), moment);
+        spots.forEach((spot, i) => {
+            if (standing(spot, lost)) {
+                // Drawn afresh by the next frame.
+                drawn[i].pose = null;
+                drawn[i].hop = NaN;
+                return;
+            }
+            rifles.setMatrixAt(i, gone);
+            flashes.setMatrixAt(i, gone);
+            drawn[i].lit = false;
+        });
+        rifles.instanceMatrix.needsUpdate = true;
+        flashes.instanceMatrix.needsUpdate = true;
+    }
 
     function draw(calm) {
         let moved = false;
         let lit = false;
         firing = 0;
         spots.forEach((spot, i) => {
+            if (!standing(spot, gone_)) return;
             const stance = stanceOf(spot, moment, S);
             const was = drawn[i];
             const flash = !calm && flashing(spot, moment, S);
@@ -159,20 +184,23 @@ export function createSoldierView(scene, config, { mobile = false } = {}) {
         bags,
         trench,
         spots,
-        sync({ time, titans = [], steps = [], fell = false, calm = false }) {
+        sync({ time, titans = [], steps = [], fell = false, calm = false, lost = 0 }) {
             if (steps.some((step) => felt(step, S))) braceAt = time;
             if (fell) cheerAt = time;
             moment = momentOf({ time, titans, braceAt, cheerAt }, S);
+            muster(lost);
             draw(calm);
         },
         reset() {
             braceAt = -Infinity;
             cheerAt = -Infinity;
             moment = momentOf({ time: 0 }, S);
+            muster(0);
             draw(true);
         },
         state: () => ({
-            soldiers: spots.length, ready: crowd.ready, aiming: moment.aiming, firing,
+            soldiers: spots.length, standing: spots.filter((spot) => standing(spot, gone_)).length,
+            ready: crowd.ready, aiming: moment.aiming, firing,
             braced: moment.time - braceAt < S.brace.seconds, cheering: moment.time - cheerAt < S.cheer.seconds
         })
     };

@@ -1,0 +1,395 @@
+// © 2026 Continuum Commerce LLC. MIT licensed.
+/**
+ * motes.js - the small things a big thing throws into the air: spray, dust,
+ * clods of earth, pieces of stone. Where each is at any moment, and the
+ * recipes that say what a splash, a footfall, a breach or a shattered
+ * boulder is made of.
+ *
+ * ENTIRELY PURE. No THREE, no DOM, no clock, and its random numbers are
+ * seeded, so the same splash is the same splash. moteview.js draws the
+ * answers.
+ *
+ * WHY THIS EXISTS (Steve's look at T6: the column a piece of wreckage raised
+ * in the bay "looks pretty bad and super low-res"). It was three white boxes
+ * stacked on each other, scaled up and down. A splash is not a shape. It is
+ * a few dozen things each going its own way, and the shape is what they
+ * make between them for a moment. So is the dust under a foot a hundred
+ * meters tall, and the earth a titan throws off as it climbs out of the
+ * ground.
+ *
+ * A MOTE IS A STARTING POINT, A VELOCITY AND A LIFE, AND NOTHING IS ADDED UP
+ * FRAME BY FRAME. `moteAt` is where it is `age` seconds on, in closed form,
+ * so a pause holds it, a slow phone draws the same arc as a fast desktop,
+ * and a test can ask where a drop is at 1.7 seconds without stepping there.
+ *
+ * TWO KINDS. A SOFT mote is a round soft-edged square that faces the eye:
+ * a drop of spray, a puff of dust. It swells as it goes and shrinks away at
+ * the end of its life, since a thing that fades by shrinking needs no
+ * see-through sorting. A SOLID one is a lump of rock that tumbles: a clod,
+ * a slab of runway, a piece of a boulder.
+ *
+ * THINGS THIS SIZE MOVE SLOWLY. Gravity here is the real one. A column of
+ * water forty meters tall takes three seconds to go up and three to come
+ * down, and a clod thrown from a foot that long hangs in the air. Hurried
+ * along it reads as small and near (the same lesson as a titan's swing,
+ * config `strike`).
+ */
+
+import { seeded } from './stone.min.js';
+
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+const smooth = (edge0, edge1, x) => {
+    const t = clamp01((x - edge0) / (edge1 - edge0));
+    return t * t * (3 - 2 * t);
+};
+const pick = (pair, t) => pair[0] + (pair[1] - pair[0]) * t;
+
+/** The real one, meters a second squared. */
+export const GRAVITY = 9.81;
+
+/**
+ * Where a mote is `age` seconds after it began: `{ point, size, turn }`, or
+ * null before it begins, once its life is over, or once it has fallen to
+ * its `floor`.
+ *
+ * `mote` is `{ at, v, size, life }` and whatever of these it wants:
+ *   gravity   meters a second squared downward (the real one if not said)
+ *   drag      how fast the air stops it, per second. With drag it settles
+ *             to falling at `gravity / drag` and drifting with the wind
+ *   wind      meters a second it is carried toward +X at full wind
+ *   grow      how many times its first size it has swollen to by the end
+ *   floor     the height at which it is gone (the sea, the ground)
+ *   solid     a lump, which tumbles (`spin` radians a second) and does not
+ *             swell. `shape` stretches it: [wide, tall, deep] of its size
+ */
+export function moteAt(mote, age, wind = 0) {
+    if (!(age >= 0) || age >= mote.life) return null;
+    const g = mote.gravity === undefined ? GRAVITY : mote.gravity;
+    const k = mote.drag || 0;
+    const [x, y, z] = mote.at;
+    const [vx, vy, vz] = mote.v;
+    let point;
+    if (k > 0) {
+        // It heads for a steady fall and a steady drift, and the air takes
+        // away what it started with.
+        const tx = (mote.wind || 0) * wind;
+        const ty = -g / k;
+        const gone = (1 - Math.exp(-k * age)) / k;
+        point = [x + tx * age + (vx - tx) * gone, y + ty * age + (vy - ty) * gone, z + vz * gone];
+    } else {
+        point = [x + vx * age, y + vy * age - g * age * age / 2, z + vz * age];
+    }
+    if (mote.floor !== undefined && point[1] < mote.floor && age > 0) return null;
+    const u = age / mote.life;
+    if (mote.solid) {
+        // Whole until the last of its life, then gone quickly.
+        return { point, size: mote.size * (1 - smooth(0.82, 1, u)), turn: (mote.spin || 0) * age };
+    }
+    const swollen = 1 + ((mote.grow || 1) - 1) * u;
+    // In at once, and away over the last third.
+    return { point, size: mote.size * swollen * Math.min(1, u * 10) * (1 - smooth(0.62, 1, u)), turn: 0 };
+}
+
+/** How high a thing thrown up at `speed` meters a second gets, with no air. */
+export function riseOf(speed, gravity = GRAVITY) {
+    return speed * speed / (2 * gravity);
+}
+
+/** The speed that throws a thing `height` meters up, with no air. */
+export function throwFor(height, gravity = GRAVITY) {
+    return Math.sqrt(2 * gravity * Math.max(0, height));
+}
+
+/** How many of a recipe's `count` a `share` of it is: at least one of
+ *  anything there was any of. */
+export function shareOf(count, share) {
+    return count > 0 ? Math.max(1, Math.round(count * clamp01(share))) : 0;
+}
+
+// ---- The recipes ------------------------------------------------------------
+//
+// Each returns a list of motes, ready for `moteAt`. `seed` makes it the same
+// list every time, and `share` (0 to 1) thins it for a phone or for calmer
+// effects without changing its shape.
+
+/**
+ * A SPLASH: something heavy going into the bay at `point` (config
+ * `motes.splash`). A core that jets straight up, a crown thrown outward
+ * round it, and mist that hangs and leans with the wind after the water has
+ * come down.
+ */
+export function splashOf(point, seed, spec, share = 1) {
+    const random = seeded(seed);
+    const out = [];
+    const floor = point[1] - 0.5;
+    for (let i = 0; i < shareOf(spec.core.count, share); i++) {
+        const angle = random() * Math.PI * 2;
+        const out2 = spec.core.spread * random();
+        out.push({
+            at: [point[0] + Math.cos(angle) * out2 * 0.3, point[1], point[2] + Math.sin(angle) * out2 * 0.3],
+            v: [Math.cos(angle) * out2, throwFor(pick(spec.core.height, random())), Math.sin(angle) * out2],
+            size: pick(spec.core.size, random()), life: spec.core.life, grow: 1.8, floor, color: spec.color
+        });
+    }
+    for (let i = 0; i < shareOf(spec.crown.count, share); i++) {
+        // Evenly round the ring, each a little off its place.
+        const angle = (i + random() * 0.8) / spec.crown.count * Math.PI * 2;
+        const away = pick(spec.crown.out, random());
+        out.push({
+            at: [point[0] + Math.cos(angle) * spec.crown.ring, point[1], point[2] + Math.sin(angle) * spec.crown.ring],
+            v: [Math.cos(angle) * away, throwFor(pick(spec.crown.height, random())), Math.sin(angle) * away],
+            size: pick(spec.crown.size, random()), life: spec.crown.life, grow: 1.5, floor, color: spec.color
+        });
+    }
+    for (let i = 0; i < shareOf(spec.mist.count, share); i++) {
+        const angle = random() * Math.PI * 2;
+        const reach = spec.mist.spread * Math.sqrt(random());
+        out.push({
+            at: [point[0] + Math.cos(angle) * reach, point[1] + pick(spec.mist.lift, random()), point[2] + Math.sin(angle) * reach],
+            v: [0, pick(spec.mist.rise, random()), 0], size: pick(spec.mist.size, random()), life: pick(spec.mist.life, random()),
+            grow: 2.2, gravity: 0.6, drag: 0.5, wind: spec.mist.wind, color: spec.mistColor
+        });
+    }
+    return out;
+}
+
+/**
+ * THE SEA BREAKS ON THE LAND (config `motes.breaker`): a crest coming in
+ * against the spit's edge at `station` (sea.js breakerStations) throws a
+ * sheet of spray up over it, spread along the edge, a little of it carried
+ * inland, with mist behind. `hard` is 0 to 1: how big a crest it was.
+ */
+export function breakerOf(station, hard, seed, spec, share = 1) {
+    const random = seeded(seed);
+    const out = [];
+    const strength = clamp01(hard);
+    for (let i = 0; i < shareOf(spec.count, share * (0.5 + 0.5 * strength)); i++) {
+        const along = (random() * 2 - 1) * spec.along;
+        out.push({
+            at: [station.x + station.side * random() * 2, 0, station.z + along],
+            // Up, and back over the land.
+            v: [-station.side * pick(spec.inland, random()), throwFor(pick(spec.height, random()) * (0.45 + 0.55 * strength)), (random() - 0.5) * 3],
+            size: pick(spec.size, random()), life: spec.life, grow: 1.7, floor: -1, color: spec.color
+        });
+    }
+    for (let i = 0; i < shareOf(spec.mist, share * strength); i++) {
+        out.push({
+            at: [station.x, 2 + random() * 5, station.z + (random() * 2 - 1) * spec.along],
+            v: [-station.side * random() * 2, 1 + random() * 2.5, 0], size: pick(spec.mistSize, random()), life: pick(spec.mistLife, random()),
+            grow: 2.2, gravity: 0.5, drag: 0.5, wind: spec.wind, color: spec.mistColor
+        });
+    }
+    return out;
+}
+
+/**
+ * How wide the ring of foam a splash leaves on the water is, and how much of
+ * it is left, `age` seconds after: `{ radius, share }`, or null once it has
+ * gone. It spreads fast and slows, and thins as it goes.
+ */
+export function foamRingAt(age, ring) {
+    const u = age / ring.life;
+    if (!(u >= 0) || u >= 1) return null;
+    return { radius: ring.radius * (1 - (1 - u) * (1 - u)), share: (1 - u) * (1 - u) };
+}
+
+/**
+ * A FOOT COMES DOWN (config `motes.footfall`): a ring of dust driven out
+ * along the ground from under it, and clods of earth kicked up. `foot` is
+ * the foot's length in meters, which is what everything is sized by, so an
+ * apex's step is twice a walker's.
+ */
+export function footfallOf(spot, foot, seed, spec, share = 1) {
+    const random = seeded(seed);
+    const scale = foot / spec.foot;
+    const out = [];
+    const count = shareOf(spec.ring.count, share);
+    for (let i = 0; i < count; i++) {
+        const angle = (i + random() * 0.7) / count * Math.PI * 2;
+        const away = pick(spec.ring.out, random()) * scale;
+        out.push({
+            at: [spot.x + Math.cos(angle) * foot * 0.5, pick(spec.ring.lift, random()) * scale, spot.z + Math.sin(angle) * foot * 0.5],
+            v: [Math.cos(angle) * away, pick(spec.ring.rise, random()), Math.sin(angle) * away],
+            size: pick(spec.ring.size, random()) * scale, life: pick(spec.ring.life, random()),
+            grow: 2.4, gravity: 0, drag: spec.ring.drag, wind: spec.ring.wind,
+            color: spec.colors[Math.floor(random() * spec.colors.length)]
+        });
+    }
+    for (let i = 0; i < shareOf(spec.clods.count, share); i++) {
+        const angle = random() * Math.PI * 2;
+        const away = pick(spec.clods.out, random()) * Math.sqrt(scale);
+        out.push({
+            at: [spot.x + Math.cos(angle) * foot * 0.4, 0.5, spot.z + Math.sin(angle) * foot * 0.4],
+            v: [Math.cos(angle) * away, throwFor(pick(spec.clods.height, random()) * scale), Math.sin(angle) * away],
+            // Thrown higher by a longer foot, and so longer in the air.
+            size: pick(spec.clods.size, random()) * scale, life: spec.clods.life * Math.sqrt(scale), floor: 0,
+            solid: true, spin: pick(spec.clods.spin, random()), color: spec.clod
+        });
+    }
+    return out;
+}
+
+/**
+ * THE GROUND BREAKS (config `motes.breach`): one burst of a titan's climb
+ * out of the ground. `size` is the titan's height in meters, and `kind`
+ * names the moment (titans.js riseMoments): `crack` as its fists come
+ * through, `slam` as a hand comes down on the runway, `heave` as its body
+ * comes up, and `step` as it stands out of the pit. Each is slabs and clods
+ * thrown up and out, and a bank of dust.
+ */
+export function breachOf(spot, size, kind, seed, spec, share = 1) {
+    const random = seeded(seed);
+    const one = spec[kind] || spec.crack;
+    const scale = size / 100;
+    const out = [];
+    const wide = one.wide * scale;
+    for (let i = 0; i < shareOf(one.slabs, share); i++) {
+        const angle = random() * Math.PI * 2;
+        const from = wide * Math.sqrt(random());
+        const away = pick(spec.slab.out, random()) * Math.sqrt(scale);
+        out.push({
+            at: [spot.x + Math.cos(angle) * from, 1, spot.z + Math.sin(angle) * from],
+            v: [Math.cos(angle) * away, throwFor(pick(one.height, random()) * scale), Math.sin(angle) * away],
+            // A taller titan throws them higher, and they are in the air
+            // longer by the square root of that. Slabs: flat, and long.
+            size: pick(spec.slab.size, random()) * scale, life: spec.slab.life * Math.sqrt(scale), floor: 0,
+            solid: true, spin: pick(spec.slab.spin, random()), shape: [1, 0.36, 1.35],
+            color: spec.slab.colors[Math.floor(random() * spec.slab.colors.length)]
+        });
+    }
+    for (let i = 0; i < shareOf(one.dust, share); i++) {
+        const angle = random() * Math.PI * 2;
+        const from = wide * Math.sqrt(random());
+        const away = pick(spec.dust.out, random()) * scale;
+        out.push({
+            at: [spot.x + Math.cos(angle) * from, pick(spec.dust.lift, random()) * scale, spot.z + Math.sin(angle) * from],
+            v: [Math.cos(angle) * away, pick(spec.dust.rise, random()) * scale, Math.sin(angle) * away],
+            size: pick(spec.dust.size, random()) * scale, life: pick(spec.dust.life, random()),
+            grow: 2.6, gravity: 0, drag: spec.dust.drag, wind: spec.dust.wind,
+            color: spec.dust.colors[Math.floor(random() * spec.dust.colors.length)]
+        });
+    }
+    return out;
+}
+
+/**
+ * A BOULDER COMES APART IN THE AIR (config `motes.shatter`), shot down at
+ * `point` while it was moving at `velocity`. Its pieces keep most of its
+ * way and are thrown outward from its middle, in a puff of its own dust.
+ * `size` is how far across it was.
+ */
+export function shatterOf(point, velocity, size, seed, spec, share = 1) {
+    const random = seeded(seed);
+    const out = [];
+    const toward = () => {
+        // A direction, even over the ball.
+        const y = random() * 2 - 1;
+        const a = random() * Math.PI * 2;
+        const flat = Math.sqrt(1 - y * y);
+        return [Math.cos(a) * flat, y, Math.sin(a) * flat];
+    };
+    for (let i = 0; i < shareOf(spec.pieces, share); i++) {
+        const d = toward();
+        const burst = pick(spec.burst, random());
+        out.push({
+            at: [point[0] + d[0] * size * 0.25, point[1] + d[1] * size * 0.25, point[2] + d[2] * size * 0.25],
+            v: [velocity[0] * spec.carry + d[0] * burst, velocity[1] * spec.carry + d[1] * burst, velocity[2] * spec.carry + d[2] * burst],
+            size: size * pick(spec.size, random()), life: spec.life, floor: spec.floor,
+            solid: true, spin: pick(spec.spin, random()), color: spec.color
+        });
+    }
+    for (let i = 0; i < shareOf(spec.dust, share); i++) {
+        const d = toward();
+        out.push({
+            at: point.slice(),
+            v: [velocity[0] * 0.3 + d[0] * spec.puff, velocity[1] * 0.3 + d[1] * spec.puff, velocity[2] * 0.3 + d[2] * spec.puff],
+            size: size * pick(spec.dustSize, random()), life: pick(spec.dustLife, random()),
+            grow: 2.4, gravity: 0.8, drag: 0.9, wind: 6, color: spec.dustColor
+        });
+    }
+    return out;
+}
+
+/**
+ * A BOULDER LANDS ON THE LINE (config `motes.impact`): earth thrown up over
+ * the berm's lip from where it struck, and a bank of dust that rolls back
+ * toward the gun.
+ */
+export function impactOf(point, seed, spec, share = 1) {
+    const random = seeded(seed);
+    const out = [];
+    for (let i = 0; i < shareOf(spec.clods, share); i++) {
+        const angle = random() * Math.PI * 2;
+        const away = pick(spec.out, random());
+        out.push({
+            at: [point[0] + Math.cos(angle) * 2, point[1], point[2] + Math.sin(angle) * 2],
+            v: [Math.cos(angle) * away, throwFor(pick(spec.height, random())), Math.sin(angle) * away],
+            size: pick(spec.size, random()), life: spec.life, floor: point[1] - 6,
+            solid: true, spin: pick(spec.spin, random()), color: spec.color
+        });
+    }
+    for (let i = 0; i < shareOf(spec.dust, share); i++) {
+        const angle = random() * Math.PI * 2;
+        const away = pick(spec.dustOut, random());
+        out.push({
+            at: [point[0] + Math.cos(angle) * 3, point[1] + random() * 3, point[2] + Math.sin(angle) * 3],
+            v: [Math.cos(angle) * away, pick(spec.dustRise, random()), Math.sin(angle) * away],
+            size: pick(spec.dustSize, random()), life: pick(spec.dustLife, random()),
+            grow: 2.6, gravity: 0, drag: 0.8, wind: 5,
+            color: spec.dustColors[Math.floor(random() * spec.dustColors.length)]
+        });
+    }
+    return out;
+}
+
+/**
+ * A PLATE BREAKS AWAY (config `motes.plate`): a titan's armor coming off at
+ * `point`, thrown the way `out` points (a unit vector, away from its
+ * body), in slabs that fall the long way down and a puff of stone dust.
+ * `size` is how wide the plate was.
+ */
+export function plateOf(point, out, size, seed, spec, share = 1) {
+    const random = seeded(seed);
+    const list = [];
+    for (let i = 0; i < shareOf(spec.slabs, share); i++) {
+        const push = pick(spec.push, random());
+        list.push({
+            at: [point[0] + (random() - 0.5) * size * 0.7, point[1] + (random() - 0.5) * size * 0.7, point[2] + (random() - 0.5) * size * 0.3],
+            v: [out[0] * push + (random() - 0.5) * spec.scatter, pick(spec.lift, random()), out[2] * push + (random() - 0.5) * spec.scatter],
+            size: size * pick(spec.size, random()), life: spec.life, floor: 0,
+            solid: true, spin: pick(spec.spin, random()), shape: [1, 1.2, 0.4], color: spec.color
+        });
+    }
+    for (let i = 0; i < shareOf(spec.dust, share); i++) {
+        list.push({
+            at: [point[0] + (random() - 0.5) * size, point[1] + (random() - 0.5) * size, point[2]],
+            v: [out[0] * 4 + (random() - 0.5) * 5, 1 + random() * 3, out[2] * 4 + (random() - 0.5) * 5],
+            size: size * pick(spec.dustSize, random()), life: pick(spec.dustLife, random()),
+            grow: 2.4, gravity: 1.2, drag: 0.7, wind: 6, color: spec.dustColor
+        });
+    }
+    return list;
+}
+
+/**
+ * A TOWER COMES DOWN (config `motes.collapse`): the dust that rolls out
+ * from its foot and climbs as it goes. `tower` is `{ x, z, base, w, d }`
+ * and `tall` the height that fell.
+ */
+export function collapseOf(tower, tall, seed, spec, share = 1) {
+    const random = seeded(seed);
+    const out = [];
+    const wide = Math.max(tower.w, tower.d);
+    for (let i = 0; i < shareOf(spec.count, share); i++) {
+        const angle = random() * Math.PI * 2;
+        const away = pick(spec.out, random());
+        out.push({
+            at: [tower.x + Math.cos(angle) * wide * 0.5, tower.base + random() * tall * spec.up, tower.z + Math.sin(angle) * wide * 0.5],
+            v: [Math.cos(angle) * away, pick(spec.rise, random()), Math.sin(angle) * away],
+            size: wide * pick(spec.size, random()), life: pick(spec.life, random()),
+            grow: 2.8, gravity: 0, drag: spec.drag, wind: spec.wind,
+            color: spec.colors[Math.floor(random() * spec.colors.length)]
+        });
+    }
+    return out;
+}

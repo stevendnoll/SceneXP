@@ -8077,6 +8077,12 @@ html [data-ui-theme="ember" lang="en"]
     link [href="js/stormview.min.js" rel="modulepreload"]
     link [href="js/weather.min.js" rel="modulepreload"]
     link [href="js/ambientview.min.js" rel="modulepreload"]
+    link [href="js/moteview.min.js" rel="modulepreload"]
+    link [href="js/motes.min.js" rel="modulepreload"]
+    link [href="js/breachview.min.js" rel="modulepreload"]
+    link [href="js/shake.min.js" rel="modulepreload"]
+    link [href="js/rubbleview.min.js" rel="modulepreload"]
+    link [href="js/rubble.min.js" rel="modulepreload"]
     link [href="js/ambient.min.js" rel="modulepreload"]
     link [href="js/titanview.min.js" rel="modulepreload"]
     link [href="js/stone.min.js" rel="modulepreload"]
@@ -8093,13 +8099,14 @@ html [data-ui-theme="ember" lang="en"]
     link [href="js/waves.min.js" rel="modulepreload"]
     link [href="js/pickups.min.js" rel="modulepreload"]
     link [href="../shared/js/resolution-1.0.0.min.js" rel="modulepreload"]
-    link [href="../shared/js/people-1.0.0.min.js" rel="modulepreload"]
     link [href="js/skyline.min.js" rel="modulepreload"]
     link [href="js/landmarkview.min.js" rel="modulepreload"]
     link [href="../shared/js/crowd-1.0.0.min.js" rel="modulepreload"]
     link [href="js/soldiers.min.js" rel="modulepreload"]
     link [href="../shared/js/lightning-1.0.0.min.js" rel="modulepreload"]
     link [href="js/comfort.min.js" rel="modulepreload"]
+    link [href="js/breach.min.js" rel="modulepreload"]
+    link [href="../shared/js/people-1.0.0.min.js" rel="modulepreload"]
     link [href="favicon.svg" rel="icon" type="image/svg+xml"]
     link [href="../shared/css/styles-1.0.0.min.css?v=7" rel="stylesheet"]
     link [href="css/experience.min.css?v=5" rel="stylesheet"]
@@ -8111,7 +8118,7 @@ html [data-ui-theme="ember" lang="en"]
         h1
           "Titan Defense"
         p
-          "This is a 3D game, and it needs JavaScript to run. You man a heavy gun at the end of a runway, across the water from a fallen city. The city is empty, since everyone got out in time. Out of it walk titans as tall as skyscrapers, one at a time at first, and your job is to hold the line."
+          "This is a 3D game, and it needs JavaScript to run. You man a heavy gun at the end of a runway, across the water from a fallen city. Everyone got out of the city in time, and the last of them are flying out from the field behind you. Titans as tall as skyscrapers climb out of the ground and come down the runway, one at a time at first, throwing rubble that you can shoot out of the air. Every titan you bring down lets another transport away, and your job is to hold the line."
         p
           "You aim with the mouse, the arrow keys or a thumb, and hold the trigger to fire. A radio brings ammunition, repairs and air support, a few calls at a time. There are three difficulties. The game is still being built, and this page is an early look at it. SceneXP is a home for 3D experiences that run right in your browser."
         nav [aria-label="Site sections"]
@@ -8215,7 +8222,7 @@ html [data-ui-theme="ember" lang="en"]
         h2#briefing-title.td-title
           "TITAN DEFENSE"
         p.td-premise
-          "Titans as tall as skyscrapers are walking out of the fallen city toward the last line, and you are on its gun."
+          "Titans as tall as skyscrapers are breaking out of the ground and coming down the runway. The last transports are still getting people out, and you are on the gun that covers them."
         ul.td-how
           li#how-1
           li#how-2

@@ -4,9 +4,15 @@
  *
  * IT IS STILL BOXES: a barrel, a receiver and a shield, parented to the
  * camera so they follow the aim, and since T3 an ammunition can on its left
- * side with the belt's feed running up from it. The living gun (recoil, a
- * muzzle flash that asks the comfort governor first, a barrel that glows
- * after a long burst, falling links) is T7.
+ * side with the belt's feed running up from it.
+ *
+ * IT IS ALIVE WHEN IT FIRES. Each round kicks the gun back on its mount and
+ * throws a spent casing out of its right side (`recoilAt`, `casingAt`),
+ * which is the only motion there is within arm's reach of the eye, and so
+ * the strongest sign that the visitor is the one firing. Both are small,
+ * low and to the right: nothing is ever between the eye and the reticle.
+ * Neither is shown under calmer effects. (A muzzle flash is left out on
+ * purpose: ten a second is the flicker the comfort rules exist to stop.)
  *
  * It sits low in the frame on purpose. The subject of this game is tall, so
  * the middle and the top of the frame are kept clear.
@@ -73,12 +79,43 @@ export function bodyAt(share, from, to) {
 }
 
 /**
+ * How far back the gun is, in meters, `since` seconds after a round: all of
+ * its kick at once, and home again by `settle`.
+ */
+export function recoilAt(since, recoil) {
+    if (!(since >= 0) || since >= recoil.settle) return 0;
+    const u = since / recoil.settle;
+    return recoil.kick * (1 - u) * (1 - u);
+}
+
+/**
+ * Where the `index`th spent casing is `age` seconds after it was thrown
+ * out, in the camera's own frame, from where it left the gun: `{ at, turn }`,
+ * or null once it is gone. Out to the right and up, then down, each a
+ * little its own way (by its index, not by chance), tumbling.
+ */
+export function casingAt(index, age, casing) {
+    if (!(age >= 0) || age >= casing.life) return null;
+    // Two numbers from the index, each from -1 to 1 and unlike its neighbors'.
+    const a = ((index * 0.6180339887498949) % 1) * 2 - 1;
+    const b = ((index * 0.7548776662466927) % 1) * 2 - 1;
+    const vx = casing.velocity[0] * (1 + a * casing.spread);
+    const vy = casing.velocity[1] * (1 + b * casing.spread);
+    const vz = casing.velocity[2] * (1 + a * b * casing.spread);
+    return {
+        at: [vx * age, vy * age - 9.81 * age * age / 2, vz * age],
+        turn: casing.spin * age * (1 + b * 0.4)
+    };
+}
+
+/**
  * Build the gun onto `camera`. Returns `{ group, body, tip, can, feed,
- * bodies, apply }`, where `tip` is an empty object at the muzzle, `bodies`
- * the boxes of each pickup weapon by its name, and
+ * bodies, apply, shot, update }`, where `tip` is an empty object at the
+ * muzzle, `bodies` the boxes of each pickup weapon by its name, and
  * `apply({ reload, weapon }, delta)` poses the gun: `reload` is the share of
  * a reload done, or null when there is none, `weapon` what is in hand, and
- * `delta` the seconds a change of weapon moves on by.
+ * `delta` the seconds a change of weapon moves on by. `shot(time)` is a
+ * round leaving, and `update(time, calm)` moves the kick and the casings.
  */
 export function createGunView(camera, config) {
     const gun = config.gun;
@@ -192,13 +229,72 @@ export function createGunView(camera, config) {
         return { dip: pose.dip + dip, roll: pose.roll, can: pose.can, weapon: drawn };
     }
 
+    // The spent casings, thrown out of the gun's right side: in the
+    // camera's own frame, so they leave the gun and not the world.
+    const C = look.casing;
+    const casings = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(C.size[0], C.size[1], C.size[2]),
+        new THREE.MeshLambertMaterial({ color: C.color, flatShading: true }), C.pool
+    );
+    casings.name = 'casings';
+    casings.frustumCulled = false;
+    const matrix = new THREE.Matrix4();
+    const gone = new THREE.Matrix4().makeScale(0, 0, 0);
+    const at3 = new THREE.Vector3();
+    const turn4 = new THREE.Quaternion();
+    const axis = new THREE.Vector3(0.6, 0.3, 0.74).normalize();
+    const one3 = new THREE.Vector3(1, 1, 1);
+    const from = [m.x + C.at[0], m.y + C.at[1], m.z + C.at[2]];
+    const thrown = Array.from({ length: C.pool }, () => ({ at: -Infinity, n: 0, shown: false }));
+    for (let i = 0; i < C.pool; i++) casings.setMatrixAt(i, gone);
+    casings.instanceMatrix.needsUpdate = true;
+    group.add(casings);
+    let shots = 0;
+    let lastShot = -Infinity;
+
+    /** A round leaves: the gun kicks, and a casing is thrown out. */
+    function shot(time) {
+        const slot = thrown[shots % C.pool];
+        slot.at = time;
+        slot.n = shots;
+        shots += 1;
+        lastShot = time;
+    }
+
+    /** Move the kick and the casings to where they are at `time`. With
+     *  `calm`, the gun is still and throws nothing. */
+    function update(time, calm = false) {
+        body.position.z = mount.z + (calm ? 0 : recoilAt(time - lastShot, look.recoil));
+        let wrote = false;
+        thrown.forEach((slot, i) => {
+            const now = calm ? null : casingAt(slot.n, time - slot.at, C);
+            if (!now) {
+                if (slot.shown) {
+                    casings.setMatrixAt(i, gone);
+                    slot.shown = false;
+                    wrote = true;
+                }
+                return;
+            }
+            at3.set(from[0] + now.at[0], from[1] + now.at[1], from[2] + now.at[2]);
+            turn4.setFromAxisAngle(axis, now.turn);
+            casings.setMatrixAt(i, matrix.compose(at3, turn4, one3));
+            slot.shown = true;
+            wrote = true;
+        });
+        if (wrote) casings.instanceMatrix.needsUpdate = true;
+    }
+
     /** Put the gun as a run begins: the machine gun, level, nothing changing. */
     function reset() {
         swap = null;
         drawn = 'mg';
+        lastShot = -Infinity;
+        for (const slot of thrown) slot.at = -Infinity;
+        update(0);
         return apply({ reload: null, weapon: 'mg' });
     }
 
     camera.add(group);
-    return { group, body, tip, can, feed, bodies, apply, reset };
+    return { group, body, tip, can, feed, bodies, casings, apply, shot, update, reset, mount, shots: () => shots };
 }

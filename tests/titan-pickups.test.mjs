@@ -167,7 +167,7 @@ describe('where an icon may hang', () => {
             const pairs = [...new Set(CONFIG.waves[difficulty].map((entry) => `${entry.kind} ${entry.lane}`))];
             for (const pair of pairs) {
                 const [kind, lane] = pair.split(' ');
-                const make = () => createTitan(1, { kind, lane: Number(lane) }, CONFIG, CONFIG.difficulty[difficulty]);
+                const make = () => createTitan(1, { kind, lane: Number(lane) }, CONFIG, CONFIG.difficulty[difficulty], { risen: true });
                 const shapes = shapesOf(make().build);
                 const held = [];
                 // Walking the last of the way in, a whole blow from wait to
@@ -216,7 +216,7 @@ describe('where an icon may hang', () => {
     test('and a fist does come nearer than the plan allowed for, which is why they hang where they do', () => {
         // A walker in the middle lane, at the bottom of its swing: its fists
         // are nearer the gun than sixty meters, where the icons first hung.
-        const titan = createTitan(1, { kind: 'walker', lane: 3 }, CONFIG, CONFIG.difficulty.medium);
+        const titan = createTitan(1, { kind: 'walker', lane: 3 }, CONFIG, CONFIG.difficulty.medium, { risen: true });
         titan.walked = titan.lane.length - 1e-6;
         stepTitan(titan, 1 / HZ, CONFIG, []);
         let nearest = Infinity;

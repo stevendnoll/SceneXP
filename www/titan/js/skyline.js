@@ -278,6 +278,51 @@ export function ruined(config, city = OFFICE) {
 }
 
 /**
+ * THE CITY KEEPS DYING (config `city.collapse`): the towers that come down
+ * DURING a run, one as each titan heaves itself out of the ground, each
+ * `{ ...tower, index }` with `index` its place in `ruined`. Tall ones that
+ * are still standing, near the runway's line and near the front, where the
+ * seat sees them, and none that is burning (its fire would be left hanging
+ * in the air). The same towers every time.
+ */
+export function doomed(config, city = OFFICE) {
+    const C = config.city.collapse;
+    const random = seeded(C.seed);
+    const able = ruined(config, city)
+        .map((tower, index) => ({ ...tower, index, range: Math.hypot(tower.x, tower.z), bearing: Math.atan2(tower.x, -tower.z) }))
+        .filter((tower) => !tower.burning && tower.state !== 'fallen' && tower.stands >= C.least
+            && tower.range <= C.within && Math.abs(tower.bearing) <= C.bearing);
+    // Drawn without putting one back, so no tower is doomed twice.
+    const out = [];
+    while (out.length < C.count && able.length) out.push(able.splice(Math.floor(random() * able.length), 1)[0]);
+    return out;
+}
+
+/**
+ * How much of a falling tower's height is left `u` of the way through its
+ * collapse: all of it at first, `collapse.stump` of it at the end, coming
+ * down slowly and then all at once, as a building does.
+ */
+export function standsAt(u, collapse) {
+    const t = Math.max(0, Math.min(1, u));
+    return 1 - (1 - collapse.stump) * t * t * t;
+}
+
+/**
+ * Which of the towers still to fall comes down for a titan rising on a
+ * `bearing`: the one nearest that bearing, so it is the skyline behind the
+ * titan that gives way. `left` is the doomed towers not yet down. Null when
+ * there are none.
+ */
+export function nextToFall(left, bearing) {
+    let best = null;
+    for (const tower of left) {
+        if (!best || Math.abs(tower.bearing - bearing) < Math.abs(best.bearing - bearing)) best = tower;
+    }
+    return best;
+}
+
+/**
  * The wheel where it stands: the foot of its hub at `{ x, z }`, turned to
  * face the gun (`yaw`, the heading of its axle about +Y), with its `range`
  * and `bearing` from the seat. `which` is one of the config's two places.

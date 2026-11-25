@@ -5,15 +5,27 @@
  * ENTIRELY PURE. No THREE, no DOM, no clock. A titan is a plain object of
  * numbers, and everything here is a function of one.
  *
- *     released -> walking -> at the line: waiting -> windup -> striking -> recovering -> waiting ...
- *                    |                       |
- *                    +------ staggered ------+          anything living -> falling -> gone
+ *     released -> rising -> walking -> at the line: waiting -> windup -> striking -> recovering -> waiting ...
+ *                              |                       |
+ *                              +------ staggered ------+          anything living -> falling -> gone
+ *
+ * IT CLIMBS OUT OF THE GROUND BEFORE IT WALKS (config `rise`; Steve's look
+ * at T6). A titan is released under the head of its lane and spends its
+ * first seconds coming up out of it. It is in the fight from the moment it
+ * breaks the surface: what is above the ground can be hit. Its knees do
+ * not fold while it climbs, and one killed in the pit sinks back into it.
  *
  * WHERE IT IS, IS WORKED OUT, NEVER STORED. A titan keeps how far its stride
  * has carried it, which state it is in, and how long it has been there.
  * `poseOf` turns those into a pose and a place, the same answer every time,
  * and both the rules (to score a round) and the view (to draw it) ask that
  * one function. There is no second copy of a titan's position to drift.
+ *
+ * IT THROWS AS IT WALKS (config `rubble`, rubble.js). At each of its kind's
+ * distances it winds an arm up, in its stride, and hurls a boulder at the
+ * line. The boulder is the rules' from the moment it leaves the hand
+ * (sim.js). A knee folded during the wind-up stops the throw, and it winds
+ * up again once it is walking.
  *
  * A STRIKE ONLY EVER FOLLOWS A COMPLETE WIND-UP (PRD 8.7.3). The only road
  * to `striking` is out of the end of `windup`, so the emplacement is never
@@ -29,8 +41,9 @@ import { laneFor, lanePoint, rangeOf, stageAt } from './field.min.js';
 import { buildOf, jointsOf } from './rig.min.js';
 import {
     walkPlacement, plantedSpot, standStance, mixStance, stancePose, kneelPose,
-    blendPose, rootFor, fallPlacement, smooth
+    blendPose, rootFor, fallPlacement, risePlacement, sinkPlacement, throwPose, smooth
 } from './gait.min.js';
+import { throwsOf, throwSeconds } from './rubble.min.js';
 
 const other = (which) => (which === 'L' ? 'R' : 'L');
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -63,11 +76,19 @@ export function crowds(a, b) {
     return apart < halfWidthOf(a.build) + halfWidthOf(b.build);
 }
 
+/** How long a build takes to climb out of the ground: longer for a taller
+ *  one, by the square root of its height. */
+export function riseSeconds(build, config) {
+    return config.rise.seconds * Math.sqrt(build.height / 100);
+}
+
 /**
- * A titan, just released: walking, invisible, at the far end of its lane.
- * `level` is the difficulty's entry in the config.
+ * A titan, just released: under the ground at the far end of its lane, and
+ * about to climb out of it. `level` is the difficulty's entry in the
+ * config. With `risen`, it is already out and walking, for a screenshot
+ * state or a test that is about something else.
  */
-export function createTitan(id, entry, config, level) {
+export function createTitan(id, entry, config, level, { risen = false } = {}) {
     const spec = config.titans.kinds[entry.kind] || config.titans.kinds.walker;
     const build = buildOf(entry.kind, config.titans);
     const lane = laneOf(build.kind, entry.lane, config);
@@ -83,8 +104,17 @@ export function createTitan(id, entry, config, level) {
         // Steps come this much sooner. Never a speed added to a position.
         speed: level.titanSpeed,
         blow: spec.strike * level.titanDamage,
-        state: 'walking',
+        state: risen ? 'walking' : 'rising',
         t: 0,
+        // How long its climb takes, and how many of the climb's moments
+        // have been told.
+        rise: riseSeconds(build, config),
+        told: risen ? config.rise.moments.length : 0,
+        // The distances it throws at, how many it has thrown, and the
+        // throw under way: `{ t, side, flung }`, or null.
+        throws: throwsOf(build.kind, level, config.rubble),
+        thrown: 0,
+        throwing: null,
         walked: 0,
         range: rangeOf(lane.from),
         stage: 'hidden',
@@ -137,7 +167,75 @@ function walk(titan, dt, config, events) {
         footfall(titan, which, lanePoint(lane, lane.length, which === 'L' ? build.hipHalf : -build.hipHalf), events);
         titan.state = 'waiting';
         titan.t = 0;
+        // At the line its arms are the strike's.
+        titan.throwing = null;
         events.push({ type: 'arrived', id: titan.id });
+    }
+}
+
+/**
+ * One step of a titan's throwing. A walking titan begins a wind-up when it
+ * comes within its next distance, and the throw under way moves on. The
+ * boulder leaves its hand on the step the fling ends (`throw`, which sim.js
+ * makes a boulder of), and that is when the throw is counted: a wind-up
+ * that is stopped is not a throw, and is begun again later.
+ *
+ * A STOPPED THROW IS LOWERED, NOT DROPPED. A knee folded in the wind-up
+ * stops it (`stopped` is when), and the arm then comes back down over the
+ * follow-through's time, so nothing jumps.
+ */
+function hurl(titan, dt, config, events) {
+    const R = config.rubble;
+    const throwing = titan.throwing;
+    if (!throwing) {
+        if (titan.state !== 'walking' || titan.stagger) return;
+        if (titan.thrown >= titan.throws.length || titan.range > titan.throws[titan.thrown]) return;
+        // One arm and then the other.
+        titan.throwing = { t: 0, side: titan.thrown % 2 === 0 ? 'R' : 'L', flung: false, stopped: null };
+        events.push({ type: 'throw-windup', id: titan.id, side: titan.throwing.side, seconds: R.windup + R.fling });
+        return;
+    }
+    throwing.t += dt;
+    if (throwing.stopped !== null) {
+        if (throwing.t >= throwing.stopped + R.follow) titan.throwing = null;
+        return;
+    }
+    if (!throwing.flung && throwing.t >= R.windup + R.fling) {
+        throwing.flung = true;
+        titan.thrown += 1;
+        events.push({ type: 'throw', id: titan.id, side: throwing.side });
+    }
+    if (throwing.t >= throwSeconds(R)) titan.throwing = null;
+}
+
+/** How far through its climb a titan is, 0 to 1 (1 for one that is out). */
+export function riseShare(titan) {
+    return titan.state === 'rising' ? clamp01(titan.t / titan.rise) : 1;
+}
+
+/**
+ * One step of a climb. Each of the config's moments is told once as the
+ * climb passes it (`breach`, with where and how tall, for whoever draws the
+ * ground breaking), and at the end the titan is walking.
+ */
+function climb(titan, dt, config, events) {
+    titan.t += dt;
+    const share = titan.t / titan.rise;
+    const moments = config.rise.moments;
+    while (titan.told < moments.length && share >= moments[titan.told].at) {
+        events.push({
+            type: 'breach', id: titan.id, kind: titan.kind, moment: moments[titan.told].kind,
+            x: titan.lane.from.x, z: titan.lane.from.z, height: titan.build.height, range: rangeOf(titan.lane.from)
+        });
+        titan.told += 1;
+    }
+    if (titan.t >= titan.rise) {
+        // What is left of the step goes into the walk, so nothing is lost.
+        const over = titan.t - titan.rise;
+        titan.state = 'walking';
+        titan.t = 0;
+        events.push({ type: 'risen', id: titan.id });
+        if (over > 0) walk(titan, over, config, events);
     }
 }
 
@@ -155,6 +253,7 @@ export function stepTitan(titan, dt, config, events) {
         }
         return 0;
     }
+    hurl(titan, dt, config, events);
     if (titan.stagger) {
         const s = titan.stagger;
         s.t += dt;
@@ -169,6 +268,9 @@ export function stepTitan(titan, dt, config, events) {
 
     const strike = config.strike;
     switch (titan.state) {
+        case 'rising':
+            climb(titan, dt, config, events);
+            return 0;
         case 'walking':
             walk(titan, dt, config, events);
             return 0;
@@ -209,8 +311,10 @@ export function stepTitan(titan, dt, config, events) {
 
 // ---- Being hurt ---------------------------------------------------------------------
 
-/** The fall a killing blow earns (PRD 8.8.3). */
-export function fallFor(zone, cause) {
+/** The fall a killing blow earns (PRD 8.8.3). One still climbing out of
+ *  the ground has nowhere to fall: it sinks back into it. */
+export function fallFor(zone, cause, state = 'walking') {
+    if (state === 'rising') return 'sink';
     if (cause === 'air' || cause === 'rockets') return 'blast';
     if (zone === 'head' || zone === 'neck') return 'topple';
     return 'crumple';
@@ -245,6 +349,12 @@ function stagger(titan, down, config, events) {
         stance = stanceOf(titan, config);
     }
     titan.stagger = { down, t: 0, from, anchor, ahead, stance };
+    // Down on a knee, it throws nothing: a wind-up is stopped and the arm
+    // comes down, and one that had already let go finishes as it would.
+    if (titan.throwing && !titan.throwing.flung && titan.throwing.stopped === null) {
+        titan.throwing.stopped = titan.throwing.t;
+        events.push({ type: 'throw-stopped', id: titan.id });
+    }
     titan.state = 'staggered';
     titan.t = 0;
     titan.knee[down] = 0;
@@ -265,21 +375,23 @@ export function hurtTitan(titan, hit, config, events) {
     titan.hp -= dealt;
     if (titan.hp <= 0) {
         titan.hp = 0;
-        const kind = fallFor(hit.zone, hit.cause);
+        const kind = fallFor(hit.zone, hit.cause, titan.state);
         titan.fall = {
             kind,
             side: hit.away === -1 ? -1 : 1,
             t: 0,
-            // A taller titan has further to fall.
-            seconds: config.fall.seconds * Math.sqrt(titan.build.height / 100)
+            // A taller titan has further to fall, or to sink.
+            seconds: (kind === 'sink' ? config.rise.sink : config.fall.seconds) * Math.sqrt(titan.build.height / 100)
         };
         events.push({ type: 'death', id: titan.id, kind: titan.kind, fall: kind, zone: hit.zone, cause: hit.cause });
         return dealt;
     }
     // A knee gives way when it has taken enough, unless the titan is
     // already down. Damage to a knee while it is down is still damage, and
-    // does not count toward the next time.
-    if (hit.zone === 'knee' && hit.side && !titan.stagger) {
+    // does not count toward the next time. Nor does damage to one while
+    // the titan is climbing out of the ground: there is nothing for it to
+    // fall onto yet.
+    if (hit.zone === 'knee' && hit.side && !titan.stagger && titan.state !== 'rising') {
         titan.knee[hit.side] += hit.amount;
         if (titan.knee[hit.side] >= titan.need) stagger(titan, hit.side, config, events);
     }
@@ -315,6 +427,13 @@ export function kneelWeight(t, stagger) {
     return smooth(t / stagger.fall);
 }
 
+/** A walking pose with the throwing arm where its throw has it, if it is
+ *  throwing. */
+function thrown(titan, pose, config) {
+    const throwing = titan.throwing;
+    return throwing ? throwPose(pose, throwing.side, throwing.t, config.rubble, throwing.stopped) : pose;
+}
+
 function living(titan, config) {
     const gait = config.gait;
     const { build, lane } = titan;
@@ -324,7 +443,7 @@ function living(titan, config) {
         const w = kneelWeight(s.t, config.stagger);
         if (s.from === 'walk') {
             const base = walkPlacement(build, lane, titan.walked, gait);
-            const pose = blendPose(base.pose, kneel, w);
+            const pose = blendPose(thrown(titan, base.pose, config), kneel, w);
             return { pose, place: rootFor(build, pose, lane.heading, base.spot, s.anchor), planted: s.anchor };
         }
         // It went down out of whatever it was doing, and gets up to standing.
@@ -333,9 +452,13 @@ function living(titan, config) {
         const spot = lanePoint(lane, lane.length, s.anchor === 'L' ? build.hipHalf : -build.hipHalf);
         return { pose, place: rootFor(build, pose, lane.heading, spot, s.anchor), planted: s.anchor };
     }
+    if (titan.state === 'rising') {
+        const placed = risePlacement(build, lane, titan.t / titan.rise, gait);
+        return { pose: placed.pose, place: placed.place, planted: placed.planted };
+    }
     if (titan.state === 'walking') {
         const placed = walkPlacement(build, lane, titan.walked, gait);
-        return { pose: placed.pose, place: placed.place, planted: placed.planted };
+        return { pose: thrown(titan, placed.pose, config), place: placed.place, planted: placed.planted };
     }
     const pose = stancePose(build, stanceOf(titan, config));
     const spot = lanePoint(lane, lane.length, build.hipHalf);
@@ -355,6 +478,10 @@ export function fallWeight(fall) {
 export function poseOf(titan, config) {
     const alive = living(titan, config);
     if (!titan.fall) return alive;
+    if (titan.fall.kind === 'sink') {
+        const sunk = sinkPlacement(titan.build, alive, fallWeight(titan.fall), config.gait);
+        return { pose: sunk.pose, place: sunk.place, planted: null };
+    }
     const fallen = fallPlacement(titan.build, alive, titan.fall.kind, titan.fall.side, fallWeight(titan.fall), config.gait);
     return { pose: fallen.pose, place: fallen.place, planted: null };
 }

@@ -123,7 +123,7 @@ describe('the three lists', () => {
 describe('when the next one is released', () => {
     const level = CONFIG.difficulty.medium;
     const list = CONFIG.waves.medium;
-    const stand = (kind, lane) => createTitan(99, { kind, lane }, CONFIG, level);
+    const stand = (kind, lane) => createTitan(99, { kind, lane }, CONFIG, level, { risen: true });
 
     test('the first comes when its gap from the start has passed, and not before, and no breath hurries it', () => {
         const waves = createWaves(list);

@@ -63,11 +63,12 @@ export function trenchBags(soldiers, top) {
 }
 
 /**
- * Every soldier: `{ x, y, z, ry, group, phase, pace, skin }`. `y` is where
- * their soles are, which in the trench is under the ground. `ry` turns a
- * figure that faces +z to face the field. `phase` (0 to 1) is what keeps any
- * two from moving together, and `pace` is the seconds between their shots.
- * The same every time.
+ * Every soldier: `{ x, y, z, ry, group, phase, pace, skin, rank }`. `y` is
+ * where their soles are, which in the trench is under the ground. `ry` turns
+ * a figure that faces +z to face the field. `phase` (0 to 1) is what keeps
+ * any two from moving together, and `pace` is the seconds between their
+ * shots. `rank` (0 to 1) is the order in which the line loses them
+ * (`standing`), spread evenly along it. The same every time.
  */
 export function soldierSpots(config) {
     const S = config.world.soldiers;
@@ -77,6 +78,9 @@ export function soldierSpots(config) {
     const add = (x, y, z, group) => {
         out.push({
             x, y, z, group,
+            // A golden-ratio step from one soldier to the next, so those
+            // lost first are scattered along the line and not side by side.
+            rank: (out.length * 0.6180339887498949 + 0.31) % 1,
             // Facing down the field, each a little their own way.
             ry: Math.PI + (random() - 0.5) * 0.5 - Math.atan2(x, 260) * 0.6,
             phase: random(),
@@ -96,6 +100,14 @@ export function soldierSpots(config) {
         for (const [dx, dz] of S.crew) add(gun.x + dx, top, gun.z + dz, 'crew');
     }
     return out;
+}
+
+/**
+ * Whether a soldier is still on the line when `lost` of it (a share, 0 to
+ * 1) is gone: those of the lowest rank go first.
+ */
+export function standing(member, lost) {
+    return member.rank >= lost;
 }
 
 /**

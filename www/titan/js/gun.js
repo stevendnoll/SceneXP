@@ -32,6 +32,7 @@
 import { firstHit } from './zones.min.js';
 import { iconHit } from './pickups.min.js';
 import { groundAt } from './field.min.js';
+import { firstRock } from './rubble.min.js';
 
 /**
  * `interval` seconds a round, `delta` seconds gone by, and what was left
@@ -136,10 +137,11 @@ export function stepTrigger(gun, dt, firing, config, events) {
 
 /**
  * What a ray from `origin` along `dir` meets first. `targets` is
- * `{ titans: [{ titan, shapes, frames }], icons }`, the living titans and
- * the live icons.
+ * `{ titans: [{ titan, shapes, frames }], icons, rocks }`, the living
+ * titans, the live icons, and the boulders in the air (rubble.js), if any.
  *
  *   { kind: 'titan', t, point, titan, shape, local }
+ *   { kind: 'rock', t, point, rock }
  *   { kind: 'icon', t, point, icon }
  *   { kind: 'ground', t, point }
  *   { kind: 'sky', t, point }      nothing within `reach`
@@ -151,6 +153,10 @@ export function sight(origin, dir, targets, config, reach = config.gun.reach) {
         if (hit && hit.t <= reach && (!best || hit.t < best.t)) {
             best = { kind: 'titan', t: hit.t, point: hit.point, titan: target.titan, shape: hit.shape, local: hit.local };
         }
+    }
+    const rock = targets.rocks && targets.rocks.length ? firstRock(origin, dir, targets.rocks, config.rubble) : null;
+    if (rock && rock.t <= reach && (!best || rock.t < best.t)) {
+        best = { kind: 'rock', t: rock.t, point: rock.point, rock: rock.rock };
     }
     const at = (t) => [origin[0] + dir[0] * t, origin[1] + dir[1] * t, origin[2] + dir[2] * t];
     const icon = targets.icons ? iconHit(origin, dir, targets.icons, config.pickups) : null;

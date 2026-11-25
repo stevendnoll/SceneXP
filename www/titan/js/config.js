@@ -140,6 +140,45 @@ export const TITAN_CONFIG = Object.freeze({
         // Down on one knee (gait.js kneelPose): how far that thigh leans
         // back from upright, and how the body bows over it.
         kneel: { thigh: 0.12, chest: 0.5, head: 0.3, arm: -0.6, elbow: -0.45, lunge: 0.35 },
+        // THE CLIMB OUT OF THE GROUND (gait.js risePlacement; Steve's look
+        // at T6: "Instead of having the titans just appear on screen,
+        // could we have a short animation where it looks like they're
+        // climbing out of the ground?"). Each list is `[share of the
+        // climb, value]`, and the body eases to rest at every one, so the
+        // climb is a series of efforts. The last value of each is the
+        // walk's own first pose, which is not written here.
+        //
+        // `climb` is how far up the hips have come, as a share of the
+        // whole way from under the ground to standing: a third of it as
+        // the fists and the head come through, a pause while the arms are
+        // laid on the ground, then the heave, then the step out. `chest`
+        // and `head` are leans (positive is forward), `arm` and `elbow`
+        // swing an arm (NEGATIVE is forward and up, and about -2.3 with
+        // the chest bowed lays it level along the ground ahead), and
+        // `spread` opens the arms. `lag` is how far behind the left the
+        // right arm runs at the middle of the climb.
+        //
+        // The legs are folded to between the two `fold` shares of their
+        // length until `step` of the way through. Then the leading foot
+        // is lifted out and is down by `lands` of what is left, and the
+        // trailing one starts after `trails` of it and is down at the end.
+        // `cover` is how far under the ground its highest point starts, as
+        // a share of its height.
+        rise: {
+            climb: [[0, 0], [0.3, 0.33], [0.5, 0.42], [0.82, 0.86], [1, 1]],
+            chest: [[0, 0.55], [0.3, 0.5], [0.5, 0.72], [0.82, 0.32]],
+            head: [[0, 0.3], [0.3, -0.2], [0.5, -0.5], [0.82, -0.28]],
+            // (The key at 0.66 is the push: as the chest comes up, each arm
+            // swings down under its shoulder, which is what keeps the hands
+            // on the ground while it heaves.)
+            arm: [[0, -2.75], [0.3, -2.6], [0.5, -2.29], [0.66, -1.45], [0.82, -0.75]],
+            elbow: [[0, -0.25], [0.3, -0.35], [0.5, 0], [0.82, -0.5]],
+            spread: [[0, 0.12], [0.3, 0.34], [0.5, 0.5], [0.82, 0.2]],
+            lag: 0.03,
+            fold: [0.5, 0.94],
+            step: 0.74, lands: 0.6, trails: 0.25,
+            cover: 0.03
+        },
         // The three falls (gait.js fallPlacement). `rest` is how high the
         // hips lie when it is down, as a share of the chest's depth. A
         // crumpling titan ends `pitch` of its height further on, and a
@@ -207,12 +246,18 @@ export const TITAN_CONFIG = Object.freeze({
         look: {
             stone: 0x4a403c,
             seam: 0xff8a3c,
-            // THE STONE (TASKS T5, stone.js). Each bone is one rock: a block
-            // with its corners knocked in by up to `inset` of its size and
-            // its faces roughened by `rough`, never outside the box the
-            // rules score. Each face is a shade of the stone's color, down
-            // to `shade` darker.
-            rock: { inset: 0.17, rough: 0.05, shade: 0.2 },
+            // THE STONE IS HARD-EDGED SLABS (Steve's look at T6: "The
+            // titans looked better before the stone updates"). T5 made each
+            // bone a rock: its block with the corners knocked in by 17
+            // percent, its faces roughened, each facet a shade of its own.
+            // That rounded every slab into a pillow and opened gaps between
+            // them, and a thing made of pillows reads as a toy. A titan is a
+            // walking building, so each bone is its box again, exactly: no
+            // inset, no roughness, one color, and the light does the rest.
+            // What T5 added that is not shape is kept: the plates, the
+            // seams that burn hotter, the crumble. (stone.js still makes
+            // rocks, for the sandbags and the rubble, which are rocks.)
+            rock: { inset: 0, rough: 0, shade: 0 },
             // A seam burns hotter as the titan is hurt: from its own color
             // toward this, by the share of its health that is gone.
             seamHot: 0xffe6b0,
@@ -230,14 +275,13 @@ export const TITAN_CONFIG = Object.freeze({
                 { name: 'shoulder-R', bone: 'upperArmR', at: [-0.5, 0.3, 0], size: [0.32, 0.44, 1.12], until: 1 / 3 },
                 { name: 'brow', bone: 'head', at: [0, 0.37, 0.28], size: [1.08, 0.2, 0.72], until: 1 / 3 }
             ],
-            // THE APEX HAS A SILHOUETTE OF ITS OWN: horns, a ridge down its
-            // back and a boulder on each shoulder. A kind with no entry
-            // here is told apart by its build alone. `lean` tips a piece
-            // sideways.
+            // THE APEX HAS A SILHOUETTE OF ITS OWN: a ridge down its back
+            // and a slab on each shoulder. A kind with no entry here is
+            // told apart by its build alone. `lean` tips a piece sideways.
+            // (It had horns until Steve's look at T6. Two blocks leaning
+            // apart on a head are a rabbit's ears at any size.)
             crests: {
                 apex: [
-                    { name: 'horn-L', bone: 'head', at: [0.44, 0.6, -0.05], size: [0.27, 0.5, 0.38], lean: -0.62 },
-                    { name: 'horn-R', bone: 'head', at: [-0.44, 0.6, -0.05], size: [0.27, 0.5, 0.38], lean: 0.62 },
                     { name: 'ridge-high', bone: 'chest', at: [0, 0.34, -0.62], size: [0.16, 0.3, 0.42], lean: 0 },
                     { name: 'ridge-low', bone: 'chest', at: [0, 0.02, -0.62], size: [0.16, 0.28, 0.38], lean: 0 },
                     { name: 'boulder-L', bone: 'upperArmL', at: [0.25, 0.56, 0], size: [1.0, 0.36, 1.0], lean: -0.2 },
@@ -409,12 +453,21 @@ export const TITAN_CONFIG = Object.freeze({
             phoneWithin: 50,
             // The trench: how far ahead of the seat, how deep the soldiers
             // stand in it, and each stretch of it as [from, to, soldiers]
-            // along the berm. It leaves the two figures beside the gun and
-            // each neighboring gun's own sandbags alone.
+            // along the berm. It leaves each neighboring gun's own sandbags
+            // alone.
+            //
+            // IT RUNS STRAIGHT ACROSS THE FRONT OF THE GUN (Steve's look at
+            // T6: the two figures who stood there "aren't doing anything.
+            // Could we remove them?"). The first stretch was two, with a gap
+            // for those figures. They are gone, the gap is closed, and the
+            // people a visitor sees straight ahead are soldiers who aim,
+            // fire, duck and cheer. A phone held upright sees 33 degrees
+            // across, which at the trench is under five meters, so this is
+            // also what keeps a person in its frame.
             trench: {
                 z: -8.2, depth: 1.0, width: 1.3, color: 0x4a4034,
                 runs: [
-                    [-20.5, -4.5, 7], [7, 20.5, 6], [-48.5, -34.5, 5], [34.5, 48.5, 5],
+                    [-20.5, 20.5, 16], [-48.5, -34.5, 5], [34.5, 48.5, 5],
                     [-81.5, -68.5, 4], [68.5, 81.5, 4], [-100.5, -93.5, 2], [93.5, 100.5, 2]
                 ],
                 bag: [1.3, 0.5, 0.7], sand: 0x8a7b62
@@ -447,15 +500,7 @@ export const TITAN_CONFIG = Object.freeze({
             brace: { range: 240, seconds: 0.6, sink: 0.3 },
             // And a titan falling has them cheer for this long.
             cheer: { seconds: 2.8, rate: 2.1 }
-        },
-        // Two figures from the shared person part beside the gun. A person
-        // next to a mast next to a titan is the strongest scale cue there is.
-        // The first stands close enough to straight ahead that a phone held
-        // upright, which sees 33 degrees across, has a person in its frame.
-        people: [
-            { x: -1.9, z: -8.5, shirt: 0x5b6348, pants: 0x3f4433 },
-            { x: 4.4, z: -9.5, shirt: 0x5b6348, pants: 0x3f4433 }
-        ]
+        }
     },
 
     // THE CITY IS CORNER OFFICE'S, FROM THE OTHER SIDE (skyline.js). Its
@@ -503,6 +548,15 @@ export const TITAN_CONFIG = Object.freeze({
         // for a tower that lost everything, each between the two sizes, and
         // no more than `most` in all.
         rubble: { seed: 8804, within: 1700, each: 7, most: 320, size: [5, 17], lump: { inset: 0.26, rough: 0.06, shade: 0.3 } },
+        // THE CITY KEEPS DYING (skyline.js `doomed`). `count` of its towers
+        // come down during a run: one as each titan heaves itself out of
+        // the ground, the one nearest behind it, and `apex` of them, each
+        // `apart` seconds after the last, for the apex. Only a tower at
+        // least `least` meters tall, within `within` meters of the gun and
+        // `bearing` of the runway's line, which is to say one the seat can
+        // watch fall. It takes `seconds` to come down, slowly and then all
+        // at once, to `stump` of its height.
+        collapse: { count: 12, seconds: 6.5, stump: 0.07, least: 70, within: 1500, bearing: 40 * DEG, seed: 311, apex: 3, apart: 1.4 },
         // THE FAR GLOWS HANG AT THE FOG'S FAR EDGE, not at the city (PLANNING
         // 7.1). A titan is released behind them and its shape first shows in
         // front of them. `gap` is the bearing either side of the runway's
@@ -545,8 +599,18 @@ export const TITAN_CONFIG = Object.freeze({
     // it travels on, how sharp its crests are (how far the water is carried
     // forward at a crest, as a share of half its height), and `reach`, the
     // distance from the gun by which it has been faded out, because the
-    // mesh out there is too coarse to carry it. A wind sea in a narrow bay:
-    // short and steep, which is what reads as rough from a low seat.
+    // mesh out there is too coarse to carry it.
+    //
+    // A HEAVY SWELL, WITH A WIND SEA ON IT (Steve's look at T6: "The water
+    // doesn't really read as water - could we have higher waves?"). The
+    // first sea was a wind sea alone, its tallest wave two meters, which
+    // at three hundred meters is a pixel or two. The two long swells here
+    // are six and four meters, a hundred and fifty and ninety-six meters
+    // from crest to crest, and they come in slowly, as large water does
+    // (the longest takes ten seconds to pass). So the water is set LOWER,
+    // eight and a half meters under the airfield, and its highest crest is
+    // still under the ground the titans walk on. What else was changed to
+    // make it read as water is `color`, `shine` and `breakers`.
     sea: {
         // A SHIP RIDES IT (TASKS T6): a freighter adrift in the bay off the
         // left flank, listing, lifted and tipped by the same waves the
@@ -555,12 +619,38 @@ export const TITAN_CONFIG = Object.freeze({
             x: -345, z: -240, heading: 0.45, length: 112, beam: 17, hull: 9.5, draft: 3.2, list: 0.11,
             color: 0x5a3f38, deck: 0x8b8478, house: 0xd8d2c4, cargo: [0x9a5a3c, 0x4f6b78, 0x8a8a52, 0x7a4a4a]
         },
-        level: -3.3,
-        color: 0x4f5a58,
-        foam: 0xd8d6cc,
+        level: -8.6,
+        // A deep blue-green. (It was 0x4f5a58, a gray a shade off the
+        // runway's own, and from the seat the bay was one more strip of
+        // ground.)
+        color: 0x2a5866,
+        foam: 0xe2e4de,
         // Where on a wave, as a share of the greatest height, foam begins
-        // and is complete.
-        cap: [0.42, 0.78],
+        // and is complete. Seven waves seldom all stand up in one place,
+        // so a crest in the opening's sea is about a third of the greatest
+        // height and one in the storm about two thirds: a few white tops
+        // at dusk, and plenty by the storm.
+        cap: [0.3, 0.52],
+        // IT SHINES (sea.js seaChunk). `tint` is the sky's light as the
+        // water gives it back, a pale steel blue and not the sky's own
+        // amber, which on water would be the color of the ground beside
+        // it. `sky` is how much of it is added where the view is as
+        // glancing as it gets, and `power` how quickly that falls away on
+        // a facet turned toward the eye (so the face of a swell is deep
+        // and its back and the flats are light). `sun` and `glint` are the
+        // sun's glitter and how bright, on a facet turned to throw it at
+        // the eye, as tightly as `sharp` says. In the storm the sky's
+        // light on the water is `storm` of itself and the glitter is gone.
+        shine: { tint: 0x9fb4c0, sky: 0.5, power: 3, sun: 0xffe2b4, glint: 1.5, sharp: 60, storm: 0.3 },
+        // IT BREAKS ON THE LAND. A station every `every` meters along each
+        // edge of the spit, from `from` to `to` meters ahead of the gun.
+        // When a crest `off` meters out from one tops out higher than `at`
+        // of the sea's greatest height, spray goes up over the edge there
+        // (motes.js breakerOf), all of it for a crest that reaches `full`,
+        // and that station then rests `rest` seconds. Measured: in the
+        // opening's sea that is a breaker somewhere about every two
+        // seconds, and in the storm more than one a second.
+        breakers: { from: 70, to: 430, every: 60, off: 7, at: 0.3, full: 0.65, rest: 6, seed: 9127 },
         // The mesh on each flank: rays turning from the land's edge round to
         // `behind` degrees, `columns` of them, each with `rings` stretches
         // from the land's edge out to `far` meters.
@@ -570,11 +660,13 @@ export const TITAN_CONFIG = Object.freeze({
         // way to still water with no edge to see.
         mesh: { far: 1300, behind: 122 * DEG, rings: 60, columns: 60, mobile: { rings: 38, columns: 36 } },
         waves: [
-            { length: 58, height: 2.0, bearing: 62 * DEG, sharp: 0.8, reach: 1280 },
-            { length: 37, height: 1.5, bearing: 96 * DEG, sharp: 0.8, reach: 1000 },
-            { length: 24, height: 1.0, bearing: 38 * DEG, sharp: 0.8, reach: 800 },
-            { length: 15, height: 0.6, bearing: 121 * DEG, sharp: 0.8, reach: 420 },
-            { length: 9.5, height: 0.35, bearing: 71 * DEG, sharp: 0.7, reach: 250 }
+            { length: 150, height: 6.0, bearing: 62 * DEG, sharp: 0.7, reach: 1300 },
+            { length: 96, height: 4.0, bearing: 100 * DEG, sharp: 0.7, reach: 1250 },
+            { length: 58, height: 2.6, bearing: 38 * DEG, sharp: 0.8, reach: 1000 },
+            { length: 37, height: 1.7, bearing: 121 * DEG, sharp: 0.8, reach: 800 },
+            { length: 24, height: 1.0, bearing: 71 * DEG, sharp: 0.8, reach: 520 },
+            { length: 15, height: 0.6, bearing: 96 * DEG, sharp: 0.8, reach: 420 },
+            { length: 9.5, height: 0.35, bearing: 50 * DEG, sharp: 0.7, reach: 250 }
         ],
         gravity: 9.81
     },
@@ -690,6 +782,16 @@ export const TITAN_CONFIG = Object.freeze({
             // Under calmer effects there is none.
             flash: 0.06
         },
+        // THE LINE TAKES LOSSES (ambient.js lossesOf). The emplacement's
+        // health is the visitor's own, and the line around it shows the
+        // same story: each time the health has been as low as one of `at`
+        // (shares of the whole), a neighboring gun is knocked out, in the
+        // order of `guns` (the far ones first, and the nearest on the left
+        // never), its barrels fall by `droop` radians and it burns. By the
+        // second loss the searchlight at `light` is dark. And `soldiers` of
+        // the line are gone at each. WHAT IS LOST STAYS LOST for the rest
+        // of the run: a repair mends the emplacement, not the line.
+        losses: { at: [0.75, 0.5, 0.25], guns: [3, 2, 1], droop: 0.42, light: 1, soldiers: [0.15, 0.35, 0.55], smoke: 0.5 },
         // The neighbors' tracers: thinner and dimmer than the visitor's, and
         // cold where the visitor's are warm, so the two streams are never
         // mistaken for each other (PRD 7.3, third manner).
@@ -723,19 +825,22 @@ export const TITAN_CONFIG = Object.freeze({
             pair: { range: [500, 590], height: 262, speed: 215, span: 800, apart: 42 },
             // Two from behind the line, over the gun and away, climbing.
             flyover: { x: [-80, 80], from: [172, 280], to: [340, -1000], speed: 190, apart: 38 },
-            // The last transport out, once, as a run begins: low and slow,
-            // away over the bay to the left. It is how the picture says the
-            // city is empty.
+            // A transport out: low and slow, away over the bay to the
+            // left. One as a run begins, which is how the picture says the
+            // city is empty, and one more for every titan that falls,
+            // which is what the visitor is holding the line FOR.
             transport: { from: [-90, 60, 150], to: [-780, 280, -540], speed: 92, scale: 0.55 },
-            // Burning wreckage thrown high out of the fog. It falls in the
-            // bay on the left flank, never on the land, and a white column
-            // stands where it lands.
+            // Burning wreckage thrown high out of the city. It falls in
+            // the bay on the left flank, never on the land, and throws up
+            // a splash where it lands (`motes.splash`: what the splash is
+            // made of). `splash` here is the ring of foam it leaves on the
+            // water: how wide it spreads, and for how long.
             wreckage: {
                 seconds: 5.4, peak: 250, size: 7,
                 from: { range: 690, bearing: 24 * DEG, y: 30 },
-                // Near enough that the fog leaves the column to be seen.
+                // Near enough to be seen well from the seat.
                 land: { aside: [45, 130], depth: [110, 300] },
-                splash: { height: 44, width: 9, rise: 0.45, fall: 1.7 }
+                splash: { radius: 30, life: 2.5, thick: 0.34 }
             }
         },
         // The lights of the background: a rocket, the burst where it
@@ -842,7 +947,39 @@ export const TITAN_CONFIG = Object.freeze({
             count: 110, mobile: 45, seed: 1871, size: 0.2, color: 0xff9648,
             box: { x: [-32, 32], y: [-5, 24], z: [-64, 6] },
             drift: [2.4, 0.7, 0.9], sway: 1.3
+        },
+        // AND ASH, which is what a burning city sends downwind: gray
+        // flakes in the same air, that FALL where the embers rise, and are
+        // carried further by the wind. They are solid and lit, not added
+        // light, so they show against the pale sky where an ember does
+        // not, and darken with the storm.
+        ash: {
+            count: 90, mobile: 36, seed: 2903, size: 0.16, color: 0x5c564f, opacity: 0.85,
+            box: { x: [-30, 30], y: [-4, 26], z: [-58, 5] },
+            drift: [3.4, -0.9, 1.2], sway: 1.8
         }
+    },
+
+    // THE WEIGHT OF THINGS, FELT AT THE SEAT (shake.js). Everything that
+    // jolts the seat adds to one number, 0 to 1, which drains at `decay` a
+    // second, and the view is moved by that number to the power `curve`: at
+    // most `pitch`, `yaw` and `roll` radians and `lift` meters, wobbling
+    // `rate` times a second. About a degree at the very worst, for a
+    // moment. A foot `foot` meters long (a walker's) coming down within
+    // `near` meters is worth `amount`, less beyond by `power`, and more
+    // for a longer foot. A titan's blow on the emplacement is `blow`, a
+    // boulder that lands on the line `rubble`, an air strike by how near
+    // it lands, and a titan breaking the ground a faint tremor, since it
+    // does that seven hundred meters off. NONE OF IT UNDER CALMER EFFECTS
+    // or reduced motion.
+    shake: {
+        decay: 1.5, curve: 1.5, rate: 23,
+        pitch: 0.02, yaw: 0.014, roll: 0.016, lift: 0.3,
+        footfall: { amount: 0.5, near: 90, power: 1.25, foot: 14 },
+        breach: { amount: 0.9, near: 110, power: 1.25 },
+        strike: { amount: 0.85, near: 130, power: 1.4 },
+        blow: 0.95,
+        rubble: 0.75
     },
 
     // THE FLASH GOVERNOR (comfort.js). No more than `most` large flashes in
@@ -994,6 +1131,131 @@ export const TITAN_CONFIG = Object.freeze({
     // `lie` more before the rules forget it.
     fall: { seconds: 2.6, lie: 3.4 },
 
+    // A TITAN CLIMBS OUT OF THE GROUND where its lane begins, and only then
+    // walks (titans.js, gait.js risePlacement). It takes `seconds` for a
+    // walker and longer for a taller one, by the square root of its height,
+    // so an apex takes half as long again. THAT IS NOT SHORT, AND CANNOT
+    // BE: a thing a hundred meters tall that stood up in two seconds would
+    // be moving faster than it could fall, and would read as a toy (the
+    // same arithmetic as `strike.swing`).
+    //
+    // IT IS IN THE FIGHT FROM THE MOMENT IT BREAKS THE GROUND. What is
+    // above the surface can be hit, at a round's strength for that
+    // distance, and what is under it cannot, since a round meets the
+    // ground first. A knee that takes damage while it climbs does not
+    // fold: there is nothing to fall onto yet. Killed in the pit, it sinks
+    // back into it (`sink` seconds, for a walker).
+    //
+    // `moments` are the shares of the climb at which the ground is broken
+    // again (motes.js breachOf draws each): the fists come through, each
+    // hand comes down, the body heaves up, and it steps out.
+    rise: {
+        seconds: 7.5,
+        sink: 2.4,
+        moments: [
+            { at: 0.02, kind: 'crack' },
+            { at: 0.44, kind: 'slam' },
+            { at: 0.52, kind: 'slam' },
+            { at: 0.6, kind: 'heave' },
+            { at: 0.9, kind: 'step' }
+        ]
+    },
+
+    // A TITAN THROWS RUBBLE AT THE LINE AS IT COMES (rubble.js, titans.js).
+    // It is the visitor's to shoot out of the air. Nothing here hurts the
+    // emplacement unless a boulder is let land.
+    //
+    // `throws` is the distance from the gun at which each kind winds up:
+    // ONE THROW A TITAN, from far out. (The first cut had the larger kinds
+    // throw again from three hundred meters. Measured with the scripted
+    // players: a boulder with three seconds of flight, thrown while its
+    // titan is nearly at the line, took the skilled player's wins on Hard
+    // from two in three to one in twenty. From far out there is time to
+    // deal with it.) A difficulty may cut the list shorter still
+    // (`difficulty.*.throws`), and none does.
+    //
+    // It winds up for `windup` seconds with the boulder growing out of its
+    // fist, brings the arm over in `fling`, and the arm is back at its
+    // side `follow` later. (A whole second to bring the arm over: the fist
+    // is on the end of forty-four meters of arm, and any quicker it would
+    // be moving faster than the fists of a strike, which are the fastest
+    // thing a titan does.) A KNEE FOLDED DURING THE WIND-UP STOPS THE
+    // THROW, and it winds up again when it is back on its feet.
+    //
+    // A boulder flies at `speed` meters a second over the ground, on an arc
+    // `peak` of its distance high, so one thrown from four hundred and
+    // seventy meters is seven seconds in the air. It is `size` of its
+    // thrower's height across (nine meters, from a walker), takes `health`
+    // of damage to break (two rounds for a walker's, four for an apex's),
+    // and is scored as a ball `forgive` times its width. One that lands
+    // costs the emplacement `damage` for its thrower's kind, times the
+    // difficulty's own: forty on Medium if every one were let land, so
+    // they cannot be ignored, and a visitor who shoots most of them down
+    // loses a few points to the rest.
+    //
+    // WHAT IT COST THE BALANCE, AND WHAT WAS GIVEN BACK. Shooting them
+    // down takes time off the titans. With the climb and the rubble in,
+    // and nothing else changed, the competent player's wins on Medium fell
+    // from about 55 percent to about 42, and the skilled player's on Hard
+    // from about 74 to under 20. So titans have 3 percent less health on
+    // Medium and 6 points less on Hard (`difficulty`), which puts the two
+    // back at about 58 and 71 (forty runs on each of three seeds).
+    //
+    // IT LANDS ON THE BERM'S FACE, NEVER AT THE EYE: `land` is that spot,
+    // under the lip, between the two distances to one side of the gun and
+    // then the other.
+    rubble: {
+        throws: { walker: [470], strider: [500], brute: [480], apex: [540] },
+        windup: 1.8, fling: 1.0, follow: 1.0,
+        speed: 62, peak: 0.16,
+        size: 0.09, health: 20, forgive: 1.2,
+        damage: { walker: 4, strider: 4, brute: 6, apex: 8 },
+        land: { y: 6.5, z: -17, aside: [7, 13] },
+        // The throwing arm (gait.js throwPose): drawn back and up, then
+        // brought over and down. Angles as everywhere: negative swings an
+        // arm forward and up.
+        arm: { back: -2.85, bent: -0.7, out: 0.3, over: -1.45, straight: -0.1 }
+    },
+
+    // A BOULDER AS IT IS SEEN (rubbleview.js). It burns, so it can be found
+    // against the city: its stone gives a little light of its own
+    // (`ember`), and a light the color of a titan's seams hangs on it,
+    // `glow.size` times its width and never under `glow.minAngle` radians
+    // across. It tumbles `spin` radians a second, and lays a puff of dust
+    // every `trail.every` meters it has flown. `pool` is how many can be
+    // drawn at once, in the air and in fists together.
+    rubbleView: {
+        pool: 10, spin: 2.3, color: 0x6a5a52, ember: 0x4a1c06,
+        glow: { size: 2.3, minAngle: 0.014, color: 0xff8a3c, strength: 0.6 },
+        trail: { every: 16, size: 0.9, life: 2.4, color: 0x6c5a4c },
+        lump: { seed: 211, inset: 0.24, rough: 0.07, shade: 0.3 }
+    },
+
+    // WHAT A CLIMB LEAVES (breach.js, breachview.js): slabs of ground
+    // heaved up round a scorched pit, which stay for the rest of the run.
+    // Every length is a share of the titan's height. `count` slabs stand
+    // between the two `ring` distances from where it came up, each between
+    // the two `size`s wide and `tall` times that high, leaning outward by
+    // between the two `tilt`s, and none within `gap` radians of the way
+    // it walks out. Each is pushed up at a moment of its own between `from`
+    // and `by` of the climb, over `push` of it. `most` is how many titans a
+    // run can send (Hard sends fourteen).
+    breach: {
+        most: 14,
+        // THE LIGHT THAT COMES UP OUT OF THE GROUND WITH IT: the color of
+        // its seams, swelling in and rising, as its fists come through and
+        // again as it heaves itself up. A pool of its own (effects.js
+        // createBursts), so it never takes a spark from the gun. Sized for
+        // a titan a hundred meters tall. Not under calmer effects.
+        glow: { pool: 6, light: { size: 95, life: 2.6, swell: 0.25, rise: 9, color: 0x9a4a1c } },
+        mound: {
+            count: 11, ring: [0.2, 0.33], size: [0.07, 0.15], tall: [0.5, 1.0], tilt: [0.25, 0.8], gap: 0.6,
+            from: 0.02, by: 0.62, push: 0.14, pit: 0.2,
+            seed: 733, lump: { inset: 0.22, rough: 0.05, shade: 0.28 },
+            paved: 0x5f5a54, earth: 0x8a7352, scorch: 0x2c231d
+        }
+    },
+
     // The weapons an icon gives (PRD 11.3). Each replaces the machine gun
     // until its own shots are spent.
     weapons: {
@@ -1120,16 +1382,35 @@ export const TITAN_CONFIG = Object.freeze({
     // aim for. It is about half that now in each direction and touches the
     // barrel's side, and tests/titan-drawn holds that most of each knee of
     // a titan at the line is clear of it, for every kind on every screen.
+    //
+    // THE GUN IS ALIVE WHEN IT FIRES. Each round kicks it back `recoil.kick`
+    // meters and it is home again in `recoil.settle` seconds. A spent
+    // `casing` is thrown out of its right side, from `at` (placed from the
+    // muzzle, as the can is), at about `velocity` meters a second in the
+    // camera's own frame, each a little its own way (`spread`), tumbling,
+    // and is gone in `life` seconds. And when the trigger is let go after
+    // `smoke.after` seconds of fire, a few thin wisps rise from the muzzle.
+    // SMALL, LOW AND TO THE RIGHT, on purpose: the reticle and whatever it
+    // is on are never behind any of it. None of it under calmer effects.
     gunView: {
         can: { size: [0.08, 0.07, 0.16], at: [-0.09, -0.06, 0.7], color: 0x4d5238 },
         feed: { size: [0.06, 0.02, 0.06], at: [-0.06, -0.015, 0.7], color: 0xb08a3c },
-        reload: { dip: 0.2, roll: 0.14, drop: 0.6 }
+        reload: { dip: 0.2, roll: 0.14, drop: 0.6 },
+        recoil: { kick: 0.032, settle: 0.075 },
+        casing: {
+            pool: 14, size: [0.026, 0.026, 0.08], color: 0xb08a3c, at: [0.09, -0.01, 0.78],
+            velocity: [1.5, 1.25, 0.3], spread: 0.35, life: 0.75, spin: 16
+        },
+        smoke: { after: 2.2, wisps: 4, size: [0.1, 0.18], rise: [0.5, 1.1], life: [1.0, 1.5], color: 0xb8b2a8 }
     },
 
     difficulty: {
+        // (Medium's titans had all of their health and Hard's a tenth more,
+        // until they began to throw rubble: see `rubble` for what that cost
+        // and why these two were eased.)
         easy: { titanHealth: 0.8, titanSpeed: 0.85, limit: 2, titanDamage: 0.75, calls: 3, callSeconds: 30 },
-        medium: { titanHealth: 1, titanSpeed: 1, limit: 3, titanDamage: 1, calls: 3, callSeconds: 45 },
-        hard: { titanHealth: 1.1, titanSpeed: 1.15, limit: 4, titanDamage: 1.25, calls: 2, callSeconds: 42 }
+        medium: { titanHealth: 0.97, titanSpeed: 1, limit: 3, titanDamage: 1, calls: 3, callSeconds: 45 },
+        hard: { titanHealth: 1.04, titanSpeed: 1.15, limit: 4, titanDamage: 1.25, calls: 2, callSeconds: 42 }
     },
 
     // WHO COMES, AND WHEN (waves.js). Each entry is a kind, a lane, and the
@@ -1204,6 +1485,10 @@ export const TITAN_CONFIG = Object.freeze({
     // first rockets on Medium and Hard were ten seconds sooner, and hung
     // over an empty plain for the skilled player in most runs.
     //
+    // AND EVERY ONE IS SEVEN SECONDS LATER THAN IT WAS, since a titan now
+    // spends its first seven and a half climbing out of the ground
+    // (`rise`), and every arrival of a run is that much later.
+    //
     // `tap` is how much more generous a finger's touch is than a round.
     pickups: {
         range: 35,
@@ -1211,22 +1496,22 @@ export const TITAN_CONFIG = Object.freeze({
         live: 10,
         tap: 1.8,
         easy: [
-            { at: 70, bearing: 13 * DEG, height: 28, weapon: 'rockets' },
-            { at: 125, bearing: -13 * DEG, height: 32, weapon: 'lance' }
+            { at: 77, bearing: 13 * DEG, height: 28, weapon: 'rockets' },
+            { at: 132, bearing: -13 * DEG, height: 32, weapon: 'lance' }
         ],
         medium: [
-            { at: 70, bearing: -13 * DEG, height: 28, weapon: 'rockets' },
-            { at: 125, bearing: 39 * DEG, height: 30, weapon: 'flak' },
-            { at: 190, bearing: 13 * DEG, height: 32, weapon: 'lance' },
-            { at: 250, bearing: -39 * DEG, height: 30, weapon: 'rockets' }
+            { at: 77, bearing: -13 * DEG, height: 28, weapon: 'rockets' },
+            { at: 132, bearing: 39 * DEG, height: 30, weapon: 'flak' },
+            { at: 197, bearing: 13 * DEG, height: 32, weapon: 'lance' },
+            { at: 257, bearing: -39 * DEG, height: 30, weapon: 'rockets' }
         ],
         hard: [
-            { at: 65, bearing: 13 * DEG, height: 28, weapon: 'rockets' },
-            { at: 115, bearing: -39 * DEG, height: 30, weapon: 'flak' },
-            { at: 175, bearing: -13 * DEG, height: 32, weapon: 'lance' },
-            { at: 235, bearing: 39 * DEG, height: 30, weapon: 'rockets' },
-            { at: 300, bearing: 13 * DEG, height: 34, weapon: 'flak' },
-            { at: 365, bearing: -13 * DEG, height: 28, weapon: 'lance' }
+            { at: 72, bearing: 13 * DEG, height: 28, weapon: 'rockets' },
+            { at: 122, bearing: -39 * DEG, height: 30, weapon: 'flak' },
+            { at: 182, bearing: -13 * DEG, height: 32, weapon: 'lance' },
+            { at: 242, bearing: 39 * DEG, height: 30, weapon: 'rockets' },
+            { at: 307, bearing: 13 * DEG, height: 34, weapon: 'flak' },
+            { at: 372, bearing: -13 * DEG, height: 28, weapon: 'lance' }
         ]
     },
 
@@ -1335,6 +1620,110 @@ export const TITAN_CONFIG = Object.freeze({
         blast: { size: 46, life: 1.3, color: 0xffc078 },
         // A spark of welding on the parapet, while a repair runs.
         weld: { size: 0.2, life: 0.4, swell: 0.25, color: 0xcfe4ff }
+    },
+
+    // ---- What is thrown into the air (motes.js, moteview.js) --------------------
+
+    // SPRAY, DUST, CLODS AND PIECES OF STONE. None of it decides anything.
+    // Each recipe below is what one happening is made of, and every number
+    // in it is meters, meters a second or seconds. GRAVITY IS THE REAL ONE
+    // (motes.js), so a thing thrown forty meters up takes three seconds to
+    // get there: at this scale, slow is what large looks like.
+    //
+    // `pool` is how many can be in the air at once, soft ones and solid
+    // ones. A phone has about half, and is handed half of every recipe
+    // (`share`). A pair of numbers is a least and a most.
+    motes: {
+        pool: { soft: 520, solid: 150, mobile: { soft: 240, solid: 64, share: 0.5 } },
+        // A solid mote is one of stone.js's rocks.
+        lump: { seed: 57, inset: 0.26, rough: 0.06, shade: 0.3 },
+
+        // A SPLASH IN THE BAY (Steve's look at T6: the column was three
+        // white boxes, and "looks pretty bad and super low-res"). A `core`
+        // that jets straight up to between the two heights, a `crown`
+        // thrown outward from a ring round it, and `mist` that hangs and
+        // leans with the wind after the water has come down.
+        splash: {
+            color: 0xe4e6e2, mistColor: 0xb9c2c4,
+            core: { count: 26, height: [20, 46], spread: 3.2, size: [3, 6.5], life: 6.2 },
+            crown: { count: 22, ring: 5, out: [5, 13], height: [7, 20], size: [2.2, 4.6], life: 4.4 },
+            mist: { count: 8, spread: 13, lift: [2, 10], rise: [1.5, 4], size: [6, 11], life: [4, 6.5], wind: 7 }
+        },
+
+        // THE SEA BREAKS ON THE LAND (config `sea.breakers`): a sheet of
+        // spray thrown up over the spit's edge where a crest comes in,
+        // spread `along` meters either way along it, to between the two
+        // heights for the biggest crest, some of it carried `inland`.
+        breaker: {
+            color: 0xe4e6e2, mistColor: 0xb9c2c4,
+            count: 12, along: 11, height: [7, 20], inland: [0.5, 5], size: [2.4, 5.2], life: 4.6,
+            mist: 4, mistSize: [8, 13], mistLife: [3, 5], wind: 7
+        },
+
+        // A FOOT COMES DOWN. Everything is for a foot `foot` meters long (a
+        // walker's) and grows with the foot. A `ring` of dust is driven out
+        // along the ground and slowed by the air, and `clods` of earth are
+        // kicked up. Three shades of dust, since one the color of the
+        // ground is not seen against it.
+        footfall: {
+            foot: 14,
+            // A footfall further off than `far` meters is drawn with this
+            // share of its dust, and none of its clods are seen anyway.
+            far: 420, farShare: 0.5,
+            ring: { count: 14, out: [12, 22], lift: [1, 4], rise: [0.8, 2.6], size: [9, 15], life: [2.2, 3.4], drag: 0.9, wind: 5 },
+            colors: [0xcdb48e, 0x9c8462, 0x7a6850],
+            clods: { count: 6, out: [5, 12], height: [6, 16], size: [1.6, 3.4], life: 4.2, spin: [1.5, 4] },
+            clod: 0x6a5a48
+        },
+
+        // THE GROUND BREAKS (titans.js: a titan climbing out of it). Sized
+        // for a titan a hundred meters tall, and larger with a larger one.
+        // Each moment of the climb throws `slabs` of runway and earth up to
+        // between the two heights from a patch `wide` meters across, and
+        // raises `dust`.
+        breach: {
+            crack: { wide: 16, slabs: 12, dust: 10, height: [18, 48] },
+            slam: { wide: 12, slabs: 5, dust: 8, height: [8, 24] },
+            heave: { wide: 24, slabs: 16, dust: 16, height: [24, 62] },
+            step: { wide: 14, slabs: 6, dust: 8, height: [6, 20] },
+            // And while it climbs, a puff of dust every this many seconds.
+            every: 0.35,
+            slab: { out: [4, 14], size: [3.2, 7.5], life: 7.6, spin: [0.8, 2.6], colors: [0x55514c, 0x6e5a44, 0x8a7458] },
+            dust: { out: [3, 9], lift: [2, 16], rise: [3, 8], size: [16, 30], life: [4, 7], drag: 0.55, wind: 6, colors: [0xc4aa80, 0x93795a, 0x6c5a47] }
+        },
+
+        // A BOULDER SHOT DOWN (config `rubble`). Its pieces keep `carry` of
+        // the way it was going and are thrown apart, each a share of its
+        // size, in a puff of its own dust.
+        shatter: {
+            pieces: 10, burst: [6, 16], carry: 0.55, size: [0.2, 0.42], life: 5.5, floor: 0, spin: [2, 6], color: 0x4a403c,
+            dust: 8, puff: 7, dustSize: [0.9, 1.6], dustLife: [1.6, 2.8], dustColor: 0x8a7868
+        },
+
+        // A BOULDER LANDS ON THE LINE. It strikes the berm's face, under
+        // its lip, so what the visitor sees is what comes up over the lip:
+        // earth, and dust that clears quickly, since it is twenty meters
+        // from the eye and must not be a brown screen.
+        impact: {
+            clods: 14, out: [3, 10], height: [6, 17], size: [0.5, 1.3], life: 4.6, spin: [2, 6], color: 0x6a5a48,
+            dust: 8, dustOut: [2, 6], dustRise: [3, 7], dustSize: [2, 4], dustLife: [1.8, 3], dustColors: [0xbfa57c, 0x8f7758]
+        },
+
+        // A PLATE BREAKS AWAY from a titan as it is hurt (config
+        // `titans.look.plates`): slabs, each a share of the plate's width,
+        // pushed off it and left to fall the long way down.
+        plate: {
+            slabs: 5, push: [3, 9], scatter: 4, lift: [-2, 4], size: [0.22, 0.4], life: 6.5, spin: [1, 3.5], color: 0x4a403c,
+            dust: 5, dustSize: [0.5, 0.9], dustLife: [1.8, 3], dustColor: 0x8a7868
+        },
+
+        // A TOWER COMES DOWN in the city (skyline.js `doomed`): dust that
+        // rolls out from its foot and climbs. Sizes are shares of the
+        // tower's width, and `up` is how far up what fell the dust begins.
+        collapse: {
+            count: 16, out: [4, 12], rise: [3, 9], up: 0.45, size: [0.5, 1.0], life: [7, 12], drag: 0.35, wind: 8,
+            colors: [0xa89880, 0x8a7c6a, 0x6f6458]
+        }
     },
 
     // ---- The weapons as they are seen (weaponview.js, TASKS T4) -----------------
@@ -1494,10 +1883,10 @@ export const TITAN_CONFIG = Object.freeze({
         stride: 0.3,
         // `?strike`: how many seconds into a run it is called, unless the
         // address says, and how far out it is marked on an empty plain.
-        strike: { start: 45, ahead: 300 },
+        strike: { start: 52, ahead: 300 },
         // `?weapon=`: how many seconds into a run it is put in hand, unless
         // the address says. Two titans are out by then on Medium.
-        weapon: { start: 75 },
+        weapon: { start: 82 },
         // `?death=`: how far out the titan stands to die, and which blow
         // each death is (titans.js fallFor).
         death: {

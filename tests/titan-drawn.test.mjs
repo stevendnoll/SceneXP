@@ -299,7 +299,7 @@ describe('THE RELOAD IS SEEN AT THE GUN (PRD 10.2.1, TASKS T3)', () => {
             // covered most of one.
             const level = CONFIG.difficulty.medium;
             for (const kind of KINDS) {
-                const titan = createTitan(1, { kind, lane: 3 }, CONFIG, level);
+                const titan = createTitan(1, { kind, lane: 3 }, CONFIG, level, { risen: true });
                 titan.walked = titan.lane.length;
                 titan.state = 'waiting';
                 titan.t = 0;
@@ -597,23 +597,17 @@ describe.each(KINDS)('THE SKELETON ON THE SCREEN IS THE SKELETON IN THE ARITHMET
         titan.apply({}, { x: 0, y: build.hipHeight, z: 0, heading: 0 });
         titan.group.updateMatrixWorld(true);
         const box = new THREE.Box3().setFromObject(titan.bones.pelvis);
-        // The stone is inside the boxes the rules score, its corners knocked
-        // in, so its feet are a hair off the ground and its crown a little
-        // under its full height. An apex's horns stand over it.
-        const rock = CONFIG.titans.look.rock;
-        expect(box.min.y).toBeGreaterThanOrEqual(0);
-        expect(box.min.y).toBeLessThan(build.ankle * rock.inset);
-        if (CONFIG.titans.look.crests[build.kind]) {
-            expect(box.max.y).toBeGreaterThan(build.height);
-            expect(box.max.y).toBeLessThan(build.height * 1.1);
-        } else {
-            expect(box.max.y).toBeLessThanOrEqual(build.height + 1e-4);
-            expect(box.max.y).toBeGreaterThan(build.height - build.head * rock.inset);
-        }
+        // Each block is the box the rules score, hard-edged, so its soles
+        // are on the ground and its crown is at its full height, for every
+        // kind. Nothing stands over an apex's head.
+        expect(box.min.y).toBeGreaterThanOrEqual(-1e-4);
+        expect(box.min.y).toBeLessThan(1e-4);
+        expect(box.max.y).toBeLessThanOrEqual(build.height + 1e-4);
+        expect(box.max.y).toBeGreaterThan(build.height - 1e-4);
         // Facing +Z, its toes are ahead of its heels.
         const foot = new THREE.Box3().setFromObject(titan.group.getObjectByName('footL-box'));
         expect(foot.max.z).toBeLessThanOrEqual(build.footFront + 1e-4);
-        expect(foot.max.z).toBeGreaterThan(build.footFront * (1 - rock.inset) - 1e-4);
+        expect(foot.max.z).toBeGreaterThan(build.footFront - 1e-4);
         expect(foot.max.z).toBeGreaterThan(-foot.min.z);
     });
 
@@ -648,7 +642,7 @@ describe('WHAT IS SCORED IS WHAT IS DRAWN (PLANNING 6.3)', () => {
     /** A titan put through the rules into each pose they hold. */
     function posed(kind) {
         const level = CONFIG.difficulty.medium;
-        const make = (lane = 2) => createTitan(1, { kind, lane }, CONFIG, level);
+        const make = (lane = 2) => createTitan(1, { kind, lane }, CONFIG, level, { risen: true });
         const run = (titan, seconds) => { for (let i = 0; i < Math.round(seconds / DT); i++) stepTitan(titan, DT, CONFIG, []); return titan; };
         const atLine = (lane = 4) => { const t = make(lane); t.walked = t.lane.length - 1e-6; return run(t, DT); };
         const S = CONFIG.strike;
@@ -966,14 +960,16 @@ describe('THE SETTING, THROUGH THE LENS (TASKS E1)', () => {
             expect(coast).toBeGreaterThan(130);
             expect(coast).toBeLessThan(170);
         }
-        // Seven percent of a desktop's height, and less of a phone's. This
-        // is why the sea is made rough in its OUTLINE (PLANNING 5.8): there
-        // is no room in a band this thin for shading to show.
+        // Nine percent of a desktop's height, and less of a phone's (it
+        // was seven until the water was set lower for the swell, which
+        // shows a little more of it past the land's edge). This is why the
+        // sea is made rough in its OUTLINE (PLANNING 5.8), and why it
+        // SHINES: there is little room in a band this thin for shading.
         expect(shares.wide).toBeGreaterThan(0.05);
-        expect(shares.wide).toBeLessThan(0.09);
+        expect(shares.wide).toBeLessThan(0.11);
         for (const name of ['tall', 'taller', 'flat']) {
             expect(shares[name]).toBeGreaterThan(0.03);
-            expect(shares[name]).toBeLessThan(0.09);
+            expect(shares[name]).toBeLessThan(0.11);
         }
     });
 

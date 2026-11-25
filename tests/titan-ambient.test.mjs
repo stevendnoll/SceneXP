@@ -28,6 +28,7 @@ const {
 } = await import('../www/titan/js/ambient.js');
 const { onSpit, laneAside } = await import('../www/titan/js/world.js');
 const { createAmbientView } = await import('../www/titan/js/ambientview.js');
+const { createMoteView } = await import('../www/titan/js/moteview.js');
 const { isLand, landHalf } = await import('../www/titan/js/world.js');
 const { seeded, wheelSite } = await import('../www/titan/js/skyline.js');
 const { buildOf } = await import('../www/titan/js/rig.js');
@@ -369,7 +370,7 @@ describe('the set pieces: where', () => {
         }
     });
 
-    test('it flies its arc tumbling, and where it lands a white column goes up fast and comes down slower', () => {
+    test('it flies its arc tumbling, and where it lands it is on the water for as long as its ring of foam lasts', () => {
         const K = P.wreckage;
         const piece = { kind: 'wreckage', at: 5, from: [100, 30, -680], to: [-300, CONFIG.sea.level, -250], spin: 3 };
         expect(wreckageAt(piece, 4.9, K)).toBeNull();
@@ -377,21 +378,13 @@ describe('the set pieces: where', () => {
         expect(mid.flying).toBe(true);
         arcAt(piece.from, piece.to, K.peak, 0.5).forEach((v, i) => expect(mid.point[i]).toBeCloseTo(v, 6));
         expect(mid.turn).toBeCloseTo(K.seconds / 2 * 3, 9);
-        expect(mid.splash).toBe(0);
+        expect(mid.landed).toBeNull();
         const landed = wreckageAt(piece, 5 + K.seconds + 1e-6, K);
         expect(landed).toMatchObject({ point: piece.to, flying: false });
-        expect(landed.splash).toBeCloseTo(0, 2);
-        const top = wreckageAt(piece, 5 + K.seconds + K.splash.rise, K);
-        expect(top.splash).toBeCloseTo(K.splash.height, 9);
-        const rising = wreckageAt(piece, 5 + K.seconds + K.splash.rise / 2, K).splash;
-        const falling = wreckageAt(piece, 5 + K.seconds + K.splash.rise + K.splash.fall / 2, K).splash;
-        expect(rising).toBeGreaterThan(K.splash.height / 2);
-        expect(falling).toBeCloseTo(rising, 9);
-        expect(K.splash.fall).toBeGreaterThan(K.splash.rise * 2);
-        expect(wreckageAt(piece, 5 + K.seconds + K.splash.rise + K.splash.fall + 1e-6, K)).toBeNull();
-        // A column a person would call enormous, and a titan would not.
-        expect(K.splash.height).toBeGreaterThan(25);
-        expect(K.splash.height).toBeLessThan(buildOf('walker', CONFIG.titans).height / 2);
+        expect(landed.landed).toBeCloseTo(0, 4);
+        expect(wreckageAt(piece, 5 + K.seconds + 1, K).landed).toBeCloseTo(1, 9);
+        expect(wreckageAt(piece, 5 + K.seconds + K.splash.life + 1e-6, K)).toBeNull();
+        expect(lengthOf(piece, P)).toBeCloseTo(K.seconds + K.splash.life, 9);
     });
 });
 
@@ -598,7 +591,7 @@ describe('as it is drawn, on real three.js', () => {
         for (let step = 1; step <= seconds * HZ; step++) view.sync({ time: from + step / HZ, delta: 1 / HZ, titans: [], strength: 1, ...of(from + step / HZ) });
     };
 
-    test('everything is made once: four guns, two aircraft and the transport, the wreckage and its column, and four pools', () => {
+    test('everything is made once: four guns, two aircraft and the transport, the wreckage and its ring of foam, and four pools', () => {
         const { built, view } = make();
         const named = (name) => { const out = []; built.scene.traverse((o) => { if (o.name === name) out.push(o); }); return out; };
         expect(named('neighbor-gun')).toHaveLength(A.guns.spots.length);
@@ -741,20 +734,56 @@ describe('as it is drawn, on real three.js', () => {
         expect(P.salvo.count[1]).toBeLessThan(A.glow.pool);
     });
 
-    test('the column stands where the wreckage landed, on the water, as tall as the arithmetic says', () => {
-        const { view } = make();
+    test('A SPLASH IS THROWN INTO THE AIR ONCE, WHERE THE WRECKAGE LANDED, and a ring of foam spreads there on the water', () => {
+        const built = buildScene(CONFIG, { aspect: 16 / 9 });
+        const motes = createMoteView(built.scene, CONFIG);
+        const view = createAmbientView(built.scene, CONFIG, { motes });
         const state = createAmbient(A);
         let piece = null;
         for (let time = 0; time < 600 && !piece; time += 1 / HZ) piece = stepAmbient(state, { time, hush: false, strength: 1 }, CONFIG).find((p) => p.kind === 'wreckage') || null;
         expect(piece).not.toBeNull();
-        const top = piece.at + P.wreckage.seconds + P.wreckage.splash.rise;
-        for (let step = 1; step <= top * HZ; step++) view.sync({ time: step / HZ, delta: 1 / HZ, titans: [], strength: 1 });
+        const lands = piece.at + P.wreckage.seconds;
+        const before = Math.floor((lands - 0.2) * HZ);
+        for (let step = 1; step <= before; step++) view.sync({ time: step / HZ, delta: 1 / HZ, titans: [], strength: 1 });
+        // Still in the air: nothing thrown up yet.
+        expect(view.state().splashes).toBe(0);
+        expect(view.splash.visible).toBe(false);
+        const none = motes.state().emitted;
+        const after = Math.ceil((lands + 1) * HZ);
+        for (let step = before + 1; step <= after; step++) view.sync({ time: step / HZ, delta: 1 / HZ, titans: [], strength: 1 });
+        // Once, and all of the recipe.
+        expect(view.state().splashes).toBe(1);
+        const S = CONFIG.motes.splash;
+        expect(motes.state().emitted - none).toBe(S.core.count + S.crown.count + S.mist.count);
+        // The foam: a flat ring on the water where it went in, spreading.
         expect(view.splash.visible).toBe(true);
+        const ring = view.splash.getObjectByName('splash-ring');
+        view.splash.updateMatrixWorld(true);
         const box = new THREE.Box3().setFromObject(view.splash);
-        expect(box.min.y).toBeCloseTo(CONFIG.sea.level, 3);
-        expect(box.max.y - box.min.y).toBeGreaterThan(P.wreckage.splash.height * 0.95);
         expect((box.min.x + box.max.x) / 2).toBeCloseTo(piece.to[0], 3);
         expect((box.min.z + box.max.z) / 2).toBeCloseTo(piece.to[2], 3);
+        expect(box.max.y - box.min.y).toBeLessThan(0.01);
+        expect(box.min.y).toBeGreaterThan(CONFIG.sea.level);
+        expect(box.min.y).toBeLessThan(CONFIG.sea.level + 3);
+        const wide = ring.scale.x;
+        expect(wide).toBeGreaterThan(P.wreckage.splash.radius * 0.5);
+        for (let step = after + 1; step <= after + HZ; step++) view.sync({ time: step / HZ, delta: 1 / HZ, titans: [], strength: 1 });
+        expect(ring.scale.x).toBeGreaterThan(wide);
+        expect(ring.material.opacity).toBeLessThan(0.3);
+        // And gone when its time is up.
+        for (let step = after + HZ + 1; step <= (lands + P.wreckage.splash.life + 0.5) * HZ; step++) view.sync({ time: step / HZ, delta: 1 / HZ, titans: [], strength: 1 });
+        expect(view.splash.visible).toBe(false);
+        expect(view.state().splashes).toBe(1);
+    });
+
+    test('the ring of foam is foam, lit and fogged like the sea it lies on, and writes no depth', () => {
+        const { view } = make();
+        const ring = view.splash.getObjectByName('splash-ring');
+        expect(ring.material.color.getHex(THREE.SRGBColorSpace)).toBe(CONFIG.sea.foam);
+        expect(ring.material.fog).toBe(true);
+        expect(ring.material.transparent).toBe(true);
+        expect(ring.material.depthWrite).toBe(false);
+        expect(ring.material.blending).toBe(THREE.NormalBlending);
     });
 
     test('IN A HUSH NO SET PIECE BEGINS, and the base layer goes on: the embers still drift', () => {
@@ -1272,23 +1301,23 @@ describe('DRESSED (TASKS E3): as it is drawn, on real three.js', () => {
         expect(view.state()).toMatchObject({ smoke: 0, lights: 0 });
     });
 
-    test('the column the wreckage raises is three tiers on the water: a wide low skirt, a body, and a thin core that stands tallest', () => {
-        const { view } = make();
-        const state = createAmbient(A);
-        let piece = null;
-        for (let time = 0; time < 600 && !piece; time += 1 / HZ) piece = stepAmbient(state, { time, hush: false, strength: 1 }, CONFIG).find((p) => p.kind === 'wreckage') || null;
-        const top = piece.at + P.wreckage.seconds + P.wreckage.splash.rise;
-        for (let step = 1; step <= top * HZ; step++) view.sync({ time: step / HZ, delta: 1 / HZ, titans: [], strength: 1 });
-        expect(view.splash.visible).toBe(true);
-        view.splash.updateMatrixWorld(true);
-        const tier = (name) => new THREE.Box3().setFromObject(view.splash.children.find((child) => child.name === name));
-        const [skirt, body, core] = ['splash-skirt', 'splash-body', 'splash-core'].map(tier);
-        for (const one of [skirt, body, core]) expect(one.min.y).toBeCloseTo(CONFIG.sea.level, 3);
-        expect(core.max.y).toBeGreaterThan(body.max.y);
-        expect(body.max.y).toBeGreaterThan(skirt.max.y);
-        expect(skirt.max.x - skirt.min.x).toBeGreaterThan(body.max.x - body.min.x);
-        expect(body.max.x - body.min.x).toBeGreaterThan(core.max.x - core.min.x);
-        expect(core.max.y - core.min.y).toBeGreaterThan(P.wreckage.splash.height * 0.95);
+    test('with calmer effects a splash is thinner, and with no pool to throw into nothing breaks', () => {
+        const run = (options, calm) => {
+            const built = buildScene(CONFIG, { aspect: 16 / 9 });
+            const motes = options.pool ? createMoteView(built.scene, CONFIG) : null;
+            const view = createAmbientView(built.scene, CONFIG, { motes });
+            // Strength stays whole here, so the same pieces come: only the
+            // splash is thinned.
+            for (let step = 1; step <= 120 * HZ; step++) view.sync({ time: step / HZ, delta: 1 / HZ, titans: [], strength: 1, calm });
+            return { splashes: view.state().splashes, emitted: motes ? motes.state().emitted : 0 };
+        };
+        const full = run({ pool: true }, false);
+        const calm = run({ pool: true }, true);
+        expect(full.splashes).toBeGreaterThan(0);
+        expect(calm.splashes).toBe(full.splashes);
+        expect(calm.emitted).toBeLessThan(full.emitted * 0.6);
+        expect(calm.emitted).toBeGreaterThan(0);
+        expect(run({ pool: false }, false)).toEqual({ splashes: full.splashes, emitted: 0 });
     });
 
     test('the searchlights\' beams are in the sky, turn with the arithmetic, and show more as it darkens', () => {

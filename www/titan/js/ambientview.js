@@ -8,7 +8,7 @@
  * sandbags behind a shield, their barrels kicking back and flashing, a
  * fighter that is not the air strike's aircraft and a transport that is an
  * airliner, rockets on trails of smoke, wreckage that burns and smokes on
- * its way down and throws up a column where it lands, two fires on the field
+ * its way down and throws up a splash where it lands, two fires on the field
  * with smoke leaning in the wind, searchlights, a radar, a windsock, and
  * gulls that go up from under a titan's foot. All still the site's plain
  * polygons.
@@ -32,13 +32,16 @@
 import {
     createAmbient, stepAmbient, hushed, rocketAt, aircraftOf, wreckageAt, gunTarget, aimTo, turnToward, roundsBy,
     roundTo, gunPoint, emberSpots, emberPositions, blowOf, lightShare, recoilAt, sandbagSpots, puffsBy, arcLength,
-    puffAt, puffsOf, flameAt, beamAim, beamShare, radarTurn, windsockAt, createGulls, stepGulls, gullAt
+    puffAt, puffsOf, flameAt, beamAim, beamShare, radarTurn, windsockAt, createGulls, stepGulls, gullAt,
+    gunLost, lightLost
 } from './ambient.min.js';
 import { createTracers, createBursts, glowTexture, billboardMatrix } from './effects.min.js';
 import { fogAt } from './field.min.js';
+import { splashOf, foamRingAt } from './motes.min.js';
 
-/** The background in the scene. */
-export function createAmbientView(scene, config, { mobile = false } = {}) {
+/** The background in the scene. `motes` is the pool spray is thrown into
+ *  (moteview.js), the page's one. */
+export function createAmbientView(scene, config, { mobile = false, motes = null } = {}) {
     const A = config.ambient;
     const P = A.pieces;
     const G = A.guns;
@@ -80,7 +83,7 @@ export function createAmbientView(scene, config, { mobile = false } = {}) {
         const barrels = [-1, 1].map((side) => part(cradle, steel, G.barrel, [side * G.apart / 2, 0, -G.barrel[2] / 2], 'neighbor-barrel'));
         mount.add(cradle);
         group.add(mount);
-        return { index, at, cradle, barrels, yaw: 0, pitch: 0, fired: 0, shotAt: -Infinity };
+        return { index, at, cradle, barrels, yaw: 0, pitch: 0, fired: 0, shotAt: -Infinity, smoked: 0 };
     });
     // Every gun's sandbags, one draw.
     const bags = G.spots.flatMap((_, index) => sandbagSpots(index, config));
@@ -116,8 +119,7 @@ export function createAmbientView(scene, config, { mobile = false } = {}) {
     const fighters = [airframe(A.aircraft.fighter, 1, 'ambient-aircraft'), airframe(A.aircraft.fighter, 1, 'ambient-aircraft')];
     const transport = airframe(A.aircraft.transport, P.transport.scale, 'ambient-transport');
 
-    // ---- Wreckage, and the column it raises in the bay: a wide low skirt,
-    // a middle, and a thin core that stands tallest.
+    // ---- Wreckage, and what it leaves on the bay.
     const chunk = new THREE.Group();
     chunk.name = 'wreckage';
     const rubble = new THREE.MeshLambertMaterial({ color: config.city.dark, flatShading: true });
@@ -125,18 +127,19 @@ export function createAmbientView(scene, config, { mobile = false } = {}) {
     part(chunk, rubble, [P.wreckage.size * 0.5, P.wreckage.size * 0.9, P.wreckage.size * 0.4], [P.wreckage.size * 0.3, P.wreckage.size * 0.2, 0], 'wreckage-spar').rotation.z = 0.6;
     chunk.visible = false;
     group.add(chunk);
-    const white = new THREE.MeshLambertMaterial({ color: config.sea.foam, flatShading: true });
+    // THE SPLASH IS MOTES (motes.js `splashOf`), thrown into the air once as
+    // the wreckage lands. What is kept here is the ring of foam it leaves
+    // on the water: a flat band that spreads and thins.
+    const W = P.wreckage.splash;
     const splash = new THREE.Group();
     splash.name = 'splash';
-    const W = P.wreckage.splash.width;
-    const column = [
-        { mesh: part(splash, white, [1, 1, 1], [0, 0, 0], 'splash-skirt'), wide: W * 2.4, tall: 0.22 },
-        { mesh: part(splash, white, [1, 1, 1], [0, 0, 0], 'splash-body'), wide: W * 1.3, tall: 0.62 },
-        { mesh: part(splash, white, [1, 1, 1], [0, 0, 0], 'splash-core'), wide: W * 0.6, tall: 1 }
-    ];
-    // Each tier turned a little from the one under it, so the column is
-    // not a stack of squares.
-    column.forEach((tier, i) => { tier.mesh.rotation.y = i * 0.6; });
+    const ringGeometry = new THREE.RingGeometry(1 - W.thick, 1, 28);
+    ringGeometry.rotateX(-Math.PI / 2);
+    const ring = new THREE.Mesh(ringGeometry, new THREE.MeshLambertMaterial({
+        color: config.sea.foam, transparent: true, depthWrite: false, side: THREE.DoubleSide
+    }));
+    ring.name = 'splash-ring';
+    splash.add(ring);
     splash.visible = false;
     group.add(splash);
 
@@ -269,6 +272,19 @@ export function createAmbientView(scene, config, { mobile = false } = {}) {
     embers.frustumCulled = false;
     scene.add(embers);
 
+    // ---- And ash, falling through the same air: solid and lit, so it
+    // shows against the sky and darkens with the storm.
+    const ashSpots = emberSpots(A.ash, mobile ? A.ash.mobile : A.ash.count);
+    const ashAt = new Float32Array(ashSpots.length * 3);
+    const ashGeometry = new THREE.BufferGeometry();
+    ashGeometry.setAttribute('position', new THREE.BufferAttribute(ashAt, 3));
+    const ash = new THREE.Points(ashGeometry, new THREE.PointsMaterial({
+        color: A.ash.color, size: A.ash.size, sizeAttenuation: true, transparent: true, opacity: A.ash.opacity, depthWrite: false
+    }));
+    ash.name = 'ambient-ash';
+    ash.frustumCulled = false;
+    scene.add(ash);
+
     let state = createAmbient(A);
     // The set pieces in the air now.
     let pieces = [];
@@ -277,6 +293,11 @@ export function createAmbientView(scene, config, { mobile = false } = {}) {
     let rounds = 0;
     let quiet = false;
     let smoking = 0;
+    // How many neighboring guns are knocked out, as last drawn.
+    let out = 0;
+    // How many pieces of wreckage have gone into the bay, which is also
+    // what makes each splash its own.
+    let splashes = 0;
     // How many puffs each fire has sent up.
     let sent = A.fires.spots.map(() => 0);
     // The embers' own clock, with the wind in it (ambient.js emberPositions).
@@ -315,18 +336,36 @@ export function createAmbientView(scene, config, { mobile = false } = {}) {
      * while paused), `titans` what the rules say of each one out
      * (`{ living, stage, range, chest }`), `steps` this frame's footfalls
      * (`{ x, z }`), `strength` 0 to 1, `wind` and `dark` 0 to 1 from the
-     * weather, `calm` whether calmer effects are on, and `strikeAt` when an
-     * air strike lands, or null.
+     * weather, `calm` whether calmer effects are on, `strikeAt` when an
+     * air strike lands, or null, `losses` how many losses the line has
+     * taken (ambient.js lossesOf), and `away` how many transports the run
+     * has earned.
      */
-    function sync({ time, delta, titans, steps = [], strength, wind = 0, dark = 0, calm = false, strikeAt = null }) {
+    function sync({ time, delta, titans, steps = [], strength, wind = 0, dark = 0, calm = false, strikeAt = null, losses = 0, away = 0 }) {
         const on = strength > 0;
         quiet = hushed(titans);
-        for (const piece of stepAmbient(state, { time, hush: quiet, strikeAt, strength }, config)) pieces.push(piece);
+        for (const piece of stepAmbient(state, { time, hush: quiet, strikeAt, strength, away }, config)) pieces.push(piece);
         lit = 0;
 
         // The neighbors: turn to the nearest emerged titan, and fire at it.
         const target = on ? gunTarget(titans) : null;
+        out = 0;
         for (const gun of guns) {
+            if (gunLost(gun.index, losses, A.losses)) {
+                // KNOCKED OUT: its barrels fall, it fires nothing, and it
+                // burns, with smoke going up from it.
+                gun.pitch = turnToward(gun.pitch, -A.losses.droop, G.turn * delta);
+                gun.cradle.rotation.set(gun.pitch, -gun.yaw, 0);
+                for (const barrel of gun.barrels) barrel.position.z = -G.barrel[2] / 2;
+                gun.fired = roundsBy(gun.index, time, strength, G);
+                light([gun.at[0], gun.at[1] + 0.6, gun.at[2]], 'flame', flameAt(gun.index + 11, time), 0.5);
+                const due = puffsOf(time, A.losses.smoke);
+                if (due > gun.smoked) puff([gun.at[0], gun.at[1] + 1, gun.at[2]], 'column', time);
+                gun.smoked = due;
+                out += 1;
+                continue;
+            }
+            gun.smoked = puffsOf(time, A.losses.smoke);
             const want = target ? aimTo(gun.at, target.chest) : { yaw: 0, pitch: 0.12 };
             gun.yaw = turnToward(gun.yaw, want.yaw, G.turn * delta);
             gun.pitch = turnToward(gun.pitch, want.pitch, G.turn * delta);
@@ -388,13 +427,21 @@ export function createAmbientView(scene, config, { mobile = false } = {}) {
                         const owed = puffsBy(arcLength(piece.from, piece.to, P.wreckage.peak, (time - piece.at) / P.wreckage.seconds), A.trail.wreckage);
                         if (owed > (piece.laid || 0)) puff(now.point, 'trail', time);
                         piece.laid = owed;
-                    } else if (now.splash > 0.05) {
-                        splash.visible = true;
-                        splash.position.set(now.point[0], now.point[1], now.point[2]);
-                        for (const tier of column) {
-                            const tall = Math.max(0.05, now.splash * tier.tall);
-                            tier.mesh.scale.set(tier.wide, tall, tier.wide);
-                            tier.mesh.position.y = tall / 2;
+                    } else {
+                        // Into the bay: the splash is thrown up once, at
+                        // the moment it lands, and the foam spreads.
+                        if (!piece.splashed) {
+                            piece.splashed = true;
+                            splashes += 1;
+                            if (motes) motes.emit(splashOf(now.point, A.seed + splashes * 7919, config.motes.splash, motes.share * (calm ? A.calm : 1)), piece.at + P.wreckage.seconds);
+                        }
+                        const foam = foamRingAt(now.landed, W);
+                        if (foam) {
+                            splash.visible = true;
+                            // Just clear of the waves' tops, so it is not cut by them.
+                            splash.position.set(now.point[0], now.point[1] + 1.2, now.point[2]);
+                            ring.scale.set(foam.radius, 1, foam.radius);
+                            ring.material.opacity = foam.share;
                         }
                     }
                 }
@@ -457,7 +504,7 @@ export function createAmbientView(scene, config, { mobile = false } = {}) {
         lights.forEach((one, i) => {
             const aim = beamAim(i, time, L);
             one.lamp.rotation.set(aim.pitch, -aim.yaw, 0);
-            const share = on ? beamShare(dark, L) : 0;
+            const share = on && !lightLost(i, losses, A.losses) ? beamShare(dark, L) : 0;
             one.beam.visible = share > 0;
             one.beam.material.color.copy(beamColor).multiplyScalar(share);
         });
@@ -498,6 +545,13 @@ export function createAmbientView(scene, config, { mobile = false } = {}) {
             emberGeometry.attributes.position.needsUpdate = true;
             emberGeometry.setDrawRange(0, Math.max(1, Math.round(spots.length * strength)));
         }
+        // And the ash, on the same wind, which carries it further.
+        ash.visible = on;
+        if (on) {
+            emberPositions(ashSpots, time, carried, A.ash, config.seat.eyeHeight, ashAt);
+            ashGeometry.attributes.position.needsUpdate = true;
+            ashGeometry.setDrawRange(0, Math.max(1, Math.round(ashSpots.length * strength)));
+        }
 
         tracers.update(delta, eye);
         sparks.update(delta, eye);
@@ -509,6 +563,7 @@ export function createAmbientView(scene, config, { mobile = false } = {}) {
         flocks = createGulls(Q);
         pieces = [];
         rounds = 0;
+        splashes = 0;
         carried = 0;
         sent = A.fires.spots.map(() => 0);
         for (let i = 0; i < K.pool; i++) {
@@ -521,7 +576,10 @@ export function createAmbientView(scene, config, { mobile = false } = {}) {
         for (const gun of guns) {
             gun.fired = 0;
             gun.shotAt = -Infinity;
+            gun.smoked = 0;
+            gun.pitch = 0;
         }
+        out = 0;
     }
 
     /** Show one of everything for a frame, so its shader is compiled behind
@@ -541,6 +599,7 @@ export function createAmbientView(scene, config, { mobile = false } = {}) {
         glows,
         smoke,
         embers,
+        ash,
         fighters,
         transport,
         chunk,
@@ -556,11 +615,14 @@ export function createAmbientView(scene, config, { mobile = false } = {}) {
         state: () => ({
             hush: quiet,
             begun: state.begun,
+            sent: state.sent,
             flying: pieces.map((piece) => piece.kind),
             rounds,
             tracers: tracers.active(),
             lights: lit,
             smoke: smoking,
+            out,
+            splashes,
             gulls: flocks.flocks.filter((flock) => flock.upAt !== null).length,
             yaw: guns.map((gun) => gun.yaw)
         })

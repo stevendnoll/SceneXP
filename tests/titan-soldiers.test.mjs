@@ -101,13 +101,12 @@ describe('where they stand', () => {
         }
     });
 
-    test('THE TRENCH LEAVES ALONE WHAT IS ALREADY THERE: the two figures beside the gun, and each neighboring gun inside its own sandbags', () => {
+    test('THE TRENCH LEAVES ALONE WHAT IS ALREADY THERE: each neighboring gun inside its own sandbags', () => {
         const strips = S.trenchStrips(SOLDIERS);
         expect(strips).toHaveLength(T.runs.length);
         const G = CONFIG.ambient.guns;
         for (const [from, to] of T.runs) {
             expect(to).toBeGreaterThan(from);
-            for (const who of CONFIG.world.people) expect(who.x < from - 1.5 || who.x > to + 1.5).toBe(true);
             for (const gun of G.spots) expect(gun.x < from - G.ring - 1 || gun.x > to + G.ring + 1).toBe(true);
             // And it is on the berm, behind its lip.
             expect(Math.max(Math.abs(from), Math.abs(to))).toBeLessThan(ridge.width / 2 - 5);
@@ -120,6 +119,22 @@ describe('where they stand', () => {
         // No two stretches overlap.
         const sorted = [...T.runs].sort((a, b) => a[0] - b[0]);
         for (let i = 1; i < sorted.length; i++) expect(sorted[i][0]).toBeGreaterThan(sorted[i - 1][1]);
+    });
+
+    test('THE TRENCH RUNS STRAIGHT ACROSS THE FRONT OF THE GUN, and nobody stands idle there: the two figures are gone', () => {
+        // Steve's look at T6: two soldiers stood in front of the gun and did
+        // nothing. They were the first gray-box's scale figures.
+        expect(CONFIG.world.people).toBeUndefined();
+        expect(T.runs.some(([from, to]) => from < 0 && to > 0)).toBe(true);
+        // A phone held upright sees `minAcross` degrees from side to side.
+        // Somebody of the trench is inside that, at rest.
+        const half = (CONFIG.lens.minAcross / 2) * Math.PI / 180;
+        const ahead = spots.filter((spot) => spot.group === 'trench' && Math.abs(Math.atan2(spot.x, -spot.z)) < half);
+        expect(ahead.length).toBeGreaterThanOrEqual(1);
+        // And every one of them is a soldier of the line, who aims and fires
+        // when there is something to fire at.
+        const moment = S.momentOf({ time: 3, titans: [{ living: true, range: 300 }] }, SOLDIERS);
+        for (const spot of ahead) expect(S.stanceOf(spot, moment, SOLDIERS).pose).toBe('aim');
     });
 
     test('a row of sandbags lies along the trench\'s forward edge, on the berm\'s top, in front of every stretch', () => {
@@ -163,14 +178,12 @@ describe('THEY NEVER COVER WHAT THE VISITOR SHOOTS AT', () => {
     const cover = [
         ...spots.map((spot) => ({ name: `a soldier (${spot.group}) at x ${spot.x.toFixed(0)}`, seen: seenAs(column(spot.x, spot.y, spot.z, 0.75, TALLEST)) })),
         ...S.trenchBags(SOLDIERS, top).map((bag) => ({ name: 'a sandbag of the trench', seen: seenAs(column(bag.x, bag.y - T.bag[1] / 2, bag.z, 0.8, T.bag[1])) })),
-        // The two figures beside the gun, who stand and do not cheer.
-        ...CONFIG.world.people.map((who) => ({ name: 'a figure beside the gun', seen: seenAs(column(who.x, top, who.z, 0.5, 1.9)) })),
         ...CONFIG.world.trucks.filter((truck) => truck.y).map((truck) => ({ name: 'a truck on the berm', seen: seenAs(column(truck.x, truck.y, truck.z, CONFIG.world.truck.length / 2, CONFIG.world.truck.height + 1)) }))
     ];
 
     /** A titan of a kind standing at the line in a lane. */
     function standing(entry) {
-        const titan = createTitan(1, entry, CONFIG, CONFIG.difficulty.medium);
+        const titan = createTitan(1, entry, CONFIG, CONFIG.difficulty.medium, { risen: true });
         for (let step = 0; step < 6000 && titan.state === 'walking'; step++) stepTitan(titan, 1 / 8, CONFIG, []);
         return titan;
     }

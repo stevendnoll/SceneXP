@@ -8,8 +8,8 @@
  * IT, and moved nothing: the airliners, the masts, the tower, the hangars
  * and the rest are shapes now (landmarks.js says what each is made of), the
  * ground has taxiways, an apron and craters on it, and the runway has its
- * number. The two figures beside the gun are real people from the shared
- * person part, and the soldiers of the line are soldierview.js's.
+ * number. The people on it are the soldiers of the line, and they are
+ * soldierview.js's.
  *
  * A TITAN KNOCKS DOWN WHAT IT WALKS THROUGH. `flatten` is told what a
  * footfall reached (landmarks.js stepOn) and swaps that airliner, mast or
@@ -34,7 +34,6 @@
  * the runway. tests/titan-fog walks the scene and holds that.
  */
 
-import { createPerson } from '../../shared/js/people-1.0.0.min.js';
 import { cityShore, cityGround } from './skyline.min.js';
 import {
     airlinerParts, mastParts, truckParts, towerParts, cabParts, hangarParts, tankParts,
@@ -444,20 +443,6 @@ function buildSeawall(group, config) {
     group.add(boxes(seawallSpots(config), lit(config.world.seawall.color), 'seawall'));
 }
 
-function buildPeople(group, world) {
-    const people = new THREE.Group();
-    people.name = 'people';
-    people.position.y = world.ridge.top;
-    for (const p of world.people) {
-        // Facing the city, so the visitor sees their backs.
-        people.add(createPerson({
-            role: 'soldier', x: p.x, z: p.z, rotationY: Math.PI,
-            shirtColor: p.shirt, sleeveColor: p.shirt, pantsColor: p.pants, hairStyle: 'buzz'
-        }));
-    }
-    group.add(people);
-}
-
 /**
  * Build the airfield into `scene`. Returns its group, `flatten(hit)` for
  * what a footfall reached (one of landmarks.js stepOn's answers) and
@@ -481,7 +466,6 @@ export function buildWorld(scene, config) {
     buildTower(group, world, material);
     buildHangars(group, world, material);
     buildSeawall(group, config);
-    buildPeople(group, world);
     scene.add(group);
     return {
         group,

@@ -1055,7 +1055,7 @@ describe('a visitor at the page', () => {
             expect(main.getState()).toMatchObject({ phase: 'playing', card: null, difficulty: 'medium', result: null });
             expect(run()).toEqual({
                 time: 0, step: 0, health: 100, felled: 0, total: 9, released: 0, belt: CONFIG.gun.belt,
-                weapon: 'mg', fired: 0, titans: 0, used: { ammo: 0, repair: 0, air: 0 }
+                weapon: 'mg', fired: 0, titans: 0, rocks: 0, shotDown: 0, landed: 0, used: { ammo: 0, repair: 0, air: 0 }
             });
             expect(main.getState().yaw).toBe(0);
             expect(main.getState().pitch).toBe(0);
@@ -1330,8 +1330,10 @@ describe('a visitor at the page', () => {
             expect(main.getState().ambient.rounds).toBe(0);
             // It walks out of the fog, and the neighbors turn to it and fire.
             // On its way down the runway its feet send the gulls up.
+            // (It spent its first seven and a half seconds climbing out of
+            // the ground, so it is out of the fog's old reach that much later.)
             let gulls = 0;
-            for (let i = 0; i < 26 * HZ; i++) {
+            for (let i = 0; i < 34 * HZ; i++) {
                 main.frame(STEP);
                 gulls = Math.max(gulls, main.getState().ambient.gulls);
             }
@@ -1339,8 +1341,10 @@ describe('a visitor at the page', () => {
             expect(main.getState().stage).toBe('emerged');
             expect(main.getState().ambient.rounds).toBeGreaterThan(10);
             expect(main.getState().ambient.yaw.some((yaw) => yaw !== 0)).toBe(true);
-            // None of which did anything to it.
-            expect(run()).toMatchObject({ felled: 0, health: 100, fired: 0 });
+            // None of which did anything to it, or to the line. (What the
+            // line has lost is the titan's own boulder, which nobody shot.)
+            expect(run()).toMatchObject({ felled: 0, fired: 0, landed: 1, shotDown: 0 });
+            expect(run().health).toBeCloseTo(100 - CONFIG.rubble.damage.walker * CONFIG.difficulty.easy.titanDamage, 9);
         });
 
         test('a pause holds the background too, and a new run starts it again', async () => {
@@ -1412,7 +1416,7 @@ describe('a visitor at the page', () => {
             expect(dom.documentStub.activeElement).toBe(dom.el('again-btn'));
             for (const id of ['game-hud', 'fire-btn', 'pause-btn', 'call-buttons']) expect([id, shown(id)]).toEqual([id, false]);
             expect(text('end-title')).toBe('The line fell');
-            expect(text('end-summary')).toBe('It fell at titan 1 of 5. Every titan you felled bought the line time. You are welcome to try again.');
+            expect(text('end-summary')).toBe('It fell at titan 1 of 5. No transport got away. You are welcome to try again.');
             expect(text('end-felled')).toBe('0 of 5');
             expect(text('end-accuracy')).toBe('0%');
             expect(text('end-calls')).toBe('None');
@@ -1473,7 +1477,7 @@ describe('a visitor at the page', () => {
             expect(cardsUp()).toEqual(['end']);
             expect(text('end-title')).toBe('The line held');
             // The title has said the line held. The line under it does not say it again.
-            expect(text('end-summary')).toBe('All 5 titans are down. That is your best time on Easy.');
+            expect(text('end-summary')).toBe('All 5 titans are down. Every transport got away. That is your best time on Easy.');
             expect(text('end-felled')).toBe('5 of 5');
             expect(text('end-accuracy')).toMatch(/^\d+%$/);
             // (The trigger was held between titans too, so most rounds met the sky.)
@@ -1497,7 +1501,7 @@ describe('a visitor at the page', () => {
             winEasy();
             expect(main.getState().result).toMatchObject({ isBest: false, best: 5 });
             play(CONFIG.wait.end + 0.2);
-            expect(text('end-summary')).toBe('All 5 titans are down. Thank you for holding it.');
+            expect(text('end-summary')).toBe('All 5 titans are down. Every transport got away. Thank you for holding it.');
             expect(text('end-best')).toBe('0:05');
             expect(JSON.parse(globalThis.localStorage.getItem(KEYS.best)).easy).toBe(5);
             dom.uninstall();

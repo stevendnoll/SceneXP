@@ -1,0 +1,518 @@
+// © 2026 Continuum Commerce LLC. MIT licensed.
+/**
+ * What is thrown into the air (www/titan/js/motes.js, and moteview.js which
+ * draws it): spray, dust, clods and pieces of stone.
+ *
+ * WHAT IS HELD HERE. A mote's place is closed form, so it is the same on
+ * any screen and holds in a pause. Gravity is the real one, so a thing this
+ * size takes seconds and reads as large. Each recipe is the same list for
+ * the same seed, is the shape its words say (a core over a crown, a ring
+ * along the ground), and thins for a phone without changing shape. And a
+ * splash is no longer three white boxes (Steve's look at T6).
+ */
+import { readFile } from 'node:fs/promises';
+import { loadRealThree } from './helpers/real-three.mjs';
+
+const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
+const {
+    GRAVITY, moteAt, riseOf, throwFor, shareOf, splashOf, foamRingAt, footfallOf, breachOf, shatterOf, impactOf,
+    plateOf, collapseOf
+} = await import('../www/titan/js/motes.js');
+const { createMoteView } = await import('../www/titan/js/moteview.js');
+const { buildScene } = await import('../www/titan/js/stage.js');
+
+const M = CONFIG.motes;
+const SEA = CONFIG.sea.level;
+
+/** The highest a mote gets, and when, sampled finely. */
+function peakOf(mote, wind = 0) {
+    let best = { y: -Infinity, t: 0 };
+    for (let t = 0; t < mote.life; t += 0.02) {
+        const now = moteAt(mote, t, wind);
+        if (now && now.point[1] > best.y) best = { y: now.point[1], t };
+    }
+    return best;
+}
+
+describe('the house rules', () => {
+    test('motes.js is pure: no renderer, no page, no clock, and no unseeded chance', async () => {
+        const source = await readFile(new URL('../www/titan/js/motes.js', import.meta.url), 'utf8');
+        expect(source).not.toMatch(/\bTHREE\b\./);
+        expect(source).not.toMatch(/Math\.random|Date\.now|performance\.|document\.|window\./);
+        const imports = [...source.matchAll(/from '([^']+)'/g)].map((match) => match[1]);
+        expect(imports).toEqual(['./stone.min.js']);
+    });
+
+    test('the view imports no rule: what is thrown into the air can decide nothing', async () => {
+        const source = await readFile(new URL('../www/titan/js/moteview.js', import.meta.url), 'utf8');
+        const imports = [...source.matchAll(/from '([^']+)'/g)].map((match) => match[1]);
+        expect(imports.sort()).toEqual(['./effects.min.js', './landmarkview.min.js', './motes.min.js']);
+    });
+});
+
+describe('one mote', () => {
+    const drop = { at: [10, 2, -30], v: [3, 20, -4], size: 2, life: 6 };
+
+    test('it is nowhere before it begins and nowhere once its life is over', () => {
+        expect(moteAt(drop, -0.01)).toBeNull();
+        expect(moteAt(drop, 6)).toBeNull();
+        expect(moteAt(drop, 0)).not.toBeNull();
+        expect(moteAt(drop, 5.99)).not.toBeNull();
+    });
+
+    test('WITH NO AIR IT IS A THROWN STONE: the closed form is what stepping it a thousandth of a second at a time gives', () => {
+        let p = drop.at.slice();
+        let v = drop.v.slice();
+        const dt = 0.0005;
+        for (let t = 0; t < 2.5 - 1e-9; t += dt) {
+            // Midpoint, which is exact for a constant pull.
+            p = [p[0] + v[0] * dt, p[1] + v[1] * dt - GRAVITY * dt * dt / 2, p[2] + v[2] * dt];
+            v = [v[0], v[1] - GRAVITY * dt, v[2]];
+        }
+        const now = moteAt(drop, 2.5);
+        now.point.forEach((value, i) => expect(value).toBeCloseTo(p[i], 6));
+    });
+
+    test('GRAVITY IS THE REAL ONE, so a thing thrown forty meters up takes nearly three seconds to get there', () => {
+        expect(GRAVITY).toBeCloseTo(9.81, 2);
+        const speed = throwFor(40);
+        expect(riseOf(speed)).toBeCloseTo(40, 9);
+        const top = peakOf({ at: [0, 0, 0], v: [0, speed, 0], size: 1, life: 10 });
+        expect(top.y).toBeCloseTo(40, 1);
+        expect(top.t).toBeGreaterThan(2.7);
+        expect(top.t).toBeLessThan(3.0);
+    });
+
+    test('with drag it slows to a steady fall and a steady drift with the wind, and with none the wind does not touch it', () => {
+        const puff = { at: [0, 50, 0], v: [12, 6, -5], size: 4, life: 60, drag: 0.8, gravity: 2, wind: 6 };
+        const a = moteAt(puff, 30, 1).point;
+        const b = moteAt(puff, 31, 1).point;
+        // A second apart, late on: falling at gravity over drag, drifting at the wind's own speed.
+        expect(b[1] - a[1]).toBeCloseTo(-2 / 0.8, 4);
+        expect(b[0] - a[0]).toBeCloseTo(6, 4);
+        expect(b[2] - a[2]).toBeCloseTo(0, 4);
+        // What it began with carried it v / drag and no further.
+        expect(moteAt(puff, 30, 0).point[0]).toBeCloseTo(12 / 0.8, 3);
+        expect(moteAt(drop, 2, 1).point).toEqual(moteAt(drop, 2, 0).point);
+    });
+
+    test('it is gone when it comes down to its floor, and not before it has left it', () => {
+        const clod = { at: [0, 0.5, 0], v: [4, 12, 0], size: 1, life: 30, floor: 0, solid: true, spin: 2 };
+        expect(moteAt(clod, 0)).not.toBeNull();
+        expect(moteAt(clod, 1.2)).not.toBeNull();
+        // Up and down again in 2 v / g, and a little for the half meter.
+        const lands = (12 + Math.sqrt(144 + 2 * GRAVITY * 0.5)) / GRAVITY;
+        expect(moteAt(clod, lands - 0.02)).not.toBeNull();
+        expect(moteAt(clod, lands + 0.02)).toBeNull();
+    });
+
+    test('A SOFT MOTE FADES BY SHRINKING: in at once, swelling as it goes, and away to nothing over the last third', () => {
+        const puff = { at: [0, 0, 0], v: [0, 0, 0], size: 4, life: 10, grow: 3, gravity: 0 };
+        expect(moteAt(puff, 0).size).toBe(0);
+        expect(moteAt(puff, 1).size).toBeCloseTo(4 * 1.2, 9);
+        expect(moteAt(puff, 5).size).toBeCloseTo(4 * 2, 9);
+        expect(moteAt(puff, 8).size).toBeLessThan(moteAt(puff, 6).size);
+        expect(moteAt(puff, 9.99).size).toBeLessThan(0.01);
+        // Never a jump: no two samples a frame apart differ by much.
+        let last = 0;
+        for (let t = 0; t < 10; t += 1 / 60) {
+            const size = moteAt(puff, t).size;
+            expect(Math.abs(size - last)).toBeLessThan(0.8);
+            last = size;
+        }
+    });
+
+    test('a solid one keeps its size, tumbles at its own rate, and is gone quickly at the end', () => {
+        const slab = { at: [0, 0, 0], v: [0, 0, 0], size: 5, life: 8, gravity: 0, solid: true, spin: 1.5 };
+        expect(moteAt(slab, 0.01).size).toBe(5);
+        expect(moteAt(slab, 6).size).toBe(5);
+        expect(moteAt(slab, 7.9).size).toBeLessThan(1);
+        expect(moteAt(slab, 4).turn).toBeCloseTo(6, 9);
+    });
+
+    test('a share of a count is at least one of anything there was any of', () => {
+        expect(shareOf(20, 1)).toBe(20);
+        expect(shareOf(20, 0.5)).toBe(10);
+        expect(shareOf(3, 0.1)).toBe(1);
+        expect(shareOf(0, 1)).toBe(0);
+        expect(shareOf(20, 7)).toBe(20);
+    });
+});
+
+describe('A SPLASH IS NOT THREE WHITE BOXES (Steve\'s look at T6)', () => {
+    const S = M.splash;
+    const at = [-300, SEA, -250];
+    const splash = splashOf(at, 11, S);
+    const core = splash.slice(0, S.core.count);
+    const crown = splash.slice(S.core.count, S.core.count + S.crown.count);
+    const mist = splash.slice(S.core.count + S.crown.count);
+
+    test('it is dozens of things, each going its own way, and the same splash for the same seed', () => {
+        expect(splash).toHaveLength(S.core.count + S.crown.count + S.mist.count);
+        expect(splash.length).toBeGreaterThan(40);
+        expect(splashOf(at, 11, S)).toEqual(splash);
+        expect(splashOf(at, 12, S)).not.toEqual(splash);
+        const ways = new Set(splash.map((mote) => mote.v.map((v) => v.toFixed(2)).join(',')));
+        expect(ways.size).toBe(splash.length);
+        // None of it solid: water, not rock.
+        expect(splash.some((mote) => mote.solid)).toBe(false);
+    });
+
+    test('A CORE STANDS OVER A CROWN: the core jets to between its two heights, and the crown is lower and wider', () => {
+        const coreTops = core.map((mote) => peakOf(mote).y - SEA);
+        const crownTops = crown.map((mote) => peakOf(mote).y - SEA);
+        expect(Math.max(...coreTops)).toBeGreaterThan(S.core.height[1] * 0.8);
+        for (const top of coreTops) {
+            expect(top).toBeGreaterThan(S.core.height[0] - 0.5);
+            expect(top).toBeLessThan(S.core.height[1] + 0.5);
+        }
+        expect(Math.max(...crownTops)).toBeLessThan(Math.max(...coreTops));
+        const reach = (list, t) => Math.max(...list.map((mote) => { const p = moteAt(mote, t).point; return Math.hypot(p[0] - at[0], p[2] - at[2]); }));
+        expect(reach(crown, 2)).toBeGreaterThan(reach(core, 2) * 1.5);
+        // The crown leaves from a ring round the middle, evenly.
+        const angles = crown.map((mote) => Math.atan2(mote.at[2] - at[2], mote.at[0] - at[0])).sort((a, b) => a - b);
+        for (let i = 1; i < angles.length; i++) expect(angles[i] - angles[i - 1]).toBeLessThan(Math.PI * 2 / S.crown.count * 2);
+    });
+
+    test('IT IS AS TALL AS A SPLASH A TITAN\'S WORLD WOULD MAKE, and takes as long: seconds up, and seconds down', () => {
+        const tallest = core.map(peakOf).sort((a, b) => b.y - a.y)[0];
+        expect(tallest.y - SEA).toBeGreaterThan(30);
+        expect(tallest.y - SEA).toBeLessThan(50);
+        expect(tallest.t).toBeGreaterThan(2.4);
+        // And it has come down to the water again before its life is out.
+        for (const mote of [...core, ...crown]) {
+            let gone = null;
+            for (let t = 0.1; t < mote.life && gone === null; t += 0.05) if (!moteAt(mote, t)) gone = t;
+            expect(gone).not.toBeNull();
+        }
+    });
+
+    test('no drop is ever under the water it came out of', () => {
+        for (const mote of splash) {
+            for (let t = 0; t < mote.life; t += 0.1) {
+                const now = moteAt(mote, t, 1);
+                if (now) expect(now.point[1]).toBeGreaterThan(SEA - 0.6);
+            }
+        }
+    });
+
+    test('the mist hangs after the water has come down, and leans with the wind', () => {
+        expect(mist).toHaveLength(S.mist.count);
+        for (const mote of mist) {
+            expect(mote.life).toBeGreaterThanOrEqual(S.mist.life[0]);
+            const still = moteAt(mote, 3.5, 0).point;
+            const blown = moteAt(mote, 3.5, 1).point;
+            expect(blown[0]).toBeGreaterThan(still[0] + 8);
+            expect(blown[1]).toBeCloseTo(still[1], 9);
+            // It stays low: it never climbs over the core.
+            expect(peakOf(mote).y - SEA).toBeLessThan(S.core.height[1]);
+        }
+        expect(S.mistColor).not.toBe(S.color);
+    });
+
+    test('a phone gets half of it, in the same shape', () => {
+        const half = splashOf(at, 11, S, 0.5);
+        expect(half.length).toBe(Math.round(S.core.count / 2) + Math.round(S.crown.count / 2) + Math.round(S.mist.count / 2));
+        expect(Math.max(...half.map((mote) => peakOf(mote).y)) - SEA).toBeGreaterThan(S.core.height[0]);
+    });
+
+    test('the ring of foam spreads fast and slows, thins as it goes, and is gone at the end', () => {
+        const ring = CONFIG.ambient.pieces.wreckage.splash;
+        expect(foamRingAt(-0.1, ring)).toBeNull();
+        expect(foamRingAt(ring.life, ring)).toBeNull();
+        const early = foamRingAt(ring.life * 0.25, ring);
+        const late = foamRingAt(ring.life * 0.75, ring);
+        expect(early.radius).toBeGreaterThan(ring.radius * 0.4);
+        expect(late.radius).toBeGreaterThan(early.radius);
+        expect(late.radius).toBeLessThan(ring.radius);
+        // It covers less ground in its third quarter than in its first.
+        expect(late.radius - foamRingAt(ring.life * 0.5, ring).radius).toBeLessThan(early.radius * 0.5);
+        expect(late.share).toBeLessThan(early.share);
+        expect(foamRingAt(0, ring)).toEqual({ radius: 0, share: 1 });
+    });
+});
+
+describe('a foot comes down', () => {
+    const F = M.footfall;
+    const spot = { x: 20, z: -300 };
+    const walker = footfallOf(spot, 14, 5, F);
+    const apex = footfallOf(spot, 28, 5, F);
+    const far = (mote, t) => { const p = moteAt(mote, t).point; return Math.hypot(p[0] - spot.x, p[2] - spot.z); };
+
+    test('A RING OF DUST IS DRIVEN OUT ALONG THE GROUND: every puff ends further from the foot than it began, and stays low', () => {
+        const ring = walker.filter((mote) => !mote.solid);
+        expect(ring).toHaveLength(F.ring.count);
+        for (const mote of ring) {
+            expect(far(mote, 1.5)).toBeGreaterThan(far(mote, 0) + 8);
+            expect(moteAt(mote, 1.5).point[1]).toBeLessThan(12);
+            expect(moteAt(mote, 0).point[1]).toBeGreaterThan(0);
+        }
+        // All the way round, not off to one side.
+        const cx = ring.reduce((sum, mote) => sum + moteAt(mote, 1.5).point[0], 0) / ring.length;
+        const cz = ring.reduce((sum, mote) => sum + moteAt(mote, 1.5).point[2], 0) / ring.length;
+        expect(Math.hypot(cx - spot.x, cz - spot.z)).toBeLessThan(6);
+        // In more than one shade, since dust the color of the ground is not seen on it.
+        expect(new Set(ring.map((mote) => mote.color)).size).toBeGreaterThan(1);
+        expect(F.colors).not.toContain(CONFIG.world.ground.color);
+    });
+
+    test('clods are kicked up and land again: solid, tumbling, gone at the ground', () => {
+        const clods = walker.filter((mote) => mote.solid);
+        expect(clods).toHaveLength(F.clods.count);
+        for (const mote of clods) {
+            expect(mote.floor).toBe(0);
+            expect(mote.spin).toBeGreaterThan(0);
+            const top = peakOf(mote);
+            expect(top.y).toBeGreaterThan(F.clods.height[0] * 0.9);
+            expect(top.y).toBeLessThan(F.clods.height[1] * 1.1);
+            expect(moteAt(mote, mote.life - 0.01)).toBeNull();
+        }
+        // An apex's are thrown twice as high and are still in the air when a walker's have landed.
+        for (const mote of apex.filter((one) => one.solid)) expect(moteAt(mote, mote.life - 0.01)).toBeNull();
+    });
+
+    test('A LARGER FOOT MAKES MORE OF EVERYTHING: an apex\'s step is twice a walker\'s', () => {
+        expect(apex).toHaveLength(walker.length);
+        apex.forEach((mote, i) => expect(mote.size).toBeCloseTo(walker[i].size * 2, 9));
+        const reach = (list) => Math.max(...list.filter((mote) => !mote.solid).map((mote) => far(mote, 2)));
+        expect(reach(apex)).toBeGreaterThan(reach(walker) * 1.6);
+    });
+});
+
+describe('the ground breaks, a boulder, a plate and a tower', () => {
+    const B = M.breach;
+    const spot = { x: 0, z: -720 };
+
+    test('each moment of a climb is slabs thrown up and dust raised, from inside its own patch', () => {
+        for (const kind of ['crack', 'slam', 'heave', 'step']) {
+            const burst = breachOf(spot, 100, kind, 3, B);
+            const slabs = burst.filter((mote) => mote.solid);
+            const dust = burst.filter((mote) => !mote.solid);
+            expect([kind, slabs.length, dust.length]).toEqual([kind, B[kind].slabs, B[kind].dust]);
+            for (const mote of burst) expect(Math.hypot(mote.at[0] - spot.x, mote.at[2] - spot.z)).toBeLessThanOrEqual(B[kind].wide + 1e-9);
+            for (const slab of slabs) {
+                const top = peakOf(slab).y;
+                expect(top).toBeGreaterThan(B[kind].height[0] * 0.9);
+                expect(top).toBeLessThan(B[kind].height[1] + 2);
+                expect(slab.floor).toBe(0);
+            }
+            for (const puff of dust) expect(puff.v[1]).toBeGreaterThan(0);
+        }
+        // A moment nobody named is the first.
+        expect(breachOf(spot, 100, 'nothing', 3, B)).toEqual(breachOf(spot, 100, 'crack', 3, B));
+    });
+
+    test('THE HEAVE IS THE MOST OF IT, and an apex breaks more ground than a walker', () => {
+        const count = (kind) => B[kind].slabs + B[kind].dust;
+        for (const kind of ['crack', 'slam', 'step']) expect(count('heave')).toBeGreaterThan(count(kind));
+        const walker = breachOf(spot, 100, 'heave', 3, B);
+        const apex = breachOf(spot, 200, 'heave', 3, B);
+        const top = (list) => Math.max(...list.filter((mote) => mote.solid).map((mote) => peakOf(mote).y));
+        expect(top(apex)).toBeGreaterThan(top(walker) * 1.7);
+        apex.forEach((mote, i) => expect(mote.size).toBeCloseTo(walker[i].size * 2, 9));
+        // SLOW, BECAUSE IT IS LARGE: an apex's tallest slab is in the air four seconds going up.
+        const slab = apex.filter((mote) => mote.solid).sort((a, b) => peakOf(b).y - peakOf(a).y)[0];
+        expect(peakOf(slab).t).toBeGreaterThan(3.5);
+        expect(slab.life).toBeGreaterThan(peakOf(slab).t * 2 - 0.5);
+    });
+
+    test('a boulder shot down comes apart: its pieces keep most of its way, fly apart from its middle, and fall', () => {
+        const K = M.shatter;
+        const point = [40, 90, -260];
+        const velocity = [-6, -8, 55];
+        const burst = shatterOf(point, velocity, 9, 7, K);
+        const pieces = burst.filter((mote) => mote.solid);
+        expect(pieces).toHaveLength(K.pieces);
+        expect(burst.length - pieces.length).toBe(K.dust);
+        // Their middle goes on the way the boulder was going.
+        const middle = (t) => [0, 1, 2].map((axis) => pieces.reduce((sum, mote) => sum + moteAt(mote, t).point[axis], 0) / pieces.length);
+        const a = middle(0);
+        const b = middle(0.5);
+        expect(b[2] - a[2]).toBeGreaterThan(velocity[2] * K.carry * 0.5 * 0.6);
+        // And they spread.
+        const spread = (t) => Math.max(...pieces.map((mote) => { const p = moteAt(mote, t).point; const m = middle(t); return Math.hypot(p[0] - m[0], p[1] - m[1], p[2] - m[2]); }));
+        expect(spread(1)).toBeGreaterThan(spread(0) + 6);
+        // Each smaller than what it came from, and all of them together not much more than it.
+        for (const mote of pieces) expect(mote.size).toBeLessThan(9 * 0.5);
+        expect(K.color).toBe(CONFIG.titans.look.stone);
+    });
+
+    test('a boulder that lands throws earth up from where it struck, and its dust clears in a few seconds', () => {
+        const K = M.impact;
+        const point = [8, 6, -18];
+        const burst = impactOf(point, 9, K);
+        expect(burst.filter((mote) => mote.solid)).toHaveLength(K.clods);
+        const dust = burst.filter((mote) => !mote.solid);
+        expect(dust).toHaveLength(K.dust);
+        // TWENTY METERS FROM THE EYE: never a brown screen, and not for long.
+        for (const mote of dust) {
+            expect(mote.life).toBeLessThanOrEqual(3);
+            expect(mote.size * mote.grow).toBeLessThan(12);
+            expect(mote.v[1]).toBeGreaterThan(0);
+        }
+        const top = Math.max(...burst.filter((mote) => mote.solid).map((mote) => peakOf(mote).y));
+        expect(top).toBeGreaterThan(CONFIG.world.ridge.top);
+    });
+
+    test('a plate breaks away from the body, outward, and falls the long way down', () => {
+        const K = M.plate;
+        const point = [10, 70, -200];
+        const burst = plateOf(point, [0, 0, 1], 12, 4, K);
+        const slabs = burst.filter((mote) => mote.solid);
+        expect(slabs).toHaveLength(K.slabs);
+        for (const mote of slabs) {
+            expect(mote.v[2]).toBeGreaterThan(0);
+            expect(mote.floor).toBe(0);
+            // From seventy meters up it is still falling after three seconds.
+            expect(moteAt(mote, 3)).not.toBeNull();
+            expect(moteAt(mote, 3).point[1]).toBeLessThan(70);
+            expect(mote.size).toBeLessThan(12 * 0.45);
+        }
+    });
+
+    test('a tower coming down raises dust as wide as the tower, from its foot, for a long while', () => {
+        const K = M.collapse;
+        const tower = { x: 300, z: -900, base: 12, w: 50, d: 44 };
+        const dust = collapseOf(tower, 120, 2, K);
+        expect(dust).toHaveLength(K.count);
+        for (const mote of dust) {
+            expect(mote.solid).toBeUndefined();
+            expect(mote.at[1]).toBeGreaterThanOrEqual(12);
+            expect(mote.at[1]).toBeLessThanOrEqual(12 + 120 * K.up);
+            expect(mote.size).toBeGreaterThan(20);
+            expect(mote.life).toBeGreaterThanOrEqual(K.life[0]);
+            expect(mote.v[1]).toBeGreaterThan(0);
+        }
+    });
+});
+
+describe('as they are drawn, on real three.js', () => {
+    let THREE;
+    let built;
+    beforeAll(async () => {
+        THREE = await loadRealThree();
+        globalThis.THREE = THREE;
+        built = buildScene(CONFIG, { aspect: 16 / 9 });
+    });
+    afterAll(() => { delete globalThis.THREE; });
+    const EYE = { x: 0, y: CONFIG.seat.eyeHeight, z: 0 };
+    const shownIn = (mesh) => {
+        const matrix = new THREE.Matrix4();
+        let n = 0;
+        for (let i = 0; i < mesh.count; i++) {
+            mesh.getMatrixAt(i, matrix);
+            if (Math.abs(matrix.elements[0]) + Math.abs(matrix.elements[1]) + Math.abs(matrix.elements[2]) > 1e-9) n += 1;
+        }
+        return n;
+    };
+
+    test('two pools and two draw calls, sized by the config, and a phone has about half', () => {
+        const view = createMoteView(built.scene, CONFIG);
+        expect(view.sizes).toEqual({ soft: M.pool.soft, solid: M.pool.solid });
+        expect(view.soft.count).toBe(M.pool.soft);
+        expect(view.solid.count).toBe(M.pool.solid);
+        expect(view.share).toBe(1);
+        const phone = createMoteView(built.scene, CONFIG, { mobile: true });
+        expect(phone.sizes).toEqual({ soft: M.pool.mobile.soft, solid: M.pool.mobile.solid });
+        expect(phone.share).toBe(M.pool.mobile.share);
+        expect(shownIn(view.soft)).toBe(0);
+        expect(shownIn(view.solid)).toBe(0);
+    });
+
+    test('SPRAY IS NOT A GLOW: it is lit, see-through by a soft round edge, takes the fog, and is not added light', () => {
+        const view = createMoteView(built.scene, CONFIG);
+        const soft = view.soft.material;
+        expect(soft.isMeshLambertMaterial).toBe(true);
+        expect(soft.blending).toBe(THREE.NormalBlending);
+        expect(soft.transparent).toBe(true);
+        expect(soft.depthWrite).toBe(false);
+        expect(soft.alphaMap).toBeTruthy();
+        expect(soft.fog).toBe(true);
+        expect(soft.userData.selfFog).toBeUndefined();
+        const solid = view.solid.material;
+        expect(solid.isMeshLambertMaterial).toBe(true);
+        expect(solid.fog).toBe(true);
+        expect(solid.flatShading).toBe(true);
+        expect(solid.transparent).toBe(false);
+    });
+
+    test('a splash is drawn where the arithmetic says, each drop its own color, and is out of the pool when it is over', () => {
+        const view = createMoteView(built.scene, CONFIG);
+        const at = [-300, SEA, -250];
+        const splash = splashOf(at, 11, M.splash);
+        view.emit(splash, 100);
+        expect(view.state()).toMatchObject({ soft: splash.length, solid: 0, emitted: splash.length });
+        view.update(102, EYE, 0);
+        expect(shownIn(view.soft)).toBe(splash.length);
+        // The first drop: where moteAt puts it, and as large.
+        const matrix = new THREE.Matrix4();
+        view.soft.getMatrixAt(0, matrix);
+        const now = moteAt(splash[0], 2, 0);
+        const place = new THREE.Vector3().setFromMatrixPosition(matrix);
+        expect(place.x).toBeCloseTo(now.point[0], 4);
+        expect(place.y).toBeCloseTo(now.point[1], 4);
+        expect(place.z).toBeCloseTo(now.point[2], 4);
+        expect(new THREE.Vector3().setFromMatrixColumn(matrix, 0).length()).toBeCloseTo(now.size, 4);
+        const color = new THREE.Color();
+        view.soft.getColorAt(0, color);
+        expect(color.getHex()).toBe(M.splash.color);
+        // Facing the eye: its own +z points back at the seat.
+        const facing = new THREE.Vector3().setFromMatrixColumn(matrix, 2).normalize();
+        const toEye = new THREE.Vector3(EYE.x - place.x, EYE.y - place.y, EYE.z - place.z).normalize();
+        expect(facing.dot(toEye)).toBeCloseTo(1, 6);
+        // Long after: nothing left, drawn or kept.
+        view.update(100 + 20, EYE, 0);
+        expect(shownIn(view.soft)).toBe(0);
+        expect(view.state()).toMatchObject({ soft: 0, solid: 0 });
+    });
+
+    test('A PAUSE HOLDS EVERY DROP: the same clock twice is the same picture, and a mote thrown for later waits', () => {
+        const view = createMoteView(built.scene, CONFIG);
+        view.emit(footfallOf({ x: 0, z: -200 }, 14, 3, M.footfall), 50);
+        view.update(51, EYE, 0.3);
+        const first = Array.from(view.soft.instanceMatrix.array.slice(0, 16 * 14));
+        view.update(51, EYE, 0.3);
+        expect(Array.from(view.soft.instanceMatrix.array.slice(0, 16 * 14))).toEqual(first);
+        expect(shownIn(view.solid)).toBe(M.footfall.clods.count);
+        // Thrown for a moment the clock has not reached: kept, not drawn, not lost.
+        const later = createMoteView(built.scene, CONFIG);
+        later.emit(splashOf([0, SEA, -200], 1, M.splash), 10);
+        later.update(9, EYE, 0);
+        expect(shownIn(later.soft)).toBe(0);
+        expect(later.state().soft).toBeGreaterThan(0);
+        later.update(11, EYE, 0);
+        expect(shownIn(later.soft)).toBeGreaterThan(40);
+    });
+
+    test('the pool is a ring: when it is full the oldest gives way, and a new run takes everything out of the air', () => {
+        const view = createMoteView(built.scene, CONFIG);
+        const one = (seed) => splashOf([0, SEA, -200], seed, M.splash);
+        const each = one(1).length;
+        const fills = Math.ceil(M.pool.soft / each) + 2;
+        for (let i = 0; i < fills; i++) view.emit(one(i + 1), i * 0.01);
+        expect(view.state().soft).toBe(M.pool.soft);
+        expect(view.state().emitted).toBe(fills * each);
+        view.update(1, EYE, 0);
+        expect(shownIn(view.soft)).toBe(M.pool.soft);
+        view.clear();
+        expect(view.state()).toMatchObject({ soft: 0, solid: 0 });
+        expect(shownIn(view.soft)).toBe(0);
+        view.update(1.5, EYE, 0);
+        expect(shownIn(view.soft)).toBe(0);
+    });
+
+    test('THE BUSIEST MOMENT FITS: an apex climbing out while four titans walk and a splash goes up is inside both pools', () => {
+        // The four bursts of a climb, half a climb's puffs of dust, a
+        // splash, and four titans' last two footfalls each.
+        let soft = 0;
+        let solid = 0;
+        const count = (list) => { for (const mote of list) { if (mote.solid) solid += 1; else soft += 1; } };
+        for (const kind of ['crack', 'slam', 'slam', 'heave', 'step']) count(breachOf({ x: 0, z: -720 }, 200, kind, 1, M.breach));
+        count(splashOf([0, SEA, -200], 1, M.splash));
+        for (let i = 0; i < 8; i++) count(footfallOf({ x: 0, z: -200 }, 28, i, M.footfall));
+        count(shatterOf([0, 50, -100], [0, 0, 40], 9, 1, M.shatter));
+        count(plateOf([0, 50, -100], [0, 0, 1], 12, 1, M.plate));
+        expect(soft).toBeLessThan(M.pool.soft);
+        expect(solid).toBeLessThan(M.pool.solid);
+    });
+});

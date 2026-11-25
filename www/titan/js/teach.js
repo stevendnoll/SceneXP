@@ -4,16 +4,25 @@
  *
  * ENTIRELY PURE. No DOM, no clock. A function of what has happened so far.
  *
- * ONE AT A TIME, EACH THE FIRST TIME IT MATTERS, GONE ONCE ACTED ON. Six
- * prompts, in the order a first run meets them:
+ * ONE AT A TIME, EACH THE FIRST TIME IT MATTERS, GONE ONCE ACTED ON. Seven
+ * prompts:
  *
- *   fire     the first titan can be seen           until a round is fired
+ *   fire     the first titan breaks the ground     until a round is fired
+ *   rubble   a boulder is in the air               until one is shot down
+ *   pickup   the first weapon icon is up           until an icon is taken
  *   aim      the first rounds have landed          until one lands on a weak point
  *                                                  (the head, the neck or a knee)
  *   ammo     the belt is running low               until ammunition is called
  *   repair   the emplacement has been struck       until a repair is called
  *   air      a second titan is out on the plain    until a strike is called
- *   pickup   the first weapon icon is up           until an icon is taken
+ *
+ * THE ORDER IS WHO SPEAKS FIRST WHEN SEVERAL ARE DUE, and after firing it
+ * is the two that are about something gone in seconds: a boulder is in the
+ * air for six, and an icon hangs for ten. (The pickup's was last, the
+ * order a first run met them in, until rubble could hurt the line early.
+ * A visitor who had not yet called for a repair was then still being told
+ * to when the first icon came and went, and was told of the icon as it
+ * vanished.) The rest are in the order a first run meets them.
  *
  * A prompt becomes DUE the first time its moment comes and stays due until
  * its action is done. The one that shows is the earliest in the list that
@@ -30,7 +39,7 @@
  */
 
 /** The prompts, in the order they are taught. */
-export const PROMPTS = Object.freeze(['fire', 'aim', 'ammo', 'repair', 'air', 'pickup']);
+export const PROMPTS = Object.freeze(['fire', 'rubble', 'pickup', 'aim', 'ammo', 'repair', 'air']);
 
 /** Nothing taught yet. */
 export function createTeach() {
@@ -39,9 +48,11 @@ export function createTeach() {
 
 /**
  * What the lessons need to know about a run, from the rules' state:
- * `{ time, seen, fired, hits, weak, beltShare, struck, out, icons, called, taken }`.
+ * `{ time, seen, fired, hits, weak, beltShare, struck, out, icons, called, taken, rocks, shotDown }`.
  *
- *   seen       a titan has reached the lights stage or nearer
+ *   rocks      boulders in the air now, and `shotDown` those broken so far
+ *   seen       a titan has broken the ground, or (with fog) reached the
+ *              lights stage or nearer
  *   out        how many living titans have emerged
  *   called     `{ ammo, repair, air }`, calls made so far
  *   taken      icons taken so far
@@ -50,7 +61,9 @@ export function factsOf(state) {
     const living = state.titans.filter((titan) => !titan.fall);
     return {
         time: state.time,
-        seen: living.some((titan) => titan.stage !== 'hidden'),
+        // From the moment one breaks the ground (titans.js `told`), which
+        // with the fog off is the moment it can be seen.
+        seen: living.some((titan) => titan.stage !== 'hidden' || titan.told > 0),
         fired: state.stats.fired,
         hits: state.stats.hits,
         weak: state.stats.weak,
@@ -59,12 +72,15 @@ export function factsOf(state) {
         out: living.filter((titan) => titan.stage === 'emerged').length,
         icons: state.icons.length,
         called: state.radio.used,
-        taken: state.stats.icons
+        taken: state.stats.icons,
+        rocks: state.rocks ? state.rocks.length : 0,
+        shotDown: state.stats.rocks || 0
     };
 }
 
 const WHEN = {
     fire: (f) => f.seen,
+    rubble: (f) => f.rocks > 0,
     aim: (f) => f.hits > 0,
     ammo: (f, cfg) => f.beltShare < cfg.lowBelt,
     repair: (f) => f.struck,
@@ -74,6 +90,7 @@ const WHEN = {
 
 const UNTIL = {
     fire: (f) => f.fired > 0,
+    rubble: (f) => f.shotDown > 0,
     aim: (f) => f.weak > 0,
     ammo: (f) => f.called.ammo > 0,
     repair: (f) => f.called.repair > 0,
@@ -104,8 +121,12 @@ export function stepTeach(teach, facts, config, on = true) {
 
 const WORDS = {
     fire: {
-        keys: 'That is a titan, coming down the runway. Hold the left mouse button, or Space, to fire.',
-        touch: 'That is a titan, coming down the runway. Hold FIRE with one thumb and drag with the other to aim.'
+        keys: 'That is a titan, climbing out of the ground. Hold the left mouse button, or Space, to fire.',
+        touch: 'That is a titan, climbing out of the ground. Hold FIRE with one thumb and drag with the other to aim.'
+    },
+    rubble: {
+        keys: 'That titan threw a boulder at the line. Shoot it out of the air before it lands.',
+        touch: 'That titan threw a boulder at the line. Shoot it out of the air before it lands.'
     },
     aim: {
         keys: 'Aim for the glowing seams. The head, the neck and the knees are the weak points.',
@@ -140,12 +161,12 @@ export function howToPlay(touch = false) {
     return touch
         ? [
             'Drag with one thumb to aim, and hold FIRE with the other.',
-            'Aim for the glowing seams: head, neck, chest and knees.',
+            'Aim for the glowing seams: head, neck, chest and knees. Shoot down any rubble they throw.',
             'Tap AMMO, REPAIR or AIR to radio for help. Calls are limited, so choose well.'
         ]
         : [
             'Move the mouse to aim and hold the left button to fire. The arrow keys and Space work too.',
-            'Aim for the glowing seams: head, neck, chest and knees.',
+            'Aim for the glowing seams: head, neck, chest and knees. Shoot down any rubble they throw.',
             'Press R for ammunition, F for repairs and G for air support. Calls are limited, so choose well.'
         ];
 }

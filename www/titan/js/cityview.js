@@ -28,7 +28,8 @@
 
 import {
     ruined, towerBoxes, boxTriangles, BOX_FLOATS, boxWalls, WALL_FLOATS, rubbleSpots, gondolaSpots,
-    wheelSite, wheelParts, lampSpots, wheelTurn, lampShare, glowSpots, fireSpots, glowLevel
+    wheelSite, wheelParts, lampSpots, wheelTurn, lampShare, glowSpots, fireSpots, glowLevel,
+    doomed, standsAt, nextToFall
 } from './skyline.min.js';
 import { lumpOf, stood } from './landmarkview.min.js';
 import { visibility } from './field.min.js';
@@ -99,7 +100,16 @@ export function spliceWindows(shader, windows) {
 /** Every tower's boxes as one mesh, shaded tower by tower. */
 function buildTowers(config) {
     const towers = ruined(config);
-    const boxes = towers.flatMap(towerBoxes);
+    const each = towers.map(towerBoxes);
+    const boxes = each.flat();
+    // Where in the mesh each tower's own corners are, so one tower can be
+    // brought down without touching the rest.
+    const spans = [];
+    let begins = 0;
+    for (const list of each) {
+        spans.push({ from: begins, to: begins + list.length * BOX_FLOATS });
+        begins += list.length * BOX_FLOATS;
+    }
     const positions = new Float32Array(boxes.length * BOX_FLOATS);
     const colors = new Float32Array(boxes.length * BOX_FLOATS);
     const walls = new Float32Array(boxes.length * WALL_FLOATS);
@@ -135,6 +145,7 @@ function buildTowers(config) {
     mesh.frustumCulled = false;
     mesh.userData.towers = towers.length;
     mesh.userData.boxes = boxes.length;
+    mesh.userData.spans = spans;
     return mesh;
 }
 
@@ -216,11 +227,14 @@ function buildPier(config, site) {
     const edge = landHalf(-site.z, 1, config);
     const out = site.x + W.radius * 0.6;
     const length = Math.max(20, out - edge + 10);
+    // Down past the lowest trough, so it stands in the water in any sea.
+    const foot = config.sea.level - config.sea.waves.reduce((sum, wave) => sum + wave.height / 2, 0) - 1;
+    const tall = W.deck - foot;
     const pier = new THREE.Mesh(
-        new THREE.BoxGeometry(length, W.deck + 4, 46),
+        new THREE.BoxGeometry(length, tall, 46),
         new THREE.MeshLambertMaterial({ color: config.world.seawall.color, flatShading: true })
     );
-    pier.position.set(out - length / 2, W.deck - (W.deck + 4) / 2, site.z);
+    pier.position.set(out - length / 2, W.deck - tall / 2, site.z);
     pier.name = 'wheel-pier';
     return pier;
 }
@@ -261,8 +275,10 @@ function buildGlows(config) {
 /**
  * The city, the wheel and the glows in the scene. `wheel` names which of the
  * wheel's two places to stand it at (the config's own if not given).
- * `update(seconds)` turns the wheel and breathes the fires. `show(on)` is
- * the city's mesh, which play keeps off.
+ * `update(seconds)` turns the wheel, breathes the fires and brings down any
+ * tower that is falling. `show(on)` is the city's mesh. `topple(bearing)`
+ * begins the fall of the next tower that comes down during a run, and
+ * `reset()` stands them all up again.
  */
 export function createCityView(scene, config, { wheel: which = null } = {}) {
     const group = new THREE.Group();
@@ -286,7 +302,59 @@ export function createCityView(scene, config, { wheel: which = null } = {}) {
     // be asked without reading a three.js object back.
     let shown = false;
 
+    // THE CITY KEEPS DYING. The towers that fall during a run, each with
+    // its corners as they stand, and the ones coming down now.
+    const K = config.city.collapse;
+    const corners = city.geometry.getAttribute('position');
+    const array = corners && ArrayBuffer.isView(corners.array) ? corners.array : null;
+    const spans = city.userData.spans || [];
+    const fated = doomed(config).map((tower) => {
+        const span = spans[tower.index];
+        return { tower, span, rest: array && span ? array.slice(span.from, span.to) : null, at: null, down: false };
+    });
+    let clock = 0;
+
+    /** Write one tower's corners with `share` of its height left. */
+    function stand(one, share) {
+        if (!one.rest) return;
+        for (let i = 0; i < one.rest.length; i += 3) {
+            array[one.span.from + i + 1] = one.tower.base + (one.rest[i + 1] - one.tower.base) * share;
+        }
+        // Only that tower's stretch of the mesh is sent again.
+        if (typeof corners.addUpdateRange === 'function') corners.addUpdateRange(one.span.from, one.span.to - one.span.from);
+        corners.needsUpdate = true;
+    }
+
+    /**
+     * A tower comes down, `delay` seconds from now: of those still to fall,
+     * the one nearest `bearing`. Returns it (for whoever raises its dust),
+     * or null when the last has already gone.
+     */
+    function topple(bearing = 0, delay = 0) {
+        const left = fated.filter((one) => one.at === null);
+        const tower = nextToFall(left.map((one) => one.tower), bearing);
+        if (!tower) return null;
+        fated.find((one) => one.tower === tower).at = clock + delay;
+        return tower;
+    }
+
+    /** Every tower standing again, for a new run. */
+    function reset() {
+        for (const one of fated) {
+            if (one.at !== null) stand(one, 1);
+            one.at = null;
+            one.down = false;
+        }
+    }
+
     function update(seconds) {
+        clock = seconds;
+        for (const one of fated) {
+            if (one.at === null || one.down || seconds < one.at) continue;
+            const u = (seconds - one.at) / K.seconds;
+            stand(one, standsAt(u, K));
+            if (u >= 1) one.down = true;
+        }
         wheel.ring.rotation.z = wheelTurn(seconds, config.city.wheel);
         glows.spots.forEach((spot, i) => {
             const level = glowLevel(spot, seconds, config.city.glow);
@@ -312,6 +380,13 @@ export function createCityView(scene, config, { wheel: which = null } = {}) {
             shown = Boolean(on);
             city.visible = shown;
         },
-        state: () => ({ shown, wheel: { x: wheel.site.x, z: wheel.site.z } })
+        topple,
+        reset,
+        fated: fated.map((one) => one.tower),
+        state: () => ({
+            shown, wheel: { x: wheel.site.x, z: wheel.site.z },
+            falling: fated.filter((one) => one.at !== null && !one.down).length,
+            fallen: fated.filter((one) => one.down).length
+        })
     };
 }

@@ -26,6 +26,9 @@
  *   icons    the chance it notices a weapon icon and goes for it. Knowing
  *            the schedule is what the skilled player has learned.
  *   lead     whether it aims an air strike ahead of a walking titan.
+ *   rubble   the chance it notices a boulder a titan has thrown and turns
+ *            the gun on it. Shooting one down is a matter of the same
+ *            unsteady hand, on a target the size of a house.
  *
  * NO TWO RUNS BY ONE PLAYER ARE ALIKE, as no two attempts by one person
  * are. Each run draws a `form` (a good day or a bad one) that scales how
@@ -50,13 +53,14 @@ import { pointIn } from '../../www/titan/js/rig.js';
 import { lanePoint, STAGES } from '../../www/titan/js/field.js';
 import { isLiving } from '../../www/titan/js/titans.js';
 import { heldAt } from '../../www/titan/js/radio.js';
+import { rockAt, timeLeft } from '../../www/titan/js/rubble.js';
 
 const DEG = Math.PI / 180;
 
 export const PLAYERS = Object.freeze({
-    modest: { wobble: 3, weak: 0.25, react: 0.9, slew: 45, from: 'emerged', icons: 0, lead: false },
-    competent: { wobble: 1.5, weak: 0.45, react: 0.6, slew: 100, from: 'silhouette', icons: 0.6, lead: false },
-    skilled: { wobble: 0.6, weak: 0.7, react: 0.3, slew: 170, from: 'lights', icons: 1, lead: true }
+    modest: { wobble: 3, weak: 0.25, react: 0.9, slew: 45, from: 'emerged', icons: 0, lead: false, rubble: 0.6 },
+    competent: { wobble: 1.5, weak: 0.45, react: 0.6, slew: 100, from: 'silhouette', icons: 0.6, lead: false, rubble: 0.9 },
+    skilled: { wobble: 0.6, weak: 0.7, react: 0.3, slew: 170, from: 'lights', icons: 1, lead: true, rubble: 1 }
 });
 
 /** mulberry32: a small seeded source. */
@@ -119,6 +123,10 @@ export function marksman(sim, config, until, { box = 'chest', seconds = 900, fir
 
 /** How soon a titan will be striking: seconds of walking it has left. */
 function urgency(titan) {
+    const pace = titan.build.step * titan.speed / titan.build.stepSeconds;
+    // Still climbing out of the ground: what is left of the climb, and then
+    // the whole walk.
+    if (titan.state === 'rising') return (titan.rise - titan.t) + titan.lane.length / pace;
     if (titan.state !== 'walking' && !(titan.stagger && titan.stagger.from === 'walk')) return 0;
     return (titan.lane.length - titan.walked) / (titan.build.step * titan.speed / titan.build.stepSeconds);
 }
@@ -142,6 +150,14 @@ export function createBot(player, seed, config) {
         if (!noticed.has(icon.id)) noticed.set(icon.id, random() < player.icons);
         return noticed.get(icon.id);
     };
+    // Which boulders this run's player notices, decided as each is thrown.
+    const spotted = new Map();
+    const spots = (rock) => {
+        if (!spotted.has(rock.id)) spotted.set(rock.id, random() < player.rubble);
+        return spotted.get(rock.id);
+    };
+    let rockTarget = null;
+    let rockSince = 0;
     let lapseAt = 4 + random() * 8;
     let lapseUntil = 0;
 
@@ -229,6 +245,18 @@ export function createBot(player, seed, config) {
                 marking = null;
                 quiet = time + 1;
             }
+        } else if (state.rocks.some(spots)) {
+            // A boulder in the air comes before anything else: the one
+            // that will land soonest. It takes a moment to turn to.
+            const rock = state.rocks.filter(spots).sort((a, b) => timeLeft(a) - timeLeft(b))[0];
+            if (rock.id !== rockTarget) {
+                rockTarget = rock.id;
+                rockSince = time;
+            }
+            want = rockAt(rock);
+            mayFire = time - rockSince >= react;
+            // Its titan is looked back at afresh afterward.
+            target = null;
         } else if (state.icons.some(wants)) {
             want = state.icons.find(wants).point;
             mayFire = true;
@@ -317,7 +345,7 @@ export function playRun(config, difficulty, playerName, seed, { maxSeconds = 120
                 blows += 1;
             } else if (event.type === 'arrived') {
                 arrived += 1;
-            } else if (event.type === 'hit' && !event.spent) {
+            } else if (event.type === 'hit' && !event.spent && event.rock === undefined) {
                 landed += 1;
                 if (event.zone !== 'body') seams += 1;
             }
@@ -338,7 +366,11 @@ export function playRun(config, difficulty, playerName, seed, { maxSeconds = 120
         icons: stats.icons,
         fellAt,
         blows,
-        arrived
+        arrived,
+        // Boulders thrown at the line, and how many were shot down.
+        thrown: stats.thrown,
+        shotDown: stats.rocks,
+        taken: stats.taken
     };
 }
 
@@ -390,6 +422,8 @@ export function playMany(config, difficulty, playerName, runs, seed = 1) {
         fellAt: mean(all.flatMap((run) => run.fellAt)),
         arrived: mean(all.map((run) => run.arrived)),
         blows: mean(all.map((run) => run.blows)),
+        thrown: mean(all.map((run) => run.thrown)),
+        shotDown: mean(all.map((run) => run.shotDown)),
         health: mean(won.map((run) => run.health)),
         all
     };

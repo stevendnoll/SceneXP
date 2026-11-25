@@ -407,20 +407,23 @@ describe('main.js, booted without a browser', () => {
                 const main = await boot({ hostname: 'localhost', search });
                 // Hold the trigger down on whatever is straight ahead.
                 fire(dom.documentStub, 'keydown', { code: 'Space', target: dom.documentStub.body, preventDefault() {} });
-                for (let i = 0; i < 20 * 60; i++) main.frame(1 / 60);
+                for (let i = 0; i < 30 * 60; i++) main.frame(1 / 60);
                 const s = main.getState();
                 dom.uninstall();
                 dom = null;
                 return { run: s.run, ambient: s.ambient };
             };
-            const off = await played('?t=75&difficulty=medium&ambient=off');
-            const high = await played('?t=75&difficulty=medium&ambient=high');
-            const mid = await played('?t=75&difficulty=medium');
+            // From a minute in: the first walker is out and coming, and
+            // between one titan's shape showing and the next breaking the
+            // ground there is room for a set piece to begin.
+            const off = await played('?t=60&difficulty=medium&ambient=off');
+            const high = await played('?t=60&difficulty=medium&ambient=high');
+            const mid = await played('?t=60&difficulty=medium');
             expect(high.run).toEqual(off.run);
             expect(mid.run).toEqual(off.run);
             // And the run was a real one: rounds were fired and landed.
             expect(off.run.fired).toBeGreaterThan(100);
-            expect(off.run.time).toBeCloseTo(95, 1);
+            expect(off.run.time).toBeCloseTo(90, 1);
             // With it off there was none of it, and with it on there was.
             expect(off.ambient).toMatchObject({ begun: 0, rounds: 0, tracers: 0 });
             expect(high.ambient.rounds).toBeGreaterThan(20);
@@ -488,6 +491,131 @@ describe('main.js, booted without a browser', () => {
                 dom = null;
             }
             expect(falls).toEqual({ head: 'topple', knee: 'crumple', blast: 'blast' });
+        });
+
+        test('?rise= PLAYS A CLIMB OVER AND OVER: the ground breaks, the titan comes up out of it and walks, and the next one climbs out', async () => {
+            const main = await boot({ hostname: 'localhost', search: '?rise=apex' });
+            expect(main.getState()).toMatchObject({ mode: 'loop', kind: 'apex' });
+            expect(main.getState().qa.rise).toBe('apex');
+            main.frame(1 / 60);
+            expect(main.getState().rise).toMatchObject({ id: 1, state: 'rising', walked: 0 });
+            // Half way up: the ground is open, things are in the air, and
+            // the light has come up out of the pit.
+            const rise = CONFIG.rise.seconds * Math.sqrt(2);
+            let lit = 0;
+            for (let i = 0; i < rise * 0.6 * 60; i++) { main.frame(1 / 60); lit = Math.max(lit, main.getState().breaches.lit); }
+            const half = main.getState();
+            expect(half.rise.state).toBe('rising');
+            expect(half.rise.share).toBeGreaterThan(0.5);
+            expect(half.breaches).toMatchObject({ open: 1, used: 1 });
+            expect(lit).toBeGreaterThan(0);
+            expect(half.motes.emitted).toBeGreaterThan(30);
+            // Out, and walking.
+            for (let i = 0; i < rise * 0.5 * 60; i++) main.frame(1 / 60);
+            expect(main.getState().rise).toMatchObject({ id: 1, state: 'walking', share: 1 });
+            expect(main.getState().rise.walked).toBeGreaterThan(0);
+            // Three steps on, the next one is climbing out of fresh ground.
+            let next = false;
+            for (let i = 0; i < 30 * 60 && !next; i++) { main.frame(1 / 60); next = main.getState().rise.id === 2; }
+            expect(next).toBe(true);
+            expect(main.getState().rise.state).toBe('rising');
+            expect(main.getState().breaches.used).toBeLessThanOrEqual(1);
+            dom.uninstall();
+            dom = null;
+            // A posed titan is not a climb, and a kind nobody has is nothing.
+            const posed = await boot({ hostname: 'localhost', search: '?pose=walker&rise=apex' });
+            expect(posed.getState().qa.rise).toBeNull();
+            dom.uninstall();
+            dom = null;
+            const wrong = await boot({ hostname: 'localhost', search: '?rise=giant' });
+            expect(wrong.getState()).toMatchObject({ mode: 'game' });
+            // And never on the public site.
+            dom.uninstall();
+            dom = null;
+            const live = await boot({ hostname: 'www.scenexp.com', search: '?rise=apex' });
+            expect(live.getState()).toMatchObject({ mode: 'game' });
+            expect(live.getState().qa.rise).toBeNull();
+        });
+
+        test('A RUN, WITH NOBODY AT THE GUN: the first titan breaks the ground, a tower falls behind it, it throws a boulder that lands, and the seat is jolted', async () => {
+            const main = await boot({ hostname: 'localhost' });
+            dom.el('start-btn').click();
+            let shook = 0;
+            let falling = 0;
+            let rocks = 0;
+            let held = 0;
+            const play = (seconds) => {
+                for (let i = 0; i < seconds * 60; i++) {
+                    main.frame(1 / 60);
+                    const s = main.getState();
+                    shook = Math.max(shook, s.shake);
+                    falling = Math.max(falling, s.city.falling + s.city.fallen);
+                    rocks = Math.max(rocks, s.run.rocks);
+                }
+            };
+            // The transport is away as the run begins, and nothing has broken ground yet.
+            play(1);
+            expect(main.getState().ambient.sent).toBe(1);
+            expect(main.getState().breaches).toMatchObject({ open: 0, used: 0 });
+            const before = main.getState().motes.emitted;
+            // Easy's first walker climbs out from two seconds in.
+            play(12);
+            expect(main.getState().run.released).toBe(1);
+            expect(main.getState().breaches).toMatchObject({ open: 1, used: 1 });
+            expect(main.getState().motes.emitted).toBeGreaterThan(before + 40);
+            expect(falling).toBe(1);
+            expect(shook).toBeGreaterThan(0);
+            // It walks to its distance and throws, and nobody shoots it down.
+            play(55);
+            expect(rocks).toBe(1);
+            expect(main.getState().run).toMatchObject({ landed: 1, shotDown: 0, felled: 0, fired: 0 });
+            expect(main.getState().run.health).toBeLessThan(100);
+            // A restart clears every bit of it.
+            dom.el('pause-btn').click();
+            dom.el('restart-btn').click();
+            main.frame(1 / 60);
+            const fresh = main.getState();
+            expect(fresh.breaches).toMatchObject({ open: 0, used: 0, lit: 0 });
+            expect(fresh.city).toMatchObject({ falling: 0, fallen: 0 });
+            expect(fresh.motes.soft + fresh.motes.solid).toBe(0);
+            expect(fresh.shake).toBe(0);
+            expect(fresh.losses).toBe(0);
+            expect(fresh.run).toMatchObject({ rocks: 0, landed: 0, health: 100 });
+            void held;
+        });
+
+        test('THE LINE TAKES LOSSES AND KEEPS THEM: guns go out and the trench thins as the emplacement is hurt, a repair brings none of it back, and a new run does', async () => {
+            const main = await boot({ hostname: 'localhost' });
+            dom.el('start-btn').click();
+            for (let i = 0; i < 30; i++) main.frame(1 / 60);
+            const all = main.getState().soldiers.soldiers;
+            expect(main.getState()).toMatchObject({ losses: 0 });
+            expect(main.getState().soldiers.standing).toBe(all);
+            // The line is hurt, by whatever hurt it.
+            main.__test__.sim().state.health = 45;
+            for (let i = 0; i < 30; i++) main.frame(1 / 60);
+            expect(main.getState().losses).toBe(2);
+            expect(main.getState().ambient.out).toBe(2);
+            const left = main.getState().soldiers.standing;
+            expect(left).toBeLessThan(all);
+            expect(dom.el('hud-notice').textContent).toBe('A gun on the line is down.');
+            // Mended: the emplacement is whole, and the line is as it was left.
+            main.__test__.sim().state.health = 100;
+            for (let i = 0; i < 30; i++) main.frame(1 / 60);
+            expect(main.getState().losses).toBe(2);
+            expect(main.getState().ambient.out).toBe(2);
+            expect(main.getState().soldiers.standing).toBe(left);
+            // Worse again: the last of it.
+            main.__test__.sim().state.health = 10;
+            for (let i = 0; i < 30; i++) main.frame(1 / 60);
+            expect(main.getState().losses).toBe(3);
+            expect(dom.el('hud-notice').textContent).toBe('The line is breaking. Hold it.');
+            dom.el('pause-btn').click();
+            dom.el('restart-btn').click();
+            for (let i = 0; i < 5; i++) main.frame(1 / 60);
+            expect(main.getState().losses).toBe(0);
+            expect(main.getState().ambient.out).toBe(0);
+            expect(main.getState().soldiers.standing).toBe(all);
         });
 
         test('?fog=thin pushes the fog out to its two far distances, for setting beside the bank, and the page is otherwise itself', async () => {
@@ -660,8 +788,8 @@ describe('the orchestrator\'s pure pieces', () => {
         expect(main.callsLine({ ammo: 4, repair: 1, air: 1 })).toBe('6 (4 ammunition, 1 repair, 1 air strike)');
         expect(main.callsLine({ ammo: 0, repair: 2, air: 3 })).toBe('5 (2 repairs, 3 air strikes)');
         const won = { result: 'won', felled: 9, total: 9, difficulty: 'medium' };
-        expect(main.endSummary({ ...won, isBest: true })).toBe('All 9 titans are down. That is your best time on Medium.');
-        expect(main.endSummary({ ...won, isBest: false })).toBe('All 9 titans are down. Thank you for holding it.');
+        expect(main.endSummary({ ...won, isBest: true })).toBe('All 9 titans are down. Every transport got away. That is your best time on Medium.');
+        expect(main.endSummary({ ...won, isBest: false })).toBe('All 9 titans are down. Every transport got away. Thank you for holding it.');
         // A loss says how close it was, and invites another go (PRD 13.9).
         const lost = main.endSummary({ result: 'lost', felled: 5, total: 9, difficulty: 'medium' });
         expect(lost).toMatch(/^It fell at titan 6 of 9\./);

@@ -12,6 +12,8 @@
  *   builds.png        every kind of titan, standing and mid-stride, beside a
  *                     light mast, an airliner and a person, with no fog
  *   stride.png        one step of the walker in ten frames, from the side
+ *   rise-walker.png   a titan climbing out of the ground in twelve moments,
+ *   rise-apex.png     from its front left and from its side
  *   poses.png         a walker in every pose the rules hold: closing its
  *                     feet, standing, wound up, struck, down on each knee,
  *                     and each of the three falls part way and at rest
@@ -73,7 +75,7 @@ globalThis.THREE = THREE;
 const { TITAN_CONFIG: C } = await import('../www/titan/js/config.js');
 const { visibility, fogAt, buildLanes, laneById, walkedAtRange } = await import('../www/titan/js/field.js');
 const { buildOf, jointsOf } = await import('../www/titan/js/rig.js');
-const { placeWalker, placeStanding } = await import('../www/titan/js/gait.js');
+const { placeWalker, placeStanding, risePlacement } = await import('../www/titan/js/gait.js');
 const { fovFor, aimCamera } = await import('../www/titan/js/stage.js');
 const { landHalf, barSpots, stripeSpots, barricadeSpots, mastSpots, runwayMarks } = await import('../www/titan/js/world.js');
 const L = await import('../www/titan/js/landmarks.js');
@@ -93,6 +95,7 @@ const { createStrikeView, cuesOf, timesOf, flareSize } = await import('../www/ti
 const { createWeaponView, PICKUPS } = await import('../www/titan/js/weaponview.js');
 const { iconPoint } = await import('../www/titan/js/pickups.js');
 const { createPerson } = await import('../www/shared/js/people-1.0.0.js');
+const { moteAt, splashOf, breachOf, footfallOf } = await import('../www/titan/js/motes.js');
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'specs', 'titan', 'previews');
@@ -211,11 +214,48 @@ async function drawStride() {
     console.log(`stride: one walker step in ${N} frames, from its left -> ${file}`);
 }
 
+// ---- rise.png: a titan climbing out of the ground ---------------------------
+
+/** One climb in twelve moments, from its front left and from its side. The
+ *  ground is drawn, so what is under it is hidden as it is in the game. */
+async function drawRise(kind = 'walker') {
+    const build = buildOf(kind, C.titans);
+    const CELL = { w: 230, h: 260 };
+    const SHARES = [0.02, 0.12, 0.22, 0.3, 0.4, 0.5, 0.6, 0.7, 0.78, 0.86, 0.94, 1];
+    const sheetW = CELL.w * SHARES.length;
+    const sheet = new Uint8Array(sheetW * CELL.h * 2 * 3).fill(255);
+    const flat = { heading: 0, from: { x: 0, z: 0 }, dir: { x: 0, z: 1 }, length: 800, steps: 20 };
+    const h = build.height;
+    SHARES.forEach((share, i) => {
+        for (const row of [0, 1]) {
+            const root = new THREE.Group();
+            // All of the ground is in front of the camera (this rasterizer
+            // does not clip at it), and thick, so it hides what is under it.
+            if (row === 0) root.add(box(h * 6, h * 3, h * 6, 0xb8a58c, -h * 1.4, -h * 1.5, -h * 1.0));
+            else root.add(box(h * 5, h * 3, h * 8, 0xb8a58c, 0, -h * 1.5, 0));
+            const titan = createTitanView(build, C);
+            const placed = risePlacement(build, flat, share, C.gait);
+            titan.apply(placed.pose, placed.place);
+            titan.seam.color.setHex(C.titans.look.seam);
+            for (const blot of Object.values(titan.blots)) blot.visible = false;
+            root.add(titan.group);
+            const cam = new THREE.PerspectiveCamera(34, CELL.w / CELL.h, 1, 4000);
+            if (row === 0) cam.position.set(h * 1.9, h * 0.6, h * 2.4);
+            else cam.position.set(h * 3.2, h * 0.35, 0);
+            cam.lookAt(0, h * 0.34, row === 0 ? 0 : h * 0.1);
+            place(sheet, sheetW, render(root, cam, CELL.w, CELL.h, { bg: [226, 214, 196] }), CELL.w, CELL.h, i, row);
+        }
+    });
+    const file = path.join(OUT, `rise-${kind}.png`);
+    await writeFile(file, png(sheetW, CELL.h * 2, sheet));
+    console.log(`rise-${kind}: a climb at ${SHARES.join(', ')} of the way, from its front left and from its left -> ${file}`);
+}
+
 // ---- poses.png: every pose the rules hold ----------------------------------
 
 /** A titan put through the rules until it is in the state asked for. */
 function posed(kind, make) {
-    const titan = createTitan(1, { kind, lane: 3 }, C, C.difficulty.medium);
+    const titan = createTitan(1, { kind, lane: 3 }, C, C.difficulty.medium, { risen: true });
     make(titan, (seconds) => { for (let i = 0; i < Math.round(seconds * 60); i++) stepTitan(titan, 1 / 60, C, []); });
     return titan;
 }
@@ -407,12 +447,6 @@ function battlefield({ city = false, wheel = null, reach = 700, down = [] } = {}
     root.add(box(r.width, r.top, 6, r.color, 0, r.top / 2, r.front + 3));
     const wall = W.parapet;
     root.add(box(wall.half * 2 + wall.thick, wall.height, wall.thick, wall.color, 0, r.top + wall.height / 2, wall.front));
-    const people = new THREE.Group();
-    people.position.y = r.top;
-    for (const who of W.people) {
-        people.add(createPerson({ x: who.x, z: who.z, rotationY: Math.PI, shirtColor: who.shirt, pantsColor: who.pants }));
-    }
-    root.add(people);
     return root;
 }
 
@@ -552,14 +586,17 @@ async function drawAmbient() {
         view.chunk.visible = true;
         view.chunk.position.set(-270, 40, -250);
         view.chunk.rotation.set(0.8, 0.5, 0);
-        view.splash.visible = true;
-        view.splash.position.set(-300, C.sea.level, -250);
-        const W = C.ambient.pieces.wreckage.splash;
-        const tiers = [[W.width * 2.4, 0.22], [W.width * 1.3, 0.62], [W.width * 0.6, 1]];
-        view.splash.children.forEach((tier, i) => {
-            tier.scale.set(tiers[i][0], W.height * tiers[i][1], tiers[i][0]);
-            tier.position.y = W.height * tiers[i][1] / 2;
-        });
+        // The splash, two seconds after it went in: every mote as a plain
+        // ball of the size it has then (this rasterizer draws no soft
+        // square), which is right for shape and size and not for the look.
+        const at = [-300, C.sea.level, -250];
+        for (const mote of splashOf(at, 1, C.motes.splash)) {
+            const now = moteAt(mote, 2.0, 0.4);
+            if (!now) continue;
+            const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(now.size / 2, 0), new THREE.MeshLambertMaterial({ color: mote.color, flatShading: true }));
+            ball.position.set(now.point[0], now.point[1], now.point[2]);
+            root.add(ball);
+        }
         root.add(box(0.6, 1.8, 0.6, 0x5b6348, -288, C.sea.level + 0.9, -244));
         shot(root, [-240, 30, -170], [-292, 18, -250]);
     }
@@ -940,6 +977,10 @@ const only = process.argv.slice(2);
 const want = (name) => !only.length || only.includes(name);
 if (want('builds')) await drawBuilds();
 if (want('stride')) await drawStride();
+if (want('rise')) {
+    await drawRise('walker');
+    await drawRise('apex');
+}
 if (want('poses')) {
     await drawPoses('walker');
     await drawPoses('brute');

@@ -13,7 +13,7 @@ import { loadRealThree } from './helpers/real-three.mjs';
 const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
 const {
     FADE_FROM, waveNumbers, greatest, steepness, waveAt, glsl, seaChunk, spliceSea, coastRange, reachesWater, firstWetBearing,
-    rayRanges, TUCK, seaGrid, createSea, shipAt
+    rayRanges, TUCK, seaGrid, createSea, shipAt, grazeOf, sparkOf, sunWay, shineAt, breakerStations, crestAt, breakOf
 } = await import('../www/titan/js/sea.js');
 const { onSpit, landHalf } = await import('../www/titan/js/world.js');
 const { weatherAt } = await import('../www/titan/js/weather.js');
@@ -133,6 +133,184 @@ describe('the waves, as numbers', () => {
             expect(lengths[i]).toBeLessThan(lengths[i - 1]);
             expect(reaches[i]).toBeLessThan(reaches[i - 1]);
         }
+    });
+});
+
+describe('IT READS AS WATER (Steve\'s look at T6: "The water doesn\'t really read as water - could we have higher waves?")', () => {
+    const rgb = (hex) => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255];
+
+    test('HIGHER WAVES: a long swell three times the height of the first sea\'s tallest wave, and slow, as large water is', () => {
+        const swell = SEA.waves[0];
+        // The first sea's tallest was two meters, fifty-eight from crest to crest.
+        expect(swell.height).toBeGreaterThanOrEqual(6);
+        expect(swell.length).toBeGreaterThan(120);
+        expect(SEA.waves[1].height).toBeGreaterThanOrEqual(4);
+        // A crest of it takes about ten seconds to pass a point.
+        const period = Math.PI * 2 / waveNumbers(SEA)[0].w;
+        expect(period).toBeGreaterThan(8);
+        expect(period).toBeLessThan(12);
+        // And the opening's sea, at its own size, already stands taller
+        // than the whole of the first sea did in its storm.
+        expect(swell.height * CONFIG.weather.sea.calm).toBeGreaterThan(2 * 1.2);
+        // From the seat, three hundred meters out, the opening's swell is
+        // more than half a degree from trough to crest: a dozen pixels.
+        expect(Math.atan2(swell.height * CONFIG.weather.sea.calm, 300) / DEG).toBeGreaterThan(0.5);
+    });
+
+    test('the water is set low enough for it: the highest crest of the largest sea is still under the airfield', () => {
+        expect(SEA.level).toBeLessThan(-8);
+        expect(SEA.level + greatest(SEA)).toBeLessThan(-0.3);
+    });
+
+    test('ITS COLOR IS WATER\'S, not a gray a shade off the runway: blue and green well over red, and far from the ground\'s', () => {
+        const [r, g, b] = rgb(SEA.color);
+        expect(b).toBeGreaterThan(r * 2);
+        expect(g).toBeGreaterThan(r * 1.8);
+        for (const other of [CONFIG.world.ground.color, CONFIG.world.runway.color, CONFIG.world.ridge.color]) {
+            const o = rgb(other);
+            expect(Math.hypot(o[0] - r, o[1] - g, o[2] - b)).toBeGreaterThan(45);
+            // And not a gray: the ground and the runway are warm, red over blue.
+            expect(o[0]).toBeGreaterThan(o[2]);
+        }
+    });
+
+    test('IT IS A MIRROR AT A GLANCING ANGLE: flat water far off takes nearly all of the sky\'s light, and the face of a swell turned to the eye hardly any', () => {
+        const shine = SEA.shine;
+        const toEyeFrom = (range) => { const a = Math.atan2(CONFIG.seat.eyeHeight - SEA.level, range); return [0, Math.sin(a), Math.cos(a)]; };
+        const tilted = (degrees) => [0, Math.cos(degrees * DEG), Math.sin(degrees * DEG)];
+        const flat = grazeOf([0, 1, 0], toEyeFrom(300), shine);
+        const far = grazeOf([0, 1, 0], toEyeFrom(900), shine);
+        const face = grazeOf(tilted(25), toEyeFrom(300), shine);
+        const back = grazeOf(tilted(-8), toEyeFrom(300), shine);
+        expect(flat).toBeGreaterThan(0.7);
+        expect(far).toBeGreaterThan(flat);
+        expect(face).toBeLessThan(0.25);
+        expect(back).toBeGreaterThan(flat);
+        // Square on, none of it.
+        expect(grazeOf([0, 1, 0], [0, 1, 0], shine)).toBe(0);
+        // The sky's light is not the sky's amber, which on water would be
+        // the color of the ground beside it: it is cooler, blue over red.
+        const [r, , b] = rgb(shine.tint);
+        expect(b).toBeGreaterThan(r);
+        const fog = rgb(CONFIG.fog.color);
+        expect(fog[0]).toBeGreaterThan(fog[2]);
+    });
+
+    test('THE SUN GLITTERS where a facet throws it at the eye: bright looking toward the sun over flat water, and nothing looking away', () => {
+        const shine = SEA.shine;
+        const sun = sunWay(CONFIG.light);
+        expect(Math.hypot(...sun)).toBeCloseTo(1, 12);
+        expect(sun[1]).toBeCloseTo(Math.sin(CONFIG.light.sun.elevation), 12);
+        // The sun is ahead and low, behind the city.
+        expect(sun[2]).toBeLessThan(-0.9);
+        // A facet on the line toward the sun, looking back at the eye.
+        const toward = (bearing, range) => {
+            const point = [range * Math.sin(bearing), SEA.level, -range * Math.cos(bearing)];
+            const eye = [0 - point[0], CONFIG.seat.eyeHeight - point[1], 0 - point[2]];
+            const length = Math.hypot(...eye);
+            return eye.map((v) => v / length);
+        };
+        const at = sparkOf([0, 1, 0], sun, toward(CONFIG.light.sun.bearing, 400), shine);
+        const aside = sparkOf([0, 1, 0], sun, toward(CONFIG.light.sun.bearing + 60 * DEG, 400), shine);
+        expect(at).toBeGreaterThan(0.5);
+        expect(aside).toBeLessThan(0.02);
+        // A facet turned the right way throws all of it.
+        const eye = toward(-40 * DEG, 300);
+        const half = [sun[0] + eye[0], sun[1] + eye[1], sun[2] + eye[2]];
+        const length = Math.hypot(...half);
+        expect(sparkOf(half.map((v) => v / length), sun, eye, shine)).toBeCloseTo(1, 9);
+    });
+
+    test('in the storm the sky\'s light on the water thins and the glitter goes out, since the storm has covered the sun', () => {
+        const shine = SEA.shine;
+        expect(shineAt(0, shine)).toEqual({ sky: shine.sky, glint: shine.glint });
+        expect(shineAt(1, shine).sky).toBeCloseTo(shine.sky * shine.storm, 12);
+        expect(shineAt(1, shine).glint).toBe(0);
+        expect(shineAt(0.5, shine).sky).toBeLessThan(shine.sky);
+        expect(shineAt(0.5, shine).sky).toBeGreaterThan(shine.sky * shine.storm);
+        expect(shineAt(7, shine)).toEqual(shineAt(1, shine));
+    });
+
+    test('the shader\'s shine is those two, from the facet\'s own normal, added over what the lights give the water', () => {
+        const text = seaChunk(SEA).shine;
+        expect(text).toContain('vec3 seaView = normalize( vViewPosition );');
+        expect(text).toContain(`float seaGraze = pow( 1.0 - clamp( dot( normal, seaView ), 0.0, 1.0 ), ${glsl(SEA.shine.power)} );`);
+        expect(text).toContain('vec3 seaSunView = normalize( ( viewMatrix * vec4( uSeaSun, 0.0 ) ).xyz );');
+        expect(text).toContain(`float seaSpark = pow( max( dot( normal, normalize( seaSunView + seaView ) ), 0.0 ), ${glsl(SEA.shine.sharp)} );`);
+        expect(text).toContain('totalEmissiveRadiance += uSeaSky * seaGraze + uSeaGlint * seaSpark;');
+        // Every name it uses is one it declares or one three declares.
+        const declared = seaChunk(SEA).tail;
+        for (const name of ['uSeaSky', 'uSeaGlint', 'uSeaSun']) expect(declared).toContain(`uniform vec3 ${name};`);
+        // Balanced, and every line ends its statement.
+        for (const line of text.split('\n')) expect(line.trim().endsWith(';')).toBe(true);
+        expect(text.split('(').length).toBe(text.split(')').length);
+    });
+});
+
+describe('IT BREAKS ON THE LAND', () => {
+    const B = SEA.breakers;
+    const stations = breakerStations(CONFIG);
+
+    test('a station every so many meters along each edge of the spit, on the land\'s own edge, the water read just off it', () => {
+        const each = Math.floor((B.to - B.from) / B.every) + 1;
+        expect(stations).toHaveLength(each * 2);
+        for (const station of stations) {
+            expect(Math.abs(station.x)).toBeCloseTo(landHalf(-station.z, station.side, CONFIG), 9);
+            expect(Math.sign(station.x)).toBe(station.side);
+            expect(onSpit(station.x - station.side * 0.5, station.z, CONFIG)).toBe(true);
+            expect(onSpit(station.out[0], station.out[1], CONFIG)).toBe(false);
+            // Ahead of the gun, where the frame can find it.
+            expect(-station.z).toBeGreaterThanOrEqual(B.from);
+            expect(-station.z).toBeLessThanOrEqual(B.to);
+        }
+        expect(breakerStations(CONFIG)).toEqual(stations);
+    });
+
+    test('A CREST BREAKS AT ITS TOP, ONCE: it was rising, it has stopped, and it stopped over the mark', () => {
+        const over = B.at + 0.1;
+        expect(breakOf(over - 0.05, over, over - 0.01, 100, B)).toBeGreaterThan(0);
+        // Still rising: not yet.
+        expect(breakOf(over - 0.05, over, over + 0.01, 100, B)).toBe(0);
+        // Falling the whole while: its top is past.
+        expect(breakOf(over + 0.05, over, over - 0.05, 100, B)).toBe(0);
+        // A top under the mark is a swell and not a breaker.
+        expect(breakOf(B.at - 0.1, B.at - 0.02, B.at - 0.05, 100, B)).toBe(0);
+        // And a station rests between.
+        expect(breakOf(over - 0.05, over, over - 0.01, B.rest - 0.1, B)).toBe(0);
+    });
+
+    test('a bigger crest breaks harder, and one that reaches the full mark is all of it', () => {
+        const hard = (top) => breakOf(top - 0.02, top, top - 0.01, 100, B);
+        expect(hard(B.at)).toBeCloseTo(0.3, 9);
+        expect(hard((B.at + B.full) / 2)).toBeGreaterThan(hard(B.at));
+        expect(hard(B.full)).toBeCloseTo(1, 9);
+        expect(hard(B.full + 0.3)).toBe(1);
+    });
+
+    /** How many breakers a sea of a size throws in two minutes. */
+    function breaksIn(size, seconds = 120) {
+        const state = stations.map(() => ({ earlier: null, before: null, last: -Infinity }));
+        let count = 0;
+        for (let t = 0; t < seconds; t += 1 / 30) {
+            stations.forEach((station, i) => {
+                const after = crestAt(station, t, size, SEA);
+                const one = state[i];
+                if (one.earlier !== null && breakOf(one.earlier, one.before, after, t - one.last, B) > 0) { count += 1; one.last = t; }
+                one.earlier = one.before;
+                one.before = after;
+            });
+        }
+        return count;
+    }
+
+    test('NEVER STILL AND NEVER A FIREHOSE: a breaker somewhere every few seconds in the opening\'s sea, more in the storm, and none on flat water', () => {
+        const calm = breaksIn(CONFIG.weather.sea.calm);
+        const storm = breaksIn(1);
+        expect(calm / 120).toBeGreaterThan(0.15);
+        expect(calm / 120).toBeLessThan(0.8);
+        expect(storm).toBeGreaterThan(calm * 1.5);
+        expect(storm / 120).toBeLessThan(2);
+        expect(breaksIn(0)).toBe(0);
     });
 });
 
@@ -425,7 +603,7 @@ describe('as it is built, on real three.js', () => {
     });
     afterAll(() => { delete globalThis.THREE; });
 
-    test('THE FOUR LINES OF THREE\'S OWN SHADER IT HANGS ON ARE STILL THERE, and the sea is spliced in after each', () => {
+    test('THE FIVE LINES OF THREE\'S OWN SHADER IT HANGS ON ARE STILL THERE, and the sea is spliced in after each', () => {
         const lambert = THREE.ShaderLib.lambert;
         const shader = { vertexShader: lambert.vertexShader, fragmentShader: lambert.fragmentShader, uniforms: {} };
         expect(spliceSea(shader, SEA)).toBe(true);
@@ -434,6 +612,7 @@ describe('as it is built, on real three.js', () => {
         expect(shader.vertexShader).toContain(`#include <begin_vertex>\n\t${chunk.move}`);
         expect(shader.fragmentShader).toContain(`#include <common>\n${chunk.tail}`);
         expect(shader.fragmentShader).toContain(`#include <color_fragment>\n\t${chunk.foam}`);
+        expect(shader.fragmentShader).toContain(`#include <emissivemap_fragment>\n\t${chunk.shine}`);
         // The move comes before three projects the vertex, so the fog and
         // the flat shading are worked out from where the water really is.
         expect(shader.vertexShader.indexOf(chunk.move)).toBeLessThan(shader.vertexShader.indexOf('#include <project_vertex>'));
@@ -442,9 +621,9 @@ describe('as it is built, on real three.js', () => {
         expect(THREE.ShaderChunk.normal_fragment_begin).toContain('dFdx( vViewPosition )');
     });
 
-    test('a shader missing any one of the four is left exactly as it was, and says so', () => {
+    test('a shader missing any one of the five is left exactly as it was, and says so', () => {
         const lambert = THREE.ShaderLib.lambert;
-        for (const [which, line] of [['vertexShader', '#include <common>'], ['vertexShader', '#include <begin_vertex>'], ['fragmentShader', '#include <common>'], ['fragmentShader', '#include <color_fragment>']]) {
+        for (const [which, line] of [['vertexShader', '#include <common>'], ['vertexShader', '#include <begin_vertex>'], ['fragmentShader', '#include <common>'], ['fragmentShader', '#include <color_fragment>'], ['fragmentShader', '#include <emissivemap_fragment>']]) {
             const shader = { vertexShader: lambert.vertexShader, fragmentShader: lambert.fragmentShader, uniforms: {} };
             shader[which] = shader[which].replace(line, '// reworded');
             const before = { ...shader };
@@ -472,6 +651,50 @@ describe('as it is built, on real three.js', () => {
         // Its vertices move in the shader, so it is never culled by where
         // they rest.
         expect(sea.mesh.frustumCulled).toBe(false);
+    });
+
+    test('THE SEA THROWS SPRAY INTO THE POOL IT WAS GIVEN, where a crest came in, at the moment on the spray\'s own clock', async () => {
+        const { createMoteView } = await import('../www/titan/js/moteview.js');
+        const own = new THREE.Scene();
+        const motes = createMoteView(own, CONFIG);
+        const sprayed = createSea(own, CONFIG, { motes });
+        expect(sprayed.stations).toHaveLength(breakerStations(CONFIG).length);
+        // A minute of the storm's sea, with the spray's clock an hour ahead.
+        for (let step = 0; step <= 60 * 30; step++) sprayed.update(step / 30, 1, 1, 3600 + step / 30);
+        expect(sprayed.broke()).toBeGreaterThan(20);
+        const state = motes.state();
+        expect(state.emitted).toBeGreaterThan(sprayed.broke() * 4);
+        expect(state.solid).toBe(0);
+        // Still in the air: thrown at the spray's time, not the sea's.
+        motes.update(3660, { x: 0, y: CONFIG.seat.eyeHeight, z: 0 }, 0.5);
+        expect(motes.state().soft).toBeGreaterThan(0);
+        // With no pool it breaks all the same, and throws nothing.
+        const dry = createSea(new THREE.Scene(), CONFIG);
+        for (let step = 0; step <= 60 * 30; step++) dry.update(step / 30, 1, 1);
+        expect(dry.broke()).toBe(sprayed.broke());
+        // A clock that goes back is a new start: nothing breaks on the jump.
+        const before = dry.broke();
+        dry.update(0, 1, 1);
+        dry.update(1 / 30, 1, 1);
+        expect(dry.broke()).toBe(before);
+    });
+
+    test('the still water beyond the mesh is the same water: the same material, so no line shows where one gives way to the other', () => {
+        expect(sea.still.material).toBe(sea.mesh.material);
+        const lambert = THREE.ShaderLib.lambert;
+        const shader = { vertexShader: lambert.vertexShader, fragmentShader: lambert.fragmentShader, uniforms: {} };
+        sea.mesh.material.onBeforeCompile(shader);
+        for (const name of ['uSeaSky', 'uSeaGlint', 'uSeaSun']) expect(shader.uniforms[name]).toBe(sea.uniforms[name]);
+        expect(sea.uniforms.uSeaSun.value.toArray()).toEqual(sunWay(CONFIG.light));
+        // The shine follows the weather.
+        const other = createSea(new THREE.Scene(), CONFIG);
+        other.update(1, 0.8, 0);
+        const bright = other.uniforms.uSeaSky.value.r;
+        expect(other.uniforms.uSeaGlint.value.r).toBeGreaterThan(0);
+        other.update(2, 0.8, 1);
+        expect(other.uniforms.uSeaGlint.value.r).toBe(0);
+        expect(other.uniforms.uSeaSky.value.r).toBeLessThan(bright);
+        expect(other.uniforms.uSeaSky.value.r).toBeGreaterThan(0);
     });
 
     test('update hands the clock and the sea\'s size to the shader', () => {

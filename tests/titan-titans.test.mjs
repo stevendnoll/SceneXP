@@ -31,7 +31,7 @@ const MEDIUM = CONFIG.difficulty.medium;
 const other = (which) => (which === 'L' ? 'R' : 'L');
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
-const make = (kind = 'walker', lane = 3, level = MEDIUM) => createTitan(1, { kind, lane }, CONFIG, level);
+const make = (kind = 'walker', lane = 3, level = MEDIUM) => createTitan(1, { kind, lane }, CONFIG, level, { risen: true });
 
 /** Step a titan for `seconds`, gathering its events and what it struck for. */
 function run(titan, seconds, events = []) {
@@ -61,7 +61,9 @@ describe('a titan, released', () => {
         for (const kind of KINDS) {
             const titan = make(kind);
             const spec = CONFIG.titans.kinds[kind];
-            expect(titan).toMatchObject({ kind, laneId: 3, state: 'walking', stage: 'hidden', walked: 0, hp: spec.health, maxHp: spec.health });
+            // Its kind's health, by the difficulty's own share of it.
+            const health = Math.round(spec.health * MEDIUM.titanHealth);
+            expect(titan).toMatchObject({ kind, laneId: 3, state: 'walking', stage: 'hidden', walked: 0, hp: health, maxHp: health });
             expect(titan.range).toBeGreaterThanOrEqual(CONFIG.stages.release - 1e-9);
             expect(isLiving(titan)).toBe(true);
         }

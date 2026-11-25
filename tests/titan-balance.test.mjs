@@ -94,8 +94,11 @@ describe('the scripted players', () => {
             // A weak point is a seam, so there are never more of them.
             expect(run.weakRate).toBeLessThanOrEqual(run.seamRate);
             expect(run.fired).toBeGreaterThan(150);
-            // A titan is a hundred meters tall. Nobody misses it often.
-            expect([player, run.hitRate > 0.7, run.hitRate <= 1]).toEqual([player, true, true]);
+            // A titan is a hundred meters tall. Nobody misses it often. (A
+            // boulder is nine meters across and far off, and an unsteady
+            // hand does miss that, so the bar is a little under what it
+            // was before titans threw them.)
+            expect([player, run.hitRate > 0.6, run.hitRate <= 1]).toEqual([player, true, true]);
         }
         // Each sharper player puts more of its rounds on a seam.
         expect(seam.competent).toBeGreaterThan(seam.modest);

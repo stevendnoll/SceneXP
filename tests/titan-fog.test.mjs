@@ -43,6 +43,9 @@ const { createGunView } = await import('../www/titan/js/gunview.js');
 const { createTracers, createBursts } = await import('../www/titan/js/effects.js');
 const { createWeaponView } = await import('../www/titan/js/weaponview.js');
 const { createStrikeView } = await import('../www/titan/js/airstrike.js');
+const { createMoteView } = await import('../www/titan/js/moteview.js');
+const { createBreachView } = await import('../www/titan/js/breachview.js');
+const { createRubbleView } = await import('../www/titan/js/rubbleview.js');
 
 const DEG = Math.PI / 180;
 
@@ -58,7 +61,7 @@ beforeAll(async () => {
     city = createCityView(built.scene, CONFIG);
     createSea(built.scene, CONFIG);
     createStormView(built.scene, built.camera, CONFIG, TITAN_LIGHTNING);
-    createAmbientView(built.scene, CONFIG);
+    createAmbientView(built.scene, CONFIG, { motes: createMoteView(built.scene, CONFIG) });
     createSoldierView(built.scene, CONFIG);
     for (const kind of Object.keys(CONFIG.titans.kinds)) {
         built.scene.add(createTitanView(buildOf(kind, CONFIG.titans), CONFIG).group);
@@ -68,6 +71,8 @@ beforeAll(async () => {
     createBursts(built.scene, CONFIG);
     createWeaponView(built.scene, CONFIG);
     createStrikeView(built.scene, CONFIG);
+    createBreachView(built.scene, CONFIG);
+    createRubbleView(built.scene, CONFIG);
     built.scene.updateMatrixWorld(true);
 });
 afterAll(() => { delete globalThis.THREE; });
@@ -107,7 +112,7 @@ describe('the fog itself', () => {
 describe('everything in the scene', () => {
     test('the scene is the whole of it: the airfield, the bay, the city and the storm, four titans, the gun, the tracers, the sky', () => {
         const names = new Set(drawn().map((o) => o.name));
-        for (const name of ['ground', 'ridge', 'parapet', 'runway', 'runway-paint', 'runway-lights', 'paved', 'craters', 'parapet-cap', 'airliners', 'airliners-down', 'masts', 'masts-down', 'mast-lamps', 'trucks', 'trucks-down', 'control-shaft', 'control-cab', 'hangars', 'fuel-tanks', 'seawall', 'ship', 'city-rubble', 'wheel-gondolas', 'soldier-rifles', 'soldier-flashes', 'trench', 'trench-sandbags', 'sea', 'sea-far', 'city', 'wheel-rim', 'wheel-spoke', 'wheel-leg', 'wheel-lamps', 'wheel-pier', 'city-glows', 'rain', 'lightning', 'neighbor-base', 'neighbor-barrel', 'neighbor-shield', 'neighbor-sandbags', 'ambient-aircraft-fuselage', 'ambient-transport-wing', 'wreckage-slab', 'splash-core', 'searchlight-housing', 'searchlight-beam', 'radar', 'windsock-sock', 'gulls', 'ambient-tracers', 'ambient-sparks', 'ambient-glows', 'ambient-smoke', 'ambient-embers', 'sky', 'tracers', 'bursts', 'strike-marker', 'strike-flare', 'strike-glow', 'strike-smoke', 'fuselage', 'wing', 'emblem-rockets-part', 'emblem-flak-part', 'emblem-lance-part', 'icon-tick', 'rocket-body', 'rocket-flame', 'rocket-glow', 'lance-beam', 'weapon-glow', 'weapon-smoke', 'barrel', 'ammo-can', 'feed', 'rockets-tube', 'flak-brake', 'lance-rail', 'pelvis-box', 'kneeL-box', 'seam-head', 'blot-L']) {
+        for (const name of ['ground', 'ridge', 'parapet', 'runway', 'runway-paint', 'runway-lights', 'paved', 'craters', 'parapet-cap', 'airliners', 'airliners-down', 'masts', 'masts-down', 'mast-lamps', 'trucks', 'trucks-down', 'control-shaft', 'control-cab', 'hangars', 'fuel-tanks', 'seawall', 'ship', 'city-rubble', 'wheel-gondolas', 'soldier-rifles', 'soldier-flashes', 'trench', 'trench-sandbags', 'sea', 'sea-far', 'city', 'wheel-rim', 'wheel-spoke', 'wheel-leg', 'wheel-lamps', 'wheel-pier', 'city-glows', 'rain', 'lightning', 'neighbor-base', 'neighbor-barrel', 'neighbor-shield', 'neighbor-sandbags', 'ambient-aircraft-fuselage', 'ambient-transport-wing', 'wreckage-slab', 'splash-ring', 'motes', 'mote-lumps', 'breach-slabs', 'breach-pits', 'breach-glow', 'boulders', 'boulder-glow', 'ambient-ash', 'casings', 'searchlight-housing', 'searchlight-beam', 'radar', 'windsock-sock', 'gulls', 'ambient-tracers', 'ambient-sparks', 'ambient-glows', 'ambient-smoke', 'ambient-embers', 'sky', 'tracers', 'bursts', 'strike-marker', 'strike-flare', 'strike-glow', 'strike-smoke', 'fuselage', 'wing', 'emblem-rockets-part', 'emblem-flak-part', 'emblem-lance-part', 'icon-tick', 'rocket-body', 'rocket-flame', 'rocket-glow', 'lance-beam', 'weapon-glow', 'weapon-smoke', 'barrel', 'ammo-can', 'feed', 'rockets-tube', 'flak-brake', 'lance-rail', 'pelvis-box', 'kneeL-box', 'seam-head', 'blot-L']) {
             expect([name, names.has(name)]).toEqual([name, true]);
         }
         expect(drawn().length).toBeGreaterThan(100);
@@ -141,20 +146,16 @@ describe('everything in the scene', () => {
         // NOT ON IT. T6 added one: the flash at a soldier's muzzle, which
         // is light. THE SOLDIERS, THEIR RIFLES, EVERY LANDMARK STANDING OR
         // FLATTENED, THE SHIP, THE RUBBLE AND THE GONDOLAS ARE NOT ON IT.
-        expect([...exempt].sort()).toEqual(['ambient-embers', 'ambient-glows', 'ambient-smoke', 'ambient-sparks', 'ambient-tracers', 'bursts', 'city-glows', 'lance-beam', 'lightning', 'rocket-glow', 'seam', 'searchlight-beam', 'sky', 'soldier-flashes', 'strike-flare', 'strike-glow', 'strike-smoke', 'tracers', 'weapon-glow', 'weapon-smoke', 'wheel-lamps']);
+        // The round after T6 added two, both light: the glow that comes up
+        // out of the ground with a titan, and the one that hangs on a
+        // boulder. THE SPRAY, THE DUST, EVERY LUMP THROWN INTO THE AIR, THE
+        // BROKEN GROUND, THE BOULDERS, THE ASH AND THE CASINGS ARE NOT ON
+        // IT: they are lit, solid things, and take the fog.
+        expect([...exempt].sort()).toEqual(['ambient-embers', 'ambient-glows', 'ambient-smoke', 'ambient-sparks', 'ambient-tracers', 'boulder-glow', 'breach-glow', 'bursts', 'city-glows', 'lance-beam', 'lightning', 'rocket-glow', 'seam', 'searchlight-beam', 'sky', 'soldier-flashes', 'strike-flare', 'strike-glow', 'strike-smoke', 'tracers', 'weapon-glow', 'weapon-smoke', 'wheel-lamps']);
     });
 
-    test('the people beside the gun are real figures, and they take the fog like everything else', () => {
-        const people = built.scene.getObjectByName('people');
-        expect(people.children).toHaveLength(CONFIG.world.people.length);
-        let meshes = 0;
-        people.traverse((o) => { if (o.material) { meshes += 1; expect(o.material.fog).toBe(true); } });
-        expect(meshes).toBeGreaterThan(20);
-        // Standing on the ridge, about as tall as a person.
-        const box = new THREE.Box3().setFromObject(people.children[0]);
-        expect(box.min.y).toBeGreaterThan(CONFIG.world.ridge.top - 0.2);
-        expect(box.max.y - box.min.y).toBeGreaterThan(1.5);
-        expect(box.max.y - box.min.y).toBeLessThan(2.1);
+    test('nobody stands idle beside the gun: the two gray-box figures are gone from the airfield', () => {
+        expect(built.scene.getObjectByName('people')).toBeUndefined();
     });
 
     test('a foot\'s blot is see-through, writes no depth, and fades with the fog', () => {

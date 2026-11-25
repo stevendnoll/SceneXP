@@ -1,9 +1,10 @@
 // © 2026 Continuum Commerce LLC. MIT licensed.
 /**
- * gait.js - how a titan holds itself from one moment to the next: the walk,
- * the half step that closes its feet at the line, the poses it holds on two
- * planted feet (standing, wound up, struck), down on one knee, and the three
- * ways it falls. WHEN each happens is titans.js. This file is only shapes.
+ * gait.js - how a titan holds itself from one moment to the next: the climb
+ * out of the ground, the walk, the half step that closes its feet at the
+ * line, the poses it holds on two planted feet (standing, wound up,
+ * struck), down on one knee, and the ways it falls. WHEN each happens is
+ * titans.js. This file is only shapes.
  *
  * ENTIRELY PURE. No THREE.
  *
@@ -182,6 +183,198 @@ export function placeStanding(build, lane, walked, gait) {
     return { pose: standPose(gait), place, range: rangeOf(place) };
 }
 
+// ---- The climb out of the ground ---------------------------------------------
+
+/** The highest point of a posed titan's boxes, in the world. */
+export function highestOf(build, pose, place) {
+    const frames = framesOf(build, pose, place);
+    let high = -Infinity;
+    const reach = (frame, box) => {
+        for (const sx of [-1, 1]) {
+            for (const sy of [-1, 1]) {
+                for (const sz of [-1, 1]) {
+                    const y = pointIn(frame, [
+                        box.center[0] + sx * box.size[0] / 2,
+                        box.center[1] + sy * box.size[1] / 2,
+                        box.center[2] + sz * box.size[2] / 2
+                    ])[1];
+                    if (y > high) high = y;
+                }
+            }
+        }
+    };
+    for (const bone of BONES) reach(frames[bone.name], boxOf(build, bone));
+    return high;
+}
+
+/**
+ * A number that passes through each of `keys` (`[at, value]`, in order of
+ * `at`) and comes to rest at every one, at `u`. Easing in and out of each
+ * key is what makes a climb a series of efforts and not a lift.
+ */
+export function keyed(keys, u) {
+    if (u <= keys[0][0]) return keys[0][1];
+    for (let i = 1; i < keys.length; i++) {
+        if (u <= keys[i][0]) {
+            const [a, from] = keys[i - 1];
+            const [b, to] = keys[i];
+            return from + (to - from) * smooth((u - a) / (b - a));
+        }
+    }
+    return keys[keys.length - 1][1];
+}
+
+/**
+ * The pose `u` of the way through a climb (0 as its fists break the ground,
+ * 1 as it stands out of it), and how its two feet are held. Returns
+ * `{ pose, feet }`, `feet` being for each foot how far ahead of its hip the
+ * ankle is and how far below.
+ *
+ * `end` is the walk's first moment (`walkPlacement` at no distance walked),
+ * and AT 1 THE POSE IS THAT POSE, so the climb runs into the walk with no
+ * seam. `hips` is how high the hips are now.
+ *
+ * THE BODY, by the config's `gait.rise` keys: it comes up bowed with both
+ * arms reaching overhead, so the fists are what break the ground. The arms
+ * come down and are laid on the ground ahead (the right a moment after the
+ * left). It heaves its chest up between them, and stands.
+ *
+ * THE LEGS ARE SOLVED, as everywhere (`legFor`). They are folded under it
+ * until the last quarter. Then the foot the walk begins on is lifted up and
+ * forward out of the pit and set down flat, half a step ahead of the hips,
+ * and FROM THE MOMENT IT LANDS IT DOES NOT MOVE: the hips rise over it. The
+ * other foot comes up last and is set down half a step behind, which is
+ * where the walk's first step lifts it from.
+ */
+export function risePose(build, u, end, hips, gait) {
+    const R = gait.rise;
+    const t = clamp(u, 0, 1);
+    const planted = end.planted;
+    const swing = other(planted);
+    const final = end.pose;
+    const angle = (bone) => (final[bone] && final[bone].x) || 0;
+    // The right arm follows the left, and both arrive together.
+    const late = clamp(t - R.lag * Math.sin(Math.PI * t), 0, 1);
+    const key = (name, at, last) => keyed([...R[name], [1, last]], at);
+
+    const pose = {
+        pelvis: { x: 0, z: 0 },
+        chest: { x: key('chest', t, angle('chest')), z: 0 },
+        head: { x: key('head', t, angle('head')) }
+    };
+    for (const [which, sign, at] of [['L', 1, t], ['R', -1, late]]) {
+        pose[`upperArm${which}`] = { x: key('arm', at, angle(`upperArm${which}`)), z: sign * key('spread', at, 0) };
+        pose[`forearm${which}`] = { x: key('elbow', at, angle(`forearm${which}`)) };
+    }
+
+    // The feet. Folded under the hips, straightening as it comes up, until
+    // the step out begins.
+    const half = build.step / 2;
+    const out = clamp((t - R.step) / (1 - R.step), 0, 1);
+    const folded = build.leg * (R.fold[0] + (R.fold[1] - R.fold[0]) * smooth(t / R.step));
+    // Where each sole is when the step out begins: under the ground.
+    const pit = (at) => at - folded - build.ankle;
+    const feet = {};
+    {
+        // The leading foot: up and forward, down flat by `lands`, and still.
+        const w = smooth(out / R.lands);
+        const sole = Math.min(0, pit(hips)) * (1 - w);
+        feet[planted] = { forward: half * w, drop: out > 0 ? Math.max(build.leg * 0.2, hips - build.ankle - sole) : folded };
+    }
+    {
+        // The trailing foot: up last, and down half a step behind.
+        const w = smooth((out - R.trails) / (1 - R.trails));
+        const sole = Math.min(0, pit(hips)) * (1 - w);
+        feet[swing] = { forward: -half * w, drop: out > 0 ? Math.max(build.leg * 0.2, hips - build.ankle - sole) : folded };
+    }
+    for (const which of ['L', 'R']) {
+        const leg = legFor(build, feet[which].forward, feet[which].drop);
+        pose[`thigh${which}`] = { x: -leg.thigh };
+        pose[`shin${which}`] = { x: leg.knee };
+        // Flat to the ground the whole way, so it lands on its whole sole.
+        pose[`foot${which}`] = { x: leg.thigh - leg.knee };
+    }
+    return { pose, feet };
+}
+
+/**
+ * A titan `u` of the way through climbing out of the ground at the head of
+ * its lane (config `gait.rise`): `{ pose, place, planted, deep }`. Its hips
+ * do not move over the ground: they come straight up, from `deep` (where
+ * all of it is under the ground, its highest point `rise.cover` of its
+ * height below the surface) to where the walk's first moment has them. So
+ * at 0 nothing of it can be seen or hit, and at 1 it is exactly a walking
+ * titan that has not yet taken a step.
+ */
+export function risePlacement(build, lane, u, gait) {
+    const R = gait.rise;
+    const t = clamp(u, 0, 1);
+    const end = walkPlacement(build, lane, 0, gait);
+    if (t >= 1) return { pose: end.pose, place: end.place, planted: end.planted, deep: null };
+    const at = { x: end.place.x, z: end.place.z, heading: end.place.heading };
+    // How deep it starts: far enough that its fists are under the ground.
+    const first = risePose(build, 0, end, 0, gait).pose;
+    const deep = -(highestOf(build, first, { ...at, y: 0 }) + R.cover * build.height);
+    const hips = deep + (end.place.y - deep) * keyed(R.climb, t);
+    const { pose } = risePose(build, t, end, hips, gait);
+    return { pose, place: { ...at, y: hips }, planted: end.planted, deep };
+}
+
+/**
+ * A titan killed while it was still climbing out, `w` of the way back down
+ * (0 as it died, 1 gone). It does not fall over, since most of it is in the
+ * ground: it goes slack and SINKS back the way it came, until nothing of it
+ * is above the surface.
+ */
+export function sinkPlacement(build, from, w, gait) {
+    const e = clamp(w, 0, 1);
+    const slack = { chest: { x: 0.5 }, head: { x: 0.45 } };
+    for (const which of ['L', 'R']) {
+        slack[`upperArm${which}`] = { x: -0.5, z: which === 'L' ? 0.25 : -0.25 };
+        slack[`forearm${which}`] = { x: -0.2 };
+        for (const bone of ['thigh', 'shin', 'foot']) slack[`${bone}${which}`] = from.pose[`${bone}${which}`] || {};
+    }
+    const pose = blendPose(from.pose, slack, Math.min(1, e * 2));
+    // Down by however far its highest point is above the ground, and the
+    // cover again. (`w` already gathers speed: titans.js fallWeight.)
+    const high = highestOf(build, pose, from.place);
+    const down = Math.max(0, high) + gait.rise.cover * build.height;
+    return { pose, place: { ...from.place, y: from.place.y - down * e } };
+}
+
+// ---- The throw -------------------------------------------------------------------
+
+/**
+ * A walking pose with one arm throwing (config `rubble`). `t` is seconds
+ * into the throw. The arm is drawn back and up over the wind-up and held
+ * there, brought over and down in the fling, and eased back to wherever
+ * the walk has it. ONLY THAT ARM IS TOUCHED: the feet are the walk's, so a
+ * titan throws in its stride and the foot on the ground does not move.
+ *
+ * `stopped` is when a throw was cut short, if it was (a knee folded under
+ * it): from then the arm comes down from wherever it had got to, over the
+ * follow-through's time, and is the walk's again at the end.
+ */
+export function throwPose(pose, side, t, rubble, stopped = null) {
+    const A = rubble.arm;
+    const upper = `upperArm${side}`;
+    const fore = `forearm${side}`;
+    const sign = side === 'L' ? 1 : -1;
+    const base = { [upper]: { x: 0, z: 0, ...pose[upper] }, [fore]: { x: 0, z: 0, ...pose[fore] } };
+    const back = { [upper]: { x: A.back, z: sign * A.out }, [fore]: { x: A.bent, z: 0 } };
+    const over = { [upper]: { x: A.over, z: sign * A.out * 0.4 }, [fore]: { x: A.straight, z: 0 } };
+    /** The arm `at` seconds into a throw nobody stopped. */
+    const armAt = (at) => {
+        // Up in the first two thirds of the wind-up, and held: the
+        // telegraph is a pose, as a strike's is.
+        if (at < rubble.windup) return blendPose(base, back, smooth(at / (rubble.windup * 0.66)));
+        if (at < rubble.windup + rubble.fling) return blendPose(back, over, smooth((at - rubble.windup) / rubble.fling));
+        return blendPose(over, base, smooth((at - rubble.windup - rubble.fling) / rubble.follow));
+    };
+    const arm = stopped === null ? armAt(t) : blendPose(armAt(stopped), base, smooth((t - stopped) / rubble.follow));
+    return { ...pose, [upper]: arm[upper], [fore]: arm[fore] };
+}
+
 // ---- Mixing ---------------------------------------------------------------------
 
 /** `w` of the way from pose `a` to pose `b`, angle by angle. */
@@ -345,7 +538,9 @@ export function kneelPose(build, down, ahead, gait) {
 
 // ---- The falls -------------------------------------------------------------------
 
-/** The three ways a titan comes down (PRD 8.8), named by how it was killed. */
+/** The three ways a titan comes down (PRD 8.8), named by how it was killed.
+ *  (One killed while still climbing out of the ground does none of them:
+ *  it sinks, `sinkPlacement`.) */
 export const FALLS = Object.freeze(['crumple', 'topple', 'blast']);
 
 const lerp = (a, b, t) => a + (b - a) * t;

@@ -479,10 +479,10 @@ describe('the pickup weapons, through the rules', () => {
         stepFor(sim, 1, {});
         // One standing at the line in lane two, and one far out in lane one,
         // whose chest is behind the first one's knee from the gun.
-        const near = createTitan(91, { kind: 'walker', lane: 2 }, CONFIG, sim.level);
+        const near = createTitan(91, { kind: 'walker', lane: 2 }, CONFIG, sim.level, { risen: true });
         near.walked = near.lane.length;
         near.state = 'waiting';
-        const far = createTitan(92, { kind: 'walker', lane: 1 }, CONFIG, sim.level);
+        const far = createTitan(92, { kind: 'walker', lane: 1 }, CONFIG, sim.level, { risen: true });
         far.walked = 150;
         sim.state.titans.push(near, far);
         const hp = { near: near.hp, far: far.hp };
@@ -549,7 +549,7 @@ describe('the pickup weapons, through the rules', () => {
 });
 
 describe('how a run ends', () => {
-    test('nobody shoots: the titans arrive, strike, and the emplacement falls. Every point of it was a blow that was wound up', () => {
+    test('nobody shoots: the titans arrive, strike, and the emplacement falls. Every point of it was a blow that was wound up, or a boulder that was let land', () => {
         const sim = createSim(CONFIG, 'medium');
         const events = stepFor(sim, 400 * HZ);
         expect(sim.state.phase).toBe('lost');
@@ -558,19 +558,30 @@ describe('how a run ends', () => {
         expect(results).toHaveLength(1);
         expect(results[0]).toMatchObject({ result: 'lost', felled: 0, total: 9, fired: 0 });
         expect(results[0].time).toBe(sim.state.time);
-        // The health it lost is the blows it took, and nothing else took any.
-        const damaged = events.filter((e) => e.type === 'damaged');
+        // The health it lost is the blows it took and the boulders nobody
+        // shot down, and nothing else took any.
+        const all = events.filter((e) => e.type === 'damaged');
+        const rubble = all.filter((e) => e.cause === 'rubble');
+        const landed = events.filter((e) => e.type === 'rock-landed');
+        expect(rubble.length).toBeGreaterThan(0);
+        expect(rubble).toHaveLength(landed.length);
+        rubble.forEach((event, i) => expect(event.amount).toBe(landed[i].damage));
+        expect(all.reduce((sum, e) => sum + e.amount, 0)).toBeGreaterThanOrEqual(100);
+        expect(all[all.length - 1].health).toBe(0);
+        // Every boulder that was thrown either landed or was still in the
+        // air when the line fell: none was shot down, since nobody shot.
+        expect(sim.state.stats.rocks).toBe(0);
+        expect(events.filter((e) => e.type === 'rock')).toHaveLength(sim.state.stats.thrown);
+        const damaged = all.filter((e) => e.cause !== 'rubble');
         const strikes = events.filter((e) => e.type === 'strike');
         expect(damaged).toHaveLength(strikes.length);
-        expect(damaged.reduce((sum, e) => sum + e.amount, 0)).toBeGreaterThanOrEqual(100);
-        expect(damaged[damaged.length - 1].health).toBe(0);
         // Each blow took exactly what it was worth, and never below nothing.
+        damaged.forEach((event, i) => expect(event.amount).toBe(strikes[i].damage));
         let health = 100;
-        damaged.forEach((event, i) => {
-            expect(event.amount).toBe(strikes[i].damage);
+        for (const event of all) {
             health = Math.max(0, health - event.amount);
             expect(event.health).toBeCloseTo(health, 9);
-        });
+        }
         for (const strike of strikes) {
             const at = events.indexOf(strike);
             expect(events.slice(0, at).some((e) => e.type === 'windup' && e.id === strike.id)).toBe(true);

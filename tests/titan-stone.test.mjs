@@ -23,7 +23,10 @@ const { createTitan, stepTitan, hurtTitan, poseOf } = await import('../www/titan
 const { buildScene } = await import('../www/titan/js/stage.js');
 
 const LOOK = CONFIG.titans.look;
-const ROCK = LOOK.rock;
+// A ROCK, AS THE RUBBLE OF THE CITY IS ONE. A titan's own blocks are plain
+// boxes again (below), so what makes a rock a rock is held on a thing that
+// still is one.
+const ROCK = CONFIG.city.rubble.lump;
 const KINDS = Object.keys(CONFIG.titans.kinds);
 
 describe('a rock', () => {
@@ -97,6 +100,55 @@ describe('a rock', () => {
     });
 });
 
+describe('A TITAN IS HARD-EDGED SLABS (Steve\'s look at T6: "The titans looked better before the stone updates")', () => {
+    const slab = rockUnit(101, LOOK.rock);
+
+    test('nothing is knocked in, roughened or shaded: the config says so in three zeros', () => {
+        expect(LOOK.rock).toEqual({ inset: 0, rough: 0, shade: 0 });
+    });
+
+    test('A BLOCK IS ITS BOX, EXACTLY: every vertex is on the cube\'s surface, and all eight corners are there', () => {
+        const corners = new Set();
+        for (let i = 0; i < slab.positions.length; i += 3) {
+            const p = [slab.positions[i], slab.positions[i + 1], slab.positions[i + 2]];
+            // On a face: at least one coordinate is at a half, and none is past it.
+            expect(Math.max(...p.map(Math.abs))).toBeCloseTo(0.5, 9);
+            if (p.every((v) => Math.abs(Math.abs(v) - 0.5) < 1e-9)) corners.add(p.map(Math.sign).join(','));
+        }
+        expect(corners.size).toBe(8);
+    });
+
+    test('every face is flat: each triangle lies in one of the cube\'s six planes, and the planes are all used', () => {
+        const planes = new Set();
+        for (let t = 0; t < slab.triangles; t++) {
+            const p = [0, 1, 2].map((k) => [slab.positions[t * 9 + k * 3], slab.positions[t * 9 + k * 3 + 1], slab.positions[t * 9 + k * 3 + 2]]);
+            const axis = [0, 1, 2].find((a) => p.every((q) => Math.abs(q[a] - p[0][a]) < 1e-9 && Math.abs(Math.abs(q[a]) - 0.5) < 1e-9));
+            expect(axis).toBeDefined();
+            planes.add(`${axis}:${Math.sign(p[0][axis])}`);
+        }
+        expect(planes.size).toBe(6);
+    });
+
+    test('ONE COLOR: no facet is darker than another, so the light alone shades it, and every block is the same block', () => {
+        expect(Array.from(slab.shades).every((shade) => shade === 1)).toBe(true);
+        // Another seed cuts its faces into triangles another way, and is
+        // the same block: the same points, on the same six planes.
+        const points = (unit) => {
+            const out = new Set();
+            for (let i = 0; i < unit.positions.length; i += 3) out.add([0, 1, 2].map((k) => unit.positions[i + k].toFixed(6)).join(','));
+            return [...out].sort();
+        };
+        expect(points(rockUnit(118, LOOK.rock))).toEqual(points(slab));
+    });
+
+    test('and a rock is still a rock where one is wanted: the rubble and the sandbags are knocked in', () => {
+        for (const lump of [CONFIG.city.rubble.lump, CONFIG.world.cap.lump]) {
+            expect(lump.inset).toBeGreaterThan(0.2);
+            expect(lump.shade).toBeGreaterThan(0.1);
+        }
+    });
+});
+
 describe('the pieces that lie on a bone', () => {
     const box = { size: [30, 26, 16], center: [0, 13, 0] };
 
@@ -125,14 +177,18 @@ describe('the pieces that lie on a bone', () => {
         expect(plates.filter((p) => p.at[0] > 0).length).toBe(plates.filter((p) => p.at[0] < 0).length);
     });
 
-    test('ONLY THE APEX HAS HORNS: its pieces are on real bones, and a kind with none is told apart by its build', () => {
+    test('ONLY THE APEX HAS A SILHOUETTE OF ITS OWN, AND IT HAS NO HORNS: a ridge down its back and a slab on each shoulder, on real bones', () => {
         expect(Object.keys(LOOK.crests)).toEqual(['apex']);
         for (const crest of LOOK.crests.apex) expect(BONES.some((bone) => bone.name === crest.bone)).toBe(true);
-        // Two horns that stand over the head, and lean apart.
-        const horns = LOOK.crests.apex.filter((c) => c.name.startsWith('horn'));
-        expect(horns).toHaveLength(2);
-        for (const horn of horns) expect(horn.at[1] + horn.size[1] / 2).toBeGreaterThan(0.5);
-        expect(Math.sign(horns[0].lean)).toBe(-Math.sign(horns[1].lean));
+        // Two blocks leaning apart on a head are ears. Nothing stands on it.
+        expect(LOOK.crests.apex.filter((c) => c.bone === 'head')).toHaveLength(0);
+        expect(LOOK.crests.apex.filter((c) => c.name.startsWith('ridge')).length).toBeGreaterThanOrEqual(2);
+        const slabs = LOOK.crests.apex.filter((c) => c.name.startsWith('boulder'));
+        expect(slabs).toHaveLength(2);
+        expect(Math.sign(slabs[0].at[0])).toBe(-Math.sign(slabs[1].at[0]));
+        // The ridge is behind the chest, where the visitor sees it as an
+        // outline when the apex turns or falls.
+        for (const ridge of LOOK.crests.apex.filter((c) => c.name.startsWith('ridge'))) expect(ridge.at[2]).toBeLessThan(-0.5);
     });
 });
 
@@ -194,7 +250,7 @@ describe('as it is drawn, on real three.js', () => {
     /** A titan of a kind in each of the poses the rules hold. */
     function posed(kind) {
         const level = CONFIG.difficulty.medium;
-        const make = () => createTitan(1, { kind, lane: kind === 'apex' ? 3 : 2 }, CONFIG, level);
+        const make = () => createTitan(1, { kind, lane: kind === 'apex' ? 3 : 2 }, CONFIG, level, { risen: true });
         const run = (titan, seconds) => { for (let i = 0; i < Math.round(seconds * 30); i++) stepTitan(titan, 1 / 30, CONFIG, []); return titan; };
         const walking = run(make(), 20);
         const standing = run(make(), 140);
@@ -233,8 +289,8 @@ describe('as it is drawn, on real three.js', () => {
                             widest[axis] = Math.max(widest[axis], off / shape.half[axis]);
                         }
                     }
-                    // And it fills its box: out to nine tenths of every half.
-                    for (const reach of widest) expect(reach).toBeGreaterThan(0.9);
+                    // And it IS its box: out to every face of it.
+                    for (const reach of widest) expect(reach).toBeGreaterThan(0.999);
                     checked += 1;
                 }
             }
@@ -242,17 +298,25 @@ describe('as it is drawn, on real three.js', () => {
         expect(checked).toBe(KINDS.length * 5 * 16);
     });
 
-    test('a titan is rock, not boxes: every bone has a rock of its own, shaded face by face, in the one stone material', () => {
-        const view = createTitanView(buildOf('walker', CONFIG.titans), CONFIG);
-        const rocks = new Set();
+    test('every bone has a block of its own, in the one stone material, and its corners are its box\'s corners', () => {
+        const build = buildOf('walker', CONFIG.titans);
+        const view = createTitanView(build, CONFIG);
+        const blocks = new Set();
         for (const bone of BONES) {
             const mesh = view.group.getObjectByName(`${bone.name}-box`);
             expect(mesh.material).toBe(view.stone);
             expect(mesh.geometry.getAttribute('color').count).toBe(mesh.geometry.getAttribute('position').count);
-            expect(mesh.geometry.getAttribute('position').count).toBeGreaterThan(36);
-            rocks.add(mesh.geometry);
+            blocks.add(mesh.geometry);
+            // As large as the box the rules score, to the millimeter.
+            mesh.geometry.computeBoundingBox();
+            const size = new THREE.Vector3();
+            mesh.geometry.boundingBox.getSize(size);
+            const box = boxOf(build, bone);
+            expect(size.x * mesh.scale.x).toBeCloseTo(box.size[0], 3);
+            expect(size.y * mesh.scale.y).toBeCloseTo(box.size[1], 3);
+            expect(size.z * mesh.scale.z).toBeCloseTo(box.size[2], 3);
         }
-        expect(rocks.size).toBe(BONES.length);
+        expect(blocks.size).toBe(BONES.length);
         expect(view.stone.vertexColors).toBe(true);
         expect(view.stone.flatShading).toBe(true);
         expect(view.stone.fog).toBe(true);
@@ -298,22 +362,25 @@ describe('as it is drawn, on real three.js', () => {
         }
     });
 
-    test('ONLY AN APEX WEARS ITS HORNS: the same view shows them as an apex and hides them as anything else', () => {
+    test('ONLY AN APEX WEARS ITS RIDGE AND ITS SHOULDERS: the same view shows them as an apex and hides them as anything else', () => {
         const view = createTitanView(buildOf('walker', CONFIG.titans), CONFIG);
         const worn = () => view.crests.filter((mesh) => mesh.visible).length;
         expect(view.crests).toHaveLength(LOOK.crests.apex.length);
         expect(worn()).toBe(0);
         view.rebuild(buildOf('apex', CONFIG.titans));
         expect(worn()).toBe(LOOK.crests.apex.length);
-        // Each on the bone it belongs to, the horns leaning apart.
+        // Each on the bone it belongs to, leaning as the config says.
         view.crests.forEach((mesh, i) => {
             expect(mesh.parent).toBe(view.bones[LOOK.crests.apex[i].bone]);
             expect(mesh.rotation.z).toBe(LOOK.crests.apex[i].lean);
         });
-        // And it stands taller for them than its own height.
+        // NOTHING STANDS OVER ITS HEAD. It is as tall as its build says and
+        // no taller, and it is wider at the shoulder for its slabs.
         view.apply({}, { x: 0, y: view.build.hipHeight, z: 0, heading: 0 });
         view.group.updateMatrixWorld(true);
-        expect(new THREE.Box3().setFromObject(view.bones.pelvis).max.y).toBeGreaterThan(view.build.height + 2);
+        const apex = new THREE.Box3().setFromObject(view.bones.pelvis);
+        expect(apex.max.y).toBeLessThan(view.build.height + 0.01);
+        expect(apex.max.y).toBeGreaterThan(view.build.height - 0.01);
         view.rebuild(buildOf('strider', CONFIG.titans));
         expect(worn()).toBe(0);
     });

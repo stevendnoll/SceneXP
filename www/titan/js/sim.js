@@ -23,9 +23,9 @@
  *
  * THE ORDER INSIDE A STEP is fixed, and is the order things can cause each
  * other: who is released, which icons are up, what the titans do (and so
- * what they do to the emplacement), what the radio delivers, what the gun
- * fires, what lands, what the visitor calls for, and only then whether the
- * run is over. A WIN IS DECIDED BEFORE
+ * what they do to the emplacement, and what they throw), what the boulders
+ * in the air do, what the radio delivers, what the gun fires, what lands,
+ * what the visitor calls for, and only then whether the run is over. A WIN IS DECIDED BEFORE
  * A LOSS, so the last titan falling in the same step as the last blow is a
  * win (PRD 13.3).
  *
@@ -36,8 +36,14 @@
  * knee lands on the knee though the leg has swung on. If the titan died in
  * between, the round lands on the fall and does nothing.
  *
+ * A BOULDER IS A TARGET LIKE ANY OTHER (rubble.js). A titan's throw becomes
+ * a boulder on the step it leaves the hand. A round that was on it when
+ * fired hurts it when it arrives, if it is still in the air, and enough of
+ * that breaks it, harmlessly. One that is let land costs the emplacement
+ * its damage, on the step it lands.
+ *
  * `state.stats` counts what the end card shows. A shot is `fired` once, and
- * is a `hit` once if it hurt at least one living titan.
+ * is a `hit` once if it hurt at least one living titan or a boulder.
  */
 
 import { aimRay } from './field.min.js';
@@ -48,6 +54,8 @@ import { createWaves, stepWaves, allReleased, totalOf } from './waves.min.js';
 import { stepCadence, createGun, stepTrigger, startReload, giveWeapon, sight, flightSteps, strengthAt } from './gun.min.js';
 import { createRadio, heldAt, nextReturn, spend, refusal, markerFor, strikeShare, stepRepair } from './radio.min.js';
 import { createPickups, stepPickups, iconHit, takeIcon } from './pickups.min.js';
+import { jointsOf } from './rig.min.js';
+import { createRock, rockAt, velocityOf, firstRock } from './rubble.min.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -87,15 +95,19 @@ export function createSim(config, difficulty = 'medium') {
         gun: createGun(config),
         radio: createRadio(level),
         icons: pickups.live,
+        // The boulders in the air (rubble.js), oldest first.
+        rocks: [],
         released: 0,
         felled: 0,
         total: totalOf(waves),
         aim: { yaw: 0, pitch: 0 },
-        stats: { fired: 0, hits: 0, weak: 0, damage: 0, taken: 0, icons: 0 }
+        // `rocks` is boulders shot down, and `landed` those let land.
+        stats: { fired: 0, hits: 0, weak: 0, damage: 0, taken: 0, icons: 0, rocks: 0, landed: 0, thrown: 0 }
     };
 
     let events = [];
     let nextId = 1;
+    let nextRock = 1;
     // Every call of `step`, counted, the ones after the run is decided
     // included. Only for knowing how fresh a remembered pose is.
     let tick = 0;
@@ -122,8 +134,61 @@ export function createSim(config, difficulty = 'medium') {
     const byId = (id) => state.titans.find((titan) => titan.id === id) || null;
     const targets = () => ({
         titans: living().map((titan) => ({ titan, shapes: shapesFor(titan), frames: framesFor(titan) })),
-        icons: pickups
+        icons: pickups,
+        rocks: state.rocks
     });
+
+    // ---- Rubble -----------------------------------------------------------------
+
+    /** A titan's throw becomes a boulder: from its hand, as that is now. */
+    function throwRock(titan, side) {
+        framesFor(titan);
+        const placed = frames.get(titan.id).placed;
+        const hand = jointsOf(titan.build, placed.pose, placed.place)[`hand${side}`];
+        const rock = createRock(nextRock++, titan, hand, state.stats.thrown, config, level);
+        state.stats.thrown += 1;
+        state.rocks.push(rock);
+        events.push({ type: 'rock', id: rock.id, by: titan.id, kind: titan.kind, from: rock.from, to: rock.to, seconds: rock.seconds, size: rock.size });
+    }
+
+    /**
+     * Hurt a boulder. Returns the damage that counted. Enough of it breaks
+     * the boulder in the air, where it does nothing.
+     */
+    function hurtRock(rock, amount, point, weapon) {
+        if (!state.rocks.includes(rock) || !(amount > 0)) return 0;
+        const dealt = Math.min(rock.hp, amount);
+        rock.hp -= dealt;
+        events.push({ type: 'hit', rock: rock.id, zone: 'rock', weak: false, damage: dealt, point, weapon });
+        if (rock.hp <= 0) {
+            state.rocks.splice(state.rocks.indexOf(rock), 1);
+            state.stats.rocks += 1;
+            events.push({ type: 'rock-shattered', id: rock.id, by: rock.by, point: rockAt(rock), velocity: velocityOf(rock), size: rock.size, weapon });
+        }
+        return dealt;
+    }
+
+    /** One step of every boulder in the air. One that arrives lands on the
+     *  line, and costs it. `harmless` is a run already decided. */
+    function flyRocks(harmless = false) {
+        for (let i = 0; i < state.rocks.length;) {
+            const rock = state.rocks[i];
+            rock.t += dt;
+            if (rock.t < rock.seconds) {
+                i += 1;
+                continue;
+            }
+            state.rocks.splice(i, 1);
+            const cost = harmless ? 0 : rock.damage;
+            if (cost > 0) {
+                state.health = Math.max(0, state.health - cost);
+                state.stats.taken += cost;
+                state.stats.landed += 1;
+            }
+            events.push({ type: 'rock-landed', id: rock.id, by: rock.by, point: rock.to, size: rock.size, damage: cost, health: state.health });
+            if (cost > 0) events.push({ type: 'damaged', id: rock.by, amount: cost, health: state.health, cause: 'rubble' });
+        }
+    }
 
     function hurt(titan, hit) {
         const dealt = hurtTitan(titan, hit, config, events);
@@ -265,6 +330,12 @@ export function createSim(config, difficulty = 'medium') {
                 anyWeak = anyWeak || isWeak(zone);
                 events.push({ type: 'hit', id: target.titan.id, zone, weak: isWeak(zone), damage: dealt, point: one.point, weapon });
             }
+            // And through every boulder on it, each of which it breaks.
+            for (const rock of state.rocks.slice()) {
+                const one = firstRock(eye, dir, [rock], config.rubble);
+                if (!one || one.t > config.gun.reach) continue;
+                if (hurtRock(rock, config.weapons.lance.damage, one.point, weapon) > 0) any = true;
+            }
             tally(any, anyWeak);
             const icon = iconHit(eye, dir, pickups, config.pickups);
             events.push({ type: 'fired', weapon, dir, meets: meets.kind, distance: meets.t, seconds: 0 });
@@ -282,6 +353,8 @@ export function createSim(config, difficulty = 'medium') {
             round.side = meets.shape.side;
         } else if (meets.kind === 'icon') {
             round.icon = meets.icon.id;
+        } else if (meets.kind === 'rock') {
+            round.rock = meets.rock.id;
         }
         pending.push(round);
         events.push({
@@ -299,6 +372,17 @@ export function createSim(config, difficulty = 'medium') {
             return;
         }
         if (round.kind === 'sky') return;
+        if (round.kind === 'rock') {
+            // It was on the boulder when it was fired. If the boulder is
+            // still in the air it is hit, where it has got to.
+            const rock = state.rocks.find((one) => one.id === round.rock);
+            if (!rock) return;
+            const point = rockAt(rock);
+            if (flak) burst(point, config.weapons.flak.burst, config.weapons.flak.damage, 'flak', false, null);
+            const dealt = hurtRock(rock, flak ? config.weapons.flak.damage : config.gun.damage, point, round.weapon);
+            if (dealt > 0 && !flak) tally(true, false);
+            return;
+        }
         if (round.kind === 'ground') {
             if (flak) burst(round.point, config.weapons.flak.burst, config.weapons.flak.damage, 'flak', false, null);
             else events.push({ type: 'ground', point: round.point, weapon: round.weapon });
@@ -346,6 +430,7 @@ export function createSim(config, difficulty = 'medium') {
                 continue;
             }
             burst(meets.point, spec.blast, spec.damage, 'rockets', true, meets.kind === 'titan' ? meets : null);
+            if (meets.kind === 'rock') hurtRock(meets.rock, spec.damage, meets.point, 'rockets');
         }
     }
 
@@ -367,6 +452,8 @@ export function createSim(config, difficulty = 'medium') {
             // has something to watch.
             for (const titan of state.titans) if (titan.fall) stepTitan(titan, dt, config, events);
             state.titans = state.titans.filter((titan) => !titan.gone);
+            // And what was in the air comes down, and costs nothing now.
+            flyRocks(true);
             return;
         }
         state.step += 1;
@@ -383,13 +470,19 @@ export function createSim(config, difficulty = 'medium') {
         stepPickups(pickups, state.time, config.pickups, events);
 
         for (const titan of state.titans) {
+            const told = events.length;
             const blow = stepTitan(titan, dt, config, events);
             if (blow > 0) {
                 state.health = Math.max(0, state.health - blow);
                 state.stats.taken += blow;
                 events.push({ type: 'damaged', id: titan.id, amount: blow, health: state.health });
             }
+            // What it let go of this step is a boulder now.
+            for (let i = told; i < events.length; i++) {
+                if (events[i].type === 'throw' && events[i].id === titan.id) throwRock(titan, events[i].side);
+            }
         }
+        flyRocks();
         if (state.titans.some((titan) => titan.gone)) {
             for (const titan of state.titans) if (titan.gone) frames.delete(titan.id);
             state.titans = state.titans.filter((titan) => !titan.gone);
@@ -458,9 +551,9 @@ export function createSim(config, difficulty = 'medium') {
         refusals(aimed = null) {
             return { ammo: ask('ammo').why, repair: ask('repair').why, air: ask('air', aimed || sightNow()).why };
         },
-        /** Rounds, shells and rockets in the air, for the view to draw. */
+        /** Rounds, shells, rockets and boulders in the air, for the view to draw. */
         flying() {
-            return { pending, rockets };
+            return { pending, rockets, rocks: state.rocks };
         },
         level,
         eye

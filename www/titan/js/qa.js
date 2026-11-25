@@ -38,6 +38,9 @@
  *                               the head (it topples), to a knee (it
  *                               crumples) or by a blast (it is thrown), and
  *                               then crumbling. With ?pose= for another kind
+ *   ?rise=apex                  a titan climbing out of the ground, over and
+ *                               over: it climbs, walks three steps, and the
+ *                               next one climbs (walker, strider, brute, apex)
  *   ?weather=0.8                the storm held at that point of its arc: 0
  *                               is the opening dusk and 1 the storm proper
  *   ?flash                      a stroke of lightning HELD at its brightest,
@@ -76,7 +79,7 @@ export function isQaHost(location = (typeof window !== 'undefined' ? window.loca
 export const NO_QA = Object.freeze({
     pose: null, distance: null, look: null, stage: null, walk: null, fog: true, stats: false, frozen: false,
     start: null, difficulty: null, card: null, end: null, strike: null, weapon: null, shot: null,
-    weather: null, flash: null, wheel: null, thin: false, ambient: null, fogOn: false, death: null
+    weather: null, flash: null, wheel: null, thin: false, ambient: null, fogOn: false, death: null, rise: null
 });
 
 const DIFFICULTIES = ['easy', 'medium', 'hard'];
@@ -146,7 +149,9 @@ export function qaOptions(search, config) {
         ambient: oneOf(STRENGTHS, params.get('ambient')),
         // The fog asked for by name. `thin` is a fog too.
         fogOn: params.get('fog') === 'on' || params.get('fog') === 'thin',
-        death
+        death,
+        // A climb, watched over and over. Not with a posed titan.
+        rise: pose ? null : kindOf(params.get('rise'))
     };
 }
 

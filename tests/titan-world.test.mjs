@@ -49,7 +49,7 @@ function authored() {
  * seconds at the line (five strikes), as `{ foot, point }`.
  */
 function walked(entry) {
-    const titan = createTitan(1, entry, CONFIG, CONFIG.difficulty.medium);
+    const titan = createTitan(1, entry, CONFIG, CONFIG.difficulty.medium, { risen: true });
     const shapes = shapesOf(titan.build);
     const out = [];
     let arrived = null;

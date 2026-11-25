@@ -88,7 +88,7 @@ describe('what an address asks for', () => {
         expect(ask('?stats=1&fog=off&pose=walker&d=200&look=up')).toEqual({
             pose: 'walker', distance: 200, look: 'up', stage: null, walk: null, fog: false, stats: true, frozen: true,
             start: null, difficulty: null, card: null, end: null, strike: null, weapon: null, shot: null,
-            weather: null, flash: null, wheel: null, thin: false, ambient: null, fogOn: false, death: null
+            weather: null, flash: null, wheel: null, thin: false, ambient: null, fogOn: false, death: null, rise: null
         });
         expect(ask('?look=down').look).toBeNull();
     });
@@ -171,7 +171,7 @@ describe('?strike: an air strike to look at (TASKS T3)', () => {
 
     test('an apex five meters short of its spot is marked ON its spot, not ten seconds of walking past it', () => {
         const level = CONFIG.difficulty.medium;
-        const apex = createTitan(1, { kind: 'apex', lane: 3 }, CONFIG, level);
+        const apex = createTitan(1, { kind: 'apex', lane: 3 }, CONFIG, level, { risen: true });
         apex.walked = apex.lane.length - 5;
         apex.range = Math.hypot(apex.lane.to.x, apex.lane.to.z) + 5;
         const stand = Math.hypot(apex.lane.to.x, apex.lane.to.z);
@@ -185,8 +185,8 @@ describe('?strike: an air strike to look at (TASKS T3)', () => {
 
     test('the nearest of several is the one it is called on', () => {
         const level = CONFIG.difficulty.medium;
-        const far = createTitan(1, { kind: 'walker', lane: 1 }, CONFIG, level);
-        const near = createTitan(2, { kind: 'walker', lane: 5 }, CONFIG, level);
+        const far = createTitan(1, { kind: 'walker', lane: 1 }, CONFIG, level, { risen: true });
+        const near = createTitan(2, { kind: 'walker', lane: 5 }, CONFIG, level, { risen: true });
         far.walked = 200;
         far.range = 500;
         near.walked = 350;
@@ -200,8 +200,9 @@ describe('?strike: an air strike to look at (TASKS T3)', () => {
 
     test('a titan does not walk past its own standing spot, and the mark is never nearer than the radio allows', () => {
         const sim = createSim(CONFIG, 'medium');
-        // The first walker is nearly at the line by now.
-        for (let i = 0; i < 74 * CONFIG.sim.hz; i++) sim.step({});
+        // The first walker is nearly at the line by now: it climbed out
+        // of the ground for seven and a half seconds, and has walked since.
+        for (let i = 0; i < (74 + CONFIG.rise.seconds) * CONFIG.sim.hz; i++) sim.step({});
         const nearest = sim.state.titans.filter(isLiving).sort((a, b) => a.range - b.range)[0];
         const stand = Math.hypot(nearest.lane.to.x, nearest.lane.to.z);
         expect(nearest.range - stand).toBeLessThan(60);

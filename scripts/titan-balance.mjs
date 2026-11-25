@@ -20,6 +20,7 @@
  *   fell at  how far out a titan was when it fell, on average
  *   arrived  how many titans reached the line
  *   blows    how many times the emplacement was struck
+ *   rubble   boulders shot down, of those thrown at the line
  *
  * What the numbers are tuned toward (PRD 12): the modest player wins Easy
  * most of the time and loses Hard nearly always, the competent one wins
@@ -41,7 +42,7 @@ const pad = (value, width) => String(value).padStart(width);
 const clock = (seconds) => (seconds ? `${Math.floor(Math.round(seconds) / 60)}:${String(Math.round(seconds) % 60).padStart(2, '0')}` : '-');
 
 console.log(`Titan Defense balance, ${runs} runs a row, seed ${seed}`);
-console.log('difficulty  player      wins  won in  lost at  hits  seam  weak  ammo  repair  air  icons  fell at  arrived  blows');
+console.log('difficulty  player      wins  won in  lost at  hits  seam  weak  ammo  repair  air  icons  fell at  arrived  blows     rubble');
 for (const difficulty of ['easy', 'medium', 'hard']) {
     for (const player of Object.keys(PLAYERS)) {
         const r = playMany(CONFIG, difficulty, player, runs, seed);
@@ -59,7 +60,8 @@ for (const difficulty of ['easy', 'medium', 'hard']) {
             pad(r.icons.toFixed(1), 6),
             pad(`${Math.round(r.fellAt)} m`, 8),
             pad(r.arrived.toFixed(1), 8),
-            pad(r.blows.toFixed(1), 6)
+            pad(r.blows.toFixed(1), 6),
+            pad(`${r.shotDown.toFixed(1)} of ${r.thrown.toFixed(1)}`, 10)
         ].join(' ') + (r.timeouts ? `   (${r.timeouts} never ended)` : ''));
     }
 }

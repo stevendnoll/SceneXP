@@ -120,6 +120,12 @@
     <link rel="modulepreload" href="js/stormview.min.js">
     <link rel="modulepreload" href="js/weather.min.js">
     <link rel="modulepreload" href="js/ambientview.min.js">
+    <link rel="modulepreload" href="js/moteview.min.js">
+    <link rel="modulepreload" href="js/motes.min.js">
+    <link rel="modulepreload" href="js/breachview.min.js">
+    <link rel="modulepreload" href="js/shake.min.js">
+    <link rel="modulepreload" href="js/rubbleview.min.js">
+    <link rel="modulepreload" href="js/rubble.min.js">
     <link rel="modulepreload" href="js/ambient.min.js">
     <link rel="modulepreload" href="js/titanview.min.js">
     <link rel="modulepreload" href="js/stone.min.js">
@@ -136,13 +142,14 @@
     <link rel="modulepreload" href="js/waves.min.js">
     <link rel="modulepreload" href="js/pickups.min.js">
     <link rel="modulepreload" href="../shared/js/resolution-1.0.0.min.js">
-    <link rel="modulepreload" href="../shared/js/people-1.0.0.min.js">
     <link rel="modulepreload" href="js/skyline.min.js">
     <link rel="modulepreload" href="js/landmarkview.min.js">
     <link rel="modulepreload" href="../shared/js/crowd-1.0.0.min.js">
     <link rel="modulepreload" href="js/soldiers.min.js">
     <link rel="modulepreload" href="../shared/js/lightning-1.0.0.min.js">
     <link rel="modulepreload" href="js/comfort.min.js">
+    <link rel="modulepreload" href="js/breach.min.js">
+    <link rel="modulepreload" href="../shared/js/people-1.0.0.min.js">
     <!-- END generated modulepreload -->
 
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
@@ -164,9 +171,13 @@
             <h1>Titan Defense</h1>
             <p>This is a 3D game, and it needs JavaScript to run. You man a
                 heavy gun at the end of a runway, across the water from a
-                fallen city. The city is empty, since everyone got out in
-                time. Out of it walk titans as tall as skyscrapers, one at a
-                time at first, and your job is to hold the line.</p>
+                fallen city. Everyone got out of the city in time, and the
+                last of them are flying out from the field behind you.
+                Titans as tall as skyscrapers climb out of the ground and
+                come down the runway, one at a time at first, throwing
+                rubble that you can shoot out of the air. Every titan you
+                bring down lets another transport away, and your job is to
+                hold the line.</p>
             <p>You aim with the mouse, the arrow keys or a thumb, and hold the
                 trigger to fire. A radio brings ammunition, repairs and air
                 support, a few calls at a time. There are three difficulties.
@@ -308,7 +319,7 @@
     <div id="briefing-card" class="td-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="briefing-title">
         <div class="td-card">
             <h2 id="briefing-title" class="td-title">TITAN DEFENSE</h2>
-            <p class="td-premise">Titans as tall as skyscrapers are walking out of the fallen city toward the last line, and you are on its gun.</p>
+            <p class="td-premise">Titans as tall as skyscrapers are breaking out of the ground and coming down the runway. The last transports are still getting people out, and you are on the gun that covers them.</p>
             <ul class="td-how">
                 <li id="how-1"></li>
                 <li id="how-2"></li>

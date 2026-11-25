@@ -35,8 +35,9 @@
  * run: each neighboring gun turns to the nearest emerged titan and fires at
  * it. The SET PIECES come on a seeded schedule: a salvo of rockets, a pair
  * of aircraft crossing high, two more from behind the line, a throw of
- * burning wreckage out of the fog, and once, as a run begins, the last
- * transport out.
+ * burning wreckage out of the fog. AND THE TRANSPORTS, which are what the
+ * fight is for: one lifts away as a run begins, and one more for every
+ * titan that falls (`away`), each low and slow over the bay to the left.
  */
 
 import { seeded } from './skyline.min.js';
@@ -82,6 +83,8 @@ export function createAmbient(ambient) {
         // When each thing a set piece uses is free again.
         free: { rockets: 0, aircraft: 0, wreckage: 0 },
         transport: false,
+        // How many transports have left, of those the run has earned.
+        sent: 0,
         begun: 0
     };
 }
@@ -92,7 +95,7 @@ export function lengthOf(piece, pieces) {
         case 'salvo': return (piece.rockets.length - 1) * pieces.salvo.gap + pieces.salvo.seconds + pieces.salvo.bloom;
         case 'pair': return (pieces.pair.span * 2) / pieces.pair.speed;
         case 'flyover': return Math.hypot(piece.drift, pieces.flyover.to[0] - pieces.flyover.from[0], pieces.flyover.to[1] - pieces.flyover.from[1]) / pieces.flyover.speed;
-        case 'wreckage': return pieces.wreckage.seconds + pieces.wreckage.splash.rise + pieces.wreckage.splash.fall;
+        case 'wreckage': return pieces.wreckage.seconds + pieces.wreckage.splash.life;
         case 'transport': return distance(pieces.transport.from, pieces.transport.to) / pieces.transport.speed;
         default: return 0;
     }
@@ -146,28 +149,40 @@ export function drawPiece(kind, at, random, config) {
 
 /**
  * The set pieces that begin now. Called once a frame with the run's clock,
- * whether the hush holds, when an air strike lands (or null), and the
- * strength. A run's first step sends the last transport out. After that one
- * piece begins whenever one is due, the hush is not on, no strike is
- * landing, and what it would use is free. Held back, it waits `settle`
- * seconds after whatever held it.
+ * whether the hush holds, when an air strike lands (or null), the strength,
+ * and `away`, how many transports the run has earned so far (one as it
+ * begins, and one for every titan down). A run's first step sends the first
+ * transport out. After that one piece begins whenever one is due, the hush
+ * is not on, no strike is landing, and what it would use is free. Held
+ * back, it waits `settle` seconds after whatever held it.
+ *
+ * A TRANSPORT THAT HAS BEEN EARNED DOES NOT WAIT FOR THE HUSH. It is the
+ * answer to a titan falling, and on a busy run another titan is nearly
+ * always climbing out by then. It flies low over the bay behind and to the
+ * left, nowhere near where a titan arrives. It does wait for the sky to be
+ * clear of other aircraft, and for a strike to land.
  */
-export function stepAmbient(state, { time, hush, strikeAt = null, strength }, config) {
+export function stepAmbient(state, { time, hush, strikeAt = null, strength, away = 0 }, config) {
     const P = config.ambient.pieces;
     const begun = [];
     if (!(strength > 0)) return begun;
+    const striking = strikeAt !== null && Math.abs(strikeAt - time) < P.clear;
+    const send = () => {
+        const piece = { kind: 'transport', at: time };
+        state.free.aircraft = time + lengthOf(piece, P);
+        begun.push(piece);
+        state.begun += 1;
+        state.sent += 1;
+    };
     if (!state.transport) {
         state.transport = true;
         // Only at the very start of a run. A run joined part way in has no
-        // transport still leaving.
-        if (time < 1) {
-            const piece = { kind: 'transport', at: time };
-            state.free.aircraft = time + lengthOf(piece, P);
-            begun.push(piece);
-            state.begun += 1;
-        }
+        // transport still leaving, and is owed none for what fell before.
+        if (time < 1) send();
+        state.sent = Math.max(state.sent, away);
+    } else if (away > state.sent && !striking && state.free.aircraft <= time) {
+        send();
     }
-    const striking = strikeAt !== null && Math.abs(strikeAt - time) < P.clear;
     if (hush || striking) {
         state.next = Math.max(state.next, time + P.settle);
         return begun;
@@ -281,21 +296,20 @@ export function aircraftOf(piece, time, pieces) {
 
 /**
  * A throw of wreckage at `time`: `{ point, turn, flying }` in the air, then
- * `{ point, splash }` where it lands, `splash` the height of the white
- * column, and null before and after.
+ * `{ point, landed }` where it went in, `landed` the seconds since, for as
+ * long as its ring of foam lasts, and null before and after. (The splash
+ * itself is thrown into the air once, as it lands, and outlives this:
+ * motes.js `splashOf`.)
  */
 export function wreckageAt(piece, time, wreckage) {
     const age = time - piece.at;
     if (age < 0) return null;
     if (age < wreckage.seconds) {
-        return { point: arcAt(piece.from, piece.to, wreckage.peak, age / wreckage.seconds), turn: age * piece.spin, flying: true, splash: 0 };
+        return { point: arcAt(piece.from, piece.to, wreckage.peak, age / wreckage.seconds), turn: age * piece.spin, flying: true, landed: null };
     }
-    const S = wreckage.splash;
     const after = age - wreckage.seconds;
-    if (after >= S.rise + S.fall) return null;
-    // Up fast, and down slower.
-    const up = after < S.rise ? after / S.rise : 1 - (after - S.rise) / S.fall;
-    return { point: piece.to, turn: 0, flying: false, splash: S.height * Math.sin(up * Math.PI / 2) };
+    if (after >= wreckage.splash.life) return null;
+    return { point: piece.to, turn: 0, flying: false, landed: after };
 }
 
 // ---- The answering layer: the neighboring guns ------------------------------------
@@ -365,6 +379,34 @@ export function roundTo(from, to, index, shot, guns) {
 export function gunPoint(index, config) {
     const spot = config.ambient.guns.spots[index];
     return [spot.x, config.world.ridge.top + config.ambient.guns.height, spot.z];
+}
+
+// ---- The line takes losses --------------------------------------------------------
+
+/**
+ * How many losses the line has taken, from the LOWEST the emplacement's
+ * health has been this run: one for each of `losses.at` it has been down
+ * to. It only ever grows: what is lost stays lost.
+ */
+export function lossesOf(lowest, max, losses) {
+    const share = max > 0 ? lowest / max : 1;
+    return losses.at.filter((mark) => share <= mark + 1e-9).length;
+}
+
+/** Whether neighboring gun `index` is out, at a count of losses. */
+export function gunLost(index, count, losses) {
+    return losses.guns.slice(0, count).includes(index);
+}
+
+/** Whether searchlight `index` is dark, at a count of losses: one of them,
+ *  from the second loss on. */
+export function lightLost(index, count, losses) {
+    return count >= 2 && index === losses.light;
+}
+
+/** The share of the line's soldiers that are gone, at a count of losses. */
+export function soldiersLost(count, losses) {
+    return count > 0 ? losses.soldiers[Math.min(count, losses.soldiers.length) - 1] : 0;
 }
 
 // ---- The base layer: embers -------------------------------------------------------

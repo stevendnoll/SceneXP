@@ -9,6 +9,19 @@
  * what stands up out of it: crests against the fog, and lines of white. So
  * the vertices really move, and the tops of the waves are white.
  *
+ * AND IT HAS TO READ AS WATER (Steve's look at T6: "The water doesn't really
+ * read as water - could we have higher waves?"). Higher waves, yes: a long
+ * swell three times the height of the first sea's tallest wave, with the
+ * water set lower so that no crest reaches the airfield. But height alone
+ * would not do it in a band four degrees tall, so three more things say
+ * water. ITS COLOR is a deep blue-green, where it was a gray near the
+ * runway's own. IT SHINES: seen at a glancing angle water is a mirror of the
+ * sky, and the face of a wave turned toward the eye is dark, so the swells
+ * are light and dark where they were one tone, and the sun, low behind the
+ * city, glitters off whatever facet is turned to it. AND IT BREAKS: where a
+ * crest comes in against the land's edge, spray goes up over it, which is
+ * the one part of a wave a seat this low sees whole (`breakerStations`).
+ *
  * GERSTNER WAVES, NOT SINES. A sine has crests and troughs of one shape and
  * reads as corrugated iron (High Water's first lesson, www/highwater/js/
  * water.js). A Gerstner wave carries the water forward at a crest and back in
@@ -35,9 +48,10 @@
  * distance is faded out before it gets there (`reach`).
  */
 
-import { onSpit } from './world.min.js';
+import { onSpit, landHalf } from './world.min.js';
 import { shipParts } from './landmarks.min.js';
 import { solidOf, partMaterial } from './landmarkview.min.js';
+import { breakerOf } from './motes.min.js';
 
 const TAU = Math.PI * 2;
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -114,8 +128,18 @@ export function glsl(value) {
 
 /**
  * The shader text for this sea: `head` declares the uniforms and the
- * function, `move` is the line that moves a vertex, and `foam` the line that
- * whitens a crest. Written from `waveNumbers`, one block a wave.
+ * function, `move` is the line that moves a vertex, `foam` the line that
+ * whitens a crest, and `shine` the lines that make it a mirror. Written
+ * from `waveNumbers`, one block a wave.
+ *
+ * THE SHINE IS TWO THINGS, both worked out from the facet's own normal
+ * (which flat shading takes from the moved surface, so it is the wave's).
+ * `seaGraze` is how glancing the view of this facet is: all of it on flat
+ * water far off, and little on the face of a wave turned toward the eye, so
+ * the sky's light is on the flats and the backs of the swells and their
+ * faces stay deep. `seaSpark` is the sun: bright only where a facet is
+ * turned to throw it at the eye. Both are added light, on top of what the
+ * scene's own lights give the water's color.
  */
 export function seaChunk(sea) {
     const lines = waveNumbers(sea).map((wave) => [
@@ -141,8 +165,15 @@ export function seaChunk(sea) {
             '}'
         ].join('\n'),
         move: `vec3 seaMove = seaWave( transformed );\n\ttransformed += seaMove;\n\tvSeaCrest = seaMove.y / ${glsl(greatest(sea))};`,
-        tail: 'uniform vec3 uSeaFoam;\nvarying float vSeaCrest;',
-        foam: `diffuseColor.rgb = mix( diffuseColor.rgb, uSeaFoam, smoothstep( ${glsl(sea.cap[0])}, ${glsl(sea.cap[1])}, vSeaCrest ) );`
+        tail: 'uniform vec3 uSeaFoam;\nuniform vec3 uSeaSky;\nuniform vec3 uSeaGlint;\nuniform vec3 uSeaSun;\nvarying float vSeaCrest;',
+        foam: `diffuseColor.rgb = mix( diffuseColor.rgb, uSeaFoam, smoothstep( ${glsl(sea.cap[0])}, ${glsl(sea.cap[1])}, vSeaCrest ) );`,
+        shine: [
+            'vec3 seaView = normalize( vViewPosition );',
+            `float seaGraze = pow( 1.0 - clamp( dot( normal, seaView ), 0.0, 1.0 ), ${glsl(sea.shine.power)} );`,
+            'vec3 seaSunView = normalize( ( viewMatrix * vec4( uSeaSun, 0.0 ) ).xyz );',
+            `float seaSpark = pow( max( dot( normal, normalize( seaSunView + seaView ) ), 0.0 ), ${glsl(sea.shine.sharp)} );`,
+            'totalEmissiveRadiance += uSeaSky * seaGraze + uSeaGlint * seaSpark;'
+        ].join('\n\t')
     };
 }
 
@@ -150,17 +181,57 @@ const ANCHORS = {
     vertexHead: '#include <common>',
     vertexMove: '#include <begin_vertex>',
     fragmentHead: '#include <common>',
-    fragmentFoam: '#include <color_fragment>'
+    fragmentFoam: '#include <color_fragment>',
+    // After three has worked the facet's normal out, and before its lights.
+    fragmentShine: '#include <emissivemap_fragment>'
 };
 
 /**
+ * How glancing a view of a facet is, 0 to 1: the shader's `seaGraze` as
+ * plain numbers. `normal` and `toEye` are unit vectors.
+ */
+export function grazeOf(normal, toEye, shine) {
+    const facing = Math.max(0, Math.min(1, normal[0] * toEye[0] + normal[1] * toEye[1] + normal[2] * toEye[2]));
+    return (1 - facing) ** shine.power;
+}
+
+/**
+ * How brightly a facet throws the sun at the eye, 0 to 1: the shader's
+ * `seaSpark` as plain numbers. All three are unit vectors, `toSun` and
+ * `toEye` from the facet.
+ */
+export function sparkOf(normal, toSun, toEye, shine) {
+    const half = [toSun[0] + toEye[0], toSun[1] + toEye[1], toSun[2] + toEye[2]];
+    const length = Math.hypot(half[0], half[1], half[2]) || 1;
+    return Math.max(0, (normal[0] * half[0] + normal[1] * half[1] + normal[2] * half[2]) / length) ** shine.sharp;
+}
+
+/** The way to the sun, as a unit vector, from the config's light. */
+export function sunWay(light) {
+    const flat = Math.cos(light.sun.elevation);
+    return [Math.sin(light.sun.bearing) * flat, Math.sin(light.sun.elevation), -Math.cos(light.sun.bearing) * flat];
+}
+
+/**
+ * How much of its shine the sea has when the weather is `dark` of the way
+ * to the storm (0 to 1): `{ sky, glint }`, each a share. The sky's light on
+ * the water thins to `shine.storm` of itself, and the sun's glitter goes
+ * out altogether, since the storm has covered the sun.
+ */
+export function shineAt(dark, shine) {
+    const d = clamp01(dark);
+    return { sky: shine.sky * (1 - (1 - shine.storm) * d), glint: shine.glint * (1 - d) };
+}
+
+/**
  * Splice the sea into a built-in material's shader. Returns false, and
- * leaves the shader alone, if any of the four lines it hangs on is missing,
+ * leaves the shader alone, if any of the five lines it hangs on is missing,
  * which is what a three.js upgrade that reworded one would look like.
  */
 export function spliceSea(shader, sea) {
     const has = shader.vertexShader.includes(ANCHORS.vertexHead) && shader.vertexShader.includes(ANCHORS.vertexMove)
-        && shader.fragmentShader.includes(ANCHORS.fragmentHead) && shader.fragmentShader.includes(ANCHORS.fragmentFoam);
+        && shader.fragmentShader.includes(ANCHORS.fragmentHead) && shader.fragmentShader.includes(ANCHORS.fragmentFoam)
+        && shader.fragmentShader.includes(ANCHORS.fragmentShine);
     if (!has) return false;
     const chunk = seaChunk(sea);
     shader.vertexShader = shader.vertexShader
@@ -168,7 +239,8 @@ export function spliceSea(shader, sea) {
         .replace(ANCHORS.vertexMove, `${ANCHORS.vertexMove}\n\t${chunk.move}`);
     shader.fragmentShader = shader.fragmentShader
         .replace(ANCHORS.fragmentHead, `${ANCHORS.fragmentHead}\n${chunk.tail}`)
-        .replace(ANCHORS.fragmentFoam, `${ANCHORS.fragmentFoam}\n\t${chunk.foam}`);
+        .replace(ANCHORS.fragmentFoam, `${ANCHORS.fragmentFoam}\n\t${chunk.foam}`)
+        .replace(ANCHORS.fragmentShine, `${ANCHORS.fragmentShine}\n\t${chunk.shine}`);
     return true;
 }
 
@@ -297,20 +369,74 @@ export function shipAt(seconds, size, config) {
 }
 
 /**
- * The sea in the scene. `update(seconds, size)` moves it: the clock the
- * waves run on, and the sea's size as a share of its largest (weather.js).
+ * WHERE THE SEA BREAKS ON THE LAND (config `sea.breakers`): a station every
+ * so many meters along each edge of the spit, `{ x, z, side, out }` each.
+ * `x` and `z` are on the land's own edge, where the spray goes up, and
+ * `out` is the point just off it where the water's height is read. The
+ * same every time.
  */
-export function createSea(scene, config, { mobile = false } = {}) {
+export function breakerStations(config) {
+    const B = config.sea.breakers;
+    const out = [];
+    for (const side of [-1, 1]) {
+        for (let depth = B.from; depth <= B.to + 1e-9; depth += B.every) {
+            const edge = side * landHalf(depth, side, config);
+            out.push({ x: edge, z: -depth, side, out: [edge + side * B.off, -depth] });
+        }
+    }
+    return out;
+}
+
+/**
+ * How high the water stands off a station at `seconds`, as a share of the
+ * sea's greatest height (the same measure the foam goes by).
+ */
+export function crestAt(station, seconds, size, sea) {
+    return waveAt(station.out[0], station.out[1], seconds, size, sea).y / greatest(sea);
+}
+
+/**
+ * Whether a crest breaks on a station now, from the water's height there at
+ * three moments in a row (each a share of the sea's greatest): it was
+ * rising, it has just stopped, and where it stopped is over `breakers.at`.
+ * So a crest breaks at its top, once, and is judged by how high that top
+ * was. Returns how hard, 0 to 1 (0 is no break): a crest that only just
+ * clears the mark is a little spray, and one that reaches `breakers.full`
+ * is all of it. `sinceLast` is how long since this station last broke, and
+ * it rests `breakers.rest` seconds between.
+ */
+export function breakOf(earlier, before, after, sinceLast, breakers) {
+    if (!(before >= breakers.at) || !(before > earlier) || after > before || sinceLast < breakers.rest) return 0;
+    return 0.3 + 0.7 * clamp01((before - breakers.at) / (breakers.full - breakers.at));
+}
+
+/**
+ * The sea in the scene. `update(seconds, size, dark, now)` moves it: the
+ * clock the waves run on, the sea's size as a share of its largest, how
+ * dark the weather has made it (both weather.js), and what time it is on
+ * the clock the spray is drawn by, if that is another. `motes` is the pool
+ * its spray is thrown into (moteview.js), the page's one.
+ */
+export function createSea(scene, config, { mobile = false, motes = null } = {}) {
     const sea = config.sea;
     const grid = seaGrid(config, { mobile });
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(grid.positions, 3));
     geometry.setIndex(grid.index);
 
+    const shine = sea.shine;
+    const skyTint = new THREE.Color(shine.tint);
+    const sunTint = new THREE.Color(shine.sun);
+    const way = sunWay(config.light);
     const uniforms = {
         uSeaTime: { value: 0 },
         uSeaSize: { value: config.weather.sea.calm },
-        uSeaFoam: { value: new THREE.Color(sea.foam) }
+        uSeaFoam: { value: new THREE.Color(sea.foam) },
+        // The sky's light on the water and the sun's glitter, each as a
+        // color already scaled by how much of it there is now.
+        uSeaSky: { value: skyTint.clone().multiplyScalar(shineAt(0, shine).sky) },
+        uSeaGlint: { value: sunTint.clone().multiplyScalar(shineAt(0, shine).glint) },
+        uSeaSun: { value: new THREE.Vector3(way[0], way[1], way[2]) }
     };
     const material = new THREE.MeshLambertMaterial({ color: sea.color, flatShading: true });
     material.onBeforeCompile = (shader) => {
@@ -327,10 +453,13 @@ export function createSea(scene, config, { mobile = false } = {}) {
     mesh.frustumCulled = false;
 
     // Still water under and beyond the mesh, lower than any trough, so there
-    // is water wherever the mesh is not: past the fog when it lifts, and in
-    // the sliver behind the land's tip.
+    // is water wherever the mesh is not: past the mesh's far edge, and in
+    // the sliver behind the land's tip. THE SAME MATERIAL, so it shines as
+    // the moving water does and there is no line where one gives way to the
+    // other. (Its four corners are far past every wave's reach, so the
+    // shader moves none of them.)
     const span = (config.world.spit.shore + config.world.spit.cityDeep) * 2;
-    const still = new THREE.Mesh(new THREE.PlaneGeometry(span, span), new THREE.MeshLambertMaterial({ color: sea.color }));
+    const still = new THREE.Mesh(new THREE.PlaneGeometry(span, span), material);
     still.rotation.x = -Math.PI / 2;
     still.position.y = sea.level - greatest(sea) - 0.3;
     still.name = 'sea-far';
@@ -352,6 +481,27 @@ export function createSea(scene, config, { mobile = false } = {}) {
     group.add(still, mesh, hull);
     scene.add(group);
 
+    // Where the sea breaks on the land: how high the water stood off each
+    // station a frame ago, and when each last broke.
+    const stations = breakerStations(config).map((station) => ({ station, earlier: null, before: null, last: -Infinity }));
+    let broke = 0;
+
+    /** Throw spray up wherever a crest has just come in against the land. */
+    function breakers(seconds, size, now) {
+        const B = sea.breakers;
+        for (const one of stations) {
+            const after = crestAt(one.station, seconds, size, sea);
+            // The first two looks only note where the water is.
+            const hard = one.earlier === null ? 0 : breakOf(one.earlier, one.before, after, seconds - one.last, B);
+            one.earlier = one.before;
+            one.before = after;
+            if (!(hard > 0)) continue;
+            one.last = seconds;
+            broke += 1;
+            if (motes) motes.emit(breakerOf(one.station, hard, B.seed + broke * 7919, config.motes.breaker, motes.share), now);
+        }
+    }
+
     return {
         group,
         mesh,
@@ -359,10 +509,19 @@ export function createSea(scene, config, { mobile = false } = {}) {
         uniforms,
         grid,
         ship: hull,
-        update(seconds, size) {
+        stations: stations.map((one) => one.station),
+        /** How many times the sea has broken on the land so far. */
+        broke: () => broke,
+        update(seconds, size, dark = 0, now = seconds) {
+            // A clock that has gone backward is a new run: nothing is owed.
+            if (seconds < uniforms.uSeaTime.value) for (const one of stations) { one.earlier = null; one.before = null; one.last = -Infinity; }
             uniforms.uSeaTime.value = seconds;
             uniforms.uSeaSize.value = size;
+            const lit = shineAt(dark, shine);
+            uniforms.uSeaSky.value.copy(skyTint).multiplyScalar(lit.sky);
+            uniforms.uSeaGlint.value.copy(sunTint).multiplyScalar(lit.glint);
             ride(seconds, size);
+            breakers(seconds, size, now);
         }
     };
 }
