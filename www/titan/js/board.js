@@ -4,24 +4,42 @@
  *
  * Steve's QA is screenshots, and a screenshot cannot carry a sound. So the
  * board plays each voice alone, at the gun or out on the field at three
- * distances, and a few short sequences that answer the round's questions
- * by ear: is a long burst tiring, does a titan walking in sound enormous,
- * does a footfall come from where it lands. Every cue is made by sound.js,
+ * distances, and short sequences that answer each round's questions by
+ * ear: is a long burst tiring, does a titan sound enormous from its climb
+ * to its fall, does a boulder coming in sound like one, does an air strike
+ * go over, and is the wind there without being a woosh (`Bed off` takes it
+ * away, to tell it from everything else). Every cue is made by sound.js,
  * exactly as a run makes it, and played by the same audio.js.
  *
  * The sequences are PURE (`boardSequence`), so what each one plays is
  * tested. The panel is plain buttons, built here only on a QA host, and
  * styled through the CSSOM, which the page's policy allows (style-src
- * 'self') where a style attribute it would not.
+ * 'self') where a style attribute it would not. main.js fetches this
+ * module only when `?board` asks for it, so no visitor downloads it.
  */
 
-import { cueOf } from './sound.min.js';
+import { cueOf, pathCue, hear, hearSetting } from './sound.min.js';
+import { blastsOf, aircraftAt } from './airstrike.min.js';
+import { arcOf } from './rubble.min.js';
 
-/** Voices heard at the gun, and voices heard out on the field. */
-export const AT_GUN = Object.freeze(['gun', 'flak', 'rocket', 'lance', 'reload', 'reloaded', 'mark']);
-export const ON_FIELD = Object.freeze(['stone', 'dirt', 'airburst', 'blast', 'footfall']);
-/** The three distances a field voice is played at, in meters. */
+/** Voices heard at the gun, voices heard out on the field, and the ones
+ *  that move (heard only in the sequences, along their way). */
+export const AT_GUN = Object.freeze([
+    'gun', 'flak', 'rocket', 'lance', 'reload', 'reloaded', 'empty', 'swap', 'mark',
+    'radio', 'refused', 'weld', 'icon', 'taken', 'alarm', 'blow'
+]);
+export const ON_FIELD = Object.freeze([
+    'stone', 'dirt', 'airburst', 'blast', 'bomb', 'footfall', 'rumble', 'breach', 'roar', 'heave', 'groan',
+    'death', 'fall', 'hurl', 'shatter', 'impact', 'neighbor', 'howitzer', 'launch', 'collapse', 'thunder'
+]);
+export const MOVING = Object.freeze(['jet', 'incoming', 'airliner']);
+/** The three distances a field voice is played at, in meters, and the
+ *  further ones for what is only ever far off. */
 export const DISTANCES = Object.freeze([80, 300, 650]);
+export const FAR = Object.freeze([1100, 1700, 2400]);
+const FAR_VOICES = new Set(['collapse', 'thunder']);
+/** How far a field voice is played at. */
+export const distancesOf = (voice) => (FAR_VOICES.has(voice) ? FAR : DISTANCES);
 
 /** The sequences, each with the words on its button. */
 export const SEQUENCES = Object.freeze([
@@ -29,8 +47,17 @@ export const SEQUENCES = Object.freeze([
     { name: 'walk', label: 'A Walker walks in' },
     { name: 'apex', label: 'Walker, then Apex, at 400 m' },
     { name: 'sweep', label: 'Footfalls, left to right' },
-    { name: 'race', label: 'Near and far together' }
+    { name: 'race', label: 'Near and far together' },
+    { name: 'titan', label: 'A titan, climb to fall' },
+    { name: 'rubble', label: 'A boulder thrown at you' },
+    { name: 'strike', label: 'An air strike' },
+    { name: 'flyover', label: 'Jets, then a transport' },
+    { name: 'line', label: 'The line firing' },
+    { name: 'storm', label: 'Thunder, far then near' }
 ]);
+
+/** A titan of a sequence: a Walker 300 meters out, straight ahead. */
+const TITAN = Object.freeze({ x: 0, z: -300, height: 100, rise: 7.5 });
 
 /** A point on the plain `range` meters out, `degrees` right of ahead. */
 function spot(range, degrees) {
@@ -46,14 +73,18 @@ function later(cue, after) {
 /**
  * What a sequence plays: `{ cues, firing }`, every cue already carrying its
  * own delay, and `firing` the seconds the bed should hold back for, as it
- * does while the visitor fires.
+ * does while the visitor fires. `config` is the whole config.
  */
-export function boardSequence(name, listener, S, rng = Math.random) {
+export function boardSequence(name, listener, config, rng = Math.random) {
+    const S = config.sound;
     const cues = [];
     let firing = 0;
     const add = (voice, at, after, extra = {}) => {
         const cue = later(cueOf(voice, at, listener, S, { ...extra, rng }), after);
         if (cue) cues.push(cue);
+    };
+    const take = (list, after = 0) => {
+        for (const cue of list) if (cue) cues.push(later(cue, after));
     };
     if (name === 'burst') {
         // Four seconds of the machine gun at its own rate, with the chips
@@ -79,29 +110,92 @@ export function boardSequence(name, listener, S, rng = Math.random) {
         // half apart.
         add('footfall', spot(150, -20), 0, { size: 100 });
         add('footfall', spot(650, 20), 0, { size: 100 });
+    } else if (name === 'titan') {
+        // Through the hearing itself, as a run hears it, 300 meters out: the
+        // climb with its three breaks, the call, two steps, a blow, a knee,
+        // and the death and the fall.
+        const whereOf = () => TITAN;
+        const at = (events, after) => take(hear({ last: new Map() }, events, listener, S, {
+            whereOf, sizeOf: () => TITAN.height, fallSeconds: config.fall.seconds, rng
+        }), after);
+        at([{ type: 'released', id: 1 }], 0);
+        [1.5, 4, 6.5].forEach((t) => at([{ type: 'breach', id: 1, x: TITAN.x, z: TITAN.z, height: TITAN.height }], t));
+        at([{ type: 'risen', id: 1 }], 7.5);
+        at([{ type: 'footfall', id: 1, x: -6, z: TITAN.z }], 10);
+        at([{ type: 'footfall', id: 1, x: 6, z: TITAN.z + 32 }], 12);
+        at([{ type: 'windup', id: 1 }], 14);
+        at([{ type: 'strike', id: 1 }], 16.5);
+        at([{ type: 'stagger', id: 1 }], 19);
+        at([{ type: 'death', id: 1 }], 22);
+    } else if (name === 'rubble') {
+        // A boulder from a titan 400 meters out, followed all the way in,
+        // and landing on the berm.
+        const rock = { from: [12, 70, -400], to: [4, 11, -12], peak: 60, seconds: 4.5 };
+        add('hurl', [12, 60, -400], 0, { size: 100 });
+        cues.push(pathCue('incoming', (t) => arcOf(rock, Math.min(1, Math.max(0, t / rock.seconds))), 0, rock.seconds, 0, listener, S, { rng }));
+        add('impact', rock.to, rock.seconds - 0.05);
+    } else if (name === 'strike') {
+        // An air strike called on a spot 420 meters out, a little right:
+        // the two aircraft over, and the five blasts, as a run hears it.
+        const lands = config.radio.air.delay;
+        const strike = { x: 120, z: -400, lands: lands * config.sim.hz };
+        const plan = {
+            lands,
+            aircraft: [0, 1].map((i) => (t) => {
+                const one = aircraftAt(strike, t, config).find((plane) => plane.index === i);
+                return one ? one.pos : null;
+            }),
+            blasts: blastsOf(strike, config).map((b) => ({ at: b.at, point: [b.x, config.airstrike.blasts.height, b.z] }))
+        };
+        add('radio', null, 0);
+        take(hear({ last: new Map() }, [{ type: 'strike-marked', x: strike.x, z: strike.z }], listener, S, {
+            time: 0, strikePlan: () => plan, rng
+        }));
+    } else if (name === 'flyover') {
+        const P = config.ambient.pieces;
+        const sky = (piece) => hearSetting({ last: new Map() }, [{ kind: 'piece', piece }], listener, S, { time: piece.at, pieces: P, rng });
+        take(sky({ kind: 'pair', at: 0, side: 1, range: 540 }));
+        take(sky({ kind: 'transport', at: 0 }), 9);
+    } else if (name === 'line') {
+        // The neighbors' bursts either side, and a howitzer over each
+        // shoulder.
+        const spots = config.ambient.guns.spots;
+        const top = config.world.ridge.top + config.ambient.guns.height;
+        for (let i = 0; i < 16; i++) {
+            const gun = spots[i % spots.length];
+            add('neighbor', [gun.x, top, gun.z], i * 0.15);
+        }
+        add('howitzer', [-70, 14, 25], 3);
+        add('howitzer', [75, 14, 20], 4.5);
+    } else if (name === 'storm') {
+        add('thunder', spot(2300, -30), 0);
+        add('thunder', spot(1150, 25), 8);
     }
     return { cues, firing };
 }
 
-/** A field voice, `range` meters straight ahead. */
+/** A field voice, `range` meters straight ahead, or a voice at the gun. */
 export function boardCue(voice, range, listener, S, rng = Math.random) {
-    return cueOf(voice, range ? spot(range, 0) : null, listener, S, { rng, size: voice === 'footfall' ? 100 : 0 });
+    const spec = S.voices[voice];
+    const size = spec && spec.size ? spec.size.of : 0;
+    const length = spec && spec.sustain ? 3 : 0;
+    return cueOf(voice, range ? spot(range, 0) : null, listener, S, { rng, size, length });
 }
 
 /**
  * Put the board on the page. `onVoice(voice, range)` plays one voice
- * (`range` null at the gun), `onSequence(name)` a sequence, and
- * `onStorm(on)` holds the bed at the storm's height or lets it go.
- * Returns the panel.
+ * (`range` null at the gun), `onSequence(name)` a sequence, `onStorm(on)`
+ * holds the bed at the storm's height or lets it go, and `onBed(off)`
+ * takes the bed away or brings it back. Returns the panel.
  */
-export function installBoard({ doc, onVoice, onSequence, onStorm }) {
+export function installBoard({ doc, onVoice, onSequence, onStorm, onBed }) {
     const panel = doc.createElement('div');
     panel.id = 'qa-board';
     panel.setAttribute('role', 'region');
     panel.setAttribute('aria-label', 'Sound board');
     Object.assign(panel.style, {
         position: 'fixed', left: '8px', bottom: '8px', zIndex: '130', maxHeight: '70vh', overflowY: 'auto',
-        width: 'min(360px, calc(100vw - 16px))', padding: '8px', font: '12px/1.3 ui-monospace, Menlo, monospace',
+        width: 'min(380px, calc(100vw - 16px))', padding: '8px', font: '12px/1.3 ui-monospace, Menlo, monospace',
         color: '#f3ece2', background: 'rgba(0, 0, 0, 0.78)', borderRadius: '8px'
     });
     const row = (title) => {
@@ -129,21 +223,27 @@ export function installBoard({ doc, onVoice, onSequence, onStorm }) {
     const head = doc.createElement('div');
     head.textContent = 'Sound board (turns the sound on)';
     panel.appendChild(head);
-    const gun = row('At the gun');
-    for (const voice of AT_GUN) button(gun, voice, () => onVoice(voice, null));
-    for (const voice of ON_FIELD) {
-        const line = row(voice);
-        for (const range of DISTANCES) button(line, `${range} m`, () => onVoice(voice, range));
-    }
-    const seq = row('Listen');
-    for (const one of SEQUENCES) button(seq, one.label, () => onSequence(one.name));
     const bed = row('The bed');
+    let off = false;
+    const offButton = button(bed, 'Bed off', () => {
+        off = !off;
+        offButton.textContent = off ? 'Bed on' : 'Bed off';
+        onBed(off);
+    });
     let storm = false;
     const stormButton = button(bed, 'Hold the storm', () => {
         storm = !storm;
         stormButton.textContent = storm ? 'Let the storm go' : 'Hold the storm';
         onStorm(storm);
     });
+    const seq = row('Listen');
+    for (const one of SEQUENCES) button(seq, one.label, () => onSequence(one.name));
+    const gun = row('At the gun');
+    for (const voice of AT_GUN) button(gun, voice, () => onVoice(voice, null));
+    for (const voice of ON_FIELD) {
+        const line = row(voice);
+        for (const range of distancesOf(voice)) button(line, `${range} m`, () => onVoice(voice, range));
+    }
     doc.body.appendChild(panel);
     return panel;
 }

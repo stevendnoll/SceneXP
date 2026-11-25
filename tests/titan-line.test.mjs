@@ -517,3 +517,29 @@ describe('the shapes, on real three', () => {
         expect(small.state().helis).toBe(K.helis.spots.filter((one) => one.phone).length);
     });
 });
+
+describe('WHAT THE LINE FIRES IS TOLD TO THE SOUND, ONCE (T8 round 2)', () => {
+    let THREE;
+    beforeAll(async () => {
+        THREE = await loadRealThree();
+        globalThis.THREE = THREE;
+    });
+    afterAll(() => { delete globalThis.THREE; });
+
+    test('each howitzer\'s shell from its muzzle and each helicopter\'s round, as many as are drawn, and the reports empty when taken', async () => {
+        const { createLineView } = await import('../www/titan/js/lineview.js');
+        const view = createLineView(new THREE.Scene(), CONFIG, { motes: { emit: () => {} } });
+        const titans = [{ living: true, stage: 'emerged', range: 300, chest: [20, 60, -300] }];
+        for (let t = 0; t <= 60; t += 1 / 30) view.sync({ time: t, clock: t, delta: 1 / 30, titans, strength: 0.65 });
+        const heard = view.takeHeard();
+        const state = view.state();
+        expect(heard.filter((one) => one.kind === 'howitzer')).toHaveLength(state.shells);
+        expect(heard.filter((one) => one.kind === 'round')).toHaveLength(state.rounds);
+        expect(state.shells).toBeGreaterThan(2);
+        for (const one of heard) expect(one.point).toHaveLength(3);
+        expect(view.takeHeard()).toEqual([]);
+        view.sync({ time: 61, clock: 61, delta: 1 / 30, titans, strength: 0.65 });
+        view.reset();
+        expect(view.takeHeard()).toEqual([]);
+    });
+});

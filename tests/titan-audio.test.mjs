@@ -19,7 +19,7 @@
 import { installFakeAudio, endAll, reaches } from './helpers/fake-audio.mjs';
 
 const { createAudio, fillReverb } = await import('../www/titan/js/audio.js');
-const { cueOf } = await import('../www/titan/js/sound.js');
+const { cueOf, pathCue } = await import('../www/titan/js/sound.js');
 const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
 
 const S = CONFIG.sound;
@@ -96,22 +96,50 @@ function passed(filter, lo, hi, rate) {
  * Each layer of the voice just played, read back from the graph: its
  * source, its filter (for noise), and its envelope's peak, rise and fall.
  */
+/** A slow wave moving a parameter (a tremolo or a vibrato): an oscillator
+ *  into a gain that is connected to a parameter, not to a node. */
+const isWobble = (n) => n.kind === 'oscillator' && n.to[0] && n.to[0].kind === 'gain' && n.to[0].to[0] && !n.to[0].to[0].kind;
+
 function layersOf(nodes) {
-    const sources = nodes.filter((n) => n.kind === 'oscillator' || n.kind === 'source');
+    const sources = nodes.filter((n) => (n.kind === 'oscillator' || n.kind === 'source') && !isWobble(n));
     return sources.map((source) => {
-        const first = source.to[0];
-        const filter = first.kind === 'filter' ? first : null;
-        const env = filter ? filter.to[0] : first;
+        let at = source.to[0];
+        const filter = at.kind === 'filter' ? at : null;
+        if (filter) at = filter.to[0];
+        // Past a tremolo's own gain, to the envelope: the gain that rises.
+        let trem = null;
+        while (at && !(at.gain && at.gain.calls.some((c) => c[0] === 'linear'))) {
+            trem = at;
+            at = at.to[0];
+        }
+        const env = at;
         const calls = env.gain.calls;
         const set = calls.find((c) => c[0] === 'set');
         const peak = calls.find((c) => c[0] === 'linear');
         const fall = calls.find((c) => c[0] === 'target');
         return {
-            source, filter, env,
-            peak: peak[1], start: set[2], attack: peak[2] - set[2], decay: fall[3],
+            source, filter, trem, env, tone: source.kind === 'oscillator',
+            peak: peak[1], start: set[2], attack: peak[2] - set[2], hold: fall[2] - peak[2], decay: fall[3],
             hz: source.kind === 'oscillator' ? source.frequency.calls[0][1] : null
         };
     });
+}
+
+/** The power of a wave of unit height at `hz` through a filter node (or
+ *  none), summed over its harmonics: this file's own, from the Fourier
+ *  series of each wave and the spec's filter. */
+function wavePower(wave, hz, filter, rate) {
+    let sum = 0;
+    for (let n = 1; n * hz < rate / 2 && n <= 400; n++) {
+        const a = wave === 'sawtooth' ? 2 / (Math.PI * n)
+            : wave === 'square' ? (n % 2 ? 4 / (Math.PI * n) : 0)
+                : wave === 'triangle' ? (n % 2 ? 8 / (Math.PI * Math.PI * n * n) : 0)
+                    : (n === 1 ? 1 : 0);
+        if (!a) continue;
+        const h = filter ? response(filter.type, filter.frequency.value, filter.Q.value, n * hz, rate) : 1;
+        sum += a * a / 2 * h;
+    }
+    return sum;
 }
 
 /** A layer's energy (the integral of its power over time), all of it or
@@ -372,7 +400,8 @@ describe('A LAYER\'S GAIN IS ITS LOUDNESS, WHATEVER ITS FILTER (High Water\'s le
             for (const layer of voice.layers) {
                 if (layer.tone) continue;
                 const before = record.nodes.length;
-                const probe = { ...voice, layers: [{ ...layer, to: undefined, at: 0 }] };
+                // Kept, so a long list of probes never meets the cap.
+                const probe = { ...voice, keep: true, layers: [{ ...layer, to: undefined, at: 0 }] };
                 S.voices.__probe = probe;
                 audio.play([{ voice: '__probe', delay: 0, gain: 1, pan: 0, muffle: null, wet: 0, rate: 1 }]);
                 delete S.voices.__probe;
@@ -383,6 +412,28 @@ describe('A LAYER\'S GAIN IS ITS LOUDNESS, WHATEVER ITS FILTER (High Water\'s le
                 expect(rms / layer.gain).toBeLessThan(1.03);
             }
         }
+    });
+
+    test('A TITAN\'S THROAT TOO: a sawtooth or a triangle, through its own filter or none, comes out at its gain', async () => {
+        const audio = make();
+        audio.setOn(true);
+        const rate = ctx().sampleRate;
+        let checked = 0;
+        for (const voice of Object.values(S.voices)) {
+            for (const layer of voice.layers) {
+                if (!layer.tone || (!layer.through && !layer.wave)) continue;
+                const before = record.nodes.length;
+                S.voices.__probe = { ...voice, keep: true, sustain: false, layers: [{ ...layer, to: undefined, at: 0, through: layer.through ? { ...layer.through, to: undefined } : undefined }] };
+                audio.play([{ voice: '__probe', delay: 0, gain: 1, pan: 0, muffle: null, wet: 0, rate: 1 }]);
+                delete S.voices.__probe;
+                const [got] = layersOf(record.nodes.slice(before));
+                expect(got.source.type).toBe(layer.wave || 'sine');
+                const rms = got.peak * Math.sqrt(wavePower(got.source.type, layer.hz, got.filter, rate));
+                expect([layer.wave, layer.hz, rms / layer.gain > 0.97 && rms / layer.gain < 1.03]).toEqual([layer.wave, layer.hz, true]);
+                checked += 1;
+            }
+        }
+        expect(checked).toBeGreaterThan(15);
     });
 
     test('and a sine at a gain comes out at that RMS too: its peak is the gain times the root of two', async () => {
@@ -473,30 +524,67 @@ describe('A CROWD OF SMALL SOUNDS NEVER CROWDS OUT THE ONES THAT MATTER', () => 
 });
 
 describe('THE BED', () => {
-    /** The bed's bus, found by its wiring: the gusts' swells move a gain,
-     *  and that gain feeds the bus. */
+    const B = S.bed;
+    const G = B.wind.gusts;
+    /** The bed's parts, found by their wiring: the rumble's lowpass leads to
+     *  the bus, and a wind band leads through the wind's level and the gust
+     *  gain to the same bus. */
     async function bedOn() {
         const audio = make();
         audio.setOn(true);
         await settle();
-        const swell = record.nodes.find((n) => n.kind === 'oscillator');
-        const depth = swell.to[0];
-        const gust = record.nodes.find((n) => n.kind === 'gain' && n.gain === depth.to[0]);
-        return { audio, bus: gust.to[0] };
+        const low = record.nodes.find((n) => n.kind === 'filter' && n.type === 'lowpass' && n.frequency.value === B.rumble.hz);
+        const rumble = low.to[0].to[0];
+        const bus = rumble.to[0];
+        const band = record.nodes.find((n) => n.kind === 'filter' && n.type === 'bandpass' && n.frequency.value === B.wind.bands[0].hz);
+        const wind = band.to[0].to[0];
+        const gust = wind.to[0];
+        return { audio, bus, wind, gust, rumble };
     }
 
-    test('wind and rumble start when the sound does and run on their own, looping', async () => {
-        await bedOn();
+    test('wind and rumble start when the sound does and run on their own, looping, and nothing in them swells forever', async () => {
+        const { bus, gust } = await bedOn();
         const loops = record.nodes.filter((n) => n.kind === 'source' && n.loop);
-        expect(loops).toHaveLength(S.bed.wind.bands.length + 1);
+        expect(loops).toHaveLength(B.wind.bands.length + 1);
         for (const source of loops) {
             expect(source.started).toBeDefined();
             expect(source.stopped).toBeUndefined();
+            expect(reaches(source, bus)).toBe(true);
         }
-        // The gusts are slow swells, well under a breath.
-        const gusts = record.nodes.filter((n) => n.kind === 'oscillator');
-        expect(gusts).toHaveLength(S.bed.wind.gusts.length);
-        for (const g of gusts) expect(g.frequency.value).toBeLessThan(0.2);
+        expect(gust.to[0]).toBe(bus);
+        // No slow oscillator anywhere in the bed: the gusts are a schedule.
+        expect(record.nodes.filter((n) => n.kind === 'oscillator')).toHaveLength(0);
+    });
+
+    test('THE GUSTS ARE SCHEDULED AHEAD on the audio clock, one at a time, between the floor and a gust\'s top', async () => {
+        const { gust } = await bedOn();
+        const events = gust.gain.calls.filter((c) => c[0] === 'target');
+        // It starts at the floor: a breath, not a gust.
+        expect(gust.gain.values[0]).toBe(G.floor);
+        expect(events.length).toBeGreaterThanOrEqual(2);
+        const last = events[events.length - 1];
+        expect(last[2]).toBeGreaterThan(ctx().currentTime + G.ahead / 2);
+        for (let i = 0; i < events.length; i++) {
+            expect(events[i][1]).toBeGreaterThanOrEqual(G.floor);
+            expect(events[i][1]).toBeLessThanOrEqual(Math.max(...G.peak));
+            if (i) expect(events[i][2]).toBeGreaterThan(events[i - 1][2]);
+        }
+        // Up and down by turns.
+        events.forEach((e, i) => expect(e[1] === G.floor).toBe(i % 2 === 1));
+    });
+
+    test('more gusts are scheduled only once half of those ahead have been used', async () => {
+        const { audio, gust } = await bedOn();
+        const count = () => gust.gain.calls.length;
+        const first = count();
+        ctx().currentTime += G.ahead * 0.3;
+        audio.bed({ weather: 0, firing: false });
+        expect(count()).toBe(first);
+        ctx().currentTime += G.ahead;
+        audio.bed({ weather: 0, firing: false });
+        expect(count()).toBeGreaterThan(first);
+        const events = gust.gain.calls.filter((c) => c[0] === 'target');
+        expect(events[events.length - 1][2]).toBeGreaterThan(ctx().currentTime + G.ahead / 2);
     });
 
     test('a steady storm is not an event a frame for the audio thread', async () => {
@@ -508,17 +596,136 @@ describe('THE BED', () => {
         expect(count()).toBe(after);
     });
 
-    test('firing steps the bed back quickly, and letting go brings it back slowly', async () => {
+    test('the wind follows the storm, and the board can take the bed away', async () => {
+        const { audio, wind, rumble } = await bedOn();
+        audio.bed({ weather: 1 });
+        expect(lastTarget(wind.gain)[1]).toBeCloseTo(B.wind.storm, 9);
+        audio.bed({ weather: 1, off: true });
+        expect(lastTarget(wind.gain)[1]).toBe(0);
+        expect(lastTarget(rumble.gain)[1]).toBe(0);
+    });
+
+    test('FIRING STEPS THE BED AND THE SETTING BACK TOGETHER, quickly, and letting go brings them back slowly', async () => {
         const { audio, bus } = await bedOn();
-        // Both the wind and the rumble reach the speakers through it.
-        for (const source of record.nodes.filter((n) => n.kind === 'source' && n.loop)) expect(reaches(source, bus)).toBe(true);
+        const setting = record.nodes.find((n) => n.kind === 'gain' && n !== bus && n.gain.value === S.setting);
+        expect(setting).toBeTruthy();
         audio.bed({ weather: 0, firing: true });
-        const down = lastTarget(bus.gain);
-        expect([down[1], down[3]]).toEqual([S.bed.duck, S.bed.attack]);
+        expect([lastTarget(bus.gain)[1], lastTarget(bus.gain)[3]]).toEqual([B.duck, B.attack]);
+        expect([lastTarget(setting.gain)[1], lastTarget(setting.gain)[3]]).toEqual([S.setting * B.duck, B.attack]);
         audio.bed({ weather: 0, firing: false });
-        const up = lastTarget(bus.gain);
-        expect([up[1], up[3]]).toEqual([1, S.bed.release]);
-        expect(S.bed.release).toBeGreaterThan(S.bed.attack * 5);
+        expect([lastTarget(bus.gain)[1], lastTarget(bus.gain)[3]]).toEqual([1, B.release]);
+        expect([lastTarget(setting.gain)[1], lastTarget(setting.gain)[3]]).toEqual([S.setting, B.release]);
+        expect(B.release).toBeGreaterThan(B.attack * 5);
+        expect(S.setting).toBeLessThan(1);
+    });
+});
+
+describe('ROUND 2 IN THE GRAPH', () => {
+    async function on() {
+        const audio = make();
+        audio.setOn(true);
+        await settle();
+        return audio;
+    }
+
+    test('A MOVING SOUND IS MOVED: its level, side, dullness and every pitch in it follow its path', async () => {
+        const audio = await on();
+        const cue = pathCue('jet', (t) => [-800 + 200 * t, 200, -300], 0, 8, 0, EYE, S, { rng: still });
+        const before = record.nodes.length;
+        audio.play([cue]);
+        const nodes = record.nodes.slice(before);
+        const t0 = ctx().currentTime + S.ahead + cue.delay;
+        const out = nodes[0];
+        const ramps = out.gain.calls.filter((c) => c[0] === 'linear');
+        expect(ramps).toHaveLength(cue.path.length - 1);
+        ramps.forEach((r, i) => {
+            expect(r[1]).toBeCloseTo(cue.path[i + 1].gain, 9);
+            expect(r[2]).toBeCloseTo(t0 + cue.path[i + 1].at, 9);
+        });
+        const pan = nodes.find((n) => n.kind === 'panner');
+        expect(pan.pan.calls.filter((c) => c[0] === 'linear').map((c) => c[1])).toEqual(cue.path.slice(1).map((p) => p.pan));
+        const air = nodes.find((n) => n.kind === 'filter' && n.type === 'lowpass' && n.Q.value === S.air.q && n.frequency.calls.length > 2);
+        expect(air.frequency.calls.filter((c) => c[0] === 'exp').map((c) => c[1])).toEqual(cue.path.slice(1).map((p) => p.muffle));
+        for (const layer of layersOf(nodes)) {
+            const base = S.voices.jet.layers.find((l) => Math.abs(l.hz * cue.rate * cue.path[0].rate - layer.filter.frequency.calls[0][1]) < 1e-6);
+            expect(base).toBeTruthy();
+            const pitched = layer.filter.frequency.calls.filter((c) => c[0] === 'exp').map((c) => c[1]);
+            pitched.forEach((hz, i) => expect(hz).toBeCloseTo(base.hz * cue.rate * cue.path[i + 1].rate, 6));
+        }
+        // It holds for the whole way.
+        for (const layer of layersOf(nodes)) expect(layer.hold).toBeCloseTo(cue.length - layer.attack, 6);
+    });
+
+    test('A TREMBLE CAN NEVER OPEN A CLOSED LAYER: it moves a gain of its own, between none and all, before the envelope', async () => {
+        const audio = await on();
+        const before = record.nodes.length;
+        audio.play([cueOf('roar', [0, 85, -300], EYE, S, { rng: still, size: 100 })]);
+        const nodes = record.nodes.slice(before);
+        const trembling = layersOf(nodes).filter((l) => l.trem);
+        expect(trembling.length).toBe(S.voices.roar.layers.filter((l) => l.tremolo).length);
+        for (const layer of trembling) {
+            const wobble = nodes.find((n) => isWobble(n) && n.to[0].to[0] === layer.trem.gain);
+            expect(wobble).toBeTruthy();
+            const depth = wobble.to[0].gain.value;
+            expect(layer.trem.gain.value + depth).toBeLessThanOrEqual(1 + 1e-9);
+            expect(layer.trem.gain.value - depth).toBeGreaterThanOrEqual(-1e-9);
+            // And nothing wobbles the envelope itself.
+            expect(nodes.some((n) => isWobble(n) && n.to[0].to[0] === layer.env.gain)).toBe(false);
+            expect(wobble.stopped).toBeCloseTo(layer.source.stopped, 9);
+        }
+        // The vibrato moves the tone's detune, in cents.
+        const vib = nodes.find((n) => isWobble(n) && n.to[0].gain.value === S.voices.roar.layers[0].vibrato.cents);
+        expect(vib).toBeTruthy();
+    });
+
+    test('a repair crackles for as long as it takes, and then lets go', async () => {
+        const audio = await on();
+        const before = record.nodes.length;
+        audio.play([cueOf('weld', null, EYE, S, { rng: still, length: 5 })]);
+        for (const layer of layersOf(record.nodes.slice(before))) {
+            expect(layer.attack + layer.hold).toBeCloseTo(5, 9);
+            expect(layer.source.stopped).toBeGreaterThan(layer.start + 5);
+        }
+        // Beside the gun, a little to the right.
+        expect(record.nodes.slice(before).find((n) => n.kind === 'panner').pan.value).toBe(S.voices.weld.pan);
+    });
+
+    test('a cue sent to the setting\'s bus goes there, and its own bus otherwise', async () => {
+        const audio = await on();
+        const setting = record.nodes.find((n) => n.kind === 'gain' && n.gain.value === S.setting);
+        const before = record.nodes.length;
+        audio.play([cueOf('blast', [0, 0, -500], EYE, S, { rng: still, bus: 'setting' }), cueOf('blast', [0, 0, -500], EYE, S, { rng: still })]);
+        const outs = record.nodes.slice(before).filter((n) => n.kind === 'panner' || (n.kind === 'filter' && n.to.some((t) => t.kind === 'gain' && t !== n)));
+        const toSetting = record.nodes.slice(before).filter((n) => n.to.includes(setting));
+        expect(toSetting).toHaveLength(1);
+        expect(outs.length).toBeGreaterThan(0);
+    });
+
+    test('CUT: a new run stops everything the last one scheduled, footfalls on their way and aircraft included, and the bed plays on', async () => {
+        const audio = await on();
+        const loops = record.nodes.filter((n) => n.kind === 'source' && n.loop && n.stopped === undefined);
+        const before = record.nodes.length;
+        audio.play([
+            cueOf('footfall', [0, 0, -600], EYE, S, { rng: still, size: 100 }),
+            pathCue('jet', (t) => [-800 + 200 * t, 200, -300], 0, 8, 0, EYE, S, { rng: still }),
+            cueOf('bomb', [0, 14, -400], EYE, S, { rng: still, after: 9 })
+        ]);
+        const made = record.nodes.slice(before);
+        expect(audio.state().live).toBe(3);
+        const now = ctx().currentTime;
+        expect(audio.cut()).toBe(3);
+        expect(audio.state().live).toBe(0);
+        for (const source of made.filter((n) => n.kind === 'oscillator' || n.kind === 'source')) {
+            expect(source.stopped).toBeLessThanOrEqual(now + 0.15 + 1e-9);
+        }
+        for (const out of made.filter((n) => n.kind === 'gain' && n.gain.calls.some((c) => c[0] === 'cancel'))) {
+            expect(lastTarget(out.gain)[1]).toBe(0);
+        }
+        expect(made.filter((n) => n.kind === 'gain' && n.gain.calls.some((c) => c[0] === 'cancel'))).toHaveLength(3);
+        for (const loop of loops) expect(loop.stopped).toBeUndefined();
+        // Nothing to cut is nothing cut, and a page with no sound has nothing.
+        expect(audio.cut()).toBe(0);
+        expect(make().cut()).toBe(0);
     });
 });
 

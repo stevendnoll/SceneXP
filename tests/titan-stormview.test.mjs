@@ -295,3 +295,29 @@ describe('what it puts in the scene', () => {
         expect(light.intensity).toBe(0);
     });
 });
+
+describe('THE THUNDER IS TOLD OF EVERY STROKE DRAWN, ONCE (T8 round 2)', () => {
+    test('each stroke the governor let through is reported once, and taking the reports empties them', () => {
+        const { view } = make();
+        play(view, 90, (time) => ({ weather: STORM, released: Math.floor(time / 17) }));
+        const { asked, refused } = view.state();
+        const heard = view.takeHeard();
+        expect(asked - refused).toBeGreaterThan(3);
+        expect(heard).toHaveLength(asked - refused);
+        for (const one of heard) expect(one).toEqual({ kind: 'stroke' });
+        expect(view.takeHeard()).toEqual([]);
+    });
+
+    test('a stroke the governor refuses is not drawn, and so is not heard; a new run forgets what was not taken', () => {
+        const strict = { ...CONFIG, comfort: { ...CONFIG.comfort, keep: { ...CONFIG.comfort.keep, storm: CONFIG.comfort.most } } };
+        const built = buildScene(CONFIG, { aspect: 16 / 9 });
+        const view = createStormView(built.scene, built.camera, strict, TITAN_LIGHTNING);
+        play(view, 60, (time) => ({ weather: STORM, released: Math.floor(time / 10) }));
+        expect(view.state().asked).toBeGreaterThan(4);
+        expect(view.takeHeard()).toEqual([]);
+        const open = make().view;
+        play(open, 90, (time) => ({ weather: STORM, released: Math.floor(time / 17) }));
+        open.reset();
+        expect(open.takeHeard()).toEqual([]);
+    });
+});

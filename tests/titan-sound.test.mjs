@@ -8,7 +8,11 @@
  * speaker can play; a titan to the right is heard on the right; any one of
  * the three silences is silence; every round fired is heard and no two
  * alike; a held seam pings at a bounded rate; the background is always
- * quieter than the gun; and every event that sounds is also drawn.
+ * quieter than the gun AS THE EAR HEARS IT, and the wind gusts rather than
+ * blowing on; a thing that moves is followed, late at each place, higher
+ * coming than going; a titan's voice comes from its head and its fall
+ * after its cry; the alarm sounds once; the setting is heard on its own
+ * quieter bus; and every event that sounds is also drawn.
  *
  * How the cues are PLAYED (the graph, the filters, the loudness of a noise
  * layer, the gun's energy above two kilohertz) is tests/titan-audio's.
@@ -16,10 +20,11 @@
 import { readFile } from 'node:fs/promises';
 
 const {
-    SOUNDING, earOf, muffleOf, levelOf, createHearing, resetHearing, cueOf, hear, bedOf, noiseShare, layerEnd, voiceLength
+    SOUNDING, earOf, muffleOf, levelOf, createHearing, resetHearing, cueOf, pathCue, hear, hearSetting, bedOf,
+    nextGust, gustEvents, gustLevel, noiseShare, toneShare, layerEnd, voiceLength
 } = await import('../www/titan/js/sound.js');
 const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
-const { boardSequence, boardCue, AT_GUN, ON_FIELD } = await import('../www/titan/js/board.js');
+const { boardSequence, boardCue, AT_GUN, ON_FIELD, MOVING, distancesOf } = await import('../www/titan/js/board.js');
 
 const S = CONFIG.sound;
 const EYE = { x: 0, y: CONFIG.seat.eyeHeight, z: 0, yaw: 0 };
@@ -272,36 +277,84 @@ describe('A BIGGER TITAN IS A BIGGER FOOTFALL', () => {
     });
 });
 
-describe('THE BED IS ALWAYS QUIETER THAN THE VISITOR (PRD 7.3)', () => {
-    const B = S.bed;
-    /** The RMS of a list of layers all at their height at once. */
-    const rms = (gains) => Math.sqrt(gains.reduce((sum, g) => sum + g * g, 0));
-    /** The bed at its loudest: the storm's wind, both gusts at their top, and the rumble. */
-    const bedTop = (duck) => {
-        const levels = bedOf({ weather: 1, firing: duck }, B);
-        const gusts = 1 + B.wind.gusts.reduce((sum, g) => sum + g.depth, 0);
-        const wind = B.wind.bands.map((band) => levels.wind * band.gain * gusts);
-        return rms([...wind, levels.rumble]) * levels.duck;
-    };
-    const gun = rms(S.voices.gun.layers.map((l) => l.gain));
-    const dB = (a, b) => 20 * Math.log10(a / b);
+// ---- This file's own ear: the A-weighting of IEC 61672 and the spec's filters --
 
-    test('the storm blows harder than the calm, and the rumble is always there', () => {
+/** The A-weighting as a power factor at `f` hertz: how much of a sound at
+ *  that pitch the ear (and a laptop's speaker, near enough) makes of it. */
+function aWeight(f) {
+    const f2 = f * f;
+    const r = (12194 ** 2 * f2 * f2) / ((f2 + 20.6 ** 2) * Math.sqrt((f2 + 107.7 ** 2) * (f2 + 737.9 ** 2)) * (f2 + 12194 ** 2));
+    return (r * 10 ** (2 / 20)) ** 2;
+}
+
+/** |H|^2 of a Web Audio biquad (the spec: a lowpass's Q in decibels). */
+function H2(type, hz, q, f, rate = 48000) {
+    const w0 = 2 * Math.PI * hz / rate;
+    const a = type === 'bandpass' ? Math.sin(w0) / (2 * q) : Math.sin(w0) / (2 * 10 ** (q / 20));
+    const c = Math.cos(w0);
+    const b = type === 'bandpass' ? [a, 0, -a] : type === 'highpass' ? [(1 + c) / 2, -(1 + c), (1 + c) / 2] : [(1 - c) / 2, 1 - c, (1 - c) / 2];
+    const A = [1 + a, -2 * c, 1 - a];
+    const w = 2 * Math.PI * f / rate;
+    const re = (k) => k[0] + k[1] * Math.cos(w) + k[2] * Math.cos(2 * w);
+    const im = (k) => -(k[1] * Math.sin(w) + k[2] * Math.sin(2 * w));
+    return (re(b) ** 2 + im(b) ** 2) / (re(A) ** 2 + im(A) ** 2);
+}
+
+/** Heard power of noise through a filter at RMS `g` (a config gain). */
+function heardNoise(type, hz, q, g) {
+    let num = 0;
+    let den = 0;
+    for (let i = 0; i < 4000; i++) {
+        const f = (i + 0.5) / 4000 * 24000;
+        const h = H2(type, hz, q, f);
+        num += h * aWeight(f);
+        den += h;
+    }
+    return g * g * num / den;
+}
+
+/** Heard power of one round of the gun at its height: each sine counted at
+ *  the bottom of its glide (the least the ear makes of it, so the gun is
+ *  never flattered), each noise layer through its filter. */
+const heardGun = () => S.voices.gun.layers.reduce((sum, l) => sum + (l.tone
+    ? l.gain ** 2 * aWeight(l.to || l.hz)
+    : heardNoise(l.noise, l.hz, l.q, l.gain)), 0);
+
+describe('THE BED IS ALWAYS QUIETER THAN THE VISITOR, AS THE EAR HEARS IT (PRD 7.3)', () => {
+    const B = S.bed;
+    const G = B.wind.gusts;
+    /** The bed's heard power with the wind at `level` and its gust at `gust`. */
+    const heardBed = (level, gust, duck = 1) => {
+        const wind = B.wind.bands.reduce((sum, band) => sum + heardNoise('bandpass', band.hz, band.q, level * band.gain * gust), 0);
+        return (wind + heardNoise('lowpass', B.rumble.hz, B.rumble.q, B.rumble.level)) * duck * duck;
+    };
+    const dB = (a, b) => 10 * Math.log10(a / b);
+
+    test('STEVE\'S QA OF ROUND 1, "too loud": the storm\'s wind at the top of its biggest gust is more than 15 decibels under one round', () => {
+        // It was 5 when he heard it, which a measure of raw RMS had called 12,
+        // because the gun's weight is a thump the ear makes little of.
+        const top = Math.max(...G.peak);
+        expect(dB(heardGun(), heardBed(bedOf({ weather: 1 }, B).wind, top))).toBeGreaterThan(15);
+    });
+
+    test('the calm\'s wind at a gust\'s top is more than 22 under, and between gusts more than 30', () => {
+        const calm = bedOf({ weather: 0 }, B).wind;
+        expect(dB(heardGun(), heardBed(calm, Math.max(...G.peak)))).toBeGreaterThan(22);
+        expect(dB(heardGun(), heardBed(calm, G.floor))).toBeGreaterThan(30);
+    });
+
+    test('and while the visitor fires the bed steps back by at least another 5', () => {
+        const duck = bedOf({ firing: true }, B).duck;
+        expect(bedOf({ firing: false }, B).duck).toBe(1);
+        expect(-dB(duck * duck, 1)).toBeGreaterThan(5);
+    });
+
+    test('the storm blows harder than the calm, the rumble is always there, and the board can take it all away', () => {
         expect(bedOf({ weather: 1 }, B).wind).toBeGreaterThan(bedOf({ weather: 0 }, B).wind * 1.5);
         expect(bedOf({ weather: 0.5 }, B).wind).toBeGreaterThan(bedOf({ weather: 0 }, B).wind);
         expect(bedOf({ weather: 0 }, B).rumble).toBeGreaterThan(0);
-        // And the weather is held to its arc.
         expect(bedOf({ weather: 7 }, B)).toEqual(bedOf({ weather: 1 }, B));
-    });
-
-    test('at its loudest the bed is more than 9 decibels under one round of the gun', () => {
-        expect(dB(gun, bedTop(false))).toBeGreaterThan(9);
-    });
-
-    test('and while the visitor fires it steps back by at least another 5', () => {
-        expect(bedOf({ firing: true }, B).duck).toBeLessThan(1);
-        expect(bedOf({ firing: false }, B).duck).toBe(1);
-        expect(dB(gun, bedTop(true)) - dB(gun, bedTop(false))).toBeGreaterThan(5);
+        expect(bedOf({ weather: 1, off: true }, B)).toMatchObject({ wind: 0, rumble: 0 });
     });
 
     test('the wind is a wind and not a hiss: none of its bands is centered above two kilohertz', () => {
@@ -309,11 +362,350 @@ describe('THE BED IS ALWAYS QUIETER THAN THE VISITOR (PRD 7.3)', () => {
     });
 });
 
+describe('THE WIND GUSTS, AND THEN IT LULLS (Steve\'s QA of round 1, "constant")', () => {
+    const G = S.bed.wind.gusts;
+    /** Ten minutes of gusts from a seeded schedule. */
+    const tenMinutes = (seed) => {
+        const rng = seeded(seed);
+        const gusts = [];
+        let until = 0;
+        while (until < 600) {
+            const gust = nextGust(until, rng, G);
+            gusts.push(gust);
+            until = gust.ends;
+        }
+        return gusts;
+    };
+
+    test('most of the time the wind is under half of a gust, and a real share of it is well up', () => {
+        for (const seed of [1, 2, 3]) {
+            const gusts = tenMinutes(seed);
+            let low = 0;
+            let up = 0;
+            for (let t = 0; t < 600; t += 0.25) {
+                const v = gustLevel(gusts, t, G);
+                if (v < 0.5) low += 1;
+                if (v > 0.6) up += 1;
+            }
+            expect([seed, low / 2400 > 0.5]).toEqual([seed, true]);
+            expect([seed, up / 2400 > 0.1]).toEqual([seed, true]);
+        }
+    });
+
+    test('one gust at a time: each begins after a lull that follows the last one\'s end, and every length is in its range', () => {
+        const gusts = tenMinutes(4);
+        expect(gusts.length).toBeGreaterThan(20);
+        let ends = 0;
+        for (const g of gusts) {
+            expect(g.at - ends).toBeGreaterThanOrEqual(G.lull[0] - 1e-9);
+            expect(g.at - ends).toBeLessThanOrEqual(G.lull[1] + 1e-9);
+            for (const key of ['peak', 'rise', 'hold', 'fall']) {
+                expect([key, g[key] >= G[key][0] && g[key] <= G[key][1]]).toEqual([key, true]);
+            }
+            ends = g.ends;
+        }
+    });
+
+    test('THE LEVEL IS WEB AUDIO\'S OWN CURVE: a gust\'s rise has reached exactly so far when its fall begins', () => {
+        // One gust, rising from the floor toward 0.9 with a time constant of
+        // a third of its rise, held for a second, and then falling.
+        const g = { at: 2, peak: 0.9, rise: 1.5, hold: 1, fall: 4, ends: 8.5 };
+        const top = G.floor + (g.peak - G.floor) * (1 - Math.exp(-(g.rise + g.hold) / (g.rise / 3)));
+        expect(gustLevel([g], 2, G)).toBeCloseTo(G.floor, 12);
+        expect(gustLevel([g], g.at + g.rise + g.hold, G)).toBeCloseTo(top, 12);
+        // And a second into the fall, from there toward the floor.
+        const fell = G.floor + (top - G.floor) * Math.exp(-1 / (g.fall / 3));
+        expect(gustLevel([g], g.at + g.rise + g.hold + 1, G)).toBeCloseTo(fell, 12);
+    });
+
+    test('the level never leaves the floor-to-peak band, and lulls fall back to the floor', () => {
+        const gusts = tenMinutes(5);
+        let least = Infinity;
+        let most = 0;
+        for (let t = 0; t < 600; t += 0.1) {
+            const v = gustLevel(gusts, t, G);
+            least = Math.min(least, v);
+            most = Math.max(most, v);
+        }
+        expect(least).toBeGreaterThanOrEqual(G.floor - 1e-9);
+        expect(least).toBeLessThan(G.floor + 0.02);
+        expect(most).toBeLessThanOrEqual(Math.max(...G.peak) + 1e-9);
+        // The events are exactly two a gust: up from its start, down from its hold's end.
+        const events = gustEvents(gusts.slice(0, 3), G);
+        expect(events).toHaveLength(6);
+        expect(events[1]).toEqual({ at: gusts[0].at + gusts[0].rise + gusts[0].hold, target: G.floor, tau: gusts[0].fall / 3 });
+    });
+});
+
+describe('A THING THAT MOVES IS FOLLOWED (pathCue)', () => {
+    /** A jet crossing ahead from left to right, 300 meters out and 200 up,
+     *  at 200 meters a second, over 8 seconds. */
+    const across = (t) => [-800 + 200 * t, 200, -300];
+    const jet = () => pathCue('jet', across, 0, 8, 0, EYE, S, { rng: still });
+
+    test('each place is heard as late as its own distance: the path starts late, and the nearest place is the loudest', () => {
+        const cue = jet();
+        expect(cue.delay).toBeCloseTo(Math.hypot(800, 187, 300) / 343, 2);
+        const loudest = cue.path.reduce((best, p) => (p.gain > best.gain ? p : best));
+        // Overhead at t = 4, heard about a second later.
+        const overhead = 4 + Math.hypot(0, 187, 300) / 343 - cue.delay;
+        expect(Math.abs(loudest.at - overhead)).toBeLessThan(0.3);
+        expect(cue.length).toBeGreaterThan(6.5);
+        expect(cue.length).toBeLessThan(9);
+    });
+
+    test('it crosses from the left ear to the right', () => {
+        const pans = jet().path.map((p) => p.pan);
+        expect(pans[0]).toBeLessThan(-0.5);
+        expect(pans[pans.length - 1]).toBeGreaterThan(0.5);
+        for (let i = 1; i < pans.length; i++) expect(pans[i]).toBeGreaterThanOrEqual(pans[i - 1] - 1e-9);
+    });
+
+    test('HIGHER COMING THAN GOING, as the sound of it is squeezed and stretched, and never past the limit', () => {
+        const path = jet().path;
+        expect(path[1].rate).toBeGreaterThan(1.05);
+        expect(path[path.length - 2].rate).toBeLessThan(0.95);
+        for (const p of path) {
+            expect(p.rate).toBeLessThanOrEqual(S.path.most + 1e-9);
+            expect(p.rate).toBeGreaterThanOrEqual(1 / S.path.most - 1e-9);
+        }
+        // A thing coming at nearly the speed of sound would be heard many
+        // times too high: the pitch is held to the limit however fast it
+        // comes. (One faster than sound outruns its own noise and is heard
+        // backward, and is held level: nothing here flies that fast.)
+        const fast = pathCue('jet', (t) => [0, 50, -2000 + 330 * t], 0, 6, 0, EYE, S, { rng: still }).path;
+        expect(Math.max(...fast.map((p) => p.rate))).toBeCloseTo(S.path.most, 9);
+        // A voice that has no Doppler share keeps its pitch.
+        const level = pathCue('impact', across, 0, 8, 0, EYE, S, { rng: still }).path;
+        for (const p of level) expect(p.rate).toBeCloseTo(1, 9);
+    });
+
+    test('nothing to follow is nothing heard, and a moment after `now` is heard that much later', () => {
+        expect(pathCue('jet', () => null, 0, 8, 0, EYE, S)).toBeNull();
+        expect(pathCue('jet', across, 5, 5, 0, EYE, S)).toBeNull();
+        const later = pathCue('jet', across, 2, 8, 0, EYE, S, { rng: still });
+        expect(later.delay).toBeCloseTo(2 + Math.hypot(400, 187, 300) / 343, 2);
+    });
+});
+
+describe('THE TITANS (round 2)', () => {
+    const titan = { x: 120, z: -400, height: 100, rise: 7.5 };
+    const whereOf = (id) => (id === 7 ? titan : null);
+    const heard = (events, extra = {}) => hear(createHearing(), events, EYE, S, { whereOf, rng: still, fallSeconds: CONFIG.fall.seconds, ...extra });
+
+    test('climbing out, the ground shakes for the whole climb, and each break in it is heard from where it breaks', () => {
+        const [rumble] = heard([{ type: 'released', id: 7 }]);
+        expect(rumble.voice).toBe('rumble');
+        expect(rumble.length).toBe(7.5);
+        expect(voiceLength(S.voices.rumble, rumble.length)).toBeGreaterThan(7.5);
+        const [crack] = heard([{ type: 'breach', id: 7, x: 120, z: -400, height: 100 }]);
+        expect(crack.voice).toBe('breach');
+        expect(crack.delay).toBeCloseTo(Math.hypot(120, 13, 400) / 343, 3);
+    });
+
+    test('its call comes from its head, late by the distance to it, and an Apex\'s is deeper and louder', () => {
+        const [roar] = heard([{ type: 'risen', id: 7 }]);
+        expect(roar.voice).toBe('roar');
+        expect(roar.delay).toBeCloseTo(Math.hypot(120, 85 - 13, 400) / 343, 3);
+        expect(roar.pan).toBeGreaterThan(0);
+        const apex = hear(createHearing(), [{ type: 'risen', id: 7 }], EYE, S, { whereOf: () => ({ ...titan, height: 200 }), rng: still })[0];
+        expect(apex.rate).toBeLessThan(roar.rate * 0.85);
+        // Its head is twice as high, so it is a little further off: louder still.
+        expect(apex.gain).toBeGreaterThan(roar.gain * 1.2);
+    });
+
+    test('ITS CRY, AND THEN ITS FALL: the body lands as long after the cry as the fall takes, plus the way to the seat', () => {
+        const cues = heard([{ type: 'death', id: 7 }]);
+        expect(cues.map((c) => c.voice)).toEqual(['death', 'fall']);
+        const [, fall] = cues;
+        expect(fall.delay).toBeCloseTo(CONFIG.fall.seconds + Math.hypot(120, 13, 400) / 343, 3);
+    });
+
+    test('a blow lands on the emplacement itself, at once; a windup and a stagger come from the titan', () => {
+        const cues = heard([{ type: 'strike', id: 7 }, { type: 'windup', id: 7 }, { type: 'stagger', id: 7 }, { type: 'throw', id: 7 }]);
+        expect(cues.map((c) => c.voice)).toEqual(['blow', 'heave', 'groan', 'hurl']);
+        expect(cues[0]).toMatchObject({ delay: 0, muffle: null });
+        for (const cue of cues.slice(1)) expect(cue.delay).toBeGreaterThan(1);
+    });
+
+    test('a titan that is gone has no voice', () => {
+        expect(heard([{ type: 'risen', id: 8 }, { type: 'windup', id: 8 }, { type: 'death', id: 8 }])).toEqual([]);
+    });
+});
+
+describe('RUBBLE (round 2)', () => {
+    const rock = { from: [12, 70, -400], to: [4, 11, -12], peak: 60, seconds: 4.5 };
+    const rockOf = (id) => (id === 3 ? rock : null);
+
+    test('A BOULDER COMING IN IS FOLLOWED ALL THE WAY, and its sound ends as it lands, where the impact begins', () => {
+        const [incoming] = hear(createHearing(), [{ type: 'rock', id: 3 }], EYE, S, { time: 20, rockOf, rng: still });
+        expect(incoming.voice).toBe('incoming');
+        const ends = incoming.delay + incoming.length;
+        const [impact] = hear(createHearing(), [{ type: 'rock-landed', id: 3, point: rock.to, damage: 4 }], EYE, S, { rng: still });
+        // The impact is heard `seconds` later than the throw's first moment.
+        expect(Math.abs(ends - (rock.seconds + impact.delay))).toBeLessThan(0.1);
+        // Louder as it comes, and higher in pitch while it closes.
+        const path = incoming.path;
+        expect(path[path.length - 1].gain).toBeGreaterThan(path[0].gain * 3);
+        expect(path[Math.floor(path.length / 2)].rate).toBeGreaterThan(1.05);
+    });
+
+    test('landing short of the line is not heard, as it is not drawn; shot down in the air it shatters', () => {
+        expect(hear(createHearing(), [{ type: 'rock-landed', id: 3, point: [0, 0, -200], damage: 0 }], EYE, S)).toEqual([]);
+        expect(hear(createHearing(), [{ type: 'rock-shattered', id: 3, point: [0, 60, -150] }], EYE, S, { rng: still })[0].voice).toBe('shatter');
+    });
+});
+
+describe('THE RADIO, THE PICKUPS AND THE ALARM (round 2)', () => {
+    test('a call is a chirp when answered and two low beeps when refused, and a repair crackles as long as it takes', () => {
+        const cues = (events) => hear(createHearing(), events, EYE, S, { rng: still }).map((c) => c.voice);
+        expect(cues([{ type: 'call', ok: true }])).toEqual(['radio']);
+        expect(cues([{ type: 'call', ok: false }])).toEqual(['refused']);
+        const [weld] = hear(createHearing(), [{ type: 'repair-start', seconds: 5 }], EYE, S, { rng: still });
+        expect(weld).toMatchObject({ voice: 'weld', length: 5, delay: 0 });
+        expect(voiceLength(S.voices.weld, 5)).toBeGreaterThan(5);
+    });
+
+    test('an icon appearing and taken each chime, a return to the machine gun clunks, and taking a weapon is not heard twice', () => {
+        const cues = (events) => hear(createHearing(), events, EYE, S, { rng: still }).map((c) => c.voice);
+        expect(cues([{ type: 'icon-shown' }])).toEqual(['icon']);
+        expect(cues([{ type: 'icon-taken' }, { type: 'weapon', weapon: 'lance' }])).toEqual(['taken']);
+        expect(cues([{ type: 'weapon', weapon: 'mg' }])).toEqual(['swap']);
+        expect(cues([{ type: 'belt-empty' }])).toEqual(['empty']);
+    });
+
+    test('THE ALARM SOUNDS ONCE, as the health falls through a quarter, and again only after a repair above it', () => {
+        const hearing = createHearing();
+        const hit = (health, amount, time) => hear(hearing, [{ type: 'damaged', health, amount }], EYE, S, { maxHealth: 100, time, rng: still })
+            .map((c) => c.voice);
+        expect(hit(60, 20, 1)).toEqual([]);
+        expect(hit(20, 40, 2)).toEqual(['alarm']);
+        expect(hit(10, 10, 5)).toEqual([]);
+        // Repaired to 45, then knocked back under.
+        expect(hit(40, 5, 9)).toEqual([]);
+        expect(hit(15, 25, 12)).toEqual(['alarm']);
+        // REPAIRED WITH NO BLOW BETWEEN (a repair is not an event), from 15
+        // to 50, and knocked straight back under: it sounds again.
+        expect(hit(20, 30, 20)).toEqual(['alarm']);
+        // Straight from full to under a quarter in one blow sounds too, and
+        // landing exactly on the line is under it.
+        expect(hear(createHearing(), [{ type: 'damaged', health: 10, amount: 90 }], EYE, S, { maxHealth: 100 }).map((c) => c.voice)).toEqual(['alarm']);
+        expect(hear(createHearing(), [{ type: 'damaged', health: 25, amount: 5 }], EYE, S, { maxHealth: 100 }).map((c) => c.voice)).toEqual(['alarm']);
+    });
+});
+
+describe('THE AIR STRIKE (round 2)', () => {
+    test('two aircraft followed over and five bombs, each where and when its blast is drawn, late by its distance', () => {
+        const planes = [0, 1].map((i) => (t) => (t > 3 && t < 12 ? [-700 + 150 * (t - 3) + i * 40, 230, -400] : null));
+        const blasts = [8.6, 8.9, 9.3, 9.6, 9.9].map((at, i) => ({ at, point: [-60 + i * 30, 14, -400] }));
+        const cues = hear(createHearing(), [{ type: 'strike-marked', x: 0, z: -400 }], EYE, S, {
+            time: 2, strikePlan: () => ({ lands: 10, aircraft: planes, blasts }), rng: still
+        });
+        expect(cues.map((c) => c.voice)).toEqual(['jet', 'jet', 'bomb', 'bomb', 'bomb', 'bomb', 'bomb']);
+        cues.slice(2).forEach((bomb, i) => {
+            const b = blasts[i];
+            expect(bomb.delay).toBeCloseTo(b.at - 2 + Math.hypot(b.point[0], b.point[1] - 13, b.point[2]) / 343, 3);
+        });
+        // The aircraft are first heard when they first appear, and late.
+        expect(cues[0].delay).toBeGreaterThan(1 + 1.5);
+    });
+
+    test('no strike, no sound', () => {
+        expect(hear(createHearing(), [{ type: 'strike-marked' }], EYE, S, { strikePlan: () => null })).toEqual([]);
+    });
+});
+
+describe('THE SETTING, ON ITS OWN QUIETER BUS (round 2)', () => {
+    const P = CONFIG.ambient.pieces;
+    const storm = { near: CONFIG.lightning.nearMetres, far: CONFIG.lightning.farMetres, closing: 0 };
+    const heard = (happenings, extra = {}) => hearSetting(createHearing(), happenings, EYE, S, { pieces: P, storm, rng: still, ...extra });
+
+    test('a neighbor\'s round, a howitzer, and a tower in the city coming down seconds later', () => {
+        const cues = heard([
+            { kind: 'round', point: [-27, 13, -5] },
+            { kind: 'howitzer', point: [-80, 14, 30] },
+            { kind: 'topple', point: [200, 0, -1400], after: 2.9 }
+        ]);
+        expect(cues.map((c) => c.voice)).toEqual(['neighbor', 'howitzer', 'collapse']);
+        expect(cues[2].delay).toBeCloseTo(2.9 + Math.hypot(200, 13, 1400) / 343, 3);
+        for (const voice of ['neighbor', 'howitzer', 'collapse', 'launch', 'airliner', 'thunder']) {
+            expect([voice, S.voices[voice].bus]).toEqual([voice, 'setting']);
+        }
+    });
+
+    test('THE NEIGHBORS ARE A RATTLE, NOT A WALL: four guns\' rounds in one frame are one sound, and a second of them is at most one a gap', () => {
+        const hearing = createHearing();
+        const guns = CONFIG.ambient.guns.spots.map((spot) => ({ kind: 'round', point: [spot.x, 13, spot.z] }));
+        expect(hearSetting(hearing, guns, EYE, S, { time: 1, rng: still })).toHaveLength(1);
+        let count = 0;
+        for (let i = 0; i < 60; i++) count += hearSetting(hearing, guns, EYE, S, { time: 2 + i / 60, rng: still }).length;
+        expect(count).toBeLessThanOrEqual(Math.ceil(1 / S.voices.neighbor.gap) + 1);
+        expect(count).toBeGreaterThanOrEqual(Math.floor(1 / S.voices.neighbor.gap) - 1);
+        // One voice's gap never holds back another.
+        const both = hearSetting(createHearing(), [...guns, { kind: 'howitzer', point: [-80, 14, 30] }], EYE, S, { time: 1, rng: still });
+        expect(both.map((c) => c.voice)).toEqual(['neighbor', 'howitzer']);
+    });
+
+    test('THUNDER COMES FROM THE LIGHTNING\'S OWN RANGE: three to seven seconds late, and sooner as the storm closes in', () => {
+        const delays = (closing) => {
+            const rng = seeded(9);
+            return Array.from({ length: 40 }, () => hearSetting(createHearing(), [{ kind: 'stroke' }], EYE, S, {
+                storm: { ...storm, closing }, rng
+            })[0].delay);
+        };
+        const far = delays(0);
+        const near = delays(1);
+        for (const d of [...far, ...near]) {
+            expect(d).toBeGreaterThan(CONFIG.lightning.nearMetres / 343 - 0.01);
+            expect(d).toBeLessThan(CONFIG.lightning.farMetres / 343 + 0.01);
+        }
+        const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
+        expect(mean(near)).toBeLessThan(mean(far) - 1.5);
+    });
+
+    test('a salvo is each rocket leaving and each landing, the landings on the setting\'s bus', () => {
+        const piece = { kind: 'salvo', at: 10, rockets: [
+            { at: 10, from: [-50, 16, 60], to: [100, 0, -650] },
+            { at: 10.16, from: [30, 16, 60], to: [120, 0, -660] }
+        ] };
+        const cues = heard([{ kind: 'piece', piece }], { time: 10 });
+        expect(cues.map((c) => c.voice)).toEqual(['launch', 'blast', 'launch', 'blast']);
+        expect(cues[1].bus).toBe('setting');
+        expect(cues[1].delay).toBeCloseTo(P.salvo.seconds + Math.hypot(100, 13, 650) / 343, 3);
+    });
+
+    test('a pair of jets is two followed across, a transport is one airliner, and wreckage is silent', () => {
+        const pair = heard([{ kind: 'piece', piece: { kind: 'pair', at: 0, side: 1, range: 540 } }]);
+        expect(pair.map((c) => [c.voice, c.bus])).toEqual([['jet', 'setting'], ['jet', 'setting']]);
+        expect(pair[0].path[0].pan).toBeLessThan(0);
+        const transport = heard([{ kind: 'piece', piece: { kind: 'transport', at: 0 } }]);
+        expect(transport.map((c) => c.voice)).toEqual(['airliner']);
+        expect(heard([{ kind: 'piece', piece: { kind: 'wreckage', at: 0, from: [0, 30, -690], to: [-300, -8, -300] } }])).toEqual([]);
+    });
+
+    test('UNDER CALMER EFFECTS the loudest bangs are softened, and nothing else is', () => {
+        for (const [voice, spec] of Object.entries(S.voices)) {
+            const plain = cueOf(voice, null, EYE, S, { rng: still });
+            const calm = cueOf(voice, null, EYE, S, { rng: still, calm: true });
+            expect([voice, calm.gain / plain.gain]).toEqual([voice, spec.loud ? S.calm : 1]);
+        }
+        expect(S.calm).toBeLessThan(0.8);
+        for (const voice of ['blow', 'bomb', 'fall', 'thunder', 'howitzer', 'death', 'roar']) expect([voice, S.voices[voice].loud]).toEqual([voice, true]);
+    });
+});
+
 describe('THE RECIPES', () => {
     const voices = Object.entries(S.voices);
 
-    test('every voice the hearing can name is in the config, and every one in the config is reachable', () => {
+    test('every voice in the config is reachable from an event or a happening, and every event kind that sounds makes one', () => {
         const named = new Set();
+        const titan = { x: 0, z: -300, height: 100, rise: 7.5 };
+        const extra = {
+            whereOf: () => titan, sizeOf: () => 100, maxHealth: 100, fallSeconds: 2,
+            rockOf: () => ({ from: [0, 70, -300], to: [0, 11, -12], peak: 50, seconds: 3 }),
+            strikePlan: () => ({ lands: 10, aircraft: [(t) => [-500 + 100 * t, 230, -300]], blasts: [{ at: 10, point: [0, 14, -300] }] }),
+            rng: still
+        };
         const events = [
             ...['mg', 'flak', 'rockets', 'lance'].map((weapon) => ({ type: 'fired', weapon })),
             { type: 'hit', weak: true, point: spot(200), weapon: 'mg' },
@@ -321,22 +713,39 @@ describe('THE RECIPES', () => {
             { type: 'burst', weapon: 'rockets', point: spot(200) },
             { type: 'burst', weapon: 'flak', point: spot(200) },
             footfall(300),
-            { type: 'reload-start' },
-            { type: 'reload-end' }
+            { type: 'reload-start' }, { type: 'reload-end' },
+            { type: 'released', id: 1 }, { type: 'breach', id: 1, x: 0, z: -300, height: 100 }, { type: 'risen', id: 1 },
+            { type: 'windup', id: 1 }, { type: 'strike', id: 1 }, { type: 'stagger', id: 1 }, { type: 'death', id: 1 },
+            { type: 'throw', id: 1 }, { type: 'rock', id: 1 }, { type: 'rock-shattered', point: spot(150) },
+            { type: 'rock-landed', point: spot(12), damage: 5 },
+            { type: 'call', ok: true }, { type: 'call', ok: false }, { type: 'repair-start', seconds: 5 },
+            { type: 'strike-marked', x: 0, z: -300 }, { type: 'icon-shown' }, { type: 'icon-taken' },
+            { type: 'weapon', weapon: 'mg' }, { type: 'belt-empty' }, { type: 'damaged', health: 10, amount: 30 }
         ];
         for (const event of events) {
-            for (const cue of hear(createHearing(), [event], EYE, S, { rng: still })) named.add(cue.voice);
+            for (const cue of hear(createHearing(), [event], EYE, S, extra)) named.add(cue.voice);
         }
-        expect([...named].sort()).toEqual(Object.keys(S.voices).sort());
-        // And every event kind that sounds made at least one of them.
-        const kinds = new Set(events.filter((e) => hear(createHearing(), [e], EYE, S).length).map((e) => e.type));
+        const kinds = new Set(events.filter((e) => hear(createHearing(), [e], EYE, S, extra).length).map((e) => e.type));
         expect([...kinds].sort()).toEqual([...SOUNDING].sort());
+        const happenings = [
+            { kind: 'round', point: [-27, 13, -5] }, { kind: 'howitzer', point: [-80, 14, 30] },
+            { kind: 'topple', point: [0, 0, -1300] }, { kind: 'stroke' },
+            { kind: 'piece', piece: { kind: 'salvo', at: 0, rockets: [{ at: 0, from: [0, 16, 60], to: [0, 0, -650] }] } },
+            { kind: 'piece', piece: { kind: 'transport', at: 0 } }
+        ];
+        for (const cue of hearSetting(createHearing(), happenings, EYE, S, {
+            pieces: CONFIG.ambient.pieces, storm: { near: 1100, far: 2400, closing: 0.5 }, rng: still
+        })) named.add(cue.voice);
+        expect([...named].sort()).toEqual(Object.keys(S.voices).sort());
     });
 
     test('EVERY FILTER\'S Q IS CHOSEN: a browser\'s default rings', () => {
         for (const [name, voice] of voices) {
             for (const layer of voice.layers) {
-                if (layer.tone) continue;
+                if (layer.tone) {
+                    if (layer.through) expect([name, typeof layer.through.q]).toEqual([name, 'number']);
+                    continue;
+                }
                 expect([name, ['bandpass', 'lowpass', 'highpass'].includes(layer.noise)]).toEqual([name, true]);
                 expect([name, typeof layer.q]).toEqual([name, 'number']);
             }
@@ -349,38 +758,74 @@ describe('THE RECIPES', () => {
     test('A LOWPASS NEVER PEAKS: its Q is in decibels in Web Audio, and nothing over -3 is flat', () => {
         const lowpasses = [S.air.q, S.bed.rumble.q];
         for (const [, voice] of voices) {
-            for (const layer of voice.layers) if (layer.noise === 'lowpass' || layer.noise === 'highpass') lowpasses.push(layer.q);
+            for (const layer of voice.layers) {
+                if (layer.noise === 'lowpass' || layer.noise === 'highpass') lowpasses.push(layer.q);
+                if (layer.through && layer.through.type !== 'bandpass') lowpasses.push(layer.through.q);
+            }
         }
-        expect(lowpasses.length).toBeGreaterThan(5);
+        expect(lowpasses.length).toBeGreaterThan(10);
         for (const q of lowpasses) expect(q).toBeLessThanOrEqual(-3);
     });
 
-    test('every layer rises, falls, is heard and ends, and a voice is over in a few seconds at most', () => {
+    test('every layer rises, falls, is heard and ends, and a tremble never goes deeper than all the way', () => {
         for (const [name, voice] of voices) {
-            expect([name, voice.layers.length > 0, ['gun', 'world', 'hud'].includes(voice.bus)]).toEqual([name, true, true]);
+            expect([name, voice.layers.length > 0, ['gun', 'world', 'hud', 'setting'].includes(voice.bus)]).toEqual([name, true, true]);
             for (const layer of voice.layers) {
                 expect([name, layer.attack > 0, layer.decay > 0, layer.gain > 0, layer.gain <= 1, layer.hz > 0])
                     .toEqual([name, true, true, true, true, true]);
                 if (layer.to !== undefined) expect([name, layer.to > 0, layer.glide > 0]).toEqual([name, true, true]);
-                expect(layerEnd(layer)).toBeGreaterThan(layer.attack);
+                if (layer.tremolo) expect([name, layer.tremolo.depth > 0 && layer.tremolo.depth <= 1]).toEqual([name, true]);
+                if (layer.wave) expect([name, ['sine', 'sawtooth', 'triangle', 'square'].includes(layer.wave)]).toEqual([name, true]);
+                expect(layerEnd(layer, voice)).toBeGreaterThan(layer.attack);
             }
-            expect([name, voiceLength(voice) < 6]).toEqual([name, true]);
+            expect([name, voiceLength(voice, 3) < 20]).toEqual([name, true]);
         }
     });
 
-    test('A PHONE HEARS EVERY DEEP VOICE: each with energy under 200 hertz also has a layer above 400', () => {
+    test('THE VOICES THAT COME OFTEN NEVER PILE UP: at its fastest, none keeps more than a quarter of the cap sounding', () => {
+        // How many a second each can come at most: its weapon's rate, or
+        // one a gap.
+        const fastest = {
+            gun: CONFIG.gun.roundsPerSecond,
+            flak: CONFIG.weapons.flak.perSecond,
+            airburst: CONFIG.weapons.flak.perSecond,
+            stone: 1 / S.voices.stone.gap,
+            dirt: 1 / S.voices.dirt.gap,
+            mark: 1 / S.voices.mark.gap,
+            neighbor: 1 / S.voices.neighbor.gap
+        };
+        for (const [name, rate] of Object.entries(fastest)) {
+            expect([name, rate * voiceLength(S.voices[name]) <= S.mobileCap / 4]).toEqual([name, true]);
+        }
+    });
+
+    test('A PHONE HEARS EVERY DEEP VOICE: each with energy under 200 hertz also has a layer centered at 400 or above', () => {
+        const middle = (l) => (l.tone ? (l.through ? l.through.hz : l.hz) : (l.noise === 'bandpass' ? l.hz : 0));
         for (const [name, voice] of voices) {
-            const deep = voice.layers.some((l) => (l.tone && l.hz < 200) || l.noise === 'lowpass');
+            const deep = voice.layers.some((l) => (l.tone && !l.through && l.hz < 200) || l.noise === 'lowpass');
             if (!deep) continue;
-            const reaches = voice.layers.some((l) => !l.tone && l.noise === 'bandpass' && l.hz >= 400);
-            expect([name, reaches]).toEqual([name, true]);
+            expect([name, voice.layers.some((l) => middle(l) >= 400)]).toEqual([name, true]);
         }
     });
 
-    test('the visitor\'s own shots and a titan\'s footfall are never dropped for room', () => {
-        for (const name of ['gun', 'flak', 'rocket', 'lance', 'footfall', 'blast']) expect([name, S.voices[name].keep]).toEqual([name, true]);
+    test('the visitor\'s own shots, a titan\'s footfall and call, and everything coming at the seat are never dropped for room', () => {
+        for (const name of ['gun', 'flak', 'rocket', 'lance', 'footfall', 'blast', 'roar', 'death', 'fall', 'blow', 'incoming', 'impact', 'jet', 'bomb']) {
+            expect([name, S.voices[name].keep]).toEqual([name, true]);
+        }
         expect(S.voices.gun.gap).toBe(0);
         expect(S.mobileCap).toBeLessThan(S.cap);
+    });
+
+    test('a tone\'s loudness counts every harmonic it has: a sine\'s power is a half, a sawtooth\'s and a triangle\'s a third, a square\'s one', () => {
+        const rate = 48000;
+        expect(toneShare('sine', 100, null, rate)).toBeCloseTo(0.5, 9);
+        // A sawtooth from -1 to 1 has a power of a third, a square of one,
+        // and a triangle of a third (their harmonics add up to that).
+        expect(toneShare('sawtooth', 50, null, rate)).toBeCloseTo(1 / 3, 2);
+        expect(toneShare('square', 50, null, rate)).toBeCloseTo(1, 1);
+        expect(toneShare('triangle', 50, null, rate)).toBeCloseTo(1 / 3, 2);
+        // Through a narrow band, far less.
+        expect(toneShare('sawtooth', 60, { type: 'bandpass', hz: 400, q: 1.6 }, rate)).toBeLessThan(0.05);
     });
 });
 
@@ -414,37 +859,56 @@ describe('HOW MUCH OF THE SPECTRUM A FILTER PASSES (noiseShare)', () => {
 });
 
 describe('EVERY SOUND HAS A VISIBLE TWIN (PRD 17.4)', () => {
-    test('every event kind that makes a sound is also handed to whatever draws it', async () => {
+    test('every event kind that makes a sound is also handed to whatever draws it, or drawn from the state it changes', async () => {
         const main = await readFile(new URL('../www/titan/js/main.js', import.meta.url), 'utf8');
         const start = main.indexOf('function handle(events');
         const body = main.slice(start, main.indexOf('\n}\n', start));
         const drawn = new Set([...body.matchAll(/case '([a-z-]+)':/g)].map((m) => m[1]));
-        // The reload is drawn from the gun's state, not from its events:
-        // the gun dips and comes back (gunview.js reloadPose), and the HUD
-        // counts it down. Named here so nothing else can slip in this way.
-        const FROM_STATE = new Set(['reload-start', 'reload-end']);
-        expect(main).toMatch(/reload: gun\.reloading > 0/);
+        // Drawn from the rules' state rather than from the event, each named
+        // here with what draws it, so nothing else can slip in this way.
+        const FROM_STATE = {
+            'reload-start': /reload: gun\.reloading > 0/, // the gun dips (gunview reloadPose)
+            'reload-end': /reload: gun\.reloading > 0/,
+            released: /frameRise|riseShare/, // the climb is posed from the titan's own state
+            risen: /frameRise|riseShare/,
+            windup: /drawTitans/, // the arm going up is the titan's pose
+            stagger: /drawTitans/,
+            throw: /rubbleView\.sync/, // the boulder in its hand, then in the air
+            'repair-start': /welder\.sync\(sim\.state\.radio\.repair > 0/, // the welder's sparks
+            'strike-marked': /strikeView\.sync\(sim\.state\.radio\.strike/, // the marker and the aircraft
+            damaged: /health: sim\.state\.health/ // the HUD's bar, red under a quarter
+        };
         for (const kind of SOUNDING) {
-            expect([kind, drawn.has(kind) || FROM_STATE.has(kind)]).toEqual([kind, true]);
+            if (drawn.has(kind)) continue;
+            expect([kind, kind in FROM_STATE]).toEqual([kind, true]);
+            expect([kind, FROM_STATE[kind].test(main)]).toEqual([kind, true]);
         }
         // And the hearing is handed exactly those events, in the same place.
         expect(body).toMatch(/hear\(hearing, events,/);
+    });
+
+    test('the setting is heard from what each view says it began, taken every frame, sound or none', async () => {
+        const main = await readFile(new URL('../www/titan/js/main.js', import.meta.url), 'utf8');
+        const start = main.indexOf('function hearTheSetting(');
+        const body = main.slice(start, main.indexOf('\n}\n', start));
+        for (const view of ['ambient', 'line', 'storm']) expect(body).toMatch(new RegExp(`${view}\\.takeHeard\\(\\)`));
+        // Taken before the sound is asked about, so nothing waits to be heard late.
+        expect(body.indexOf('takeHeard')).toBeLessThan(body.indexOf('audio.isOn()'));
     });
 });
 
 describe('THE SOUND BOARD\'S SEQUENCES (board.js, a QA host only)', () => {
     test('holding the trigger is the gun at its own rate for four seconds, with the bed held back as long', () => {
-        const { cues, firing } = boardSequence('burst', EYE, S, still);
+        const { cues, firing } = boardSequence('burst', EYE, CONFIG, still);
         const shots = cues.filter((c) => c.voice === 'gun').map((c) => c.delay);
         expect(shots).toHaveLength(40);
         for (let i = 1; i < shots.length; i++) expect(shots[i] - shots[i - 1]).toBeCloseTo(1 / CONFIG.gun.roundsPerSecond, 9);
         expect(firing).toBe(4);
-        // The chips come back off the titan late, by its distance.
         expect(cues.filter((c) => c.voice === 'stone').every((c) => c.delay > 1.4)).toBe(true);
     });
 
     test('a Walker walking in comes nearer with every step: each footfall louder, brighter and sooner after it lands', () => {
-        const { cues } = boardSequence('walk', EYE, S, still);
+        const { cues } = boardSequence('walk', EYE, CONFIG, still);
         expect(cues).toHaveLength(10);
         for (let i = 1; i < cues.length; i++) {
             expect(cues[i].distance).toBeLessThan(cues[i - 1].distance);
@@ -455,23 +919,49 @@ describe('THE SOUND BOARD\'S SEQUENCES (board.js, a QA host only)', () => {
     });
 
     test('near and far together are heard about a second and a half apart, on opposite sides', () => {
-        const [near, far] = boardSequence('race', EYE, S, still).cues;
+        const [near, far] = boardSequence('race', EYE, CONFIG, still).cues;
         expect(far.delay - near.delay).toBeGreaterThan(1.4);
         expect(Math.sign(near.pan)).toBe(-1);
         expect(Math.sign(far.pan)).toBe(1);
     });
 
     test('the sweep crosses from left to right, and the Apex follows the Walker deeper', () => {
-        const pans = boardSequence('sweep', EYE, S, still).cues.map((c) => c.pan);
+        const pans = boardSequence('sweep', EYE, CONFIG, still).cues.map((c) => c.pan);
         for (let i = 1; i < pans.length; i++) expect(pans[i]).toBeGreaterThan(pans[i - 1]);
-        const [walker, apex] = boardSequence('apex', EYE, S, still).cues;
+        const [walker, apex] = boardSequence('apex', EYE, CONFIG, still).cues;
         expect(apex.rate).toBeLessThan(walker.rate);
-        expect(boardSequence('nonsense', EYE, S, still).cues).toEqual([]);
+        expect(boardSequence('nonsense', EYE, CONFIG, still).cues).toEqual([]);
     });
 
-    test('every voice on the board is one the game plays, at the gun or out on the field', () => {
-        expect([...AT_GUN, ...ON_FIELD].sort()).toEqual(Object.keys(S.voices).sort());
+    test('A TITAN, CLIMB TO FALL, in the order it happens, through the hearing a run uses', () => {
+        const { cues } = boardSequence('titan', EYE, CONFIG, still);
+        const order = cues.slice().sort((a, b) => a.delay - b.delay).map((c) => c.voice);
+        expect(order[0]).toBe('rumble');
+        for (const voice of ['breach', 'roar', 'footfall', 'heave', 'blow', 'groan', 'death', 'fall']) expect(order).toContain(voice);
+        expect(order.indexOf('roar')).toBeLessThan(order.indexOf('death'));
+        expect(order[order.length - 1]).toBe('fall');
+    });
+
+    test('a boulder, an air strike, the jets and the transport, the line and the storm each play what they say', () => {
+        const voicesOf = (name) => boardSequence(name, EYE, CONFIG, still).cues.map((c) => c.voice);
+        expect(voicesOf('rubble')).toEqual(['hurl', 'incoming', 'impact']);
+        expect(voicesOf('strike')).toEqual(['radio', 'jet', 'jet', 'bomb', 'bomb', 'bomb', 'bomb', 'bomb']);
+        expect(voicesOf('flyover')).toEqual(['jet', 'jet', 'airliner']);
+        expect(new Set(voicesOf('line'))).toEqual(new Set(['neighbor', 'howitzer']));
+        const [far, near] = boardSequence('storm', EYE, CONFIG, still).cues;
+        expect(far.delay).toBeGreaterThan(6);
+        expect(near.delay - 8).toBeLessThan(far.delay - 2);
+    });
+
+    test('every voice the game plays is on the board: at the gun, on the field at three distances, or in a sequence', () => {
+        expect([...AT_GUN, ...ON_FIELD, ...MOVING].sort()).toEqual(Object.keys(S.voices).sort());
         for (const voice of AT_GUN) expect([voice, boardCue(voice, null, EYE, S, still).delay]).toEqual([voice, 0]);
-        for (const voice of ON_FIELD) expect([voice, boardCue(voice, 300, EYE, S, still).delay > 0.8]).toEqual([voice, true]);
+        for (const voice of ON_FIELD) {
+            const [near] = distancesOf(voice);
+            expect([voice, boardCue(voice, near, EYE, S, still).delay > 0.2]).toEqual([voice, true]);
+        }
+        // Each moving voice is in a sequence.
+        const moved = new Set(['rubble', 'strike', 'flyover'].flatMap((name) => boardSequence(name, EYE, CONFIG, still).cues.map((c) => c.voice)));
+        for (const voice of MOVING) expect([voice, moved.has(voice)]).toEqual([voice, true]);
     });
 });

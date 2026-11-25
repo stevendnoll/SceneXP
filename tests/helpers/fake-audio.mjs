@@ -18,9 +18,11 @@ function param(initial = 0) {
     let value = initial;
     return {
         assigned: false,
+        // Every value assigned to it, in order (not automation).
+        values: [],
         calls: [],
         get value() { return value; },
-        set value(v) { value = v; this.assigned = true; },
+        set value(v) { value = v; this.assigned = true; this.values.push(v); },
         setValueAtTime(v, t) { value = v; this.calls.push(['set', v, t]); return this; },
         linearRampToValueAtTime(v, t) { value = v; this.calls.push(['linear', v, t]); return this; },
         exponentialRampToValueAtTime(v, t) { value = v; this.calls.push(['exp', v, t]); return this; },
@@ -75,7 +77,7 @@ export function installFakeAudio(win, { throws = false } = {}) {
         createConvolver() { return this.node('convolver', { buffer: null, normalize: true }); }
 
         createOscillator() {
-            const n = this.node('oscillator', { type: 'sine', frequency: param(440) });
+            const n = this.node('oscillator', { type: 'sine', frequency: param(440), detune: param(0) });
             n.start = (t) => { n.started = t; };
             n.stop = (t) => { n.stopped = t; };
             return n;

@@ -99,7 +99,7 @@ import { createTitanView } from './titanview.min.js';
 import { crumbleOf } from './stone.min.js';
 import { createGunView } from './gunview.min.js';
 import { createTracers, createBursts, createWelder } from './effects.min.js';
-import { createStrikeView } from './airstrike.min.js';
+import { createStrikeView, blastsOf, aircraftAt } from './airstrike.min.js';
 import { createWeaponView } from './weaponview.min.js';
 import { createAim } from './aim.min.js';
 import {
@@ -109,7 +109,7 @@ import {
 import { createTeach, stepTeach, factsOf, promptText, howToPlay } from './teach.min.js';
 import { createStore } from './store.min.js';
 import { isQaHost, qaOptions, strikeSpot, NO_QA, fpsOf, statsLines } from './qa.min.js';
-import { createHearing, resetHearing, hear } from './sound.min.js';
+import { createHearing, resetHearing, hear, hearSetting } from './sound.min.js';
 import { createAudio } from './audio.min.js';
 
 const LEVELS = ['easy', 'medium', 'hard'];
@@ -231,10 +231,13 @@ let cleanupController = null;
 // The sound (audio.js), and what each voice last said (sound.js).
 let audio = null;
 const hearing = createHearing();
-// The sound board holding the bed back as if firing, until this clock, and
-// holding the storm's wind up.
+// The sound board holding the bed back as if firing, until this clock,
+// holding the storm's wind up, and the bed off altogether.
 let boardFiring = 0;
 let boardStorm = false;
+let boardBedOff = false;
+// The towers the city lost this frame, for the sound (`breakGround`).
+let toppled = [];
 let last = 0;
 let clock = 0;
 let accumulator = 0;
@@ -803,6 +806,44 @@ function heightOf(id) {
     return titan ? titan.build.height : 0;
 }
 
+/** Where a titan stands now, for its voice: `{ x, z, height, rise }`, or
+ *  null if it is gone. */
+function whereOf(id) {
+    const titan = sim ? sim.state.titans.find((one) => one.id === id) : null;
+    if (!titan) return null;
+    const place = sim.placed(titan).place;
+    return { x: place.x, z: place.z, height: titan.build.height, rise: titan.rise };
+}
+
+/** A boulder in the air, for the sound that follows it in. */
+function rockOf(id) {
+    return sim ? sim.state.rocks.find((one) => one.id === id) || null : null;
+}
+
+/**
+ * The air strike just called, as its sound needs it: when it lands, where
+ * each aircraft is at any moment, and each blast's moment and place. All
+ * from airstrike.js's own pure timeline, so what is heard is what is drawn.
+ */
+function strikePlan() {
+    const strike = sim ? sim.state.radio.strike : null;
+    if (!strike) return null;
+    const look = CONFIG.airstrike;
+    const count = look.aircraft.count;
+    const aircraft = [];
+    for (let i = 0; i < count; i++) {
+        aircraft.push((t) => {
+            const one = aircraftAt(strike, t, CONFIG).find((plane) => plane.index === i);
+            return one ? one.pos : null;
+        });
+    }
+    return {
+        lands: strike.lands / HZ,
+        aircraft,
+        blasts: blastsOf(strike, CONFIG).map((blast) => ({ at: blast.at, point: [blast.x, look.blasts.height, blast.z] }))
+    };
+}
+
 // ---- The mouse ----------------------------------------------------------------
 
 function clearPending() {
@@ -904,7 +945,10 @@ function startRun(difficulty, { skip = 0 } = {}) {
     losses = 0;
     firedAt = -Infinity;
     firingSince = null;
+    // Nothing the last run scheduled is heard in this one.
     resetHearing(hearing);
+    audio.cut();
+    toppled = [];
     // Everything a foot flattened is standing again.
     marks = createLandmarks(flattenSpots(CONFIG));
     world.reset();
@@ -953,6 +997,7 @@ function resume() {
 function toBriefing() {
     sim = null;
     result = null;
+    audio.cut();
     for (const view of views) view.group.visible = false;
     assigned.clear();
     strikeView.clear();
@@ -1243,7 +1288,10 @@ function handle(events, healthBefore) {
     // And heard: the same events, late and dull from far off (sound.js).
     // Nothing is worked out for a visitor who has the sound off.
     if (audio.isOn()) {
-        audio.play(hear(hearing, events, listener(), CONFIG.sound, { time: sim.state.time, sizeOf: heightOf }));
+        audio.play(hear(hearing, events, listener(), CONFIG.sound, {
+            time: sim.state.time, sizeOf: heightOf, whereOf, rockOf, strikePlan,
+            maxHealth: sim.state.maxHealth, fallSeconds: CONFIG.fall.seconds, calm: isCalm()
+        }));
     }
     hud.speak(sentencesFor(events, {
         titans: sim.state.titans, maxHealth: sim.state.maxHealth, healthBefore, total: sim.state.total
@@ -1316,6 +1364,8 @@ function breakGround(event, climber = null) {
         for (let i = 0; i < (event.kind === 'apex' ? K.apex : 1); i++) {
             const tower = cityView.topple(bearing, i * K.apart);
             if (!tower) break;
+            // And heard, a kilometer and more away, as it goes all at once.
+            toppled.push({ kind: 'topple', point: [tower.x, 0, tower.z], after: i * K.apart + K.seconds * 0.45 });
             // Its dust, as it goes: thrown for the moment it starts to fall.
             const dust = collapseOf(tower, tower.stands, seedOf(), CONFIG.motes.collapse, shareNow());
             motes.emit(dust, (sim && state.phase === 'playing' ? sim.state.time : stormTime) + i * K.apart + K.seconds * 0.45);
@@ -1684,6 +1734,24 @@ function frameSetting(delta) {
     cityView.update(sceneTime);
     // The city is drawn only while there is something to see it by.
     cityView.show(!state.foggy || state.flash > 0.02);
+    hearTheSetting();
+}
+
+/**
+ * What the setting began this frame, heard (sound.js hearSetting): each
+ * view's own report, taken every frame whether or not the sound is on, so
+ * nothing waits to be heard late.
+ */
+function hearTheSetting() {
+    const happenings = [...ambient.takeHeard(), ...line.takeHeard(), ...storm.takeHeard(), ...toppled];
+    toppled = [];
+    if (!happenings.length || !audio.isOn()) return;
+    audio.play(hearSetting(hearing, happenings, listener(), CONFIG.sound, {
+        time: stormTime,
+        pieces: CONFIG.ambient.pieces,
+        storm: { near: CONFIG.lightning.nearMetres, far: CONFIG.lightning.farMetres, closing: state.weather },
+        calm: isCalm()
+    }));
 }
 
 /**
@@ -1739,7 +1807,7 @@ function frameBed() {
     if (!audio.isOn()) return;
     const firing = (sim !== null && state.phase === 'playing' && sim.state.time - firedAt < CONFIG.sound.bed.firing)
         || clock < boardFiring;
-    audio.bed({ weather: boardStorm ? 1 : state.weather, firing });
+    audio.bed({ weather: boardStorm ? 1 : state.weather, firing, off: boardBedOff });
 }
 
 // ---- QA aids, on a local server only --------------------------------------
@@ -1800,13 +1868,17 @@ async function installSoundBoard() {
         },
         onSequence(name) {
             heard();
-            const { cues, firing } = boardSequence(name, listener(), CONFIG.sound);
+            const { cues, firing } = boardSequence(name, listener(), CONFIG);
             boardFiring = clock + firing;
             audio.play(cues);
         },
         onStorm(on) {
             heard();
             boardStorm = on;
+        },
+        onBed(off) {
+            heard();
+            boardBedOff = off;
         }
     });
 }

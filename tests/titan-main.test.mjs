@@ -20,6 +20,8 @@ import { installDom, flushAsync, fire } from './helpers/dom-stub.mjs';
 import { aimAtBox, anglesTo } from './helpers/titan-bot.mjs';
 import { installFakeAudio } from './helpers/fake-audio.mjs';
 
+const { ON_FIELD, distancesOf } = await import('../www/titan/js/board.js');
+
 const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
 const { giveWeapon } = await import('../www/titan/js/gun.js');
 
@@ -1777,10 +1779,72 @@ describe('a visitor at the page', () => {
             expect(dom.el('sound-briefing').checked).toBe(true);
             // A footfall at 650 meters, and a sequence of many.
             const far = boardButtons().filter((b) => b.textContent === '650 m');
-            expect(far).toHaveLength(5);
+            expect(far).toHaveLength(ON_FIELD.filter((voice) => distancesOf(voice).includes(650)).length);
+            // And the bed can be taken away, to tell it from everything else.
+            expect(boardButtons().some((b) => b.textContent === 'Bed off')).toBe(true);
             far[far.length - 1].click();
             boardButtons().find((b) => b.textContent === 'A Walker walks in').click();
             expect(sound().played).toBe(12);
+        });
+
+        /** Every voice main hands the sound from now on, in order. */
+        const listen = () => {
+            const voices = [];
+            const audio = main.__test__.audio();
+            const play = audio.play;
+            audio.play = (cues) => {
+                voices.push(...cues.map((cue) => cue.voice));
+                return play(cues);
+            };
+            return voices;
+        };
+
+        test('ROUND 2, WHAT IS DRAWN IS HEARD: the first transport leaves, the first titan climbs out breaking the ground and calls, and a call on the radio is answered', async () => {
+            await boot();
+            tick('sound-briefing', true);
+            const voices = listen();
+            start();
+            play(16);
+            // And as it heaves itself out, a tower in the city behind it gives way.
+            for (const voice of ['airliner', 'rumble', 'breach', 'roar', 'footfall', 'collapse']) expect([voice, voices.includes(voice)]).toEqual([voice, true]);
+            // The rumble before the first break, the break before the call.
+            expect(voices.indexOf('rumble')).toBeLessThan(voices.indexOf('breach'));
+            expect(voices.indexOf('breach')).toBeLessThan(voices.indexOf('roar'));
+            key('Digit2');
+            play(0.2);
+            expect(voices.includes('radio') || voices.includes('refused')).toBe(true);
+        });
+
+        test('THE SETTING\'S NEWS IS TAKEN EVERY FRAME, SOUND OR NONE: turning the sound on late plays no backlog', async () => {
+            await boot();
+            start();
+            play(40);
+            tick('sound-pause', true);
+            const voices = listen();
+            main.frame(STEP);
+            // Nothing the setting began while the sound was off is heard
+            // now: not the transport that left as the run began, not a
+            // salvo or a neighbor's burst of half a minute ago.
+            const setting = ['airliner', 'jet', 'launch', 'blast', 'neighbor', 'howitzer', 'collapse', 'thunder'];
+            expect(voices.filter((voice) => setting.includes(voice))).toEqual([]);
+        });
+
+        test('A RESTART CUTS WHAT THE LAST RUN SCHEDULED: an air strike on its way is not heard in the next run', async () => {
+            await boot();
+            tick('sound-briefing', true);
+            const voices = listen();
+            start();
+            key('ArrowDown');
+            play(0.6);
+            keyUp('ArrowDown');
+            key('KeyG');
+            play(0.5);
+            expect(voices.filter((v) => v === 'jet').length).toBeGreaterThanOrEqual(1);
+            expect(voices.filter((v) => v === 'bomb')).toHaveLength(CONFIG.airstrike.blasts.count);
+            expect(sound().live).toBeGreaterThan(CONFIG.airstrike.blasts.count);
+            dom.el('pause-btn').click();
+            dom.el('restart-btn').click();
+            expect(sound().live).toBe(0);
         });
 
         test('the addresses mean nothing on the public site', async () => {

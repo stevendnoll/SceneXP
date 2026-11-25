@@ -151,6 +151,9 @@ export function createLineView(scene, config, { mobile = false, motes = null } =
     scene.add(group);
     let shells = 0;
     let rounds = 0;
+    // WHAT WAS FIRED, FOR THE SOUND (T8 round 2): each howitzer's shell and
+    // each helicopter's round, until main.js takes them (`takeHeard`).
+    let heard = [];
     // When a muzzle last flashed, anywhere on the line, and how many have.
     let flashedAt = -Infinity;
     let flashed = 0;
@@ -174,6 +177,7 @@ export function createLineView(scene, config, { mobile = false, motes = null } =
                 gun.shotAt = time;
                 shells += 1;
                 const muzzle = muzzleOf(gun.spot, Hz, top);
+                heard.push({ kind: 'howitzer', point: muzzle });
                 if (!calm && flashDue(time, flashedAt, Hz.flash)) {
                     flashes.burst(muzzle, 'muzzle');
                     flashedAt = time;
@@ -210,6 +214,7 @@ export function createLineView(scene, config, { mobile = false, motes = null } =
                     const round = roundTo(from, target.chest, heli.index + 40, shot, H.gun);
                     tracers.fire({ x: from[0], y: from[1], z: from[2] }, { x: round.dir[0], y: round.dir[1], z: round.dir[2] }, round.far);
                     rounds += 1;
+                    heard.push({ kind: 'round', point: from });
                 }
             }
             heli.fired = due;
@@ -229,12 +234,19 @@ export function createLineView(scene, config, { mobile = false, motes = null } =
         flashes.clear();
         shells = 0;
         rounds = 0;
+        heard = [];
         flashedAt = -Infinity;
         flashed = 0;
     }
 
     return {
         group, barrels, crates: crateMesh, lamps, paths, helis, flashes, tracers, sync, reset,
+        /** What was fired since this was last asked, for the sound. */
+        takeHeard() {
+            const out = heard;
+            heard = [];
+            return out;
+        },
         state: () => ({ shells, flashed, rounds, helis: helis.length, tracers: tracers.active(), yaw: helis.map((heli) => heli.yaw) })
     };
 }

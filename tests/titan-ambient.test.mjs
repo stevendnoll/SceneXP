@@ -1464,3 +1464,38 @@ describe('DRESSED (TASKS E3): as it is drawn, on real three.js', () => {
         for (const gun of view.guns) for (const barrel of gun.barrels) expect(barrel.position.z).toBeCloseTo(-A.guns.barrel[2] / 2, 9);
     });
 });
+
+describe('WHAT THE BACKGROUND BEGINS IS TOLD TO THE SOUND, ONCE (T8 round 2)', () => {
+    let THREE;
+    beforeAll(async () => {
+        THREE = await loadRealThree();
+        globalThis.THREE = THREE;
+    });
+    afterAll(() => { delete globalThis.THREE; });
+
+    test('every set piece as it begins, and every neighbor\'s round from its own gun, and the reports empty when taken', () => {
+        const built = buildScene(CONFIG, { aspect: 16 / 9 });
+        const view = createAmbientView(built.scene, CONFIG, {});
+        const target = { living: true, stage: 'emerged', range: 300, chest: [40, 62, -300] };
+        const heard = [];
+        for (let step = 1; step <= 120 * 60; step++) {
+            view.sync({ time: step / 60, delta: 1 / 60, titans: [target], strength: 1 });
+            if (step % 600 === 0) heard.push(...view.takeHeard());
+        }
+        heard.push(...view.takeHeard());
+        const state = view.state();
+        const pieces = heard.filter((one) => one.kind === 'piece');
+        const rounds = heard.filter((one) => one.kind === 'round');
+        expect(pieces).toHaveLength(state.begun);
+        expect(state.begun).toBeGreaterThan(3);
+        expect(rounds).toHaveLength(state.rounds);
+        expect(state.rounds).toBeGreaterThan(20);
+        const spots = view.guns.map((gun) => gun.at);
+        for (const round of rounds) expect(spots).toContain(round.point);
+        expect(view.takeHeard()).toEqual([]);
+        // A new run starts with nothing still to tell.
+        view.sync({ time: 121, delta: 1 / 60, titans: [target], strength: 1 });
+        view.reset();
+        expect(view.takeHeard()).toEqual([]);
+    });
+});

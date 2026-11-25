@@ -2145,22 +2145,60 @@ export const TITAN_CONFIG = Object.freeze({
         // A limiter on the way out, so the moments when everything lands at
         // once cannot clip.
         limiter: { threshold: -10, knee: 6, ratio: 12, attack: 0.003, release: 0.25 },
+        // THE SETTING'S OWN BUS (round 2): the neighbors, the howitzers,
+        // the salvos and flyovers, the city falling, the thunder. It is
+        // quieter than the visitor's own sounds by `setting`, and it steps
+        // back with the bed while the visitor fires: the background's
+        // manners (PRD 7.3).
+        setting: 0.6,
+        // UNDER CALMER EFFECTS the loudest bangs (each voice marked `loud`)
+        // are softened by this much, as the flashes and the shake are.
+        calm: 0.6,
+        // A moving sound (an aircraft, a thrown boulder) is placed every
+        // `step` seconds along its way, and its pitch rises coming and falls
+        // going by `doppler` of what the speed of sound would really do,
+        // and never past `most` either way.
+        path: { step: 0.15, most: 1.8 },
+        // The low-health alarm sounds as the emplacement falls through this
+        // share of its health, the moment the HUD turns red (hud.js
+        // low-health), and not again until it has been repaired above.
+        alarm: { below: 0.25 },
+        // The thunder's bearing, drawn either side of straight out, in
+        // radians. Its distance is the lightning's own range.
+        thunder: { bearing: 1.1 },
+        // An air strike's aircraft are followed from the call until this many
+        // seconds after it lands, by which time they are long gone.
+        strike: { after: 4 },
 
-        // THE BED: wind and a far rumble, under everything, always. The wind
-        // rises with the storm, and the whole bed steps back while the
-        // visitor fires (`duck`, released over `release` seconds), so the
+        // THE BED: wind and a far rumble, under everything. The wind rises
+        // with the storm, and the whole bed steps back while the visitor
+        // fires (`duck`, released over `release` seconds), so the
         // background is always quieter than the visitor (PRD 7.3).
+        //
+        // STEVE'S QA OF ROUND 1 (2026-11-25): "a loud wooshing sound... a
+        // little too loud and constant." Measured as the ear hears it
+        // (A-weighted), the storm's wind at the top of a gust was only 5
+        // decibels under one round of the gun, because the gun's weight is
+        // a thump far below what a laptop's speakers or an ear make much
+        // of, and the wind sat right where both are keenest. And two slow
+        // swells never let it rest. So the wind is about 10 decibels
+        // quieter at a gust's top, and it GUSTS: one at a time, from a
+        // random schedule, with lulls between where it falls to `floor` of
+        // that (sound.js nextGust). tests/titan-sound measures it A-weighted.
         bed: {
             wind: {
-                calm: 0.035,
-                storm: 0.09,
+                // The wind's level at the top of a gust, calm and storm.
+                calm: 0.018,
+                storm: 0.045,
                 // Two broad bands, the second fainter: a wind, not a hiss.
                 // Nothing over two kilohertz (High Water's hiss).
                 bands: [{ hz: 420, q: 0.6, gain: 1 }, { hz: 950, q: 0.8, gain: 0.45 }],
-                // Gusts: two slow swells that never line up.
-                gusts: [{ hz: 0.11, depth: 0.3 }, { hz: 0.047, depth: 0.25 }]
+                // Each gust waits a lull, rises, holds and falls, all in
+                // seconds drawn between the two numbers, to a peak share of
+                // the level. `ahead` is how far ahead they are scheduled.
+                gusts: { floor: 0.3, peak: [0.7, 1], lull: [4, 12], rise: [1.5, 3], hold: [0.5, 2.5], fall: [3, 6], ahead: 30 }
             },
-            rumble: { level: 0.05, hz: 110, q: -3 },
+            rumble: { level: 0.04, hz: 110, q: -3 },
             duck: 0.5,
             release: 0.6,
             attack: 0.06,
@@ -2273,7 +2311,7 @@ export const TITAN_CONFIG = Object.freeze({
                 layers: [
                     { noise: 'bandpass', hz: 950, q: 0.8, gain: 0.3, attack: 0.001, decay: 0.045 },
                     { tone: true, hz: 70, to: 40, glide: 0.2, gain: 0.35, attack: 0.003, decay: 0.18 },
-                    { noise: 'lowpass', hz: 600, q: -3, gain: 0.22, attack: 0.005, decay: 0.25 }
+                    { noise: 'lowpass', hz: 600, q: -3, gain: 0.22, attack: 0.005, decay: 0.18 }
                 ]
             },
             // A TITAN'S FOOT COMING DOWN, the sound that sells the scale: a
@@ -2308,6 +2346,335 @@ export const TITAN_CONFIG = Object.freeze({
                 layers: [
                     { noise: 'bandpass', hz: 850, q: 1.1, gain: 0.28, attack: 0.001, decay: 0.035 },
                     { tone: true, hz: 180, to: 120, glide: 0.04, gain: 0.28, attack: 0.002, decay: 0.05 }
+                ]
+            },
+
+            // ---- Round 2: the titans ----------------------------------------
+            //
+            // A TITAN'S VOICE is made of a buzz shaped by its throat: two
+            // sawtooth tones each through a resonant band (a formant), a
+            // rasp of noise, all trembling at about 27 times a second (the
+            // growl), over a sub-bass body. Taller is deeper and louder.
+            // THE RISKIEST SOUNDS IN THE GAME: a made-up roar can easily come
+            // out comic, and only an ear can say.
+
+            // Its call, as it stands up out of the ground (`risen`).
+            roar: {
+                bus: 'world', keep: true, gap: 0, ref: 420, wet: 0.55, loud: true,
+                vary: { pitch: 0.06, level: 0.08 },
+                size: { of: 100, louder: 0.5, deeper: 0.35 },
+                layers: [
+                    { tone: true, wave: 'sawtooth', hz: 62, to: 48, glide: 1.6, through: { type: 'bandpass', hz: 380, q: 1.6 }, gain: 0.32, attack: 0.35, hold: 0.9, decay: 0.6, vibrato: { hz: 5.5, cents: 25 }, tremolo: { hz: 27, depth: 0.35 } },
+                    { tone: true, wave: 'sawtooth', hz: 63, to: 49, glide: 1.6, through: { type: 'bandpass', hz: 820, q: 2.2 }, gain: 0.16, attack: 0.35, hold: 0.9, decay: 0.6, tremolo: { hz: 27, depth: 0.3 } },
+                    { noise: 'bandpass', hz: 650, q: 1.2, gain: 0.18, attack: 0.3, hold: 0.9, decay: 0.6, tremolo: { hz: 31, depth: 0.5 } },
+                    { tone: true, hz: 48, to: 36, glide: 1.5, gain: 0.4, attack: 0.4, hold: 0.8, decay: 0.7 }
+                ]
+            },
+            // Its fist going up for a blow (`windup`): a grunt, and the rush
+            // of the arm rising. Every few seconds at the line, so short.
+            heave: {
+                bus: 'world', gap: 0, ref: 300, wet: 0.45,
+                vary: { pitch: 0.06, level: 0.1 },
+                size: { of: 100, louder: 0.5, deeper: 0.35 },
+                layers: [
+                    { tone: true, wave: 'sawtooth', hz: 55, to: 70, glide: 0.5, through: { type: 'bandpass', hz: 420, q: 1.4 }, gain: 0.16, attack: 0.2, hold: 0.2, decay: 0.3, tremolo: { hz: 24, depth: 0.3 } },
+                    { noise: 'bandpass', hz: 300, to: 900, glide: 1, q: 0.9, gain: 0.16, attack: 0.5, decay: 0.35 }
+                ]
+            },
+            // The blow landing on the emplacement (`strike`), at the seat:
+            // the hardest sound there is, and the gun's shield ringing.
+            blow: {
+                bus: 'world', keep: true, gap: 0, wet: 0.4, loud: true,
+                vary: { pitch: 0.05, level: 0.05 },
+                layers: [
+                    { tone: true, hz: 58, to: 26, glide: 0.5, gain: 0.85, attack: 0.004, decay: 0.5 },
+                    { noise: 'lowpass', hz: 1400, to: 180, glide: 0.7, q: -3, gain: 0.6, attack: 0.002, decay: 0.55 },
+                    { noise: 'bandpass', hz: 1050, q: 0.9, gain: 0.3, attack: 0.001, decay: 0.06 },
+                    { noise: 'bandpass', hz: 600, q: 0.8, gain: 0.3, at: 0.12, attack: 0.05, decay: 0.8 },
+                    { tone: true, wave: 'triangle', hz: 233, to: 210, glide: 0.6, gain: 0.07, attack: 0.002, decay: 0.9 }
+                ]
+            },
+            // Brought to a knee (`stagger`): a groan, and stone grinding.
+            groan: {
+                bus: 'world', gap: 0, ref: 350, wet: 0.5,
+                vary: { pitch: 0.06, level: 0.08 },
+                size: { of: 100, louder: 0.5, deeper: 0.35 },
+                layers: [
+                    { tone: true, wave: 'sawtooth', hz: 55, to: 38, glide: 1.2, through: { type: 'bandpass', hz: 320, q: 1.5 }, gain: 0.26, attack: 0.25, hold: 0.4, decay: 0.7, tremolo: { hz: 22, depth: 0.4 } },
+                    { noise: 'bandpass', hz: 420, q: 1, gain: 0.2, attack: 0.2, hold: 0.5, decay: 0.6, tremolo: { hz: 13, depth: 0.6 } }
+                ]
+            },
+            // Its death cry (`death`): a long call that falls away.
+            death: {
+                bus: 'world', keep: true, gap: 0, ref: 420, wet: 0.6, loud: true,
+                vary: { pitch: 0.05, level: 0.05 },
+                size: { of: 100, louder: 0.5, deeper: 0.35 },
+                layers: [
+                    { tone: true, wave: 'sawtooth', hz: 70, to: 30, glide: 2.2, through: { type: 'bandpass', hz: 400, to: 250, q: 1.6 }, gain: 0.3, attack: 0.2, hold: 1, decay: 1, vibrato: { hz: 4, cents: 40 }, tremolo: { hz: 25, depth: 0.35 } },
+                    { tone: true, wave: 'sawtooth', hz: 71, to: 31, glide: 2.2, through: { type: 'bandpass', hz: 900, to: 500, q: 2 }, gain: 0.12, attack: 0.2, hold: 1, decay: 1 },
+                    { noise: 'bandpass', hz: 600, q: 1.1, gain: 0.16, attack: 0.2, hold: 1, decay: 0.9, tremolo: { hz: 29, depth: 0.5 } }
+                ]
+            },
+            // And the body coming down, as long after the cry as the fall
+            // takes (config `fall.seconds`): a bigger footfall, and stone
+            // crumbling for a while after (phone).
+            fall: {
+                bus: 'world', keep: true, gap: 0, ref: 300, wet: 0.55, loud: true,
+                vary: { pitch: 0.05, level: 0.05 },
+                size: { of: 100, louder: 0.6, deeper: 0.3 },
+                layers: [
+                    { tone: true, hz: 40, to: 22, glide: 0.8, gain: 0.9, attack: 0.03, decay: 0.8 },
+                    { noise: 'lowpass', hz: 180, q: -3, gain: 0.65, attack: 0.05, decay: 1.1 },
+                    { noise: 'bandpass', hz: 480, q: 0.8, gain: 0.34, attack: 0.01, decay: 0.25 },
+                    { noise: 'bandpass', hz: 750, q: 0.9, gain: 0.2, at: 0.15, attack: 0.1, hold: 0.6, decay: 0.8, tremolo: { hz: 11, depth: 0.6 } }
+                ]
+            },
+            // The ground shaking as one climbs out (`rise`), for as long as
+            // the climb takes (`sustain`), with gravel (phone).
+            rumble: {
+                bus: 'world', keep: true, gap: 0, ref: 320, wet: 0.5, sustain: true,
+                vary: { pitch: 0.05, level: 0.05 },
+                size: { of: 100, louder: 0.5, deeper: 0.2 },
+                layers: [
+                    { noise: 'lowpass', hz: 120, q: -3, gain: 0.45, attack: 1.2, decay: 1, tremolo: { hz: 7, depth: 0.35 } },
+                    { noise: 'bandpass', hz: 420, q: 0.9, gain: 0.13, attack: 1.5, decay: 1, tremolo: { hz: 9, depth: 0.5 } },
+                    { tone: true, hz: 34, gain: 0.3, attack: 1.5, decay: 1 }
+                ]
+            },
+            // The ground breaking as it climbs (`breach`, each moment): a
+            // crack, a thump, and rubble falling back (phone).
+            breach: {
+                bus: 'world', gap: 0, ref: 320, wet: 0.5,
+                vary: { pitch: 0.07, level: 0.1 },
+                size: { of: 100, louder: 0.5, deeper: 0.2 },
+                layers: [
+                    { noise: 'bandpass', hz: 900, q: 0.9, gain: 0.28, attack: 0.001, decay: 0.05 },
+                    { noise: 'bandpass', hz: 450, q: 0.8, gain: 0.3, attack: 0.01, decay: 0.3 },
+                    { tone: true, hz: 50, to: 30, glide: 0.4, gain: 0.5, attack: 0.01, decay: 0.4 },
+                    { noise: 'bandpass', hz: 700, q: 1, gain: 0.12, at: 0.2, attack: 0.1, decay: 0.6, tremolo: { hz: 14, depth: 0.6 } }
+                ]
+            },
+
+            // ---- Round 2: rubble ---------------------------------------------
+
+            // A boulder thrown (`throw`): the titan's grunt and the rush of it.
+            hurl: {
+                bus: 'world', gap: 0, ref: 300, wet: 0.45,
+                vary: { pitch: 0.06, level: 0.1 },
+                size: { of: 100, louder: 0.5, deeper: 0.3 },
+                layers: [
+                    { noise: 'bandpass', hz: 350, to: 700, glide: 0.6, q: 1, gain: 0.25, attack: 0.15, decay: 0.3 },
+                    { tone: true, wave: 'sawtooth', hz: 60, through: { type: 'bandpass', hz: 400, q: 1.5 }, gain: 0.12, attack: 0.1, decay: 0.3, tremolo: { hz: 24, depth: 0.3 } }
+                ]
+            },
+            // THE BOULDER COMING IN (`rock`): it follows the boulder along
+            // its arc from the hand to the berm, louder and brighter as it
+            // comes, tumbling, and higher in pitch while it closes.
+            incoming: {
+                bus: 'world', keep: true, gap: 0, ref: 120, wet: 0.3, sustain: true, doppler: 0.5,
+                vary: { pitch: 0.05, level: 0.05 },
+                layers: [
+                    { noise: 'bandpass', hz: 480, q: 1.1, gain: 0.28, attack: 0.3, decay: 0.15, tremolo: { hz: 3.5, depth: 0.4 } },
+                    { noise: 'lowpass', hz: 200, q: -3, gain: 0.25, attack: 0.3, decay: 0.15 }
+                ]
+            },
+            // Shot down in the air (`rock-shattered`): a crack, and pieces
+            // raining down.
+            shatter: {
+                bus: 'world', keep: true, gap: 0, ref: 200, wet: 0.4,
+                vary: { pitch: 0.06, level: 0.08 },
+                layers: [
+                    { noise: 'bandpass', hz: 1100, q: 0.9, gain: 0.3, attack: 0.001, decay: 0.04 },
+                    { noise: 'bandpass', hz: 520, q: 0.8, gain: 0.26, attack: 0.005, decay: 0.25 },
+                    { noise: 'bandpass', hz: 800, q: 1, gain: 0.12, at: 0.1, attack: 0.1, decay: 0.5, tremolo: { hz: 16, depth: 0.6 } }
+                ]
+            },
+            // Landed on the line (`rock-landed`, when it did damage).
+            impact: {
+                bus: 'world', keep: true, gap: 0, ref: 200, wet: 0.45, loud: true,
+                vary: { pitch: 0.06, level: 0.06 },
+                layers: [
+                    { tone: true, hz: 55, to: 28, glide: 0.4, gain: 0.75, attack: 0.004, decay: 0.45 },
+                    { noise: 'lowpass', hz: 1000, to: 200, glide: 0.5, q: -3, gain: 0.55, attack: 0.002, decay: 0.5 },
+                    { noise: 'bandpass', hz: 560, q: 0.8, gain: 0.3, at: 0.05, attack: 0.02, decay: 0.5 }
+                ]
+            },
+
+            // ---- Round 2: the radio, the pickups, the alarm ----------------------
+
+            // A call answered (`call`): the squelch, two rising beeps, and
+            // the squelch again.
+            radio: {
+                bus: 'hud', gap: 0.2, wet: 0,
+                vary: { pitch: 0, level: 0 },
+                layers: [
+                    { noise: 'bandpass', hz: 1500, q: 1.2, gain: 0.05, attack: 0.002, decay: 0.03 },
+                    { tone: true, wave: 'triangle', hz: 880, gain: 0.06, at: 0.05, attack: 0.003, hold: 0.06, decay: 0.02 },
+                    { tone: true, wave: 'triangle', hz: 1175, gain: 0.06, at: 0.14, attack: 0.003, hold: 0.07, decay: 0.02 },
+                    { noise: 'bandpass', hz: 1500, q: 1.2, gain: 0.05, at: 0.24, attack: 0.002, decay: 0.04 }
+                ]
+            },
+            // A call refused (`call`, not ok): two low beeps, falling.
+            refused: {
+                bus: 'hud', gap: 0.2, wet: 0,
+                vary: { pitch: 0, level: 0 },
+                layers: [
+                    { tone: true, wave: 'triangle', hz: 440, gain: 0.06, attack: 0.003, hold: 0.07, decay: 0.02 },
+                    { tone: true, wave: 'triangle', hz: 330, gain: 0.06, at: 0.13, attack: 0.003, hold: 0.1, decay: 0.03 }
+                ]
+            },
+            // The repair (`repair-start`): a welder's crackle beside the gun
+            // for as long as the repair takes.
+            weld: {
+                bus: 'gun', gap: 0, wet: 0.1, sustain: true, pan: 0.35,
+                vary: { pitch: 0.04, level: 0.05 },
+                layers: [
+                    { noise: 'bandpass', hz: 1300, q: 1.5, gain: 0.07, attack: 0.05, decay: 0.1, tremolo: { hz: 17, depth: 0.8 } },
+                    { noise: 'bandpass', hz: 650, q: 1, gain: 0.05, attack: 0.05, decay: 0.1, tremolo: { hz: 23, depth: 0.7 } }
+                ]
+            },
+            // A weapon's icon out on the field (`icon-shown`).
+            icon: {
+                bus: 'hud', gap: 0.3, wet: 0,
+                vary: { pitch: 0, level: 0 },
+                layers: [
+                    { tone: true, wave: 'triangle', hz: 784, gain: 0.06, attack: 0.003, decay: 0.15 },
+                    { tone: true, wave: 'triangle', hz: 1175, gain: 0.05, at: 0.09, attack: 0.003, decay: 0.25 }
+                ]
+            },
+            // Taken (`icon-taken`): three notes up, and the weapon going on.
+            taken: {
+                bus: 'hud', gap: 0.3, wet: 0,
+                vary: { pitch: 0, level: 0 },
+                layers: [
+                    { tone: true, wave: 'triangle', hz: 659, gain: 0.06, attack: 0.003, decay: 0.1 },
+                    { tone: true, wave: 'triangle', hz: 880, gain: 0.06, at: 0.07, attack: 0.003, decay: 0.1 },
+                    { tone: true, wave: 'triangle', hz: 1319, gain: 0.05, at: 0.14, attack: 0.003, decay: 0.3 },
+                    { noise: 'bandpass', hz: 900, q: 1, gain: 0.15, at: 0.25, attack: 0.001, decay: 0.03 }
+                ]
+            },
+            // Back to the machine gun (`weapon`, mg).
+            swap: {
+                bus: 'gun', gap: 0.3, wet: 0.05,
+                vary: { pitch: 0.03, level: 0.05 },
+                layers: [
+                    { noise: 'bandpass', hz: 800, q: 1, gain: 0.2, attack: 0.001, decay: 0.03 },
+                    { tone: true, hz: 150, to: 110, glide: 0.05, gain: 0.2, attack: 0.002, decay: 0.05 },
+                    { noise: 'bandpass', hz: 1200, q: 1.2, gain: 0.12, at: 0.12, attack: 0.001, decay: 0.02 }
+                ]
+            },
+            // The belt run dry (`belt-empty`): a dry click.
+            empty: {
+                bus: 'gun', gap: 0.5, wet: 0,
+                vary: { pitch: 0.03, level: 0.05 },
+                layers: [
+                    { noise: 'bandpass', hz: 1400, q: 1.6, gain: 0.15, attack: 0.0005, decay: 0.012 },
+                    { noise: 'bandpass', hz: 900, q: 1.2, gain: 0.1, at: 0.03, attack: 0.0005, decay: 0.015 }
+                ]
+            },
+            // The emplacement badly hurt (`damaged`, through `alarm.below`):
+            // a two-tone alarm, three times, and then quiet. It never loops.
+            alarm: {
+                bus: 'hud', gap: 1, wet: 0,
+                vary: { pitch: 0, level: 0 },
+                layers: [
+                    { tone: true, wave: 'triangle', hz: 660, gain: 0.07, attack: 0.005, hold: 0.22, decay: 0.03 },
+                    { tone: true, wave: 'triangle', hz: 520, gain: 0.07, at: 0.3, attack: 0.005, hold: 0.22, decay: 0.03 },
+                    { tone: true, wave: 'triangle', hz: 660, gain: 0.07, at: 0.6, attack: 0.005, hold: 0.22, decay: 0.03 },
+                    { tone: true, wave: 'triangle', hz: 520, gain: 0.07, at: 0.9, attack: 0.005, hold: 0.22, decay: 0.03 },
+                    { tone: true, wave: 'triangle', hz: 660, gain: 0.07, at: 1.2, attack: 0.005, hold: 0.22, decay: 0.03 },
+                    { tone: true, wave: 'triangle', hz: 520, gain: 0.07, at: 1.5, attack: 0.005, hold: 0.22, decay: 0.03 }
+                ]
+            },
+
+            // ---- Round 2: the air strike -------------------------------------
+
+            // An aircraft going over: a roar that follows it, rising in
+            // pitch coming and falling going. The strike's two, and the
+            // background's pairs and flyovers on the setting's bus.
+            jet: {
+                bus: 'world', keep: true, gap: 0, ref: 300, wet: 0.4, sustain: true, doppler: 0.45,
+                vary: { pitch: 0.05, level: 0.05 },
+                layers: [
+                    { noise: 'bandpass', hz: 700, q: 0.7, gain: 0.3, attack: 0.5, decay: 0.6 },
+                    { noise: 'lowpass', hz: 300, q: -3, gain: 0.3, attack: 0.5, decay: 0.6 },
+                    { noise: 'bandpass', hz: 1600, q: 1.4, gain: 0.06, attack: 0.5, decay: 0.6 }
+                ]
+            },
+            // What they drop, each where the strike's blasts are drawn.
+            bomb: {
+                bus: 'world', keep: true, gap: 0, ref: 300, wet: 0.55, loud: true,
+                vary: { pitch: 0.06, level: 0.06 },
+                layers: [
+                    { tone: true, hz: 60, to: 26, glide: 0.5, gain: 0.85, attack: 0.004, decay: 0.5 },
+                    { noise: 'lowpass', hz: 1800, to: 200, glide: 0.8, q: -3, gain: 0.6, attack: 0.002, decay: 0.6 },
+                    { noise: 'bandpass', hz: 950, q: 0.8, gain: 0.25, attack: 0.001, decay: 0.06 },
+                    { noise: 'bandpass', hz: 500, q: 0.7, gain: 0.32, at: 0.08, attack: 0.03, decay: 0.7 }
+                ]
+            },
+
+            // ---- Round 2: the setting (on its own, quieter bus) ----------------
+
+            // A neighbor's gun on the line, or a helicopter's: a lighter
+            // chug than the visitor's own.
+            neighbor: {
+                bus: 'setting', gap: 0.08, ref: 40, wet: 0.25,
+                vary: { pitch: 0.06, level: 0.15 },
+                layers: [
+                    { tone: true, hz: 140, to: 60, glide: 0.04, gain: 0.35, attack: 0.002, decay: 0.04 },
+                    { noise: 'lowpass', hz: 400, q: -3, gain: 0.2, attack: 0.001, decay: 0.04 },
+                    { noise: 'bandpass', hz: 850, q: 0.9, gain: 0.2, attack: 0.001, decay: 0.03 }
+                ]
+            },
+            // A howitzer on the flank, over the visitor's shoulder.
+            howitzer: {
+                bus: 'setting', keep: true, gap: 0.2, ref: 150, wet: 0.5, loud: true,
+                vary: { pitch: 0.06, level: 0.08 },
+                layers: [
+                    { tone: true, hz: 50, to: 30, glide: 0.3, gain: 0.8, attack: 0.003, decay: 0.45 },
+                    { noise: 'lowpass', hz: 900, to: 200, glide: 0.5, q: -3, gain: 0.55, attack: 0.002, decay: 0.5 },
+                    { noise: 'bandpass', hz: 750, q: 0.8, gain: 0.28, attack: 0.001, decay: 0.06 }
+                ]
+            },
+            // A rocket of a salvo leaving the rails behind the line. Its
+            // landing is the rocket's blast, on this bus.
+            launch: {
+                bus: 'setting', gap: 0.1, ref: 150, wet: 0.35,
+                vary: { pitch: 0.08, level: 0.1 },
+                layers: [
+                    { noise: 'bandpass', hz: 500, to: 1200, glide: 0.6, q: 1, gain: 0.25, attack: 0.05, decay: 0.35 },
+                    { tone: true, hz: 90, to: 60, glide: 0.1, gain: 0.25, attack: 0.002, decay: 0.08 }
+                ]
+            },
+            // A transport getting people out: low and slow.
+            airliner: {
+                bus: 'setting', keep: true, gap: 0, ref: 300, wet: 0.4, sustain: true, doppler: 0.4,
+                vary: { pitch: 0.04, level: 0.05 },
+                layers: [
+                    { noise: 'bandpass', hz: 420, q: 0.8, gain: 0.25, attack: 0.8, decay: 0.8 },
+                    { noise: 'lowpass', hz: 200, q: -3, gain: 0.25, attack: 0.8, decay: 0.8 },
+                    { tone: true, hz: 900, gain: 0.015, attack: 0.8, decay: 0.8 }
+                ]
+            },
+            // A tower in the city coming down, a kilometer and more away:
+            // seconds late, and a long rolling fall.
+            collapse: {
+                bus: 'setting', keep: true, gap: 0, ref: 1000, wet: 0.7,
+                vary: { pitch: 0.06, level: 0.08 },
+                layers: [
+                    { noise: 'lowpass', hz: 300, q: -3, gain: 0.5, attack: 0.8, hold: 2.5, decay: 2, tremolo: { hz: 4, depth: 0.4 } },
+                    { noise: 'bandpass', hz: 500, q: 0.8, gain: 0.2, attack: 0.6, hold: 2, decay: 1.5, tremolo: { hz: 9, depth: 0.6 } }
+                ]
+            },
+            // Thunder, from the lightning's own range: three to seven
+            // seconds after the flash, rolling.
+            thunder: {
+                bus: 'setting', keep: true, gap: 0.5, ref: 1200, wet: 0.6, loud: true,
+                vary: { pitch: 0.08, level: 0.15 },
+                layers: [
+                    { noise: 'lowpass', hz: 400, to: 120, glide: 3, q: -3, gain: 0.5, attack: 0.15, hold: 0.4, decay: 1.5, tremolo: { hz: 6, depth: 0.5 } },
+                    { noise: 'bandpass', hz: 520, q: 0.8, gain: 0.18, attack: 0.05, decay: 0.8, tremolo: { hz: 9, depth: 0.6 } },
+                    { tone: true, hz: 40, to: 28, glide: 1.5, gain: 0.35, attack: 0.3, decay: 1.5 }
                 ]
             }
         }

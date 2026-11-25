@@ -298,6 +298,10 @@ export function createAmbientView(scene, config, { mobile = false, motes = null 
     let state = createAmbient(A);
     // The set pieces in the air now.
     let pieces = [];
+    // WHAT WAS BEGUN, FOR THE SOUND (T8 round 2): each set piece as it
+    // begins and each neighbor's round as it is fired, until main.js takes
+    // them (`takeHeard`) on the frame they happen.
+    let heard = [];
     let lit = 0;
     let wasLit = 0;
     let rounds = 0;
@@ -354,7 +358,10 @@ export function createAmbientView(scene, config, { mobile = false, motes = null 
     function sync({ time, delta, titans, steps = [], strength, wind = 0, dark = 0, calm = false, strikeAt = null, losses = 0, away = 0 }) {
         const on = strength > 0;
         quiet = hushed(titans);
-        for (const piece of stepAmbient(state, { time, hush: quiet, strikeAt, strength, away }, config)) pieces.push(piece);
+        for (const piece of stepAmbient(state, { time, hush: quiet, strikeAt, strength, away }, config)) {
+            pieces.push(piece);
+            heard.push({ kind: 'piece', piece });
+        }
         lit = 0;
 
         // The neighbors: turn to the nearest emerged titan, and fire at it.
@@ -389,6 +396,7 @@ export function createAmbientView(scene, config, { mobile = false, motes = null 
                     sparks.burst([gun.at[0] + round.dir[0] * round.far, gun.at[1] + round.dir[1] * round.far, gun.at[2] + round.dir[2] * round.far], 'ping');
                     rounds += 1;
                     gun.shotAt = time;
+                    heard.push({ kind: 'round', point: gun.at });
                 }
             }
             gun.fired = due;
@@ -572,6 +580,7 @@ export function createAmbientView(scene, config, { mobile = false, motes = null 
         state = createAmbient(A);
         flocks = createGulls(Q);
         pieces = [];
+        heard = [];
         rounds = 0;
         splashes = 0;
         carried = 0;
@@ -622,6 +631,12 @@ export function createAmbientView(scene, config, { mobile = false, motes = null 
         sync,
         reset,
         warm,
+        /** What was begun since this was last asked, for the sound. */
+        takeHeard() {
+            const out = heard;
+            heard = [];
+            return out;
+        },
         state: () => ({
             hush: quiet,
             begun: state.begun,

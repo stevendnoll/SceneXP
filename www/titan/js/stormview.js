@@ -62,6 +62,10 @@ export function createStormView(scene, camera, config, lightning, { mobile = fal
     let held = null;
     let asked = 0;
     let refused = 0;
+    // EACH STROKE DRAWN, FOR THE THUNDER (T8 round 2), until main.js takes
+    // them (`takeHeard`). A stroke the flash governor refused is not drawn,
+    // and so is not heard either.
+    let heard = [];
 
     return {
         rain,
@@ -79,8 +83,10 @@ export function createStormView(scene, camera, config, lightning, { mobile = fal
             } else {
                 if (stepStorm(storm, { time, lightning: weather.lightning, released, strikeAt }, W.strokes)) {
                     asked += 1;
-                    if (askFlash(governor, time, 'storm', config.comfort)) forceStrike();
-                    else refused += 1;
+                    if (askFlash(governor, time, 'storm', config.comfort)) {
+                        forceStrike();
+                        heard.push({ kind: 'stroke' });
+                    } else refused += 1;
                 }
                 level = Math.max(0, Math.min(1, updateLightning(time, lightning)));
             }
@@ -112,6 +118,13 @@ export function createStormView(scene, camera, config, lightning, { mobile = fal
             level = 0;
             asked = 0;
             refused = 0;
+            heard = [];
+        },
+        /** The strokes drawn since this was last asked, for the thunder. */
+        takeHeard() {
+            const out = heard;
+            heard = [];
+            return out;
         },
         state: () => ({ level, held, asked, refused, struck: storm.struck, raining })
     };
