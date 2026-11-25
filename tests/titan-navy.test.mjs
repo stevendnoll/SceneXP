@@ -18,6 +18,7 @@ const { shipAt } = await import('../www/titan/js/sea.js');
 const { isLand } = await import('../www/titan/js/world.js');
 const { buildLanes } = await import('../www/titan/js/field.js');
 const { fovFor } = await import('../www/titan/js/stage.js');
+const { trenchBags } = await import('../www/titan/js/soldiers.js');
 
 const N = CONFIG.navy;
 const S = N.ship;
@@ -49,12 +50,16 @@ describe('WHERE IT LIES', () => {
         expect(Math.abs(Math.abs(NV.wrap(S.heading - bearing)) - Math.PI / 2)).toBeLessThan(5 * DEG);
     });
 
-    test('WELL CLEAR OF EVERY LANE, start to end, so a titan is never in front of it or behind it; and clear of the freighter and the wheel', () => {
+    test('CLEAR OF EVERY LANE until the line, so a walking titan is never in front of it or behind it (one at the line, close by, stands in front of everything); and clear of the freighter and the wheel', () => {
         const bearings = outline(0).map(([x, z]) => Math.abs(bearingOf(x, z)));
         const nearest = Math.min(...bearings);
         for (const lane of buildLanes(CONFIG)) {
-            const end = { x: lane.from.x + lane.dir.x * lane.length, z: lane.from.z + lane.dir.z * lane.length };
-            const widest = Math.max(Math.abs(bearingOf(lane.from.x, lane.from.z)), Math.abs(bearingOf(end.x, end.z)));
+            // Every lane's ground but its last tenth, which for the
+            // leftmost is the last 150 meters, where it turns in to the line.
+            let widest = 0;
+            for (let u = 0; u <= 0.9; u += 0.05) {
+                widest = Math.max(widest, Math.abs(bearingOf(lane.from.x + lane.dir.x * lane.length * u, lane.from.z + lane.dir.z * lane.length * u)));
+            }
             expect([lane.id, nearest > widest + 5 * DEG]).toEqual([lane.id, true]);
         }
         expect(Math.hypot(S.x - CONFIG.sea.ship.x, S.z - CONFIG.sea.ship.z)).toBeGreaterThan(250);
@@ -93,6 +98,23 @@ describe('WHERE IT LIES', () => {
         }
     });
 
+    test('NEARER THAN THE FREIGHTER, AND NOT IN FRONT OF IT (Steve, 2026-11-25: the two traded places): their bearings from the seat do not overlap', () => {
+        const F = CONFIG.sea.ship;
+        const span = (ship) => {
+            const fx = Math.sin(ship.heading);
+            const fz = -Math.cos(ship.heading);
+            const bearings = [];
+            for (const a of [-ship.length / 2, ship.length / 2]) {
+                for (const s of [-ship.beam / 2, ship.beam / 2]) bearings.push(bearingOf(ship.x + fx * a - fz * s, ship.z + fz * a + fx * s));
+            }
+            return [Math.min(...bearings), Math.max(...bearings)];
+        };
+        expect(Math.hypot(S.x, S.z)).toBeLessThan(Math.hypot(F.x, F.z));
+        const [lo, hi] = span(S);
+        const [flo, fhi] = span(F);
+        expect(fhi < lo || flo > hi).toBe(true);
+    });
+
     test('SEEN OVER THE BERM: its deck stands above the berm\'s front lip at its bearing, and its waterline too', () => {
         const range = Math.hypot(S.x, S.z);
         const bearing = bearingOf(S.x, S.z);
@@ -102,6 +124,31 @@ describe('WHERE IT LIES', () => {
         const lip = Math.atan2(ridge.top - EYE[1], -ridge.front / Math.cos(bearing));
         const waterline = Math.atan2(CONFIG.sea.level - EYE[1], range);
         expect(waterline).toBeGreaterThan(lip + 1 * DEG);
+    });
+
+    test('SEEN OVER THE TRENCH\'S SANDBAGS: at every bearing it spans, its deck stands above every bag there (at the freighter\'s old spot it did not, and only its funnels and bridge showed)', () => {
+        const T = CONFIG.world.soldiers.trench;
+        const bags = trenchBags(CONFIG.world.soldiers, CONFIG.world.ridge.top).map((bag) => {
+            const range = Math.hypot(bag.x, bag.z);
+            return {
+                bearing: bearingOf(bag.x, bag.z),
+                half: Math.atan2(T.bag[0] / 2, range),
+                top: Math.atan2(bag.y + T.bag[1] / 2 - EYE[1], range)
+            };
+        });
+        const deckY = CONFIG.sea.level + S.hull - S.draft;
+        let checked = 0;
+        for (const [x, z] of outline(0)) {
+            const bearing = bearingOf(x, z);
+            const deck = Math.atan2(deckY - EYE[1], Math.hypot(x, z));
+            for (const bag of bags) {
+                if (Math.abs(bag.bearing - bearing) > bag.half) continue;
+                checked += 1;
+                expect([x, z, deck > bag.top]).toEqual([x, z, true]);
+            }
+        }
+        // The bags do stand at its bearings, so this was asked of something.
+        expect(checked).toBeGreaterThan(10);
     });
 
     test('it rides the same swell as the freighter: lifted and tipped by the waves, and more in the storm', () => {
@@ -216,12 +263,17 @@ describe('as it is drawn, on real three.js', () => {
         view.sync({ time: 0, clock: 12, delta: 0, titans: [], strength: 0.65, sea: CONFIG.weather.sea.full });
         const at = shipAt(12, CONFIG.weather.sea.full, CONFIG, S);
         expect(view.ship.position.y).toBeCloseTo(at.y, 9);
-        // A turret drawn where navy.js says it is.
+        // A turret drawn where navy.js says it is, but for the tilt navy.js
+        // leaves out (it aims as if the deck were level): no further off
+        // than the swell's pitch and roll carry a point that far from the
+        // ship's middle.
         view.ship.updateMatrixWorld(true);
         const drawn = new THREE.Vector3();
         view.turrets[0].mount.getWorldPosition(drawn);
         const said = NV.turretWorld(at, N.turrets[0], N);
-        expect(drawn.distanceTo(new THREE.Vector3(...said))).toBeLessThan(1.5);
+        const tilt = Math.abs(at.pitch) + Math.abs(at.roll);
+        expect(tilt).toBeGreaterThan(0);
+        expect(drawn.distanceTo(new THREE.Vector3(...said))).toBeLessThan(Math.hypot(...NV.turretLocal(N.turrets[0], N)) * tilt + 0.05);
     });
 
     test('IT FIRES ONLY WHILE A TITAN IS OUT OF THE GROUND: a quiet field is quiet, and nothing is saved up for later', async () => {

@@ -62,9 +62,13 @@
  *                               sequences to judge by ear (board.js)
  *   ?navy                       the warship firing on its own schedule
  *                               whether or not a titan is out, its first
- *                               salvo a second in (turn right to see it)
+ *                               salvo a second in (turn left to see it)
  *   ?bombers                    the first flight of bombers setting out a
  *                               second in (look up and behind, then ahead)
+ *   ?farfight                   the other fight's first titan climbing out
+ *                               of the city at once, and ?farfight=60 that
+ *                               many seconds into its bout as the page
+ *                               opens (up to 999)
  *
  * A PHONE IS NOT LOCALHOST. A phone opening Steve's Mac over the house
  * network sees an address like 192.168.1.20, so the private network ranges
@@ -95,7 +99,7 @@ export const NO_QA = Object.freeze({
     pose: null, distance: null, look: null, stage: null, walk: null, fog: true, stats: false, frozen: false,
     start: null, difficulty: null, card: null, end: null, strike: null, weapon: null, shot: null,
     weather: null, flash: null, wheel: null, thin: false, ambient: null, fogOn: false, death: null, rise: null,
-    zoom: null, yaw: null, sound: false, board: false, navy: false, bombers: false
+    zoom: null, yaw: null, sound: false, board: false, navy: false, bombers: false, farfight: null
 });
 
 const DIFFICULTIES = ['easy', 'medium', 'hard'];
@@ -182,7 +186,9 @@ export function qaOptions(search, config) {
         board: params.has('board'),
         // The warship and the bombers, at once.
         navy: params.has('navy'),
-        bombers: params.has('bombers')
+        bombers: params.has('bombers'),
+        // The other fight: at once, or that many seconds in.
+        farfight: params.has('farfight') ? (/^\d{1,3}$/.test(params.get('farfight') || '') ? Number(params.get('farfight')) : 0) : null
     };
 }
 

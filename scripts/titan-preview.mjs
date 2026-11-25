@@ -111,6 +111,7 @@ const { iconPoint } = await import('../www/titan/js/pickups.js');
 const { createPerson } = await import('../www/shared/js/people-1.0.0.js');
 const { moteAt, splashOf, breachOf, footfallOf } = await import('../www/titan/js/motes.js');
 const NV = await import('../www/titan/js/navy.js');
+const FF = await import('../www/titan/js/farfight.js');
 const BM = await import('../www/titan/js/bombers.js');
 const { aimDirection } = await import('../www/titan/js/stage.js');
 
@@ -1292,6 +1293,87 @@ async function drawSky(name, aspect, cellH) {
     console.log(`${file}: ${SKY.map((f) => f.label).join(' | ')} -> ${out}`);
 }
 
+// ---- far: the other fight, in the city (2026-11-25) --------------------------
+
+const BOUTS = (() => {
+    const bouts = FF.createBouts(C);
+    const out = [bouts.at(0)];
+    out.push(bouts.at(out[0].at + out[0].ends + 0.01));
+    return out;
+})();
+const knelt = (bout) => {
+    const move = bout.moves.find((m) => m.kind === 'knee');
+    return move.t0 + C.stagger.fall + 0.5;
+};
+const struck = (bout) => {
+    const move = bout.moves.filter((m) => m.kind === 'strike')[2];
+    return move.t0 + C.strike.windup * 0.7;
+};
+const FAR = [
+    { label: 'at rest: the other fight, right of the lanes', yaw: 0, pitch: 4, bout: 0, at: (b) => b.rise + 40, titans: [['walker', 3, 375]] },
+    { label: 'turned to it, three times', yaw: 26, pitch: 3, zoom: 3, bout: 0, at: (b) => b.rise + 40, titans: [] },
+    { label: 'a blow wound up', yaw: 26, pitch: 3, zoom: 3, bout: 0, at: struck, titans: [] },
+    { label: 'on a knee', yaw: 26, pitch: 3, zoom: 3, bout: 0, at: knelt, titans: [] },
+    { label: 'down, crumbling', yaw: 26, pitch: 2, zoom: 3, bout: 0, at: (b) => b.fallAt + b.fallSeconds + b.lie * 0.3, titans: [] },
+    { label: 'the next, on the left, three times', yaw: -22, pitch: 3, zoom: 3, bout: 1, at: (b) => b.rise + 30, titans: [] }
+];
+
+/** The other fight's titan and its tracers, `t` seconds into a bout. */
+function farFight(bout, t) {
+    const root = new THREE.Group();
+    const titan = FF.titanAt(bout, t, C);
+    if (!titan) return root;
+    const view = createTitanView(bout.build, C);
+    view.apply(titan.pose, titan.place, { share: titan.share, crumble: titan.crumble });
+    view.stone.color.setHex(fogged(C.titans.look.stone, Math.hypot(titan.place.x, titan.place.z)));
+    for (const blot of Object.values(view.blots)) blot.visible = false;
+    root.add(view.group);
+    if (!titan.out) return root;
+    const joints = FF.jointsAt(bout, titan);
+    for (const post of bout.posts) {
+        if (!FF.firing(bout, post, t, titan, C.farfight) || post.kind === 'rockets') continue;
+        for (const dash of FF.tracersOf(post, bout.ground, FF.aimOf(bout, joints, post), t, C.farfight.tracers)) {
+            const d = dash.to.map((v, k) => v - dash.from[k]);
+            const length = Math.hypot(...d);
+            if (length < 0.5) continue;
+            const mesh = box(C.farfight.tracers.width, C.farfight.tracers.width, length, C.farfight.tracers.color, 0, 0, 0);
+            mesh.position.set(...dash.from.map((v, k) => v + d[k] / 2));
+            mesh.lookAt(...dash.to);
+            root.add(mesh);
+        }
+    }
+    return root;
+}
+
+async function drawFar(name, aspect, cellH) {
+    const CELL = { w: Math.round(cellH * aspect), h: cellH };
+    const COLS = aspect > 1 ? 3 : 6;
+    const rows = Math.ceil(FAR.length / COLS);
+    const sheetW = CELL.w * COLS;
+    const sheet = new Uint8Array(sheetW * CELL.h * rows * 3).fill(255);
+    FAR.forEach((f, i) => {
+        const look = lookAt(0, C);
+        HAZE = hazeOf(look, false);
+        const root = battlefield({ city: true, reach: 760 });
+        for (const [kind, id, distance] of f.titans || []) root.add(titanAt(kind, id, distance));
+        root.add(farAndFlank(f.yaw, look, { helis: false }));
+        const bout = BOUTS[f.bout];
+        root.add(farFight(bout, f.at(bout)));
+        const cam = seatCamera(aspect, f.yaw, f.pitch * Math.PI / 180);
+        if (f.zoom) {
+            cam.fov = zoomedFov(cam.fov, f.zoom);
+            cam.updateProjectionMatrix();
+        }
+        root.add(cam);
+        place(sheet, sheetW, render(root, cam, CELL.w, CELL.h, { bg: bgOf(HAZE.color), shadows: false }), CELL.w, CELL.h, i % COLS, Math.floor(i / COLS));
+    });
+    HAZE = { color: FOG, near: C.fog.near, far: C.fog.far };
+    const file = `far-${name}.png`;
+    const out = path.join(OUT, file);
+    await writeFile(out, png(sheetW, CELL.h * rows, sheet));
+    console.log(`${file}: ${FAR.map((f) => f.label).join(' | ')} -> ${out}`);
+}
+
 await mkdir(OUT, { recursive: true });
 const only = process.argv.slice(2);
 const want = (name) => !only.length || only.includes(name);
@@ -1325,6 +1407,10 @@ if (want('flanks')) {
 if (want('sky')) {
     await drawSky('wide', 16 / 9, 420);
     await drawSky('tall', 9 / 19.5, 620);
+}
+if (want('far')) {
+    await drawFar('wide', 16 / 9, 420);
+    await drawFar('tall', 9 / 19.5, 620);
 }
 if (want('map')) await drawMap();
 if (want('ambient')) await drawAmbient();

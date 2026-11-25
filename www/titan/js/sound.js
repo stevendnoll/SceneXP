@@ -430,6 +430,11 @@ export function hearSetting(hearing, happenings, listener, S, { time = 0, pieces
         else if (one.kind === 'howitzer') say('howitzer', one.point);
         else if (one.kind === 'naval') say('naval', one.point);
         else if (one.kind === 'shellfall') say('shellfall', one.point);
+        // The other fight, a kilometer off: its blows a far crump, its
+        // soldiers' guns and rockets a far boom, its fall a rumble.
+        else if (one.kind === 'farblow') say('shellfall', one.point);
+        else if (one.kind === 'farshot') say('howitzer', one.point);
+        else if (one.kind === 'farfall') say('collapse', one.point);
         else if (one.kind === 'flight' && one.positionAt) {
             // A flight of bombers, followed over by its leader's way, on the
             // setting's own clock (`now`).

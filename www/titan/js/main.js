@@ -90,6 +90,7 @@ import { createBackdropView } from './backdropview.min.js';
 import { createLineView } from './lineview.min.js';
 import { createNavyView } from './navyview.min.js';
 import { createBomberView } from './bomberview.min.js';
+import { createFarFightView } from './farfightview.min.js';
 import { createMoteView } from './moteview.min.js';
 import { footfallOf, breachOf, shatterOf, impactOf, collapseOf, plateOf } from './motes.min.js';
 import { createBreachView } from './breachview.min.js';
@@ -185,6 +186,9 @@ let line = null;
 // The warship in the bay, and the bombers high over (Steve, 2026-11-25).
 let navy = null;
 let bombers = null;
+// The other fight, in the city (Steve, 2026-11-25): a titan of its own and
+// its own soldiers, on the setting's clock (farfightview.js).
+let farFight = null;
 // Everything thrown into the air: spray, dust, clods and pieces of stone
 // (moteview.js). One pool, on the storm's clock.
 let motes = null;
@@ -447,6 +451,9 @@ async function init() {
     navy = createNavyView(stage.scene, qa.navy ? { ...CONFIG, navy: { ...CONFIG.navy, fire: { ...CONFIG.navy.fire, first: 1 } } } : CONFIG,
         { motes, always: qa.navy });
     bombers = createBomberView(stage.scene, qa.bombers ? { ...CONFIG, bombers: { ...CONFIG.bombers, first: 1 } } : CONFIG);
+    // `?farfight` has the other fight's first titan climb out at once, and
+    // `?farfight=60` opens the page that many seconds into its bout.
+    farFight = createFarFightView(stage.scene, qa.farfight === null ? CONFIG : { ...CONFIG, farfight: { ...CONFIG.farfight, first: -qa.farfight } }, { motes });
     breaches = createBreachView(stage.scene, CONFIG);
     rubbleView = createRubbleView(stage.scene, CONFIG, { motes });
     if (qa.weather !== null) state.weather = qa.weather;
@@ -1762,6 +1769,17 @@ function frameSetting(delta) {
     // are the sky's, put away with it while the fog is on.
     bombers.sync({ time: sceneTime, look: seen, wind: weather.wind });
     bombers.show(!state.foggy);
+    // The other fight keeps the setting's clock too, and goes on whatever
+    // the visitor's run is doing. It is the background's, so it goes with
+    // it, and the fog's far side, so it is put away with the sky's things.
+    farFight.show(!state.foggy);
+    farFight.sync({
+        clock: sceneTime,
+        time: stormTime,
+        delta: moved,
+        strength: strengthOf(qa.ambient, { mobile: state.mobile, calm: isCalm() }, CONFIG.ambient),
+        calm: isCalm()
+    });
     // The soldiers are told the same, and outside a run they aim at whatever
     // a screenshot address has put in front of them.
     soldiers.sync({
@@ -1792,7 +1810,8 @@ function frameSetting(delta) {
  */
 function hearTheSetting() {
     const happenings = [
-        ...ambient.takeHeard(), ...line.takeHeard(), ...storm.takeHeard(), ...navy.takeHeard(), ...bombers.takeHeard(), ...toppled
+        ...ambient.takeHeard(), ...line.takeHeard(), ...storm.takeHeard(), ...navy.takeHeard(), ...bombers.takeHeard(),
+        ...farFight.takeHeard(), ...toppled
     ];
     toppled = [];
     if (!happenings.length || !audio.isOn()) return;
@@ -1972,6 +1991,7 @@ export function getState() {
         line: line ? line.state() : null,
         navy: navy ? navy.state() : null,
         bombers: bombers ? bombers.state() : null,
+        farFight: farFight ? farFight.state() : null,
         motes: motes ? motes.state() : null,
         breaches: breaches ? breaches.state() : null,
         shake: shake.trauma,

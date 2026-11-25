@@ -446,31 +446,99 @@ export function leanPoint([x, y, z], lean, toward) {
 
 /**
  * The boxes one ruined tower is drawn as, each `{ x, y, z, w, h, d, lean,
- * toward, shade, part }` with (x, y, z) the middle of its FOOT: what still stands,
- * a broken corner above it where it was snapped off, its podium, and the
- * rubble round its foot.
+ * toward, shade, part }` with (x, y, z) the middle of its FOOT. In order:
+ * what still stands, as the `body` and a `section` above each of its
+ * setbacks; what is on its roof, if its top still stands; the crown of a
+ * broken one; its podium; and the rubble round its foot.
+ *
+ * THE TOWERS ARE NOT ALL ONE BOX (Steve's QA, 2026-11-25: "the city
+ * buildings look a little too uniform"). Corner Office's plan gives a tall
+ * tower setbacks (`tiers`) and a penthouse on its roof (www/office/js/
+ * city.js `outline` and `rooftop`, whose arithmetic is followed here), and
+ * this game drew neither until then. A tower that broke off has a jagged
+ * crown: the snapped corner it always had, a lower step beside it, two
+ * floor slabs torn out over the side it fell to, and the stubs of two
+ * columns. All of it its own every time (`faceSeed`).
+ *
+ * Three more numbers some boxes carry, for leaning and for windows:
+ * `pivot`, the height a leaning box tips about (its tower's foot, so a
+ * section leans with the tower and not about its own foot); `rise`, how
+ * far up its tower's walls its own foot is, so the floors run on across a
+ * setback; and `tall`, the height of the tower it belongs to, which is what
+ * says whether its walls have floors at all. `plain` boxes never do.
  */
 export function towerBoxes(tower) {
     const out = [];
     const y = tower.base;
     const lean = tower.lean || 0;
-    out.push({ x: tower.x, y, z: tower.z, w: tower.w, h: tower.stands, d: tower.d, lean, toward: tower.toward, shade: tower.tone, part: 'body' });
+    const shape = { lean, toward: tower.toward, pivot: y, tall: tower.stands, shade: tower.tone };
+    // What stands: a section from the ground, and another from each
+    // setback that is below the break.
+    const tiers = (tower.tiers || []).filter((tier) => tier.from > 0 && tier.from < tower.stands);
+    const cuts = [0, ...tiers.map((tier) => tier.from), tower.stands];
+    let inset = 0;
+    for (let i = 0; i < cuts.length - 1; i++) {
+        if (i > 0) inset += tiers[i - 1].inset;
+        out.push({
+            ...shape, x: tower.x, y: y + cuts[i], z: tower.z,
+            w: Math.max(8, tower.w - inset * 2), h: cuts[i + 1] - cuts[i], d: Math.max(8, tower.d - inset * 2),
+            rise: cuts[i], part: i === 0 ? 'body' : 'section'
+        });
+    }
+    const top = out[out.length - 1];
+    if (tower.state === 'whole' || tower.state === 'leaning') {
+        // Corner Office's penthouse, on whatever the top section is.
+        out.push({
+            ...shape, x: tower.x, y: y + tower.stands, z: tower.z,
+            w: top.w * (0.4 + tower.tone * 0.2), h: tower.low ? 3 : Math.min(12, 4 + tower.h * 0.025), d: top.d * (0.35 + (1 - tower.tone) * 0.2),
+            shade: tower.tone * 0.85, plain: true, part: 'roof'
+        });
+    }
     if (tower.state === 'broken') {
+        const random = seeded(faceSeed(tower) + 1);
         // A broken top is not flat: a corner stands a little above the rest.
         const rise = Math.min(tower.h - tower.stands, tower.h * 0.09 + 4);
         const side = Math.sin(tower.toward) >= 0 ? 1 : -1;
         const end = Math.cos(tower.toward) >= 0 ? 1 : -1;
+        const at = y + tower.stands;
+        const crown = { lean: 0, toward: 0, pivot: at, tall: tower.stands, shade: tower.tone, part: 'top' };
         out.push({
-            x: tower.x + side * tower.w * 0.25, y: y + tower.stands, z: tower.z + end * tower.d * 0.25,
-            w: tower.w * 0.5, h: rise, d: tower.d * 0.5, lean: 0, toward: 0, shade: tower.tone, part: 'top'
+            ...crown, x: tower.x + side * top.w * 0.25, y: at, z: tower.z + end * top.d * 0.25,
+            w: top.w * 0.5, h: rise, d: top.d * 0.5, rise: tower.stands
         });
+        // A lower step beside it, on the other side.
+        const step = rise * (0.3 + random() * 0.3);
+        if (step >= 1.5) {
+            out.push({
+                ...crown, x: tower.x - side * top.w * 0.2, y: at, z: tower.z + end * top.d * (0.15 + random() * 0.15),
+                w: top.w * (0.3 + random() * 0.15), h: step, d: top.d * (0.3 + random() * 0.2), rise: tower.stands
+            });
+        }
+        // The floors it tore off with it, sticking out over the side it fell
+        // to, one under the other.
+        const floor = 3.8;
+        for (let k = 1; k <= 2; k++) {
+            const reach = 1.5 + k + random() * 2;
+            out.push({
+                ...crown, x: tower.x + side * (top.w / 2 + reach / 2 - 0.5), y: at - floor * (k - 0.2 + random() * 0.4), z: tower.z + (random() - 0.5) * top.d * 0.3,
+                w: reach, h: 0.6, d: top.d * (0.65 - k * 0.15), plain: true, part: 'slab'
+            });
+        }
+        // And what is left of two columns, at the corners the crown is not
+        // on. Nothing of a broken tower stands above where it used to end.
+        for (const [sx, sz] of [[-side, -end], [side, -end]]) {
+            out.push({
+                ...crown, x: tower.x + sx * (top.w / 2 - 1.5), y: at, z: tower.z + sz * (top.d / 2 - 1.5),
+                w: 1.4, h: Math.min(rise, rise * (0.35 + random() * 0.5) + 2), d: 1.4, plain: true, part: 'column'
+            });
+        }
     }
     if (tower.podium && tower.state !== 'fallen') {
         out.push({ x: tower.x, y, z: tower.z, w: tower.podium.w, h: tower.podium.h, d: tower.podium.d, lean: 0, toward: 0, shade: tower.tone * 0.6, part: 'podium' });
     }
     if (tower.rubble > 0) {
         const reach = Math.max(tower.w, tower.d) * (1 + tower.rubble);
-        out.push({ x: tower.x, y, z: tower.z, w: reach, h: 3 + tower.h * 0.035, d: reach, lean: 0, toward: 0, shade: 0.15, part: 'rubble' });
+        out.push({ x: tower.x, y, z: tower.z, w: reach, h: 3 + tower.h * 0.035, d: reach, lean: 0, toward: 0, shade: 0.15, plain: true, part: 'rubble' });
     }
     return out;
 }
@@ -482,11 +550,14 @@ const CORNERS = [
 // Four walls and a lid, wound to face out. A tower's underside is never seen.
 const FACES = [[0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0], [4, 7, 6, 5]];
 
-/** The eight corners of one of `towerBoxes`' boxes, in the world. */
+/** The eight corners of one of `towerBoxes`' boxes, in the world. A box
+ *  leans about its `pivot` (its own foot if it has none). */
 export function boxCorners(box) {
+    const pivot = box.pivot === undefined ? box.y : box.pivot;
+    const lift = box.y - pivot;
     return CORNERS.map(([sx, sy, sz]) => {
-        const p = leanPoint([sx * box.w / 2, sy * box.h, sz * box.d / 2], box.lean, box.toward);
-        return [box.x + p[0], box.y + p[1], box.z + p[2]];
+        const p = leanPoint([sx * box.w / 2, lift + sy * box.h, sz * box.d / 2], box.lean, box.toward);
+        return [box.x + p[0], pivot + p[1], box.z + p[2]];
     });
 }
 
@@ -513,13 +584,17 @@ export const WALL_FLOATS = FACES.length * 6 * 2;
 
 /**
  * Where on its wall each corner `boxTriangles` writes is, written into `out`
- * from `at`: how far along the wall, and how far up it, in meters. A box
- * shorter than `least`, and every lid, is given -1 up, which says "no
- * windows here". Returns the next place.
+ * from `at`: how far along the wall, and how far up it, in meters, the
+ * second from its tower's foot (`rise` and the box's own height), so the
+ * floors of a setback run on from those below it. A box whose tower is
+ * shorter than `least` (its `tall`, or its own height if it has none), a
+ * `plain` box, and every lid, is given -1 up, which says "no windows here".
+ * Returns the next place.
  */
 export function boxWalls(box, least, out, at) {
     let i = at;
-    const plain = box.h < least;
+    const plain = Boolean(box.plain) || (box.tall === undefined ? box.h : box.tall) < least;
+    const rise = box.rise || 0;
     FACES.forEach((face, index) => {
         const lid = index === FACES.length - 1;
         // Walls 0 and 2 run across the box, 1 and 3 along its depth.
@@ -529,10 +604,102 @@ export function boxWalls(box, least, out, at) {
         const corners = [[0, 0], [0, box.h], [wide, box.h], [0, 0], [wide, box.h], [wide, 0]];
         for (const [along, up] of corners) {
             out[i] = lid || plain ? 0 : along;
-            out[i + 1] = lid || plain ? -1 : up;
+            out[i + 1] = lid || plain ? -1 : rise + up;
             i += 2;
         }
     });
+    return i;
+}
+
+// ---- The towers' faces (Steve's QA, 2026-11-25) ------------------------------
+
+/**
+ * WHICH FACADE A TOWER WEARS: Corner Office's choice (www/office/js/city.js
+ * `towerStyle`, copied 2026-11-25), so the towers seen from the bay are
+ * dressed as the office sees them: a tall one in glass, on a grid or
+ * behind fins, a lower one in either of those or in bands, by its tone.
+ * The low blocks, which Corner Office gives bands, are bands or rows of
+ * punched windows here, half and half, which is this game's own.
+ */
+export function towerStyle(tower) {
+    if (tower.low) return tower.tone < 0.5 ? 'punched' : 'bands';
+    if (tower.h > 160) return tower.tone < 0.55 ? 'grid' : 'fins';
+    return ['grid', 'bands', 'fins'][Math.floor(tower.tone * 3) % 3];
+}
+
+/**
+ * A small number of a tower's own, 0 to 88, for its windows' dice and its
+ * crown's: the same every time. Small, because the GPU hashes it in single
+ * precision, where a large argument is a different hash from the one a
+ * browser on another card would draw.
+ */
+export function faceSeed(tower) {
+    return Math.abs(Math.round(tower.x * 7.3 + tower.z * 3.1)) % 89;
+}
+
+/** How worn a tower's walls are, 0 to `most`: what became of it, and more
+ *  if it burns (config `city.windows.wear`). */
+export function wearOf(tower, wear) {
+    return Math.min(wear.most, (wear[tower.state] || 0) + (tower.burning ? wear.burning : 0));
+}
+
+/**
+ * What a tower's windows need, as the numbers each corner carries to the
+ * shader (cityview.js windowChunk): `facade`, [across, floor, pane width,
+ * pane height], the cell a window sits in in meters and the share of it the
+ * pane is; `wear`, [dark, seed, worn, broken], how much light a pane takes,
+ * the tower's dice, how worn its walls are, and how far up its walls it was
+ * snapped off (-1 for one whose top still stands); and `far`, the even
+ * darkening it all comes to where a window is too small to draw
+ * (`farDarkening`). A podium is in the config's podium facade.
+ */
+export function faceOf(tower, part, W) {
+    const style = W.styles[part === 'podium' ? W.podium : towerStyle(tower)];
+    const facade = [style.across, style.floor, style.pane[0], style.pane[1]];
+    const broken = tower.state === 'broken' || tower.state === 'fallen' ? tower.stands : -1;
+    const wear = [style.dark, faceSeed(tower), wearOf(tower, W.wear), broken];
+    return { facade, wear, far: farDarkening(facade, wear, W) };
+}
+
+/**
+ * THE EVEN DARKENING A WALL COMES TO FAR OFF, where its windows and the
+ * patches of ruin across them are smaller than a pixel: what the shader
+ * fades to, so the city does not shimmer, and what the city's whole tone
+ * is (tests/titan-skyline holds its mean to what one window everywhere
+ * gave, so a titan is no harder to see against it). The pane's share of
+ * the wall, darkened by the pane's own (its glints of sky taken in) or,
+ * where it is blown out, by `blown`; and the wall between, sooted where
+ * the patches are and in the streaks above them.
+ */
+export function farDarkening(facade, wear, W) {
+    const pane = facade[2] * facade[3];
+    const worn = wear[2];
+    const glints = 1 + W.bright.share * (W.bright.dark - 1);
+    const blown = worn + (1 - worn) * worn * W.stray;
+    const windows = wear[0] * glints * (1 - blown) + W.blown * blown;
+    const wall = worn * W.ruin.soot + worn * (1 - worn) * W.ruin.soot * W.ruin.streak * 0.5;
+    return wall + (Math.max(windows, wall) - wall) * pane;
+}
+
+/** How many numbers `boxLook` writes for one box: four of each a corner. */
+export const LOOK_FLOATS = FACES.length * 6 * 4;
+
+/**
+ * One box's corners' facade and wear (`faceOf`), written into `facades` and
+ * `wears` from `at`, and its far darkening into `fars` from `at / 4`. Each
+ * wall rolls its own dice (its seed moved on by thirteen a wall), so the
+ * four walls of a tower are not the same wall. Returns the next place.
+ */
+export function boxLook(look, facades, wears, fars, at) {
+    let i = at;
+    for (let face = 0; face < FACES.length; face++) {
+        for (let corner = 0; corner < 6; corner++) {
+            facades.set(look.facade, i);
+            wears.set([look.wear[0], look.wear[1] + face * 13, look.wear[2], look.wear[3]], i);
+            fars[i / 4] = look.far;
+            i += 4;
+        }
+    }
     return i;
 }
 

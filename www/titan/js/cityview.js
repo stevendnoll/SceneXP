@@ -27,7 +27,7 @@
  */
 
 import {
-    ruined, towerBoxes, boxTriangles, BOX_FLOATS, boxWalls, WALL_FLOATS, rubbleSpots, gondolaSpots,
+    ruined, towerBoxes, boxTriangles, BOX_FLOATS, boxWalls, WALL_FLOATS, faceOf, boxLook, LOOK_FLOATS, rubbleSpots, gondolaSpots,
     wheelSite, wheelParts, lampSpots, wheelTurn, lampShare, glowSpots, fireSpots, glowLevel,
     doomed, standsAt, nextToFall
 } from './skyline.min.js';
@@ -43,28 +43,77 @@ const glsl = (value) => (Number.isInteger(value) ? `${value}.0` : String(value))
 
 /**
  * THE TOWERS' WINDOWS, as the lines a built-in material's shader is given
- * (TASKS T6). `aWall` is where on its wall a corner is, in meters (skyline.js
- * boxWalls), and a wall is darkened wherever that falls inside a window. A
- * window smaller than a pixel would shimmer, so the wall fades there to the
- * even darkening the windows come to on average.
+ * (TASKS T6, and Steve's QA of 2026-11-25). Each corner carries where on
+ * its wall it is, in meters (skyline.js boxWalls), and its tower's facade,
+ * wear and far darkening (skyline.js faceOf and boxLook). A wall is
+ * darkened inside each pane, by the pane's own amount; in the patches of
+ * ruin every pane is a hole and the wall between is sooted, with a streak
+ * above; and a broken tower's top floors are open. Each window's dice are
+ * a hash of which window it is and its wall's seed, which is kept small
+ * for the GPU's single precision (skyline.js faceSeed).
+ *
+ * THREE DISTANCES, SO NOTHING SHIMMERS. Up close, all of it. Where a window
+ * is smaller than a pixel, each patch of the wall is darkened evenly by what
+ * its windows come to. And where a patch is smaller than a pixel too, the
+ * whole wall is darkened evenly by the tower's own far darkening, which
+ * skyline.js works out (farDarkening), so the tone the city comes to is a
+ * number a test can hold.
  */
-export function windowChunk(windows) {
-    const [x0, x1, y0, y1] = windows.pane;
-    const average = (x1 - x0) * (y1 - y0);
+export function windowChunk(W) {
+    const glints = Number((1 + W.bright.share * (W.bright.dark - 1)).toFixed(4));
     return {
-        head: 'attribute vec2 aWall;\nvarying vec2 vWall;',
-        move: 'vWall = aWall;',
-        tail: 'varying vec2 vWall;',
+        head: [
+            'attribute vec2 aWall;', 'attribute vec4 aFacade;', 'attribute vec4 aWear;', 'attribute float aFar;',
+            'varying vec2 vWall;', 'varying vec4 vFacade;', 'varying vec4 vWear;', 'varying float vFar;'
+        ].join('\n'),
+        move: 'vWall = aWall;\n\tvFacade = aFacade;\n\tvWear = aWear;\n\tvFar = aFar;',
+        tail: [
+            'varying vec2 vWall;', 'varying vec4 vFacade;', 'varying vec4 vWear;', 'varying float vFar;',
+            'float titanWallHash( vec2 p ) {',
+            '    vec3 p3 = fract( vec3( p.xyx ) * 0.1031 );',
+            '    p3 += dot( p3, p3.yzx + 33.33 );',
+            '    return fract( ( p3.x + p3.y ) * p3.z );',
+            '}'
+        ].join('\n'),
         paint: [
             'if ( vWall.y >= 0.0 ) {',
-            `    vec2 wallCell = vWall / vec2( ${glsl(windows.across)}, ${glsl(windows.floor)} );`,
+            '    vec2 wallCell = vWall / vFacade.xy;',
             '    vec2 wallAt = fract( wallCell );',
             '    vec2 wallBlur = fwidth( wallCell );',
-            `    float paneAcross = smoothstep( ${glsl(x0)} - wallBlur.x, ${glsl(x0)} + wallBlur.x, wallAt.x ) - smoothstep( ${glsl(x1)} - wallBlur.x, ${glsl(x1)} + wallBlur.x, wallAt.x );`,
-            `    float paneUp = smoothstep( ${glsl(y0)} - wallBlur.y, ${glsl(y0)} + wallBlur.y, wallAt.y ) - smoothstep( ${glsl(y1)} - wallBlur.y, ${glsl(y1)} + wallBlur.y, wallAt.y );`,
-            '    float pane = clamp( paneAcross, 0.0, 1.0 ) * clamp( paneUp, 0.0, 1.0 );',
-            '    float tooFine = clamp( max( wallBlur.x, wallBlur.y ) * 1.6, 0.0, 1.0 );',
-            `    diffuseColor.rgb *= 1.0 - ${glsl(windows.dark)} * mix( pane, ${glsl(Number(average.toFixed(4)))}, tooFine );`,
+            '    vec2 wallId = floor( wallCell ) + vec2( vWear.y, 0.0 );',
+            '    float paneLeft = 0.5 - vFacade.z * 0.5;',
+            '    float paneRight = 0.5 + vFacade.z * 0.5;',
+            '    float paneLow = ( 1.0 - vFacade.w ) * 0.6;',
+            '    float paneHigh = paneLow + vFacade.w;',
+            '    float paneAcross = smoothstep( paneLeft - wallBlur.x, paneLeft + wallBlur.x, wallAt.x ) - smoothstep( paneRight - wallBlur.x, paneRight + wallBlur.x, wallAt.x );',
+            '    float paneUp = smoothstep( paneLow - wallBlur.y, paneLow + wallBlur.y, wallAt.y ) - smoothstep( paneHigh - wallBlur.y, paneHigh + wallBlur.y, wallAt.y );',
+            `    float wallPlantEvery = floor( ${glsl(W.plant[0])} + titanWallHash( vec2( vWear.y, 7.0 ) ) * ${glsl(W.plant[1] - W.plant[0] + 1)} );`,
+            '    float wallPlant = step( wallPlantEvery - 1.5, mod( floor( wallCell.y ), wallPlantEvery ) );',
+            '    float wallPane = clamp( paneAcross, 0.0, 1.0 ) * clamp( paneUp, 0.0, 1.0 ) * ( 1.0 - wallPlant );',
+            '    float wallRoll = titanWallHash( wallId );',
+            `    float wallShade = 1.0 + ( titanWallHash( wallId + vec2( 31.7, 11.3 ) ) - 0.5 ) * ${glsl(W.jitter)};`,
+            `    wallShade = mix( wallShade, ${glsl(W.bright.dark)}, step( ${glsl(Number((1 - W.bright.share).toFixed(4)))}, wallRoll ) );`,
+            `    vec2 ruinCell = vWall / ( vFacade.xy * vec2( ${glsl(W.ruin.across)}, ${glsl(W.ruin.up)} ) );`,
+            '    vec2 ruinBlur = fwidth( ruinCell );',
+            '    vec2 ruinId = floor( ruinCell ) + vec2( vWear.y * 1.7, 3.0 );',
+            '    float ruinHere = step( titanWallHash( ruinId ), vWear.z );',
+            '    float ruinBelow = step( titanWallHash( ruinId - vec2( 0.0, 1.0 ) ), vWear.z );',
+            `    float gutFloors = ${glsl(W.gutted[0])} + titanWallHash( vec2( floor( ruinCell.x ) + vWear.y, 5.0 ) ) * ${glsl(W.gutted[1] - W.gutted[0])};`,
+            '    float wallGutted = step( 0.0, vWear.w ) * step( vWear.w - vWall.y, vFacade.y * gutFloors );',
+            `    float gutFar = step( 0.0, vWear.w ) * step( vWear.w - vWall.y, vFacade.y * ${glsl((W.gutted[0] + W.gutted[1]) / 2)} );`,
+            '    float wallRuined = max( ruinHere, wallGutted );',
+            `    float wallStray = step( wallRoll, vWear.z * ${glsl(W.stray)} );`,
+            `    float wallSoot = wallRuined * ${glsl(W.ruin.soot)} + ( 1.0 - wallRuined ) * ruinBelow * ( 1.0 - fract( ruinCell.y ) ) * ${glsl(Number((W.ruin.soot * W.ruin.streak).toFixed(4)))};`,
+            `    float windowDark = mix( vWear.x * wallShade, ${glsl(W.blown)}, max( wallRuined, wallStray ) );`,
+            '    float wallNear = mix( wallSoot, max( windowDark, wallSoot ), wallPane );',
+            '    float paneShare = vFacade.z * vFacade.w;',
+            `    float windowMid = mix( vWear.x * ${glsl(glints)}, ${glsl(W.blown)}, wallRuined + ( 1.0 - wallRuined ) * vWear.z * ${glsl(W.stray)} );`,
+            `    float sootMid = wallRuined * ${glsl(W.ruin.soot)} + ( 1.0 - wallRuined ) * ruinBelow * ${glsl(Number((W.ruin.soot * W.ruin.streak * 0.5).toFixed(4)))};`,
+            '    float wallMid = mix( sootMid, max( windowMid, sootMid ), paneShare );',
+            `    float wallFar = mix( vFar, mix( ${glsl(W.ruin.soot)}, ${glsl(W.blown)}, paneShare ), gutFar );`,
+            '    float fineFade = clamp( max( wallBlur.x, wallBlur.y ) * 1.6, 0.0, 1.0 );',
+            '    float ruinFade = clamp( max( ruinBlur.x, ruinBlur.y ) * 1.6, 0.0, 1.0 );',
+            '    diffuseColor.rgb *= 1.0 - mix( mix( wallNear, wallMid, fineFade ), wallFar, ruinFade );',
             '}'
         ].join('\n')
     };
@@ -113,15 +162,23 @@ function buildTowers(config) {
     const positions = new Float32Array(boxes.length * BOX_FLOATS);
     const colors = new Float32Array(boxes.length * BOX_FLOATS);
     const walls = new Float32Array(boxes.length * WALL_FLOATS);
+    // Each corner's tower's facade and wear, and its far darkening.
+    const facades = new Float32Array(boxes.length * LOOK_FLOATS);
+    const wears = new Float32Array(boxes.length * LOOK_FLOATS);
+    const fars = new Float32Array(boxes.length * LOOK_FLOATS / 4);
+    const W = config.city.windows;
+    const owners = towers.flatMap((tower, i) => each[i].map(() => tower));
     let wallAt = 0;
+    let lookAt = 0;
     const light = rgbOf(config.city.color);
     const dark = rgbOf(config.city.dark);
     const linear = new THREE.Color();
     let at = 0;
-    for (const box of boxes) {
+    boxes.forEach((box, b) => {
         const next = boxTriangles(box, positions, at);
         // A slab of rubble has no floors, whatever its height.
-        wallAt = boxWalls(box, box.part === 'rubble' ? Infinity : config.city.windows.least, walls, wallAt);
+        wallAt = boxWalls(box, box.part === 'rubble' ? Infinity : W.least, walls, wallAt);
+        lookAt = boxLook(faceOf(owners[b], box.part, W), facades, wears, fars, lookAt);
         const k = Math.max(0, Math.min(1, box.shade));
         // Vertex colors are read as linear, so the screen color is converted.
         linear.setRGB(dark[0] + (light[0] - dark[0]) * k, dark[1] + (light[1] - dark[1]) * k, dark[2] + (light[2] - dark[2]) * k, THREE.SRGBColorSpace);
@@ -131,11 +188,14 @@ function buildTowers(config) {
             colors[i + 2] = linear.b;
         }
         at = next;
-    }
+    });
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geometry.setAttribute('aWall', new THREE.BufferAttribute(walls, 2));
+    geometry.setAttribute('aFacade', new THREE.BufferAttribute(facades, 4));
+    geometry.setAttribute('aWear', new THREE.BufferAttribute(wears, 4));
+    geometry.setAttribute('aFar', new THREE.BufferAttribute(fars, 1));
     const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     material.onBeforeCompile = (shader) => { spliceWindows(shader, config.city.windows); };
     // One program for this city and no other material's.

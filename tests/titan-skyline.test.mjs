@@ -23,7 +23,8 @@ const CONFIG = { ...SHIPPED, fog: { ...SHIPPED.fog, on: true } };
 const {
     OFFICE, shoreZ, elevation, seeded, blockAt, districtOf, officeTowers, southTowers, seatOf, turned, cityShore,
     cityGround, plan, ruin, ruined, wheelSite, wheelSpan, lampShare, glowSpots, glowLevel, leanPoint, towerBoxes,
-    boxCorners, boxTriangles, BOX_FLOATS, wheelParts, lampSpots, wheelTurn, boxWalls, WALL_FLOATS, rubbleSpots, gondolaSpots
+    boxCorners, boxTriangles, BOX_FLOATS, wheelParts, lampSpots, wheelTurn, boxWalls, WALL_FLOATS, rubbleSpots, gondolaSpots,
+    towerStyle, faceSeed, wearOf, faceOf, farDarkening, boxLook, LOOK_FLOATS
 } = await import('../www/titan/js/skyline.js');
 const { visibility } = await import('../www/titan/js/field.js');
 const { landHalf } = await import('../www/titan/js/world.js');
@@ -358,32 +359,106 @@ describe('shapes, as plain numbers', () => {
         }
     });
 
-    test('a ruined tower is drawn as what stands, a snapped corner, its podium, and its rubble', () => {
-        const base = { x: 10, z: -900, w: 40, d: 30, h: 200, base: 5, tone: 0.5, podium: { w: 70, d: 70, h: 20 } };
+    const base = { x: 10, z: -900, w: 40, d: 30, h: 200, base: 5, tone: 0.5, tiers: [], podium: { w: 70, d: 70, h: 20 } };
+    const parts = (boxes, part) => boxes.filter((box) => box.part === part);
+
+    test('a ruined tower is drawn as what stands, its roof if it still has one, a snapped corner if not, its podium, and its rubble', () => {
         const whole = towerBoxes({ ...base, state: 'whole', stands: 200, lean: 0, toward: 0, rubble: 0 });
-        expect(whole).toHaveLength(2);
+        expect(whole.map((box) => box.part)).toEqual(['body', 'roof', 'podium']);
         expect(whole[0]).toMatchObject({ x: 10, y: 5, z: -900, w: 40, h: 200, d: 30, lean: 0 });
-        expect(whole[1]).toMatchObject({ w: 70, h: 20, d: 70 });
+        expect(whole[2]).toMatchObject({ w: 70, h: 20, d: 70 });
         const broken = towerBoxes({ ...base, state: 'broken', stands: 120, lean: 0, toward: 1, rubble: 0.8 });
-        expect(broken).toHaveLength(4);
+        expect(broken[0].part).toBe('body');
+        expect(broken[0].h).toBe(120);
         // The snapped corner stands on what is left, covers a quarter of it,
         // and does not rise above where the tower used to end.
-        expect(broken[1].y).toBe(125);
-        expect(broken[1].w).toBe(20);
-        expect(broken[1].y + broken[1].h).toBeLessThanOrEqual(205);
-        expect(broken[1].h).toBeGreaterThan(4);
-        expect(Math.abs(broken[1].x - 10)).toBe(10);
+        const [corner] = parts(broken, 'top');
+        expect(corner.y).toBe(125);
+        expect(corner.w).toBe(20);
+        expect(corner.y + corner.h).toBeLessThanOrEqual(205);
+        expect(corner.h).toBeGreaterThan(4);
+        expect(Math.abs(corner.x - 10)).toBe(10);
+        // No roof on a tower whose top has gone.
+        expect(parts(broken, 'roof')).toEqual([]);
         // The rubble is wider than the tower and low.
-        expect(broken[3].w).toBeGreaterThan(40);
-        expect(broken[3].h).toBeLessThan(15);
+        const [rubble] = parts(broken, 'rubble');
+        expect(rubble.w).toBeGreaterThan(40);
+        expect(rubble.h).toBeLessThan(15);
         const leaning = towerBoxes({ ...base, state: 'leaning', stands: 200, lean: 0.15, toward: 2, rubble: 0.5 });
         expect(leaning[0]).toMatchObject({ lean: 0.15, toward: 2 });
-        // A fallen tower keeps no podium.
+        // A fallen tower keeps no podium and no roof: a stump and rubble.
         const fallen = towerBoxes({ ...base, state: 'fallen', stands: 20, lean: 0, toward: 0, rubble: 1.3 });
-        expect(fallen).toHaveLength(2);
-        // A corner that was barely snapped off is no taller than what went.
+        expect(fallen.map((box) => box.part)).toEqual(['body', 'rubble']);
+        // A corner that was barely snapped off is no taller than what went,
+        // and neither is anything else of its crown.
         const nearly = towerBoxes({ ...base, podium: null, state: 'broken', stands: 198, lean: 0, toward: 0, rubble: 0 });
-        expect(nearly[1].h).toBe(2);
+        expect(parts(nearly, 'top')[0].h).toBe(2);
+        for (const box of nearly) expect(box.y + box.h).toBeLessThanOrEqual(205 + 1e-9);
+    });
+
+    test('NOT ALL ONE BOX (Steve\'s QA, 2026-11-25): a section above each of Corner Office\'s setbacks, stepped in, its floors running on from below', () => {
+        const tiered = { ...base, h: 240, tiers: [{ from: 150, inset: 5 }, { from: 205, inset: 3 }], state: 'whole', stands: 240, lean: 0, toward: 0, rubble: 0 };
+        const boxes = towerBoxes(tiered);
+        const stood = boxes.filter((box) => box.part === 'body' || box.part === 'section');
+        expect(stood.map((box) => [box.y - 5, box.h, box.w, box.d])).toEqual([[0, 150, 40, 30], [150, 55, 30, 20], [205, 35, 24, 14]]);
+        // Each one's floors begin where the last one's stopped, and its
+        // walls say so to the shader: up its wall from the tower's foot.
+        expect(stood.map((box) => box.rise)).toEqual([0, 150, 205]);
+        const walls = new Float32Array(WALL_FLOATS);
+        boxWalls(stood[1], CONFIG.city.windows.least, walls, 0);
+        expect([walls[1], walls[3]]).toEqual([150, 205]);
+        // The penthouse is on the top section, narrower than it.
+        const [roof] = parts(boxes, 'roof');
+        expect(roof.y).toBe(245);
+        expect(roof.w).toBeLessThan(24);
+        expect(roof.plain).toBe(true);
+        // A setback above the break is not drawn: the break is the top.
+        const snapped = towerBoxes({ ...tiered, state: 'broken', stands: 180 });
+        expect(snapped.filter((box) => box.part === 'body' || box.part === 'section').map((box) => box.h)).toEqual([150, 30]);
+        // Corner Office's plan has setbacks on many of the towers.
+        expect(ruined(CONFIG).filter((tower) => towerBoxes(tower).some((box) => box.part === 'section')).length).toBeGreaterThan(30);
+    });
+
+    test('a leaning tower leans as one: every section and its roof tip about the tower\'s own foot, not their own', () => {
+        const leaning = { ...base, h: 240, tiers: [{ from: 150, inset: 5 }], state: 'leaning', stands: 240, lean: 0.15, toward: Math.PI / 2, rubble: 0 };
+        const boxes = towerBoxes(leaning).filter((box) => box.part !== 'podium');
+        // Tipped the same way about the same point, the sections' corners
+        // are where one leaning column would put them.
+        for (const box of boxes) {
+            expect(box.pivot).toBe(5);
+            const corners = boxCorners(box);
+            const foot = corners.slice(0, 4);
+            const midX = sum(foot, (c) => c[0]) / 4;
+            const midY = sum(foot, (c) => c[1]) / 4;
+            expect(midX - 10).toBeCloseTo((box.y - 5) * Math.sin(0.15), 6);
+            expect(midY - 5).toBeCloseTo((box.y - 5) * Math.cos(0.15), 6);
+        }
+        // A box with no pivot tips about its own foot, as it always did.
+        const own = boxCorners({ x: 0, y: 50, z: 0, w: 10, h: 10, d: 10, lean: 0.15, toward: Math.PI / 2 });
+        expect(Math.min(...own.map((c) => c[1]))).toBeCloseTo(50 - 5 * Math.sin(0.15), 6);
+    });
+
+    test('A BROKEN TOP IS JAGGED: its snapped corner, a lower step, two floor slabs torn out over the side it fell to, and two column stubs, the same every time and its own', () => {
+        const broken = { ...base, state: 'broken', stands: 120, lean: 0, toward: 1, rubble: 0 };
+        const boxes = towerBoxes(broken);
+        expect(towerBoxes(broken)).toEqual(boxes);
+        expect(parts(boxes, 'top')).toHaveLength(2);
+        expect(parts(boxes, 'column')).toHaveLength(2);
+        const slabs = parts(boxes, 'slab');
+        expect(slabs).toHaveLength(2);
+        // Out past the wall on the side it fell to (toward 1 is +x), below the break.
+        for (const slab of slabs) {
+            expect(slab.x - slab.w / 2).toBeGreaterThan(10 + 20 - 1);
+            expect(slab.y).toBeLessThan(125);
+            expect(slab.h).toBeLessThan(1);
+        }
+        // Nothing of the crown has windows but the two steps, which carry
+        // the tower's floors on.
+        for (const box of [...slabs, ...parts(boxes, 'column')]) expect(box.plain).toBe(true);
+        for (const box of parts(boxes, 'top')) expect(box.rise).toBe(120);
+        // Another tower's crown is not this one's.
+        const elsewhere = towerBoxes({ ...broken, x: 410 });
+        expect(parts(elsewhere, 'slab').map((slab) => slab.w)).not.toEqual(slabs.map((slab) => slab.w));
     });
 });
 
@@ -567,28 +642,119 @@ describe('the city, dressed (TASKS T6)', () => {
         for (let i = 1; i < WALL_FLOATS; i += 2) expect(walls[i]).toBe(-1);
     });
 
-    test('THE WINDOWS ARE A STRING: the config\'s numbers written as floats, a varying shared by both stages, and an even darkening where a window is too fine to draw', () => {
+    test('THE WINDOWS ARE A STRING: every attribute a varying in both stages, the config\'s numbers written as floats, and nothing a build or a GPU would choke on', () => {
         const chunk = windowChunk(WIN);
-        expect(chunk.head).toContain('attribute vec2 aWall;');
-        expect(chunk.head).toContain('varying vec2 vWall;');
-        expect(chunk.tail).toBe('varying vec2 vWall;');
-        expect(chunk.move).toBe('vWall = aWall;');
-        expect(chunk.paint).toContain(`vec2( ${WIN.across}, ${WIN.floor} )`);
+        for (const [type, name] of [['vec2', 'Wall'], ['vec4', 'Facade'], ['vec4', 'Wear'], ['float', 'Far']]) {
+            expect(chunk.head).toContain(`attribute ${type} a${name};`);
+            expect(chunk.head).toContain(`varying ${type} v${name};`);
+            expect(chunk.tail).toContain(`varying ${type} v${name};`);
+            expect(chunk.move).toContain(`v${name} = a${name};`);
+        }
         // Only where the wall says it has windows.
         expect(chunk.paint).toContain('if ( vWall.y >= 0.0 )');
         expect(chunk.paint).toContain('fwidth( wallCell )');
-        // The share of a cell that is window, which is what the wall fades
-        // to far off: 0.6 across by 0.56 up.
-        const [x0, x1, y0, y1] = WIN.pane;
-        expect(chunk.paint).toContain(String(Number(((x1 - x0) * (y1 - y0)).toFixed(4))));
-        expect(chunk.paint).toContain(`1.0 - ${WIN.dark} *`);
+        expect(chunk.paint).toContain('fwidth( ruinCell )');
+        expect(chunk.paint).toContain(`vec2( ${WIN.ruin.across}.0, ${WIN.ruin.up}.0 )`);
+        expect(chunk.paint).toContain(`${WIN.blown}`);
+        // Far off, the tower's own far darkening.
+        expect(chunk.paint).toContain('mix( vFar,');
+        const all = `${chunk.head}\n${chunk.tail}\n${chunk.paint}`;
         // No integer where GLSL wants a float, and nothing a build would choke on.
-        expect(chunk.paint).not.toMatch(/[(,*] \d+ [),]/);
-        expect(`${chunk.head}${chunk.paint}`).not.toContain('`');
-        expect(chunk.paint.split('{').length).toBe(chunk.paint.split('}').length);
-        expect(chunk.paint.split('(').length).toBe(chunk.paint.split(')').length);
+        expect(all).not.toMatch(/[\s(,*+\/-]\d+(?![\d.])/);
+        expect(all).not.toContain('`');
+        expect(all.split('{').length).toBe(all.split('}').length);
+        expect(all.split('(').length).toBe(all.split(')').length);
+        // No word GLSL ES 3.00 keeps for itself, or three's shader already uses
+        // at the top level, as a name.
+        const reserved = new Set('common partition active asm class union enum typedef template this packed goto inline noinline volatile public static extern external interface long short half fixed unsigned superp input output filter sizeof cast namespace using patch sample resource precise coherent restrict readonly writeonly buffer shared layout centroid invariant smooth flat noperspective rand'.split(' '));
+        const declared = [...all.matchAll(/\b(?:float|vec2|vec3|vec4)\s+([A-Za-z_]\w*)/g)].map((m) => m[1]);
+        for (const name of declared) expect([name, reserved.has(name)]).toEqual([name, false]);
+        // EVERY NAME IT USES IS ONE IT DECLARED, a GLSL word, or three's
+        // own diffuseColor: a misspelt name costs the whole city's shader,
+        // and every test here would still pass.
+        const known = new Set([...declared, 'diffuseColor', 'if', 'return', 'float', 'vec2', 'vec3', 'vec4', 'attribute', 'varying',
+            'fract', 'fwidth', 'floor', 'smoothstep', 'step', 'mod', 'clamp', 'mix', 'max', 'min', 'dot', 'titanWallHash']);
+        const used = [...chunk.paint.replace(/\.\s*[a-z]+/g, '').matchAll(/\b([A-Za-z_]\w*)\b/g)].map((m) => m[1]);
+        for (const name of used) expect([name, known.has(name)]).toEqual([name, true]);
         // Every smoothstep's edges are in order: low, then high.
-        expect(chunk.paint.match(/smoothstep\( [\d.]+ - wallBlur\.[xy], [\d.]+ \+ wallBlur\.[xy], wallAt\.[xy] \)/g)).toHaveLength(4);
+        expect(chunk.paint.match(/smoothstep\( pane\w+ - wallBlur\.[xy], pane\w+ \+ wallBlur\.[xy], wallAt\.[xy] \)/g)).toHaveLength(4);
+    });
+
+    test('FOUR FACADES, CORNER OFFICE\'S CHOICE: the same tower wears the same facade there and here, and the low blocks are bands or punched windows', async () => {
+        const office = await import('../www/office/js/city.js');
+        const towers = ruined(CONFIG);
+        for (const tower of towers.filter((t) => !t.low)) expect(towerStyle(tower)).toBe(office.towerStyle(tower));
+        const low = towers.filter((t) => t.low).map(towerStyle);
+        expect(new Set(low)).toEqual(new Set(['bands', 'punched']));
+        // All four are worn, and each is its own cell and pane.
+        const worn = new Set(towers.map(towerStyle));
+        expect(worn).toEqual(new Set(Object.keys(WIN.styles)));
+        const cells = Object.values(WIN.styles).map((style) => JSON.stringify([style.across, style.floor, style.pane]));
+        expect(new Set(cells).size).toBe(cells.length);
+    });
+
+    test('AND THEY ARE RUINS: a tower is as worn as what became of it, more if it burns, and broken ones are open under the break', () => {
+        const at = { x: 300, z: -1400, tone: 0.3, h: 150, low: false };
+        const worn = (state, burning = false) => wearOf({ ...at, state, burning }, WIN.wear);
+        expect(worn('whole')).toBeLessThan(worn('leaning'));
+        expect(worn('leaning')).toBeLessThan(worn('broken'));
+        expect(worn('broken')).toBeLessThan(worn('fallen'));
+        expect(worn('broken', true)).toBeCloseTo(worn('broken') + WIN.wear.burning, 12);
+        expect(worn('fallen', true)).toBeLessThanOrEqual(WIN.wear.most);
+        const look = faceOf({ ...at, state: 'broken', stands: 90, burning: false }, 'body', WIN);
+        expect(look.wear[3]).toBe(90);
+        expect(faceOf({ ...at, state: 'whole', stands: 150 }, 'body', WIN).wear[3]).toBe(-1);
+        // A podium is in the podium's facade, whatever the tower wears.
+        const podium = WIN.styles[WIN.podium];
+        expect(faceOf({ ...at, state: 'whole', stands: 150 }, 'podium', WIN).facade).toEqual([podium.across, podium.floor, ...podium.pane]);
+        // The dice are small and the same every time.
+        for (const tower of ruined(CONFIG)) {
+            expect(faceSeed(tower)).toBeGreaterThanOrEqual(0);
+            expect(faceSeed(tower)).toBeLessThan(89);
+        }
+        expect(new Set(ruined(CONFIG).map(faceSeed)).size).toBeGreaterThan(60);
+    });
+
+    test('THE CITY\'S TONE IS WHAT IT WAS, so a dark titan is no harder to see against it: the walls\' mean far darkening is within a hundredth of what one window everywhere gave, and the towers differ', () => {
+        // T6's one window: 0.6 by 0.56 of its cell, taking 0.38 of the light.
+        const before = 0.6 * 0.56 * 0.38;
+        let area = 0;
+        let dark = 0;
+        const each = [];
+        for (const tower of ruined(CONFIG)) {
+            for (const box of towerBoxes(tower)) {
+                if (box.plain || (box.tall === undefined ? box.h : box.tall) < WIN.least) continue;
+                const far = faceOf(tower, box.part, WIN).far;
+                const wall = (box.w + box.d) * box.h;
+                area += wall;
+                dark += wall * far;
+                each.push(far);
+            }
+        }
+        expect(Math.abs(dark / area - before)).toBeLessThan(0.01);
+        // From the least worn glass to the most worn walls, a wide range.
+        expect(Math.max(...each) - Math.min(...each)).toBeGreaterThan(0.1);
+        // Worn is darker far off, and a blown-out window is darker than any pane.
+        const facade = [1.5, 3.8, 0.86, 0.8];
+        expect(farDarkening(facade, [0.12, 0, 0.4, -1], WIN)).toBeGreaterThan(farDarkening(facade, [0.12, 0, 0.05, -1], WIN));
+        for (const style of Object.values(WIN.styles)) expect(WIN.blown).toBeGreaterThan(style.dark);
+    });
+
+    test('each wall of a box carries its tower\'s look, its own dice moved on by thirteen a wall', () => {
+        const look = { facade: [1.5, 3.8, 0.86, 0.8], wear: [0.12, 40, 0.2, -1], far: 0.15 };
+        const facades = new Float32Array(LOOK_FLOATS + 4);
+        const wears = new Float32Array(LOOK_FLOATS + 4);
+        const fars = new Float32Array(LOOK_FLOATS / 4 + 1);
+        expect(boxLook(look, facades, wears, fars, 4)).toBe(LOOK_FLOATS + 4);
+        expect(LOOK_FLOATS).toBe(BOX_FLOATS / 3 * 4);
+        for (let corner = 0; corner < LOOK_FLOATS / 4; corner++) {
+            const i = 4 + corner * 4;
+            const face = Math.floor(corner / 6);
+            expect([...facades.slice(i, i + 4)]).toEqual([1.5, 3.8, 0.86, 0.8].map(Math.fround));
+            expect([...wears.slice(i, i + 4)]).toEqual([Math.fround(0.12), 40 + face * 13, Math.fround(0.2), -1]);
+            expect(fars[i / 4]).toBeCloseTo(0.15, 6);
+        }
+        expect(fars[0]).toBe(0);
     });
 
     test('they are spliced onto four lines of three\'s own shader, and a shader without them is left exactly as it was', () => {
@@ -792,7 +958,7 @@ describe('as it is drawn, on real three.js', () => {
         for (const r of [...before, ...after]) { expect(r).toBeGreaterThan(0); expect(r).toBeLessThanOrEqual(full + 1e-9); }
     });
 
-    test('T6: the city\'s mesh says where on its wall every corner is, and its material is its own program', () => {
+    test('T6: the city\'s mesh says where on its wall every corner is, and what its tower\'s walls are, and its material is its own program', () => {
         const position = view.city.geometry.getAttribute('position');
         const walls = view.city.geometry.getAttribute('aWall');
         expect(walls.itemSize).toBe(2);
@@ -800,12 +966,31 @@ describe('as it is drawn, on real three.js', () => {
         let windowed = 0;
         let plain = 0;
         for (let i = 0; i < walls.count; i++) (walls.getY(i) >= 0 ? (windowed += 1) : (plain += 1));
-        // Four walls of every box that is tall enough and is not rubble,
-        // and nothing else: not a lid, a stump, or a slab of rubble.
-        const tall = ruined(CONFIG).flatMap(towerBoxes).filter((box) => box.part !== 'rubble' && box.h >= CONFIG.city.windows.least);
+        // Four walls of every box of a tower that is tall enough, and
+        // nothing else: not a lid, a stump, a roof, a slab, or rubble.
+        const tall = ruined(CONFIG).flatMap(towerBoxes).filter((box) => !box.plain && (box.tall === undefined ? box.h : box.tall) >= CONFIG.city.windows.least);
         expect(tall.length).toBeGreaterThan(200);
         expect(windowed).toBe(tall.length * 24);
         expect(plain).toBe(walls.count - windowed);
+        // Every corner carries its tower's facade and wear and far darkening.
+        const facades = view.city.geometry.getAttribute('aFacade');
+        const wears = view.city.geometry.getAttribute('aWear');
+        const fars = view.city.geometry.getAttribute('aFar');
+        expect([facades.itemSize, wears.itemSize, fars.itemSize]).toEqual([4, 4, 1]);
+        expect([facades.count, wears.count, fars.count]).toEqual([position.count, position.count, position.count]);
+        const towers = ruined(CONFIG);
+        let corner = 0;
+        for (const tower of towers.slice(0, 40)) {
+            for (const box of towerBoxes(tower)) {
+                const look = faceOf(tower, box.part, CONFIG.city.windows);
+                expect(facades.getX(corner)).toBeCloseTo(look.facade[0], 5);
+                expect(facades.getW(corner)).toBeCloseTo(look.facade[3], 5);
+                expect(wears.getY(corner)).toBe(look.wear[1]);
+                expect(wears.getY(corner + 6)).toBe(look.wear[1] + 13);
+                expect(fars.getX(corner)).toBeCloseTo(look.far, 5);
+                corner += BOX_FLOATS / 3;
+            }
+        }
         expect(view.city.material.customProgramCacheKey()).toBe('titan-city');
         const shader = {
             vertexShader: THREE.ShaderLib.lambert.vertexShader, fragmentShader: THREE.ShaderLib.lambert.fragmentShader
@@ -813,7 +998,11 @@ describe('as it is drawn, on real three.js', () => {
         // Three's own Lambert shader has every line the windows hang on.
         view.city.material.onBeforeCompile(shader);
         expect(shader.fragmentShader).toContain('wallCell');
-        expect(shader.vertexShader).toContain('vWall = aWall;');
+        expect(shader.vertexShader).toContain('vWear = aWear;');
+        // And no name of ours is one three's Lambert shader already has.
+        for (const name of ['titanWallHash', 'wallCell', 'ruinCell', 'wallFar', 'windowDark']) {
+            expect(THREE.ShaderLib.lambert.fragmentShader).not.toMatch(new RegExp(`\\b${name}\\b`));
+        }
     });
 
     test('T6: the rubble is part of the city, shown and hidden with it, and the gondolas turn with the ring', () => {

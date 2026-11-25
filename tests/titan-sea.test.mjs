@@ -545,8 +545,13 @@ describe('A SHIP RIDES IT (TASKS T6)', () => {
                 expect(-x - landHalf(-z, -1, CONFIG)).toBeGreaterThan(SHIP.beam);
             }
         }
-        // Near enough to be a ship and not a speck, inside the waves' reach.
-        expect(Math.hypot(SHIP.x, SHIP.z)).toBeLessThan(600);
+        // Near enough to be a ship and not a speck (more than five degrees
+        // long from the seat), and well inside the reach of the two biggest
+        // waves, which do most of the lifting, so it rides a swell that is
+        // still whole there.
+        const range = Math.hypot(SHIP.x, SHIP.z);
+        expect(2 * Math.atan2(SHIP.length / 2, range)).toBeGreaterThan(5 * Math.PI / 180);
+        for (const wave of SEA.waves.slice(0, 2)) expect(range).toBeLessThan(wave.reach * 0.85);
     });
 
     test('IT SITS ON THE WATER THAT IS DRAWN: lifted to the middle of the four heights under it, at every moment and in every sea', () => {

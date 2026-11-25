@@ -1250,6 +1250,46 @@ describe('a visitor at the page', () => {
         });
     });
 
+    describe('THE OTHER FIGHT (2026-11-25)', () => {
+        const F = CONFIG.farfight;
+        const barsShown = () => dom.el('titan-bars').children.filter((node) => !node.classList.contains('hidden')).length;
+
+        test('a titan climbs out in the city as the page opens and fights its own soldiers, with no bar on the HUD; a run neither starts it again nor is touched by it', async () => {
+            await boot();
+            play(F.first + 2);
+            expect(main.getState().farFight).toMatchObject({ bout: 0, phase: 'rise', shown: true });
+            play(20);
+            expect(main.getState().farFight.phase).toBe('fight');
+            let firing = 0;
+            for (let i = 0; i < 10 * HZ; i++) {
+                main.frame(STEP);
+                firing = Math.max(firing, main.getState().farFight.firing);
+            }
+            expect(firing).toBeGreaterThan(0);
+            // NEVER A HEALTH BAR: none before a run, while it fights.
+            expect(barsShown()).toBe(0);
+            const before = main.getState().farFight;
+            start();
+            play(4);
+            // The run has not begun it again, and the only bars are for the
+            // run's own titans.
+            const during = main.getState().farFight;
+            expect(during.bout).toBe(before.bout);
+            expect(during.phase).toBe('fight');
+            expect(run().titans).toBeGreaterThanOrEqual(1);
+            expect(barsShown()).toBeLessThanOrEqual(run().titans);
+        });
+
+        test('NOT FROM THE PUBLIC SITE: ?farfight=60 on a local server opens the page a minute into its bout, already fighting', async () => {
+            await boot({ location: { hostname: 'localhost', search: '?farfight=60' } });
+            play(0.5);
+            expect(main.getState().farFight).toMatchObject({ bout: 0, phase: 'fight' });
+            await boot({ location: { search: '?farfight=60' } });
+            play(0.5);
+            expect(main.getState().farFight.phase).toBeNull();
+        });
+    });
+
     describe('THE SETTING DECIDES NOTHING, AND FOLLOWS THE FIGHT (TASKS E1)', () => {
         const W = CONFIG.weather;
 

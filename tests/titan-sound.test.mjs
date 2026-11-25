@@ -730,6 +730,18 @@ describe('THE SETTING, ON ITS OWN QUIETER BUS (round 2)', () => {
         }
     });
 
+    test('THE OTHER FIGHT, A KILOMETER OFF (2026-11-25): its blows a far crump, its soldiers\' guns a far boom, its fall a rumble, each as late as the distance makes it', () => {
+        const arena = [CONFIG.farfight.arenas[0].x, 20, CONFIG.farfight.arenas[0].z];
+        const cues = heard([{ kind: 'farblow', point: arena }, { kind: 'farshot', point: arena }, { kind: 'farfall', point: arena }]);
+        expect(cues.map((c) => c.voice)).toEqual(['shellfall', 'howitzer', 'collapse']);
+        for (const cue of cues) expect(cue.delay).toBeCloseTo(Math.hypot(arena[0], arena[1] - EYE.y, arena[2]) / 343, 2);
+        // Off to the right of the seat, where it is.
+        expect(cues[0].pan).toBeGreaterThan(0);
+        // Far quieter than the line's own howitzers beside the seat.
+        const [near] = heard([{ kind: 'howitzer', point: [80, 14, 20] }]);
+        expect(cues[1].gain).toBeLessThan(near.gain * 0.3);
+    });
+
     test('THE NEIGHBORS ARE A RATTLE, NOT A WALL: four guns\' rounds in one frame are one sound, and a second of them is at most one a gap', () => {
         const hearing = createHearing();
         const guns = CONFIG.ambient.guns.spots.map((spot) => ({ kind: 'round', point: [spot.x, 13, spot.z] }));
@@ -1001,7 +1013,7 @@ describe('EVERY SOUND HAS A VISIBLE TWIN (PRD 17.4)', () => {
         const main = await readFile(new URL('../www/titan/js/main.js', import.meta.url), 'utf8');
         const start = main.indexOf('function hearTheSetting(');
         const body = main.slice(start, main.indexOf('\n}\n', start));
-        for (const view of ['ambient', 'line', 'storm', 'navy', 'bombers']) expect(body).toMatch(new RegExp(`${view}\\.takeHeard\\(\\)`));
+        for (const view of ['ambient', 'line', 'storm', 'navy', 'bombers', 'farFight']) expect(body).toMatch(new RegExp(`${view}\\.takeHeard\\(\\)`));
         // Taken before the sound is asked about, so nothing waits to be heard late.
         expect(body.indexOf('takeHeard')).toBeLessThan(body.indexOf('audio.isOn()'));
     });
@@ -1050,6 +1062,13 @@ describe('THE SOUND BOARD\'S SEQUENCES (board.js, a QA host only)', () => {
         for (const voice of ['breach', 'roar', 'footfall', 'heave', 'blow', 'groan', 'death', 'fall']) expect(order).toContain(voice);
         expect(order.indexOf('roar')).toBeLessThan(order.indexOf('death'));
         expect(order[order.length - 1]).toBe('fall');
+    });
+
+    test('THE OTHER FIGHT on the board: its guns, a blow and its fall, from its first arena, in that order', () => {
+        const cues = boardSequence('farfight', EYE, CONFIG, still).cues;
+        expect(cues.slice().sort((a, b) => a.delay - b.delay).map((c) => c.voice)).toEqual(['howitzer', 'howitzer', 'shellfall', 'howitzer', 'collapse']);
+        const arena = CONFIG.farfight.arenas[0];
+        expect(cues[0].distance).toBeCloseTo(Math.hypot(arena.x, 20 - EYE.y, arena.z), 0);
     });
 
     test('a boulder, an air strike, the jets and the transport, the line and the storm each play what they say', () => {

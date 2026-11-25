@@ -89,7 +89,7 @@ describe('what an address asks for', () => {
             pose: 'walker', distance: 200, look: 'up', stage: null, walk: null, fog: false, stats: true, frozen: true,
             start: null, difficulty: null, card: null, end: null, strike: null, weapon: null, shot: null,
             weather: null, flash: null, wheel: null, thin: false, ambient: null, fogOn: false, death: null, rise: null,
-            zoom: null, yaw: null, sound: false, board: false, navy: false, bombers: false
+            zoom: null, yaw: null, sound: false, board: false, navy: false, bombers: false, farfight: null
         });
         expect(ask('?look=down').look).toBeNull();
     });
@@ -376,5 +376,16 @@ describe('the warship\'s and the bombers\' addresses (2026-11-25)', () => {
         expect(ask('?bombers=1&navy&yaw=40')).toMatchObject({ navy: true, bombers: true, yaw: 40 * Math.PI / 180 });
         expect(ask('?navys')).toMatchObject({ navy: false });
         expect(NO_QA).toMatchObject({ navy: false, bombers: false });
+    });
+
+    test('?farfight starts the other fight at once, ?farfight=60 that many seconds into its bout, and it keeps its own clock by default', () => {
+        expect(ask('?farfight')).toMatchObject({ farfight: 0 });
+        expect(ask('?farfight=60&navy')).toMatchObject({ farfight: 60, navy: true });
+        expect(ask('?farfight=999')).toMatchObject({ farfight: 999 });
+        // Not a number it can use: at once.
+        expect(ask('?farfight=1000')).toMatchObject({ farfight: 0 });
+        expect(ask('?farfight=-5')).toMatchObject({ farfight: 0 });
+        expect(ask('?navy')).toMatchObject({ farfight: null });
+        expect(NO_QA).toMatchObject({ farfight: null });
     });
 });

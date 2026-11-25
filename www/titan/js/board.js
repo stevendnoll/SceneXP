@@ -55,7 +55,8 @@ export const SEQUENCES = Object.freeze([
     { name: 'line', label: 'The line firing' },
     { name: 'storm', label: 'Thunder, far then near' },
     { name: 'navy', label: 'The warship fires' },
-    { name: 'bombers', label: 'Bombers over' }
+    { name: 'bombers', label: 'Bombers over' },
+    { name: 'farfight', label: 'The other fight' }
 ]);
 
 /** A titan of a sequence: a Walker 300 meters out, straight ahead. */
@@ -180,6 +181,16 @@ export function boardSequence(name, listener, config, rng = Math.random) {
             add('naval', [ship.x, 14, ship.z], i * config.navy.fire.ripple);
             add('shellfall', spot(1500, -8 + i * 4), i * config.navy.fire.ripple + config.navy.shells.flight);
         }
+    } else if (name === 'farfight') {
+        // The other fight, from its first arena: its soldiers' guns, a blow
+        // of its, and its fall.
+        const arena = config.farfight.arenas[0];
+        const at = [arena.x, 20, arena.z];
+        add('howitzer', at, 0);
+        add('howitzer', at, 1.6);
+        add('shellfall', at, 3.2);
+        add('howitzer', at, 4.4);
+        add('collapse', at, 7);
     } else if (name === 'bombers') {
         // A flight's way, as the first one goes: from behind the seat and
         // out over the city.

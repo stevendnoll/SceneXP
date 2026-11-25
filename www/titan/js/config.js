@@ -600,14 +600,56 @@ export const TITAN_CONFIG = Object.freeze({
         // was lost against it. Distance pales things, fog or no fog.
         color: 0x8a7f73,
         dark: 0x74695f,
-        // THE TOWERS HAVE FLOORS (TASKS T6). Every wall taller than `least`
-        // meters is drawn with rows of dark windows, a window every `across`
-        // meters and a floor every `floor`. `pane` is where in its cell a
-        // window begins and ends, across and then up, and `dark` is how
-        // much of the wall's light a window takes. Far off, where a window
-        // is smaller than a pixel, the wall is darkened evenly by the same
-        // amount, so the city does not shimmer.
-        windows: { across: 4.6, floor: 3.7, pane: [0.2, 0.8, 0.3, 0.86], dark: 0.38, least: 14 },
+        // THE TOWERS HAVE FLOORS (TASKS T6). Every wall of a tower taller
+        // than `least` meters is drawn with rows of dark windows. Far off,
+        // where a window is smaller than a pixel, the wall is darkened
+        // evenly by what its windows come to, so the city does not shimmer
+        // (skyline.js farDarkening).
+        //
+        // NOT ALL ONE WINDOW (Steve's QA, 2026-11-25: "all of their windows
+        // are identical square boxes"). Each tower wears one of Corner
+        // Office's facades (skyline.js towerStyle), a window every `across`
+        // meters and a floor every `floor`, its `pane` that share of its
+        // cell across and up, taking `dark` of the wall's light: glass on a
+        // GRID, glass behind FINS, ribbon windows in BANDS, and rows of
+        // PUNCHED windows on the low blocks. A podium is in `podium`'s.
+        // Every pane is a little lighter or darker than the next (`jitter`),
+        // `bright.share` of them catch the sky and take only `bright.dark`
+        // of their darkening, and a floor every `plant[0]` to `plant[1]`
+        // floors is plant, with no windows.
+        //
+        // AND THEY ARE RUINS. A tower's walls are `wear` worn, by what
+        // became of it, and more if it burns. That share of its walls is
+        // blown out in patches of `ruin.across` bays by `ruin.up` floors:
+        // every pane there is a hole (`blown` dark) and the wall between is
+        // sooted (`ruin.soot`), with a streak of soot above it (`streak` of
+        // that); and outside them, `stray` of the share again of the
+        // windows are blown out one by one. A broken tower is open to the
+        // sky under its break, as many floors down as between the two of
+        // `gutted`, ragged from one patch's width to the next (a band of
+        // the same depth on every broken tower was a dark cap on each, and
+        // as uniform as the windows had been). Every share is chosen so
+        // the city's whole tone is what it was with one window everywhere
+        // (0x8a7f73 and 0x74695f darkened by 0.128), since a dark titan is
+        // seen against it (tests/titan-skyline).
+        windows: {
+            least: 14,
+            styles: {
+                punched: { across: 4.6, floor: 3.7, pane: [0.6, 0.56], dark: 0.3 },
+                bands: { across: 3.4, floor: 3.8, pane: [0.94, 0.42], dark: 0.2 },
+                grid: { across: 1.5, floor: 3.8, pane: [0.86, 0.8], dark: 0.12 },
+                fins: { across: 1.5, floor: 3.8, pane: [0.58, 0.96], dark: 0.15 }
+            },
+            podium: 'bands',
+            jitter: 0.35,
+            bright: { share: 0.1, dark: 0.3 },
+            plant: [9, 16],
+            blown: 0.5,
+            stray: 0.4,
+            ruin: { across: 4, up: 3, soot: 0.1, streak: 0.7 },
+            gutted: [0.5, 3.5],
+            wear: { whole: 0.03, leaning: 0.12, broken: 0.16, fallen: 0.3, burning: 0.1, most: 0.5 }
+        },
         // WHAT LIES AT THEIR FEET. Pieces of what came down, round the foot
         // of every ruined tower within `within` meters of the gun: `each`
         // for a tower that lost everything, each between the two sizes, and
@@ -680,8 +722,14 @@ export const TITAN_CONFIG = Object.freeze({
         // A SHIP RIDES IT (TASKS T6): a freighter adrift in the bay off the
         // left flank, listing, lifted and tipped by the same waves the
         // water is drawn with (sea.js shipAt). Its bow is toward `heading`.
+        // FAR OUT, BEYOND THE WARSHIP'S STERN (Steve, 2026-11-25: "should
+        // we swap the positions of the container ship and the new
+        // warship?"): 900 meters out at 67 degrees, where the warship's
+        // was, and a little further left, so the warship is not in front
+        // of it. It was 420 meters out at 55 degrees, where most of its
+        // hull was behind the trench's sandbags (config `navy`).
         ship: {
-            x: -345, z: -240, heading: 0.45, length: 112, beam: 17, hull: 9.5, draft: 3.2, list: 0.11,
+            x: -832, z: -345, heading: 0.45, length: 112, beam: 17, hull: 9.5, draft: 3.2, list: 0.11,
             color: 0x5a3f38, deck: 0x8b8478, house: 0xd8d2c4, cargo: [0x9a5a3c, 0x4f6b78, 0x8a8a52, 0x7a4a4a]
         },
         level: -8.6,
@@ -1366,23 +1414,29 @@ export const TITAN_CONFIG = Object.freeze({
     // ---- The warship and the bombers (Steve, 2026-11-25) ---------------------
 
     // THE WARSHIP (navy.js, navyview.js): "a warship in the bay firing its
-    // main guns". A cruiser lying broadside off the LEFT flank, 850 meters
-    // out at 65 degrees, its starboard side to the seat and its bow toward
+    // main guns". A cruiser lying broadside off the LEFT flank, 660 meters
+    // out at 55 degrees, its starboard side to the seat and its bow toward
     // the city, riding the same swell as the freighter (sea.js shipAt).
     // NOT THE RIGHT FLANK: from the seat, a ship's whole height is a thin
     // band just under the horizon, and on the right the hangars, the fuel
     // farm and the airliners at the barricade fill that band (the preview,
-    // 2026-11-25). Past sixty degrees on the left the water begins 150
-    // meters out and nothing stands in between (its stern is just clear of
-    // the nearest neighbor's sandbags). Placed where all of it and a margin
-    // is open water, 440 meters beyond the freighter (which stands in front
-    // of the last few degrees of its bow) and well outside every lane
-    // (tests/titan-navy). It is out of the frame at rest
-    // and in full view turned to the left, as the line's flanks are. Its
-    // bow is built toward -z, as the freighter's is.
+    // 2026-11-25). It began 850 meters out, behind the freighter, and
+    // TRADED PLACES WITH IT (Steve, 2026-11-25), the one that does
+    // something being the one nearer. NOT ALL THE WAY IN: the freighter's
+    // spot, 420 meters out, is under the top of the trench's sandbags
+    // (stacked two high at its end, sixteen meters to the left of the
+    // seat), and a warship there showed its funnels and bridge over them
+    // and little else (the preview). From 650 meters its deck clears them
+    // at every bearing it spans, and nearly all of its waterline. So it is
+    // a third larger than it was. All of it and a margin is open water,
+    // the freighter is beyond its stern, and only a titan at the very end
+    // of the leftmost lane, at the line, stands in front of it
+    // (tests/titan-navy). It is out of the frame at rest and in full view
+    // turned to the left, as the line's flanks are. Its bow is built
+    // toward -z, as the freighter's is.
     navy: {
         ship: {
-            x: -770, z: -359, heading: 25 * DEG, length: 170, beam: 19, hull: 11, draft: 5, list: 0,
+            x: -544, z: -374, heading: 34.5 * DEG, length: 170, beam: 19, hull: 11, draft: 5, list: 0,
             color: 0x5d6266, deck: 0x4b5053, house: 0x6c7175, dark: 0x3c4043
         },
         // The three turrets, `along` meters from midships toward the bow,
@@ -1415,6 +1469,75 @@ export const TITAN_CONFIG = Object.freeze({
             blast: { size: 70, life: 1.4, swell: 0.12, rise: 8, color: 0xffb468 },
             dust: { puffs: 6, speed: [6, 14], size: [14, 26], life: [5, 8], grow: 2.6, drag: 0.7, wind: 6, color: 0x9d9284 }
         }
+    },
+
+    // THE OTHER FIGHT (farfight.js, farfightview.js; Steve, 2026-11-25:
+    // "another titan fighting another group of soldiers in the
+    // background ... as long as it stays back in the city skyline area,
+    // and never gets a health bar or turns fully toward the user"). A
+    // titan of `kind` climbs out of the ground in one of the `arenas`,
+    // fights for `fight` seconds and is brought down; it lies `lie` times
+    // as long as one on the field before it has crumbled away, and `rest`
+    // seconds later the next climbs out in the next arena. The first
+    // begins `first` seconds into the setting's clock, which a new run
+    // does not start again: the other fight goes on.
+    //
+    // THE ARENAS are open ground among the towers (a fallen tower's
+    // stump, knee high to a titan, is all that stands there), well to one
+    // side of where the lanes' titans walk, where the seat sees most of a
+    // titan over the nearer towers. Its hips keep within `radius` meters
+    // of the middle, and every tower over 25 meters is at least 35 more
+    // beyond that, further than its arms reach (tests/titan-farfight). It
+    // is a walker, two thirds of the size of one just released, among the
+    // towers, and the visitor's gun cannot touch it.
+    //
+    // IT NEVER FACES THE SEAT: no heading within `away` of the way to it.
+    // It turns `turn` radians a second, strides one or two steps at a time
+    // (`steps`), and strikes at its soldiers one to `blows` times between
+    // strides, standing `pause` seconds after each; once in each bout a
+    // heavy hit puts it on a knee. It is hurt as it fights, from whole to
+    // `last` of its health as it falls, which its seams and plates show.
+    farfight: {
+        kind: 'walker',
+        arenas: [{ x: 504, z: -1034, radius: 50 }, { x: -431, z: -1066, radius: 45 }],
+        seed: 5531,
+        first: 6,
+        fight: [150, 230],
+        rest: [25, 45],
+        lie: 3,
+        away: 75 * DEG,
+        turn: 0.3,
+        steps: 2,
+        blows: 3,
+        pause: [1.5, 4],
+        blend: 1.2,
+        last: 0.17,
+        // Its soldiers fire once `outAt` of its climb is done.
+        outAt: 0.45,
+        // `count` posts round the far side of the arena, `ring` meters
+        // from its middle, kept `margin` inside the arc it may face. Each
+        // fires in bursts, `duty` of a `period` of its own; a post a blow
+        // lands on is quiet for `silence` seconds.
+        posts: { count: 6, ring: [70, 150], margin: 10 * DEG, kinds: ['rifles', 'gun', 'rifles', 'rockets', 'rifles', 'gun'] },
+        fire: { period: [3.5, 7], duty: 0.55 },
+        silence: 18,
+        // THE TRACERS: `dashes` streaks a firing post, `length` meters
+        // long and `width` wide, climbing at `speed` from `muzzle` meters
+        // up. A rifle post's rounds spark on it `sparks` times a second; a
+        // gun post's burst opens with a flash and a hit; a rocket post's
+        // with a rocket, `flight` seconds to its mark, smoking as it goes.
+        tracers: { muzzle: 3, dashes: 3, length: 16, width: 2.6, speed: 520, color: 0xffc27a, alpha: 0.9 },
+        sparks: 3,
+        rockets: { flight: 1.3, puffs: 9, smoke: { size: [5, 8], life: [3, 5], grow: 2, drag: 0.8, wind: 4, color: 0xb9b2a6 } },
+        bursts: {
+            spark: { size: 8, life: 0.18, swell: 0.3, color: 0xffd08a },
+            muzzle: { size: 12, life: 0.16, swell: 0.3, color: 0xffd9a0 },
+            hit: { size: 26, life: 0.5, swell: 0.25, rise: 3, color: 0xffb468 },
+            blow: { size: 44, life: 0.9, swell: 0.2, rise: 5, color: 0xffa860 }
+        },
+        // Where a blow lands, and where it falls: dust over the rooftops.
+        dust: { puffs: 6, speed: [6, 14], size: [12, 22], life: [5, 8], grow: 2.6, drag: 0.7, wind: 6, color: 0x9d9284 },
+        fallDust: { puffs: 10, speed: [8, 18], size: [18, 30], life: [6, 9], grow: 2.8, drag: 0.7, wind: 6, color: 0x9d9284 }
     },
 
     // THE BOMBERS (bombers.js, bomberview.js): "bombers fly high overhead
