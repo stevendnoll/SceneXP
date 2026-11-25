@@ -5,7 +5,8 @@
  * THE SHARED CROWD PART DRAWS THEM: one figure baked and drawn instanced, so
  * forty soldiers cost about a dozen draw calls, each tinted and posed for
  * itself. soldiers.js says where each stands and how, and this file hands
- * the crowd part those answers, lays a rifle in each pair of hands, lights a
+ * the crowd part those answers, lays a rifle in each pair of hands (where
+ * soldiers.js `rifleAt` puts it, from the figure's own hands), lights a
  * flash at a muzzle when its soldier fires, and makes the trench they stand
  * in: a strip of dark ground and the sandbags along its forward edge. The
  * soldiers' legs are simply under the berm's top, which is what hides them.
@@ -20,7 +21,11 @@ import { soldierSpots, trenchBags, trenchStrips, momentOf, felt, stanceOf, flash
 import { glowTexture } from './effects.min.js';
 import { lumpOf, stood } from './landmarkview.min.js';
 
-const POSES = ['down', 'aim', 'up'];
+// At ease, aiming, and the two grips a titan's fall is met with: the rifle
+// raised overhead in both hands, and held across the chest. (The arms-up
+// cheer is gone: Steve's QA, 2026-11-25. Its hands were too far apart to
+// hold anything.)
+const POSES = ['down', 'aim', 'hold', 'holdLow'];
 
 /**
  * The soldiers in the scene. `sync({ time, titans, steps, fell, calm, lost })`
@@ -100,12 +105,15 @@ export function createSoldierView(scene, config, { mobile = false } = {}) {
     const position = new THREE.Vector3();
     const turn = new THREE.Quaternion();
     const euler = new THREE.Euler(0, 0, 0, 'YXZ');
+    // A rifle is built along +z, and turned to lie the way it points.
+    const along = new THREE.Vector3(0, 0, 1);
+    const way = new THREE.Vector3();
     const one = new THREE.Vector3(1, 1, 1);
     const size = new THREE.Vector3();
     const gone = new THREE.Matrix4().makeScale(0, 0, 0);
     // What each soldier was last drawn as, so a frame in which nobody moves
     // writes nothing.
-    const drawn = spots.map(() => ({ pose: null, hop: NaN, lit: null }));
+    const drawn = spots.map(() => ({ pose: null, hop: NaN, lean: NaN, lit: null }));
     let braceAt = -Infinity;
     let cheerAt = -Infinity;
     let firing = 0;
@@ -143,20 +151,22 @@ export function createSoldierView(scene, config, { mobile = false } = {}) {
             const was = drawn[i];
             const flash = !calm && flashing(spot, moment, S);
             if (flash) firing += 1;
-            if (stance.pose !== was.pose || Math.abs(stance.hop - was.hop) > 0.01 || Number.isNaN(was.hop)) {
+            const lean = stance.lean || 0;
+            if (stance.pose !== was.pose || Math.abs(stance.hop - was.hop) > 0.01 || Number.isNaN(was.hop)
+                || !(Math.abs(lean - was.lean) <= 0.002)) {
                 was.pose = stance.pose;
                 was.hop = stance.hop;
+                was.lean = lean;
                 const rifle = rifleAt(spot, stance, S);
                 position.set(rifle.at[0], rifle.at[1], rifle.at[2]);
-                // Along +z, turned to the soldier's way and tipped up.
-                turn.setFromEuler(euler.set(-rifle.pitch, rifle.yaw, 0));
+                turn.setFromUnitVectors(along, way.set(rifle.axis[0], rifle.axis[1], rifle.axis[2]));
                 rifles.setMatrixAt(i, matrix.compose(position, turn, one));
                 moved = true;
             }
             if (flash !== was.lit) {
                 was.lit = flash;
                 if (flash) {
-                    const muzzle = muzzleOf(rifleAt(spot, stance, S), S);
+                    const muzzle = muzzleOf(rifleAt(spot, stance, S));
                     position.set(muzzle[0], muzzle[1], muzzle[2]);
                     // Square to the soldier's own way, which from the seat
                     // is near enough face on.

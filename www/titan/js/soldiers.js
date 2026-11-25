@@ -13,6 +13,22 @@
  * give nothing back. This file imports nothing, and tests/titan-soldiers
  * reads that.
  *
+ * A TITAN FALLING IS MET LIKE SOLDIERS MEET IT (Steve's QA, 2026-11-25:
+ * the rifles floated above their hands in the cheer, and "the celebrations
+ * are too uniform and they look kind of ridiculous - taking away from the
+ * seriousness of the game"). So nobody jumps and nobody flings empty arms
+ * up. Each soldier, on their own, each time (`reactionOf`): most keep
+ * watching the field, some lower the rifle across the chest for a breath,
+ * some raise it overhead in both hands, a few pump it two or three times,
+ * each starting and stopping at a moment of their own. With another titan
+ * near, most stay on their rifles and the rest are brief about it.
+ *
+ * A RIFLE IS PLACED FROM THE HANDS (`rifleAt`), never beside them: the
+ * config's `grips` are where the figure's two hands are in each stance,
+ * measured off the real figure (tests/titan-soldiers holds them to it), and
+ * the rifle runs between them, or forward from them, or hangs from the
+ * right one, and leans and rises with the figure.
+ *
  * WHERE THEY STAND IS CHOSEN FOR THE EYE. The seat is 1.6 meters above the
  * berm's top, so the berm's own lip hides the ground out to 81 meters and
  * anything standing on the berm is in front of whatever is beyond it. So
@@ -130,18 +146,74 @@ export function felt(step, soldiers) {
 }
 
 /**
+ * A number from 0 to 1 that is the same for one soldier, one titan's fall
+ * and one `salt`, and unrelated between them: what makes each soldier's
+ * reaction their own, and different from one fall to the next. A hash, so
+ * nothing here has a chance or a clock of its own.
+ */
+function rollOf(member, cheerAt, salt) {
+    const x = Math.sin(member.phase * 127.1 + member.rank * 311.7 + cheerAt * 74.7 + salt * 19.31) * 43758.5453;
+    return x - Math.floor(x);
+}
+
+/**
+ * What a soldier does when a titan falls: `{ kind, delay, length }`. `kind`
+ * is 'watch' (no change: still on the field), 'ease' (the rifle across the
+ * chest, a breath), 'raise' (held overhead in both hands) or 'pump' (pumped
+ * overhead), drawn by the config's shares; `delay` and `length` are seconds
+ * of their own. With a titan near enough to aim at (`moment.aiming`), the
+ * config's `busy.watch` of them keep watching, and the rest are briefer.
+ */
+export function reactionOf(member, moment, soldiers) {
+    const C = soldiers.cheer;
+    const busy = Boolean(moment.aiming);
+    const pick = (list, u) => {
+        const total = list.reduce((sum, [, w]) => sum + w, 0);
+        let left = u * total;
+        for (const [kind, w] of list) {
+            left -= w;
+            if (left < 0) return kind;
+        }
+        return list[list.length - 1][0];
+    };
+    let u = rollOf(member, moment.cheerAt, 1);
+    let kind;
+    if (busy) {
+        if (u < C.busy.watch) kind = 'watch';
+        else kind = pick(C.kinds.filter(([k]) => k !== 'watch'), (u - C.busy.watch) / (1 - C.busy.watch));
+    } else {
+        kind = pick(C.kinds, u);
+    }
+    const span = ([lo, hi], v) => lo + (hi - lo) * v;
+    return {
+        kind,
+        delay: span(C.delay, rollOf(member, moment.cheerAt, 2)),
+        length: span(C.length, rollOf(member, moment.cheerAt, 3)) * (busy ? C.busy.length : 1)
+    };
+}
+
+/**
  * How a soldier stands at a moment: `{ pose, hop, lean }` for the crowd
- * part. A titan falling has them cheer, arms up and off the ground. A foot
- * coming down near has them duck (`hop` below zero). Otherwise they aim if
- * there is something to aim at, and stand easy if there is not.
+ * part. A titan falling has each react in their own way for a while
+ * (`reactionOf`), the rifle always in both hands and their feet on the
+ * ground. A foot coming down near has them duck (`hop` below zero).
+ * Otherwise they aim if there is something to aim at, and stand easy if
+ * there is not.
  */
 export function stanceOf(member, moment, soldiers) {
-    const cheered = moment.time - moment.cheerAt - member.phase * 0.5;
-    if (cheered >= 0 && cheered < soldiers.cheer.seconds) {
-        const beat = cheered * soldiers.cheer.rate * Math.PI * 2 + member.phase * 6;
-        // Easing out over the last of it, so nobody stops in the air.
-        const fade = Math.min(1, (soldiers.cheer.seconds - cheered) / 0.5);
-        return { pose: 'up', hop: Math.abs(Math.sin(beat / 2)) * fade, lean: Math.sin(beat / 3) * 0.06 * fade };
+    const C = soldiers.cheer;
+    const since = moment.time - moment.cheerAt;
+    if (since >= 0 && since < C.seconds) {
+        const reaction = reactionOf(member, moment, soldiers);
+        const into = since - reaction.delay;
+        if (reaction.kind !== 'watch' && into >= 0 && into < reaction.length) {
+            if (reaction.kind === 'ease') return { pose: 'holdLow', hop: 0, lean: 0 };
+            if (reaction.kind === 'raise') return { pose: 'hold', hop: 0, lean: 0 };
+            // Pumped: up first, and down on the last beat.
+            const beat = Math.floor(into * C.pump * 2);
+            const last = Math.floor(reaction.length * C.pump * 2 - 1e-9);
+            return { pose: beat % 2 === 0 && beat < last ? 'hold' : 'holdLow', hop: 0, lean: 0 };
+        }
     }
     const pose = moment.aiming ? 'aim' : 'down';
     const braced = moment.time - moment.braceAt - member.phase * 0.12;
@@ -174,25 +246,54 @@ export function flashing(member, moment, soldiers) {
 }
 
 /**
- * Where a soldier's rifle is in a stance: its middle `[x, y, z]` in the
- * world, the way it points about y (`yaw`, the soldier's own), and how far
- * it is tipped up (`pitch`). `hop` is the stance's, in meters.
+ * Where a soldier's rifle is in a stance, FROM THE HANDS: `{ at, axis, ends
+ * }`, its middle `[x, y, z]` in the world, the unit way it points, and its
+ * two ends. The config's `grips[pose]` are the figure's two hands (right,
+ * then left) from the soles, facing +z, and `rifle[pose].by` says how they
+ * hold it: 'both' along the line of sight (`along` meters ahead of the
+ * hands, tipped up `pitch`), 'right' in the right hand alone (the same two
+ * numbers), or 'across' the body from the right hand to the left. Then the
+ * figure's own lean (a sway from the feet about its forward axis), its
+ * turn and its hop, as the crowd part moves the figure.
  */
 export function rifleAt(member, stance, soldiers) {
-    const hold = soldiers.rifle[stance.pose] || soldiers.rifle.down;
+    const pose = soldiers.grips[stance.pose] ? stance.pose : 'down';
+    const [right, left] = soldiers.grips[pose];
+    const hold = soldiers.rifle[pose];
+    let at;
+    let axis;
+    if (hold.by === 'across') {
+        at = [(right[0] + left[0]) / 2, (right[1] + left[1]) / 2, (right[2] + left[2]) / 2];
+        const d = [left[0] - right[0], left[1] - right[1], left[2] - right[2]];
+        const n = Math.hypot(d[0], d[1], d[2]);
+        axis = [d[0] / n, d[1] / n, d[2] / n];
+    } else {
+        const from = hold.by === 'right' ? right : [(right[0] + left[0]) / 2, (right[1] + left[1]) / 2, (right[2] + left[2]) / 2];
+        axis = [0, Math.sin(hold.pitch), Math.cos(hold.pitch)];
+        at = [from[0] + axis[0] * hold.along, from[1] + axis[1] * hold.along, from[2] + axis[2] * hold.along];
+    }
+    // The figure's lean, about its own forward axis, then its turn.
+    const lean = stance.lean || 0;
+    const sway = (p) => [p[0] * Math.cos(lean) - p[1] * Math.sin(lean), p[0] * Math.sin(lean) + p[1] * Math.cos(lean), p[2]];
     const c = Math.cos(member.ry);
     const s = Math.sin(member.ry);
-    const [x, y, z] = hold.at;
+    const turn = (p) => [p[0] * c + p[2] * s, p[1], -p[0] * s + p[2] * c];
+    const lift = (stance.hop || 0) * soldiers.brace.sink;
+    const local = turn(sway(at));
+    const world = [member.x + local[0], member.y + local[1] + lift, member.z + local[2]];
+    const way = turn(sway(axis));
+    const half = soldiers.rifle.size[2] / 2;
     return {
-        at: [member.x + x * c + z * s, member.y + y + stance.hop * soldiers.brace.sink, member.z - x * s + z * c],
-        yaw: member.ry,
-        pitch: hold.pitch
+        at: world,
+        axis: way,
+        ends: [
+            [world[0] - way[0] * half, world[1] - way[1] * half, world[2] - way[2] * half],
+            [world[0] + way[0] * half, world[1] + way[1] * half, world[2] + way[2] * half]
+        ]
     };
 }
 
-/** Where the muzzle of a rifle is: its far end. */
-export function muzzleOf(rifle, soldiers) {
-    const half = soldiers.rifle.size[2] / 2;
-    const flat = Math.cos(rifle.pitch) * half;
-    return [rifle.at[0] + Math.sin(rifle.yaw) * flat, rifle.at[1] + Math.sin(rifle.pitch) * half, rifle.at[2] + Math.cos(rifle.yaw) * flat];
+/** Where the muzzle of a rifle is: its far end, the way it points. */
+export function muzzleOf(rifle) {
+    return rifle.ends[1];
 }

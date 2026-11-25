@@ -512,13 +512,29 @@ export const TITAN_CONFIG = Object.freeze({
             // (Searched against the real figure: the hands come together
             // twenty centimeters apart, at the chest and half a meter out.)
             aim: { x: -1.42, z: -0.2, fore: -0.42 },
-            // The rifle: its size, and where its middle is and how far it is
-            // tipped up in each stance, from the soles, facing forward.
+            // WHERE THE HANDS ARE in each stance: [right, left], meters from
+            // the soles of a figure facing +z. MEASURED OFF THE REAL FIGURE
+            // (the crowd part's `parts.hands`), and tests/titan-soldiers
+            // holds them to it to a centimeter, so a rifle placed from them
+            // is in the hands. (`hold` and `holdLow` are the crowd part's
+            // two-handed grips: overhead, and at the chest held out.)
+            grips: {
+                down: [[-0.298, 0.739, -0.056], [0.298, 0.739, -0.056]],
+                aim: [[-0.104, 1.339, 0.546], [0.104, 1.339, 0.546]],
+                hold: [[-0.286, 1.832, 0.088], [0.286, 1.832, 0.088]],
+                holdLow: [[-0.281, 1.199, 0.499], [0.281, 1.199, 0.499]]
+            },
+            // The rifle: its size, and how each stance holds it (soldiers.js
+            // rifleAt): in both hands along the line of sight, its middle
+            // `along` meters ahead of them and tipped up `pitch`; in the
+            // right hand alone at ease, muzzle low; or across the body from
+            // hand to hand, overhead or at the chest.
             rifle: {
                 size: [0.07, 0.1, 1.05], color: 0x2b2a27,
-                aim: { at: [0, 1.38, 0.62], pitch: 0.16 },
-                down: { at: [0.33, 0.8, 0.1], pitch: -0.35 },
-                up: { at: [0.3, 2.02, 0.06], pitch: 1.35 }
+                aim: { by: 'both', along: 0.08, pitch: 0.16 },
+                down: { by: 'right', along: 0.1, pitch: -0.35 },
+                hold: { by: 'across' },
+                holdLow: { by: 'across' }
             },
             // They aim and fire once a titan is nearer than this.
             aimFrom: 560,
@@ -528,8 +544,25 @@ export const TITAN_CONFIG = Object.freeze({
             // A foot coming down within `range` of the gun makes them duck
             // by `sink` meters for this long.
             brace: { range: 240, seconds: 0.6, sink: 0.3 },
-            // And a titan falling has them cheer for this long.
-            cheer: { seconds: 2.8, rate: 2.1 }
+            // A TITAN FALLING (Steve's QA, 2026-11-25: the cheer was "too
+            // uniform... kind of ridiculous", every soldier jumping with arms
+            // flung up together). Now each reacts on their own, after a
+            // `delay` and for a `length` of their own (seconds, drawn
+            // between the two), and in one of these ways, by these shares:
+            // keep watching the field, ease the rifle across the chest,
+            // raise it overhead in both hands, or pump it overhead `pump`
+            // times a second. Nobody leaves the ground. With another titan
+            // near enough to aim at, `busy.watch` of them stay on their
+            // rifles and the rest react for `busy.length` as long.
+            // `seconds` is the longest any reaction can run.
+            cheer: {
+                seconds: 3.4,
+                delay: [0.15, 1.1],
+                length: [1.0, 2.2],
+                kinds: [['watch', 0.45], ['ease', 0.2], ['raise', 0.2], ['pump', 0.15]],
+                pump: 1.2,
+                busy: { watch: 0.75, length: 0.5 }
+            }
         }
     },
 
@@ -1767,7 +1800,12 @@ export const TITAN_CONFIG = Object.freeze({
     // The settings on the Controls and settings card, and what each starts
     // at. `lookSpeed` multiplies every way of turning the gun.
     settings: {
-        lookSpeed: { min: 0.4, max: 2.5, step: 0.1, start: 1 }
+        lookSpeed: { min: 0.4, max: 2.5, step: 0.1, start: 1 },
+        // How loud the sound is when it is on, a share of the mix's own
+        // level (Steve, 2026-11-25). It starts at the whole of it, which is
+        // the mix he approved. Kept with the other settings; whether the
+        // sound is ON is never kept (PRD 17.2).
+        volume: { min: 0, max: 1, step: 0.05, start: 1 }
     },
 
     // The HUD (hud.js). Sizes are CSS pixels and times are seconds.
@@ -2207,6 +2245,11 @@ export const TITAN_CONFIG = Object.freeze({
             swell: 0.8,
             // The visitor counts as firing for this long after a round.
             firing: 0.15,
+            // A TITAN FALLING (Steve, 2026-11-25): the bed and the setting
+            // step back to `duck` of themselves for `hold` seconds from the
+            // moment it dies, long enough for its cry and its body landing
+            // to be heard over nothing else, even from the field's far end.
+            fall: { duck: 0.35, hold: 5 },
             // A change in the bed's levels smaller than this is not sent,
             // so a steady storm does not hand the audio thread a new event
             // every frame.

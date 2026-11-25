@@ -6328,7 +6328,7 @@ html [lang="en"]
             li
               strong
                 "Your best times in Titan Defense."
-              "Titan Defense, a game that is still being built, keeps your fastest winning time on each difficulty, just the number of seconds, along with the difficulty you chose last and your control settings, in your browser's local storage. The Forget my best times button on its end card clears the times on the spot."
+              "Titan Defense, a game that is still being built, keeps your fastest winning time on each difficulty, just the number of seconds, along with the difficulty you chose last and your control settings and sound volume, in your browser's local storage. Whether the sound is on is never kept: it starts off on every visit. The Forget my best times button on its end card clears the times on the spot."
             li
               strong
                 "Your avatar."
@@ -8359,6 +8359,12 @@ html [data-ui-theme="ember" lang="en"]
             input#look-speed [max="2.5" min="0.4" step="0.1" type="range" value="1"]
             output#look-speed-value [for="look-speed"]
               "1.0"
+          label.td-setting [for="sound-volume"]
+            span
+              "Sound volume"
+            input#sound-volume [max="1" min="0" step="0.05" type="range" value="1"]
+            output#sound-volume-value [for="sound-volume"]
+              "100%"
           label.td-check [for="invert-look"]
             input#invert-look [type="checkbox"]
             span

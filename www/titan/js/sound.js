@@ -479,12 +479,15 @@ function piecesHeard(piece, time, listener, S, { pieces, calm, rng }) {
  * (PRD 7.3) and the gun is never fighting the weather. `off` silences it
  * (the sound board, to tell it from everything else).
  */
-export function bedOf({ weather = 0, firing = false, off = false } = {}, B) {
+export function bedOf({ weather = 0, firing = false, off = false, fallen = false } = {}, B) {
     const w = clamp(weather, 0, 1);
     return {
         wind: off ? 0 : B.wind.calm + (B.wind.storm - B.wind.calm) * w,
         rumble: off ? 0 : B.rumble.level,
-        duck: firing ? B.duck : 1
+        // While the visitor fires, and (`fallen`) for a while after a titan
+        // dies, so its cry and its fall are heard over nothing else. Both
+        // at once is both.
+        duck: (firing ? B.duck : 1) * (fallen ? B.fall.duck : 1)
     };
 }
 

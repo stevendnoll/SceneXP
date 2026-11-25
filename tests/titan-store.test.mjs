@@ -40,12 +40,26 @@ describe('what comes back from storage is real, whatever went in', () => {
         for (const junk of [...JUNK, 'Easy', 'nightmare', 0, {}]) expect(cleanDifficulty(junk)).toBeNull();
     });
 
-    test('settings: a look speed inside its limits and on its step, and three plain switches', () => {
+    test('settings: a look speed and a sound volume inside their limits and on their steps, and three plain switches', () => {
         const fresh = defaultSettings(LIMITS);
-        expect(fresh).toEqual({ lookSpeed: LIMITS.lookSpeed.start, invert: false, calm: false, prompts: true });
+        expect(fresh).toEqual({ lookSpeed: LIMITS.lookSpeed.start, invert: false, calm: false, prompts: true, volume: LIMITS.volume.start });
         for (const junk of [...JUNK, 7, 'x', []]) expect(cleanSettings(junk, LIMITS)).toEqual(fresh);
-        expect(cleanSettings({ lookSpeed: 1.8, invert: true, calm: true, prompts: false }, LIMITS))
-            .toEqual({ lookSpeed: 1.8, invert: true, calm: true, prompts: false });
+        expect(cleanSettings({ lookSpeed: 1.8, invert: true, calm: true, prompts: false, volume: 0.35 }, LIMITS))
+            .toEqual({ lookSpeed: 1.8, invert: true, calm: true, prompts: false, volume: 0.35 });
+        // The volume: held to its range, put on its step, and nothing that
+        // is not a number (an empty box is not silence).
+        expect(cleanSettings({ volume: 4 }, LIMITS).volume).toBe(LIMITS.volume.max);
+        expect(cleanSettings({ volume: -1 }, LIMITS).volume).toBe(LIMITS.volume.min);
+        expect(cleanSettings({ volume: 0.33 }, LIMITS).volume).toBe(0.35);
+        expect(cleanSettings({ volume: '0.6' }, LIMITS).volume).toBe(0.6);
+        expect(cleanSettings({ volume: 0 }, LIMITS).volume).toBe(0);
+        for (const junk of ['', null, 'loud', NaN, {}]) expect([junk, cleanSettings({ volume: junk }, LIMITS).volume]).toEqual([junk, LIMITS.volume.start]);
+        // Every step of the slider survives a round trip exactly.
+        for (let v = 0; v <= 1 + 1e-9; v += LIMITS.volume.step) {
+            const kept = cleanSettings({ volume: v }, LIMITS).volume;
+            expect(cleanSettings({ volume: kept }, LIMITS).volume).toBe(kept);
+            expect(Math.abs(kept - v)).toBeLessThan(1e-9);
+        }
         // Out of range is held to the range, and off the step is put on it.
         expect(cleanSettings({ lookSpeed: 99 }, LIMITS).lookSpeed).toBe(LIMITS.lookSpeed.max);
         expect(cleanSettings({ lookSpeed: -4 }, LIMITS).lookSpeed).toBe(LIMITS.lookSpeed.min);
@@ -54,7 +68,9 @@ describe('what comes back from storage is real, whatever went in', () => {
         // A switch that is not a plain true or false is its default.
         expect(cleanSettings({ invert: 'yes', calm: 1, prompts: 0 }, LIMITS)).toEqual(fresh);
         // And nothing else that was in there comes along.
-        expect(Object.keys(cleanSettings({ lookSpeed: 1, extra: 'x', __proto__: { y: 1 } }, LIMITS))).toEqual(['lookSpeed', 'invert', 'calm', 'prompts']);
+        expect(Object.keys(cleanSettings({ lookSpeed: 1, extra: 'x', __proto__: { y: 1 } }, LIMITS))).toEqual(['lookSpeed', 'invert', 'calm', 'prompts', 'volume']);
+        // And whether the sound is on is not a setting: it is never kept.
+        expect(cleanSettings({ sound: true, on: true }, LIMITS)).toEqual(fresh);
     });
 
     test('every step of the look speed slider survives a round trip exactly', () => {
@@ -89,24 +105,24 @@ describe('the store', () => {
         const storage = memory();
         const store = createStore(KEYS, LIMITS, storage);
         expect(store.setDifficulty('hard')).toBe(true);
-        expect(store.setSettings({ lookSpeed: 2, invert: true, calm: false, prompts: false })).toBe(true);
+        expect(store.setSettings({ lookSpeed: 2, invert: true, calm: false, prompts: false, volume: 0.4 })).toBe(true);
         store.recordBest('medium', 301.5);
         expect([...storage.held.keys()].sort()).toEqual([KEYS.best, KEYS.difficulty, KEYS.settings].sort());
         for (const key of storage.held.keys()) expect(key).toMatch(/^scenexp\.titan\./);
         const again = createStore(KEYS, LIMITS, storage);
         expect(again.difficulty()).toBe('hard');
-        expect(again.settings()).toEqual({ lookSpeed: 2, invert: true, calm: false, prompts: false });
+        expect(again.settings()).toEqual({ lookSpeed: 2, invert: true, calm: false, prompts: false, volume: 0.4 });
         expect(again.bests()).toEqual({ easy: null, medium: 301.5, hard: null });
     });
 
-    test('ONLY WHAT THE POLICY SAYS IS KEPT: seconds, a difficulty, a speed and three switches', () => {
+    test('ONLY WHAT THE POLICY SAYS IS KEPT: seconds, a difficulty, a speed, three switches and a volume', () => {
         const storage = memory();
         const store = createStore(KEYS, LIMITS, storage);
         store.setDifficulty('easy');
-        store.setSettings({ lookSpeed: 1.5, invert: false, calm: true, prompts: true, name: 'Ada', when: Date.now() });
+        store.setSettings({ lookSpeed: 1.5, invert: false, calm: true, prompts: true, volume: 0.7, sound: true, name: 'Ada', when: Date.now() });
         store.recordBest('easy', 199);
         expect(storage.held.get(KEYS.difficulty)).toBe('easy');
-        expect(JSON.parse(storage.held.get(KEYS.settings))).toEqual({ lookSpeed: 1.5, invert: false, calm: true, prompts: true });
+        expect(JSON.parse(storage.held.get(KEYS.settings))).toEqual({ lookSpeed: 1.5, invert: false, calm: true, prompts: true, volume: 0.7 });
         expect(JSON.parse(storage.held.get(KEYS.best))).toEqual({ easy: 199, medium: null, hard: null });
     });
 

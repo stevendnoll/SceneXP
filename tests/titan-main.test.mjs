@@ -1112,7 +1112,7 @@ describe('a visitor at the page', () => {
 
         test('what is set is kept, used at once, and there next time', async () => {
             await boot();
-            expect(main.getState().settings).toEqual({ lookSpeed: 1, invert: false, calm: false, prompts: true });
+            expect(main.getState().settings).toEqual({ lookSpeed: 1, invert: false, calm: false, prompts: true, volume: 1 });
             dom.el('briefing-settings-btn').click();
             expect(dom.el('look-speed').value).toBe('1');
             expect(dom.el('show-prompts').checked).toBe(true);
@@ -1124,7 +1124,7 @@ describe('a visitor at the page', () => {
             dom.el('calm-effects').checked = true;
             dom.el('show-prompts').checked = false;
             dom.el('settings-done-btn').click();
-            const kept = { lookSpeed: 1.8, invert: true, calm: true, prompts: false };
+            const kept = { lookSpeed: 1.8, invert: true, calm: true, prompts: false, volume: 1 };
             expect(main.getState().settings).toEqual(kept);
             expect(main.getState().calm).toBe(true);
             expect(JSON.parse(globalThis.localStorage.getItem(KEYS.settings))).toEqual(kept);
@@ -1159,13 +1159,13 @@ describe('a visitor at the page', () => {
 
         test('WHATEVER IS IN STORAGE, the page opens with real values', async () => {
             await boot({ stored: { [KEYS.settings]: '{"lookSpeed":"fast","invert":"yes","prompts":0', [KEYS.difficulty]: 'nightmare', [KEYS.best]: '[1,2,3]' } });
-            expect(main.getState().settings).toEqual({ lookSpeed: 1, invert: false, calm: false, prompts: true });
+            expect(main.getState().settings).toEqual({ lookSpeed: 1, invert: false, calm: false, prompts: true, volume: 1 });
             expect(main.getState().difficulty).toBe('easy');
             expect(dom.el('level-easy').checked).toBe(true);
             expect(text('best-easy')).toBe('');
             dom.uninstall();
             await boot({ stored: { [KEYS.settings]: JSON.stringify({ lookSpeed: 99, invert: true }) } });
-            expect(main.getState().settings).toEqual({ lookSpeed: CONFIG.settings.lookSpeed.max, invert: true, calm: false, prompts: true });
+            expect(main.getState().settings).toEqual({ lookSpeed: CONFIG.settings.lookSpeed.max, invert: true, calm: false, prompts: true, volume: 1 });
         });
 
         test('a device that asks for reduced motion is calm without being told', async () => {
@@ -1723,7 +1723,7 @@ describe('a visitor at the page', () => {
             expect(sound()).toMatchObject({ held: false, level: CONFIG.sound.master });
         });
 
-        test('NOTHING ABOUT THE SOUND IS KEPT: every write to storage is read, and on again after a reload it is off', async () => {
+        test('SOUND ON IS NEVER KEPT: every write to storage is read, the volume is the only sound in it, and on again after a reload it is off', async () => {
             await boot();
             const writes = [];
             const setItem = globalThis.localStorage.setItem;
@@ -1738,9 +1738,12 @@ describe('a visitor at the page', () => {
             tick('sound-pause', true);
             dom.el('pause-settings-btn').click();
             dom.el('settings-done-btn').click();
-            // The settings and the difficulty were written, and not the sound.
+            // The settings and the difficulty were written, the volume among
+            // the settings, and whether the sound was on nowhere.
             expect(writes.length).toBeGreaterThan(0);
-            expect(writes.join(' ')).not.toMatch(/sound|audio|mute/i);
+            expect(writes.join(' ')).not.toMatch(/sound|audio|mute|"on"/i);
+            const kept = JSON.parse(globalThis.localStorage.getItem(KEYS.settings));
+            expect(Object.keys(kept).sort()).toEqual(['calm', 'invert', 'lookSpeed', 'prompts', 'volume']);
             dom.uninstall();
             await boot();
             expect(dom.el('sound-briefing').checked).toBe(false);
@@ -1785,6 +1788,63 @@ describe('a visitor at the page', () => {
             far[far.length - 1].click();
             boardButtons().find((b) => b.textContent === 'A Walker walks in').click();
             expect(sound().played).toBe(12);
+        });
+
+        test('THE VOLUME SLIDER sets how loud the sound is, is kept with the settings, and never turns the sound on by itself', async () => {
+            await boot();
+            dom.el('briefing-settings-btn').click();
+            const slider = dom.el('sound-volume');
+            expect(slider.value).toBe('1');
+            expect(text('sound-volume-value')).toBe('100%');
+            slider.value = '0.4';
+            fire(slider, 'input');
+            expect(text('sound-volume-value')).toBe('40%');
+            expect(sound()).toMatchObject({ on: false, built: false, volume: 0.4 });
+            expect(contexts()).toBe(0);
+            dom.el('settings-done-btn').click();
+            tick('sound-briefing', true);
+            expect(sound().level).toBeCloseTo(CONFIG.sound.master * 0.4, 9);
+            // Nothing at all is silence, though the sound is still on.
+            dom.el('briefing-settings-btn').click();
+            slider.value = '0';
+            fire(slider, 'input');
+            expect(sound()).toMatchObject({ on: true, level: 0 });
+            slider.value = '0.65';
+            fire(slider, 'change');
+            dom.el('settings-done-btn').click();
+            // Kept, and back on the next visit, with the sound off again.
+            const stored = globalThis.localStorage.getItem(KEYS.settings);
+            dom.uninstall();
+            await boot({ stored: { [KEYS.settings]: stored } });
+            expect(dom.el('sound-volume').value).toBe('0.65');
+            expect(text('sound-volume-value')).toBe('65%');
+            expect(sound()).toMatchObject({ on: false, volume: 0.65 });
+            tick('sound-briefing', true);
+            expect(sound().level).toBeCloseTo(CONFIG.sound.master * 0.65, 9);
+        });
+
+        test('A TITAN\'S FALL LANDS ALONE: the background steps back from the moment it dies until its body is heard landing, then comes back', async () => {
+            await boot();
+            tick('sound-briefing', true);
+            start();
+            play(1);
+            expect(sound().bed.duck).toBe(1);
+            // The first titan, out and walking, struck down.
+            play(14);
+            const titan = main.__test__.sim().state.titans.find((one) => !one.fall);
+            titan.hp = 1;
+            const at = aimAtBox(main.__test__.sim(), titan, 'chest', CONFIG);
+            main.__test__.aim().set(at.yaw, at.pitch);
+            key('Space');
+            for (let i = 0; i < 4 * HZ && !main.__test__.sim().state.titans.some((one) => one.fall); i++) main.frame(STEP);
+            keyUp('Space');
+            expect(main.__test__.sim().state.titans.some((one) => one.fall)).toBe(true);
+            play(0.3);
+            expect(sound().bed.duck).toBeCloseTo(CONFIG.sound.bed.fall.duck, 9);
+            play(CONFIG.sound.bed.fall.hold - 1);
+            expect(sound().bed.duck).toBeCloseTo(CONFIG.sound.bed.fall.duck, 9);
+            play(1.5);
+            expect(sound().bed.duck).toBe(1);
         });
 
         /** Every voice main hands the sound from now on, in order. */

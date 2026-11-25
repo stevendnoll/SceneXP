@@ -33,7 +33,7 @@ export function cleanDifficulty(raw) {
 
 /** The settings a visitor has not touched. */
 export function defaultSettings(limits) {
-    return { lookSpeed: limits.lookSpeed.start, invert: false, calm: false, prompts: true };
+    return { lookSpeed: limits.lookSpeed.start, invert: false, calm: false, prompts: true, volume: limits.volume.start };
 }
 
 /**
@@ -53,6 +53,13 @@ export function cleanSettings(raw, limits) {
     }
     for (const key of ['invert', 'calm', 'prompts']) {
         if (typeof raw[key] === 'boolean') out[key] = raw[key];
+    }
+    // The sound's volume, inside its limits and on its step. (Whether the
+    // sound is on is not a setting, and is never kept.)
+    const volume = Number(raw.volume);
+    if (raw.volume !== null && raw.volume !== '' && Number.isFinite(volume)) {
+        const { min, max, step } = limits.volume;
+        out.volume = Math.round(Math.round(Math.max(min, Math.min(max, volume)) / step) * step * 1000) / 1000;
     }
     return out;
 }

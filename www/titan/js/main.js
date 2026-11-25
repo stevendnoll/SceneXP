@@ -194,6 +194,8 @@ const shake = createShake();
 // break (null when it is not), for the smoke off its barrel.
 let firedAt = -Infinity;
 let firingSince = null;
+// When a titan last died, on the run's clock, for the background's dip.
+let fellAt = -Infinity;
 // The lowest the emplacement's health has been this run, and how many
 // losses the line around it has taken for that (ambient.js lossesOf).
 let lowest = CONFIG.emplacement.health;
@@ -396,7 +398,8 @@ async function init() {
         'pause-home-link', 'settings-done-btn', 'look-speed', 'look-speed-value', 'invert-look',
         'calm-effects', 'show-prompts', 'end-title', 'end-summary', 'end-time', 'end-felled', 'end-accuracy',
         'end-weak', 'end-calls', 'end-best', 'end-best-label', 'again-btn', 'end-note', 'end-level-btn',
-        'forget-best-btn', 'end-home-link', 'zoom-btn', 'sound-briefing', 'sound-pause', 'sound-btn'
+        'forget-best-btn', 'end-home-link', 'zoom-btn', 'sound-briefing', 'sound-pause', 'sound-btn',
+        'sound-volume', 'sound-volume-value'
     ];
     for (const id of ids) el[id] = document.getElementById(id);
     el.canvas = el['game-canvas'];
@@ -693,9 +696,14 @@ function chosenLevel() {
     return LEVELS.find((level) => el[`level-${level}`] && el[`level-${level}`].checked) || state.difficulty;
 }
 
+/** The volume as the settings card says it. */
+const volumeText = (volume) => `${Math.round(volume * 100)}%`;
+
 function fillSettings() {
     if (el['look-speed']) el['look-speed'].value = String(settings.lookSpeed);
     setText('look-speed-value', settings.lookSpeed.toFixed(1));
+    if (el['sound-volume']) el['sound-volume'].value = String(settings.volume);
+    setText('sound-volume-value', volumeText(settings.volume));
     if (el['invert-look']) el['invert-look'].checked = settings.invert;
     if (el['calm-effects']) el['calm-effects'].checked = settings.calm;
     if (el['show-prompts']) el['show-prompts'].checked = settings.prompts;
@@ -707,16 +715,20 @@ function readSettings() {
         lookSpeed: Number(el['look-speed'] ? el['look-speed'].value : settings.lookSpeed),
         invert: Boolean(el['invert-look'] && el['invert-look'].checked),
         calm: Boolean(el['calm-effects'] && el['calm-effects'].checked),
-        prompts: Boolean(el['show-prompts'] && el['show-prompts'].checked)
+        prompts: Boolean(el['show-prompts'] && el['show-prompts'].checked),
+        volume: Number(el['sound-volume'] ? el['sound-volume'].value : settings.volume)
     });
-    // What was kept is what is used: the store holds a look speed to its limits.
+    // What was kept is what is used: the store holds a look speed and a
+    // volume to their limits.
     settings = store.settings();
     setText('look-speed-value', settings.lookSpeed.toFixed(1));
+    setText('sound-volume-value', volumeText(settings.volume));
     applySettings();
 }
 
 function applySettings() {
     aim.configure({ speed: settings.lookSpeed, invert: settings.invert });
+    if (audio) audio.setVolume(settings.volume);
     if (!settings.prompts && hud) hud.prompt(null);
 }
 
@@ -945,6 +957,7 @@ function startRun(difficulty, { skip = 0 } = {}) {
     losses = 0;
     firedAt = -Infinity;
     firingSince = null;
+    fellAt = -Infinity;
     // Nothing the last run scheduled is heard in this one.
     resetHearing(hearing);
     audio.cut();
@@ -1084,7 +1097,7 @@ function setupEventListeners(signal) {
         readSettings();
         showCard(settingsFrom === 'pause' ? 'pause' : 'briefing');
     });
-    for (const id of ['look-speed', 'invert-look', 'calm-effects', 'show-prompts']) {
+    for (const id of ['look-speed', 'invert-look', 'calm-effects', 'show-prompts', 'sound-volume']) {
         on(id, 'input', () => readSettings());
         on(id, 'change', () => readSettings());
     }
@@ -1232,6 +1245,7 @@ function handle(events, healthBefore) {
                 break;
             case 'death':
                 fell = true;
+                fellAt = sim.state.time;
                 // And a transport gets away for it (ambientview.js sends one).
                 hud.notice(awayText(sim.state.felled, sim.state.total), clock);
                 break;
@@ -1801,13 +1815,18 @@ export function frame(delta) {
     if (stats) updateStats(delta);
 }
 
-/** The bed, a frame at a time: as far into the storm as the look is, and
- *  stepping back while the visitor fires (or the sound board says so). */
+/** The bed, a frame at a time: as far into the storm as the look is,
+ *  stepping back while the visitor fires (or the sound board says so), and
+ *  for a while after a titan dies, so its cry and its fall land alone. A
+ *  run that has just been won or lost keeps its last fall's dip until the
+ *  end card takes the sound away. */
 function frameBed() {
     if (!audio.isOn()) return;
-    const firing = (sim !== null && state.phase === 'playing' && sim.state.time - firedAt < CONFIG.sound.bed.firing)
+    const B = CONFIG.sound.bed;
+    const firing = (sim !== null && state.phase === 'playing' && sim.state.time - firedAt < B.firing)
         || clock < boardFiring;
-    audio.bed({ weather: boardStorm ? 1 : state.weather, firing, off: boardBedOff });
+    const fallen = sim !== null && sim.state.time - fellAt < B.fall.hold;
+    audio.bed({ weather: boardStorm ? 1 : state.weather, firing, off: boardBedOff, fallen });
 }
 
 // ---- QA aids, on a local server only --------------------------------------

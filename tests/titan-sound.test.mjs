@@ -349,6 +349,16 @@ describe('THE BED IS ALWAYS QUIETER THAN THE VISITOR, AS THE EAR HEARS IT (PRD 7
         expect(-dB(duck * duck, 1)).toBeGreaterThan(5);
     });
 
+    test('A TITAN\'S FALL LANDS ALONE: the bed steps back by more than 8 decibels from its death until its body is heard landing, even from the far end, and firing besides steps it back further', () => {
+        const fall = bedOf({ fallen: true }, B).duck;
+        expect(20 * Math.log10(fall)).toBeLessThan(-8);
+        expect(bedOf({ fallen: true, firing: true }, B).duck).toBeCloseTo(fall * B.duck, 12);
+        // The body lands `fall.seconds` after the cry, and is heard as late
+        // again as its distance from the farthest a titan stands.
+        expect(B.fall.hold).toBeGreaterThan(CONFIG.fall.seconds + CONFIG.stages.release / S.speed);
+        expect(B.fall.hold).toBeLessThan(8);
+    });
+
     test('the storm blows harder than the calm, the rumble is always there, and the board can take it all away', () => {
         expect(bedOf({ weather: 1 }, B).wind).toBeGreaterThan(bedOf({ weather: 0 }, B).wind * 1.5);
         expect(bedOf({ weather: 0.5 }, B).wind).toBeGreaterThan(bedOf({ weather: 0 }, B).wind);

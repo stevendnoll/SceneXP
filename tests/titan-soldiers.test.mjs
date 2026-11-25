@@ -164,10 +164,15 @@ describe('THEY NEVER COVER WHAT THE VISITOR SHOOTS AT', () => {
         return { az: [Math.min(...az), Math.max(...az)], el: [Math.min(...el), Math.max(...el)] };
     };
     const overlap = (a, b) => a.az[0] <= b.az[1] && b.az[0] <= a.az[1] && a.el[0] <= b.el[1] && b.el[0] <= a.el[1];
-    // A soldier at the top of a cheer, from the soles: the rifle held
-    // overhead, its far end up, at the top of a jump.
-    const up = SOLDIERS.rifle.up;
-    const TALLEST = up.at[1] + Math.sin(up.pitch) * SOLDIERS.rifle.size[2] / 2 + SOLDIERS.brace.sink + 0.05;
+    // The highest a soldier ever reaches, from the soles: the top of a
+    // rifle in any stance (raised overhead in both hands is the highest),
+    // or the top of the head, and a hand's breadth more. Nobody leaves the
+    // ground any more (`how they stand`).
+    const rifleTop = Math.max(...['down', 'aim', 'hold', 'holdLow'].map((pose) => {
+        const rifle = S.rifleAt({ x: 0, y: 0, z: 0, ry: 0 }, { pose, hop: 0, lean: 0 }, SOLDIERS);
+        return Math.max(rifle.ends[0][1], rifle.ends[1][1]) + SOLDIERS.rifle.size[1] / 2;
+    }));
+    const TALLEST = Math.max(rifleTop, 1.75) + 0.05;
     const column = (x, y, z, half, tall) => {
         const out = [];
         for (const dx of [-half, half]) for (const dz of [-half, half]) for (const dy of [0, tall]) out.push([x + dx, y + dy, z + dz]);
@@ -188,9 +193,10 @@ describe('THEY NEVER COVER WHAT THE VISITOR SHOOTS AT', () => {
         return titan;
     }
 
-    test('the top of a cheer is what the config\'s rifle and jump make it: a little under three meters from the soles', () => {
-        expect(TALLEST).toBeGreaterThan(2.6);
-        expect(TALLEST).toBeLessThan(3.0);
+    test('the highest a soldier reaches is a rifle raised overhead in both hands: under two meters from the soles (the old jumping cheer was nearly three)', () => {
+        expect(rifleTop).toBeGreaterThan(SOLDIERS.grips.hold[0][1]);
+        expect(TALLEST).toBeGreaterThan(1.8);
+        expect(TALLEST).toBeLessThan(2.0);
     });
 
     test('NOT A KNEE: no soldier, sandbag or truck on the line is in front of a knee of any titan standing at the line', () => {
@@ -232,15 +238,24 @@ describe('THEY NEVER COVER WHAT THE VISITOR SHOOTS AT', () => {
         expect(icons).toBeGreaterThan(5);
     });
 
-    test('THE TRENCH IS WHY: the same soldiers standing on the berm, and not in it, would cover knees', () => {
+    test('THE TRENCH IS THE MARGIN: a soldier as tall as the old jumping cheer would cover knees standing on the berm, and does not in it', () => {
+        // Since the jumping cheer went (Steve's QA, 2026-11-25) nobody gets
+        // higher than a rifle held level overhead, and the line would clear
+        // the knees even standing on the berm. The trench is kept as the
+        // margin for any stance yet to come, up to the old cheer's own top:
+        // a rifle nearly upright overhead at the top of a jump, 2.88 meters
+        // from the soles as it was measured before it went.
+        const UPRIGHT = 2.88;
+        expect(UPRIGHT).toBeGreaterThan(TALLEST + 0.8);
         const titan = standing({ kind: 'walker', lane: 2 });
         const placed = poseOf(titan, CONFIG);
         const frames = framesOf(titan.build, placed.pose, placed.place);
         const knees = shapesOf(titan.build).filter((one) => one.zone === 'knee').map((shape) => seenAs(cornersOf(frames[shape.bone], shape)));
-        const covers = (y) => spots.filter((spot) => spot.group === 'trench')
-            .filter((spot) => knees.some((knee) => overlap(seenAs(column(spot.x, y, spot.z, 0.75, TALLEST)), knee))).length;
-        expect(covers(top)).toBeGreaterThan(0);
-        expect(covers(top - T.depth)).toBe(0);
+        const covers = (y, tall) => spots.filter((spot) => spot.group === 'trench')
+            .filter((spot) => knees.some((knee) => overlap(seenAs(column(spot.x, y, spot.z, 0.75, tall)), knee))).length;
+        expect(covers(top, UPRIGHT)).toBeGreaterThan(0);
+        expect(covers(top - T.depth, UPRIGHT)).toBe(0);
+        expect(covers(top - T.depth, TALLEST)).toBe(0);
     });
 
     test('THEY CAN BE SEEN: every soldier\'s head and shoulders are over the berm\'s top, and below the eye', () => {
@@ -300,25 +315,114 @@ describe('how they stand', () => {
         expect(S.stanceOf(late, { ...still, braceAt: still.time - 0.01 }, SOLDIERS).hop).toBe(0);
     });
 
-    test('A TITAN FALLING HAS THEM CHEER: arms up and off the ground, for as long as the config says, landing before it ends, and it outranks a duck', () => {
-        const at = (seconds, more = {}) => S.stanceOf(one, { ...still, cheerAt: still.time - seconds - one.phase * 0.5, ...more }, SOLDIERS);
-        const C = SOLDIERS.cheer.seconds;
-        let highest = 0;
-        for (let seconds = 0.01; seconds < C; seconds += C / 60) {
-            const stance = at(seconds);
-            expect(stance.pose).toBe('up');
-            expect(stance.hop).toBeGreaterThanOrEqual(0);
-            expect(stance.hop).toBeLessThanOrEqual(1);
-            expect(Math.abs(stance.lean)).toBeLessThan(0.07);
-            highest = Math.max(highest, stance.hop);
+    /** Every soldier's stance through one titan's fall at `cheerAt`, a frame
+     *  at a time: `[{ time, stances }]`. */
+    const through = (cheerAt, more = {}) => {
+        const frames = [];
+        for (let t = cheerAt - 0.2; t < cheerAt + SOLDIERS.cheer.seconds + 0.5; t += 1 / 30) {
+            frames.push({ time: t, stances: spots.map((spot) => S.stanceOf(spot, { ...still, time: t, cheerAt, ...more }, SOLDIERS)) });
         }
-        expect(highest).toBeGreaterThan(0.9);
-        // Nobody stops in the air: on the ground as it ends.
-        expect(at(C - 0.001).hop).toBeLessThan(0.01);
-        expect(at(C + 0.01).pose).toBe('down');
-        // A foot coming down in the middle of a cheer does not end it.
-        expect(at(1, { braceAt: still.time - 0.1 }).pose).toBe('up');
-        expect(at(1, { braceAt: still.time - 0.1 }).hop).toBeGreaterThanOrEqual(0);
+        return frames;
+    };
+    const REACTING = ['hold', 'holdLow'];
+
+    test('A TITAN FALLING IS MET ONE BY ONE (Steve\'s QA, "too uniform"): each starts and stops at a moment of their own, and never more than a third of the line in one pose of it at once', () => {
+        const frames = through(200);
+        const starts = [];
+        const ends = [];
+        spots.forEach((spot, i) => {
+            const on = frames.filter((f) => REACTING.includes(f.stances[i].pose)).map((f) => f.time);
+            if (on.length) {
+                starts.push(on[0] - 200);
+                ends.push(on[on.length - 1] - 200);
+            }
+        });
+        expect(starts.length).toBeGreaterThan(spots.length * 0.3);
+        expect(Math.max(...starts) - Math.min(...starts)).toBeGreaterThan(0.6);
+        expect(Math.max(...ends) - Math.min(...ends)).toBeGreaterThan(0.8);
+        // And each for a while of their own, not one length for all.
+        const lengths = ends.map((end, i) => end - starts[i]);
+        expect(Math.max(...lengths) - Math.min(...lengths)).toBeGreaterThan(0.5);
+        for (const frame of frames) {
+            for (const pose of REACTING) {
+                const together = frame.stances.filter((st) => st.pose === pose).length;
+                expect([frame.time.toFixed(2), pose, together <= spots.length / 3]).toEqual([frame.time.toFixed(2), pose, true]);
+            }
+        }
+        // And all of it is over inside the config's longest.
+        for (const end of ends) expect(end).toBeLessThan(SOLDIERS.cheer.seconds);
+    });
+
+    test('SERIOUS: nobody leaves the ground, nobody sways, and every reaction is the rifle held in both hands', () => {
+        for (const frame of through(300)) {
+            for (const stance of frame.stances) {
+                expect(['aim', 'down', 'hold', 'holdLow']).toContain(stance.pose);
+                expect(stance.hop).toBeLessThanOrEqual(0);
+                expect(stance.lean).toBe(0);
+            }
+        }
+        for (const pose of REACTING) expect([pose, SOLDIERS.rifle[pose].by]).toEqual([pose, 'across']);
+    });
+
+    test('MOST KEEP WATCHING THE FIELD, the rest in more than one way, and with another titan near nearly all stay on their rifles', () => {
+        const kinds = (aiming) => spots.map((spot) => S.reactionOf(spot, { ...still, aiming, cheerAt: 400 }, SOLDIERS).kind);
+        const calm = kinds(false);
+        const watching = calm.filter((k) => k === 'watch').length / spots.length;
+        expect(watching).toBeGreaterThan(0.3);
+        expect(watching).toBeLessThan(0.65);
+        expect(new Set(calm)).toEqual(new Set(['watch', 'ease', 'raise', 'pump']));
+        const busy = kinds(true);
+        expect(busy.filter((k) => k === 'watch').length / spots.length).toBeGreaterThan(0.6);
+        // And those who do react with a titan near are brief about it.
+        for (const spot of spots) {
+            const r = S.reactionOf(spot, { ...still, aiming: true, cheerAt: 400 }, SOLDIERS);
+            expect(r.length).toBeLessThanOrEqual(SOLDIERS.cheer.length[1] * SOLDIERS.cheer.busy.length + 1e-9);
+        }
+        // Over many soldiers the shares are the config's.
+        const many = Array.from({ length: 4000 }, (_, i) => ({ phase: (i * 0.618034) % 1, rank: (i * 0.414214) % 1 }));
+        const share = (kind) => many.filter((m) => S.reactionOf(m, { ...still, cheerAt: 77 }, SOLDIERS).kind === kind).length / many.length;
+        for (const [kind, weight] of SOLDIERS.cheer.kinds) expect([kind, Math.abs(share(kind) - weight) < 0.05]).toEqual([kind, true]);
+    });
+
+    test('NOT THE SAME EVERY TIME: from one titan\'s fall to the next, many soldiers do something else, at another moment', () => {
+        const a = spots.map((spot) => S.reactionOf(spot, { ...still, cheerAt: 500 }, SOLDIERS));
+        const b = spots.map((spot) => S.reactionOf(spot, { ...still, cheerAt: 563.4 }, SOLDIERS));
+        const changed = a.filter((r, i) => r.kind !== b[i].kind).length;
+        expect(changed).toBeGreaterThan(spots.length * 0.3);
+        expect(a.filter((r, i) => Math.abs(r.delay - b[i].delay) > 0.05).length).toBeGreaterThan(spots.length * 0.7);
+    });
+
+    test('a pump goes up first and ends down, a raise stays up, an ease stays at the chest, and a foot coming down does not break any of them', () => {
+        const C = SOLDIERS.cheer;
+        const find = (kind) => spots.find((spot) => S.reactionOf(spot, { ...still, cheerAt: 600 }, SOLDIERS).kind === kind);
+        const at = (spot, into, more = {}) => {
+            const r = S.reactionOf(spot, { ...still, cheerAt: 600 }, SOLDIERS);
+            return S.stanceOf(spot, { ...still, time: 600 + r.delay + into, cheerAt: 600, ...more }, SOLDIERS);
+        };
+        const pump = find('pump');
+        expect(at(pump, 0.01).pose).toBe('hold');
+        expect(at(pump, 1 / (C.pump * 2) + 0.01).pose).toBe('holdLow');
+        // Every pump of every soldier, over several falls, starts up and
+        // ends down: nobody is left with the rifle in the air.
+        let pumps = 0;
+        for (const cheerAt of [600, 655.5, 712.25, 800]) {
+            for (const spot of spots) {
+                const r = S.reactionOf(spot, { ...still, cheerAt }, SOLDIERS);
+                if (r.kind !== 'pump') continue;
+                pumps += 1;
+                const stance = (into) => S.stanceOf(spot, { ...still, time: cheerAt + r.delay + into, cheerAt }, SOLDIERS).pose;
+                expect([cheerAt, stance(0.01), stance(r.length - 0.01)]).toEqual([cheerAt, 'hold', 'holdLow']);
+            }
+        }
+        expect(pumps).toBeGreaterThan(8);
+        const raise = find('raise');
+        for (const into of [0.01, 0.5, 0.9]) expect(at(raise, into).pose).toBe('hold');
+        expect(at(find('ease'), 0.5).pose).toBe('holdLow');
+        // Mid-reaction, a foot comes down: the rifle stays up, feet on the ground.
+        expect(at(raise, 0.5, { braceAt: 600 + 0.4 })).toEqual({ pose: 'hold', hop: 0, lean: 0 });
+        // And afterward each is back to what they were doing.
+        expect(at(raise, 5).pose).toBe('down');
+        expect(at(raise, 5, { aiming: true }).pose).toBe('aim');
     });
 });
 
@@ -331,7 +435,14 @@ describe('when they fire', () => {
         expect(S.flashing(one, still, SOLDIERS)).toBe(false);
         expect(S.firedAgo(one, aiming, SOLDIERS)).not.toBeNull();
         expect(S.firedAgo(one, { ...aiming, braceAt: aiming.time - one.phase * 0.12 - SOLDIERS.brace.seconds / 2 }, SOLDIERS)).toBeNull();
-        expect(S.firedAgo(one, { ...aiming, cheerAt: aiming.time - one.phase * 0.5 - 1 }, SOLDIERS)).toBeNull();
+        // A soldier raising their rifle after a fall does not fire; one
+        // still watching the field does.
+        const cheerAt = aiming.time - 1.2;
+        const moment = { ...aiming, cheerAt };
+        const reacting = spots.find((spot) => ['hold', 'holdLow'].includes(S.stanceOf(spot, moment, SOLDIERS).pose));
+        const watching = spots.find((spot) => S.reactionOf(spot, moment, SOLDIERS).kind === 'watch');
+        expect(S.firedAgo(reacting, moment, SOLDIERS)).toBeNull();
+        expect(S.firedAgo(watching, moment, SOLDIERS)).not.toBeNull();
     });
 
     test('each at a pace of their own: over a minute a soldier fires once every `pace` seconds, and the flash is as short as the config says', () => {
@@ -366,33 +477,63 @@ describe('when they fire', () => {
     });
 });
 
-describe('the rifle', () => {
-    test('it is held in front when aiming, at the side at ease and overhead in a cheer, and it goes down with a duck', () => {
-        const one = { x: 10, y: 5, z: -20, ry: Math.PI };
-        const hold = (pose, hop = 0) => S.rifleAt(one, { pose, hop, lean: 0 }, SOLDIERS);
-        const aim = hold('aim');
-        // Facing -z: half a meter and more in front is further down the field.
-        expect(aim.at[2]).toBeCloseTo(-20 - SOLDIERS.rifle.aim.at[2], 9);
-        expect(aim.at[1]).toBeCloseTo(5 + SOLDIERS.rifle.aim.at[1], 9);
-        expect(aim.at[0]).toBeCloseTo(10 - SOLDIERS.rifle.aim.at[0], 9);
-        expect(aim.pitch).toBeGreaterThan(0);
-        expect(hold('down').at[1]).toBeLessThan(aim.at[1] - 0.3);
-        expect(hold('up').at[1]).toBeGreaterThan(aim.at[1] + 0.4);
-        expect(hold('aim', -1).at[1]).toBeCloseTo(aim.at[1] - SOLDIERS.brace.sink, 9);
-        // A stance nobody named is the rifle at the side.
-        expect(hold('wave')).toEqual(hold('down'));
+describe('the rifle, placed from the hands', () => {
+    /** A point the figure holds at `p` (from its soles, facing +z), where
+     *  the crowd part draws it: leaned about its forward axis, turned, and
+     *  lifted by its hop. Written here from the crowd part's own words, not
+     *  from soldiers.js. */
+    const worldOf = (member, stance, p) => {
+        const l = stance.lean || 0;
+        const q = [p[0] * Math.cos(l) - p[1] * Math.sin(l), p[0] * Math.sin(l) + p[1] * Math.cos(l), p[2]];
+        const c = Math.cos(member.ry);
+        const s = Math.sin(member.ry);
+        return [member.x + q[0] * c + q[2] * s, member.y + q[1] + (stance.hop || 0) * SOLDIERS.brace.sink, member.z - q[0] * s + q[2] * c];
+    };
+    /** How far a point is from the rifle's length (a segment between its ends). */
+    const offRifle = (p, rifle) => {
+        const [a, b] = rifle.ends;
+        const d = b.map((v, i) => v - a[i]);
+        const t = Math.max(0, Math.min(1, d.reduce((sum, v, i) => sum + v * (p[i] - a[i]), 0) / d.reduce((sum, v) => sum + v * v, 0)));
+        return Math.hypot(...p.map((v, i) => v - (a[i] + d[i] * t)));
+    };
+    const one = { x: 10, y: 5, z: -20, ry: 2.6 };
+
+    test('IN THE HANDS IN EVERY STANCE, however the figure turns, leans or ducks: across both hands overhead and at the chest, between them aiming, from the right hand at ease', () => {
+        for (const lean of [0, 0.15, -0.1]) {
+            for (const hop of [0, -0.7]) {
+                for (const pose of ['hold', 'holdLow', 'aim', 'down']) {
+                    const stance = { pose, hop, lean };
+                    const rifle = S.rifleAt(one, stance, SOLDIERS);
+                    const [right, left] = SOLDIERS.grips[pose].map((hand) => worldOf(one, stance, hand));
+                    // On it: within the rifle's own half-width and a hand's.
+                    const touch = 0.11;
+                    expect([pose, lean, hop, offRifle(right, rifle) < touch]).toEqual([pose, lean, hop, true]);
+                    if (pose !== 'down') expect([pose, lean, hop, offRifle(left, rifle) < touch]).toEqual([pose, lean, hop, true]);
+                }
+            }
+        }
+        // Across both hands the hands are on its very line, inside its ends.
+        const across = S.rifleAt(one, { pose: 'hold', hop: 0, lean: 0 }, SOLDIERS);
+        for (const hand of SOLDIERS.grips.hold) expect(offRifle(worldOf(one, { pose: 'hold' }, hand), across)).toBeLessThan(1e-9);
+        expect(SOLDIERS.rifle.size[2]).toBeGreaterThan(Math.hypot(...SOLDIERS.grips.hold[0].map((v, i) => v - SOLDIERS.grips.hold[1][i])) + 0.2);
     });
 
-    test('its muzzle is its far end: down the field from the soldier and, aimed, a little raised', () => {
-        const one = { x: 0, y: 0, z: -30, ry: Math.PI };
-        const rifle = S.rifleAt(one, { pose: 'aim', hop: 0, lean: 0 }, SOLDIERS);
-        const muzzle = S.muzzleOf(rifle, SOLDIERS);
-        expect(Math.hypot(...muzzle.map((v, i) => v - rifle.at[i]))).toBeCloseTo(SOLDIERS.rifle.size[2] / 2, 9);
-        expect(muzzle[2]).toBeLessThan(rifle.at[2]);
-        expect(muzzle[1]).toBeGreaterThan(rifle.at[1]);
-        // Turned a quarter, it points along x.
-        const side = S.muzzleOf(S.rifleAt({ ...one, ry: Math.PI / 2 }, { pose: 'aim', hop: 0, lean: 0 }, SOLDIERS), SOLDIERS);
-        expect(side[0]).toBeGreaterThan(0.5);
+    test('aimed, it points down the field and a little up; at ease, muzzle low; raised, it lies level overhead; a duck takes it down', () => {
+        const face = { x: 0, y: 0, z: -30, ry: Math.PI };
+        const aim = S.rifleAt(face, { pose: 'aim', hop: 0, lean: 0 }, SOLDIERS);
+        const muzzle = S.muzzleOf(aim);
+        expect(Math.hypot(...muzzle.map((v, i) => v - aim.at[i]))).toBeCloseTo(SOLDIERS.rifle.size[2] / 2, 9);
+        expect(muzzle[2]).toBeLessThan(aim.at[2]);
+        expect(muzzle[1]).toBeGreaterThan(aim.at[1]);
+        expect(S.muzzleOf(S.rifleAt(face, { pose: 'down', hop: 0, lean: 0 }, SOLDIERS))[1]).toBeLessThan(S.rifleAt(face, { pose: 'down', hop: 0, lean: 0 }, SOLDIERS).at[1]);
+        const raised = S.rifleAt(face, { pose: 'hold', hop: 0, lean: 0 }, SOLDIERS);
+        expect(Math.abs(raised.axis[1])).toBeLessThan(0.05);
+        expect(raised.at[1]).toBeGreaterThan(aim.at[1] + 0.4);
+        // Turned a quarter, an aimed rifle points along x.
+        expect(S.rifleAt({ ...face, ry: Math.PI / 2 }, { pose: 'aim', hop: 0, lean: 0 }, SOLDIERS).axis[0]).toBeGreaterThan(0.9);
+        expect(S.rifleAt(face, { pose: 'aim', hop: -1, lean: 0 }, SOLDIERS).at[1]).toBeCloseTo(aim.at[1] - SOLDIERS.brace.sink, 9);
+        // A stance nobody named is the rifle at ease.
+        expect(S.rifleAt(face, { pose: 'wave', hop: 0, lean: 0 }, SOLDIERS)).toEqual(S.rifleAt(face, { pose: 'down', hop: 0, lean: 0 }, SOLDIERS));
     });
 });
 
@@ -444,12 +585,16 @@ describe('as they are drawn, on real three.js', () => {
         expect(phone.state().soldiers).toBe(phone.spots.length);
     });
 
-    test('A RIFLE IS IN ITS SOLDIER\'S HANDS in every stance: its middle within a forearm of where the figure\'s own hands are', () => {
+    test('THE CONFIG\'S GRIPS ARE THE REAL FIGURE\'S HANDS, to a centimeter, right hand first, in every stance it is drawn in', () => {
         const hands = view.crowd.parts.hands;
-        for (const pose of ['down', 'aim', 'up']) {
-            const hold = SOLDIERS.rifle[pose].at;
-            const nearest = Math.min(...hands[pose].map((hand) => Math.hypot(hand[0] - hold[0], hand[1] - hold[1], hand[2] - hold[2])));
-            expect([pose, nearest < 0.3]).toEqual([pose, true]);
+        expect(Object.keys(SOLDIERS.grips).sort()).toEqual(['aim', 'down', 'hold', 'holdLow']);
+        for (const [pose, grip] of Object.entries(SOLDIERS.grips)) {
+            // The crowd part's right hand is the one further to -x.
+            const real = hands[pose].slice().sort((a, b) => a[0] - b[0]);
+            grip.forEach((hand, i) => {
+                const off = Math.hypot(...hand.map((v, k) => v - real[i][k]));
+                expect([pose, i, off < 0.01]).toEqual([pose, i, true]);
+            });
         }
         // Aiming, the two hands are together on it.
         const [a, b] = hands.aim;
@@ -513,6 +658,42 @@ describe('as they are drawn, on real three.js', () => {
         expect(laid.max.y).toBeLessThan(CONFIG.world.ridge.top + 0.1);
     });
 
+    test('A RIFLE IS IN ITS SOLDIER\'S HANDS AS DRAWN, every soldier, every frame of a titan\'s fall: the drawn figure\'s own hands on the drawn rifle', () => {
+        view.reset();
+        const body = view.crowd.group.children.find((child) => child.isInstancedMesh);
+        const hands = view.crowd.parts.hands;
+        const figure = new THREE.Matrix4();
+        const held = new THREE.Matrix4();
+        const reacted = new Set();
+        let checked = 0;
+        view.sync({ time: 80, titans: [], fell: true });
+        for (let t = 80; t < 80 + SOLDIERS.cheer.seconds; t += 0.1) {
+            view.sync({ time: t, titans: [] });
+            const moment = S.momentOf({ time: t, titans: [], cheerAt: 80 }, SOLDIERS);
+            spots.forEach((spot, i) => {
+                const stance = S.stanceOf(spot, moment, SOLDIERS);
+                if (stance.pose === 'hold' || stance.pose === 'holdLow') reacted.add(i);
+                body.getMatrixAt(i, figure);
+                view.rifles.getMatrixAt(i, held);
+                const middle = new THREE.Vector3().setFromMatrixPosition(held);
+                const axis = new THREE.Vector3(0, 0, 1).applyQuaternion(new THREE.Quaternion().setFromRotationMatrix(held));
+                const half = SOLDIERS.rifle.size[2] / 2;
+                const a = middle.clone().addScaledVector(axis, -half);
+                const b = middle.clone().addScaledVector(axis, half);
+                const line = new THREE.Line3(a, b);
+                const grip = hands[stance.pose].slice().sort((p, q) => p[0] - q[0]);
+                const on = (stance.pose === 'down' ? grip.slice(0, 1) : grip).map((hand) => {
+                    const world = new THREE.Vector3(...hand).applyMatrix4(figure);
+                    return line.closestPointToPoint(world, true, new THREE.Vector3()).distanceTo(world);
+                });
+                for (const off of on) expect([i, stance.pose, off < 0.11]).toEqual([i, stance.pose, true]);
+                checked += 1;
+            });
+        }
+        expect(checked).toBeGreaterThan(spots.length * 30);
+        expect(reacted.size).toBeGreaterThan(spots.length * 0.3);
+    });
+
     test('a foot coming down near ducks them and one far off does not, a titan falling has them cheer, and a new run forgets both', () => {
         view.reset();
         view.sync({ time: 50, titans: near, steps: [{ x: 0, z: -SOLDIERS.brace.range - 50 }] });
@@ -531,9 +712,15 @@ describe('as they are drawn, on real three.js', () => {
         view.sync({ time: 60, titans: near, fell: true });
         expect(view.state().cheering).toBe(true);
         view.sync({ time: 61, titans: near });
-        // Rifles overhead, and nobody firing.
-        expect(placeOf(view.rifles, 0).y).toBeGreaterThan(stood + 0.4);
-        expect(view.state().firing).toBe(0);
+        // Each rifle where its soldier's own reaction puts it, and those
+        // raising one are not firing it.
+        const moment = S.momentOf({ time: 61, titans: near, cheerAt: 60 }, SOLDIERS);
+        spots.forEach((spot, i) => {
+            const at = S.rifleAt(spot, S.stanceOf(spot, moment, SOLDIERS), SOLDIERS).at;
+            expect(placeOf(view.rifles, i).distanceTo(new THREE.Vector3(...at))).toBeLessThan(1e-4);
+        });
+        const aimingNow = spots.filter((spot) => S.stanceOf(spot, moment, SOLDIERS).pose === 'aim').length;
+        expect(view.state().firing).toBeLessThanOrEqual(aimingNow);
         view.sync({ time: 60 + SOLDIERS.cheer.seconds + 1, titans: near });
         expect(view.state().cheering).toBe(false);
 

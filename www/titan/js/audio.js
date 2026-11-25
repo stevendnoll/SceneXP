@@ -101,7 +101,8 @@ export function fillReverb(channels, rate, R, seconds, rng = Math.random) {
  * the shorter echo. `win` and `nav` are the window and navigator, read when
  * the sound is first turned on.
  *
- * Returns { isOn, setOn, toggle, wake, play, bed, silence, cut, state, dispose }.
+ * Returns { isOn, setOn, toggle, wake, play, bed, setVolume, silence, cut,
+ * state, dispose }.
  */
 export function createAudio(S, {
     mobile = false,
@@ -117,13 +118,15 @@ export function createAudio(S, {
     let unlocked = false;
     let held = false;
     let over = false;
+    // The visitor's volume, a share of the mix's own level (settings).
+    let volume = 1;
     let master = null;
     let mix = null;
     let send = null;
     let noise = null;
     const buses = {};
     let bedParts = null;
-    let bedWant = { weather: 0, firing: false, off: false };
+    let bedWant = { weather: 0, firing: false, off: false, fallen: false };
     let bedSent = null;
     let sleepTimer = null;
     // Every voice still sounding or still to sound: `{ end, keep, sources, out }`.
@@ -133,7 +136,7 @@ export function createAudio(S, {
     const shares = new Map();
     const cap = mobile ? S.mobileCap : S.cap;
 
-    const level = () => levelOf({ on, held, over }, S.master);
+    const level = () => levelOf({ on, held, over }, S.master * volume);
 
     /** How much of white noise's power this filter passes, remembered. */
     function shareOf(type, hz, q) {
@@ -577,8 +580,18 @@ export function createAudio(S, {
          *  firing, and whether the sound board has it off. Cheap to call
          *  every frame. */
         bed(want) {
-            bedWant = { weather: want.weather || 0, firing: Boolean(want.firing), off: Boolean(want.off) };
+            bedWant = { weather: want.weather || 0, firing: Boolean(want.firing), off: Boolean(want.off), fallen: Boolean(want.fallen) };
             applyBed();
+        },
+
+        /** The visitor's volume, 0 to 1 of the mix's own level. Nothing at
+         *  all is silence, and sleeps as any other silence does. */
+        setVolume(next) {
+            const v = Math.max(0, Math.min(1, Number(next)));
+            if (!Number.isFinite(v) || v === volume) return volume;
+            volume = v;
+            apply();
+            return volume;
         },
 
         /** The game's two silences: `held` (paused, or the tab hidden) and
@@ -595,7 +608,8 @@ export function createAudio(S, {
 
         state() {
             return {
-                on, built: Boolean(ctx), failed, held, over, level: level(),
+                on, built: Boolean(ctx), failed, held, over, level: level(), volume,
+                bed: bedSent ? { ...bedSent } : null,
                 running: ctx ? ctx.state : null,
                 live: ctx ? live.filter((one) => one.end > ctx.currentTime).length : 0,
                 played, dropped

@@ -279,6 +279,26 @@ describe('THE THREE SILENCES', () => {
         expect(audio.state().level).toBe(0);
     });
 
+    test('THE VISITOR\'S VOLUME scales the master, nothing at all is silence that sleeps, and it is held between nothing and all', async () => {
+        const audio = await on();
+        expect(audio.setVolume(0.4)).toBe(0.4);
+        expect(lastTarget(masterOf().gain)[1]).toBeCloseTo(S.master * 0.4, 12);
+        expect(audio.state()).toMatchObject({ volume: 0.4, level: S.master * 0.4 });
+        audio.setVolume(0);
+        expect(lastTarget(masterOf().gain)[1]).toBe(0);
+        timers.runAll();
+        expect(record.suspended).toBe(1);
+        expect(audio.setVolume(7)).toBe(1);
+        expect(lastTarget(masterOf().gain)[1]).toBe(S.master);
+        expect(audio.setVolume(-2)).toBe(0);
+        // A volume set before the sound is on is the one it comes on at.
+        const later = make();
+        later.setVolume(0.5);
+        expect(record.contexts).toHaveLength(1);
+        later.setOn(true);
+        expect(lastTarget(record.nodes.filter((n) => n.kind === 'gain' && n.to.includes(record.contexts[1].destination)).pop().gain)[1]).toBeCloseTo(S.master * 0.5, 12);
+    });
+
     test('a sleep asked for is not taken if the sound came back first', async () => {
         const audio = await on();
         audio.silence({ held: true, over: false });
@@ -603,6 +623,19 @@ describe('THE BED', () => {
         audio.bed({ weather: 1, off: true });
         expect(lastTarget(wind.gain)[1]).toBe(0);
         expect(lastTarget(rumble.gain)[1]).toBe(0);
+    });
+
+    test('A TITAN\'S FALL STEPS THE BED AND THE SETTING BACK TOGETHER, and the bed\'s state says so', async () => {
+        const { audio, bus } = await bedOn();
+        const setting = record.nodes.find((n) => n.kind === 'gain' && n !== bus && n.gain.value === S.setting);
+        audio.bed({ weather: 0, fallen: true });
+        expect(lastTarget(bus.gain)[1]).toBeCloseTo(B.fall.duck, 12);
+        expect(lastTarget(setting.gain)[1]).toBeCloseTo(S.setting * B.fall.duck, 12);
+        expect(audio.state().bed.duck).toBeCloseTo(B.fall.duck, 12);
+        audio.bed({ weather: 0, fallen: true, firing: true });
+        expect(lastTarget(bus.gain)[1]).toBeCloseTo(B.fall.duck * B.duck, 12);
+        audio.bed({ weather: 0 });
+        expect(lastTarget(bus.gain)[1]).toBe(1);
     });
 
     test('FIRING STEPS THE BED AND THE SETTING BACK TOGETHER, quickly, and letting go brings them back slowly', async () => {
