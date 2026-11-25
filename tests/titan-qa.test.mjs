@@ -101,7 +101,7 @@ describe('what an address asks for', () => {
         expect(ask('?t=100000').start).toBeNull();
         expect(ask('?t=999').start).toBe(600);
         for (const bad of ['?t=', '?t=-5', '?t=1.5', '?t=soon', '?t=1e3']) expect([bad, ask(bad).start]).toEqual([bad, null]);
-        for (const level of ['easy', 'medium', 'hard']) expect(ask(`?difficulty=${level}`).difficulty).toBe(level);
+        for (const level of ['easy', 'medium', 'hard', 'chaos']) expect(ask(`?difficulty=${level}`).difficulty).toBe(level);
         for (const bad of ['?difficulty=', '?difficulty=Easy', '?difficulty=nightmare']) expect(ask(bad).difficulty).toBeNull();
     });
 

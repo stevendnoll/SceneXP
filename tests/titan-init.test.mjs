@@ -927,16 +927,22 @@ describe('the page carries what the scene and the site need', () => {
         expect(visible).toMatch(/<p id="announcer" class="sr-only" role="status" aria-live="polite"><\/p>/);
     });
 
-    test('the briefing offers three difficulties as one radio group, with Easy first and chosen', () => {
+    test('the briefing offers three difficulties and Chaos as one radio group, with Easy first and chosen', () => {
         const group = visible.match(/<fieldset class="td-levels">([\s\S]*?)<\/fieldset>/)[1];
         expect(group).toMatch(/<legend>Difficulty<\/legend>/);
         const radios = [...group.matchAll(/<input type="radio" name="level" id="level-([a-z]+)" value="([a-z]+)"( checked)?>/g)];
-        expect(radios.map((m) => [m[1], m[2], Boolean(m[3])])).toEqual([['easy', 'easy', true], ['medium', 'medium', false], ['hard', 'hard', false]]);
+        expect(radios.map((m) => [m[1], m[2], Boolean(m[3])])).toEqual([
+            ['easy', 'easy', true], ['medium', 'medium', false], ['hard', 'hard', false], ['chaos', 'chaos', false]
+        ]);
         // Each says how many titans, and the numbers are the config's.
-        const words = { 5: 'Five', 9: 'Nine', 14: 'Fourteen' };
-        for (const level of ['easy', 'medium', 'hard']) {
-            expect(group).toContain(`${words[CONFIG.waves[level].length]} titans.`);
+        const words = { 5: 'Five', 9: 'Nine', 14: 'Fourteen', 27: 'Twenty-seven' };
+        for (const level of ['easy', 'medium', 'hard', 'chaos']) {
+            expect(group).toMatch(new RegExp(`${words[CONFIG.waves[level].length]} titans[.,]`));
         }
+        // Chaos says what makes it Chaos, and how many at once.
+        expect(group).toContain('rocket launcher that never runs out');
+        expect(group).toContain(`${['', 'one', 'two', 'three', 'four', 'five'][CONFIG.difficulty.chaos.limit]} at a time`);
+        expect(group).toMatch(/<span id="best-chaos" class="td-level-best"><\/span>/);
     });
 
     test('the controls a visitor uses are named buttons, and the calls show their keys', () => {

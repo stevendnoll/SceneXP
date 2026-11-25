@@ -22,6 +22,22 @@
  * when its own shots are spent (PRD 11.2.7). The belt is simply not touched
  * while another weapon is in hand, so there is nothing to restore.
  *
+ * ON CHAOS THE GUN IS A ROCKET LAUNCHER THAT NEVER RUNS DRY (Steve's QA,
+ * 2026-11-25: "the user gets the rocket launcher with unlimited ammo"). The
+ * weapon a run starts with and comes back to is the difficulty's `home`,
+ * the machine gun everywhere else. A home weapon other than the machine gun
+ * has shots without end (`Infinity`), and no belt to reload.
+ *
+ * AND IT NEVER FIRES WITH THE PRESS THAT TOOK IT (Steve's QA, 2026-11-25:
+ * "the weapon seems to fire a shot immediately after selection"). An icon is
+ * taken by shooting it, so the trigger is nearly always down when the new
+ * weapon arrives, and a gun ready at once spent its first rocket on the sky
+ * where the icon had been. A weapon given is held until the trigger has been
+ * let go (`waiting`), and for `pickups.ready` seconds whatever the trigger
+ * does (`ready`), which covers a visitor tapping the button rather than
+ * holding it. A press after both fires at once. The machine gun coming back
+ * when a pickup is spent waits for neither: it is not a choice anyone made.
+ *
  * A ROUND IS DECIDED WHEN IT IS FIRED (`sight`): the ray from the visitor's
  * eye along the aim, against every titan's boxes, the live icons, and the
  * plain. From the EYE and not the muzzle, so what the reticle is on is what
@@ -33,6 +49,7 @@ import { firstHit } from './zones.min.js';
 import { iconHit } from './pickups.min.js';
 import { groundAt } from './field.min.js';
 import { firstRock } from './rubble.min.js';
+import { firstHazard } from './hazards.min.js';
 
 /**
  * `interval` seconds a round, `delta` seconds gone by, and what was left
@@ -54,18 +71,25 @@ export function stepCadence(accumulator, delta, interval, maxRounds) {
 /** The weapons, the machine gun first. */
 export const WEAPONS = Object.freeze(['mg', 'rockets', 'flak', 'lance']);
 
-/** A gun at the start of a run: a full belt, and the machine gun in hand. */
-export function createGun(config) {
+/** A gun at the start of a run: a full belt, and the `home` weapon in hand
+ *  (the machine gun, unless the difficulty says otherwise). */
+export function createGun(config, { home = 'mg' } = {}) {
+    const own = WEAPONS.includes(home) ? home : 'mg';
     return {
-        weapon: 'mg',
+        weapon: own,
+        home: own,
         belt: config.gun.belt,
         beltMax: config.gun.belt,
         // Seconds of reload left. The belt is full when it reaches zero.
         reloading: 0,
-        // Shots left in a pickup weapon.
-        shots: 0,
+        // Shots left in a pickup weapon, or in a home one: without end.
+        shots: own === 'mg' ? 0 : Infinity,
         // Time toward the next shot. Primed, so the first press fires at once.
-        acc: Infinity
+        acc: Infinity,
+        // Seconds before a weapon just given may fire, and whether it is
+        // still waiting for the trigger to be let go (`giveWeapon`).
+        ready: 0,
+        waiting: false
     };
 }
 
@@ -81,11 +105,19 @@ export function startReload(gun, config, events) {
     events.push({ type: 'reload-start', seconds: config.gun.reload });
 }
 
-/** Put a pickup weapon in hand, in place of whatever was. */
-export function giveWeapon(gun, weapon, config, events) {
+/**
+ * Put a pickup weapon in hand, in place of whatever was. It fires once
+ * `pickups.ready` seconds have passed, and, if the trigger was `held` as it
+ * was taken (the rules say; unknown is taken as held), not until that press
+ * has been let go. `now` skips both, for a weapon that is already up (a QA
+ * address, or a test about what the weapon does rather than how it comes).
+ */
+export function giveWeapon(gun, weapon, config, events, { now = false, held = true } = {}) {
     gun.weapon = weapon;
     gun.shots = config.weapons[weapon].shots;
     gun.acc = Infinity;
+    gun.ready = now ? 0 : config.pickups.ready;
+    gun.waiting = !now && Boolean(held);
     events.push({ type: 'weapon', weapon, shots: gun.shots });
 }
 
@@ -103,10 +135,14 @@ export function stepTrigger(gun, dt, firing, config, events) {
             events.push({ type: 'reload-end', belt: gun.belt });
         }
     }
+    // A weapon just given: its time runs down, and a trigger seen up
+    // releases it (`giveWeapon`).
+    if (gun.ready > 0) gun.ready = Math.max(0, gun.ready - dt);
+    if (!firing) gun.waiting = false;
     const weapon = gun.weapon;
     const interval = intervalOf(gun, config);
     gun.acc = Math.min(gun.acc, interval);
-    const blocked = weapon === 'mg' && gun.reloading > 0;
+    const blocked = (weapon === 'mg' && gun.reloading > 0) || gun.ready > 1e-9 || gun.waiting;
     if (!firing || blocked) {
         gun.acc = Math.min(gun.acc + dt, interval);
         return { count: 0, weapon, reserve: false };
@@ -119,10 +155,15 @@ export function stepTrigger(gun, dt, firing, config, events) {
         count = Math.min(count, gun.shots);
         gun.shots -= count;
         if (gun.shots === 0) {
-            // Spent. The machine gun comes back with its belt as it was left.
-            gun.weapon = 'mg';
+            // Spent. The home weapon comes back: the machine gun with its
+            // belt as it was left, or on Chaos the rockets without end.
+            const home = gun.home || 'mg';
+            gun.weapon = home;
+            gun.shots = home === 'mg' ? 0 : Infinity;
             gun.acc = 0;
-            events.push({ type: 'weapon', weapon: 'mg', shots: 0 });
+            gun.ready = 0;
+            gun.waiting = false;
+            events.push({ type: 'weapon', weapon: home, shots: gun.shots });
         }
         return { count, weapon, reserve: false };
     }
@@ -137,11 +178,13 @@ export function stepTrigger(gun, dt, firing, config, events) {
 
 /**
  * What a ray from `origin` along `dir` meets first. `targets` is
- * `{ titans: [{ titan, shapes, frames }], icons, rocks }`, the living
- * titans, the live icons, and the boulders in the air (rubble.js), if any.
+ * `{ titans: [{ titan, shapes, frames }], icons, rocks, hazards }`, the
+ * living titans, the live icons, the boulders in the air (rubble.js) and
+ * the jets and trucks that can still go up (hazards.js), if any.
  *
  *   { kind: 'titan', t, point, titan, shape, local }
  *   { kind: 'rock', t, point, rock }
+ *   { kind: 'hazard', t, point, hazard }
  *   { kind: 'icon', t, point, icon }
  *   { kind: 'ground', t, point }
  *   { kind: 'sky', t, point }      nothing within `reach`
@@ -157,6 +200,10 @@ export function sight(origin, dir, targets, config, reach = config.gun.reach) {
     const rock = targets.rocks && targets.rocks.length ? firstRock(origin, dir, targets.rocks, config.rubble) : null;
     if (rock && rock.t <= reach && (!best || rock.t < best.t)) {
         best = { kind: 'rock', t: rock.t, point: rock.point, rock: rock.rock };
+    }
+    const hazard = targets.hazards ? firstHazard(origin, dir, targets.hazards, config) : null;
+    if (hazard && hazard.t <= reach && (!best || hazard.t < best.t)) {
+        best = { kind: 'hazard', t: hazard.t, point: hazard.point, hazard: hazard.hazard };
     }
     const at = (t) => [origin[0] + dir[0] * t, origin[1] + dir[1] * t, origin[2] + dir[2] * t];
     const icon = targets.icons ? iconHit(origin, dir, targets.icons, config.pickups) : null;

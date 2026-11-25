@@ -10,6 +10,8 @@
  *   fire     the first titan breaks the ground     until a round is fired
  *   rubble   a boulder is in the air               until one is shot down
  *   pickup   the first weapon icon is up           until an icon is taken
+ *   fuel     a titan is near a jet or fuel truck   until one is set off
+ *            that could still go up
  *   aim      the first rounds have landed          until one lands on a weak point
  *                                                  (the head, the neck or a knee)
  *   ammo     the belt is running low               until ammunition is called
@@ -39,7 +41,7 @@
  */
 
 /** The prompts, in the order they are taught. */
-export const PROMPTS = Object.freeze(['fire', 'rubble', 'pickup', 'aim', 'ammo', 'repair', 'air']);
+export const PROMPTS = Object.freeze(['fire', 'rubble', 'pickup', 'fuel', 'aim', 'ammo', 'repair', 'air']);
 
 /** Nothing taught yet. */
 export function createTeach() {
@@ -51,6 +53,8 @@ export function createTeach() {
  * `{ time, seen, fired, hits, weak, beltShare, struck, out, icons, called, taken, rocks, shotDown }`.
  *
  *   rocks      boulders in the air now, and `shotDown` those broken so far
+ *   nearFuel   a titan is within the blast of a jet or truck that can
+ *              still go up, and `blown` how many have gone up so far
  *   seen       a titan has broken the ground, or (with fog) reached the
  *              lights stage or nearer
  *   out        how many living titans have emerged
@@ -74,7 +78,9 @@ export function factsOf(state) {
         called: state.radio.used,
         taken: state.stats.icons,
         rocks: state.rocks ? state.rocks.length : 0,
-        shotDown: state.stats.rocks || 0
+        shotDown: state.stats.rocks || 0,
+        nearFuel: Boolean(state.hazards && state.hazards.near),
+        blown: state.stats.blown || 0
     };
 }
 
@@ -85,7 +91,8 @@ const WHEN = {
     ammo: (f, cfg) => f.beltShare < cfg.lowBelt,
     repair: (f) => f.struck,
     air: (f) => f.out >= 2,
-    pickup: (f) => f.icons > 0
+    pickup: (f) => f.icons > 0,
+    fuel: (f) => f.nearFuel
 };
 
 const UNTIL = {
@@ -95,7 +102,8 @@ const UNTIL = {
     ammo: (f) => f.called.ammo > 0,
     repair: (f) => f.called.repair > 0,
     air: (f) => f.called.air > 0,
-    pickup: (f) => f.taken > 0
+    pickup: (f) => f.taken > 0,
+    fuel: (f) => f.blown > 0
 };
 
 /**
@@ -127,6 +135,10 @@ const WORDS = {
     rubble: {
         keys: 'That titan threw a boulder at the line. Shoot it out of the air before it lands.',
         touch: 'That titan threw a boulder at the line. Shoot it out of the air before it lands.'
+    },
+    fuel: {
+        keys: 'A titan is walking past a jet or a fuel truck. Shoot it a few times to set it off under the titan.',
+        touch: 'A titan is walking past a jet or a fuel truck. Shoot it a few times to set it off under the titan.'
     },
     aim: {
         keys: 'Aim for the glowing seams. The head, the neck and the knees are the weak points.',

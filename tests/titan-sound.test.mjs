@@ -840,7 +840,8 @@ describe('THE RECIPES', () => {
             { type: 'rock-landed', point: spot(12), damage: 5 },
             { type: 'call', ok: true }, { type: 'call', ok: false }, { type: 'repair-start', seconds: 5 },
             { type: 'strike-marked', x: 0, z: -300 }, { type: 'icon-shown' }, { type: 'icon-taken' },
-            { type: 'weapon', weapon: 'mg' }, { type: 'belt-empty' }, { type: 'damaged', health: 10, amount: 30 }
+            { type: 'weapon', weapon: 'mg' }, { type: 'belt-empty' }, { type: 'damaged', health: 10, amount: 30 },
+            { type: 'hazard-hit', point: spot(250), weapon: 'mg' }, { type: 'hazard-blown', point: spot(300) }
         ];
         for (const event of events) {
             for (const cue of hear(createHearing(), [event], EYE, S, extra)) named.add(cue.voice);

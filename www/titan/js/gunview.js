@@ -285,14 +285,16 @@ export function createGunView(camera, config) {
         if (wrote) casings.instanceMatrix.needsUpdate = true;
     }
 
-    /** Put the gun as a run begins: the machine gun, level, nothing changing. */
-    function reset() {
+    /** Put the gun as a run begins: level, nothing changing, with the
+     *  run's own first weapon already up (the machine gun, or on Chaos the
+     *  rockets). */
+    function reset(weapon = 'mg') {
         swap = null;
-        drawn = 'mg';
+        drawn = (bodies[weapon] || weapon === 'mg') ? weapon : 'mg';
         lastShot = -Infinity;
         for (const slot of thrown) slot.at = -Infinity;
         update(0);
-        return apply({ reload: null, weapon: 'mg' });
+        return apply({ reload: null, weapon: drawn });
     }
 
     camera.add(group);

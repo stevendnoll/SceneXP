@@ -177,8 +177,11 @@ describe('THE FOUR BANDS', () => {
     test('the competent player wins Medium about half the time', async () => {
         // Measured: 7 of 10 here, 65 and 70 percent of 40 on two other
         // seeds. "About half" is held as 3 to 9 of 10: neither a walkover
-        // nor out of reach. It sits toward the easy side, on purpose, until
-        // Steve has played it.
+        // nor out of reach. It sat toward the easy side, on purpose, until
+        // Steve had played it. He found Medium too easy (2026-11-25), and
+        // since the lance was cut, Medium's throws became volleys and a
+        // weapon just taken waits: 6 of 10 here. His play sets it now, not
+        // this count, and nothing was tuned to it.
         const r = await BATCHES.mediumCompetent;
         expect(r.timeouts).toBe(0);
         expect(r.wins).toBeGreaterThanOrEqual(3);
@@ -197,7 +200,9 @@ describe('THE FOUR BANDS', () => {
 
     test('the skilled player wins Hard more often than not', async () => {
         // Measured: 7 of 10 here, 70 and 80 percent of 40 on two other
-        // seeds. The band is 5 or more.
+        // seeds. The band is 5 or more. Since 2026-11-25 (the lance cut, a
+        // weapon just taken waits): 5 of 10 here. With Medium's volley on
+        // Hard as well it was 2, which is why Hard throws one.
         const r = await BATCHES.hardSkilled;
         expect(r.timeouts).toBe(0);
         expect(r.wins).toBeGreaterThanOrEqual(5);

@@ -178,10 +178,12 @@ describe('A CALL THAT WOULD DO NOTHING CANNOT BE MADE, and says why (PRD 10.1.1)
         spend(spent, 0);
         for (const call of ['ammo', 'repair', 'air']) expect(refusal(spent, call, now({ time: 10 }))).toBe('no-calls');
         // And every reason given is one the HUD has a sentence for.
-        for (const reason of ['belt-full', 'reloading', 'whole', 'repairing', 'strike-inbound', 'no-target', 'no-calls']) {
+        for (const reason of ['belt-full', 'reloading', 'whole', 'repairing', 'strike-inbound', 'no-target', 'no-calls', 'unlimited']) {
             expect(REFUSALS).toContain(reason);
         }
-        expect(REFUSALS).toHaveLength(7);
+        expect(REFUSALS).toHaveLength(8);
+        // On Chaos the rockets never run out: the ammunition call has nothing to bring.
+        expect(refusal(createRadio({ calls: 3, callSeconds: 40 }), 'ammo', now({ unlimited: true, belt: 0 }))).toBe('unlimited');
     });
 
     test('the useless reason is given before the empty pool, since it is the more useful thing to be told', () => {
@@ -413,6 +415,13 @@ describe('the three calls, through the rules', () => {
         const titan = sim.state.titans.find(isLiving);
         const hp = titan.hp;
         const range = titan.range;
+        // THE BARRICADE HIDES THE GROUND BEHIND IT: from the seat, thirteen
+        // meters up, the airliners at three hundred meters stand over every
+        // patch of ground out to a kilometer, and since they can be set off
+        // (hazards.js) a reticle there is on an airliner, and a strike
+        // marked there lands on it. This is about the strike's reach, so
+        // the barricade is taken out of the way first, as if trodden flat.
+        for (const hazard of sim.state.hazards.list) if (hazard.kind === 'airliner') hazard.state = 'crushed';
         // Marked where it stands NOW, five hundred meters out.
         const events = stepFor(sim, 1, { ...anglesTo([0, 0, -range], CONFIG), callAir: true });
         expect(events.some((e) => e.type === 'strike-marked')).toBe(true);

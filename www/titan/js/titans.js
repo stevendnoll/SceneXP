@@ -315,7 +315,7 @@ export function stepTitan(titan, dt, config, events) {
  *  the ground has nowhere to fall: it sinks back into it. */
 export function fallFor(zone, cause, state = 'walking') {
     if (state === 'rising') return 'sink';
-    if (cause === 'air' || cause === 'rockets') return 'blast';
+    if (cause === 'air' || cause === 'rockets' || cause === 'fuel') return 'blast';
     if (zone === 'head' || zone === 'neck') return 'topple';
     return 'crumple';
 }

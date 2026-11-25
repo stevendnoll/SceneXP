@@ -286,3 +286,58 @@ describe('WHATEVER THE VISITOR DOES', () => {
         }
     });
 });
+
+describe('CHAOS (Steve\'s QA, 2026-11-25: "3x the number of titans but the user gets the rocket launcher with unlimited ammo")', () => {
+    const LIST = CONFIG.waves.chaos;
+    const LEVEL = CONFIG.difficulty.chaos;
+
+    test('three times Medium\'s titans, five out at once, one apex and it is last, and every kind met', () => {
+        expect(LIST).toHaveLength(3 * CONFIG.waves.medium.length);
+        expect(LEVEL.limit).toBe(CONFIG.lanes.length);
+        expect(LIST[0]).toEqual({ kind: 'walker', lane: 3, gap: 2 });
+        expect(LIST[LIST.length - 1]).toMatchObject({ kind: 'apex', lane: 3 });
+        expect(LIST.filter((entry) => entry.kind === 'apex')).toHaveLength(1);
+        expect(new Set(LIST.map((entry) => entry.kind)).size).toBe(KINDS.length);
+        const lanes = CONFIG.lanes.map((lane) => lane.id);
+        for (const entry of LIST) {
+            expect(KINDS).toContain(entry.kind);
+            expect(lanes).toContain(entry.lane);
+            expect(entry.gap).toBeGreaterThan(0);
+        }
+        // A brute only where a brute has room: lanes two and four.
+        for (const entry of LIST.filter((one) => one.kind === 'brute')) expect([2, 4]).toContain(entry.lane);
+        // Rockets in hand from the start, and one stone a throw.
+        expect(LEVEL).toMatchObject({ home: 'rockets', volley: 1 });
+    });
+
+    test('THE LANES TAKE TURNS: each titan but the apex takes the lane of the one five before it', () => {
+        for (let i = 5; i < LIST.length - 2; i++) expect([i, LIST[i].lane]).toEqual([i, LIST[i - 5].lane]);
+    });
+
+    test('whatever the visitor does, over a hundred generated runs: the limit holds, no lane holds two, nobody is crowded, and the list comes out whole', () => {
+        const random = seeded(4815162342);
+        for (let run = 0; run < 100; run++) {
+            const pace = [8, 40, 90, 200][run % 4];
+            const { releases, waves, left, broken } = play('chaos', () => 1 + random() * pace, 9000);
+            expect([run, broken]).toEqual([run, SOUND]);
+            expect([run, allReleased(waves), left]).toEqual([run, true, 0]);
+            expect(releases.map((r) => r.entry)).toEqual(LIST);
+        }
+    });
+
+    test('AS AUTHORED, NOBODY WAITS FOR ROOM when every titan is felled within forty seconds, and a slower visitor has all five out', () => {
+        const { waves, broken, waited, releases } = play('chaos', () => 40, 2000);
+        expect(broken).toEqual(SOUND);
+        expect(allReleased(waves)).toBe(true);
+        expect(waited).toBe(0);
+        // Four out at once at that pace (a titan every ten seconds).
+        expect(Math.max(...releases.map((r) => r.before))).toBe(3);
+        const slow = play('chaos', () => 70, 3000);
+        expect(slow.broken).toEqual(SOUND);
+        expect(Math.max(...slow.releases.map((r) => r.before))).toBe(LEVEL.limit - 1);
+        // The last of them out about five minutes in.
+        const apexAt = releases[releases.length - 1].time;
+        expect(apexAt).toBeGreaterThan(240);
+        expect(apexAt).toBeLessThan(330);
+    });
+});

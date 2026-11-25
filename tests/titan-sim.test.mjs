@@ -61,7 +61,22 @@ describe('a run, at its start', () => {
             expect(sim.state.radio.calls).toBe(CONFIG.difficulty[difficulty].calls);
             expect(sim.drain()).toEqual([]);
         }
-        expect(DIFFICULTIES).toEqual(['easy', 'medium', 'hard']);
+        expect(DIFFICULTIES).toEqual(['easy', 'medium', 'hard', 'chaos']);
+    });
+
+    test('CHAOS: twenty-seven to come, rockets up from the start, and the ammunition call refused, since they never run out', () => {
+        const sim = createSim(CONFIG, 'chaos');
+        expect(sim.state).toMatchObject({ difficulty: 'chaos', total: 27 });
+        expect(sim.state.gun).toMatchObject({ weapon: 'rockets', shots: Infinity });
+        expect(sim.refusals().ammo).toBe('unlimited');
+        sim.step({ callAmmo: true });
+        expect(sim.drain().find((e) => e.type === 'call')).toMatchObject({ call: 'ammo', ok: false, reason: 'unlimited' });
+        expect(sim.state.radio.used.ammo).toBe(0);
+        // A rocket goes as soon as the trigger is held.
+        sim.step({ fire: true });
+        expect(sim.drain().find((e) => e.type === 'fired')).toMatchObject({ weapon: 'rockets' });
+        // Elsewhere the call is the same as ever.
+        expect(createSim(CONFIG, 'medium').refusals().ammo).toBe('belt-full');
     });
 
     test('a difficulty nobody defined is Medium, not a crash', () => {
@@ -397,7 +412,7 @@ describe('the pickup weapons, through the rules', () => {
         stepFor(sim, 40, (s) => ({ ...aimAtBox(s, titan, 'kneeL', CONFIG), fire: s.state.stats.fired === 0 }));
         expect(titan.stagger).not.toBeNull();
         stepFor(sim, 90, {});
-        giveWeapon(sim.state.gun, 'rockets', CONFIG, []);
+        giveWeapon(sim.state.gun, 'rockets', CONFIG, [], { now: true });
         const hp = titan.hp;
         const aim = aimAtBox(sim, titan, 'chest', CONFIG);
         const fired = stepFor(sim, 1, { ...aim, fire: true }).find((e) => e.type === 'fired');
@@ -425,7 +440,7 @@ describe('the pickup weapons, through the rules', () => {
         titan.knee.L = titan.need - 1;
         stepFor(sim, 40, (s) => ({ ...aimAtBox(s, titan, 'kneeL', CONFIG), fire: s.state.stats.fired === 0 }));
         stepFor(sim, 90, {});
-        giveWeapon(sim.state.gun, 'rockets', CONFIG, []);
+        giveWeapon(sim.state.gun, 'rockets', CONFIG, [], { now: true });
         const place = sim.placed(titan).place;
         const hp = titan.hp;
         // Into the plain between its feet and the gun, ten meters short of a foot.
@@ -461,7 +476,7 @@ describe('the pickup weapons, through the rules', () => {
             stepFor(sim, seconds * HZ, {});
             const titan = sim.state.titans[index];
             expect(titan.state).toBe('walking');
-            giveWeapon(sim.state.gun, 'rockets', CONFIG, []);
+            giveWeapon(sim.state.gun, 'rockets', CONFIG, [], { now: true });
             // Aimed once, at where the titan is NOW, and held there.
             const aim = aimAtBox(sim, titan, box, CONFIG);
             const far = titan.range;
@@ -492,7 +507,7 @@ describe('the pickup weapons, through the rules', () => {
         expect(round.map((e) => e.id)).toEqual([near.id]);
         expect(far.hp).toBe(hp.far);
         // The lance does not.
-        giveWeapon(sim.state.gun, 'lance', CONFIG, []);
+        giveWeapon(sim.state.gun, 'lance', CONFIG, [], { now: true });
         const before = { near: near.hp, far: far.hp, ...sim.state.stats };
         const events = stepFor(sim, 1, { ...aim, fire: true });
         const hits = events.filter((e) => e.type === 'hit');
@@ -513,7 +528,7 @@ describe('the pickup weapons, through the rules', () => {
 
     test('a lance is at once, and worth its damage times the zone', () => {
         const { sim, titan } = walkedIn(300);
-        giveWeapon(sim.state.gun, 'lance', CONFIG, []);
+        giveWeapon(sim.state.gun, 'lance', CONFIG, [], { now: true });
         const hp = titan.hp;
         const events = stepFor(sim, 1, { ...aimAtBox(sim, titan, 'head', CONFIG), fire: true });
         const fired = events.find((e) => e.type === 'fired');
@@ -535,7 +550,7 @@ describe('the pickup weapons, through the rules', () => {
         // The machine gun, there, hits the thigh.
         const round = stepFor(sim, 20, (s) => ({ ...above, fire: s.state.stats.fired === 0 })).find((e) => e.type === 'fired');
         expect(round).toMatchObject({ meets: 'titan', zone: 'body' });
-        giveWeapon(sim.state.gun, 'flak', CONFIG, []);
+        giveWeapon(sim.state.gun, 'flak', CONFIG, [], { now: true });
         const again = anglesTo([sim.frames(titan).shinL.o[0], sim.frames(titan).shinL.o[1] + titan.build.knee[1] / 2 + 2.5, sim.frames(titan).shinL.o[2] + titan.build.thick.thigh[1] / 2], CONFIG);
         const events = stepFor(sim, 60, (s) => ({ ...again, fire: s.state.gun.shots === CONFIG.weapons.flak.shots }));
         const burst = events.find((e) => e.type === 'burst');

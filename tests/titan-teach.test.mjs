@@ -17,12 +17,14 @@ const T = CONFIG.teach;
 /** Facts of a run in which nothing has happened yet. */
 const facts = (over = {}) => ({
     time: 0, seen: false, fired: 0, hits: 0, weak: 0, beltShare: 1, struck: false, out: 0, icons: 0,
-    called: { ammo: 0, repair: 0, air: 0 }, taken: 0, rocks: 0, shotDown: 0, ...over
+    called: { ammo: 0, repair: 0, air: 0 }, taken: 0, rocks: 0, shotDown: 0, nearFuel: false, blown: 0, ...over
 });
 
-describe('the seven prompts', () => {
-    test('firing first, then the two that are about something gone in seconds, then the rest in the order a first run meets them', () => {
-        expect(PROMPTS).toEqual(['fire', 'rubble', 'pickup', 'aim', 'ammo', 'repair', 'air']);
+describe('the eight prompts', () => {
+    test('firing first, then the three that are about something gone in seconds, then the rest in the order a first run meets them', () => {
+        // A jet or a truck a titan is passing is trodden flat within
+        // seconds (Steve's QA, 2026-11-25, made them something to shoot).
+        expect(PROMPTS).toEqual(['fire', 'rubble', 'pickup', 'fuel', 'aim', 'ammo', 'repair', 'air']);
     });
 
     test('nothing is prompted until something matters', () => {
@@ -38,7 +40,8 @@ describe('the seven prompts', () => {
             ['ammo', { beltShare: T.lowBelt - 0.01 }, { called: { ammo: 1, repair: 0, air: 0 } }],
             ['repair', { struck: true }, { called: { ammo: 0, repair: 1, air: 0 } }],
             ['air', { out: 2 }, { called: { ammo: 0, repair: 0, air: 1 } }],
-            ['pickup', { icons: 1 }, { taken: 1 }]
+            ['pickup', { icons: 1 }, { taken: 1 }],
+            ['fuel', { nearFuel: true }, { blown: 1 }]
         ];
         for (const [id, when, until] of cases) {
             const teach = createTeach();
@@ -59,10 +62,10 @@ describe('the seven prompts', () => {
 
     test('ONE AT A TIME: with several due, the earliest in the list shows, and the next takes its place when it is done', () => {
         const teach = createTeach();
-        const all = { seen: true, rocks: 1, hits: 3, beltShare: 0.1, struck: true, out: 3, icons: 1 };
+        const all = { seen: true, rocks: 1, hits: 3, beltShare: 0.1, struck: true, out: 3, icons: 1, nearFuel: true };
         const done = {};
         const order = [];
-        const acts = [{ fired: 5 }, { shotDown: 1 }, { taken: 1 }, { weak: 1 }, { called: { ammo: 1, repair: 0, air: 0 } },
+        const acts = [{ fired: 5 }, { shotDown: 1 }, { taken: 1 }, { blown: 1 }, { weak: 1 }, { called: { ammo: 1, repair: 0, air: 0 } },
             { called: { ammo: 1, repair: 1, air: 0 } }, { called: { ammo: 1, repair: 1, air: 1 } }];
         for (let i = 0; i <= acts.length; i++) {
             const showing = stepTeach(teach, facts({ time: i, ...all, ...done }), T);
@@ -141,7 +144,7 @@ describe('what a run says about itself', () => {
         expect(factsOf(sim.state).beltShare).toBeLessThan(1);
     });
 
-    test('through a real run with nobody at the gun: fire is prompted when the lights show, repair when the first blow lands, air when two are out, a pickup when an icon is up', () => {
+    test('through a real run with nobody at the gun: fire is prompted when the lights show, the jets and trucks when a titan comes past one, a pickup when an icon is up, repair after the first blow', () => {
         const sim = createSim(CONFIG, 'medium');
         const teach = createTeach();
         const first = {};
@@ -155,15 +158,21 @@ describe('what a run says about itself', () => {
         expect(first.fire).toBeGreaterThan(2);
         expect(first.fire).toBeLessThan(12);
         // Nobody acted on anything, so each gave way to the next in time.
-        // The first boulder is thrown before the first blow can land, and
-        // it is what first hurts the line, so repair is due as it lands.
-        expect(Object.keys(first)).toEqual(['fire', 'rubble', 'repair', 'pickup', 'air']);
+        // The first boulder is thrown before the first blow can land. The
+        // first titan reaches the barricade about a minute in, while the
+        // rubble tip is still up, and the jets and trucks are next, ahead
+        // of the repair the landed boulder made due. (Before they could be
+        // set off, the order was fire, rubble, repair, pickup, air: the
+        // fuel tip's time on the screen pushed the rest later, and a run
+        // nobody defends is over before two titans are out.)
+        expect(Object.keys(first)).toEqual(['fire', 'rubble', 'fuel', 'pickup', 'repair']);
         expect(first.rubble).toBeGreaterThan(first.fire);
         expect(first.rubble).toBeLessThan(CONFIG.pickups.medium[0].at);
+        expect(first.fuel).toBeGreaterThan(first.rubble);
         // AN ICON IS NOT KEPT WAITING: its prompt is up the moment it is,
-        // though the call for repairs was still being asked for.
-        expect(first.repair).toBeLessThan(first.pickup);
+        // though the call for repairs was due before it.
         expect(first.pickup).toBeCloseTo(CONFIG.pickups.medium[0].at, 0);
+        expect(first.repair).toBeGreaterThan(first.pickup);
         // Nothing was fired, so aiming and ammunition never mattered.
         expect(first.aim).toBeUndefined();
         expect(first.ammo).toBeUndefined();

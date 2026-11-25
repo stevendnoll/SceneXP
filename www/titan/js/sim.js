@@ -43,10 +43,20 @@
  * its damage, on the step it lands.
  *
  * `state.stats` counts what the end card shows. A shot is `fired` once, and
- * is a `hit` once if it hurt at least one living titan or a boulder.
+ * is a `hit` once if it hurt at least one living titan, a boulder or a
+ * hazard.
+ *
+ * THE AIRLINERS AND FUEL TRUCKS ON THE FIELD ARE IN THE RULES (hazards.js,
+ * Steve's QA of 2026-11-25). Until then what a titan's foot came down on
+ * was flattened by the page and decided nothing. Now a shot one goes up and
+ * hurts the titans near it, so the rules keep the field (`state.marks`,
+ * landmarks.js) and flatten it on each footfall, exactly as the page did,
+ * and say so (`flattened`): one a foot reaches first is crushed and cannot
+ * go up. A blast is a rocket's, on the ground: what it reaches of a titan
+ * first is a leg, and a hit on a leg is a hit on its knee.
  */
 
-import { aimRay } from './field.min.js';
+import { aimRay, lanePoint } from './field.min.js';
 import { framesOf } from './rig.min.js';
 import { shapesOf, worldOf, multiplierOf, isWeak, burstOn, localOf } from './zones.min.js';
 import { createTitan, stepTitan, hurtTitan, poseOf, isLiving } from './titans.min.js';
@@ -55,12 +65,17 @@ import { stepCadence, createGun, stepTrigger, startReload, giveWeapon, sight, fl
 import { createRadio, heldAt, nextReturn, spend, refusal, markerFor, strikeShare, stepRepair } from './radio.min.js';
 import { createPickups, stepPickups, iconHit, takeIcon } from './pickups.min.js';
 import { jointsOf } from './rig.min.js';
-import { createRock, rockAt, velocityOf, firstRock } from './rubble.min.js';
+import { createRock, rockAt, velocityOf, firstRock, volleyOf } from './rubble.min.js';
+import { createLandmarks, flattenSpots, stepOn } from './landmarks.min.js';
+import {
+    createHazards, isLive, rayHazard, hurtHazard, blowUp, lightChain, lightFuses, stepFuses, crush, centerOf, distanceToHazard, isLeg
+} from './hazards.min.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-/** The three difficulties, easiest first. */
-export const DIFFICULTIES = Object.freeze(['easy', 'medium', 'hard']);
+/** The difficulties, easiest first, and Chaos, which is a game of its own:
+ *  three times the titans, and rockets that never run out. */
+export const DIFFICULTIES = Object.freeze(['easy', 'medium', 'hard', 'chaos']);
 
 /**
  * How many rule steps a frame of `delta` seconds earned, with what was left
@@ -71,7 +86,7 @@ export function takeSteps(accumulator, delta, config) {
     return { steps: earned.rounds, accumulator: earned.accumulator };
 }
 
-/** A run of the game on `difficulty` ('easy', 'medium' or 'hard'). */
+/** A run of the game on `difficulty` ('easy', 'medium', 'hard' or 'chaos'). */
 export function createSim(config, difficulty = 'medium') {
     const name = DIFFICULTIES.includes(difficulty) ? difficulty : 'medium';
     const level = config.difficulty[name];
@@ -92,18 +107,26 @@ export function createSim(config, difficulty = 'medium') {
         maxHealth: config.emplacement.health,
         // Every titan on the plain, the falling ones included (`fall` set).
         titans: [],
-        gun: createGun(config),
+        gun: createGun(config, { home: level.home }),
         radio: createRadio(level),
         icons: pickups.live,
         // The boulders in the air (rubble.js), oldest first.
         rocks: [],
+        // What stands on the field and what a foot has flattened
+        // (landmarks.js), and which of it can still be set off (hazards.js).
+        marks: null,
+        hazards: null,
         released: 0,
         felled: 0,
         total: totalOf(waves),
         aim: { yaw: 0, pitch: 0 },
         // `rocks` is boulders shot down, and `landed` those let land.
-        stats: { fired: 0, hits: 0, weak: 0, damage: 0, taken: 0, icons: 0, rocks: 0, landed: 0, thrown: 0 }
+        // `blown` is hazards set off, by any means.
+        stats: { fired: 0, hits: 0, weak: 0, damage: 0, taken: 0, icons: 0, rocks: 0, landed: 0, thrown: 0, blown: 0 }
     };
+    state.marks = createLandmarks(flattenSpots(config));
+    const hazards = createHazards(flattenSpots(config), config);
+    state.hazards = hazards;
 
     let events = [];
     let nextId = 1;
@@ -117,6 +140,9 @@ export function createSim(config, difficulty = 'medium') {
     const shapes = {};
     const frames = new Map();
     const held = { ammo: false, repair: false, air: false };
+    // Whether the trigger is down this step. An icon taken while it is
+    // waits for it to be let go (gun.js giveWeapon).
+    let pressed = false;
 
     const shapesFor = (titan) => shapes[titan.kind] || (shapes[titan.kind] = shapesOf(titan.build));
 
@@ -135,20 +161,95 @@ export function createSim(config, difficulty = 'medium') {
     const targets = () => ({
         titans: living().map((titan) => ({ titan, shapes: shapesFor(titan), frames: framesFor(titan) })),
         icons: pickups,
-        rocks: state.rocks
+        rocks: state.rocks,
+        hazards
     });
+
+    // ---- The field: what a foot flattens, and what goes up ---------------------
+
+    /** A foot came down: whatever it reaches is flattened, as the page
+     *  always did it, and a hazard there is crushed. */
+    function footDown(titan, footfall) {
+        for (const hit of stepOn(state.marks, { x: footfall.x, z: footfall.z, foot: titan.build.footFront }, config.world.reach)) {
+            events.push({ type: 'flattened', ...hit, by: titan.id });
+            const crushed = crush(hazards, hit);
+            if (crushed) events.push({ type: 'hazard-crushed', id: crushed.id, kind: crushed.kind, index: crushed.index, by: titan.id });
+        }
+    }
+
+    /**
+     * Hurt a hazard. Returns the damage that counted. The first hit sets
+     * it burning, and enough of it sets it off.
+     */
+    function hitHazard(hazard, amount, point, weapon) {
+        const result = hurtHazard(hazards, hazard, amount);
+        if (!(result.dealt > 0)) return 0;
+        events.push({
+            type: 'hazard-hit', id: hazard.id, kind: hazard.kind, index: hazard.index, point,
+            damage: result.dealt, hp: hazard.hp, maxHp: hazard.maxHp, lit: result.lit, weapon
+        });
+        if (result.blown) goUp(hazard, weapon);
+        return result.dealt;
+    }
+
+    /**
+     * A hazard that has gone up (hazards.js has marked it): what is left of
+     * it lies where it stood, its blast hurts every titan it reaches, and
+     * it lights the fuse of the others near it.
+     */
+    function goUp(hazard, cause) {
+        const spec = config.hazards[hazard.kind];
+        const mark = state.marks[`${hazard.kind}s`][hazard.index];
+        if (mark) mark.down = true;
+        state.stats.blown += 1;
+        const point = centerOf(hazard, config);
+        const hurtIds = [];
+        for (const titan of living()) {
+            const reached = burstOn(point, spec.radius, shapesFor(titan), framesFor(titan), config.zones);
+            if (!reached) continue;
+            const leg = isLeg(reached.shape);
+            const amount = spec.damage * (1 - reached.distance / spec.radius);
+            const dealt = hurt(titan, {
+                amount, zone: leg ? 'knee' : 'body', side: leg ? reached.shape.side : null, cause: 'fuel', away: awayFrom(titan, point)
+            });
+            if (dealt > 0) hurtIds.push(titan.id);
+        }
+        const chained = lightChain(hazards, hazard, config);
+        events.push({
+            type: 'hazard-blown', id: hazard.id, kind: hazard.kind, index: hazard.index, x: hazard.x, z: hazard.z,
+            point, radius: spec.radius, hurt: hurtIds, chained: chained.map((one) => one.id), cause
+        });
+    }
+
+    /** Every live hazard within `radius` of a blast or burst at `point`
+     *  takes `damage`, less with distance where it `falloff`s. Returns
+     *  whether any took some. */
+    function burstOnHazards(point, radius, damage, weapon, falloff) {
+        let any = false;
+        for (const hazard of hazards.list) {
+            if (!isLive(hazard)) continue;
+            const far = distanceToHazard(point, hazard, config);
+            if (far > radius) continue;
+            if (hitHazard(hazard, damage * (falloff ? 1 - far / radius : 1), point, weapon) > 0) any = true;
+        }
+        return any;
+    }
 
     // ---- Rubble -----------------------------------------------------------------
 
-    /** A titan's throw becomes a boulder: from its hand, as that is now. */
+    /** A titan's throw becomes boulders, as many as the difficulty's volley:
+     *  from its hand, as that is now. */
     function throwRock(titan, side) {
         framesFor(titan);
         const placed = frames.get(titan.id).placed;
         const hand = jointsOf(titan.build, placed.pose, placed.place)[`hand${side}`];
-        const rock = createRock(nextRock++, titan, hand, state.stats.thrown, config, level);
-        state.stats.thrown += 1;
-        state.rocks.push(rock);
-        events.push({ type: 'rock', id: rock.id, by: titan.id, kind: titan.kind, from: rock.from, to: rock.to, seconds: rock.seconds, size: rock.size });
+        const of = volleyOf(level);
+        for (let nth = 0; nth < of; nth++) {
+            const rock = createRock(nextRock++, titan, hand, state.stats.thrown, config, level, { of, nth });
+            state.stats.thrown += 1;
+            state.rocks.push(rock);
+            events.push({ type: 'rock', id: rock.id, by: titan.id, kind: titan.kind, from: rock.from, to: rock.to, seconds: rock.seconds, size: rock.size });
+        }
     }
 
     /**
@@ -205,7 +306,7 @@ export function createSim(config, difficulty = 'medium') {
     function take(icon, by) {
         if (!takeIcon(pickups, icon.id, by, events)) return;
         state.stats.icons += 1;
-        giveWeapon(state.gun, icon.weapon, config, events);
+        giveWeapon(state.gun, icon.weapon, config, events, { held: pressed });
     }
 
     // ---- The radio ------------------------------------------------------------
@@ -227,6 +328,7 @@ export function createSim(config, difficulty = 'medium') {
             belt: gun.belt,
             beltMax: gun.beltMax,
             reloading: gun.reloading > 0,
+            unlimited: gun.home !== 'mg',
             health: state.health,
             maxHealth: state.maxHealth,
             marker
@@ -269,6 +371,15 @@ export function createSim(config, difficulty = 'medium') {
             const away = awayFrom(titan, [strike.x, 0, strike.z]);
             if (hurt(titan, { amount: air.damage * share, zone: 'body', side: null, cause: 'air', away }) > 0) hurtIds.push(titan.id);
         }
+        // And the jets and trucks it reaches go up, one after another, once
+        // its own blasts are done (`hazards.afterStrike`).
+        const reached = hazards.list
+            .filter((hazard) => isLive(hazard) && hazard.fuse === null)
+            .map((hazard) => ({ hazard, far: Math.hypot(hazard.x - strike.x, hazard.z - strike.z) }))
+            .filter((one) => strikeShare(one.far, air) > 0)
+            .sort((a, b) => a.far - b.far || a.hazard.id - b.hazard.id)
+            .map((one) => one.hazard);
+        lightFuses(hazards, reached, config, config.hazards.afterStrike);
         events.push({ type: 'strike-landed', x: strike.x, z: strike.z, hurt: hurtIds });
     }
 
@@ -303,6 +414,7 @@ export function createSim(config, difficulty = 'medium') {
             anyWeak = anyWeak || weak;
             events.push({ type: 'hit', id: titan.id, zone: shape.zone, weak, damage: dealt, point, weapon });
         }
+        if (burstOnHazards(point, radius, damage, weapon, falloff)) any = true;
         tally(any, anyWeak);
     }
 
@@ -330,11 +442,19 @@ export function createSim(config, difficulty = 'medium') {
                 anyWeak = anyWeak || isWeak(zone);
                 events.push({ type: 'hit', id: target.titan.id, zone, weak: isWeak(zone), damage: dealt, point: one.point, weapon });
             }
-            // And through every boulder on it, each of which it breaks.
+            // And through every boulder on it, each of which it breaks, and
+            // every jet and truck on it, each of which it sets off.
             for (const rock of state.rocks.slice()) {
                 const one = firstRock(eye, dir, [rock], config.rubble);
                 if (!one || one.t > config.gun.reach) continue;
                 if (hurtRock(rock, config.weapons.lance.damage, one.point, weapon) > 0) any = true;
+            }
+            for (const hazard of hazards.list) {
+                if (!isLive(hazard)) continue;
+                const t = rayHazard(eye, dir, hazard, config);
+                if (t === null || t > config.gun.reach) continue;
+                const point = [eye[0] + dir[0] * t, eye[1] + dir[1] * t, eye[2] + dir[2] * t];
+                if (hitHazard(hazard, config.weapons.lance.damage, point, weapon) > 0) any = true;
             }
             tally(any, anyWeak);
             const icon = iconHit(eye, dir, pickups, config.pickups);
@@ -355,6 +475,8 @@ export function createSim(config, difficulty = 'medium') {
             round.icon = meets.icon.id;
         } else if (meets.kind === 'rock') {
             round.rock = meets.rock.id;
+        } else if (meets.kind === 'hazard') {
+            round.hazard = meets.hazard.id;
         }
         pending.push(round);
         events.push({
@@ -381,6 +503,19 @@ export function createSim(config, difficulty = 'medium') {
             if (flak) burst(point, config.weapons.flak.burst, config.weapons.flak.damage, 'flak', false, null);
             const dealt = hurtRock(rock, flak ? config.weapons.flak.damage : config.gun.damage, point, round.weapon);
             if (dealt > 0 && !flak) tally(true, false);
+            return;
+        }
+        if (round.kind === 'hazard') {
+            // A jet or a truck does not move, so the round meets it where
+            // the reticle was, if it is still there to meet.
+            const hazard = hazards.list.find((one) => one.id === round.hazard);
+            if (flak) {
+                burst(round.point, config.weapons.flak.burst, config.weapons.flak.damage, 'flak', false, null);
+            } else if (hazard && isLive(hazard)) {
+                if (hitHazard(hazard, config.gun.damage, round.point, round.weapon) > 0) tally(true, false);
+            } else {
+                events.push({ type: 'ground', point: round.point, weapon: round.weapon });
+            }
             return;
         }
         if (round.kind === 'ground') {
@@ -477,9 +612,13 @@ export function createSim(config, difficulty = 'medium') {
                 state.stats.taken += blow;
                 events.push({ type: 'damaged', id: titan.id, amount: blow, health: state.health });
             }
-            // What it let go of this step is a boulder now.
-            for (let i = told; i < events.length; i++) {
-                if (events[i].type === 'throw' && events[i].id === titan.id) throwRock(titan, events[i].side);
+            // What it let go of this step is a boulder now, and what its
+            // foot came down on is flattened.
+            const said = events.slice(told);
+            for (const event of said) {
+                if (event.id !== titan.id) continue;
+                if (event.type === 'throw') throwRock(titan, event.side);
+                else if (event.type === 'footfall') footDown(titan, event);
             }
         }
         flyRocks();
@@ -491,6 +630,7 @@ export function createSim(config, difficulty = 'medium') {
         state.aim.yaw = clamp(Number(input.yaw) || 0, -config.seat.yawLimit, config.seat.yawLimit);
         state.aim.pitch = clamp(Number(input.pitch) || 0, -config.seat.pitchDown, config.seat.pitchUp);
         const dir = aimRay(state.aim.yaw, state.aim.pitch);
+        pressed = Boolean(input.fire);
 
         const given = stepRepair(state.radio, dt, config);
         if (given > 0) state.health = Math.min(state.maxHealth, state.health + given);
@@ -501,7 +641,7 @@ export function createSim(config, difficulty = 'medium') {
             if (hit) take(hit.icon, 'tap');
         }
 
-        const shot = stepTrigger(state.gun, dt, Boolean(input.fire), config, events);
+        const shot = stepTrigger(state.gun, dt, pressed, config, events);
         for (let i = 0; i < shot.count; i++) fire(shot, dir);
 
         // What arrives this step. Kept in the order it was fired.
@@ -510,6 +650,17 @@ export function createSim(config, difficulty = 'medium') {
             else i += 1;
         }
         flyRockets();
+        // A fuse lit by a blast near it runs down, and that one goes up.
+        for (const hazard of stepFuses(hazards, dt)) {
+            if (blowUp(hazards, hazard)) goUp(hazard, 'chain');
+        }
+        // Whether a titan out of the ground is within the blast of one that
+        // could still go up (teach.js tells the visitor so, once).
+        hazards.near = living().some((titan) => {
+            if (titan.state === 'rising') return false;
+            const at = lanePoint(titan.lane, titan.walked);
+            return hazards.list.some((hazard) => isLive(hazard) && Math.hypot(hazard.x - at.x, hazard.z - at.z) <= config.hazards[hazard.kind].radius);
+        });
 
         // A call is made on the step its button goes down, not for as long
         // as it is held. LAST in the step, so every timer a call starts

@@ -24,7 +24,7 @@
 
 /** Why a call was refused. */
 export const REFUSALS = Object.freeze([
-    'belt-full', 'reloading', 'whole', 'repairing', 'strike-inbound', 'no-target', 'no-calls'
+    'belt-full', 'reloading', 'whole', 'repairing', 'strike-inbound', 'no-target', 'no-calls', 'unlimited'
 ]);
 
 /** A radio for a difficulty: `calls` held, each back `callSeconds` after use. */
@@ -87,7 +87,7 @@ export function spend(radio, time) {
  * when the reticle is on the sky.
  */
 export function markerFor(aimed, air) {
-    if (!aimed || (aimed.kind !== 'titan' && aimed.kind !== 'ground')) return null;
+    if (!aimed || (aimed.kind !== 'titan' && aimed.kind !== 'ground' && aimed.kind !== 'hazard')) return null;
     const x = aimed.point[0];
     const z = aimed.point[2];
     const range = Math.hypot(x, z);
@@ -102,6 +102,8 @@ export function markerFor(aimed, air) {
  */
 export function refusal(radio, call, now) {
     if (call === 'ammo') {
+        // On Chaos the rockets never run out, and there is no belt to bring.
+        if (now.unlimited) return 'unlimited';
         if (now.reloading) return 'reloading';
         if (now.belt >= now.beltMax) return 'belt-full';
     } else if (call === 'repair') {

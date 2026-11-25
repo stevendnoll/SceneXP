@@ -378,9 +378,10 @@ export function createWeaponView(scene, config) {
         one.segments = beamSegments(origin, end, beamLook.segments);
     }
 
-    /** A rocket burst: its fire, and the smoke it leaves. */
-    function blast(point) {
-        glow.burst(point, 'rocketBlast');
+    /** A rocket burst: its fire, and the smoke it leaves. One the flash
+     *  governor refused (`bright` false) comes up as a swell. */
+    function blast(point, bright = true) {
+        glow.burst(point, bright ? 'rocketBlast' : 'rocketSwell');
         dark.burst(point, 'rocketSmoke');
     }
 

@@ -342,6 +342,51 @@ export function capSpots(world) {
     return out;
 }
 
+// ---- Where the things a foot can knock down stand ---------------------------
+//
+// (In world.js until 2026-11-25, when the rules began to read them for the
+// hazards. world.js still hands them on, from here.)
+
+/** Evenly spaced numbers from `from` to `to` inclusive, `every` apart. */
+function spaced(from, to, every) {
+    const out = [];
+    for (let v = from; v <= to + 1e-6; v += every) out.push(v);
+    return out;
+}
+
+/** The runway's edge lights, both edges. */
+export function lightSpots(runway) {
+    const out = [];
+    for (const range of spaced(runway.lights.every, -runway.to, runway.lights.every)) {
+        for (const side of [-1, 1]) out.push({ x: side * runway.half, z: -range });
+    }
+    return out;
+}
+
+/** Where each airliner of the barricade stands: its middle, which way its
+ *  nose points along the line (`nose`, -1 or 1), and the turn that is. */
+export function barricadeSpots(barricade) {
+    return spaced(barricade.from, barricade.to, barricade.every).map((x, i) => ({
+        x, z: -barricade.range, nose: i % 2 === 0 ? 1 : -1, turn: i % 2 === 0 ? 0 : Math.PI
+    }));
+}
+
+/** Where the light masts stand. */
+export function mastSpots(masts) {
+    return spaced(masts.from, masts.to, masts.every).map((x) => ({ x, z: -masts.range }));
+}
+
+/** Everything a foot can flatten, and where (createLandmarks). */
+export function flattenSpots(config) {
+    const world = config.world;
+    return {
+        airliners: barricadeSpots(world.barricade),
+        masts: mastSpots(world.masts),
+        trucks: world.trucks,
+        lights: lightSpots(world.runway)
+    };
+}
+
 // ---- What a foot knocks down --------------------------------------------------
 
 /**

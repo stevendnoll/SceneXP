@@ -1686,6 +1686,20 @@ export const TITAN_CONFIG = Object.freeze({
     // IT LANDS ON THE BERM'S FACE, NEVER AT THE EYE: `land` is that spot,
     // under the lip, between the two distances to one side of the gun and
     // then the other.
+    //
+    // ON MEDIUM A THROW IS A VOLLEY (Steve's QA, 2026-11-25:
+    // "Medium difficulty seems too easy... had the titans throw multiple
+    // stones"). `difficulty.*.volley` is how many leave the hand at once.
+    // NOT A SECOND THROW: one thrown again from three hundred meters took the
+    // skilled player's wins on Hard from two in three to one in twenty (see
+    // above), so the extra stone comes from the same far-out throw, with as
+    // long to deal with it. Each stone of a volley is `volley.size` the size
+    // and `volley.health` the strength of one thrown alone (a walker's still
+    // takes two rounds), and costs as much if it lands, so a volley is twice
+    // the work and twice the threat. They part in the air: each after the
+    // first flies `slower` and arcs `higher`, and lands on the gun's other
+    // side, so a pair arrives about a second apart. NOT MEASURED with the
+    // scripted players, on Steve's word: his play sets the balance.
     rubble: {
         throws: { walker: [470], strider: [500], brute: [480], apex: [540] },
         windup: 1.8, fling: 1.0, follow: 1.0,
@@ -1693,10 +1707,94 @@ export const TITAN_CONFIG = Object.freeze({
         size: 0.09, health: 20, forgive: 1.2,
         damage: { walker: 4, strider: 4, brute: 6, apex: 8 },
         land: { y: 6.5, z: -17, aside: [7, 13] },
+        volley: { size: 0.8, health: 0.8, slower: 0.12, higher: 0.5 },
         // The throwing arm (gait.js throwPose): drawn back and up, then
         // brought over and down. Angles as everywhere: negative swings an
         // arm forward and up.
         arm: { back: -2.85, bent: -0.7, out: 0.3, over: -1.45, straight: -0.1 }
+    },
+
+    // THE THINGS ON THE FIELD THAT GO UP WHEN SHOT (hazards.js; Steve's QA,
+    // 2026-11-25: "If the user shoots unexploded jets/fuel trucks a few
+    // times, they should explode and cause damage to any nearby titans").
+    // The airliners of the barricade and the fuel trucks out on the field
+    // the gun can turn to: not the three parked on the berm beside the gun,
+    // nor the one on the apron past the gun's traverse.
+    //
+    // To a round each is a few boxes a little larger than what is drawn:
+    // `forgive` times each half, and never under `least` meters. `health` is
+    // what it takes to go up: eight rounds for an airliner and five for a
+    // truck, and one rocket or lance shot, or two or three flak shells, for
+    // either. A truck is hit by flak, a rocket, an air strike or another's
+    // blast as a titan is: by what reaches it.
+    //
+    // ITS BLAST is as a rocket's: all of `damage` at its middle, less with
+    // distance, nothing past `radius`, measured to the nearest part of each
+    // titan. It is on the ground, so what it reaches first is a leg, and
+    // what reaches a leg is a knee hit (`stagger.need` is 600): an airliner
+    // that goes up with a titan's leg within about twenty-five meters of it
+    // drops it onto that knee, and a truck within about thirteen. THE
+    // REACH IS WIDE ON PURPOSE: a titan walking straight at an airliner
+    // treads it flat a few seconds after the first of it is in reach, so
+    // the visitor needs that much time to see the moment. A run
+    // has seven airliners and seven trucks, and most are trodden flat
+    // before they are used, so they are a bonus and not a weapon.
+    //
+    // `chain` is how far from its middle a blast sets off another. The
+    // barricade's airliners stand seventy-two meters apart, so one sets off
+    // the next. THE FUSES TAKE TURNS (hazards.js): each lit one goes up
+    // `fuse` seconds after the one before, so the whole line goes up over
+    // about four seconds and never three in one second (PRD 16.1). NOT
+    // MEASURED with the scripted players, on Steve's word.
+    //
+    // AN AIR STRIKE SETS OFF what it reaches, one after another, starting
+    // `afterStrike` seconds after it lands, once its own blasts are done.
+    hazards: {
+        forgive: 1.15, least: 0.9,
+        fuse: 0.45, afterStrike: 0.9,
+        airliner: { health: 80, radius: 60, damage: 1100, chain: 80 },
+        truck: { health: 50, radius: 40, damage: 900, chain: 45 }
+    },
+
+    // A HAZARD AS IT IS SEEN (hazardview.js). None of this decides anything.
+    //
+    // ONCE HIT, IT BURNS until it goes up: a flame that flickers (`flame`,
+    // one every `burning.flicker` seconds) and a thin smoke (`smoke`, one
+    // every `burning.smoke`), so a visitor sees which are live. GONE UP, it
+    // is a fireball (`fireball`, an airliner's `big` times a truck's), a
+    // flash at its heart (`core`, none under calmer effects), a pall of
+    // dark smoke (`pall`), wreckage thrown up (motes.js, `motes.explosion`),
+    // (a blast the flash governor refused is a swell instead, `...Swell`,
+    // and has no flash at its heart),
+    // and then the wreck burns for `wreck.seconds`, its fire dying down
+    // over the last `wreck.fade` of that. A phone shows about half
+    // (`mobile`): every interval is that much longer.
+    //
+    // Flames are scattered along the thing's length (`spread`, a share of
+    // it), each from a hash of the hazard and its count, so the same run
+    // burns the same way.
+    hazardView: {
+        burning: { flicker: 0.14, smoke: 0.5 },
+        wreck: { seconds: 40, fade: 0.5, flicker: 0.12, smoke: 0.32 },
+        big: 1.6, spread: 0.7, mobile: 0.5,
+        glow: {
+            pool: 64,
+            fireball: { size: 70, life: 1.7, swell: 0.1, rise: 10, color: 0xffa050 },
+            fireballBig: { size: 112, life: 2.0, swell: 0.1, rise: 12, color: 0xffa050 },
+            // Refused by the flash governor: a swell, with no flash at its heart.
+            fireballSwell: { size: 70, life: 1.7, swell: 0.45, rise: 10, color: 0xffa050 },
+            fireballBigSwell: { size: 112, life: 2.0, swell: 0.45, rise: 12, color: 0xffa050 },
+            core: { size: 36, life: 0.4, swell: 0.2, rise: 3, color: 0xfff0c8 },
+            flame: { size: 7, life: 0.4, swell: 0.3, rise: 6, color: 0xff7a30 },
+            flameBig: { size: 13, life: 0.5, swell: 0.3, rise: 8, color: 0xff7a30 }
+        },
+        dark: {
+            pool: 220,
+            pall: { size: 90, life: 7, swell: 0.15, rise: 9, color: 0x3a4250 },
+            pallBig: { size: 140, life: 8, swell: 0.15, rise: 11, color: 0x3a4250 },
+            smoke: { size: 14, life: 4.5, swell: 0.12, rise: 7, color: 0x4a525c },
+            smokeBig: { size: 26, life: 6, swell: 0.12, rise: 9, color: 0x4a525c }
+        }
     },
 
     // A BOULDER AS IT IS SEEN (rubbleview.js). It burns, so it can be found
@@ -1705,9 +1803,11 @@ export const TITAN_CONFIG = Object.freeze({
     // `glow.size` times its width and never under `glow.minAngle` radians
     // across. It tumbles `spin` radians a second, and lays a puff of dust
     // every `trail.every` meters it has flown. `pool` is how many can be
-    // drawn at once, in the air and in fists together.
+    // drawn at once, in the air and in fists together: Chaos's five titans
+    // out at once, each with one in its fist and one in the air, is ten,
+    // and Medium's three with volleys of two is nine.
     rubbleView: {
-        pool: 10, spin: 2.3, color: 0x6a5a52, ember: 0x4a1c06,
+        pool: 14, spin: 2.3, color: 0x6a5a52, ember: 0x4a1c06,
         glow: { size: 2.3, minAngle: 0.014, color: 0xff8a3c, strength: 0.6 },
         trail: { every: 16, size: 0.9, life: 2.4, color: 0x6c5a4c },
         lump: { seed: 211, inset: 0.24, rough: 0.07, shade: 0.3 }
@@ -1721,9 +1821,9 @@ export const TITAN_CONFIG = Object.freeze({
     // between the two `tilt`s, and none within `gap` radians of the way
     // it walks out. Each is pushed up at a moment of its own between `from`
     // and `by` of the climb, over `push` of it. `most` is how many titans a
-    // run can send (Hard sends fourteen).
+    // run can send (Chaos sends twenty-seven).
     breach: {
-        most: 14,
+        most: 27,
         // THE LIGHT THAT COMES UP OUT OF THE GROUND WITH IT: the color of
         // its seams, swelling in and rising, as its fists come through and
         // again as it heaves itself up. A pool of its own (effects.js
@@ -1747,7 +1847,14 @@ export const TITAN_CONFIG = Object.freeze({
         // within `burst` meters is hit, at the best zone inside it.
         flak: { shots: 60, perSecond: 4, speed: 300, damage: 30, burst: 7 },
         // One line through everything on it, at once.
-        lance: { shots: 5, perSecond: 1 / 1.7, damage: 600 }
+        //
+        // CUT FROM 600 A SHOT TO 400 (Steve's QA, 2026-11-25: Medium too
+        // easy, "made the lance weapon less powerful"). At 600 its five
+        // shots on a head were 9,000 damage, about all of an apex's health
+        // on Medium, where a whole load of rockets is 3,600. At 400 it is
+        // 6,000, still the strongest icon, and one shot on a knee (800)
+        // still drops a titan onto it (`stagger.need`).
+        lance: { shots: 5, perSecond: 1 / 1.7, damage: 400 }
     },
 
     // The radio (PRD 10). How many calls and how soon each returns is the
@@ -1890,9 +1997,27 @@ export const TITAN_CONFIG = Object.freeze({
         // (Medium's titans had all of their health and Hard's a tenth more,
         // until they began to throw rubble: see `rubble` for what that cost
         // and why these two were eased.)
-        easy: { titanHealth: 0.8, titanSpeed: 0.85, limit: 2, titanDamage: 0.75, calls: 3, callSeconds: 30 },
-        medium: { titanHealth: 0.97, titanSpeed: 1, limit: 3, titanDamage: 1, calls: 3, callSeconds: 45 },
-        hard: { titanHealth: 1.04, titanSpeed: 1.15, limit: 4, titanDamage: 1.25, calls: 2, callSeconds: 42 }
+        // `volley` is how many stones a titan's one throw lets go of
+        // (`rubble`): two on Medium since Steve's QA of 2026-11-25 ("Medium
+        // difficulty seems too easy"). NOT ON HARD, which he did not find
+        // easy: its fourteen titans, each stone a quarter dearer, already
+        // put as much rubble at the line (78 points if every stone landed)
+        // as Medium's volleys do (80). With two there as well, the skilled
+        // scripted player's wins on Hard went from seven in ten to two.
+        easy: { titanHealth: 0.8, titanSpeed: 0.85, limit: 2, titanDamage: 0.75, calls: 3, callSeconds: 30, volley: 1 },
+        medium: { titanHealth: 0.97, titanSpeed: 1, limit: 3, titanDamage: 1, calls: 3, callSeconds: 45, volley: 2 },
+        hard: { titanHealth: 1.04, titanSpeed: 1.15, limit: 4, titanDamage: 1.25, calls: 2, callSeconds: 42, volley: 1 },
+        // CHAOS (Steve's QA, 2026-11-25: "3x the number of titans but the
+        // user gets the rocket launcher with unlimited ammo"). Three times
+        // Medium's nine, five out at once (one a lane, the most the lanes
+        // hold), and rockets in hand from the start that never run out
+        // (`home`, gun.js). A rocket is a blast and is worth no zone, so a
+        // titan here has three fifths of its health: a walker is five
+        // rockets that land, a brute nine, the apex thirteen. One stone a
+        // throw, since five titans throw at once. The ammunition call has
+        // nothing to bring (radio.js `unlimited`). NOT MEASURED with the
+        // scripted players, on Steve's word: his play sets it.
+        chaos: { titanHealth: 0.6, titanSpeed: 1, limit: 5, titanDamage: 1, calls: 3, callSeconds: 40, volley: 1, home: 'rockets' }
     },
 
     // WHO COMES, AND WHEN (waves.js). Each entry is a kind, a lane, and the
@@ -1944,6 +2069,42 @@ export const TITAN_CONFIG = Object.freeze({
             { kind: 'walker', lane: 5, gap: 22 },
             { kind: 'strider', lane: 1, gap: 22 },
             { kind: 'apex', lane: 3, gap: 26 }
+        ],
+        // CHAOS: twenty-seven, and one apex at the end as on every list.
+        // THE LANES TAKE TURNS, three, one, five, two, four and round again,
+        // so each titan takes the lane of the one five before it, which a
+        // visitor who fells each within about forty seconds has emptied:
+        // ten seconds apart, a lane comes free every fifty. Brutes only in
+        // two and four, where they have room. The last two before the apex
+        // are spaced wider, so the middle is clear for it.
+        chaos: [
+            { kind: 'walker', lane: 3, gap: 2 },
+            { kind: 'walker', lane: 1, gap: 12 },
+            { kind: 'walker', lane: 5, gap: 10 },
+            { kind: 'brute', lane: 2, gap: 10 },
+            { kind: 'strider', lane: 4, gap: 10 },
+            { kind: 'strider', lane: 3, gap: 10 },
+            { kind: 'walker', lane: 1, gap: 10 },
+            { kind: 'strider', lane: 5, gap: 10 },
+            { kind: 'walker', lane: 2, gap: 10 },
+            { kind: 'brute', lane: 4, gap: 10 },
+            { kind: 'walker', lane: 3, gap: 10 },
+            { kind: 'strider', lane: 1, gap: 10 },
+            { kind: 'walker', lane: 5, gap: 10 },
+            { kind: 'brute', lane: 2, gap: 10 },
+            { kind: 'brute', lane: 4, gap: 10 },
+            { kind: 'strider', lane: 3, gap: 10 },
+            { kind: 'walker', lane: 1, gap: 10 },
+            { kind: 'walker', lane: 5, gap: 10 },
+            { kind: 'strider', lane: 2, gap: 10 },
+            { kind: 'brute', lane: 4, gap: 10 },
+            { kind: 'walker', lane: 3, gap: 10 },
+            { kind: 'strider', lane: 1, gap: 10 },
+            { kind: 'strider', lane: 5, gap: 10 },
+            { kind: 'brute', lane: 2, gap: 10 },
+            { kind: 'brute', lane: 4, gap: 10 },
+            { kind: 'walker', lane: 1, gap: 14 },
+            { kind: 'apex', lane: 3, gap: 26 }
         ]
     },
 
@@ -1972,11 +2133,19 @@ export const TITAN_CONFIG = Object.freeze({
     // (`rise`), and every arrival of a run is that much later.
     //
     // `tap` is how much more generous a finger's touch is than a round.
+    //
+    // A WEAPON JUST TAKEN WAITS (gun.js giveWeapon, Steve's QA 2026-11-25):
+    // it does not fire until the trigger has been let go, nor for `ready`
+    // seconds whatever the trigger does. That is the gun coming up (the
+    // swap the view draws, `weaponView.gun.swap.seconds`) and a little more,
+    // so the press that took the icon, or the next tap after it, never
+    // spends one of its few shots on the empty sky where the icon was.
     pickups: {
         range: 35,
         size: 3.5,
         live: 10,
         tap: 1.8,
+        ready: 0.6,
         easy: [
             { at: 77, bearing: 13 * DEG, height: 28, weapon: 'rockets' },
             { at: 132, bearing: -13 * DEG, height: 32, weapon: 'lance' }
@@ -1994,6 +2163,15 @@ export const TITAN_CONFIG = Object.freeze({
             { at: 242, bearing: 39 * DEG, height: 30, weapon: 'rockets' },
             { at: 307, bearing: 13 * DEG, height: 34, weapon: 'flak' },
             { at: 372, bearing: -13 * DEG, height: 28, weapon: 'lance' }
+        ],
+        // Chaos hands rockets over at the start, so its icons are the other
+        // two, each where an icon already hangs on another list.
+        chaos: [
+            { at: 60, bearing: 13 * DEG, height: 28, weapon: 'flak' },
+            { at: 120, bearing: -39 * DEG, height: 30, weapon: 'lance' },
+            { at: 180, bearing: 39 * DEG, height: 30, weapon: 'flak' },
+            { at: 240, bearing: -13 * DEG, height: 32, weapon: 'lance' },
+            { at: 300, bearing: 13 * DEG, height: 34, weapon: 'flak' }
         ]
     },
 
@@ -2196,6 +2374,14 @@ export const TITAN_CONFIG = Object.freeze({
             dust: 8, dustOut: [2, 6], dustRise: [3, 7], dustSize: [2, 4], dustLife: [1.8, 3], dustColors: [0xbfa57c, 0x8f7758]
         },
 
+        // A JET OR A FUEL TRUCK GOES UP (hazards.js): wreckage thrown high
+        // and wide, and a dark cloud of dust (impactOf's recipe, its own
+        // numbers). An airliner throws more (`hazardView.big`).
+        explosion: {
+            clods: 16, out: [6, 22], height: [14, 40], size: [0.7, 2.2], life: 6, spin: [2, 7], color: 0x3a3631,
+            dust: 8, dustOut: [4, 12], dustRise: [4, 10], dustSize: [5, 10], dustLife: [2.4, 4], dustColors: [0x6a5e52, 0x4a4440]
+        },
+
         // A PLATE BREAKS AWAY from a titan as it is hurt (config
         // `titans.look.plates`): slabs, each a share of the plate's width,
         // pushed off it and left to fall the long way down.
@@ -2297,9 +2483,14 @@ export const TITAN_CONFIG = Object.freeze({
         // purpose: four of them go off a second, which is more than three,
         // so the thing a visitor sees of a flak burst is its dark puff and
         // not a light (PRD 16.1).
+        //
+        // A BLAST THE FLASH GOVERNOR REFUSED (comfort.js) is drawn as a
+        // swell (`rocketSwell`): the same fire, coming up over half its life
+        // instead of at once, so it is not a flash.
         glow: {
             pool: 10,
             rocketBlast: { size: 50, life: 1.0, swell: 0.12, rise: 4, color: 0xffc078 },
+            rocketSwell: { size: 50, life: 1.0, swell: 0.5, rise: 4, color: 0xffc078 },
             flakCore: { size: 4, life: 0.24, swell: 0.3, color: 0xffd9a0 }
         },
         // What is taken away from the frame: smoke (effects.js createBursts,

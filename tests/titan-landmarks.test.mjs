@@ -96,11 +96,28 @@ describe('it decides nothing', () => {
         expect(source).not.toMatch(/Math\.random|Date\.now|performance\./);
     });
 
-    test('and the rules never read it: no rule module imports the landmarks', async () => {
-        for (const name of ['sim', 'titans', 'gait', 'waves', 'gun', 'zones', 'radio', 'pickups', 'field']) {
+    test('and of the rules, only sim.js reads it: to flatten what a foot comes down on, since a jet or a truck trodden flat can no longer be set off', async () => {
+        // Until 2026-11-25 no rule module read the landmarks at all: what a
+        // foot flattened was the page's business and decided nothing. Then
+        // the jets and trucks became things to shoot (hazards.js), and one
+        // trodden flat first is crushed, so the rules keep the field.
+        for (const name of ['titans', 'gait', 'waves', 'gun', 'zones', 'radio', 'pickups', 'field', 'hazards']) {
             const source = await readFile(new URL(`../www/titan/js/${name}.js`, import.meta.url), 'utf8');
-            expect([name, /landmarks|soldiers/.test(source)]).toEqual([name, false]);
+            expect([name, /from '\.\/(landmarks|soldiers)/.test(source)]).toEqual([name, false]);
         }
+        // hazards.js imports nothing at all: it is told where things stand.
+        const hazards = await readFile(new URL('../www/titan/js/hazards.js', import.meta.url), 'utf8');
+        expect(hazards).not.toMatch(/^\s*import\s/m);
+        const sim = await readFile(new URL('../www/titan/js/sim.js', import.meta.url), 'utf8');
+        expect(sim).toMatch(/import \{ createLandmarks, flattenSpots, stepOn \} from '\.\/landmarks\.min\.js';/);
+        expect(sim).not.toMatch(/soldiers/);
+        // And the page no longer flattens anything itself: it draws what
+        // the rules say was flattened.
+        const main = await readFile(new URL('../www/titan/js/main.js', import.meta.url), 'utf8');
+        expect(main).not.toMatch(/stepOn|createLandmarks/);
+        expect(main).toMatch(/case 'flattened':[^}]*?world\.flatten\(event\);/);
+        // And what went up lies where it stood, in its flattened shape.
+        expect(main).toMatch(/case 'hazard-blown': \{[^}]*?world\.flatten\(\{ kind: event\.kind, index: event\.index/);
     });
 });
 

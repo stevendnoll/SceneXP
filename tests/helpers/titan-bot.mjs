@@ -312,6 +312,9 @@ export function createBot(player, seed, config) {
             aim.pitch += dp * share;
             out.fire = mayFire && far <= 2 * DEG + most;
         }
+        // A weapon just taken does not fire with the press that took it
+        // (gun.js giveWeapon), and a visitor who sees it come up lets go.
+        if (state.gun.waiting) out.fire = false;
         out.yaw = aim.yaw + error.yaw;
         out.pitch = aim.pitch + error.pitch;
         return out;

@@ -608,7 +608,8 @@ describe('THE GROUND IT BROKE STAYS BROKEN', () => {
             expect(view.slabs.count).toBe(CONFIG.breach.most * M.count);
             expect(view.pits.count).toBe(CONFIG.breach.most);
             // Hard sends the most titans, and every one has a slot.
-            expect(CONFIG.breach.most).toBeGreaterThanOrEqual(Math.max(...['easy', 'medium', 'hard'].map((level) => CONFIG.waves[level].length)));
+            expect(CONFIG.breach.most).toBeGreaterThanOrEqual(Math.max(...Object.values(CONFIG.waves).filter(Array.isArray).map((list) => list.length)));
+            expect(CONFIG.breach.most).toBeGreaterThanOrEqual(CONFIG.waves.chaos.length);
             for (const mesh of [view.slabs, view.pits]) {
                 expect(mesh.material.isMeshLambertMaterial).toBe(true);
                 expect(mesh.material.fog).toBe(true);

@@ -102,7 +102,7 @@ export const NO_QA = Object.freeze({
     zoom: null, yaw: null, sound: false, board: false, navy: false, bombers: false, farfight: null
 });
 
-const DIFFICULTIES = ['easy', 'medium', 'hard'];
+const DIFFICULTIES = ['easy', 'medium', 'hard', 'chaos'];
 const CARDS = ['briefing', 'pause', 'settings'];
 const ENDS = ['won', 'lost'];
 const WEAPONS = ['rockets', 'flak', 'lance'];

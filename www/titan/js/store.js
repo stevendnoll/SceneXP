@@ -24,7 +24,7 @@
  */
 
 /** The difficulties a stored choice may name. */
-export const DIFFICULTIES = Object.freeze(['easy', 'medium', 'hard']);
+export const DIFFICULTIES = Object.freeze(['easy', 'medium', 'hard', 'chaos']);
 
 /** A stored difficulty, or null when it is not one. */
 export function cleanDifficulty(raw) {
@@ -70,9 +70,10 @@ export function cleanBest(raw) {
     return Number.isFinite(seconds) && seconds > 0 && seconds < 86400 ? seconds : null;
 }
 
-/** Every stored best time, as `{ easy, medium, hard }`, each seconds or null. */
+/** Every stored best time, as `{ easy, medium, hard, chaos }`, each seconds
+ *  or null. */
 export function cleanBests(raw) {
-    const out = { easy: null, medium: null, hard: null };
+    const out = Object.fromEntries(DIFFICULTIES.map((difficulty) => [difficulty, null]));
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
     for (const difficulty of DIFFICULTIES) out[difficulty] = cleanBest(raw[difficulty]);
     return out;

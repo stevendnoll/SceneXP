@@ -159,7 +159,7 @@ describe('a pickup weapon', () => {
             const gun = createGun(CONFIG);
             trigger(gun, 2);
             const events = [];
-            giveWeapon(gun, weapon, CONFIG, events);
+            giveWeapon(gun, weapon, CONFIG, events, { now: true });
             const spec = CONFIG.weapons[weapon];
             expect(events).toEqual([{ type: 'weapon', weapon, shots: spec.shots }]);
             expect(intervalOf(gun, CONFIG)).toBeCloseTo(1 / spec.perSecond, 12);
@@ -178,7 +178,7 @@ describe('a pickup weapon', () => {
             const left = gun.belt;
             expect(left).toBe(CONFIG.gun.belt - 73);
             const events = [];
-            giveWeapon(gun, weapon, CONFIG, events);
+            giveWeapon(gun, weapon, CONFIG, events, { now: true });
             const spec = CONFIG.weapons[weapon];
             const spent = trigger(gun, spec.shots / spec.perSecond + 1, true, events);
             // Every one of its shots, then the machine gun again.
@@ -196,7 +196,7 @@ describe('a pickup weapon', () => {
     test('the belt is not touched while another weapon is in hand, and a reload called meanwhile still fills it', () => {
         const gun = createGun(CONFIG);
         trigger(gun, 5);
-        giveWeapon(gun, 'flak', CONFIG, []);
+        giveWeapon(gun, 'flak', CONFIG, [], { now: true });
         startReload(gun, CONFIG, []);
         const fired = trigger(gun, 3);
         // The cannon is not silenced by the machine gun's reload.
@@ -208,12 +208,93 @@ describe('a pickup weapon', () => {
 
     test('a second pickup replaces the first, with a full load of its own (PRD 11.2.8)', () => {
         const gun = createGun(CONFIG);
-        giveWeapon(gun, 'rockets', CONFIG, []);
+        giveWeapon(gun, 'rockets', CONFIG, [], { now: true });
         trigger(gun, 2);
         expect(gun.shots).toBeLessThan(CONFIG.weapons.rockets.shots);
-        giveWeapon(gun, 'lance', CONFIG, []);
+        giveWeapon(gun, 'lance', CONFIG, [], { now: true });
         expect(gun).toMatchObject({ weapon: 'lance', shots: CONFIG.weapons.lance.shots });
         expect(stepTrigger(gun, DT, true, CONFIG, []).count).toBe(1);
+    });
+
+    describe('A WEAPON JUST TAKEN WAITS (Steve\'s QA, 2026-11-25: "the weapon seems to fire a shot immediately after selection")', () => {
+        const READY = CONFIG.pickups.ready;
+        const steps = (seconds) => Math.round(seconds / DT);
+
+        test('held through the taking, it fires nothing however long the trigger stays down', () => {
+            for (const weapon of WEAPONS.filter((w) => w !== 'mg')) {
+                const gun = createGun(CONFIG);
+                trigger(gun, 1);
+                giveWeapon(gun, weapon, CONFIG, []);
+                const held = trigger(gun, 5);
+                expect([weapon, held.count]).toEqual([weapon, 0]);
+                expect(gun).toMatchObject({ weapon, shots: CONFIG.weapons[weapon].shots });
+                // Let go for one step, and the next press fires at once.
+                expect(stepTrigger(gun, DT, false, CONFIG, []).count).toBe(0);
+                expect([weapon, stepTrigger(gun, DT, true, CONFIG, []).count]).toEqual([weapon, 1]);
+            }
+        });
+
+        test('let go at once, it still waits `ready` seconds, then fires on the first step it may', () => {
+            const gun = createGun(CONFIG);
+            giveWeapon(gun, 'rockets', CONFIG, []);
+            // Up for a step, then a tap every few steps, as a visitor tapping.
+            stepTrigger(gun, DT, false, CONFIG, []);
+            let fired = 0;
+            for (let i = 1; i < steps(READY) - 1; i++) fired += stepTrigger(gun, DT, i % 4 === 0, CONFIG, []).count;
+            expect(fired).toBe(0);
+            expect(gun.shots).toBe(CONFIG.weapons.rockets.shots);
+            // The step the wait runs out, a press fires.
+            expect(stepTrigger(gun, DT, true, CONFIG, []).count).toBe(1);
+        });
+
+        test('taking one sets both, and a step with the trigger up clears the one and runs down the other', () => {
+            const gun = createGun(CONFIG);
+            giveWeapon(gun, 'flak', CONFIG, []);
+            expect(gun).toMatchObject({ ready: READY, waiting: true });
+            stepTrigger(gun, DT, false, CONFIG, []);
+            expect(gun.waiting).toBe(false);
+            expect(gun.ready).toBeCloseTo(READY - DT, 9);
+        });
+
+        test('the machine gun coming back when a pickup is spent does not wait: held on, it fires on', () => {
+            const gun = createGun(CONFIG);
+            giveWeapon(gun, 'lance', CONFIG, [], { now: true });
+            const spec = CONFIG.weapons.lance;
+            const events = [];
+            trigger(gun, spec.shots / spec.perSecond, true, events);
+            expect(gun.weapon).toBe('mg');
+            const after = trigger(gun, 0.5);
+            expect(after.weapons).toEqual(['mg']);
+            expect(after.count).toBeGreaterThanOrEqual(4);
+        });
+
+        test('taken with the trigger up (`held: false`), only the wait applies: a press held down from then on fires when it runs out', () => {
+            const gun = createGun(CONFIG);
+            giveWeapon(gun, 'rockets', CONFIG, [], { held: false });
+            expect(gun).toMatchObject({ ready: READY, waiting: false });
+            let first = null;
+            for (let i = 1; i <= steps(2) && first === null; i++) {
+                if (stepTrigger(gun, DT, true, CONFIG, []).count) first = i;
+            }
+            expect(first).toBe(steps(READY));
+            // And unsaid is held: the safe side.
+            const other = createGun(CONFIG);
+            giveWeapon(other, 'rockets', CONFIG, []);
+            expect(other.waiting).toBe(true);
+        });
+
+        test('`now` is a weapon already up: it fires on the first press', () => {
+            const gun = createGun(CONFIG);
+            giveWeapon(gun, 'rockets', CONFIG, [], { now: true });
+            expect(gun).toMatchObject({ ready: 0, waiting: false });
+            expect(stepTrigger(gun, DT, true, CONFIG, []).count).toBe(1);
+        });
+
+        test('the wait is the gun coming up and a little more, and well under the "second or so" asked for', () => {
+            // Never a shot from a gun still swinging into view.
+            expect(READY).toBeGreaterThanOrEqual(CONFIG.weaponView.gun.swap.seconds);
+            expect(READY).toBeLessThanOrEqual(1);
+        });
     });
 
     test('each is worth picking up, and none is the machine gun with a different name', () => {
@@ -232,6 +313,46 @@ describe('a pickup weapon', () => {
         for (const [name, total] of [['rockets', rockets.shots * rockets.damage], ['flak', flak.shots * flak.damage * 1.5], ['lance', lance.shots * lance.damage * 1.5]]) {
             expect([name, total > walker * 0.6, total < walker * 2]).toEqual([name, true, true]);
         }
+    });
+
+    test('THE LANCE WAS CUT (Steve\'s QA, 2026-11-25): a whole load on heads is no longer an apex, and one shot on a knee still drops a titan onto it', () => {
+        const { rockets, lance } = CONFIG.weapons;
+        const apex = CONFIG.titans.kinds.apex.health * CONFIG.difficulty.medium.titanHealth;
+        // At 600 a shot it was 9,000 on heads, all of a Medium apex.
+        expect(lance.shots * lance.damage * CONFIG.zones.head).toBeLessThan(apex * 0.75);
+        // Still the strongest icon.
+        expect(lance.shots * lance.damage * CONFIG.zones.head).toBeGreaterThan(rockets.shots * rockets.damage);
+        expect(lance.damage * CONFIG.zones.knee).toBeGreaterThanOrEqual(CONFIG.stagger.need);
+    });
+});
+
+describe('ON CHAOS, A ROCKET LAUNCHER THAT NEVER RUNS DRY (Steve\'s QA, 2026-11-25)', () => {
+    test('a gun whose home is the rockets starts with them up and fires them at their own pace for as long as the trigger is held', () => {
+        const gun = createGun(CONFIG, { home: 'rockets' });
+        expect(gun).toMatchObject({ weapon: 'rockets', home: 'rockets', shots: Infinity, ready: 0, waiting: false });
+        expect(intervalOf(gun, CONFIG)).toBeCloseTo(1 / CONFIG.weapons.rockets.perSecond, 12);
+        const fired = trigger(gun, 100);
+        expect(fired.weapons).toEqual(['rockets']);
+        expect(fired.count).toBeGreaterThanOrEqual(Math.floor(100 * CONFIG.weapons.rockets.perSecond));
+        expect(gun.shots).toBe(Infinity);
+        // No belt was spent, and none needs reloading.
+        expect(gun.belt).toBe(CONFIG.gun.belt);
+    });
+
+    test('an icon\'s weapon spent, the rockets come back, still without end, and at once', () => {
+        const gun = createGun(CONFIG, { home: 'rockets' });
+        giveWeapon(gun, 'flak', CONFIG, [], { now: true });
+        const spec = CONFIG.weapons.flak;
+        const events = [];
+        const spent = trigger(gun, spec.shots / spec.perSecond + 2, true, events);
+        expect(events.filter((e) => e.type === 'weapon').pop()).toEqual({ type: 'weapon', weapon: 'rockets', shots: Infinity });
+        expect(spent.weapons).toEqual(['flak', 'rockets']);
+        expect(gun).toMatchObject({ weapon: 'rockets', shots: Infinity });
+    });
+
+    test('everywhere else the home is the machine gun, and a name that is no weapon is too', () => {
+        expect(createGun(CONFIG)).toMatchObject({ weapon: 'mg', home: 'mg', shots: 0 });
+        expect(createGun(CONFIG, { home: 'nonsense' })).toMatchObject({ weapon: 'mg', home: 'mg', shots: 0 });
     });
 });
 

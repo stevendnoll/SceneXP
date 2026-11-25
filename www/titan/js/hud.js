@@ -80,7 +80,7 @@ export function clockText(seconds) {
 
 const KINDS = { walker: 'Walker', strider: 'Strider', brute: 'Brute', apex: 'Apex' };
 const WEAPONS = { mg: 'Machine gun', rockets: 'Rockets', flak: 'Flak cannon', lance: 'Lance' };
-const LEVELS = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+const LEVELS = { easy: 'Easy', medium: 'Medium', hard: 'Hard', chaos: 'Chaos' };
 
 export const kindName = (kind) => KINDS[kind] || 'Titan';
 export const weaponName = (weapon) => WEAPONS[weapon] || 'Machine gun';
@@ -94,6 +94,7 @@ const CALLS = {
 
 const REFUSALS = {
     'belt-full': 'Your belt is already full.',
+    unlimited: 'Your rockets never run out. No ammunition is needed.',
     reloading: 'A new belt is already on its way.',
     whole: 'The emplacement is not damaged.',
     repairing: 'Repairs are already under way.',
@@ -108,6 +109,21 @@ export const refusalText = (reason) => REFUSALS[reason] || REFUSALS['no-calls'];
 
 /** What is said when a strike lands, by whether it hurt anything. */
 export const strikeText = (hurt) => (hurt > 0 ? 'The air strike landed on target.' : 'The air strike landed wide.');
+
+/** A jet or a fuel truck gone up, in words: what it was, and how many
+ *  titans its blast caught. */
+export function blastText(kind, hurt) {
+    const what = kind === 'airliner' ? 'Airliner' : 'Fuel truck';
+    if (!(hurt > 0)) return `${what} destroyed.`;
+    return hurt === 1 ? `${what} destroyed. The blast caught a titan.` : `${what} destroyed. The blast caught ${hurt} titans.`;
+}
+
+/** Whether a blast is worth telling: one the visitor set off, or one a
+ *  chain set off that caught a titan. A barricade going up one airliner
+ *  after another is told once, not seven times. */
+export function blastTold(event) {
+    return event.cause !== 'chain' || event.hurt.length > 0;
+}
 
 /** Which side of the gun a bearing is on, in words. */
 export function sideOf(bearing) {
@@ -335,6 +351,8 @@ export function sentencesFor(events, context) {
             out.push({ text: refusalText(event.reason), passing: true });
         } else if (event.type === 'strike-landed') {
             out.push({ text: strikeText(event.hurt.length) });
+        } else if (event.type === 'hazard-blown' && blastTold(event)) {
+            out.push({ text: blastText(event.kind, event.hurt.length), topic: 'hazard' });
         } else if (event.type === 'icon-shown') {
             out.push({ text: `New weapon ${sideOf(Math.atan2(event.point[0], -event.point[2]))}: ${weaponName(event.weapon)}. Shoot its icon to take it.` });
         } else if (event.type === 'result') {
@@ -571,7 +589,11 @@ export function createHud({ doc, config, touch = false, foggy = config.fog.on !=
 
         // The belt, or the pickup's shots, with a word when it needs one.
         text(el.weapon, weaponName(snap.weapon));
-        if (snap.weapon !== 'mg') {
+        if (snap.weapon !== 'mg' && !Number.isFinite(snap.shots)) {
+            // Chaos's rockets, which never run out.
+            text(el.belt, '\u221e');
+            text(el.beltNote, 'Unlimited');
+        } else if (snap.weapon !== 'mg') {
             text(el.belt, String(snap.shots));
             text(el.beltNote, 'shots');
         } else if (snap.reloading > 0) {

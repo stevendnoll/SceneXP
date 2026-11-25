@@ -52,7 +52,7 @@ describe('words', () => {
     test('every kind, weapon and difficulty has a name, and a stranger has a plain one', () => {
         for (const kind of Object.keys(CONFIG.titans.kinds)) expect(kindName(kind)).toMatch(/^[A-Z][a-z]+$/);
         for (const weapon of ['mg', ...Object.keys(CONFIG.weapons)]) expect(weaponName(weapon)).toMatch(/^[A-Z]/);
-        expect(['easy', 'medium', 'hard'].map(levelName)).toEqual(['Easy', 'Medium', 'Hard']);
+        expect(['easy', 'medium', 'hard', 'chaos'].map(levelName)).toEqual(['Easy', 'Medium', 'Hard', 'Chaos']);
         expect(kindName('kraken')).toBe('Titan');
         expect(weaponName('spoon')).toBe('Machine gun');
     });
@@ -579,6 +579,9 @@ describe('the HUD on the page', () => {
         expect([text('belt-count'), text('belt-note')]).toEqual(['...', 'Reloading']);
         hud.update(snap({ weapon: 'rockets', shots: 5, belt: 12 }), WIDE, 0);
         expect([text('weapon-name'), text('belt-count'), text('belt-note')]).toEqual(['Rockets', '5', 'shots']);
+        // Chaos's rockets, which never run out: the sign for it, and the word.
+        hud.update(snap({ weapon: 'rockets', shots: Infinity, belt: 250 }), WIDE, 0);
+        expect([text('weapon-name'), text('belt-count'), text('belt-note')]).toEqual(['Rockets', '\u221e', 'Unlimited']);
         hud.update(snap({ held: 3 }), WIDE, 0);
         expect(text('radio-next')).toBe('');
     });

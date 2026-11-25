@@ -78,8 +78,7 @@ import { createSim, takeSteps } from './sim.min.js';
 import { giveWeapon } from './gun.min.js';
 import { heldAt, nextReturn, sharesAt } from './radio.min.js';
 import { createStage, aimCamera, gunPoint, fovFor, zoomedFov } from './stage.min.js';
-import { buildWorld, flattenSpots } from './world.min.js';
-import { createLandmarks, stepOn } from './landmarks.min.js';
+import { buildWorld } from './world.min.js';
 import { createSoldierView } from './soldierview.min.js';
 import { createCityView } from './cityview.min.js';
 import { createSea } from './sea.min.js';
@@ -104,10 +103,12 @@ import { createGunView } from './gunview.min.js';
 import { createTracers, createBursts, createWelder } from './effects.min.js';
 import { createStrikeView, blastsOf, aircraftAt } from './airstrike.min.js';
 import { createWeaponView } from './weaponview.min.js';
+import { createHazardView } from './hazardview.min.js';
+import { createGovernor, askFlash, resetGovernor } from './comfort.min.js';
 import { createAim } from './aim.min.js';
 import {
     createHud, projectToFrame, aimOfFrame, clockText, levelName, weaponName, callText, refusalText,
-    strikeText, sentencesFor, resultDetail, accuracyOf, awayText, awayLine
+    strikeText, sentencesFor, resultDetail, accuracyOf, awayText, awayLine, blastText, blastTold
 } from './hud.min.js';
 import { createTeach, stepTeach, factsOf, promptText, howToPlay } from './teach.min.js';
 import { createStore } from './store.min.js';
@@ -115,13 +116,13 @@ import { isQaHost, qaOptions, strikeSpot, NO_QA, fpsOf, statsLines } from './qa.
 import { createHearing, resetHearing, hear, hearSetting } from './sound.min.js';
 import { createAudio } from './audio.min.js';
 
-const LEVELS = ['easy', 'medium', 'hard'];
+const LEVELS = ['easy', 'medium', 'hard', 'chaos'];
 const CARDS = ['briefing', 'pause', 'settings', 'end'];
 // The control a card puts focus on when it opens: its primary action.
 const FIRST = { briefing: 'start-btn', pause: 'resume-btn', settings: 'settings-done-btn', end: 'again-btn' };
-// How many titans can be on the plain at once: four alive on Hard, and two
-// still falling.
-const VIEWS = 6;
+// How many titans can be on the plain at once: five alive on Chaos (one a
+// lane), and two still falling.
+const VIEWS = 7;
 
 const state = {
     // 'loading', then the shared game state part's phase: 'briefing',
@@ -166,10 +167,22 @@ let weaponView = null;
 let strikeView = null;
 let welder = null;
 // The setting: the city and the wheel, the bay, and the storm.
-// The airfield, what on it is still standing, and the soldiers of the line
-// (TASKS T6).
+// The airfield and the soldiers of the line (TASKS T6). What on the field is
+// still standing is the rules' (sim.js `state.marks`) since the jets and
+// trucks could be set off.
 let world = null;
-let marks = null;
+// The jets and trucks alight, going up, and burning out (hazardview.js).
+let hazardView = null;
+// Whether this run has said yet that something on the field is alight.
+let toldAlight = false;
+// THE FLASH GOVERNOR FOR THE VISITOR'S OWN BLASTS (comfort.js, PRD 16.1):
+// rockets, and the jets and trucks they set off. Each asks before it is
+// drawn bright, on the run's clock, and one refused is drawn as a swell. (A
+// rocket a second and a barricade going up could otherwise be four or five
+// flashes in a second, and on Chaos the rockets never stop. The air strike
+// and the storm still keep their own counts: one governor for the whole
+// frame is T7's.)
+const flashes = createGovernor();
 let soldiers = null;
 // Whether a titan fell this frame, for the soldiers to cheer.
 let fell = false;
@@ -401,8 +414,8 @@ async function init() {
     const ids = [
         'game-canvas', 'game-hud', 'fire-btn', 'pause-btn', 'call-ammo', 'call-repair', 'call-air',
         'briefing-card', 'pause-card', 'settings-card', 'end-card', 'start-btn', 'briefing-note',
-        'briefing-settings-btn', 'explore-link', 'level-easy', 'level-medium', 'level-hard',
-        'best-easy', 'best-medium', 'best-hard', 'how-1', 'how-2', 'how-3',
+        'briefing-settings-btn', 'explore-link', 'level-easy', 'level-medium', 'level-hard', 'level-chaos',
+        'best-easy', 'best-medium', 'best-hard', 'best-chaos', 'how-1', 'how-2', 'how-3',
         'resume-btn', 'pause-note', 'pause-summary', 'restart-btn', 'pause-level-btn', 'pause-settings-btn',
         'pause-home-link', 'settings-done-btn', 'look-speed', 'look-speed-value', 'invert-look',
         'calm-effects', 'show-prompts', 'end-title', 'end-summary', 'end-time', 'end-felled', 'end-accuracy',
@@ -434,7 +447,6 @@ async function init() {
 
     updateLoadingStatus('Laying out the airfield…', 45);
     world = buildWorld(stage.scene, CONFIG);
-    marks = createLandmarks(flattenSpots(CONFIG));
     soldiers = createSoldierView(stage.scene, CONFIG, { mobile: state.mobile });
     cityView = createCityView(stage.scene, CONFIG, { wheel: qa.wheel });
     motes = createMoteView(stage.scene, CONFIG, { mobile: state.mobile });
@@ -475,6 +487,7 @@ async function init() {
     tracers = createTracers(stage.scene, CONFIG);
     bursts = createBursts(stage.scene, CONFIG);
     weaponView = createWeaponView(stage.scene, CONFIG);
+    hazardView = createHazardView(stage.scene, CONFIG, { mobile: state.mobile });
     strikeView = createStrikeView(stage.scene, CONFIG);
     welder = createWelder(bursts, CONFIG);
     hud = createHud({ doc: document, config: CONFIG, touch: state.mobile, foggy: state.foggy });
@@ -610,8 +623,9 @@ function demoStrike(hold) {
  */
 function demoWeapon(weapon, shot) {
     if (state.phase !== 'playing') return;
-    giveWeapon(sim.state.gun, weapon, CONFIG, []);
-    // On the gun at once: the dip of a change is not what is being looked at.
+    // Up and ready at once: the dip of a change, and the wait before a
+    // weapon just taken may fire, are not what is being looked at.
+    giveWeapon(sim.state.gun, weapon, CONFIG, [], { now: true });
     gunPose = gunView.apply({ reload: null, weapon }, CONFIG.weaponView.gun.swap.seconds);
     if (shot === null) return;
     const target = sim.state.titans.filter(isLiving).sort((a, b) => a.range - b.range)[0];
@@ -953,7 +967,11 @@ function startRun(difficulty, { skip = 0 } = {}) {
     bursts.clear();
     strikeView.clear();
     weaponView.clear();
-    gunPose = gunView.reset();
+    hazardView.clear();
+    toldAlight = false;
+    resetGovernor(flashes);
+    // Up on the gun at once: on Chaos, the rockets.
+    gunPose = gunView.reset(sim.state.gun.weapon);
     viewTime = 0;
     // The storm starts again with the run, unless the address is holding it.
     state.weather = qa.weather !== null ? qa.weather : 0;
@@ -981,8 +999,8 @@ function startRun(difficulty, { skip = 0 } = {}) {
     resetHearing(hearing);
     audio.cut();
     toppled = [];
-    // Everything a foot flattened is standing again.
-    marks = createLandmarks(flattenSpots(CONFIG));
+    // Everything a foot flattened or a blast took is standing again (the
+    // next run's rules start with all of it up).
     world.reset();
     soldiers.reset();
     fell = false;
@@ -1034,6 +1052,7 @@ function toBriefing() {
     assigned.clear();
     strikeView.clear();
     weaponView.clear();
+    hazardView.clear();
     gunPose = gunView.reset();
     resetRun();
     fillBriefing();
@@ -1241,7 +1260,7 @@ function handle(events, healthBefore) {
             case 'burst':
                 // A rocket's blast, or a flak shell's puff in the air.
                 if (event.weapon === 'flak') weaponView.airburst(event.point);
-                else weaponView.blast(event.point);
+                else weaponView.blast(event.point, askFlash(flashes, sim.state.time, 'visitor', CONFIG.comfort));
                 break;
             case 'breach':
                 breakGround(event);
@@ -1256,11 +1275,44 @@ function handle(events, healthBefore) {
                     shareNow() * (event.range > CONFIG.motes.footfall.far ? CONFIG.motes.footfall.farShare : 1)));
                 // And it is felt at the seat, by how long the foot and how near.
                 kick(shake, footJolt(event.range, footLength(event.id), CONFIG.shake));
-                // And whatever it came down on is flattened, in its own dust.
-                for (const hit of stepOn(marks, { x: event.x, z: event.z, foot: footOf(event.id) }, CONFIG.world.reach)) {
-                    world.flatten(hit);
-                    if (hit.kind !== 'light') bursts.burst([hit.x, 6, hit.z], 'collapse');
+                break;
+            case 'flattened':
+                // Whatever a foot came down on (the rules decide it, sim.js),
+                // flattened in its own dust.
+                world.flatten(event);
+                if (event.kind !== 'light') bursts.burst([event.x, 6, event.z], 'collapse');
+                break;
+            case 'hazard-hit':
+                bursts.burst(event.point, 'spark');
+                hud.mark('hit', clock);
+                if (event.lit) {
+                    const hazard = hazardOf(event.id);
+                    if (hazard) hazardView.lit(hazard, sim.state.time);
+                    // Said once a run: the first thing alight is news.
+                    if (!toldAlight) {
+                        toldAlight = true;
+                        hud.notice(`${event.kind === 'airliner' ? 'Airliner' : 'Fuel truck'} on fire. A few more hits will set it off.`, clock);
+                    }
                 }
+                break;
+            case 'hazard-blown': {
+                // What is left of it where it stood, its blast, wreckage
+                // thrown up, the seat jolted by how near, and a line said.
+                const hazard = hazardOf(event.id);
+                const big = event.kind === 'airliner';
+                world.flatten({ kind: event.kind, index: event.index, toward: 0 });
+                if (hazard) {
+                    hazardView.blow(hazard, event.point, sim.state.time, {
+                        calm: isCalm(), bright: askFlash(flashes, sim.state.time, 'visitor', CONFIG.comfort)
+                    });
+                }
+                throwUp(impactOf(event.point, seedOf(), CONFIG.motes.explosion, shareNow() * (big ? CONFIG.hazardView.big : 1)));
+                if (!isCalm()) kick(shake, joltAt(Math.hypot(event.x, event.z), CONFIG.shake.strike, big ? 0.8 : 0.5));
+                if (blastTold(event)) hud.notice(blastText(event.kind, event.hurt.length), clock);
+                break;
+            }
+            case 'hazard-crushed':
+                hazardView.out(event.id);
                 break;
             case 'death':
                 fell = true;
@@ -1517,6 +1569,8 @@ function frameGame(delta, pointed) {
         breaches.update(delta, EYE);
         strikeView.update(delta, EYE);
         weaponView.update(delta, EYE);
+        hazardView.sync(sim.state.time);
+        hazardView.update(delta, EYE);
 
         if (state.phase === 'playing') {
             const prompt = stepTeach(teach, factsOf(sim.state), CONFIG.teach, settings.prompts);
@@ -1580,10 +1634,9 @@ function frameGame(delta, pointed) {
     }, { width: window.innerWidth, height: window.innerHeight }, clock);
 }
 
-/** How long the foot of the titan with this id is, or nothing if it is gone. */
-function footOf(id) {
-    const titan = sim ? sim.state.titans.find((one) => one.id === id) : null;
-    return titan ? titan.build.footFront : 0;
+/** The jet or truck of the rules with this id, or null. */
+function hazardOf(id) {
+    return sim ? sim.state.hazards.list.find((one) => one.id === id) || null : null;
 }
 
 /** The whole length of that titan's foot, heel to toe: what its dust is
@@ -1998,7 +2051,8 @@ export function getState() {
         sound: audio ? audio.state() : null,
         losses,
         city: cityView ? cityView.state() : null,
-        flattened: marks ? marks.flattened : 0,
+        flattened: sim ? sim.state.marks.flattened : 0,
+        hazards: hazardView ? hazardView.state() : null,
         soldiers: soldiers ? soldiers.state() : null,
         gunPose: gunPose ? { ...gunPose } : null,
         run: sim ? {

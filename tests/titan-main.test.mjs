@@ -72,7 +72,7 @@ describe('a visitor at the page', () => {
     /** `seconds` of play, a rule step a frame. */
     const play = (seconds) => { for (let i = 0; i < Math.round(seconds * HZ); i++) main.frame(STEP); };
     const start = (level) => {
-        if (level) for (const l of ['easy', 'medium', 'hard']) dom.el(`level-${l}`).checked = l === level;
+        if (level) for (const l of ['easy', 'medium', 'hard', 'chaos']) dom.el(`level-${l}`).checked = l === level;
         dom.el('start-btn').click();
     };
     const setLock = (on) => {
@@ -658,7 +658,8 @@ describe('a visitor at the page', () => {
         /** A weapon in hand, as if its icon had just been taken. */
         const hand = (weapon) => {
             giveWeapon(sim().state.gun, weapon, CONFIG, []);
-            play(CONFIG.weaponView.gun.swap.seconds + 0.05);
+            // Up on the gun, and past the wait before it may fire.
+            play(Math.max(CONFIG.weaponView.gun.swap.seconds, CONFIG.pickups.ready) + 0.05);
         };
 
         test('AN ICON APPEARS AT ITS MOMENT, is drawn, is named beside itself, and is said', async () => {
@@ -804,7 +805,7 @@ describe('a visitor at the page', () => {
             await boot();
             start('easy');
             play(1);
-            giveWeapon(sim().state.gun, 'rockets', CONFIG, []);
+            giveWeapon(sim().state.gun, 'rockets', CONFIG, [], { now: true });
             play(CONFIG.weaponView.gun.swap.seconds * 0.3);
             aimAt([0, 0, -400]);
             key('Space');
@@ -869,6 +870,102 @@ describe('a visitor at the page', () => {
             keyUp('Space');
             play(CONFIG.weaponView.gun.swap.seconds + 0.1);
             expect(main.getState().gunPose).toMatchObject({ weapon: 'mg', dip: 0 });
+        });
+    });
+
+    describe('THE JETS AND TRUCKS GO UP (Steve\'s QA, 2026-11-25)', () => {
+        const sim = () => main.__test__.sim();
+
+        test('shot, a truck catches fire and the page says so once, then goes up: its fireball and pall, the line said, and a wreck that burns on', async () => {
+            await boot();
+            start('easy');
+            play(1);
+            const truck = sim().state.hazards.list.find((h) => h.kind === 'truck');
+            const middle = [truck.x, 2, truck.z];
+            const at = anglesTo(middle, CONFIG);
+            main.__test__.aim().set(at.yaw, at.pitch);
+            key('Space');
+            // A couple of rounds, and the time for them to get there:
+            // alight, and said.
+            play(0.15);
+            keyUp('Space');
+            play(0.4);
+            expect(truck.state).toBe('burning');
+            expect(text('hud-notice')).toBe('Fuel truck on fire. A few more hits will set it off.');
+            expect(main.getState().hazards).toMatchObject({ burning: 1, wrecks: 0, blasts: 0 });
+            play(1);
+            expect(main.getState().hazards.flames).toBeGreaterThan(2);
+            // Then the rest, and it goes up.
+            key('Space');
+            play(1);
+            keyUp('Space');
+            expect(truck.state).toBe('blown');
+            expect(main.getState().hazards).toMatchObject({ burning: 0, wrecks: 1, blasts: 1 });
+            expect(text('hud-notice')).toBe('Fuel truck destroyed.');
+            // A second one alight is not news: it is said once a run.
+            const another = sim().state.hazards.list.find((h) => h.kind === 'truck' && h.state === 'standing');
+            const there = anglesTo([another.x, 2, another.z], CONFIG);
+            main.__test__.aim().set(there.yaw, there.pitch);
+            key('Space');
+            play(0.15);
+            keyUp('Space');
+            play(0.4);
+            expect(another.state).toBe('burning');
+            expect(text('hud-notice')).toBe('Fuel truck destroyed.');
+            expect(run().fired).toBeGreaterThanOrEqual(5);
+            // A new run stands it up again, unburnt.
+            dom.el('pause-btn').click();
+            dom.el('restart-btn').click();
+            expect(main.getState().hazards).toMatchObject({ burning: 0, wrecks: 0, blasts: 0, flames: 0 });
+            expect(sim().state.hazards.list.every((h) => h.state === 'standing')).toBe(true);
+        });
+
+        test('THE VISITOR\'S OWN BLASTS ASK THE FLASH GOVERNOR (PRD 16.1): a rocket into the barricade and the chain after it, and the fourth in a second is a swell', async () => {
+            await boot();
+            start('easy');
+            play(1);
+            const middle = sim().state.hazards.list.find((h) => h.kind === 'airliner' && h.x === 0);
+            giveWeapon(sim().state.gun, 'rockets', CONFIG, [], { now: true });
+            const at = anglesTo([middle.x, 6, middle.z], CONFIG);
+            main.__test__.aim().set(at.yaw, at.pitch);
+            key('Space');
+            play(0.05);
+            keyUp('Space');
+            // The rocket's blast and the airliner on the same step, then the
+            // neighbors a fuse apart: the fourth inside a second is refused.
+            play(6);
+            const seen = main.getState().hazards;
+            expect(seen.blasts).toBeGreaterThanOrEqual(5);
+            expect(seen.swells).toBeGreaterThanOrEqual(1);
+            expect(seen.swells).toBeLessThan(seen.blasts);
+            // A new run starts the count again.
+            dom.el('pause-btn').click();
+            dom.el('restart-btn').click();
+            expect(main.getState().hazards.swells).toBe(0);
+        });
+    });
+
+    describe('CHAOS (Steve\'s QA, 2026-11-25)', () => {
+        test('chosen on the briefing: rockets up on the gun from the first frame, shots without end on the HUD, and the ammunition call says why not', async () => {
+            await boot();
+            start('chaos');
+            expect(main.getState().difficulty).toBe('chaos');
+            expect(run()).toMatchObject({ weapon: 'rockets', total: 27 });
+            expect(main.getState().gunPose).toMatchObject({ dip: 0, weapon: 'rockets' });
+            play(0.5);
+            expect([text('weapon-name'), text('belt-count'), text('belt-note')]).toEqual(['Rockets', '\u221e', 'Unlimited']);
+            expect(text('run-level')).toBe('Chaos');
+            key('KeyR');
+            play(0.1);
+            expect(text('hud-notice')).toBe('Your rockets never run out. No ammunition is needed.');
+            // Held, they go and keep going, with the rockets still in hand.
+            key('Space');
+            play(5);
+            keyUp('Space');
+            expect(run().fired).toBeGreaterThanOrEqual(Math.floor(5 * CONFIG.weapons.rockets.perSecond));
+            expect(run().weapon).toBe('rockets');
+            // And it is remembered as the difficulty chosen last.
+            expect(globalThis.localStorage.getItem(CONFIG.storage.difficulty)).toBe('chaos');
         });
     });
 
@@ -1593,7 +1690,7 @@ describe('a visitor at the page', () => {
             // not called a weak point: those are the head, the neck, a knee.
             expect(text('end-weak')).toBe('0%');
             expect(text('end-best')).toBe(text('end-time'));
-            expect(JSON.parse(globalThis.localStorage.getItem(KEYS.best))).toEqual({ easy: result.time, medium: null, hard: null });
+            expect(JSON.parse(globalThis.localStorage.getItem(KEYS.best))).toEqual({ easy: result.time, medium: null, hard: null, chaos: null });
             // Behind the card the run is over: its clock does not run on.
             const time = run().time;
             play(2);

@@ -8070,7 +8070,6 @@ html [data-ui-theme="ember" lang="en"]
     link [href="js/radio.min.js" rel="modulepreload"]
     link [href="js/stage.min.js" rel="modulepreload"]
     link [href="js/world.min.js" rel="modulepreload"]
-    link [href="js/landmarks.min.js" rel="modulepreload"]
     link [href="js/soldierview.min.js" rel="modulepreload"]
     link [href="js/cityview.min.js" rel="modulepreload"]
     link [href="js/sea.min.js" rel="modulepreload"]
@@ -8095,6 +8094,8 @@ html [data-ui-theme="ember" lang="en"]
     link [href="js/effects.min.js" rel="modulepreload"]
     link [href="js/airstrike.min.js" rel="modulepreload"]
     link [href="js/weaponview.min.js" rel="modulepreload"]
+    link [href="js/hazardview.min.js" rel="modulepreload"]
+    link [href="js/comfort.min.js" rel="modulepreload"]
     link [href="js/aim.min.js" rel="modulepreload"]
     link [href="js/hud.min.js" rel="modulepreload"]
     link [href="js/teach.min.js" rel="modulepreload"]
@@ -8105,13 +8106,14 @@ html [data-ui-theme="ember" lang="en"]
     link [href="js/zones.min.js" rel="modulepreload"]
     link [href="js/waves.min.js" rel="modulepreload"]
     link [href="js/pickups.min.js" rel="modulepreload"]
+    link [href="js/landmarks.min.js" rel="modulepreload"]
+    link [href="js/hazards.min.js" rel="modulepreload"]
     link [href="../shared/js/resolution-1.0.0.min.js" rel="modulepreload"]
     link [href="js/skyline.min.js" rel="modulepreload"]
     link [href="js/landmarkview.min.js" rel="modulepreload"]
     link [href="../shared/js/crowd-1.0.0.min.js" rel="modulepreload"]
     link [href="js/soldiers.min.js" rel="modulepreload"]
     link [href="../shared/js/lightning-1.0.0.min.js" rel="modulepreload"]
-    link [href="js/comfort.min.js" rel="modulepreload"]
     link [href="js/backdrop.min.js" rel="modulepreload"]
     link [href="js/line.min.js" rel="modulepreload"]
     link [href="js/navy.min.js" rel="modulepreload"]
@@ -8132,7 +8134,7 @@ html [data-ui-theme="ember" lang="en"]
         p
           "This is a 3D game, and it needs JavaScript to run. You man a heavy gun at the end of a runway, across the water from a fallen city. Everyone got out of the city in time, and the last of them are flying out from the field behind you. Titans as tall as skyscrapers climb out of the ground and come down the runway, one at a time at first, throwing rubble that you can shoot out of the air. Every titan you bring down lets another transport away, and your job is to hold the line."
         p
-          "You aim with the mouse, the arrow keys or a thumb, and hold the trigger to fire. A radio brings ammunition, repairs and air support, a few calls at a time. There are three difficulties. The game is still being built, and this page is an early look at it. SceneXP is a home for 3D experiences that run right in your browser."
+          "You aim with the mouse, the arrow keys or a thumb, and hold the trigger to fire. A radio brings ammunition, repairs and air support, a few calls at a time. There are three difficulties, and a Chaos mode with three times the titans and a rocket launcher that never runs out. The game is still being built, and this page is an early look at it. SceneXP is a home for 3D experiences that run right in your browser."
         nav [aria-label="Site sections"]
           ul
             li
@@ -8279,6 +8281,13 @@ html [data-ui-theme="ember" lang="en"]
             span.td-level-note
               "Fourteen titans. Learn where the weapons appear."
             span#best-hard.td-level-best
+          label.td-level [for="level-chaos"]
+            input#level-chaos [name="level" type="radio" value="chaos"]
+            span.td-level-name
+              "Chaos"
+            span.td-level-note
+              "Twenty-seven titans, five at a time, and a rocket launcher that never runs out."
+            span#best-chaos.td-level-best
         label.td-check.td-sound [for="sound-briefing"]
           input#sound-briefing [type="checkbox"]
           span

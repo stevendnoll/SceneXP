@@ -115,7 +115,6 @@
     <link rel="modulepreload" href="js/radio.min.js">
     <link rel="modulepreload" href="js/stage.min.js">
     <link rel="modulepreload" href="js/world.min.js">
-    <link rel="modulepreload" href="js/landmarks.min.js">
     <link rel="modulepreload" href="js/soldierview.min.js">
     <link rel="modulepreload" href="js/cityview.min.js">
     <link rel="modulepreload" href="js/sea.min.js">
@@ -140,6 +139,8 @@
     <link rel="modulepreload" href="js/effects.min.js">
     <link rel="modulepreload" href="js/airstrike.min.js">
     <link rel="modulepreload" href="js/weaponview.min.js">
+    <link rel="modulepreload" href="js/hazardview.min.js">
+    <link rel="modulepreload" href="js/comfort.min.js">
     <link rel="modulepreload" href="js/aim.min.js">
     <link rel="modulepreload" href="js/hud.min.js">
     <link rel="modulepreload" href="js/teach.min.js">
@@ -150,13 +151,14 @@
     <link rel="modulepreload" href="js/zones.min.js">
     <link rel="modulepreload" href="js/waves.min.js">
     <link rel="modulepreload" href="js/pickups.min.js">
+    <link rel="modulepreload" href="js/landmarks.min.js">
+    <link rel="modulepreload" href="js/hazards.min.js">
     <link rel="modulepreload" href="../shared/js/resolution-1.0.0.min.js">
     <link rel="modulepreload" href="js/skyline.min.js">
     <link rel="modulepreload" href="js/landmarkview.min.js">
     <link rel="modulepreload" href="../shared/js/crowd-1.0.0.min.js">
     <link rel="modulepreload" href="js/soldiers.min.js">
     <link rel="modulepreload" href="../shared/js/lightning-1.0.0.min.js">
-    <link rel="modulepreload" href="js/comfort.min.js">
     <link rel="modulepreload" href="js/backdrop.min.js">
     <link rel="modulepreload" href="js/line.min.js">
     <link rel="modulepreload" href="js/navy.min.js">
@@ -194,8 +196,9 @@
                 hold the line.</p>
             <p>You aim with the mouse, the arrow keys or a thumb, and hold the
                 trigger to fire. A radio brings ammunition, repairs and air
-                support, a few calls at a time. There are three difficulties.
-                The game is still being built, and this page is an early look
+                support, a few calls at a time. There are three difficulties,
+                and a Chaos mode with three times the titans and a rocket
+                launcher that never runs out. The game is still being built, and this page is an early look
                 at it. SceneXP is a home for 3D experiences that run right in
                 your browser.</p>
             <nav aria-label="Site sections">
@@ -382,6 +385,12 @@
                     <span class="td-level-name">Hard</span>
                     <span class="td-level-note">Fourteen titans. Learn where the weapons appear.</span>
                     <span id="best-hard" class="td-level-best"></span>
+                </label>
+                <label class="td-level" for="level-chaos">
+                    <input type="radio" name="level" id="level-chaos" value="chaos">
+                    <span class="td-level-name">Chaos</span>
+                    <span class="td-level-note">Twenty-seven titans, five at a time, and a rocket launcher that never runs out.</span>
+                    <span id="best-chaos" class="td-level-best"></span>
                 </label>
             </fieldset>
             <!-- Off on every visit and never remembered (PRD 17.2). Offered

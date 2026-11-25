@@ -34,8 +34,8 @@ function memory(seed = {}) {
 const JUNK = [undefined, null, '', 'null', '{', '[]', '42', '"easy"', 'true', '{"a":1}', 'NaN', '<script>', '{"lookSpeed":{}}', '{"easy":"fast"}'];
 
 describe('what comes back from storage is real, whatever went in', () => {
-    test('a difficulty is one of the three, or nothing', () => {
-        expect(DIFFICULTIES).toEqual(['easy', 'medium', 'hard']);
+    test('a difficulty is one of the three, or Chaos, or nothing', () => {
+        expect(DIFFICULTIES).toEqual(['easy', 'medium', 'hard', 'chaos']);
         for (const level of DIFFICULTIES) expect(cleanDifficulty(level)).toBe(level);
         for (const junk of [...JUNK, 'Easy', 'nightmare', 0, {}]) expect(cleanDifficulty(junk)).toBeNull();
     });
@@ -86,8 +86,8 @@ describe('what comes back from storage is real, whatever went in', () => {
         expect(cleanBest(263.4)).toBe(263.4);
         expect(cleanBest('412')).toBe(412);
         for (const junk of [0, -5, NaN, Infinity, 'fast', null, undefined, {}, 1e9]) expect(cleanBest(junk)).toBeNull();
-        expect(cleanBests({ easy: 200, medium: 'x', hard: -1, apex: 5 })).toEqual({ easy: 200, medium: null, hard: null });
-        for (const junk of JUNK) expect(cleanBests(junk)).toEqual({ easy: null, medium: null, hard: null });
+        expect(cleanBests({ easy: 200, medium: 'x', hard: -1, apex: 5, chaos: 410 })).toEqual({ easy: 200, medium: null, hard: null, chaos: 410 });
+        for (const junk of JUNK) expect(cleanBests(junk)).toEqual({ easy: null, medium: null, hard: null, chaos: null });
     });
 });
 
@@ -97,7 +97,7 @@ describe('the store', () => {
         const store = createStore(KEYS, LIMITS, storage);
         expect(store.difficulty()).toBeNull();
         expect(store.settings()).toEqual(defaultSettings(LIMITS));
-        expect(store.bests()).toEqual({ easy: null, medium: null, hard: null });
+        expect(store.bests()).toEqual({ easy: null, medium: null, hard: null, chaos: null });
         expect(storage.held.size).toBe(0);
     });
 
@@ -112,7 +112,7 @@ describe('the store', () => {
         const again = createStore(KEYS, LIMITS, storage);
         expect(again.difficulty()).toBe('hard');
         expect(again.settings()).toEqual({ lookSpeed: 2, invert: true, calm: false, prompts: false, volume: 0.4 });
-        expect(again.bests()).toEqual({ easy: null, medium: 301.5, hard: null });
+        expect(again.bests()).toEqual({ easy: null, medium: 301.5, hard: null, chaos: null });
     });
 
     test('ONLY WHAT THE POLICY SAYS IS KEPT: seconds, a difficulty, a speed, three switches and a volume', () => {
@@ -123,7 +123,7 @@ describe('the store', () => {
         store.recordBest('easy', 199);
         expect(storage.held.get(KEYS.difficulty)).toBe('easy');
         expect(JSON.parse(storage.held.get(KEYS.settings))).toEqual({ lookSpeed: 1.5, invert: false, calm: true, prompts: true, volume: 0.7 });
-        expect(JSON.parse(storage.held.get(KEYS.best))).toEqual({ easy: 199, medium: null, hard: null });
+        expect(JSON.parse(storage.held.get(KEYS.best))).toEqual({ easy: 199, medium: null, hard: null, chaos: null });
     });
 
     test('a difficulty that is not one is not kept', () => {
@@ -141,7 +141,7 @@ describe('the store', () => {
         expect(store.recordBest('easy', 199.5)).toEqual({ best: 199.5, previous: 240, isNew: true });
         // Another difficulty has its own.
         expect(store.recordBest('hard', 500)).toEqual({ best: 500, previous: null, isNew: true });
-        expect(store.bests()).toEqual({ easy: 199.5, medium: null, hard: 500 });
+        expect(store.bests()).toEqual({ easy: 199.5, medium: null, hard: 500, chaos: null });
         // Nonsense is not a time, and not a difficulty.
         expect(store.recordBest('easy', -3).isNew).toBe(false);
         expect(store.recordBest('easy', NaN).isNew).toBe(false);
@@ -156,7 +156,7 @@ describe('the store', () => {
         store.setSettings({ lookSpeed: 1.3, invert: true, calm: false, prompts: true });
         store.recordBest('medium', 300);
         expect(store.forgetBests()).toBe(true);
-        expect(store.bests()).toEqual({ easy: null, medium: null, hard: null });
+        expect(store.bests()).toEqual({ easy: null, medium: null, hard: null, chaos: null });
         expect(storage.held.has(KEYS.best)).toBe(false);
         expect(store.difficulty()).toBe('medium');
         expect(store.settings().invert).toBe(true);
@@ -167,7 +167,7 @@ describe('the store', () => {
             const store = createStore(KEYS, LIMITS, memory({ [KEYS.best]: junk, [KEYS.difficulty]: junk, [KEYS.settings]: junk }));
             expect([junk, store.difficulty()]).toEqual([junk, null]);
             expect(store.settings()).toEqual(defaultSettings(LIMITS));
-            expect(store.bests()).toEqual({ easy: null, medium: null, hard: null });
+            expect(store.bests()).toEqual({ easy: null, medium: null, hard: null, chaos: null });
         }
     });
 
@@ -180,7 +180,7 @@ describe('the store', () => {
         const store = createStore(KEYS, LIMITS, refuses);
         expect(store.difficulty()).toBeNull();
         expect(store.settings()).toEqual(defaultSettings(LIMITS));
-        expect(store.bests()).toEqual({ easy: null, medium: null, hard: null });
+        expect(store.bests()).toEqual({ easy: null, medium: null, hard: null, chaos: null });
         expect(store.setDifficulty('hard')).toBe(false);
         expect(store.setSettings({ lookSpeed: 2 })).toBe(false);
         expect(store.recordBest('easy', 100)).toEqual({ best: 100, previous: null, isNew: true });

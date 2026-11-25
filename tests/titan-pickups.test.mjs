@@ -25,7 +25,7 @@ const { WEAPONS, giveWeapon } = await import('../www/titan/js/gun.js');
 const { fovFor, acrossFor } = await import('../www/titan/js/stage.js');
 const { projectToFrame, aimOfFrame } = await import('../www/titan/js/hud.js');
 
-const DIFFICULTIES = ['easy', 'medium', 'hard'];
+const DIFFICULTIES = ['easy', 'medium', 'hard', 'chaos'];
 const KINDS = Object.keys(CONFIG.titans.kinds);
 const P = CONFIG.pickups;
 const HZ = CONFIG.sim.hz;
@@ -314,6 +314,46 @@ describe('taking one, through the rules', () => {
         expect(later.some((e) => e.type === 'icon-expired')).toBe(false);
     });
 
+    test('THE PRESS THAT TOOK IT FIRES NOTHING MORE (Steve\'s QA, 2026-11-25): the trigger held on, the new weapon waits until it is let go', () => {
+        const sim = untilIcon();
+        const icon = sim.state.icons[0];
+        expect(icon.weapon).not.toBe('mg');
+        const aim = anglesTo(icon.point, CONFIG);
+        // The machine gun held on the icon, as a visitor does, and held on
+        // for three seconds after it is taken.
+        const held = stepFor(sim, 3 * HZ, { ...aim, fire: true });
+        expect(held.some((e) => e.type === 'icon-taken')).toBe(true);
+        expect(held.filter((e) => e.type === 'fired').map((e) => e.weapon)).not.toContain(icon.weapon);
+        expect(sim.state.gun).toMatchObject({ weapon: icon.weapon, shots: CONFIG.weapons[icon.weapon].shots });
+        // Let go for one step, and the next press fires it at once.
+        stepFor(sim, 1, aim);
+        const pressed = stepFor(sim, 1, { ...aim, fire: true });
+        expect(pressed.filter((e) => e.type === 'fired').map((e) => e.weapon)).toEqual([icon.weapon]);
+    });
+
+    test('and a quick second press is not enough: nothing for `ready` seconds after it is taken, then the first press that is still down fires', () => {
+        const sim = untilIcon();
+        const icon = sim.state.icons[0];
+        const aim = anglesTo(icon.point, CONFIG);
+        // One round, the trigger let go at once, as a tap on the button,
+        // and nothing more until the round gets there.
+        stepFor(sim, 1, { ...aim, fire: true });
+        let waited = 0;
+        while (!sim.drain().some((e) => e.type === 'icon-taken')) {
+            sim.step(aim);
+            waited += 1;
+            expect(waited).toBeLessThan(HZ);
+        }
+        // Then pressed and held from the very next step: a visitor tapping
+        // at the icon again. It fires on the step `ready` runs out.
+        let first = null;
+        for (let i = 1; i <= 2 * HZ && first === null; i++) {
+            sim.step({ ...aim, fire: true });
+            if (sim.drain().some((e) => e.type === 'fired' && e.weapon === icon.weapon)) first = i;
+        }
+        expect(first).toBe(Math.round(CONFIG.pickups.ready * HZ));
+    });
+
     test('a tap takes it at once, wherever the gun is pointing', () => {
         const sim = untilIcon();
         const icon = sim.state.icons[0];
@@ -370,7 +410,7 @@ describe('taking one, through the rules', () => {
     test('a visitor holding rockets can still take the next icon: a rocket that reaches one takes it, and bursts on nothing', () => {
         const sim = untilIcon();
         const icon = sim.state.icons[0];
-        giveWeapon(sim.state.gun, 'rockets', CONFIG, []);
+        giveWeapon(sim.state.gun, 'rockets', CONFIG, [], { now: true });
         const aim = anglesTo(icon.point, CONFIG);
         stepFor(sim, 1, { ...aim, fire: true });
         expect(sim.flying().rockets).toHaveLength(1);

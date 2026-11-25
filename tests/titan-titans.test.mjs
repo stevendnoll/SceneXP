@@ -382,6 +382,9 @@ describe('dying', () => {
         // A blast is a blast wherever it landed.
         expect(fallFor('head', 'rockets')).toBe('blast');
         expect(fallFor('body', 'air')).toBe('blast');
+        // A jet or a fuel truck going up under it (hazards.js) is one too,
+        // though what it reached first was a knee.
+        expect(fallFor('knee', 'fuel')).toBe('blast');
     });
 
     test('A DYING TITAN IS NO THREAT AND NO TARGET, AT ONCE: mid-swing, the blow never lands (PRD 8.8.4)', () => {

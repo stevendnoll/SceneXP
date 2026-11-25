@@ -16,7 +16,7 @@ import { anglesTo } from './helpers/titan-bot.mjs';
 
 const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
 const {
-    throwsOf, throwSeconds, landingOf, createRock, flightOf, arcOf, rockAt, velocityOf, timeLeft, rayRock, firstRock, heldShare
+    throwsOf, throwSeconds, landingOf, createRock, flightOf, arcOf, rockAt, velocityOf, timeLeft, rayRock, firstRock, heldShare, volleyOf
 } = await import('../www/titan/js/rubble.js');
 const { createTitan, stepTitan, hurtTitan, poseOf, isLiving } = await import('../www/titan/js/titans.js');
 const { throwPose, walkPlacement } = await import('../www/titan/js/gait.js');
@@ -328,9 +328,11 @@ describe('A BOULDER IN THE AIR', () => {
 });
 
 describe('THROUGH THE RULES', () => {
-    /** A Medium run stepped with nobody at the gun until an event of `type`. */
-    function runUntil(type, seconds = 120) {
-        const sim = createSim(CONFIG, 'medium');
+    /** A run stepped with nobody at the gun until an event of `type`. On
+     *  Easy, where a throw is one boulder: a volley is held on its own, in
+     *  "A VOLLEY" below. */
+    function runUntil(type, seconds = 120, difficulty = 'easy') {
+        const sim = createSim(CONFIG, difficulty);
         const all = [];
         for (let i = 0; i < seconds * HZ; i++) {
             sim.step({});
@@ -431,7 +433,7 @@ describe('THROUGH THE RULES', () => {
         for (const weapon of ['lance', 'flak', 'rockets']) {
             const { sim } = runUntil('rock');
             const rock = sim.state.rocks[0];
-            giveWeapon(sim.state.gun, weapon, CONFIG, []);
+            giveWeapon(sim.state.gun, weapon, CONFIG, [], { now: true });
             const all = [];
             for (let i = 0; i < 6 * HZ && sim.state.rocks.length; i++) {
                 // A rocket is slow: it is fired at where the boulder will be.
@@ -478,10 +480,13 @@ describe('THROUGH THE RULES', () => {
         expect(run()).toEqual(a);
     });
 
-    test('EVERY BOULDER OF A MEDIUM RUN LET LAND IS A REAL COST AND NOT THE WHOLE LINE: between a quarter and a half of its health', () => {
-        const total = CONFIG.waves.medium.reduce((sum, entry) => sum + throwsOf(entry.kind, MEDIUM, R).length * R.damage[entry.kind] * MEDIUM.titanDamage, 0);
-        expect(total).toBeGreaterThan(CONFIG.emplacement.health * 0.25);
-        expect(total).toBeLessThan(CONFIG.emplacement.health * 0.5);
+    test('EVERY BOULDER OF A MEDIUM RUN LET LAND IS A REAL COST AND NOT THE WHOLE LINE: more than half of its health since the volley, and less than all', () => {
+        // Between a quarter and a half of it when a throw was one boulder.
+        // The volley (Steve's QA, 2026-11-25) doubled it on purpose: on
+        // Medium the rubble is a second job, and cannot be left to land.
+        const total = CONFIG.waves.medium.reduce((sum, entry) => sum + throwsOf(entry.kind, MEDIUM, R).length * volleyOf(MEDIUM) * R.damage[entry.kind] * MEDIUM.titanDamage, 0);
+        expect(total).toBeGreaterThan(CONFIG.emplacement.health * 0.5);
+        expect(total).toBeLessThan(CONFIG.emplacement.health);
         for (const kind of KINDS) expect(R.damage[kind]).toBeLessThan(CONFIG.titans.kinds[kind].strike);
     });
 
@@ -499,6 +504,81 @@ describe('THROUGH THE RULES', () => {
         expect(edgeMarker({ x: 0.3, y: 0.2, ahead: true }, { width: 1280, height: 720 }, hud)).toBeNull();
         const shot = sentencesFor([{ type: 'rock-shattered', id: 1 }], { titans: [], maxHealth: 100, healthBefore: 100, total: 9 });
         expect(shot.map((s) => s.text)).toEqual(['Rubble shot down.']);
+    });
+});
+
+describe('A VOLLEY (Steve\'s QA, 2026-11-25: "had the titans throw multiple stones")', () => {
+    const titan = walking('walker');
+    const from = [20, 70, -450];
+
+    test('Easy throws one, Medium two, and Hard one, whose rubble is already as much as Medium\'s; a level that says nothing throws one', () => {
+        expect(volleyOf(CONFIG.difficulty.easy)).toBe(1);
+        expect(volleyOf(MEDIUM)).toBe(2);
+        expect(volleyOf(CONFIG.difficulty.hard)).toBe(1);
+        // Every stone of a run let land, Hard against Medium: within a tenth.
+        const total = (d) => CONFIG.waves[d].reduce((sum, entry) => sum
+            + throwsOf(entry.kind, CONFIG.difficulty[d], R).length * volleyOf(CONFIG.difficulty[d]) * R.damage[entry.kind] * CONFIG.difficulty[d].titanDamage, 0);
+        expect(Math.abs(total('hard') - total('medium')) / total('medium')).toBeLessThan(0.1);
+        expect(volleyOf({})).toBe(1);
+        expect(volleyOf({ volley: 0 })).toBe(1);
+        expect(volleyOf({ volley: 2.7 })).toBe(2);
+    });
+
+    test('each stone of one is smaller and weaker than a boulder thrown alone, still two rounds for a walker\'s, and costs the line as much', () => {
+        const alone = createRock(1, titan, from, 0, CONFIG, MEDIUM);
+        const first = createRock(2, titan, from, 0, CONFIG, MEDIUM, { of: 2, nth: 0 });
+        expect(first.size).toBeCloseTo(alone.size * R.volley.size, 9);
+        expect(first.size).toBeLessThan(alone.size);
+        expect(first.hp).toBe(Math.round(R.health * R.volley.health));
+        expect(first.hp).toBeLessThan(alone.hp);
+        expect(first.damage).toBe(alone.damage);
+        expect(Math.ceil(first.hp / CONFIG.gun.damage)).toBe(2);
+        const apex = createRock(3, walking('apex'), from, 0, CONFIG, MEDIUM, { of: 2, nth: 1 });
+        expect(Math.ceil(apex.hp / CONFIG.gun.damage)).toBeGreaterThanOrEqual(3);
+        // And still the size of a house from a walker: something to aim at.
+        expect(first.size).toBeGreaterThan(6);
+    });
+
+    test('they part in the air: the second flies slower on a higher arc, and lands on the gun\'s other side', () => {
+        const first = createRock(1, titan, from, 4, CONFIG, MEDIUM, { of: 2, nth: 0 });
+        const second = createRock(2, titan, from, 5, CONFIG, MEDIUM, { of: 2, nth: 1 });
+        expect(second.from).toEqual(first.from);
+        expect(Math.sign(second.to[0])).toBe(-Math.sign(first.to[0]));
+        expect(second.seconds).toBeGreaterThan(first.seconds + 0.5);
+        expect(second.peak).toBeGreaterThan(first.peak * 1.3);
+        // Half way, they are far enough apart to be two targets: more than
+        // the width of both together, seen from the gun.
+        const a = arcOf(first, 0.5);
+        const b = arcOf(second, first.seconds * 0.5 / second.seconds);
+        expect(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])).toBeGreaterThan(first.size + second.size);
+    });
+
+    test('THROUGH THE RULES ON MEDIUM: one throw lets go of two on the same step, from the same hand, and each is a target and a cost of its own', () => {
+        const sim = createSim(CONFIG, 'medium');
+        const all = [];
+        for (let i = 0; i < 120 * HZ && !all.some((e) => e.type === 'rock'); i++) { sim.step({}); all.push(...sim.drain()); }
+        const thrown = all.filter((e) => e.type === 'throw');
+        const made = all.filter((e) => e.type === 'rock');
+        expect(thrown).toHaveLength(1);
+        expect(made).toHaveLength(2);
+        expect(made[1].from).toEqual(made[0].from);
+        expect(sim.state.stats.thrown).toBe(2);
+        const [first, second] = sim.state.rocks;
+        // About a second apart at the line, and each with seconds to spare.
+        expect(second.seconds - first.seconds).toBeGreaterThan(0.5);
+        expect(first.seconds).toBeGreaterThan(5);
+        // The first shot down: the second flies on, lands, and costs its own.
+        const events = [];
+        for (let i = 0; i < 3 * HZ && sim.state.rocks.includes(first); i++) {
+            sim.step({ ...anglesTo(rockAt(first), CONFIG), fire: true });
+            events.push(...sim.drain());
+        }
+        expect(sim.state.rocks).toEqual([second]);
+        for (let i = 0; i < 12 * HZ && sim.state.rocks.length; i++) { sim.step({}); events.push(...sim.drain()); }
+        const landed = events.filter((e) => e.type === 'rock-landed');
+        expect(landed.map((e) => e.id)).toEqual([second.id]);
+        expect(landed[0].damage).toBe(second.damage);
+        expect(sim.state.stats).toMatchObject({ thrown: 2, rocks: 1, landed: 1 });
     });
 });
 
@@ -533,8 +613,12 @@ describe('as it is drawn, on real three.js', () => {
         expect(view.glows.material.fog).toBe(false);
         expect(view.glows.material.userData.selfFog).toBe(true);
         expect(shownIn(view.lumps)).toBe(0);
-        // The pool holds every boulder a run can have in the air and in a fist at once.
-        expect(V.pool).toBeGreaterThanOrEqual(CONFIG.difficulty.hard.limit * 2);
+        // The pool holds every boulder a run can have in the air and in a
+        // fist at once: each titan out with one in its fist and a volley in
+        // the air, on every difficulty.
+        for (const level of Object.values(CONFIG.difficulty)) {
+            expect(V.pool).toBeGreaterThanOrEqual(level.limit * (1 + volleyOf(level)));
+        }
     });
 
     test('a boulder is drawn where the rules have it, as large as it is, with a light on it that is never too small to find', () => {

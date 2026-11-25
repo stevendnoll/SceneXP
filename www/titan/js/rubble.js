@@ -53,17 +53,32 @@ export function landingOf(count, rubble) {
     return [side * aside, rubble.land.y, rubble.land.z];
 }
 
+/** How many boulders one throw lets go of, on a difficulty (`volley`). */
+export function volleyOf(level) {
+    return Math.max(1, Math.floor(Number(level.volley) || 1));
+}
+
 /**
  * A boulder, just thrown: `titan` threw it from `from` (its hand), and it is
  * the `count`th of the run. Sized by its thrower, as strong as its size,
  * and worth what the thrower's kind is worth, by the difficulty.
+ *
+ * A THROW MAY LET GO OF SEVERAL (`of`, from `volleyOf`), and this is the
+ * `nth` of them, from 0. Each of a volley is smaller and weaker than a
+ * boulder thrown alone (`rubble.volley.size`, `.health`) and costs the line
+ * as much. They leave the hand together and part in the air: each after
+ * the first flies `slower` and arcs `higher` than the one before, and the
+ * landing spots take turns either side of the gun, so they arrive one after
+ * another, as targets of their own.
  */
-export function createRock(id, titan, from, count, config, level) {
+export function createRock(id, titan, from, count, config, level, { of = 1, nth = 0 } = {}) {
     const R = config.rubble;
+    const V = R.volley;
     const to = landingOf(count, R);
     const far = Math.hypot(to[0] - from[0], to[2] - from[2]);
     const scale = titan.build.height / 100;
-    const hp = Math.round(R.health * scale);
+    const part = of > 1;
+    const hp = Math.round(R.health * scale * (part ? V.health : 1));
     return {
         id,
         by: titan.id,
@@ -72,10 +87,10 @@ export function createRock(id, titan, from, count, config, level) {
         to,
         // Over the ground it flies at one speed, so a throw from further
         // off is longer in the air.
-        seconds: far / R.speed,
-        peak: far * R.peak,
+        seconds: far / (R.speed * (1 - nth * V.slower)),
+        peak: far * R.peak * (1 + nth * V.higher),
         t: 0,
-        size: R.size * titan.build.height,
+        size: R.size * titan.build.height * (part ? V.size : 1),
         hp,
         maxHp: hp,
         damage: (R.damage[titan.kind] || R.damage.walker) * level.titanDamage

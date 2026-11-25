@@ -68,7 +68,7 @@ export const SOUNDING = Object.freeze([
     'fired', 'hit', 'ground', 'burst', 'footfall', 'reload-start', 'reload-end',
     'released', 'breach', 'risen', 'windup', 'strike', 'stagger', 'death', 'throw', 'rock', 'rock-shattered',
     'rock-landed', 'call', 'repair-start', 'strike-marked', 'icon-shown', 'icon-taken', 'weapon',
-    'belt-empty', 'damaged'
+    'belt-empty', 'damaged', 'hazard-hit', 'hazard-blown'
 ]);
 
 /** The voice each weapon's shot is. */
@@ -279,6 +279,14 @@ export function hear(hearing, events, listener, S, {
                 break;
             case 'ground':
                 say('dirt', event.point);
+                break;
+            // A jet or a truck on the field (hazards.js): a round striking
+            // something hard, and, gone up, as heavy a blast as a bomb's.
+            case 'hazard-hit':
+                if (!BURST[event.weapon]) say('stone', event.point);
+                break;
+            case 'hazard-blown':
+                say('bomb', event.point);
                 break;
             case 'burst':
                 say(BURST[event.weapon] || 'blast', event.point);

@@ -37,8 +37,13 @@
 import { cityShore, cityGround } from './skyline.min.js';
 import {
     airlinerParts, mastParts, truckParts, towerParts, cabParts, hangarParts, tankParts,
-    thresholdMarks, pavedSpots, craterSpots, capSpots
+    thresholdMarks, pavedSpots, craterSpots, capSpots, lightSpots, barricadeSpots, mastSpots, flattenSpots
 } from './landmarks.min.js';
+
+// Where the things a foot can knock down stand. They live in landmarks.js
+// since the rules began to read them (hazards.js), and are still to be had
+// from here.
+export { lightSpots, barricadeSpots, mastSpots, flattenSpots };
 import { solidOf, lumpOf, partMaterial, stood, flattenable } from './landmarkview.min.js';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -120,44 +125,12 @@ export function barSpots(runway) {
     return out;
 }
 
-/** The runway's edge lights, both edges. */
-export function lightSpots(runway) {
-    const out = [];
-    for (const range of spaced(runway.lights.every, -runway.to, runway.lights.every)) {
-        for (const side of [-1, 1]) out.push({ x: side * runway.half, z: -range });
-    }
-    return out;
-}
-
-/** Where each airliner of the barricade stands: its middle, which way its
- *  nose points along the line (`nose`, -1 or 1), and the turn that is. */
-export function barricadeSpots(barricade) {
-    return spaced(barricade.from, barricade.to, barricade.every).map((x, i) => ({
-        x, z: -barricade.range, nose: i % 2 === 0 ? 1 : -1, turn: i % 2 === 0 ? 0 : Math.PI
-    }));
-}
-
 /** Every mark of paint on the runway: its stripes, its bars, the bars of
  *  its threshold and its number. */
 export function runwayMarks(world) {
     return [...stripeSpots(world.runway), ...barSpots(world.runway), ...thresholdMarks(world)];
 }
 
-/** Everything a foot can flatten, and where (landmarks.js createLandmarks). */
-export function flattenSpots(config) {
-    const world = config.world;
-    return {
-        airliners: barricadeSpots(world.barricade),
-        masts: mastSpots(world.masts),
-        trucks: world.trucks,
-        lights: lightSpots(world.runway)
-    };
-}
-
-/** Where the light masts stand. */
-export function mastSpots(masts) {
-    return spaced(masts.from, masts.to, masts.every).map((x) => ({ x, z: -masts.range }));
-}
 
 // ---- Builders ---------------------------------------------------------------
 
