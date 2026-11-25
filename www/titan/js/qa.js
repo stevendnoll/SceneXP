@@ -54,6 +54,12 @@
  *                               opens and as a run begins (a minus is left),
  *                               for a look at a flank
  *                               (near, far), while its place is being chosen
+ *   ?sound=on                   the sound's boxes ticked as the page opens.
+ *                               A browser still plays nothing until a press,
+ *                               so it is heard from Take your post on
+ *   ?board                      the sound board: every voice alone, at the
+ *                               gun or at three distances, and a few short
+ *                               sequences to judge by ear (board.js)
  *
  * A PHONE IS NOT LOCALHOST. A phone opening Steve's Mac over the house
  * network sees an address like 192.168.1.20, so the private network ranges
@@ -84,7 +90,7 @@ export const NO_QA = Object.freeze({
     pose: null, distance: null, look: null, stage: null, walk: null, fog: true, stats: false, frozen: false,
     start: null, difficulty: null, card: null, end: null, strike: null, weapon: null, shot: null,
     weather: null, flash: null, wheel: null, thin: false, ambient: null, fogOn: false, death: null, rise: null,
-    zoom: null, yaw: null
+    zoom: null, yaw: null, sound: false, board: false
 });
 
 const DIFFICULTIES = ['easy', 'medium', 'hard'];
@@ -164,7 +170,11 @@ export function qaOptions(search, config) {
         // to the left) as the page opens and as a run begins, for a look
         // at a flank. Held to the seat's own limit.
         yaw: /^-?\d{1,2}$/.test(params.get('yaw') || '')
-            ? Math.max(-config.seat.yawLimit, Math.min(config.seat.yawLimit, Number(params.get('yaw')) * Math.PI / 180)) : null
+            ? Math.max(-config.seat.yawLimit, Math.min(config.seat.yawLimit, Number(params.get('yaw')) * Math.PI / 180)) : null,
+        // The sound chosen for the visitor, which a press still has to
+        // start, and the board.
+        sound: params.get('sound') === 'on',
+        board: params.has('board')
     };
 }
 

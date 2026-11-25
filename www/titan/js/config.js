@@ -2085,6 +2085,234 @@ export const TITAN_CONFIG = Object.freeze({
 
     // ---- Rendering --------------------------------------------------------------
 
+    // ---- Sound (TASKS T8, PRD 17) -------------------------------------------
+    //
+    // Every sound is made here, from oscillators and one buffer of noise.
+    // sound.js decides what is heard, when and from where. audio.js plays it.
+    //
+    // A VOICE IS A LIST OF LAYERS, and each layer is either a sine `tone` at
+    // `hz` or `noise` through a filter of that type at `hz` with Q `q`.
+    // Either may glide to `to` hertz over `glide` seconds. Each rises over
+    // `attack` seconds, from `at` seconds into the voice, and falls away
+    // with the time constant `decay` (about seven of them to silence).
+    //
+    // A LAYER'S `gain` IS ITS LOUDNESS, as an RMS level, whatever its
+    // filter's width: audio.js divides a noise layer by how much of the
+    // spectrum its filter passes (sound.js noiseShare). High Water found the
+    // hard way that otherwise a filter's width decides loudness and the gain
+    // number decides nearly nothing.
+    //
+    // EVERY FILTER'S Q IS SET HERE, never left to the browser's default,
+    // which rings. A LOWPASS'S Q IS IN DECIBELS in Web Audio: -3 is flat, no
+    // peak at all (Butterworth), and 0 already peaks. A bandpass's is a
+    // plain ratio, and under 1 is broad.
+    //
+    // A PHONE PLAYS ALMOST NOTHING UNDER ABOUT 500 HERTZ, so every deep voice
+    // carries a layer in the middle (marked "phone") that a handset can play.
+    sound: {
+        // How loud it all is, and the moment ahead of the audio clock a cue
+        // is scheduled at (a change at currentTime is already in the past).
+        master: 0.5,
+        ahead: 0.02,
+        // How fast the master follows a silence (seconds, a time constant),
+        // and how long after it has gone quiet the audio is put to sleep, so
+        // a paused game or a muted one costs no battery.
+        fade: 0.04,
+        overFade: 0.5,
+        sleepAfter: 0.6,
+        // At most this many voices sound at once. A voice marked `keep`
+        // (the visitor's own shots, a titan's footfall, a blast) always
+        // plays. Past the cap, the rest wait for room.
+        cap: 40,
+        mobileCap: 24,
+        // Meters a second.
+        speed: 343,
+        // The distance a voice is at its full level unless it says, and how
+        // its level falls past that (1 is the inverse distance law).
+        ref: 120,
+        rolloff: 1,
+        // Never all the way to one ear.
+        pan: { width: 0.75 },
+        // The air's lowpass: `near` hertz at `at` meters, falling with the
+        // distance to the power `power`, and never under `floor`.
+        air: { near: 9000, at: 60, power: 0.9, floor: 650, q: -3 },
+        // The share sent to the echo grows from a voice's own `wet` toward
+        // `far`, reached at `at` meters.
+        wet: { far: 0.7, at: 700 },
+        // The echo off the city: a made-up room, decaying noise darkening
+        // as it falls (audio.js reverbOf). Shorter on a phone.
+        reverb: { seconds: 2.4, mobileSeconds: 1.6, predelay: 0.03, bright: 0.55, dark: 0.06, level: 0.55 },
+        // A limiter on the way out, so the moments when everything lands at
+        // once cannot clip.
+        limiter: { threshold: -10, knee: 6, ratio: 12, attack: 0.003, release: 0.25 },
+
+        // THE BED: wind and a far rumble, under everything, always. The wind
+        // rises with the storm, and the whole bed steps back while the
+        // visitor fires (`duck`, released over `release` seconds), so the
+        // background is always quieter than the visitor (PRD 7.3).
+        bed: {
+            wind: {
+                calm: 0.035,
+                storm: 0.09,
+                // Two broad bands, the second fainter: a wind, not a hiss.
+                // Nothing over two kilohertz (High Water's hiss).
+                bands: [{ hz: 420, q: 0.6, gain: 1 }, { hz: 950, q: 0.8, gain: 0.45 }],
+                // Gusts: two slow swells that never line up.
+                gusts: [{ hz: 0.11, depth: 0.3 }, { hz: 0.047, depth: 0.25 }]
+            },
+            rumble: { level: 0.05, hz: 110, q: -3 },
+            duck: 0.5,
+            release: 0.6,
+            attack: 0.06,
+            // How slowly the wind and the rumble follow the storm (seconds,
+            // a time constant).
+            swell: 0.8,
+            // The visitor counts as firing for this long after a round.
+            firing: 0.15,
+            // A change in the bed's levels smaller than this is not sent,
+            // so a steady storm does not hand the audio thread a new event
+            // every frame.
+            still: 0.002
+        },
+
+        voices: {
+            // THE MACHINE GUN: a low chug, not a hiss (PRD 17.5), because ten
+            // of it a second is the sound most at risk of tiring the ear. A
+            // thump that drops in pitch, the blast's chest, a body in the
+            // middle (phone), and the faintest crack. tests/titan-audio
+            // measures its energy over two kilohertz from the filters.
+            gun: {
+                bus: 'gun', keep: true, gap: 0, wet: 0.12,
+                vary: { pitch: 0.04, level: 0.12 },
+                layers: [
+                    { tone: true, hz: 150, to: 55, glide: 0.045, gain: 0.5, attack: 0.002, decay: 0.05 },
+                    { noise: 'lowpass', hz: 420, q: -3, gain: 0.3, attack: 0.001, decay: 0.045 },
+                    { noise: 'bandpass', hz: 900, q: 0.9, gain: 0.2, attack: 0.001, decay: 0.03 },
+                    { noise: 'bandpass', hz: 1600, q: 1, gain: 0.07, attack: 0.0005, decay: 0.012 }
+                ]
+            },
+            // Flak: heavier and slower than the gun.
+            flak: {
+                bus: 'gun', keep: true, gap: 0, wet: 0.18,
+                vary: { pitch: 0.05, level: 0.1 },
+                layers: [
+                    { tone: true, hz: 120, to: 45, glide: 0.07, gain: 0.55, attack: 0.002, decay: 0.09 },
+                    { noise: 'lowpass', hz: 380, q: -3, gain: 0.34, attack: 0.001, decay: 0.08 },
+                    { noise: 'bandpass', hz: 750, q: 0.8, gain: 0.24, attack: 0.001, decay: 0.05 },
+                    { noise: 'bandpass', hz: 1400, q: 1, gain: 0.07, attack: 0.0005, decay: 0.02 }
+                ]
+            },
+            // A rocket leaving the rail: a thump and a rising rush.
+            rocket: {
+                bus: 'gun', keep: true, gap: 0, wet: 0.2,
+                vary: { pitch: 0.05, level: 0.08 },
+                layers: [
+                    { tone: true, hz: 90, to: 60, glide: 0.08, gain: 0.4, attack: 0.002, decay: 0.07 },
+                    { noise: 'bandpass', hz: 500, to: 1500, glide: 0.45, q: 1.1, gain: 0.3, attack: 0.04, decay: 0.22 },
+                    { noise: 'lowpass', hz: 300, q: -3, gain: 0.24, attack: 0.01, decay: 0.25 }
+                ]
+            },
+            // The lance: a charge that climbs, a heavy body, and a sizzle
+            // that falls away.
+            lance: {
+                bus: 'gun', keep: true, gap: 0, wet: 0.3,
+                vary: { pitch: 0.02, level: 0.05 },
+                layers: [
+                    { tone: true, hz: 160, to: 640, glide: 0.12, gain: 0.18, attack: 0.01, decay: 0.22 },
+                    { tone: true, hz: 80, to: 48, glide: 0.3, gain: 0.5, attack: 0.005, decay: 0.35 },
+                    { noise: 'bandpass', hz: 1200, to: 300, glide: 0.5, q: 0.9, gain: 0.24, attack: 0.004, decay: 0.3 }
+                ]
+            },
+            // A round on stone, out on the field: a chip and a knock. Small,
+            // late and dull from far off.
+            stone: {
+                bus: 'world', gap: 0.05, ref: 120, wet: 0.25,
+                vary: { pitch: 0.08, level: 0.2 },
+                layers: [
+                    { noise: 'bandpass', hz: 1250, q: 1.1, gain: 0.26, attack: 0.0005, decay: 0.018 },
+                    { noise: 'bandpass', hz: 520, q: 0.9, gain: 0.26, attack: 0.001, decay: 0.035 }
+                ]
+            },
+            // A weak point hit: the reticle's mark, heard at once and not
+            // from the field. Two soft tones a fifth apart, and no more than
+            // about eight a second however long a seam is held.
+            mark: {
+                bus: 'hud', gap: 0.12, wet: 0,
+                vary: { pitch: 0, level: 0 },
+                layers: [
+                    { tone: true, hz: 1046, gain: 0.08, attack: 0.002, decay: 0.07 },
+                    { tone: true, hz: 1568, gain: 0.045, attack: 0.002, decay: 0.05 }
+                ]
+            },
+            // A round into the ground.
+            dirt: {
+                bus: 'world', gap: 0.07, ref: 120, wet: 0.2,
+                vary: { pitch: 0.08, level: 0.2 },
+                layers: [
+                    { noise: 'bandpass', hz: 340, q: 0.8, gain: 0.26, attack: 0.001, decay: 0.05 },
+                    { noise: 'bandpass', hz: 700, q: 0.9, gain: 0.12, attack: 0.001, decay: 0.03 }
+                ]
+            },
+            // A rocket's blast: a drop into the depths, a roar that darkens,
+            // a crack, and debris in the middle (phone).
+            blast: {
+                bus: 'world', keep: true, gap: 0, ref: 220, wet: 0.45,
+                vary: { pitch: 0.06, level: 0.08 },
+                layers: [
+                    { tone: true, hz: 75, to: 32, glide: 0.3, gain: 0.7, attack: 0.004, decay: 0.35 },
+                    { noise: 'lowpass', hz: 1600, to: 220, glide: 0.5, q: -3, gain: 0.5, attack: 0.002, decay: 0.4 },
+                    { noise: 'bandpass', hz: 1000, q: 0.8, gain: 0.22, attack: 0.001, decay: 0.05 },
+                    { noise: 'bandpass', hz: 520, q: 0.7, gain: 0.28, at: 0.06, attack: 0.02, decay: 0.5 }
+                ]
+            },
+            // A flak shell bursting in the air: sharper and thinner than a
+            // blast.
+            airburst: {
+                bus: 'world', gap: 0.05, ref: 160, wet: 0.4,
+                vary: { pitch: 0.07, level: 0.12 },
+                layers: [
+                    { noise: 'bandpass', hz: 950, q: 0.8, gain: 0.3, attack: 0.001, decay: 0.045 },
+                    { tone: true, hz: 70, to: 40, glide: 0.2, gain: 0.35, attack: 0.003, decay: 0.18 },
+                    { noise: 'lowpass', hz: 600, q: -3, gain: 0.22, attack: 0.005, decay: 0.25 }
+                ]
+            },
+            // A TITAN'S FOOT COMING DOWN, the sound that sells the scale: a
+            // sub-bass drop, the ground's rumble, a crunch (phone), and
+            // debris settling after. A Walker (`size.of` meters tall) is the
+            // reference. Taller is louder and deeper.
+            footfall: {
+                bus: 'world', keep: true, gap: 0, ref: 260, wet: 0.5,
+                vary: { pitch: 0.05, level: 0.1 },
+                size: { of: 100, louder: 0.6, deeper: 0.3 },
+                layers: [
+                    { tone: true, hz: 44, to: 27, glide: 0.5, gain: 0.8, attack: 0.02, decay: 0.55 },
+                    { noise: 'lowpass', hz: 150, q: -3, gain: 0.55, attack: 0.03, decay: 0.7 },
+                    { noise: 'bandpass', hz: 480, q: 0.8, gain: 0.3, attack: 0.008, decay: 0.16 },
+                    { noise: 'bandpass', hz: 900, q: 0.9, gain: 0.11, at: 0.09, attack: 0.03, decay: 0.35 }
+                ]
+            },
+            // A belt going in: three clacks.
+            reload: {
+                bus: 'gun', gap: 0, wet: 0.05,
+                vary: { pitch: 0.03, level: 0.05 },
+                layers: [
+                    { noise: 'bandpass', hz: 1500, q: 1.4, gain: 0.2, attack: 0.0005, decay: 0.015 },
+                    { noise: 'bandpass', hz: 1100, q: 1.2, gain: 0.17, at: 0.11, attack: 0.0005, decay: 0.02 },
+                    { noise: 'bandpass', hz: 700, q: 1, gain: 0.17, at: 0.24, attack: 0.001, decay: 0.03 }
+                ]
+            },
+            // And the bolt run home.
+            reloaded: {
+                bus: 'gun', gap: 0, wet: 0.08,
+                vary: { pitch: 0.03, level: 0.05 },
+                layers: [
+                    { noise: 'bandpass', hz: 850, q: 1.1, gain: 0.28, attack: 0.001, decay: 0.035 },
+                    { tone: true, hz: 180, to: 120, glide: 0.04, gain: 0.28, attack: 0.002, decay: 0.05 }
+                ]
+            }
+        }
+    },
+
     render: {
         maxPixelRatio: 2,
         mobilePixelRatio: 1.5

@@ -974,6 +974,43 @@
     accent-color: var(--ui-accent);
 }
 
+/* ---- The sound (T8) ----
+   A box on the briefing and the pause card, centered over the button it
+   sits above, with a line on the briefing saying what it brings. */
+
+.td-sound {
+    justify-content: center;
+    margin: 0.2rem auto 0.5rem;
+    max-width: 28rem;
+    text-align: left;
+}
+
+.td-sound-note {
+    display: block;
+    font-size: 0.86rem;
+    line-height: 1.35;
+    color: var(--ui-subtitle);
+}
+
+/* The speaker button, beside pause on the top-right ladder (a 50px button
+   and a 12px gap, styles-1.0.0.css). It shows waves when the sound is on
+   and a cross when it is off, and never fills: a tinted resting button
+   reads as one already pressed (www/leaves). */
+.sound-btn {
+    top: 20px;
+    right: 82px;
+}
+
+.sound-btn[aria-pressed="false"] .sound-waves,
+.sound-btn[aria-pressed="true"] .sound-off {
+    display: none;
+}
+
+.sound-btn:focus-visible {
+    outline: 3px solid #fff;
+    outline-offset: 2px;
+}
+
 @media (max-width: 420px) {
     .td-card {
         padding: 1.2rem 1rem 1.1rem;

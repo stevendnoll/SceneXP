@@ -89,7 +89,7 @@ describe('what an address asks for', () => {
             pose: 'walker', distance: 200, look: 'up', stage: null, walk: null, fog: false, stats: true, frozen: true,
             start: null, difficulty: null, card: null, end: null, strike: null, weapon: null, shot: null,
             weather: null, flash: null, wheel: null, thin: false, ambient: null, fogOn: false, death: null, rise: null,
-            zoom: null, yaw: null
+            zoom: null, yaw: null, sound: false, board: false
         });
         expect(ask('?look=down').look).toBeNull();
     });
@@ -349,5 +349,23 @@ describe('the setting\'s addresses (TASKS E1)', () => {
         const all = ask('?pose=apex&d=160&look=up&weather=0.6&wheel=far&flash=0.1&stats');
         expect(all).toMatchObject({ pose: 'apex', distance: 160, look: 'up', stats: true, weather: 0.6, wheel: 'far', flash: 0.1 });
         expect(NO_QA).toMatchObject({ weather: null, flash: null, wheel: null });
+    });
+});
+
+describe('the sound\'s addresses (TASKS T8)', () => {
+    test('?sound=on ticks the sound\'s boxes, and nothing else does', () => {
+        expect(ask('?sound=on').sound).toBe(true);
+        for (const bad of ['', '?sound', '?sound=1', '?sound=ON', '?sound=off', '?sound=yes']) {
+            expect([bad, ask(bad).sound]).toEqual([bad, false]);
+        }
+        expect(NO_QA.sound).toBe(false);
+    });
+
+    test('?board puts the sound board up, with or without a value, beside any other address', () => {
+        expect(ask('?board').board).toBe(true);
+        expect(ask('?board=1').board).toBe(true);
+        expect(ask('?boards').board).toBe(false);
+        expect(ask('?board&sound=on&pose=walker&d=300')).toMatchObject({ board: true, sound: true, pose: 'walker', distance: 300 });
+        expect(NO_QA.board).toBe(false);
     });
 });

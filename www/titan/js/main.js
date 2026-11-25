@@ -48,9 +48,17 @@
  * counting, and that clock runs on with the frames, so a strike on its way
  * when the line falls still arrives while the last titan comes down.
  *
+ * THE SOUND (T8) IS OFF ON EVERY ARRIVAL. It is chosen from a box on the
+ * briefing card or the pause card, the speaker button on the HUD, or M,
+ * and each of those presses is the gesture a browser needs. The events
+ * that are drawn are the events that are heard (`handle`, sound.js), and
+ * the run's own silences, a pause, a hidden tab and the end card, are
+ * passed on wherever a card changes (`syncSound`).
+ *
  * What is NOT here yet, on purpose. The proof-of-work gate and the usage
- * pings arrive together at T11. Sound is T8, and the opening and the two
- * ending shots are T9.
+ * pings arrive together at T11. The rest of the sound (titans' calls,
+ * deaths, the radio, the strike, the storm) is T8's second round, and the
+ * opening and the two ending shots are T9.
  *
  * ON A LOCAL SERVER the address can name a moment to hold for a screenshot
  * (qa.js): a posed titan, a run started part way in, a card held open.
@@ -101,6 +109,8 @@ import {
 import { createTeach, stepTeach, factsOf, promptText, howToPlay } from './teach.min.js';
 import { createStore } from './store.min.js';
 import { isQaHost, qaOptions, strikeSpot, NO_QA, fpsOf, statsLines } from './qa.min.js';
+import { createHearing, resetHearing, hear } from './sound.min.js';
+import { createAudio } from './audio.min.js';
 
 const LEVELS = ['easy', 'medium', 'hard'];
 const CARDS = ['briefing', 'pause', 'settings', 'end'];
@@ -135,7 +145,9 @@ const state = {
     weather: 0,
     flash: 0,
     // Whether the scene has its fog (config `fog.on`, or `?fog=on`).
-    foggy: false
+    foggy: false,
+    // Whether the tab is hidden, which holds the sound as a pause does.
+    hidden: false
 };
 
 let qa = NO_QA;
@@ -216,6 +228,13 @@ let teach = null;
 let result = null;
 let stats = null;
 let cleanupController = null;
+// The sound (audio.js), and what each voice last said (sound.js).
+let audio = null;
+const hearing = createHearing();
+// The sound board holding the bed back as if firing, until this clock, and
+// holding the storm's wind up.
+let boardFiring = 0;
+let boardStorm = false;
 let last = 0;
 let clock = 0;
 let accumulator = 0;
@@ -374,7 +393,7 @@ async function init() {
         'pause-home-link', 'settings-done-btn', 'look-speed', 'look-speed-value', 'invert-look',
         'calm-effects', 'show-prompts', 'end-title', 'end-summary', 'end-time', 'end-felled', 'end-accuracy',
         'end-weak', 'end-calls', 'end-best', 'end-best-label', 'again-btn', 'end-note', 'end-level-btn',
-        'forget-best-btn', 'end-home-link', 'zoom-btn'
+        'forget-best-btn', 'end-home-link', 'zoom-btn', 'sound-briefing', 'sound-pause', 'sound-btn'
     ];
     for (const id of ids) el[id] = document.getElementById(id);
     el.canvas = el['game-canvas'];
@@ -435,6 +454,10 @@ async function init() {
     strikeView = createStrikeView(stage.scene, CONFIG);
     welder = createWelder(bursts, CONFIG);
     hud = createHud({ doc: document, config: CONFIG, touch: state.mobile, foggy: state.foggy });
+    // Off on every arrival, and nothing built until the visitor asks. A QA
+    // address may tick the boxes, and a press still has to start it.
+    audio = createAudio(CONFIG.sound, { mobile: state.mobile });
+    if (qa.sound) audio.setOn(true, { chosen: false });
 
     cleanupController = new AbortController();
     const signal = cleanupController.signal;
@@ -468,6 +491,7 @@ async function init() {
     setupEventListeners(signal);
     fillBriefing();
     fillSettings();
+    reflectSound();
     // One frame's worth of everything in place, so the shaders warmed below
     // are the ones the first real frame draws.
     const first = frozen || walkPlacement(build, lane, state.walked, CONFIG.gait);
@@ -498,6 +522,7 @@ async function init() {
 
     if (isQaHost()) installQaHooks();
     if (qa.stats) installStats();
+    if (qa.board) await installSoundBoard();
 
     initGameState({});
     onStateChange((next) => { state.phase = next; });
@@ -621,6 +646,7 @@ function setChromeVisible(on) {
     if (el['fire-btn']) el['fire-btn'].classList.toggle('visible', on);
     if (el['zoom-btn']) el['zoom-btn'].classList.toggle('visible', on);
     if (el['pause-btn']) el['pause-btn'].classList.toggle('visible', on && run);
+    if (el['sound-btn']) el['sound-btn'].classList.toggle('visible', on && run);
 }
 
 /** Put one card up (or none), and focus its primary action. */
@@ -639,6 +665,8 @@ function showCard(name) {
         // Space is the trigger. It must not press whatever was focused last.
         document.activeElement.blur();
     }
+    // Every pause, resume, start and end passes through here.
+    syncSound();
 }
 
 function releaseMouse() {
@@ -709,6 +737,70 @@ function openSettings(from) {
     settingsFrom = from;
     fillSettings();
     showCard('settings');
+}
+
+// ---- The sound ------------------------------------------------------------------
+
+/**
+ * Whether a key pressed here belongs to a box being typed into, and not to
+ * the page. A tick box, a radio or a slider takes no letters, so M still
+ * reaches the page from those: every card here is buttons and boxes.
+ */
+export function typesText(target) {
+    if (!target) return false;
+    if (target.isContentEditable) return true;
+    const tag = target.tagName ? String(target.tagName).toUpperCase() : '';
+    if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    if (tag !== 'INPUT') return false;
+    const type = String(target.type || 'text').toLowerCase();
+    return !['checkbox', 'radio', 'range', 'button', 'submit', 'reset', 'color', 'file'].includes(type);
+}
+
+/** Every control that shows the sound agrees with it: the two boxes and
+ *  the speaker button. */
+function reflectSound() {
+    const on = Boolean(audio && audio.isOn());
+    for (const id of ['sound-briefing', 'sound-pause']) {
+        if (el[id]) el[id].checked = on;
+    }
+    const button = el['sound-btn'];
+    if (button) {
+        button.setAttribute('aria-pressed', on ? 'true' : 'false');
+        button.setAttribute('title', on ? 'Sound on (M)' : 'Sound off (M)');
+    }
+}
+
+/**
+ * The visitor turned the sound on or off, from a box, the speaker button or
+ * M. Each is a gesture, which is what lets a browser start the sound.
+ * During a run a line on the HUD says so too, beside the button's own
+ * change, so a muted visitor sees it as plainly as one who can hear.
+ */
+function chooseSound(on) {
+    syncSound();
+    audio.setOn(on);
+    reflectSound();
+    if (state.mode === 'game' && gunIsLive()) hud.notice(on ? 'Sound on.' : 'Sound off.', clock);
+}
+
+/** The game's own two silences: held while a run is paused or while the
+ *  tab is hidden, and over once the end card is up (PRD 17.6). A run left
+ *  for the briefing is no longer paused (the game state part's `resetRun`
+ *  puts the phase back to the briefing), and the briefing has the bed. */
+function syncSound() {
+    if (!audio) return;
+    audio.silence({ held: state.phase === 'paused' || state.hidden, over: state.card === 'end' });
+}
+
+/** Where the sound is heard from: the eye, turned with the gun. */
+function listener() {
+    return { x: EYE.x, y: EYE.y, z: EYE.z, yaw: aim ? aim.state.yaw : 0 };
+}
+
+/** A titan's height in meters, for its footfall, or nothing if it is gone. */
+function heightOf(id) {
+    const titan = sim ? sim.state.titans.find((one) => one.id === id) : null;
+    return titan ? titan.build.height : 0;
 }
 
 // ---- The mouse ----------------------------------------------------------------
@@ -812,6 +904,7 @@ function startRun(difficulty, { skip = 0 } = {}) {
     losses = 0;
     firedAt = -Infinity;
     firingSince = null;
+    resetHearing(hearing);
     // Everything a foot flattened is standing again.
     marks = createLandmarks(flattenSpots(CONFIG));
     world.reset();
@@ -922,14 +1015,24 @@ function setupEventListeners(signal) {
     ['gesturestart', 'gesturechange', 'gestureend'].forEach((type) =>
         document.addEventListener(type, (e) => e.preventDefault(), { passive: false, signal }));
 
+    // A press that begins or resumes a run is also the moment a browser
+    // will let the sound start or wake (audio.js `wake`), so each of them
+    // wakes it first.
     on('start-btn', 'click', () => {
         const level = chosenLevel();
+        audio.wake();
         withMouse(() => startRun(level), 'briefing-note');
     });
     on('briefing-settings-btn', 'click', () => openSettings('briefing'));
     on('pause-btn', 'click', () => pause());
-    on('resume-btn', 'click', () => resume());
-    on('restart-btn', 'click', () => withMouse(() => startRun(state.difficulty), 'pause-note'));
+    on('resume-btn', 'click', () => {
+        audio.wake();
+        resume();
+    });
+    on('restart-btn', 'click', () => {
+        audio.wake();
+        withMouse(() => startRun(state.difficulty), 'pause-note');
+    });
     on('pause-level-btn', 'click', () => toBriefing());
     on('pause-settings-btn', 'click', () => openSettings('pause'));
     on('settings-done-btn', 'click', () => {
@@ -940,7 +1043,22 @@ function setupEventListeners(signal) {
         on(id, 'input', () => readSettings());
         on(id, 'change', () => readSettings());
     }
-    on('again-btn', 'click', () => withMouse(() => startRun(state.difficulty), 'end-note'));
+    on('again-btn', 'click', () => {
+        audio.wake();
+        withMouse(() => startRun(state.difficulty), 'end-note');
+    });
+    // The sound, from its four places: a box on the briefing card and one
+    // on the pause card, the speaker button on the HUD, and M.
+    for (const id of ['sound-briefing', 'sound-pause']) {
+        on(id, 'change', () => chooseSound(Boolean(el[id].checked)));
+    }
+    on('sound-btn', 'click', () => chooseSound(!audio.isOn()));
+    document.addEventListener('keydown', (event) => {
+        if (event.defaultPrevented || event.repeat || event.code !== 'KeyM') return;
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        if (typesText(event.target)) return;
+        chooseSound(!audio.isOn());
+    }, { signal });
     on('end-level-btn', 'click', () => toBriefing());
     on('forget-best-btn', 'click', () => {
         store.forgetBests();
@@ -960,15 +1078,25 @@ function setupEventListeners(signal) {
 
     // A hidden tab, and a page put away in the back and forward cache, both
     // come back paused and never to a gun that is already live.
+    // And a hidden tab is silent whatever card is up, the briefing's bed
+    // included.
     document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'hidden') pause();
+        state.hidden = document.visibilityState === 'hidden';
+        if (state.hidden) pause();
+        syncSound();
     }, { signal });
-    window.addEventListener('pagehide', () => pause(), { signal });
+    window.addEventListener('pagehide', () => {
+        state.hidden = true;
+        pause();
+        syncSound();
+    }, { signal });
     // A page brought back from that cache runs nothing by itself. Another
     // tab may have set a best time or a setting since.
     window.addEventListener('pageshow', (event) => {
         if (!event || !event.persisted) return;
+        state.hidden = document.visibilityState === 'hidden';
         pause();
+        syncSound();
         settings = store.settings();
         applySettings();
         if (state.card === 'briefing') fillBriefing();
@@ -1111,6 +1239,11 @@ function handle(events, healthBefore) {
                 break;
             default:
         }
+    }
+    // And heard: the same events, late and dull from far off (sound.js).
+    // Nothing is worked out for a visitor who has the sound off.
+    if (audio.isOn()) {
+        audio.play(hear(hearing, events, listener(), CONFIG.sound, { time: sim.state.time, sizeOf: heightOf }));
     }
     hud.speak(sentencesFor(events, {
         titans: sim.state.titans, maxHealth: sim.state.maxHealth, healthBefore, total: sim.state.total
@@ -1594,9 +1727,19 @@ export function frame(delta) {
     if (state.mode === 'game') frameGame(delta, pointed);
     else frameQa(delta, pointed);
     frameSetting(delta);
+    frameBed();
     hud.tick(clock);
     stage.draw(delta);
     if (stats) updateStats(delta);
+}
+
+/** The bed, a frame at a time: as far into the storm as the look is, and
+ *  stepping back while the visitor fires (or the sound board says so). */
+function frameBed() {
+    if (!audio.isOn()) return;
+    const firing = (sim !== null && state.phase === 'playing' && sim.state.time - firedAt < CONFIG.sound.bed.firing)
+        || clock < boardFiring;
+    audio.bed({ weather: boardStorm ? 1 : state.weather, firing });
 }
 
 // ---- QA aids, on a local server only --------------------------------------
@@ -1636,6 +1779,38 @@ function updateStats(delta) {
     stats.seconds = 0;
 }
 
+/**
+ * The sound board (`?board`, board.js): each voice alone, and the
+ * sequences. Pressing anything on it turns the sound on, since a press is
+ * the gesture that lets it start. Fetched only when asked for, so no
+ * visitor ever downloads it.
+ */
+async function installSoundBoard() {
+    const { installBoard, boardSequence, boardCue } = await import('./board.min.js');
+    const heard = () => {
+        if (!audio.isOn()) chooseSound(true);
+        audio.wake();
+    };
+    installBoard({
+        doc: document,
+        onVoice(voice, range) {
+            heard();
+            const cue = boardCue(voice, range, listener(), CONFIG.sound);
+            if (cue) audio.play([cue]);
+        },
+        onSequence(name) {
+            heard();
+            const { cues, firing } = boardSequence(name, listener(), CONFIG.sound);
+            boardFiring = clock + firing;
+            audio.play(cues);
+        },
+        onStorm(on) {
+            heard();
+            boardStorm = on;
+        }
+    });
+}
+
 /** Console hooks for the screenshot pass. */
 function installQaHooks() {
     // Where the run is and what the gun is doing, right now.
@@ -1671,6 +1846,7 @@ export function getState() {
         motes: motes ? motes.state() : null,
         breaches: breaches ? breaches.state() : null,
         shake: shake.trauma,
+        sound: audio ? audio.state() : null,
         losses,
         city: cityView ? cityView.state() : null,
         flattened: marks ? marks.flattened : 0,
@@ -1735,5 +1911,5 @@ if (typeof document !== 'undefined') {
 export { init };
 export const __test__ = {
     pause, resume, startRun, toBriefing, onLockChange, lockRefused, showEnd, hasWebGL, disposeGameState,
-    sim: () => sim, aim: () => aim
+    sim: () => sim, aim: () => aim, audio: () => audio
 };

@@ -1,0 +1,562 @@
+// © 2026 Continuum Commerce LLC. MIT licensed.
+/**
+ * The sound, played (www/titan/js/audio.js, TASKS T8), against a recording
+ * AudioContext (tests/helpers/fake-audio.mjs).
+ *
+ * MOSTLY ABOUT SILENCE, as the PRD is (17.2, 17.6): no AudioContext until
+ * the visitor asks, a browser without Web Audio or one that refuses left
+ * quiet and unbroken, each of the three silences holding the master at
+ * nothing, and a silent game put to sleep.
+ *
+ * THEN THE SOUND ITSELF, worked out from the graph the code built, with
+ * this file's OWN copy of the Web Audio spec's filter formulas (not
+ * sound.js's), so a mistake in the code's arithmetic cannot agree with
+ * itself here: every filter's Q chosen; a noise layer's gain is its
+ * loudness whatever its filter's width; the gun is a low chug, with almost
+ * none of its energy above two kilohertz; nothing piles up; a crowd of
+ * small sounds never crowds out the gun or a footfall.
+ */
+import { installFakeAudio, endAll, reaches } from './helpers/fake-audio.mjs';
+
+const { createAudio, fillReverb } = await import('../www/titan/js/audio.js');
+const { cueOf } = await import('../www/titan/js/sound.js');
+const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
+
+const S = CONFIG.sound;
+const EYE = { x: 0, y: CONFIG.seat.eyeHeight, z: 0, yaw: 0 };
+const spot = (range) => [0, 0, -range];
+const still = () => 0.5;
+
+let win;
+let nav;
+let record;
+let timers;
+
+/** Timers the test runs by hand. */
+function handTimers() {
+    const list = [];
+    return {
+        list,
+        set(fn, ms) { list.push({ fn, ms, done: false }); return list.length - 1; },
+        clear(id) { if (list[id]) list[id].done = true; },
+        runAll() { for (const t of list) if (!t.done) { t.done = true; t.fn(); } }
+    };
+}
+
+function make(options = {}) {
+    timers = handTimers();
+    return createAudio(S, { win: () => win, nav: () => nav, rng: still, timers, ...options });
+}
+
+beforeEach(() => {
+    win = {};
+    nav = { audioSession: { type: 'auto' } };
+    record = installFakeAudio(win);
+});
+
+const ctx = () => record.contexts[0];
+/** The master: the gain that feeds the destination. */
+const masterOf = () => record.nodes.find((n) => n.kind === 'gain' && n.to.includes(ctx().destination));
+const lastTarget = (param) => param.calls.filter((c) => c[0] === 'target').pop();
+/** Let the fake context's promised state changes land. */
+const settle = async () => { for (let i = 0; i < 4; i++) await Promise.resolve(); };
+
+// ---- This file's own Web Audio filter (the spec's RBJ cookbook) -----------
+
+/** |H|^2 of a Web Audio biquad at frequency f. Q is in decibels for a
+ *  lowpass and a highpass, and a plain ratio for a bandpass (Web Audio
+ *  spec, BiquadFilterNode). */
+function response(type, hz, q, f, rate) {
+    const w0 = 2 * Math.PI * hz / rate;
+    const alpha = type === 'bandpass' ? Math.sin(w0) / (2 * q) : Math.sin(w0) / (2 * Math.pow(10, q / 20));
+    const c = Math.cos(w0);
+    const b = type === 'bandpass' ? [alpha, 0, -alpha]
+        : type === 'highpass' ? [(1 + c) / 2, -(1 + c), (1 + c) / 2]
+            : [(1 - c) / 2, 1 - c, (1 - c) / 2];
+    const a = [1 + alpha, -2 * c, 1 - alpha];
+    const w = 2 * Math.PI * f / rate;
+    const re = (k) => k[0] + k[1] * Math.cos(w) + k[2] * Math.cos(2 * w);
+    const im = (k) => -(k[1] * Math.sin(w) + k[2] * Math.sin(2 * w));
+    return (re(b) ** 2 + im(b) ** 2) / (re(a) ** 2 + im(a) ** 2);
+}
+
+/** The share of white noise's power the filter passes between lo and hi hertz. */
+function passed(filter, lo, hi, rate) {
+    const n = 4000;
+    const nyq = rate / 2;
+    let sum = 0;
+    for (let i = 0; i < n; i++) {
+        const f = lo + (i + 0.5) / n * (hi - lo);
+        sum += response(filter.type, filter.frequency.value, filter.Q.value, f, rate);
+    }
+    return sum / n * (hi - lo) / nyq;
+}
+
+/**
+ * Each layer of the voice just played, read back from the graph: its
+ * source, its filter (for noise), and its envelope's peak, rise and fall.
+ */
+function layersOf(nodes) {
+    const sources = nodes.filter((n) => n.kind === 'oscillator' || n.kind === 'source');
+    return sources.map((source) => {
+        const first = source.to[0];
+        const filter = first.kind === 'filter' ? first : null;
+        const env = filter ? filter.to[0] : first;
+        const calls = env.gain.calls;
+        const set = calls.find((c) => c[0] === 'set');
+        const peak = calls.find((c) => c[0] === 'linear');
+        const fall = calls.find((c) => c[0] === 'target');
+        return {
+            source, filter, env,
+            peak: peak[1], start: set[2], attack: peak[2] - set[2], decay: fall[3],
+            hz: source.kind === 'oscillator' ? source.frequency.calls[0][1] : null
+        };
+    });
+}
+
+/** A layer's energy (the integral of its power over time), all of it or
+ *  only between lo and hi hertz. A sine's power is its peak squared over
+ *  two, and noise drawn evenly from -1 to 1 has a power of a third. */
+function energy(layer, rate, lo = 0, hi = rate / 2) {
+    const shape = layer.attack / 3 + layer.decay / 2;
+    if (!layer.filter) return layer.hz >= lo && layer.hz < hi ? layer.peak ** 2 / 2 * shape : 0;
+    return layer.peak ** 2 * (1 / 3) * passed(layer.filter, lo, hi, rate) * shape;
+}
+
+/** A layer's power at its peak, between lo and hi hertz. */
+function power(layer, rate, lo = 0, hi = rate / 2) {
+    if (!layer.filter) return layer.hz >= lo && layer.hz < hi ? layer.peak ** 2 / 2 : 0;
+    return layer.peak ** 2 * (1 / 3) * passed(layer.filter, lo, hi, rate);
+}
+
+describe('NOTHING UNTIL THE VISITOR ASKS (PRD 17.2)', () => {
+    test('off from the start: cues, the bed and the silences make no AudioContext', () => {
+        const audio = make();
+        expect(audio.isOn()).toBe(false);
+        expect(audio.play([cueOf('gun', null, EYE, S, { rng: still })])).toBe(0);
+        audio.bed({ weather: 1, firing: true });
+        audio.silence({ held: true, over: false });
+        audio.silence({ held: false, over: false });
+        expect(audio.wake()).toBe(false);
+        expect(record.contexts).toHaveLength(0);
+        expect(nav.audioSession.type).toBe('auto');
+    });
+
+    test('turned on by the visitor: one context, asked to play through an iPhone\'s ring switch, however often it is toggled', () => {
+        const audio = make();
+        expect(audio.setOn(true)).toBe(true);
+        expect(record.contexts).toHaveLength(1);
+        expect(nav.audioSession.type).toBe('playback');
+        audio.toggle();
+        expect(nav.audioSession.type).toBe('auto');
+        audio.toggle();
+        audio.toggle();
+        audio.toggle();
+        expect(record.contexts).toHaveLength(1);
+        // Two seconds of noise made here, and the echo's room, and no file.
+        const noise = record.buffers.find((b) => b.numberOfChannels === 1);
+        expect(noise.length).toBe(96000);
+        expect(Math.max(...noise.getChannelData(0).slice(0, 1000).map(Math.abs))).toBeLessThanOrEqual(1);
+    });
+
+    test('chosen without a press (the QA address), it waits: no context until a gesture wakes it', () => {
+        const audio = make();
+        audio.setOn(true, { chosen: false });
+        expect(audio.isOn()).toBe(true);
+        expect(record.contexts).toHaveLength(0);
+        expect(nav.audioSession.type).toBe('auto');
+        expect(audio.wake()).toBe(true);
+        expect(record.contexts).toHaveLength(1);
+        expect(nav.audioSession.type).toBe('playback');
+    });
+
+    test('turned on, the master rises to its level, and turned off it falls to nothing and then sleeps', async () => {
+        const audio = make();
+        audio.setOn(true);
+        expect(lastTarget(masterOf().gain)[1]).toBe(S.master);
+        await settle();
+        expect(record.resumed).toBeGreaterThan(0);
+        audio.setOn(false);
+        expect(lastTarget(masterOf().gain)[1]).toBe(0);
+        expect(record.suspended).toBe(0);
+        timers.runAll();
+        expect(record.suspended).toBe(1);
+    });
+
+    test('a browser with no Web Audio, or one that refuses, is a quiet game and not a broken one', () => {
+        win = {};
+        const none = make();
+        expect(() => {
+            none.setOn(true);
+            none.play([cueOf('footfall', spot(200), EYE, S, { rng: still })]);
+            none.bed({ weather: 0.5 });
+            none.silence({ held: true });
+            none.wake();
+            none.dispose();
+        }).not.toThrow();
+        expect(none.state()).toMatchObject({ on: true, built: false, failed: true });
+
+        win = {};
+        installFakeAudio(win, { throws: true });
+        const refused = make();
+        expect(() => {
+            refused.setOn(true);
+            refused.play([cueOf('gun', null, EYE, S, { rng: still })]);
+        }).not.toThrow();
+        expect(refused.state()).toMatchObject({ built: false, failed: true });
+    });
+});
+
+describe('THE THREE SILENCES', () => {
+    async function on() {
+        const audio = make();
+        audio.setOn(true);
+        await settle();
+        return audio;
+    }
+
+    test('held (a pause, a hidden tab): the master falls to nothing, the audio sleeps, and it all comes back', async () => {
+        const audio = await on();
+        audio.silence({ held: true, over: false });
+        expect(lastTarget(masterOf().gain)[1]).toBe(0);
+        timers.runAll();
+        await settle();
+        expect(record.suspended).toBe(1);
+        expect(ctx().state).toBe('suspended');
+        const resumed = record.resumed;
+        audio.silence({ held: false, over: false });
+        expect(record.resumed).toBe(resumed + 1);
+        expect(lastTarget(masterOf().gain)[1]).toBe(S.master);
+    });
+
+    test('over (the end card): a slower fade to nothing', async () => {
+        const audio = await on();
+        audio.silence({ held: false, over: true });
+        const fade = lastTarget(masterOf().gain);
+        expect(fade[1]).toBe(0);
+        expect(fade[3]).toBe(S.overFade);
+        expect(S.overFade).toBeGreaterThan(S.fade * 5);
+    });
+
+    test('resuming never un-mutes, and lifting one silence leaves the others in force', async () => {
+        const audio = await on();
+        audio.setOn(false);
+        audio.silence({ held: true, over: false });
+        audio.silence({ held: false, over: false });
+        expect(lastTarget(masterOf().gain)[1]).toBe(0);
+        audio.setOn(true);
+        audio.silence({ held: true, over: true });
+        audio.silence({ held: false, over: true });
+        expect(lastTarget(masterOf().gain)[1]).toBe(0);
+        expect(audio.state().level).toBe(0);
+    });
+
+    test('a sleep asked for is not taken if the sound came back first', async () => {
+        const audio = await on();
+        audio.silence({ held: true, over: false });
+        audio.silence({ held: false, over: false });
+        timers.runAll();
+        expect(record.suspended).toBe(0);
+    });
+
+    test('nothing is played into a silence, and a wake in a pause wakes the audio but keeps the master down', async () => {
+        const audio = await on();
+        audio.silence({ held: true, over: false });
+        expect(audio.play([cueOf('gun', null, EYE, S, { rng: still })])).toBe(0);
+        timers.runAll();
+        await settle();
+        audio.wake();
+        await settle();
+        expect(ctx().state).toBe('running');
+        expect(lastTarget(masterOf().gain)[1]).toBe(0);
+    });
+});
+
+describe('A CUE IS BUILT AS ITS RECIPE SAYS', () => {
+    async function playOne(voice, at, extra = {}) {
+        const audio = make();
+        audio.setOn(true);
+        await settle();
+        const before = record.nodes.length;
+        const cue = { ...cueOf(voice, at, EYE, S, { rng: still, ...extra }), ...(extra.cue || {}) };
+        expect(audio.play([cue])).toBe(1);
+        return { audio, cue, nodes: record.nodes.slice(before) };
+    }
+
+    test('every layer is a source started when the cue says and stopped when it has fallen silent', async () => {
+        const { cue, nodes } = await playOne('footfall', spot(400), { size: 100 });
+        const layers = layersOf(nodes);
+        const spec = S.voices.footfall;
+        expect(layers).toHaveLength(spec.layers.length);
+        const t0 = ctx().currentTime + S.ahead + cue.delay;
+        spec.layers.forEach((layer, i) => {
+            const got = layers[i];
+            expect(got.source.started).toBeCloseTo(t0 + (layer.at || 0), 9);
+            expect(got.source.stopped).toBeGreaterThan(got.source.started + layer.attack + layer.decay * 6);
+            expect(got.attack).toBeCloseTo(layer.attack, 9);
+            expect(got.decay).toBe(layer.decay);
+            if (!layer.tone) {
+                expect(got.filter.type).toBe(layer.noise);
+                expect(got.source.loop).toBe(true);
+            }
+        });
+        // Late, by its distance.
+        expect(cue.delay).toBeGreaterThan(1.1);
+    });
+
+    test('EVERY FILTER THE SOUND MAKES HAS ITS Q CHOSEN, the bed\'s and the air\'s included', async () => {
+        await playOne('blast', spot(500));
+        const filters = record.nodes.filter((n) => n.kind === 'filter');
+        expect(filters.length).toBeGreaterThan(5);
+        for (const f of filters) expect([f.type, f.Q.assigned]).toEqual([f.type, true]);
+    });
+
+    test('a far sound goes through the air\'s lowpass, is panned to its side and sent to the echo, and a near shot is none of these', async () => {
+        const far = await playOne('stone', [200, 0, -300]);
+        const air = far.nodes.find((n) => n.kind === 'filter' && n.frequency.value === far.cue.muffle);
+        expect(air).toBeTruthy();
+        expect(air.type).toBe('lowpass');
+        const pan = far.nodes.find((n) => n.kind === 'panner');
+        expect(pan.pan.value).toBeGreaterThan(0.3);
+        const convolver = record.nodes.find((n) => n.kind === 'convolver');
+        expect(reaches(air, convolver)).toBe(true);
+
+        const gun = await playOne('gun', null);
+        expect(gun.nodes.some((n) => n.kind === 'panner')).toBe(false);
+        expect(gun.nodes.filter((n) => n.kind === 'filter')).toHaveLength(S.voices.gun.layers.filter((l) => !l.tone).length);
+    });
+
+    test('everything reaches the speakers through the limiter and the master', async () => {
+        const { nodes } = await playOne('footfall', spot(200));
+        const limiter = record.nodes.find((n) => n.kind === 'compressor');
+        expect(limiter.threshold.value).toBe(S.limiter.threshold);
+        for (const layer of layersOf(nodes)) {
+            expect(reaches(layer.env, limiter)).toBe(true);
+            expect(reaches(layer.env, ctx().destination)).toBe(true);
+        }
+        expect(reaches(limiter, masterOf())).toBe(true);
+    });
+
+    test('NOTHING PILES UP: when a voice\'s longest layer ends, every node it made lets go', async () => {
+        const { nodes } = await playOne('footfall', spot(300));
+        expect(nodes.every((n) => !n.disconnected)).toBe(true);
+        endAll(record);
+        expect(nodes.filter((n) => !n.disconnected).map((n) => n.kind)).toEqual([]);
+    });
+
+    test('A FAR SOUND IS QUIETER WHERE IT IS PLAYED: every layer\'s peak carries the cue\'s level', async () => {
+        const near = await playOne('footfall', spot(100));
+        const far = await playOne('footfall', spot(700));
+        expect(far.cue.gain).toBeLessThan(near.cue.gain * 0.5);
+        const nearPeaks = layersOf(near.nodes).map((l) => l.peak);
+        layersOf(far.nodes).forEach((l, i) => expect(l.peak / nearPeaks[i]).toBeCloseTo(far.cue.gain / near.cue.gain, 9));
+    });
+
+    test('a pitch change moves every frequency in the voice together', async () => {
+        const low = await playOne('footfall', spot(200), { cue: { rate: 0.8 } });
+        const lows = layersOf(low.nodes);
+        S.voices.footfall.layers.forEach((layer, i) => {
+            const param = layer.tone ? lows[i].source.frequency : lows[i].filter.frequency;
+            expect(param.calls[0][1]).toBeCloseTo(layer.hz * 0.8, 6);
+            if (layer.to) expect(param.calls.find((c) => c[0] === 'exp')[1]).toBeCloseTo(layer.to * 0.8, 6);
+        });
+    });
+});
+
+describe('A LAYER\'S GAIN IS ITS LOUDNESS, WHATEVER ITS FILTER (High Water\'s lesson)', () => {
+    test('noise through a narrow band and through a broad lowpass, at one gain, come out at one level', async () => {
+        const audio = make();
+        audio.setOn(true);
+        const rate = ctx().sampleRate;
+        for (const voice of Object.values(S.voices)) {
+            for (const layer of voice.layers) {
+                if (layer.tone) continue;
+                const before = record.nodes.length;
+                const probe = { ...voice, layers: [{ ...layer, to: undefined, at: 0 }] };
+                S.voices.__probe = probe;
+                audio.play([{ voice: '__probe', delay: 0, gain: 1, pan: 0, muffle: null, wet: 0, rate: 1 }]);
+                delete S.voices.__probe;
+                const [got] = layersOf(record.nodes.slice(before));
+                const rms = got.peak * Math.sqrt(passed(got.filter, 0, rate / 2, rate) / 3);
+                expect([layer.noise, layer.hz, layer.q, rms]).toEqual([layer.noise, layer.hz, layer.q, expect.any(Number)]);
+                expect(rms / layer.gain).toBeGreaterThan(0.97);
+                expect(rms / layer.gain).toBeLessThan(1.03);
+            }
+        }
+    });
+
+    test('and a sine at a gain comes out at that RMS too: its peak is the gain times the root of two', async () => {
+        const audio = make();
+        audio.setOn(true);
+        const before = record.nodes.length;
+        audio.play([{ voice: 'gun', delay: 0, gain: 1, pan: 0, muffle: null, wet: 0, rate: 1 }]);
+        const tones = layersOf(record.nodes.slice(before)).filter((l) => !l.filter);
+        const specs = S.voices.gun.layers.filter((l) => l.tone);
+        expect(tones).toHaveLength(specs.length);
+        tones.forEach((tone, i) => expect(tone.peak / Math.SQRT2).toBeCloseTo(specs[i].gain, 9));
+    });
+});
+
+describe('THE GUN IS A LOW CHUG, NOT A HISS (PRD 17.5, PLANNING 10)', () => {
+    async function gunLayers(voice = 'gun') {
+        const audio = make();
+        audio.setOn(true);
+        const before = record.nodes.length;
+        audio.play([{ voice, delay: 0, gain: 1, pan: 0, muffle: null, wet: 0, rate: 1 }]);
+        return layersOf(record.nodes.slice(before));
+    }
+
+    test('under five per cent of one round\'s energy is above two kilohertz, where the ear is sharpest', async () => {
+        const layers = await gunLayers();
+        const rate = ctx().sampleRate;
+        const all = layers.reduce((sum, l) => sum + energy(l, rate), 0);
+        const high = layers.reduce((sum, l) => sum + energy(l, rate, 2000), 0);
+        expect(high / all).toBeLessThan(0.05);
+        // And there is a crack at all: not a dull thud with nothing on top.
+        expect(high / all).toBeGreaterThan(0.002);
+    });
+
+    test('most of it is below 500 hertz, and a phone still gets a body between 500 and 2000', async () => {
+        const layers = await gunLayers();
+        const rate = ctx().sampleRate;
+        const all = layers.reduce((sum, l) => sum + energy(l, rate), 0);
+        const low = layers.reduce((sum, l) => sum + energy(l, rate, 0, 500), 0);
+        const middle = layers.reduce((sum, l) => sum + energy(l, rate, 500, 2000), 0);
+        expect(low / all).toBeGreaterThan(0.6);
+        expect(middle / all).toBeGreaterThan(0.05);
+    });
+
+    test('A PHONE STILL HEARS A FOOTFALL: between 500 and 2000 hertz a near one is at least as loud as a round of the gun', async () => {
+        // A handset plays almost nothing under 500 hertz, and a footfall is
+        // nearly all down there. What a phone gets of it is its crunch.
+        // Loudness is power, not energy (a footfall is long), so each is
+        // taken at its height, every layer at its peak together.
+        const rate = 48000;
+        const gun = await gunLayers('gun');
+        const foot = await gunLayers('footfall');
+        const loudest = (layers) => layers.reduce((s, l) => s + power(l, rate, 500, 2000), 0);
+        expect(loudest(foot)).toBeGreaterThanOrEqual(loudest(gun));
+    });
+
+    test('flak is the same kind of sound, heavier', async () => {
+        const rate = 48000;
+        const gun = await gunLayers('gun');
+        const flak = await gunLayers('flak');
+        const sum = (layers, lo, hi) => layers.reduce((s, l) => s + energy(l, rate, lo, hi), 0);
+        expect(sum(flak, 2000, 24000) / sum(flak, 0, 24000)).toBeLessThan(0.05);
+        expect(sum(flak, 0, 24000)).toBeGreaterThan(sum(gun, 0, 24000));
+    });
+});
+
+describe('A CROWD OF SMALL SOUNDS NEVER CROWDS OUT THE ONES THAT MATTER', () => {
+    test('past the cap, chips on stone wait for room, and the gun and a footfall still sound', async () => {
+        const audio = make();
+        audio.setOn(true);
+        const chips = Array.from({ length: 100 }, () => cueOf('stone', spot(300), EYE, S, { rng: still }));
+        expect(audio.play(chips)).toBe(S.cap);
+        expect(audio.state()).toMatchObject({ live: S.cap, dropped: 100 - S.cap });
+        expect(audio.play([cueOf('gun', null, EYE, S, { rng: still }), cueOf('footfall', spot(300), EYE, S, { rng: still })])).toBe(2);
+        expect(audio.play([cueOf('stone', spot(300), EYE, S, { rng: still })])).toBe(0);
+        // Once they have sounded, there is room again.
+        ctx().currentTime += 10;
+        expect(audio.play([cueOf('stone', spot(300), EYE, S, { rng: still })])).toBe(1);
+    });
+
+    test('a phone has a smaller cap and a shorter echo', () => {
+        const audio = make({ mobile: true });
+        audio.setOn(true);
+        const chips = Array.from({ length: 60 }, () => cueOf('stone', spot(300), EYE, S, { rng: still }));
+        expect(audio.play(chips)).toBe(S.mobileCap);
+        const room = record.buffers.find((b) => b.numberOfChannels === 2);
+        expect(room.length).toBe(Math.floor(48000 * S.reverb.mobileSeconds));
+    });
+});
+
+describe('THE BED', () => {
+    /** The bed's bus, found by its wiring: the gusts' swells move a gain,
+     *  and that gain feeds the bus. */
+    async function bedOn() {
+        const audio = make();
+        audio.setOn(true);
+        await settle();
+        const swell = record.nodes.find((n) => n.kind === 'oscillator');
+        const depth = swell.to[0];
+        const gust = record.nodes.find((n) => n.kind === 'gain' && n.gain === depth.to[0]);
+        return { audio, bus: gust.to[0] };
+    }
+
+    test('wind and rumble start when the sound does and run on their own, looping', async () => {
+        await bedOn();
+        const loops = record.nodes.filter((n) => n.kind === 'source' && n.loop);
+        expect(loops).toHaveLength(S.bed.wind.bands.length + 1);
+        for (const source of loops) {
+            expect(source.started).toBeDefined();
+            expect(source.stopped).toBeUndefined();
+        }
+        // The gusts are slow swells, well under a breath.
+        const gusts = record.nodes.filter((n) => n.kind === 'oscillator');
+        expect(gusts).toHaveLength(S.bed.wind.gusts.length);
+        for (const g of gusts) expect(g.frequency.value).toBeLessThan(0.2);
+    });
+
+    test('a steady storm is not an event a frame for the audio thread', async () => {
+        const { audio } = await bedOn();
+        const count = () => record.nodes.reduce((sum, n) => sum + (n.gain ? n.gain.calls.length : 0), 0);
+        audio.bed({ weather: 0.6, firing: false });
+        const after = count();
+        for (let i = 0; i < 120; i++) audio.bed({ weather: 0.6 + i * 1e-6, firing: false });
+        expect(count()).toBe(after);
+    });
+
+    test('firing steps the bed back quickly, and letting go brings it back slowly', async () => {
+        const { audio, bus } = await bedOn();
+        // Both the wind and the rumble reach the speakers through it.
+        for (const source of record.nodes.filter((n) => n.kind === 'source' && n.loop)) expect(reaches(source, bus)).toBe(true);
+        audio.bed({ weather: 0, firing: true });
+        const down = lastTarget(bus.gain);
+        expect([down[1], down[3]]).toEqual([S.bed.duck, S.bed.attack]);
+        audio.bed({ weather: 0, firing: false });
+        const up = lastTarget(bus.gain);
+        expect([up[1], up[3]]).toEqual([1, S.bed.release]);
+        expect(S.bed.release).toBeGreaterThan(S.bed.attack * 5);
+    });
+});
+
+describe('THE ECHO\'S ROOM (fillReverb)', () => {
+    const R = S.reverb;
+    const RATE = 48000;
+    let seed = 1;
+    const rng = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return seed / 4294967296;
+    };
+    const room = () => {
+        const data = [new Float32Array(Math.floor(RATE * R.seconds))];
+        fillReverb(data, RATE, R, R.seconds, rng);
+        return data[0];
+    };
+    const rms = (a) => Math.sqrt(a.reduce((s, v) => s + v * v, 0) / a.length);
+
+    test('silent for its predelay, then falling sixty decibels over its length', () => {
+        const data = room();
+        const pre = Math.floor(R.predelay * RATE);
+        expect(data.slice(0, pre).every((v) => v === 0)).toBe(true);
+        const tenth = Math.floor((data.length - pre) / 10);
+        const first = rms(data.slice(pre, pre + tenth));
+        const last = rms(data.slice(data.length - tenth));
+        expect(first).toBeGreaterThan(0);
+        expect(20 * Math.log10(last / first)).toBeLessThan(-40);
+    });
+
+    test('and darkening as it falls: less of its change from one sample to the next, for its level', () => {
+        const data = room();
+        const pre = Math.floor(R.predelay * RATE);
+        const brightness = (a) => {
+            let d = 0;
+            for (let i = 1; i < a.length; i++) d += (a[i] - a[i - 1]) ** 2;
+            return Math.sqrt(d / (a.length - 1)) / rms(a);
+        };
+        const span = 4800;
+        expect(brightness(data.slice(pre + 20 * span, pre + 21 * span))).toBeLessThan(brightness(data.slice(pre, pre + span)) * 0.6);
+    });
+});

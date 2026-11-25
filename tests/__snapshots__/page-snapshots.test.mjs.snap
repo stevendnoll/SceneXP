@@ -8054,7 +8054,7 @@ html [data-ui-theme="ember" lang="en"]
     title
       "Titan Defense | SceneXP"
     link [as="style" href="../shared/css/styles-1.0.0.min.css?v=7" rel="preload"]
-    link [as="style" href="css/experience.min.css?v=6" rel="preload"]
+    link [as="style" href="css/experience.min.css?v=7" rel="preload"]
     link [href="../lib/three/r186/three.min.js" rel="modulepreload"]
     link [href="js/main.min.js" rel="modulepreload"]
     link [href="js/config.min.js" rel="modulepreload"]
@@ -8097,6 +8097,8 @@ html [data-ui-theme="ember" lang="en"]
     link [href="js/teach.min.js" rel="modulepreload"]
     link [href="js/store.min.js" rel="modulepreload"]
     link [href="js/qa.min.js" rel="modulepreload"]
+    link [href="js/sound.min.js" rel="modulepreload"]
+    link [href="js/audio.min.js" rel="modulepreload"]
     link [href="js/zones.min.js" rel="modulepreload"]
     link [href="js/waves.min.js" rel="modulepreload"]
     link [href="js/pickups.min.js" rel="modulepreload"]
@@ -8113,7 +8115,7 @@ html [data-ui-theme="ember" lang="en"]
     link [href="../shared/js/people-1.0.0.min.js" rel="modulepreload"]
     link [href="favicon.svg" rel="icon" type="image/svg+xml"]
     link [href="../shared/css/styles-1.0.0.min.css?v=7" rel="stylesheet"]
-    link [href="css/experience.min.css?v=6" rel="stylesheet"]
+    link [href="css/experience.min.css?v=7" rel="stylesheet"]
     noscript
       link [href="../shared/css/no-js-1.0.0.min.css" rel="stylesheet"]
   body
@@ -8232,6 +8234,11 @@ html [data-ui-theme="ember" lang="en"]
     button#pause-btn.ui-float.menu-btn [aria-label="Pause" title="Pause (Esc)" type="button"]
       svg [aria-hidden="true" viewbox="0 0 24 24"]
         path [d="M9 5.5v13M15 5.5v13" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.4"]
+    button#sound-btn.ui-float.menu-btn.sound-btn [aria-label="Sound" aria-pressed="false" title="Sound off (M)" type="button"]
+      svg [aria-hidden="true" viewbox="0 0 24 24"]
+        path [d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" stroke-linejoin="round"]
+        path.sound-waves [d=#839f041928]
+        path.sound-off [d="M16 9.5l5 5M21 9.5l-5 5"]
     div#briefing-card.td-dialog.hidden [aria-labelledby="briefing-title" aria-modal="true" role="dialog"]
       div.td-card
         h2#briefing-title.td-title
@@ -8266,6 +8273,12 @@ html [data-ui-theme="ember" lang="en"]
             span.td-level-note
               "Fourteen titans. Learn where the weapons appear."
             span#best-hard.td-level-best
+        label.td-check.td-sound [for="sound-briefing"]
+          input#sound-briefing [type="checkbox"]
+          span
+            "Play with sound"
+            span.td-sound-note
+              "Footfalls, gunfire and wind, all made right in your browser."
         button#start-btn.td-primary [type="button"]
           "Take your post"
         p#briefing-note.td-note [role="status"]
@@ -8281,6 +8294,10 @@ html [data-ui-theme="ember" lang="en"]
         button#resume-btn.td-primary [type="button"]
           "Resume"
         p#pause-note.td-note [role="status"]
+        label.td-check.td-sound [for="sound-pause"]
+          input#sound-pause [type="checkbox"]
+          span
+            "Sound"
         div.td-actions
           button#restart-btn.td-quiet [type="button"]
             "Restart this run"
@@ -8330,6 +8347,11 @@ html [data-ui-theme="ember" lang="en"]
               "Pause"
             dd
               "Escape, or P"
+          div
+            dt
+              "Sound"
+            dd
+              "M, or the speaker button beside pause. It starts off on every visit."
         div.td-settings
           label.td-setting [for="look-speed"]
             span

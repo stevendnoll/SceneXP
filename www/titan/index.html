@@ -6,8 +6,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <!-- Security: restrict resource loading to same-origin (no third-party scripts/styles).
-         No media-src yet: the game makes no sound until its sound milestone,
-         and that sound is made in code with Web Audio, which loads nothing. -->
+         No media-src: every sound is made in code with Web Audio, which
+         loads nothing, and an iPhone is asked to play through its ring
+         switch with navigator.audioSession, which needs no audio element
+         (js/audio.js). -->
     <meta http-equiv="Content-Security-Policy"
         content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
     <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -96,7 +98,7 @@
     <title>Titan Defense | SceneXP</title>
 
     <link rel="preload" href="../shared/css/styles-1.0.0.min.css?v=7" as="style">
-    <link rel="preload" href="css/experience.min.css?v=6" as="style">
+    <link rel="preload" href="css/experience.min.css?v=7" as="style">
     <link rel="modulepreload" href="../lib/three/r186/three.min.js">
     <!-- BEGIN generated modulepreload (npm run build): every module this page imports, fetched at once -->
     <link rel="modulepreload" href="js/main.min.js">
@@ -140,6 +142,8 @@
     <link rel="modulepreload" href="js/teach.min.js">
     <link rel="modulepreload" href="js/store.min.js">
     <link rel="modulepreload" href="js/qa.min.js">
+    <link rel="modulepreload" href="js/sound.min.js">
+    <link rel="modulepreload" href="js/audio.min.js">
     <link rel="modulepreload" href="js/zones.min.js">
     <link rel="modulepreload" href="js/waves.min.js">
     <link rel="modulepreload" href="js/pickups.min.js">
@@ -159,7 +163,7 @@
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
 
     <link rel="stylesheet" href="../shared/css/styles-1.0.0.min.css?v=7">
-    <link rel="stylesheet" href="css/experience.min.css?v=6">
+    <link rel="stylesheet" href="css/experience.min.css?v=7">
 
     <!-- When JS is off, the 3D scene can't run: swap in a static fallback layout.
          A <noscript> <link> is CSP-safe (no inline styles). -->
@@ -326,6 +330,17 @@
         </svg>
     </button>
 
+    <!-- The sound, mid-run: on and off, as M is. A toggle, so its name
+         stays "Sound" and aria-pressed says which (main.js reflectSound).
+         Beside pause, and hidden with it. -->
+    <button id="sound-btn" class="ui-float menu-btn sound-btn" type="button" title="Sound off (M)" aria-label="Sound" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" stroke-linejoin="round" />
+            <path class="sound-waves" d="M15.5 9a4 4 0 0 1 0 6M18.2 6.6a7.4 7.4 0 0 1 0 10.8" />
+            <path class="sound-off" d="M16 9.5l5 5M21 9.5l-5 5" />
+        </svg>
+    </button>
+
     <!-- THE FOUR CARDS. Each is a real dialog, hidden with display:none
          (.td-dialog.hidden), so the shared focus trap, which finds the open
          card by whether it is laid out, holds Tab inside the one that is up
@@ -363,6 +378,12 @@
                     <span id="best-hard" class="td-level-best"></span>
                 </label>
             </fieldset>
+            <!-- Off on every visit and never remembered (PRD 17.2). Offered
+                 plainly, so a visitor knows what they are declining. -->
+            <label class="td-check td-sound" for="sound-briefing">
+                <input type="checkbox" id="sound-briefing">
+                <span>Play with sound <span class="td-sound-note">Footfalls, gunfire and wind, all made right in your browser.</span></span>
+            </label>
             <button id="start-btn" type="button" class="td-primary">Take your post</button>
             <p id="briefing-note" class="td-note" role="status"></p>
             <button id="briefing-settings-btn" type="button" class="td-quiet">Controls and settings</button>
@@ -378,6 +399,10 @@
             <p id="pause-summary" class="td-premise"></p>
             <button id="resume-btn" type="button" class="td-primary">Resume</button>
             <p id="pause-note" class="td-note" role="status"></p>
+            <label class="td-check td-sound" for="sound-pause">
+                <input type="checkbox" id="sound-pause">
+                <span>Sound</span>
+            </label>
             <div class="td-actions">
                 <button id="restart-btn" type="button" class="td-quiet">Restart this run</button>
                 <button id="pause-level-btn" type="button" class="td-quiet">Change difficulty</button>
@@ -400,6 +425,7 @@
                 <div><dt>Repair</dt><dd>F, or 2</dd></div>
                 <div><dt>Air support</dt><dd>G, or 3. It lands ten seconds later, where the reticle was.</dd></div>
                 <div><dt>Pause</dt><dd>Escape, or P</dd></div>
+                <div><dt>Sound</dt><dd>M, or the speaker button beside pause. It starts off on every visit.</dd></div>
             </dl>
             <div class="td-settings">
                 <label class="td-setting" for="look-speed">
