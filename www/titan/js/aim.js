@@ -22,6 +22,17 @@
  * click a button, so on a desktop they are keys and the HUD shows which. A
  * call is asked for once per press and handed over once (`takeCalls`).
  *
+ * THE GUN'S SIGHT ZOOMS (Steve's look at the round after T6: "It would be
+ * cool if the user could zoom in and out"). The wheel zooms smoothly, a
+ * trackpad's pinch is a wheel to the browser and does the same, Z and X (or
+ * plus and minus) step in and out through the sight's `stops`, two fingers
+ * on the canvas pinch, and a touch screen has a button that goes round the
+ * stops. What comes of it is one number, `state.zoom`, from the sight's
+ * `min` (the whole view, which is where every run begins) to its `max`,
+ * and `state.zoomNow`, which eases toward it so the view glides. THE GUN
+ * TURNS MORE SLOWLY ZOOMED IN, by exactly the zoom, so the same sweep of
+ * the hand crosses the same share of the frame at any zoom.
+ *
  * A TAP IS NOT A DRAG. A touch on the canvas that ends quickly, having
  * barely moved, is reported as a tap at that place (`takeTaps`), which is
  * how a finger takes a weapon icon. It still turned the gun by the pixel or
@@ -69,6 +80,62 @@ export function keyOf(code) {
     return KEYS[code] || null;
 }
 
+const ZOOM_KEYS = {
+    KeyZ: 1, Equal: 1, NumpadAdd: 1,
+    KeyX: -1, Minus: -1, NumpadSubtract: -1
+};
+
+/** Which way a key code zooms: 1 in, -1 out, or 0. */
+export function zoomKeyOf(code) {
+    return ZOOM_KEYS[code] || 0;
+}
+
+/** A zoom held inside the sight's limits. Anything that is not a number is
+ *  the whole view. */
+export function clampZoom(value, sight) {
+    if (!Number.isFinite(value)) return sight.min;
+    return Math.max(sight.min, Math.min(sight.max, value));
+}
+
+/**
+ * The stop a step `way` (1 in, -1 out) from `zoom` reaches: the next of the
+ * sight's `stops` that way, and the last one at either end. With `round`, a
+ * step in from the last stop goes back to the first, which is how one
+ * button reaches all of them.
+ */
+export function nextStop(zoom, way, sight, round = false) {
+    const stops = sight.stops;
+    const slack = 0.02;
+    if (way > 0) {
+        const next = stops.find((stop) => stop > zoom + slack);
+        if (next !== undefined) return next;
+        return round ? stops[0] : stops[stops.length - 1];
+    }
+    const before = [...stops].reverse().find((stop) => stop < zoom - slack);
+    return before !== undefined ? before : stops[0];
+}
+
+/**
+ * The zoom after a turn of the wheel: `deltaY` in pixels (lines and pages
+ * are made into pixels), away from the hand zooms in. Each notch multiplies,
+ * so a notch feels the same at either end of the range.
+ */
+export function wheelZoom(zoom, deltaY, deltaMode, sight) {
+    const pixels = deltaY * (deltaMode === 1 ? 33 : deltaMode === 2 ? 400 : 1);
+    // One event is never worth more than a notch and a half: some mice send
+    // a single enormous one.
+    const held = Math.max(-150, Math.min(150, pixels));
+    return clampZoom(zoom * Math.exp(-held * sight.wheel), sight);
+}
+
+/** `now` eased toward `want` over `delta` seconds, at the sight's `rate`.
+ *  With `snap` it is there at once, which is what calmer effects ask for. */
+export function easedZoom(now, want, delta, sight, snap = false) {
+    if (snap || !(delta > 0)) return snap ? want : now;
+    const next = now + (want - now) * (1 - Math.exp(-sight.rate * delta));
+    return Math.abs(want - next) < 0.002 ? want : next;
+}
+
 const CALL_KEYS = {
     KeyR: 'ammo', Digit1: 'ammo', Numpad1: 'ammo',
     KeyF: 'repair', Digit2: 'repair', Numpad2: 'repair',
@@ -113,22 +180,28 @@ export function keyBelongsElsewhere(target, key) {
  * Wire a gun's input. `isActive()` says whether the gun is live (false
  * behind a card), and nothing turns or fires while it is not.
  *
- * Returns `{ state, update(delta), lock(), canLock(), reset(), set(yaw,
- * pitch), configure({ speed, invert }), takeCalls(), takeTaps() }`. `state`
- * is `{ yaw, pitch, fire, locked }`, read after `update`.
+ * Returns `{ state, update(delta, { snap }), lock(), canLock(), reset(),
+ * set(yaw, pitch), zoomTo(zoom), configure({ speed, invert }), takeCalls(),
+ * takeTaps() }`. `state` is `{ yaw, pitch, fire, locked, zoom, zoomNow }`,
+ * read after `update`.
  *
- * `callButtons` is `{ ammo, repair, air }`, the touch buttons. `tap` is the
- * config's. `onLockError` is told when the browser refuses the mouse.
+ * `callButtons` is `{ ammo, repair, air }`, the touch buttons. `zoomButton`
+ * is the touch button that goes round the sight's stops, and `sight` the
+ * zoom's settings (`{ min, max, stops, wheel, rate }`), without which the
+ * gun has no zoom at all. `tap` is the config's. `onLockError` is told when the browser refuses the mouse.
  * `relock` asks for the mouse again on a click of the canvas while the gun
  * is live without it (a visitor who started on the keys and reaches for the
  * mouse).
  */
 export function createAim({
-    canvas, fireButton, callButtons = {}, seat, aim, tap = { seconds: 0.3, travel: 14 }, signal,
+    canvas, fireButton, callButtons = {}, zoomButton = null, sight = null, seat, aim,
+    tap = { seconds: 0.3, travel: 14 }, signal,
     isActive = () => true, onLock = () => {}, onLockError = () => {}, relock = false,
     doc = document, win = window
 } = {}) {
-    const state = { yaw: 0, pitch: 0, fire: false, locked: false };
+    const state = { yaw: 0, pitch: 0, fire: false, locked: false, zoom: 1, zoomNow: 1 };
+    // The second finger of a pinch, and how far apart the two were.
+    const pinch = { id: null, x: 0, y: 0, gap: 0 };
     // The visitor's settings: every way of turning is scaled by `speed`,
     // and `invert` swaps up and down.
     const feel = { speed: 1, invert: false };
@@ -146,7 +219,9 @@ export function createAim({
 
     function turn(dYaw, dPitch) {
         const up = feel.invert ? -dPitch : dPitch;
-        const next = clampAim(state.yaw + dYaw * feel.speed, state.pitch + up * feel.speed, seat);
+        // Slower by the zoom, so a sweep crosses the same share of the frame.
+        const rate = feel.speed / state.zoomNow;
+        const next = clampAim(state.yaw + dYaw * rate, state.pitch + up * rate, seat);
         state.yaw = next.yaw;
         state.pitch = next.pitch;
     }
@@ -162,6 +237,17 @@ export function createAim({
             if (keyBelongsElsewhere(event.target, call)) return;
             event.preventDefault();
             calls[call] = true;
+            return;
+        }
+        const way = sight ? zoomKeyOf(event.code) : 0;
+        if (way) {
+            // A step a press. Not with a modifier: Ctrl and plus is the
+            // browser's own zoom, and stays the browser's.
+            if (event.defaultPrevented || event.repeat || !isActive()) return;
+            if (event.ctrlKey || event.metaKey || event.altKey) return;
+            if (keyBelongsElsewhere(event.target, 'zoom')) return;
+            event.preventDefault();
+            state.zoom = nextStop(state.zoom, way, sight);
             return;
         }
         const key = keyOf(event.code);
@@ -205,10 +291,35 @@ export function createAim({
         if (event.button === 0) press.mouse = false;
     });
 
+    // The wheel, and a trackpad's pinch, which a browser sends as a wheel
+    // with Ctrl held. Not passive: left alone, that pinch zooms the page.
+    on(doc, 'wheel', (event) => {
+        if (!sight || !isActive()) return;
+        if (event.cancelable) event.preventDefault();
+        // A pinch's wheel is small numbers for a large gesture.
+        const scale = event.ctrlKey ? 4 : 1;
+        state.zoom = wheelZoom(state.zoom, (event.deltaY || 0) * scale, event.deltaMode || 0, sight);
+    }, { passive: false });
+
     // ---- Touch --------------------------------------------------------------
 
     on(canvas, 'pointerdown', (event) => {
-        if (event.pointerType === 'mouse' || !isActive() || drag.id !== null) return;
+        if (event.pointerType === 'mouse' || !isActive()) return;
+        if (drag.id !== null) {
+            // A second finger: the two of them pinch the sight, and for as
+            // long as they do the first one does not turn the gun.
+            if (!sight || pinch.id !== null || event.pointerId === drag.id) return;
+            pinch.id = event.pointerId;
+            pinch.x = event.clientX;
+            pinch.y = event.clientY;
+            pinch.gap = Math.hypot(pinch.x - drag.x, pinch.y - drag.y);
+            // Whatever the first finger was doing, it was not a tap.
+            drag.travel = Infinity;
+            if (canvas.setPointerCapture) {
+                try { canvas.setPointerCapture(event.pointerId); } catch (e) { /* not capturable */ }
+            }
+            return;
+        }
         drag.id = event.pointerId;
         drag.x = event.clientX;
         drag.y = event.clientY;
@@ -219,6 +330,16 @@ export function createAim({
         }
     });
     on(canvas, 'pointermove', (event) => {
+        if (pinch.id !== null && (event.pointerId === pinch.id || event.pointerId === drag.id)) {
+            const mine = event.pointerId === pinch.id ? pinch : drag;
+            mine.x = event.clientX;
+            mine.y = event.clientY;
+            const gap = Math.hypot(pinch.x - drag.x, pinch.y - drag.y);
+            // Fingers apart zooms in, by as much as they have spread.
+            if (isActive() && pinch.gap > 8 && gap > 8) state.zoom = clampZoom(state.zoom * (gap / pinch.gap), sight);
+            pinch.gap = gap;
+            return;
+        }
         if (event.pointerId !== drag.id) return;
         if (isActive()) turn((event.clientX - drag.x) * aim.touch, -(event.clientY - drag.y) * aim.touch);
         drag.travel += Math.hypot(event.clientX - drag.x, event.clientY - drag.y);
@@ -226,7 +347,20 @@ export function createAim({
         drag.y = event.clientY;
     });
     on(canvas, 'pointerup', (event) => {
+        if (event.pointerId === pinch.id) {
+            pinch.id = null;
+            return;
+        }
         if (event.pointerId !== drag.id) return;
+        if (pinch.id !== null) {
+            // The first finger of a pinch has lifted: the one still down
+            // carries on as the finger that aims.
+            drag.id = pinch.id;
+            drag.x = pinch.x;
+            drag.y = pinch.y;
+            pinch.id = null;
+            return;
+        }
         drag.id = null;
         if (isActive() && isTap((event.timeStamp || 0) - drag.since, drag.travel, tap)) {
             taps.push({ x: event.clientX, y: event.clientY });
@@ -234,7 +368,17 @@ export function createAim({
     });
     // A touch the browser took away (a system gesture) was not a tap.
     on(canvas, 'pointercancel', (event) => {
-        if (event.pointerId === drag.id) drag.id = null;
+        if (event.pointerId === pinch.id) pinch.id = null;
+        if (event.pointerId === drag.id) {
+            drag.id = null;
+            pinch.id = null;
+        }
+    });
+
+    // The sight's button, for a thumb: round the stops, and back to the
+    // whole view after the last.
+    on(zoomButton, 'click', () => {
+        if (sight && isActive()) state.zoom = nextStop(state.zoom, 1, sight, true);
     });
 
     // The three calls, as buttons. A click, so a thumb, a mouse and Enter
@@ -266,10 +410,12 @@ export function createAim({
 
     // ---- The frame ----------------------------------------------------------
 
-    /** Spend the held keys into this frame's turn, and say whether the gun
+    /** Spend the held keys into this frame's turn, move the sight toward
+     *  the zoom asked for (at once, with `snap`), and say whether the gun
      *  is firing. */
-    function update(delta) {
+    function update(delta, { snap = false } = {}) {
         const live = isActive();
+        if (sight) state.zoomNow = easedZoom(state.zoomNow, state.zoom, delta, sight, snap);
         const x = (held.right ? 1 : 0) - (held.left ? 1 : 0);
         const y = (held.up ? 1 : 0) - (held.down ? 1 : 0);
         ramp.x = x && live ? ramp.x + delta : 0;
@@ -324,6 +470,7 @@ export function createAim({
         held.left = held.right = held.up = held.down = held.fire = false;
         press.mouse = press.touch = false;
         drag.id = null;
+        pinch.id = null;
         fireId = null;
         ramp.x = ramp.y = 0;
         state.fire = false;
@@ -338,5 +485,12 @@ export function createAim({
         state.pitch = next.pitch;
     }
 
-    return { state, update, lock, canLock, reset, set, configure, takeCalls, takeTaps };
+    /** Set the sight's zoom, inside its limits, with no glide: a run begins
+     *  on the whole view. */
+    function zoomTo(zoom) {
+        state.zoom = sight ? clampZoom(zoom, sight) : 1;
+        state.zoomNow = state.zoom;
+    }
+
+    return { state, update, lock, canLock, reset, set, zoomTo, configure, takeCalls, takeTaps };
 }

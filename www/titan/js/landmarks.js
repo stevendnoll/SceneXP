@@ -11,8 +11,11 @@
  * thing's own frame: its middle on the ground at the origin, y up. A `box`
  * is `size` across, up and deep. A `tube` stands on end, `size[1]` tall and
  * `size[0]` by `size[2]` through, its top `taper` times as wide as its foot
- * (0 is a cone), and `turn` lays it over. `tone` is a share of the thing's
- * own color, and a part may name a `color` of its own.
+ * (0 is a cone), and `turn` lays it over. A `fin` is a swept, tapered slab:
+ * `size[0]` long at its root, `size[1]` from root to tip and `size[2]`
+ * thick, its tip `taper` times as long as its root and carried `sweep` of
+ * the root's length toward -x (landmarkview.js finGeometry). `tone` is a
+ * share of the thing's own color, and a part may name a `color` of its own.
  *
  * A TITAN KNOCKS DOWN WHAT IT WALKS THROUGH (PLANNING 5.6). Every airliner,
  * mast and truck has a second list of parts for what is left of it, and
@@ -41,6 +44,14 @@ const tube = (size, at, turn = [0, 0, 0], tone = 1, { taper = 1, sides = 10, col
     shape: 'tube', size, at, turn, tone, taper, sides, color
 });
 
+const fin = (size, at, turn = [0, 0, 0], tone = 1, { taper = 0.4, sweep = 0.5, color = null } = {}) => ({
+    shape: 'fin', size, at, turn, tone, taper, sweep, color
+});
+
+// The three makers of a part, for the other files that describe things in
+// parts (backdrop.js, line.js).
+export { box as boxPart, tube as tubePart, fin as finPart };
+
 // ---- What each thing is made of ----------------------------------------------
 
 /**
@@ -59,21 +70,31 @@ export function airlinerParts(a, down = false) {
         const y = a.belly + r;
         const front = body / 2 - a.length * 0.02;
         const rear = -body / 2 - a.length * 0.02;
-        const span = (a.wing - a.body) / 2;
+        // A wing from a meter inside the body's side out to its tip, its
+        // root `a.chord` and a half long, and half a tailplane.
+        const reach = a.wing / 2 - r + 1;
+        const root = a.chord * 1.5;
+        const wingAt = a.length * 0.02;
+        const plane = a.wing * 0.17;
         return [
             tube([a.body, body, a.body], [(front + rear) / 2, y, 0], [0, 0, -HALF]),
             tube([a.body, nose, a.body], [front + nose / 2, y - r * 0.12, 0], [0, 0, -HALF], 1, { taper: 0.22 }),
             tube([a.body, tail, a.body], [rear - tail / 2, y + r * 0.25, 0], [0, 0, HALF], 0.96, { taper: 0.2 }),
             // The row of windows, a dark band standing a hair proud.
             box([body * 0.86, a.body * 0.09, a.body * 1.02], [(front + rear) / 2 + 1, y + r * 0.22, 0], [0, 0, 0], dark),
-            // The wings, swept back, and an engine under each.
-            box([a.chord, 0.7, span], [-a.length * 0.05, a.belly + r * 0.55, r + span / 2 - 1], [0, -0.4, 0], 0.93),
-            box([a.chord, 0.7, span], [-a.length * 0.05, a.belly + r * 0.55, -(r + span / 2 - 1)], [0, 0.4, 0], 0.93),
+            // The wings: each a slab that narrows to its tip and is swept
+            // back, laid on its side from the body out, and an engine
+            // under each.
+            fin([root, reach, 0.7], [wingAt, a.belly + r * 0.55, r - 1 + reach / 2], [HALF, 0, 0], 0.93, a.sweep.wing),
+            fin([root, reach, 0.7], [wingAt, a.belly + r * 0.55, -(r - 1 + reach / 2)], [-HALF, 0, 0], 0.93, a.sweep.wing),
             tube([2.7, 6.2, 2.7], [1.5, a.belly + 0.2, a.wing * 0.19], [0, 0, -HALF], 0.72, { sides: 8 }),
             tube([2.7, 6.2, 2.7], [1.5, a.belly + 0.2, -a.wing * 0.19], [0, 0, -HALF], 0.72, { sides: 8 }),
-            // The fin, raked back, and the tailplane.
-            box([a.finLength, a.fin, 0.7], [rear - tail * 0.45, a.belly + a.body + a.fin / 2 - 0.6, 0], [0, 0, 0.3], 0.98),
-            box([a.finLength * 0.6, 0.5, a.wing * 0.34], [rear - tail * 0.55, y + r * 0.5, 0], [0, 0, 0], 0.93),
+            // THE FIN IS A FIN: long where it meets the body, short at its
+            // top, its leading edge raked well back. And the tailplane is
+            // two small wings of the same cut.
+            fin([a.finLength, a.fin, 0.7], [rear - tail * 0.2, a.belly + a.body + a.fin / 2 - 1.6, 0], [0, 0, 0], 0.98, a.sweep.fin),
+            fin([a.finLength * 0.62, plane, 0.5], [rear - tail * 0.42, y + r * 0.5, r * 0.5 + plane / 2], [HALF, 0, 0], 0.93, a.sweep.tail),
+            fin([a.finLength * 0.62, plane, 0.5], [rear - tail * 0.42, y + r * 0.5, -(r * 0.5 + plane / 2)], [-HALF, 0, 0], 0.93, a.sweep.tail),
             // Its wheels.
             box([0.9, a.belly + 0.6, 0.9], [front - 3, (a.belly + 0.6) / 2, 0], [0, 0, 0], dark),
             box([1.4, a.belly + 0.6, 1.2], [-a.length * 0.07, (a.belly + 0.6) / 2, r + 1.2], [0, 0, 0], dark),
@@ -96,7 +117,7 @@ export function airlinerParts(a, down = false) {
         tube([2.7, 6.2, 2.7], [7, 1.35, a.wing * 0.26], [0, 0.7, -HALF], 0.66, { sides: 8 }),
         tube([2.7, 6.2, 2.7], [-9, 1.35, -a.wing * 0.4], [0, -0.5, -HALF], 0.66, { sides: 8 }),
         // The fin on its side.
-        box([a.finLength, a.fin, 0.7], [-half * 1.3, 0.5, 7], [HALF, 0.5, 0], 0.9)
+        fin([a.finLength, a.fin, 0.7], [-half * 1.3, 0.5, 7], [HALF, 0.5, 0], 0.9, a.sweep.fin)
     ];
 }
 

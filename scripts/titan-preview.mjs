@@ -38,6 +38,11 @@
  *   t6-wide.png       the dressed world from the seat (TASKS T6): at rest, a
  *   t6-tall.png       titan at the line over the forward posts, and the gun
  *                     at each limit
+ *   flanks-wide.png   the sky, the far horizon and the rest of the line:
+ *   flanks-tall.png   the gun at each limit, the sky over the city, the
+ *                     storm, and the sight zoomed in. The sky's things are
+ *                     unlit on the page and lit here, so judge their
+ *                     shapes, sizes and places, and not their shading
  *   landmarks.png     what stands on the airfield (TASKS T6): an airliner,
  *                     a mast and a truck, each standing and flattened, the
  *                     tower, a hangar and the fuel farm, and the runway's
@@ -76,9 +81,12 @@ const { TITAN_CONFIG: C } = await import('../www/titan/js/config.js');
 const { visibility, fogAt, buildLanes, laneById, walkedAtRange } = await import('../www/titan/js/field.js');
 const { buildOf, jointsOf } = await import('../www/titan/js/rig.js');
 const { placeWalker, placeStanding, risePlacement } = await import('../www/titan/js/gait.js');
-const { fovFor, aimCamera } = await import('../www/titan/js/stage.js');
+const { fovFor, aimCamera, zoomedFov } = await import('../www/titan/js/stage.js');
+const BD = await import('../www/titan/js/backdrop.js');
+const LN = await import('../www/titan/js/line.js');
 const { landHalf, barSpots, stripeSpots, barricadeSpots, mastSpots, runwayMarks } = await import('../www/titan/js/world.js');
 const L = await import('../www/titan/js/landmarks.js');
+const { partGeometry, lumpOf } = await import('../www/titan/js/landmarkview.js');
 const { shipAt } = await import('../www/titan/js/sea.js');
 const { soldierSpots, trenchBags, trenchStrips } = await import('../www/titan/js/soldiers.js');
 const { createCityView } = await import('../www/titan/js/cityview.js');
@@ -632,7 +640,8 @@ async function drawAmbient() {
 function thing(parts, color, x = 0, z = 0, turn = 0, stretch = [1, 1, 1]) {
     const group = new THREE.Group();
     for (const part of parts) {
-        const geometry = part.shape === 'tube' ? new THREE.CylinderGeometry(0.5 * part.taper, 0.5, 1, part.sides) : new THREE.BoxGeometry(1, 1, 1);
+        const geometry = partGeometry(part);
+        if (!geometry.getAttribute('normal')) geometry.computeVertexNormals();
         const tint = new THREE.Color(part.color === null || part.color === undefined ? color : part.color).multiplyScalar(part.tone);
         const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ color: tint }));
         mesh.position.set(part.at[0], part.at[1], part.at[2]);
@@ -972,6 +981,190 @@ async function drawWeapons(name, aspect, cellH) {
     console.log(`weapons-${name}: rockets icon, new | flak icon, half gone | lance icon, nearly gone | all three through a long lens | the gun: machine gun | rockets | flak | lance -> ${file}`);
 }
 
+// ---- flanks: the sky, the far horizon and the rest of the line -----------------
+
+const hexOf3 = (c) => (Math.round(c[0] * 255) << 16) | (Math.round(c[1] * 255) << 8) | Math.round(c[2] * 255);
+
+/**
+ * The backdrop and the rest of the line as plain meshes, one a part (the
+ * rasterizer draws neither an instanced mesh nor a vertex color), and only
+ * what is in front of a camera looking along `yaw` degrees, since it does
+ * not clip at the lens. Colors are the look's own (backdrop.js skyTone).
+ */
+function farAndFlank(yaw, look, { helis = true, time = 20 } = {}) {
+    const root = new THREE.Group();
+    const B = C.backdrop;
+    const fx = Math.sin(yaw * Math.PI / 180);
+    const fz = -Math.cos(yaw * Math.PI / 180);
+    const ahead = (x, z, margin = 30) => x * fx + z * fz > margin;
+    const plain = (geometry, color) => new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide }));
+    // The sun.
+    const sun = BD.sunPlace(C);
+    if (ahead(sun.point[0], sun.point[2])) {
+        const disc = plain(new THREE.SphereGeometry(sun.radius, 16, 12), 0xffe9c2);
+        disc.position.set(sun.point[0], sun.point[1], sun.point[2]);
+        root.add(disc);
+    }
+    // The cloud deck.
+    const lump = lumpOf(B.clouds.lump.seed, B.clouds.lump);
+    for (const cloud of BD.cloudSpots(B.clouds)) {
+        const now = BD.cloudAt(cloud, 0, B.clouds);
+        const tone = hexOf3(BD.skyTone(look, B.clouds[cloud.deck].mix, B.clouds[cloud.deck].shade));
+        for (const one of cloud.lumps) {
+            const at = BD.lumpAt(cloud, one, now);
+            if (!ahead(at.point[0], at.point[2], 400) || now.scale < 0.05) continue;
+            const mesh = plain(lump, tone);
+            mesh.position.set(at.point[0], at.point[1], at.point[2]);
+            mesh.rotation.y = at.turn;
+            mesh.scale.set(at.size[0], at.size[1], at.size[2]);
+            root.add(mesh);
+        }
+    }
+    // The smoke over the city. On the page each puff is a soft square
+    // that takes light away. Here it is a see-through ball of the size its
+    // soft middle has: right for place and size, and nothing like the look.
+    const smokeTone = hexOf3(BD.skyTone(look, 0, 0.55));
+    for (const plume of BD.plumeSpots(C)) {
+        for (let i = 0; i < B.plumes.lumps; i++) {
+            const now = BD.plumeLump(plume, i, time, 0.3, B.plumes);
+            if (!ahead(now.point[0], now.point[2], 150) || now.strength < 0.05) continue;
+            const mesh = new THREE.Mesh(new THREE.SphereGeometry(now.size * 0.3, 10, 8),
+                new THREE.MeshLambertMaterial({ color: smokeTone, transparent: true, opacity: 0.45 * now.strength }));
+            mesh.position.set(now.point[0], now.point[1], now.point[2]);
+            root.add(mesh);
+        }
+    }
+    // The hills, a quad of a ridge at a time.
+    for (const ridge of B.hills.ridges) {
+        const solid = BD.ridgeSolid(ridge, B.hills);
+        const tone = hexOf3(BD.skyTone(look, B.hills.mix, ridge.tone));
+        const keep = [];
+        for (let i = 0; i < solid.positions.length; i += 9) {
+            const cx = (solid.positions[i] + solid.positions[i + 3] + solid.positions[i + 6]) / 3;
+            const cz = (solid.positions[i + 2] + solid.positions[i + 5] + solid.positions[i + 8]) / 3;
+            if (ahead(cx, cz, 400)) for (let k = 0; k < 9; k++) keep.push(solid.positions[i + k]);
+        }
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(keep), 3));
+        geometry.computeVertexNormals();
+        root.add(plain(geometry, tone));
+    }
+    // The bridge and the port.
+    if (ahead(B.bridge.x, B.bridge.z - 300, 0) || ahead(B.bridge.x, B.bridge.z + 300, 0)) {
+        const bridge = thing(BD.bridgeParts(B.bridge).filter((part) => {
+            // In the world, a part at local x is at z = bridge.z - x.
+            return ahead(B.bridge.x, B.bridge.z - part.at[0], Math.abs(part.size[0]) / 2 + 20);
+        }), B.bridge.color, B.bridge.x, B.bridge.z, B.bridge.turn);
+        bridge.position.y = C.sea.level;
+        root.add(bridge);
+    }
+    if (ahead(B.port.x, B.port.z, 300)) root.add(thing(BD.portParts(B.port), B.port.color, B.port.x, B.port.z, B.port.turn));
+
+    // The rest of the line.
+    const Ln = C.line;
+    const top = C.world.ridge.top;
+    const onTop = (group) => { group.position.y = top; return group; };
+    for (const spot of Ln.howitzers) {
+        if (!ahead(spot.x, spot.z)) continue;
+        root.add(onTop(thing(LN.howitzerParts(Ln.howitzer), Ln.howitzer.color, spot.x, spot.z, -spot.yaw)));
+        const dir = LN.boreOf(spot, Ln.howitzer);
+        for (const piece of LN.barrelPieces(Ln.howitzer)) {
+            const mesh = box(piece.size[0], piece.size[1], piece.size[2], Ln.howitzer.steel,
+                spot.x - dir[0] * piece.along, top + Ln.howitzer.trunnion - dir[1] * piece.along, spot.z - dir[2] * piece.along);
+            mesh.rotation.order = 'YXZ';
+            mesh.rotation.set(Ln.howitzer.lift, -spot.yaw, 0);
+            root.add(mesh);
+        }
+    }
+    for (const crate of LN.crateSpots(Ln.crates, top)) {
+        if (!ahead(crate.x, crate.z)) continue;
+        const mesh = box(crate.width, crate.height, crate.depth, crate.color, crate.x, crate.y, crate.z);
+        mesh.rotation.y = crate.turn;
+        root.add(mesh);
+    }
+    for (const tent of Ln.tents) if (ahead(tent.x, tent.z)) root.add(onTop(thing(LN.tentParts(Ln.tent), Ln.tent.color, tent.x, tent.z, tent.turn)));
+    for (const spot of Ln.mast.spots) if (ahead(spot.x, spot.z)) root.add(onTop(thing(LN.radioParts(Ln.mast), Ln.mast.color, spot.x, spot.z)));
+    for (const strip of Ln.paths.strips) {
+        if (!ahead(strip.x, strip.z, 46)) continue;
+        const mesh = box(strip.width, 0.06, strip.length, Ln.paths.color, strip.x, top + 0.04, strip.z);
+        mesh.rotation.y = strip.turn || 0;
+        root.add(mesh);
+    }
+    // The berm's own top out to its end on this side, which `battlefield`
+    // leaves out (it draws only the lip ahead of the seat), with the
+    // trucks and the neighbors' guns that were already on it.
+    const r = C.world.ridge;
+    const side = Math.sign(fx) || 1;
+    if (Math.abs(yaw) > 30) {
+        root.add(box(r.width / 2 - 6, 0.2, r.depth - 14, r.color, side * (r.width / 4 + 3), r.top - 0.1, r.front + 7 + (r.depth - 14) / 2));
+        for (const truck of C.world.trucks) {
+            if (truck.y && ahead(truck.x, truck.z)) root.add(onTop(thing(L.truckParts(C.world.truck), C.world.truck.color, truck.x, truck.z, truck.turn)));
+        }
+        C.ambient.guns.spots.forEach((spot, index) => {
+            if (!ahead(spot.x, spot.z)) return;
+            const at = gunPoint(index, C);
+            root.add(box(2.2, 1.6, 4.6, C.ambient.guns.color, at[0], at[1], at[2]));
+        });
+    }
+    if (helis) {
+        const H = Ln.helis;
+        H.spots.forEach((spot, index) => {
+            const now = LN.heliAt(spot, index, time, H);
+            if (!ahead(now.point[0], now.point[2])) return;
+            const craft = new THREE.Group();
+            craft.add(thing(LN.heliParts(H), H.color));
+            const rotor = thing(LN.rotorParts(H.rotor), H.glass);
+            rotor.position.y = H.rotor.lift;
+            rotor.rotation.y = index;
+            craft.add(rotor);
+            craft.rotation.order = 'YXZ';
+            craft.position.set(now.point[0], now.point[1], now.point[2]);
+            const facing = Math.atan2(H.watch[0] - now.point[0], -(H.watch[2] - now.point[2]));
+            craft.rotation.set(-H.nose, -facing, now.roll);
+            craft.scale.setScalar(H.scale);
+            root.add(craft);
+        });
+    }
+    return root;
+}
+
+const FLANKS = [
+    { label: 'left limit: the line, the bridge, the hills', yaw: -65, pitch: 5, look: lookAt(0, C), titans: [['strider', 1, 300]] },
+    { label: 'ahead and up: the sun, the smoke and the deck', yaw: 0, pitch: 13, look: lookAt(0, C), titans: [['walker', 3, 375]] },
+    { label: 'right limit: the line, the port, the hills', yaw: 65, pitch: 5, look: lookAt(0, C), titans: [['walker', 5, 300]] },
+    { label: 'left limit, the storm', yaw: -65, pitch: 5, look: lookAt(1, C), titans: [] },
+    { label: 'ahead, the sight at three times', yaw: 4, pitch: 3, zoom: 3, look: lookAt(0, C), titans: [['walker', 3, 520]] },
+    { label: 'right limit, the sight at twice', yaw: 65, pitch: 3, zoom: 2, look: lookAt(0, C), titans: [] }
+];
+
+async function drawFlanks(name, aspect, cellH) {
+    const CELL = { w: Math.round(cellH * aspect), h: cellH };
+    const COLS = aspect > 1 ? 3 : 6;
+    const rows = Math.ceil(FLANKS.length / COLS);
+    const sheetW = CELL.w * COLS;
+    const sheet = new Uint8Array(sheetW * CELL.h * rows * 3).fill(255);
+    FLANKS.forEach((f, i) => {
+        HAZE = hazeOf(f.look, false);
+        const root = battlefield({ city: true, reach: 760 });
+        for (const [kind, id, distance] of f.titans || []) root.add(titanAt(kind, id, distance));
+        root.add(farAndFlank(f.yaw, f.look));
+        const cam = seatCamera(aspect, f.yaw, (f.pitch || 0) * Math.PI / 180);
+        if (f.zoom) {
+            cam.fov = zoomedFov(cam.fov, f.zoom);
+            cam.updateProjectionMatrix();
+        }
+        root.add(cam);
+        // The sky's own gradient is not drawn here: the frame's ground is
+        // the horizon's color.
+        place(sheet, sheetW, render(root, cam, CELL.w, CELL.h, { bg: bgOf(HAZE.color), shadows: false }), CELL.w, CELL.h, i % COLS, Math.floor(i / COLS));
+    });
+    HAZE = { color: FOG, near: C.fog.near, far: C.fog.far };
+    const file = `flanks-${name}.png`;
+    const out = path.join(OUT, file);
+    await writeFile(out, png(sheetW, CELL.h * rows, sheet));
+    console.log(`${file}: ${FLANKS.map((f) => f.label).join(' | ')} -> ${out}`);
+}
+
 await mkdir(OUT, { recursive: true });
 const only = process.argv.slice(2);
 const want = (name) => !only.length || only.includes(name);
@@ -997,6 +1190,10 @@ if (want('setting')) {
 if (want('dressed')) {
     await drawSetting('wide', 16 / 9, 380, DRESSED, 't6-wide.png');
     await drawSetting('tall', 9 / 19.5, 620, DRESSED, 't6-tall.png');
+}
+if (want('flanks')) {
+    await drawFlanks('wide', 16 / 9, 420);
+    await drawFlanks('tall', 9 / 19.5, 620);
 }
 if (want('map')) await drawMap();
 if (want('ambient')) await drawAmbient();

@@ -92,6 +92,17 @@
     box-shadow: 0 0 0 1px rgba(20, 12, 6, 0.65);
 }
 
+/* The sight. As the gun zooms in, the frame's corners are drawn in a little:
+   clear across the middle, where the subject is, and darker toward the
+   edges. hud.js sets its opacity, none at all on the whole view. It never
+   moves, so it is the same under reduced motion. */
+.scope-shade {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    background: radial-gradient(ellipse at center, transparent 46%, rgba(20, 12, 6, 0.3) 78%, rgba(20, 12, 6, 0.62) 100%);
+}
+
 /* The mark a hit leaves. A HIT is four ticks outside the ring, on the
    diagonals. A WEAK POINT is a different shape, a diamond drawn round the
    whole reticle, and larger, so the two are told apart by shape and size
@@ -496,6 +507,54 @@
 }
 
 .is-touch .fire-btn.visible {
+    display: flex;
+}
+
+/* The sight's zoom, for a thumb: over the trigger, where the same thumb
+   reaches it. Shown only on a touch screen. */
+.zoom-btn {
+    display: none;
+    position: fixed;
+    left: max(35px, calc(env(safe-area-inset-left) + 13px));
+    bottom: calc(max(26px, env(safe-area-inset-bottom)) + 108px);
+    width: 66px;
+    height: 54px;
+    padding: 0;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    font: inherit;
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: var(--ui-title);
+    background: rgba(var(--ui-accent-rgb), 0.24);
+    border: 2px solid rgba(var(--ui-accent-rgb), 0.55);
+    border-radius: 12px;
+    z-index: 110;
+    touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+
+.zoom-btn:active {
+    background: rgba(var(--ui-accent-rgb), 0.5);
+}
+
+.zoom-btn:focus-visible {
+    outline: 3px solid var(--ui-title);
+    outline-offset: 2px;
+}
+
+.zoom-btn-value {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+    color: var(--ui-subtitle);
+}
+
+.is-touch .zoom-btn.visible {
     display: flex;
 }
 

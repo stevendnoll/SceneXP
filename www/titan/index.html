@@ -96,7 +96,7 @@
     <title>Titan Defense | SceneXP</title>
 
     <link rel="preload" href="../shared/css/styles-1.0.0.min.css?v=7" as="style">
-    <link rel="preload" href="css/experience.min.css?v=5" as="style">
+    <link rel="preload" href="css/experience.min.css?v=6" as="style">
     <link rel="modulepreload" href="../lib/three/r186/three.min.js">
     <!-- BEGIN generated modulepreload (npm run build): every module this page imports, fetched at once -->
     <link rel="modulepreload" href="js/main.min.js">
@@ -120,6 +120,8 @@
     <link rel="modulepreload" href="js/stormview.min.js">
     <link rel="modulepreload" href="js/weather.min.js">
     <link rel="modulepreload" href="js/ambientview.min.js">
+    <link rel="modulepreload" href="js/backdropview.min.js">
+    <link rel="modulepreload" href="js/lineview.min.js">
     <link rel="modulepreload" href="js/moteview.min.js">
     <link rel="modulepreload" href="js/motes.min.js">
     <link rel="modulepreload" href="js/breachview.min.js">
@@ -148,6 +150,8 @@
     <link rel="modulepreload" href="js/soldiers.min.js">
     <link rel="modulepreload" href="../shared/js/lightning-1.0.0.min.js">
     <link rel="modulepreload" href="js/comfort.min.js">
+    <link rel="modulepreload" href="js/backdrop.min.js">
+    <link rel="modulepreload" href="js/line.min.js">
     <link rel="modulepreload" href="js/breach.min.js">
     <link rel="modulepreload" href="../shared/js/people-1.0.0.min.js">
     <!-- END generated modulepreload -->
@@ -155,7 +159,7 @@
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
 
     <link rel="stylesheet" href="../shared/css/styles-1.0.0.min.css?v=7">
-    <link rel="stylesheet" href="css/experience.min.css?v=5">
+    <link rel="stylesheet" href="css/experience.min.css?v=6">
 
     <!-- When JS is off, the 3D scene can't run: swap in a static fallback layout.
          A <noscript> <link> is CSP-safe (no inline styles). -->
@@ -221,11 +225,16 @@
              ticks for a hit, and a different SHAPE, a diamond, for a weak
              point, so the two are not told apart by color. -->
         <div id="reticle" class="reticle"><span id="hit-mark" class="hit-mark"></span></div>
+        <!-- The frame's corners, drawn in as the sight zooms. hud.js sets how
+             much of it shows. -->
+        <div id="scope-shade" class="scope-shade"></div>
 
         <div class="hud-chips">
             <div class="hud-chip"><span class="hud-label">Titans left</span> <span id="titans-left" class="hud-value">0</span></div>
             <div class="hud-chip"><span class="hud-label">Time</span> <span id="run-clock" class="hud-value">0:00</span></div>
             <div class="hud-chip"><span id="run-level" class="hud-value">Easy</span></div>
+            <!-- Only while the sight is zoomed in. -->
+            <div id="zoom-chip" class="hud-chip hidden"><span class="hud-label">Zoom</span> <span id="zoom-value" class="hud-value">1.0&times;</span></div>
         </div>
 
         <!-- One prompt at a time, the first time each thing matters. -->
@@ -282,6 +291,14 @@
          the gun is live (css/experience.css). -->
     <button id="fire-btn" class="fire-btn" type="button" aria-label="Fire">
         <span aria-hidden="true">FIRE</span>
+    </button>
+
+    <!-- The sight's zoom, for a thumb: each tap goes to the next stop, and
+         after the last, back to the whole view. Shown only on a touch
+         screen. With a mouse it is the wheel, and with keys Z and X. -->
+    <button id="zoom-btn" class="zoom-btn" type="button" aria-label="Zoom the sight in, or back out after the closest view">
+        <span aria-hidden="true">ZOOM</span>
+        <span id="zoom-value-btn" class="zoom-btn-value" aria-hidden="true">1.0&times;</span>
     </button>
 
     <!-- The three calls. On a touch screen these are the buttons. With a
@@ -378,6 +395,7 @@
             <dl class="td-controls">
                 <div><dt>Aim</dt><dd>The mouse, or the arrow keys, or W A S D. On a touch screen, drag a thumb.</dd></div>
                 <div><dt>Fire</dt><dd>The left mouse button, or Space. On a touch screen, hold FIRE.</dd></div>
+                <div><dt>Zoom</dt><dd>The mouse wheel, or Z to zoom in and X to zoom out. On a touch screen, pinch, or tap ZOOM.</dd></div>
                 <div><dt>Ammunition</dt><dd>R, or 1</dd></div>
                 <div><dt>Repair</dt><dd>F, or 2</dd></div>
                 <div><dt>Air support</dt><dd>G, or 3. It lands ten seconds later, where the reticle was.</dd></div>

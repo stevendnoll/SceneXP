@@ -49,6 +49,10 @@
  *   ?ambient=high               how much background there is: off, low, mid
  *                               or high, while its strength is being chosen
  *   ?wheel=far                  the wheel at the other of its two places
+ *   ?zoom=2.5                   the sight held at a zoom, from 1 to 3
+ *   ?yaw=-65                    the gun turned that many degrees as the page
+ *                               opens and as a run begins (a minus is left),
+ *                               for a look at a flank
  *                               (near, far), while its place is being chosen
  *
  * A PHONE IS NOT LOCALHOST. A phone opening Steve's Mac over the house
@@ -79,7 +83,8 @@ export function isQaHost(location = (typeof window !== 'undefined' ? window.loca
 export const NO_QA = Object.freeze({
     pose: null, distance: null, look: null, stage: null, walk: null, fog: true, stats: false, frozen: false,
     start: null, difficulty: null, card: null, end: null, strike: null, weapon: null, shot: null,
-    weather: null, flash: null, wheel: null, thin: false, ambient: null, fogOn: false, death: null, rise: null
+    weather: null, flash: null, wheel: null, thin: false, ambient: null, fogOn: false, death: null, rise: null,
+    zoom: null, yaw: null
 });
 
 const DIFFICULTIES = ['easy', 'medium', 'hard'];
@@ -151,7 +156,15 @@ export function qaOptions(search, config) {
         fogOn: params.get('fog') === 'on' || params.get('fog') === 'thin',
         death,
         // A climb, watched over and over. Not with a posed titan.
-        rise: pose ? null : kindOf(params.get('rise'))
+        rise: pose ? null : kindOf(params.get('rise')),
+        // The sight held at a zoom, inside the lens's own limits.
+        zoom: /^\d(\.\d)?$/.test(params.get('zoom') || '')
+            ? Math.max(config.lens.zoom.min, Math.min(config.lens.zoom.max, Number(params.get('zoom')))) : null,
+        // The gun turned this many degrees to the right (or, with a minus,
+        // to the left) as the page opens and as a run begins, for a look
+        // at a flank. Held to the seat's own limit.
+        yaw: /^-?\d{1,2}$/.test(params.get('yaw') || '')
+            ? Math.max(-config.seat.yawLimit, Math.min(config.seat.yawLimit, Number(params.get('yaw')) * Math.PI / 180)) : null
     };
 }
 

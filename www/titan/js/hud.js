@@ -67,6 +67,11 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 // ---- Words ------------------------------------------------------------------
 
+/** A zoom as the HUD says it: "2.0x", with a real multiplication sign. */
+export function zoomText(zoom) {
+    return `${(Math.round(zoom * 10) / 10).toFixed(1)}\u00d7`;
+}
+
 /** A run clock: minutes and seconds. */
 export function clockText(seconds) {
     const whole = Math.max(0, Math.floor(Number(seconds) || 0));
@@ -410,7 +415,8 @@ export function createHud({ doc, config, touch = false, foggy = config.fog.on !=
         strike: $('strike-count'), notice: $('hud-notice'), prompt: $('prompt'),
         bars: $('titan-bars'), markers: $('edge-markers'), focus: $('focus-bar'),
         focusName: $('focus-name'), focusFill: $('focus-fill'), focusNumber: $('focus-number'),
-        live: $('announcer'), calls: $('call-buttons'), icons: $('icon-marks')
+        live: $('announcer'), calls: $('call-buttons'), icons: $('icon-marks'),
+        zoomChip: $('zoom-chip'), zoomValue: $('zoom-value'), shade: $('scope-shade'), zoomButton: $('zoom-value-btn')
     };
     // The three calls' chips. On a touch screen they are the buttons.
     const chips = { ammo: $('call-ammo'), repair: $('call-repair'), air: $('call-air') };
@@ -689,6 +695,30 @@ export function createHud({ doc, config, touch = false, foggy = config.fog.on !=
         noticeUntil = now + config.hud.notice;
     }
 
+    /**
+     * The sight's zoom: a chip that says it while it is in, the same number
+     * on the touch button, and the frame's corners drawn in a little, more
+     * as it goes in, which is what says "through a sight" without a word.
+     * `sight` is the zoom's settings (config `lens.zoom`).
+     */
+    function zoom(value, sight) {
+        const words = zoomText(value);
+        const inn = value > sight.min + 0.02;
+        if (written.get(el.zoomChip) !== inn) {
+            written.set(el.zoomChip, inn);
+            shown(el.zoomChip, inn);
+        }
+        text(el.zoomValue, words);
+        text(el.zoomButton, words);
+        if (el.shade) {
+            const share = Math.round(Math.max(0, Math.min(1, (value - sight.min) / (sight.max - sight.min))) * 100) / 100;
+            if (written.get(el.shade) !== share) {
+                written.set(el.shade, share);
+                el.shade.style.opacity = String(share);
+            }
+        }
+    }
+
     /** The prompt, or none. */
     function prompt(words) {
         shown(el.prompt, Boolean(words));
@@ -706,5 +736,5 @@ export function createHud({ doc, config, touch = false, foggy = config.fog.on !=
         if (words && el.live) el.live.textContent = words;
     }
 
-    return { show, reset, update, mark, notice, prompt, speak, tick, touch, pool: POOL };
+    return { show, reset, update, mark, notice, prompt, zoom, speak, tick, touch, pool: POOL };
 }

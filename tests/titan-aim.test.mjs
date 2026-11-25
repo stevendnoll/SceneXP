@@ -571,7 +571,7 @@ describe('the wiring', () => {
 
     test('with nothing to listen to it still builds, and still answers', () => {
         const bare = createAim({ seat: SEAT, aim: AIM, doc: {}, win: {} });
-        expect(bare.update(0.1)).toEqual({ yaw: 0, pitch: 0, fire: false, locked: false });
+        expect(bare.update(0.1)).toEqual({ yaw: 0, pitch: 0, fire: false, locked: false, zoom: 1, zoomNow: 1 });
         expect(() => bare.lock()).not.toThrow();
         expect(bare.canLock()).toBe(false);
         expect(bare.takeCalls()).toEqual({ ammo: false, repair: false, air: false });

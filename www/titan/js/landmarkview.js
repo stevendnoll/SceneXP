@@ -21,8 +21,41 @@ function real() {
     return Boolean(position && ArrayBuffer.isView(position.array));
 }
 
-function partGeometry(part) {
+/**
+ * A swept, tapered slab, ONE UNIT long at its root, tall and thick: the
+ * shape of a fin, a tailplane or a wing. Its root runs along the bottom
+ * from x = -0.5 to 0.5, and its tip is at the top, `taper` times as long
+ * and carried `sweep` of the root's length toward -x. Stood up it is a
+ * fin, and turned onto its side it is half a wing. (A box leaned back, which
+ * is what every tail here was, is a rectangle from the side at any lean:
+ * Steve's look at the airliners.) Under the test stub, a plain box.
+ */
+export function finGeometry(taper = 0.4, sweep = 0.5) {
+    if (!real()) return new THREE.BoxGeometry(1, 1, 1);
+    // The outline, counter-clockwise seen from +z: root trailing, root
+    // leading, tip leading, tip trailing.
+    const outline = [[-0.5, -0.5], [0.5, -0.5], [0.5 - sweep, 0.5], [0.5 - sweep - taper, 0.5]];
+    const positions = [];
+    for (const z of [0.5, -0.5]) for (const [x, y] of outline) positions.push(x, y, z);
+    const n = outline.length;
+    // The two faces, and a wall for every edge of the outline, each wound
+    // so that it faces outward.
+    const index = [0, 1, 2, 0, 2, 3, n, n + 2, n + 1, n, n + 3, n + 2];
+    for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        index.push(i, n + i, n + j, i, n + j, j);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(positions), 3));
+    geometry.setIndex(index);
+    return geometry;
+}
+
+/** One part's own geometry, a unit across, before it is stretched and
+ *  stood where it belongs. */
+export function partGeometry(part) {
     if (part.shape === 'tube') return new THREE.CylinderGeometry(0.5 * part.taper, 0.5, 1, part.sides);
+    if (part.shape === 'fin') return finGeometry(part.taper, part.sweep);
     return new THREE.BoxGeometry(1, 1, 1);
 }
 

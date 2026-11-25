@@ -69,7 +69,7 @@ import { laneOf, isLiving, createTitan, stepTitan, hurtTitan, poseOf, riseShare 
 import { createSim, takeSteps } from './sim.min.js';
 import { giveWeapon } from './gun.min.js';
 import { heldAt, nextReturn, sharesAt } from './radio.min.js';
-import { createStage, aimCamera, gunPoint, fovFor } from './stage.min.js';
+import { createStage, aimCamera, gunPoint, fovFor, zoomedFov } from './stage.min.js';
 import { buildWorld, flattenSpots } from './world.min.js';
 import { createLandmarks, stepOn } from './landmarks.min.js';
 import { createSoldierView } from './soldierview.min.js';
@@ -78,6 +78,8 @@ import { createSea } from './sea.min.js';
 import { createStormView } from './stormview.min.js';
 import { aimOf, stepWeather, weatherAt, lookAt, flashed } from './weather.min.js';
 import { createAmbientView } from './ambientview.min.js';
+import { createBackdropView } from './backdropview.min.js';
+import { createLineView } from './lineview.min.js';
 import { createMoteView } from './moteview.min.js';
 import { footfallOf, breachOf, shatterOf, impactOf, collapseOf, plateOf } from './motes.min.js';
 import { createBreachView } from './breachview.min.js';
@@ -162,6 +164,10 @@ let storm = null;
 // The background: the neighboring guns, the rockets, the aircraft, the
 // wreckage and the embers (ambientview.js).
 let ambient = null;
+// The sky and the far horizon (backdropview.js), and the rest of the line:
+// the howitzers, the stores and the helicopters at its flanks (lineview.js).
+let backdrop = null;
+let line = null;
 // Everything thrown into the air: spray, dust, clods and pieces of stone
 // (moteview.js). One pool, on the storm's clock.
 let motes = null;
@@ -327,16 +333,33 @@ function detectMobile() {
     return Boolean(coarse) || Math.min(window.innerWidth, window.innerHeight) < 600;
 }
 
-/** The camera, as the HUD's arithmetic wants it. */
+/** The camera, as the HUD's arithmetic wants it: through the sight, at
+ *  whatever zoom it is drawn at now. */
 function viewNow() {
     const aspect = window.innerWidth / Math.max(1, window.innerHeight);
     return {
         eye: [EYE.x, EYE.y, EYE.z],
         yaw: aim.state.yaw,
         pitch: aim.state.pitch,
-        fov: fovFor(aspect, CONFIG.lens),
+        fov: zoomedFov(fovFor(aspect, CONFIG.lens), aim.state.zoomNow),
         aspect
     };
+}
+
+/**
+ * Where the muzzle is in the camera's own frame, at a zoom. THE GUN IS
+ * DRAWN THE SAME SIZE AT EVERY ZOOM (`sight`, below), which is done by
+ * bringing it in toward the line of sight by the zoom, so the muzzle a
+ * tracer leaves is brought in with it.
+ */
+export function muzzleAt(zoom, muzzle = CONFIG.gun.muzzle) {
+    const k = zoom > 0 ? zoom : 1;
+    return { x: muzzle.x / k, y: muzzle.y / k, z: muzzle.z };
+}
+
+/** The muzzle in the world now, for a yaw and a pitch. */
+function muzzleNow(yaw, pitch) {
+    return gunPoint(muzzleAt(aim ? aim.state.zoomNow : 1), yaw, pitch, EYE.y);
 }
 
 // ---- Init -------------------------------------------------------------------
@@ -351,7 +374,7 @@ async function init() {
         'pause-home-link', 'settings-done-btn', 'look-speed', 'look-speed-value', 'invert-look',
         'calm-effects', 'show-prompts', 'end-title', 'end-summary', 'end-time', 'end-felled', 'end-accuracy',
         'end-weak', 'end-calls', 'end-best', 'end-best-label', 'again-btn', 'end-note', 'end-level-btn',
-        'forget-best-btn', 'end-home-link'
+        'forget-best-btn', 'end-home-link', 'zoom-btn'
     ];
     for (const id of ids) el[id] = document.getElementById(id);
     el.canvas = el['game-canvas'];
@@ -386,6 +409,8 @@ async function init() {
         mobile: state.mobile, calm: isCalm()
     });
     ambient = createAmbientView(stage.scene, CONFIG, { mobile: state.mobile, motes });
+    backdrop = createBackdropView(stage.scene, CONFIG, { mobile: state.mobile });
+    line = createLineView(stage.scene, CONFIG, { mobile: state.mobile, motes });
     breaches = createBreachView(stage.scene, CONFIG);
     rubbleView = createRubbleView(stage.scene, CONFIG, { motes });
     if (qa.weather !== null) state.weather = qa.weather;
@@ -417,6 +442,8 @@ async function init() {
         canvas: el.canvas,
         fireButton: el['fire-btn'],
         callButtons: { ammo: el['call-ammo'], repair: el['call-repair'], air: el['call-air'] },
+        zoomButton: el['zoom-btn'],
+        sight: CONFIG.lens.zoom,
         seat: CONFIG.seat,
         aim: CONFIG.aim,
         tap: CONFIG.tap,
@@ -427,6 +454,8 @@ async function init() {
         relock: !state.mobile
     });
     applySettings();
+    if (qa.zoom !== null) aim.zoomTo(qa.zoom);
+    if (qa.yaw !== null) aim.set(qa.yaw, 0);
 
     if (qa.frozen) {
         frozen = frozenPlacement(build, lane, qa.distance, CONFIG.qa.stride, CONFIG.gait);
@@ -590,6 +619,7 @@ function setChromeVisible(on) {
     const run = state.mode === 'game';
     hud.show(on, on && run);
     if (el['fire-btn']) el['fire-btn'].classList.toggle('visible', on);
+    if (el['zoom-btn']) el['zoom-btn'].classList.toggle('visible', on);
     if (el['pause-btn']) el['pause-btn'].classList.toggle('visible', on && run);
 }
 
@@ -770,6 +800,7 @@ function startRun(difficulty, { skip = 0 } = {}) {
     strikeLands = null;
     storm.reset();
     ambient.reset();
+    line.reset();
     motes.clear();
     breaches.clear();
     cityView.reset();
@@ -791,7 +822,9 @@ function startRun(difficulty, { skip = 0 } = {}) {
     taps = [];
     wanted.ammo = wanted.repair = wanted.air = false;
     aim.reset();
-    aim.set(0, 0);
+    aim.set(qa.yaw !== null ? qa.yaw : 0, 0);
+    // Every run begins on the whole view, unless an address is holding a zoom.
+    aim.zoomTo(qa.zoom !== null ? qa.zoom : CONFIG.lens.zoom.min);
     hud.reset({ difficulty: state.difficulty, calls: sim.state.radio.calls });
 
     for (let i = 0; i < skip * HZ && sim.state.phase === 'running'; i++) sim.step({});
@@ -959,7 +992,7 @@ function animate() {
  * far along it the round lands.
  */
 function fireTracer(sight, distance, yaw, pitch) {
-    const muzzle = gunPoint(CONFIG.gun.muzzle, yaw, pitch, EYE.y);
+    const muzzle = muzzleNow(yaw, pitch);
     const dx = EYE.x + sight[0] * distance - muzzle.x;
     const dy = EYE.y + sight[1] * distance - muzzle.y;
     const dz = EYE.z + sight[2] * distance - muzzle.z;
@@ -971,7 +1004,7 @@ function fireTracer(sight, distance, yaw, pitch) {
 /** The lance's line: from the muzzle to where the shot ends, `distance`
  *  along `sight` from the eye. */
 function fireBeam(sight, distance, yaw, pitch) {
-    const muzzle = gunPoint(CONFIG.gun.muzzle, yaw, pitch, EYE.y);
+    const muzzle = muzzleNow(yaw, pitch);
     weaponView.beam(
         [muzzle.x, muzzle.y, muzzle.z],
         [EYE.x + sight[0] * distance, EYE.y + sight[1] * distance, EYE.z + sight[2] * distance]
@@ -1096,7 +1129,7 @@ function barrelSmoke(pointed) {
     const held = firedAt - firingSince;
     firingSince = null;
     if (held < S.after || isCalm()) return;
-    const muzzle = gunPoint(CONFIG.gun.muzzle, pointed.yaw, pointed.pitch, EYE.y);
+    const muzzle = muzzleNow(pointed.yaw, pointed.pitch);
     const seed = seedOf();
     const wisps = [];
     for (let i = 0; i < S.wisps; i++) {
@@ -1465,7 +1498,12 @@ function frameSetting(delta) {
     const look = lookAt(state.weather, CONFIG);
     // `?fog=thin`: the same look with the fog pushed out, for comparison.
     if (qa.thin) Object.assign(look, CONFIG.qa.thin);
-    stage.setLook(flashed(look, state.flash, CONFIG.weather));
+    const seen = flashed(look, state.flash, CONFIG.weather);
+    stage.setLook(seen);
+    // The sky's own things take their colors from the same look, on the
+    // setting's clock, which never starts again.
+    backdrop.sync({ time: sceneTime, delta: moved, look: seen, wind: weather.wind, dark: weather.dark });
+    backdrop.show(!state.foggy);
     // The background, on the storm's clock: the run's own while one is on.
     // It is told what the rules say of each titan, and nothing it could
     // change.
@@ -1482,6 +1520,16 @@ function frameSetting(delta) {
         losses,
         // A transport for the start of the run, and one for every titan down.
         away: playing ? 1 + run.felled : 0
+    });
+    // The rest of the line: its howitzers fire by the run's clock, and its
+    // helicopters hang by the setting's.
+    line.sync({
+        time: stormTime,
+        clock: sceneTime,
+        delta: moved,
+        titans: playing ? watched : [],
+        strength: strengthOf(qa.ambient, { mobile: state.mobile, calm: isCalm() }, CONFIG.ambient),
+        calm: isCalm()
     });
     // The soldiers are told the same, and outside a run they aim at whatever
     // a screenshot address has put in front of them.
@@ -1510,22 +1558,39 @@ function frameSetting(delta) {
  * camera: the gun's aim, and so where a round goes, is the rules' and is
  * not touched. It holds in a pause, and there is none under calmer effects.
  */
-function jolt(delta) {
+function jolt(delta, zoom = 1) {
     const held = state.phase === 'paused' || state.stopped || state.card !== null;
     if (!held) stepShake(shake, delta, CONFIG.shake);
     const off = offsetOf(shake, CONFIG.shake, isCalm());
-    stage.camera.rotation.x += off.pitch;
-    stage.camera.rotation.y += off.yaw;
+    // A sight magnifies a tremor as it magnifies everything else, so the
+    // turn is less by the zoom and the frame shakes as far as it ever did.
+    stage.camera.rotation.x += off.pitch / zoom;
+    stage.camera.rotation.y += off.yaw / zoom;
     stage.camera.rotation.z = off.roll;
     stage.camera.position.y = EYE.y + off.lift;
+}
+
+/**
+ * Look through the gun's sight at `zoom`. The lens narrows (stage.js
+ * setZoom). THE GUN ITSELF IS NOT MAGNIFIED: it is a meter from the eye,
+ * and at three times its size it would be most of the lower frame. So it is
+ * brought in toward the line of sight by the zoom, which on the screen
+ * undoes the zoom exactly, and it is drawn where and as large as it always
+ * is (tests/titan-zoom holds that to the pixel). The HUD says the zoom.
+ */
+function sight(zoom) {
+    stage.setZoom(zoom);
+    if (gunView) gunView.group.scale.set(1 / zoom, 1 / zoom, 1);
+    hud.zoom(zoom, CONFIG.lens.zoom);
 }
 
 /** One frame: the gun, the rules, the setting, and the draw. */
 export function frame(delta) {
     clock += delta;
-    const pointed = aim.update(delta);
+    const pointed = aim.update(delta, { snap: isCalm() });
     aimCamera(stage.camera, pointed.yaw, pointed.pitch);
-    jolt(delta);
+    sight(pointed.zoomNow);
+    jolt(delta, pointed.zoomNow);
     if (state.mode === 'game') frameGame(delta, pointed);
     else frameQa(delta, pointed);
     frameSetting(delta);
@@ -1586,6 +1651,8 @@ export function getState() {
         kind: build ? build.kind : null,
         yaw: aim ? aim.state.yaw : 0,
         pitch: aim ? aim.state.pitch : 0,
+        zoom: aim ? aim.state.zoom : 1,
+        zoomNow: aim ? aim.state.zoomNow : 1,
         tracers: tracers ? tracers.active() : 0,
         bursts: bursts ? bursts.active() : 0,
         settings: settings ? { ...settings } : null,
@@ -1599,6 +1666,8 @@ export function getState() {
         rise: climbing ? { id: climbing.id, state: climbing.state, share: riseShare(climbing), walked: climbing.walked } : null,
         storm: storm ? storm.state() : null,
         ambient: ambient ? ambient.state() : null,
+        backdrop: backdrop ? backdrop.state() : null,
+        line: line ? line.state() : null,
         motes: motes ? motes.state() : null,
         breaches: breaches ? breaches.state() : null,
         shake: shake.trauma,

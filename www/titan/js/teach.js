@@ -160,12 +160,12 @@ export function promptText(id, touch = false) {
 export function howToPlay(touch = false) {
     return touch
         ? [
-            'Drag with one thumb to aim, and hold FIRE with the other.',
+            'Drag with one thumb to aim, and hold FIRE with the other. Tap ZOOM for a closer look.',
             'Aim for the glowing seams: head, neck, chest and knees. Shoot down any rubble they throw.',
             'Tap AMMO, REPAIR or AIR to radio for help. Calls are limited, so choose well.'
         ]
         : [
-            'Move the mouse to aim and hold the left button to fire. The arrow keys and Space work too.',
+            'Move the mouse to aim, hold the left button to fire, and scroll to zoom. The arrow keys and Space work too.',
             'Aim for the glowing seams: head, neck, chest and knees. Shoot down any rubble they throw.',
             'Press R for ammunition, F for repairs and G for air support. Calls are limited, so choose well.'
         ];

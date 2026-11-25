@@ -38,6 +38,7 @@ import {
 import { createTracers, createBursts, glowTexture, billboardMatrix } from './effects.min.js';
 import { fogAt } from './field.min.js';
 import { splashOf, foamRingAt } from './motes.min.js';
+import { finGeometry } from './landmarkview.min.js';
 
 /** The background in the scene. `motes` is the pool spray is thrown into
  *  (moteview.js), the page's one. */
@@ -110,7 +111,16 @@ export function createAmbientView(scene, config, { mobile = false, motes = null 
         const plane = new THREE.Group();
         plane.name = name;
         plane.rotation.order = 'YXZ';
-        for (const spec of parts) part(plane, metal, spec.size, spec.at, `${name}-${spec.name}`).rotation.y = spec.turn || 0;
+        for (const spec of parts) {
+            const mesh = part(plane, metal, spec.size, spec.at, `${name}-${spec.name}`);
+            mesh.rotation.y = spec.turn || 0;
+            if (!spec.fin) continue;
+            // A fin: the swept slab, whose root runs along x, turned so
+            // that it runs along the aircraft and rakes back from the nose.
+            mesh.geometry = finGeometry(spec.fin.taper, spec.fin.sweep);
+            mesh.rotation.y = -Math.PI / 2;
+            mesh.scale.set(spec.size[2], spec.size[1], spec.size[0]);
+        }
         plane.scale.setScalar(scale);
         plane.visible = false;
         group.add(plane);

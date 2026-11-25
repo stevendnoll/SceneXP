@@ -82,6 +82,17 @@ export function acrossFor(aspect, fov) {
     return 2 * Math.atan(Math.tan(fov * DEG / 2) * aspect) / DEG;
 }
 
+/**
+ * The vertical field of view, in degrees, through a sight that magnifies
+ * `zoom` times: the frame is `zoom` times as tall, measured as a tangent,
+ * so a thing in the middle of the frame is drawn exactly `zoom` times its
+ * size (a frame share is a tangent, not an angle).
+ */
+export function zoomedFov(fov, zoom) {
+    const k = zoom > 0 ? zoom : 1;
+    return 2 * Math.atan(Math.tan(fov * DEG / 2) / k) / DEG;
+}
+
 const FOG_AXIS = 'vFogDepth = - mvPosition.z;';
 const FOG_DISTANCE = 'vFogDepth = length( mvPosition.xyz );';
 // How high a vertex is above the airfield: its place in the camera's frame,
@@ -328,7 +339,8 @@ export function gunPoint(local, yaw, pitch, eyeHeight) {
 /**
  * The stage on a canvas: `buildScene` plus the renderer and the shared
  * adaptive resolution part. `resize()` on every change of window shape and
- * `draw(delta)` once a frame. `setLook` and `setFog` are the scene's own.
+ * `draw(delta)` once a frame. `setLook` and `setFog` are the scene's own,
+ * and `setZoom(zoom)` narrows the lens for the gun's sight.
  */
 export function createStage(canvas, config, { mobile = false } = {}) {
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: !mobile, powerPreference: 'high-performance' });
@@ -341,12 +353,24 @@ export function createStage(canvas, config, { mobile = false } = {}) {
 
     const built = buildScene(config, { aspect: window.innerWidth / window.innerHeight });
 
+    // How far the gun's sight is zoomed in: 1 is the lens's own view.
+    let zoom = 1;
+
     function resize() {
         const aspect = window.innerWidth / window.innerHeight;
         built.camera.aspect = aspect;
-        built.camera.fov = fovFor(aspect, config.lens);
+        built.camera.fov = zoomedFov(fovFor(aspect, config.lens), zoom);
         built.camera.updateProjectionMatrix();
         resolution.apply();
+    }
+
+    /** Zoom the sight: the lens narrows, and nothing else changes. */
+    function setZoom(next) {
+        const want = next > 0 ? next : 1;
+        if (want === zoom) return;
+        zoom = want;
+        built.camera.fov = zoomedFov(fovFor(built.camera.aspect, config.lens), zoom);
+        built.camera.updateProjectionMatrix();
     }
 
     function draw(delta) {
@@ -355,5 +379,5 @@ export function createStage(canvas, config, { mobile = false } = {}) {
     }
 
     resize();
-    return { ...built, renderer, resolution, resize, draw };
+    return { ...built, renderer, resolution, resize, draw, setZoom };
 }

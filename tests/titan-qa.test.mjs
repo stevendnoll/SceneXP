@@ -88,7 +88,8 @@ describe('what an address asks for', () => {
         expect(ask('?stats=1&fog=off&pose=walker&d=200&look=up')).toEqual({
             pose: 'walker', distance: 200, look: 'up', stage: null, walk: null, fog: false, stats: true, frozen: true,
             start: null, difficulty: null, card: null, end: null, strike: null, weapon: null, shot: null,
-            weather: null, flash: null, wheel: null, thin: false, ambient: null, fogOn: false, death: null, rise: null
+            weather: null, flash: null, wheel: null, thin: false, ambient: null, fogOn: false, death: null, rise: null,
+            zoom: null, yaw: null
         });
         expect(ask('?look=down').look).toBeNull();
     });

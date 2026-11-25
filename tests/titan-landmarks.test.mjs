@@ -468,3 +468,118 @@ describe('as they are built, on real three.js', () => {
         expect(lump.boundingBox.min.y).toBeGreaterThanOrEqual(-0.5);
     });
 });
+
+describe('a tail is not a rectangle (the swept fin)', () => {
+    let THREE;
+    let V;
+    let L;
+    let CONFIG;
+    beforeAll(async () => {
+        const { loadRealThree } = await import('./helpers/real-three.mjs');
+        THREE = await loadRealThree();
+        globalThis.THREE = THREE;
+        V = await import('../www/titan/js/landmarkview.js');
+        L = await import('../www/titan/js/landmarks.js');
+        ({ TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js'));
+    });
+    afterAll(() => { delete globalThis.THREE; });
+
+    /** The corners of a geometry, as [x, y, z] each. */
+    const cornersOf = (geometry) => {
+        const at = geometry.getAttribute('position');
+        return Array.from({ length: at.count }, (_, i) => [at.getX(i), at.getY(i), at.getZ(i)]);
+    };
+
+    test('the shape itself: long at its root, short at its tip, the tip carried back, and a unit tall and thick', () => {
+        const fin = V.finGeometry(0.4, 0.7);
+        const corners = cornersOf(fin);
+        expect(corners).toHaveLength(8);
+        const root = corners.filter((c) => c[1] === -0.5).map((c) => c[0]);
+        const tip = corners.filter((c) => c[1] === 0.5).map((c) => c[0]);
+        expect(root).toHaveLength(4);
+        expect(tip).toHaveLength(4);
+        expect(Math.max(...root) - Math.min(...root)).toBeCloseTo(1, 12);
+        expect(Math.max(...tip) - Math.min(...tip)).toBeCloseTo(0.4, 6);
+        // Its leading edge is raked back (toward -x) by the sweep, and its
+        // trailing edge by more: NEITHER EDGE IS UPRIGHT, which is what a
+        // leaned box could never be.
+        expect(Math.max(...tip)).toBeCloseTo(Math.max(...root) - 0.7, 6);
+        expect(Math.min(...tip)).toBeCloseTo(Math.min(...root) - 0.1, 6);
+        expect(new Set(corners.map((c) => c[2]))).toEqual(new Set([0.5, -0.5]));
+        // A different cut is a different shape.
+        const blunt = cornersOf(V.finGeometry(0.8, 0.1)).filter((c) => c[1] === 0.5).map((c) => c[0]);
+        expect(Math.max(...blunt) - Math.min(...blunt)).toBeCloseTo(0.8, 6);
+    });
+
+    test('IT IS A SOLID SEEN FROM OUTSIDE: every face of it is wound to face away from its middle', () => {
+        // (The page draws one side of a face. Wound inward, a fin would be
+        // invisible from wherever it was looked at.)
+        const flat = V.finGeometry(0.34, 0.6).toNonIndexed();
+        const at = flat.getAttribute('position');
+        expect(at.count).toBe(36);
+        const a = new THREE.Vector3();
+        const b = new THREE.Vector3();
+        const c = new THREE.Vector3();
+        const middle = new THREE.Vector3();
+        for (let i = 0; i < at.count; i++) middle.add(a.fromBufferAttribute(at, i));
+        middle.divideScalar(at.count);
+        for (let i = 0; i < at.count; i += 3) {
+            a.fromBufferAttribute(at, i);
+            b.fromBufferAttribute(at, i + 1);
+            c.fromBufferAttribute(at, i + 2);
+            const normal = b.clone().sub(a).cross(c.clone().sub(a));
+            expect(normal.length()).toBeGreaterThan(1e-6);
+            const out = a.clone().add(b).add(c).divideScalar(3).sub(middle);
+            expect(normal.dot(out)).toBeGreaterThan(0);
+        }
+    });
+
+    test('a part that says it is a fin is drawn as one, and a box and a tube are still themselves', () => {
+        const part = (shape, extra = {}) => ({ shape, size: [1, 1, 1], at: [0, 0, 0], turn: [0, 0, 0], tone: 1, color: null, ...extra });
+        expect(V.partGeometry(part('fin', { taper: 0.4, sweep: 0.5 })).getAttribute('position').count).toBe(8);
+        expect(V.partGeometry(part('box')).getAttribute('position').count).toBe(24);
+        expect(V.partGeometry(part('tube', { taper: 1, sides: 10 })).getAttribute('position').count).toBeGreaterThan(24);
+    });
+
+    test('THE AIRLINER\'S TAIL, FROM THE SIDE: its top is a third as long as its foot and well behind it, so no edge of it stands upright', () => {
+        const a = CONFIG.world.airliner;
+        const fins = L.airlinerParts(a).filter((part) => part.shape === 'fin');
+        // The fin, two halves of a tailplane, and two wings.
+        expect(fins).toHaveLength(5);
+        const upright = fins.filter((part) => part.turn.every((t) => t === 0));
+        expect(upright).toHaveLength(1);
+        const corners = cornersOf(V.solidOf(upright, a.color));
+        const top = Math.max(...corners.map((c) => c[1]));
+        const foot = Math.min(...corners.map((c) => c[1]));
+        const along = (y) => corners.filter((c) => Math.abs(c[1] - y) < 1e-4).map((c) => c[0]);
+        const topSpan = [Math.min(...along(top)), Math.max(...along(top))];
+        const footSpan = [Math.min(...along(foot)), Math.max(...along(foot))];
+        expect(top - foot).toBeCloseTo(a.fin, 4);
+        expect(footSpan[1] - footSpan[0]).toBeCloseTo(a.finLength, 4);
+        expect(topSpan[1] - topSpan[0]).toBeLessThan((footSpan[1] - footSpan[0]) * 0.5);
+        // The nose is toward +x, so "back" is toward -x: the top's front is
+        // well behind the foot's front, and its back behind the foot's back.
+        expect(topSpan[1]).toBeLessThan(footSpan[1] - a.finLength * 0.4);
+        expect(topSpan[0]).toBeLessThan(footSpan[0]);
+        // And the whole of it is at the tail end of the aircraft.
+        expect(footSpan[1]).toBeLessThan(-a.length * 0.25);
+        // Every part that is a fin is cut that way: its tip is carried back
+        // by more than it is shorter, so both of its edges rake back.
+        for (const cut of Object.values(a.sweep)) expect(cut.sweep + cut.taper).toBeGreaterThan(1);
+        // The wings narrow to their tips and are swept the same way: the
+        // tip of each is behind its root and under half as long.
+        const wings = fins.filter((part) => part.size[1] > a.wing * 0.4);
+        expect(wings).toHaveLength(2);
+        for (const wing of wings) {
+            const c = cornersOf(V.solidOf([wing], a.color));
+            const far = Math.max(...c.map((p) => Math.abs(p[2])));
+            const near = Math.min(...c.map((p) => Math.abs(p[2])));
+            const xs = (z) => c.filter((p) => Math.abs(Math.abs(p[2]) - z) < 1e-3).map((p) => p[0]);
+            expect(Math.max(...xs(far)) - Math.min(...xs(far))).toBeLessThan((Math.max(...xs(near)) - Math.min(...xs(near))) * 0.5);
+            expect(Math.max(...xs(far))).toBeLessThan(Math.max(...xs(near)) - 5);
+            expect(far).toBeCloseTo(a.wing / 2, 3);
+        }
+        // What is left of a flattened one keeps its fin, lying down.
+        expect(L.airlinerParts(a, true).filter((part) => part.shape === 'fin')).toHaveLength(1);
+    });
+});

@@ -28,14 +28,24 @@ describe('the house rules', () => {
 
     test('main.js moves the camera only: after it is aimed, and never the aim the rules read', async () => {
         const source = await readFile(new URL('../www/titan/js/main.js', import.meta.url), 'utf8');
-        const jolt = source.slice(source.indexOf('function jolt(delta) {'), source.indexOf('/** One frame: the gun, the rules, the setting, and the draw. */'));
-        expect(jolt).toContain('stage.camera.rotation.x += off.pitch;');
+        const from = source.indexOf('function jolt(delta, zoom = 1) {');
+        expect(from).toBeGreaterThan(0);
+        const jolt = source.slice(from, source.indexOf(' * Look through the gun\'s sight at `zoom`.'));
+        expect(jolt.length).toBeGreaterThan(200);
+        expect(jolt.length).toBeLessThan(1200);
+        // THROUGH THE SIGHT A TREMOR IS MAGNIFIED WITH EVERYTHING ELSE, so
+        // the turn is less by the zoom, and the frame shakes as far as it
+        // ever did. The zoom is handed in: it is not read from the gun.
+        expect(jolt).toContain('stage.camera.rotation.x += off.pitch / zoom;');
+        expect(jolt).toContain('stage.camera.rotation.y += off.yaw / zoom;');
         expect(jolt).toContain('stage.camera.position.y = EYE.y + off.lift;');
         expect(jolt).not.toMatch(/aim\.|pointed|sim\./);
         // Aimed first, then shaken, then the rules are handed the aim as it was.
         const frame = source.slice(source.indexOf('export function frame(delta) {'));
-        expect(frame.indexOf('aimCamera(stage.camera, pointed.yaw, pointed.pitch);')).toBeLessThan(frame.indexOf('jolt(delta);'));
-        expect(frame.indexOf('jolt(delta);')).toBeLessThan(frame.indexOf('frameGame(delta, pointed)'));
+        const shaken = frame.indexOf('jolt(delta, pointed.zoomNow);');
+        expect(shaken).toBeGreaterThan(0);
+        expect(frame.indexOf('aimCamera(stage.camera, pointed.yaw, pointed.pitch);')).toBeLessThan(shaken);
+        expect(shaken).toBeLessThan(frame.indexOf('frameGame(delta, pointed)'));
         expect(jolt).toContain('offsetOf(shake, CONFIG.shake, isCalm())');
     });
 });

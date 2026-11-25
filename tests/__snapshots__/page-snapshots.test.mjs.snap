@@ -8054,7 +8054,7 @@ html [data-ui-theme="ember" lang="en"]
     title
       "Titan Defense | SceneXP"
     link [as="style" href="../shared/css/styles-1.0.0.min.css?v=7" rel="preload"]
-    link [as="style" href="css/experience.min.css?v=5" rel="preload"]
+    link [as="style" href="css/experience.min.css?v=6" rel="preload"]
     link [href="../lib/three/r186/three.min.js" rel="modulepreload"]
     link [href="js/main.min.js" rel="modulepreload"]
     link [href="js/config.min.js" rel="modulepreload"]
@@ -8077,6 +8077,8 @@ html [data-ui-theme="ember" lang="en"]
     link [href="js/stormview.min.js" rel="modulepreload"]
     link [href="js/weather.min.js" rel="modulepreload"]
     link [href="js/ambientview.min.js" rel="modulepreload"]
+    link [href="js/backdropview.min.js" rel="modulepreload"]
+    link [href="js/lineview.min.js" rel="modulepreload"]
     link [href="js/moteview.min.js" rel="modulepreload"]
     link [href="js/motes.min.js" rel="modulepreload"]
     link [href="js/breachview.min.js" rel="modulepreload"]
@@ -8105,11 +8107,13 @@ html [data-ui-theme="ember" lang="en"]
     link [href="js/soldiers.min.js" rel="modulepreload"]
     link [href="../shared/js/lightning-1.0.0.min.js" rel="modulepreload"]
     link [href="js/comfort.min.js" rel="modulepreload"]
+    link [href="js/backdrop.min.js" rel="modulepreload"]
+    link [href="js/line.min.js" rel="modulepreload"]
     link [href="js/breach.min.js" rel="modulepreload"]
     link [href="../shared/js/people-1.0.0.min.js" rel="modulepreload"]
     link [href="favicon.svg" rel="icon" type="image/svg+xml"]
     link [href="../shared/css/styles-1.0.0.min.css?v=7" rel="stylesheet"]
-    link [href="css/experience.min.css?v=5" rel="stylesheet"]
+    link [href="css/experience.min.css?v=6" rel="stylesheet"]
     noscript
       link [href="../shared/css/no-js-1.0.0.min.css" rel="stylesheet"]
   body
@@ -8143,6 +8147,7 @@ html [data-ui-theme="ember" lang="en"]
     div#game-hud.game-hud [aria-hidden="true"]
       div#reticle.reticle
         span#hit-mark.hit-mark
+      div#scope-shade.scope-shade
       div.hud-chips
         div.hud-chip
           span.hud-label
@@ -8157,6 +8162,11 @@ html [data-ui-theme="ember" lang="en"]
         div.hud-chip
           span#run-level.hud-value
             "Easy"
+        div#zoom-chip.hud-chip.hidden
+          span.hud-label
+            "Zoom"
+          span#zoom-value.hud-value
+            "1.0&times;"
       div#prompt.hud-prompt.hidden
       div#focus-bar.focus-bar.hidden
         span#focus-name.focus-name
@@ -8198,6 +8208,11 @@ html [data-ui-theme="ember" lang="en"]
     button#fire-btn.fire-btn [aria-label="Fire" type="button"]
       span [aria-hidden="true"]
         "FIRE"
+    button#zoom-btn.zoom-btn [aria-label="Zoom the sight in, or back out after the closest view" type="button"]
+      span [aria-hidden="true"]
+        "ZOOM"
+      span#zoom-value-btn.zoom-btn-value [aria-hidden="true"]
+        "1.0&times;"
     div#call-buttons.call-buttons
       button#call-ammo.call-btn [aria-label="Request ammunition" type="button"]
         span.call-key [aria-hidden="true"]
@@ -8290,6 +8305,11 @@ html [data-ui-theme="ember" lang="en"]
               "Fire"
             dd
               "The left mouse button, or Space. On a touch screen, hold FIRE."
+          div
+            dt
+              "Zoom"
+            dd
+              "The mouse wheel, or Z to zoom in and X to zoom out. On a touch screen, pinch, or tap ZOOM."
           div
             dt
               "Ammunition"

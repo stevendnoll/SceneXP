@@ -50,12 +50,24 @@ export const TITAN_CONFIG = Object.freeze({
     // `tallFov` takes over on a narrower one (9 by 21 would want 69). These
     // are the widest that keep the fifth with `stages.emerged` at 380, and
     // tests/titan-drawn holds both. Opening the lens means emerging nearer.
+    //
+    // THE SIGHT ZOOMS (aim.js, stage.js zoomedFov). `zoom.min` is the lens
+    // as it is above, where every run begins, and NOTHING IS WIDER: the
+    // world is dressed for that view and no further, and a wider one would
+    // make a titan smaller, which is the one thing this game must not do.
+    // `max` is three times that. The wheel multiplies by `wheel` for each
+    // pixel it is turned (a notch of a mouse is about a fifth), Z and X
+    // step through `stops`, and the view glides to what was asked for at
+    // `rate` a second. ZOOMED IN, A HEAD AT SIX HUNDRED METERS IS A TARGET,
+    // and the cost is the rest of the field: the boulder coming in from the
+    // side and the icon overhead are out of the frame.
     lens: {
         wideFov: 60,
         tallFov: 66,
         minAcross: 33,
         near: 0.4,
-        far: 3000
+        far: 3000,
+        zoom: { min: 1, max: 3, stops: [1, 2, 3], wheel: 0.002, rate: 10 }
     },
 
     // THE FOG. three's "linear" fog is not a straight line: it is a
@@ -353,7 +365,25 @@ export const TITAN_CONFIG = Object.freeze({
         },
         // The barricade: airliners nose to tail across the field, where the
         // highway was and for the same reason. Each is three boxes at E1.
-        airliner: { length: 64, body: 6, belly: 3.4, wing: 58, chord: 9, fin: 12, finLength: 9, color: 0xd9d4c9 },
+        //
+        // THEIR TAILS AND WINGS ARE SWEPT AND TAPERED (Steve's look at the
+        // round after T6: "The tails of the sideways jets on the runway are
+        // too rectangular"). Each was a box leaned back, and a box is a
+        // rectangle from the side however far it leans. `sweep` is the cut
+        // of each: `taper` is how long its tip is as a share of its root,
+        // and `sweep` how far back the tip is carried, as a share of the
+        // root's length. `finLength` is the fin's root, where it meets the
+        // body. Each tip is carried back by more than it is shorter, so the
+        // trailing edge rakes back as well as the leading one, and neither
+        // stands upright.
+        airliner: {
+            length: 64, body: 6, belly: 3.4, wing: 58, chord: 9, fin: 12, finLength: 13, color: 0xd9d4c9,
+            sweep: {
+                fin: { taper: 0.34, sweep: 0.78 },
+                tail: { taper: 0.42, sweep: 0.62 },
+                wing: { taper: 0.3, sweep: 0.86 }
+            }
+        },
         barricade: { range: 300, every: 72, from: -216, to: 216 },
         // THE MASTS STAND WHERE A TITAN EMERGES, as the pylons did, and for
         // the reason the pylons were moved there: at 220 meters they were
@@ -693,6 +723,106 @@ export const TITAN_CONFIG = Object.freeze({
         zenith: 0x74605c
     },
 
+    // ---- The sky and the far horizon (backdrop.js) ---------------------------
+
+    // WHAT IS IN THE SKY, AND WHAT STANDS BEYOND THE CITY AND ACROSS THE BAY
+    // (Steve's look at the round after T6: the distant sky "could use more
+    // detail", and so could the view fully left and fully right). All of it
+    // is far, none of it is ever in front of a titan, and its colors are
+    // taken from the sky's own (backdrop.js skyTone: `mix` of the way from
+    // the horizon's color to the zenith's, and `shade` of that), so it
+    // darkens with the storm and is never as dark as the stone.
+    backdrop: {
+        // THE SUN, going down behind the city on the bearing the light
+        // comes from (`light.sun`): a disc `across` wide, pale, with two
+        // faint rings of glare round it (each its size as a multiple of the
+        // disc's, and how much of it shows). It is gone by `fade[1]` of the
+        // storm's darkness. Titans walk in front of it.
+        sun: {
+            range: 2400, across: 4.6 * DEG, color: 0xffe9c2, mix: 0.82, opacity: 0.95,
+            halo: [[2.1, 0.2], [3.6, 0.1]], fade: [0.15, 0.7], sides: 30
+        },
+        // THE CLOUD DECK: long flat streaks, `count` of them (a phone
+        // draws `mobile`), each a few lumps laid along the wind, between
+        // the two `height`s. The lowest is more than twice as high as the
+        // apex stands. THEY ARE ALL FAR OFF: one field beyond the airfield
+        // over the city, and one out over the bay on either hand, none
+        // within a kilometer of the gun. (Overhead, a flat cloud is a slab
+        // of rock hanging in the air, which is what the first cut looked
+        // like in the preview. Far off and edge on, it is a streak.) So no
+        // cloud is ever more than forty degrees up, and a titan's head at
+        // the line has clear sky behind it. They ride the wind (which
+        // blows toward +X) at between the two `drift` speeds, go round
+        // their own field, and are drawn smaller within `edge` meters of
+        // its sides. Each lies across the line from the gun to wherever it
+        // is, since a streak seen end on is a lump (backdrop.js cloudAt).
+        // No corner of a field is further from the gun than the
+        // lens reaches (`lens.far`), or a cloud there would be cut off.
+        clouds: {
+            seed: 9173, count: 46, mobile: 24, lumps: [2, 5],
+            fields: [
+                { x: [-2100, 2100], z: [-1650, -1000] },
+                { x: [-2100, -1000], z: [-1000, 260] },
+                { x: [1000, 2100], z: [-1000, 260] }
+            ],
+            height: [430, 820],
+            size: { long: [300, 760], deep: [90, 220], thick: [16, 40] },
+            drift: [5, 22], edge: 420,
+            low: { mix: 0.2, shade: 0.9 }, high: { mix: 0.55, shade: 0.86 },
+            lump: { seed: 71, inset: 0.36, rough: 0.1, shade: 0.12 }
+        },
+        // THE SMOKE OVER THE CITY: a column from each of `count` of its
+        // burning towers, `lumps` puffs climbing each, to between the two
+        // heights, swelling from the first `width` to the second, leaning
+        // downwind by `lean` of its height at the top in a full wind. A
+        // puff takes `1 / rate` seconds to climb it. SOFT, AND TAKEN AWAY
+        // FROM THE FRAME, like every other smoke here: `color` is the share
+        // of red, green and blue one puff removes at its thickest. Where
+        // several lie over each other the sky behind is left about as dark
+        // as the city, and no darker. (The first cut was solid lumps, and
+        // in the preview a column of them was a stack of boulders.)
+        plumes: {
+            count: 6, mobile: 4, lumps: 14, seed: 431, height: [380, 640], width: [70, 210], lean: 0.6,
+            rate: 1 / 46, color: 0x242a30
+        },
+        // THE HILLS: two ridges on circles round the gun, the further one
+        // taller and paler, from one side of the widest view to the other.
+        // Beyond the city they show between its towers, and across the bay
+        // on either hand they are the horizon. `foot` is under the water,
+        // so no ridge has a bottom edge to see.
+        hills: {
+            from: -128 * DEG, to: 128 * DEG, step: 1.6 * DEG, foot: -90, shade: 0.1, mix: 0.3,
+            ridges: [
+                { seed: 51, range: 2880, height: [150, 430], rough: 0.22, tone: 0.97 },
+                { seed: 87, range: 2620, height: [50, 250], rough: 0.3, tone: 0.86 }
+            ]
+        },
+        // THE BRIDGE over the mouth of the bay, far off on the left and
+        // seen side on: `length` long, its deck `deck` meters over the
+        // water, two towers (where along it, from its middle), stays in a
+        // fan from each, and a `gap` where the deck has gone, with a
+        // length hanging into it from either side. `turn` lays its length
+        // along the line from the city toward the sea.
+        bridge: {
+            x: -1380, z: -150, turn: 90 * DEG, length: 1500, width: 26, deck: 50, thick: 5,
+            tower: 165, leg: 10, foot: 40, towers: [370, -210], stays: 6, stayGap: 52, cable: 2.4,
+            gap: [-20, 180], hang: { length: 110, tilt: 0.5 }, color: 0x8a8279
+        },
+        // THE CONTAINER PORT across the water on the right: a quay (wide,
+        // deep, long), gantry cranes along it at `cranes`, their booms out
+        // over the water, the last of them fallen, and stacks of
+        // containers behind them.
+        // IT STANDS CORNER ON TO THE GUN (`turn`), so the cranes are
+        // spread across the view and their booms, which reach out over
+        // the water, are seen from the side and not end on.
+        port: {
+            x: 640, z: -10, turn: 45 * DEG, top: 3, quay: [150, 14, 400], seed: 77, mast: 26, color: 0x8d8478,
+            cranes: [-150, -50, 50, 150],
+            crane: { tall: 46, leg: 4, gauge: 24, base: 18, back: 8, house: [12, 8, 14], frame: 20, boom: 74, fallen: 0.7, cable: 1.6 },
+            stack: { rows: 3, from: 10, size: [12.2, 2.6, 12], gap: 4, high: 5, empty: 0.25, colors: [0x9a5a3c, 0x4f6b78, 0x8a8a52, 0x7a4a4a] }
+        }
+    },
+
     // ---- The storm (TASKS E1) -------------------------------------------------
 
     // ONE STORM, AUTHORED, THE SAME EVERY RUN (PRD 7.4). It follows the
@@ -874,7 +1004,9 @@ export const TITAN_CONFIG = Object.freeze({
         // background's aircraft are never taken for the air strike's, and
         // the transport as an airliner. Each part is a box: its size, where
         // its middle is with the nose toward +Z, and a turn about the
-        // upright for a swept wing.
+        // upright for a swept wing. A part with a `fin` is a swept, tapered
+        // slab and not a box (landmarkview.js finGeometry), cut as the
+        // airliners on the runway are.
         aircraft: {
             color: 0x55585c,
             fighter: [
@@ -884,8 +1016,8 @@ export const TITAN_CONFIG = Object.freeze({
                 { name: 'wing', size: [7.4, 0.35, 6.2], at: [4.3, -0.1, -2.2], turn: -0.5 },
                 { name: 'wing', size: [7.4, 0.35, 6.2], at: [-4.3, -0.1, -2.2], turn: 0.5 },
                 { name: 'tailplane', size: [8.4, 0.3, 2.8], at: [0, 0, -7] },
-                { name: 'fin', size: [0.3, 3.3, 3.4], at: [1.5, 1.9, -6.2] },
-                { name: 'fin', size: [0.3, 3.3, 3.4], at: [-1.5, 1.9, -6.2] }
+                { name: 'fin', size: [0.3, 3.3, 4.4], at: [1.5, 1.9, -6.2], fin: { taper: 0.4, sweep: 0.55 } },
+                { name: 'fin', size: [0.3, 3.3, 4.4], at: [-1.5, 1.9, -6.2], fin: { taper: 0.4, sweep: 0.55 } }
             ],
             // Where its two engines burn, behind it.
             burners: [[0.75, 0, -8], [-0.75, 0, -8]],
@@ -898,7 +1030,7 @@ export const TITAN_CONFIG = Object.freeze({
                 { name: 'engine', size: [2.7, 2.9, 6.5], at: [10, -3.6, 3.5] },
                 { name: 'engine', size: [2.7, 2.9, 6.5], at: [-10, -3.6, 3.5] },
                 { name: 'tailplane', size: [21, 0.7, 5.5], at: [0, 0.6, -27.5] },
-                { name: 'fin', size: [0.8, 11.5, 8.5], at: [0, 8.2, -26.5] }
+                { name: 'fin', size: [0.8, 11.5, 11], at: [0, 8.2, -24], fin: { taper: 0.34, sweep: 0.78 } }
             ]
         },
 
@@ -957,6 +1089,100 @@ export const TITAN_CONFIG = Object.freeze({
             count: 90, mobile: 36, seed: 2903, size: 0.16, color: 0x5c564f, opacity: 0.85,
             box: { x: [-30, 30], y: [-4, 26], z: [-58, 5] },
             drift: [3.4, -0.9, 1.2], sway: 1.8
+        }
+    },
+
+    // ---- The rest of the line (line.js) ----------------------------------------
+
+    // WHAT STANDS ON THE BERM OUT TOWARD EITHER END, AND WHAT HOLDS THE AIR
+    // OVER ITS FLANKS (Steve's look at the round after T6: more to see
+    // "when the user looks fully left or right"). At either limit of the
+    // gun the frame looks along the berm and a little behind it, from a
+    // meter and a half above its top.
+    //
+    // EVERYTHING IS PLACED BY ITS BEARING FROM THE SEAT, past ninety
+    // degrees on either hand, each at a bearing and a distance of its own
+    // so no two are one clump. `x` and `z` are those, worked out.
+    line: {
+        // THE HOWITZERS: three to a flank, firing over the visitor's
+        // shoulder into the city. `yaw` is where each points, to the right
+        // of straight ahead. A barrel `barrel` long and `bore` thick,
+        // tipped up `lift`, on a carriage whose trunnion is `trunnion` off
+        // the ground. Each fires every `every[0]` to `every[1]` seconds,
+        // while a titan is on the field, kicks back `kick` meters and runs
+        // out again over `settle` seconds, with a flash at the muzzle (not
+        // under calmer effects) and smoke that the wind takes.
+        howitzer: {
+            color: 0x565b40, dark: 0x2e2f2a, steel: 0x45483b,
+            wheel: 1.35, track: 2.3, trunnion: 1.45, trail: 4.4, splay: 0.3, shield: [0.95, 1.3, 0.1],
+            barrel: 6.2, bore: 0.3, lift: 0.6, kick: 1.0, settle: 1.3, every: [7, 11], seed: 2207,
+            // (No two muzzles flash within `gap` seconds of each other,
+            // whatever the guns do: line.js flashDue.)
+            flash: { size: 5.5, life: 0.16, swell: 0.25, color: 0xffd9a0, gap: 0.5 },
+            smoke: { puffs: 5, speed: [5, 12], size: [1.4, 2.6], life: [2.2, 3.6], grow: 3.2, drag: 1.1, wind: 4, color: 0xb9b2a6 }
+        },
+        howitzers: [
+            { x: 43.8, z: 4.6, yaw: -0.16 }, { x: 60.9, z: 11.8, yaw: -0.06 }, { x: 80.7, z: 23.2, yaw: 0.05 },
+            { x: -43.8, z: 4.6, yaw: 0.16 }, { x: -60.9, z: 11.8, yaw: 0.06 }, { x: -80.7, z: 23.2, yaw: -0.05 }
+        ],
+        // THE STACKS of ammunition and stores: each `wide` by `deep`
+        // crates on the ground and `high` tall, a crate `size` across, up
+        // and deep, and `missing` of every top course gone.
+        crates: {
+            seed: 5519, size: [1.5, 0.72, 0.95], missing: 0.4, colors: [0x5a5a3c, 0x7a6748, 0x4b5139, 0x6b5a3e],
+            stacks: [
+                { x: 73.9, z: 3.2, turn: 0.2, wide: 3, deep: 2, high: 3 }, { x: 99, z: 13.9, turn: -0.5, wide: 4, deep: 2, high: 2 },
+                { x: 52, z: 8, turn: 1.2, wide: 2, deep: 1, high: 2 },
+                { x: -70.5, z: 5.8, turn: -0.3, wide: 3, deep: 2, high: 2 }, { x: -96, z: 17.5, turn: 0.6, wide: 3, deep: 3, high: 3 },
+                { x: -50, z: 9.5, turn: -1.1, wide: 2, deep: 1, high: 2 }
+            ]
+        },
+        // THE TENTS, each `size` wide, tall and long, its ridge turned by
+        // `turn`, and THE RADIO MASTS, each with a lamp that winks slowly.
+        tent: { size: [5.6, 3.1, 8], color: 0x6f6c50, door: 0x2c2a22 },
+        tents: [
+            { x: 105, z: 25.2, turn: 0.35 }, { x: 55.2, z: 17.9, turn: -0.4 }, { x: 118, z: 24, turn: 0.2 },
+            { x: -108, z: 24.6, turn: -0.25 }, { x: -57, z: 18.6, turn: 0.5 }, { x: -121, z: 15, turn: 1.3 }
+        ],
+        mast: {
+            height: 17, color: 0x5d5a52, spots: [{ x: 123.7, z: 8.6 }, { x: -126, z: 11.5 }],
+            lamp: { size: 0.55, color: 0xff5a3c, every: 2.4, on: 0.9 }
+        },
+        // The trodden ground between them: strips a little darker than the
+        // berm's top, each by its middle, its size and its turn.
+        paths: {
+            color: 0x74674f, lift: 0.03,
+            strips: [
+                { x: 62, z: 1.5, width: 84, length: 2.2, turn: 0.02 }, { x: 70, z: 14, width: 3, length: 26, turn: 0.9 },
+                { x: 104, z: 18, width: 2.6, length: 22, turn: -0.5 },
+                { x: -62, z: 1.8, width: 84, length: 2.2, turn: -0.02 }, { x: -72, z: 13, width: 3, length: 26, turn: -0.8 },
+                { x: -104, z: 17, width: 2.6, length: 20, turn: 0.4 }
+            ]
+        },
+        // THE HELICOPTERS, holding station over the water at either end of
+        // the line: where each hangs (a phone draws only those marked),
+        // drawn `scale` times life so one reads at three hundred meters.
+        // Each wanders `drift` meters about its station on three slow
+        // swings (`rate`, radians a second), banks `bank` radians into its
+        // slide, rides `nose` radians nose down, and turns to face the
+        // nearest titan at `turn` radians a second. Its gun fires bursts
+        // at that titan as the neighbors' guns do (ambient.js roundsBy),
+        // cold tracers that score nothing. EVERY STATION IS FURTHER OUT TO
+        // THE SIDE THAN ANY LANE RUNS, so none is ever between the gun and
+        // a titan (tests/titan-line).
+        helis: {
+            color: 0x50553f, glass: 0x1f2a30, scale: 1.45,
+            spots: [
+                { x: -300, y: 62, z: 10, phone: true }, { x: -470, y: 96, z: -330 },
+                { x: 310, y: 76, z: 24, phone: true }, { x: 430, y: 118, z: -120 }
+            ],
+            drift: [24, 5, 16], rate: [0.11, 0.37, 0.083], bank: 0.1, nose: 0.07, turn: 0.5,
+            rotor: { span: 14.5, chord: 0.55, lift: 2.75, spin: 17 },
+            tail: { span: 2.7, chord: 0.3, at: [0.45, 1.9, 9.3], spin: 29 },
+            gun: { at: [0, -1.1, -5.2], burst: 0.8, rest: 3.4, rate: 10, scatter: 0.012 },
+            tracers: { pool: 16, speed: 620, length: 22, width: 0.045, minAngle: 0.0008, halo: 3.5, dot: 3.5, reach: 640, core: 0x9fbfe0, glow: 0x24476f },
+            // Where each looks when there is nothing to shoot at: the city.
+            watch: [0, 120, -700]
         }
     },
 
