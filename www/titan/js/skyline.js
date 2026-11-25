@@ -401,7 +401,7 @@ export function leanPoint([x, y, z], lean, toward) {
 
 /**
  * The boxes one ruined tower is drawn as, each `{ x, y, z, w, h, d, lean,
- * toward, shade }` with (x, y, z) the middle of its FOOT: what still stands,
+ * toward, shade, part }` with (x, y, z) the middle of its FOOT: what still stands,
  * a broken corner above it where it was snapped off, its podium, and the
  * rubble round its foot.
  */
@@ -409,7 +409,7 @@ export function towerBoxes(tower) {
     const out = [];
     const y = tower.base;
     const lean = tower.lean || 0;
-    out.push({ x: tower.x, y, z: tower.z, w: tower.w, h: tower.stands, d: tower.d, lean, toward: tower.toward, shade: tower.tone });
+    out.push({ x: tower.x, y, z: tower.z, w: tower.w, h: tower.stands, d: tower.d, lean, toward: tower.toward, shade: tower.tone, part: 'body' });
     if (tower.state === 'broken') {
         // A broken top is not flat: a corner stands a little above the rest.
         const rise = Math.min(tower.h - tower.stands, tower.h * 0.09 + 4);
@@ -417,15 +417,15 @@ export function towerBoxes(tower) {
         const end = Math.cos(tower.toward) >= 0 ? 1 : -1;
         out.push({
             x: tower.x + side * tower.w * 0.25, y: y + tower.stands, z: tower.z + end * tower.d * 0.25,
-            w: tower.w * 0.5, h: rise, d: tower.d * 0.5, lean: 0, toward: 0, shade: tower.tone
+            w: tower.w * 0.5, h: rise, d: tower.d * 0.5, lean: 0, toward: 0, shade: tower.tone, part: 'top'
         });
     }
     if (tower.podium && tower.state !== 'fallen') {
-        out.push({ x: tower.x, y, z: tower.z, w: tower.podium.w, h: tower.podium.h, d: tower.podium.d, lean: 0, toward: 0, shade: tower.tone * 0.6 });
+        out.push({ x: tower.x, y, z: tower.z, w: tower.podium.w, h: tower.podium.h, d: tower.podium.d, lean: 0, toward: 0, shade: tower.tone * 0.6, part: 'podium' });
     }
     if (tower.rubble > 0) {
         const reach = Math.max(tower.w, tower.d) * (1 + tower.rubble);
-        out.push({ x: tower.x, y, z: tower.z, w: reach, h: 3 + tower.h * 0.035, d: reach, lean: 0, toward: 0, shade: 0.15 });
+        out.push({ x: tower.x, y, z: tower.z, w: reach, h: 3 + tower.h * 0.035, d: reach, lean: 0, toward: 0, shade: 0.15, part: 'rubble' });
     }
     return out;
 }
@@ -461,6 +461,77 @@ export function boxTriangles(box, out, at) {
         }
     }
     return i;
+}
+
+/** How many numbers `boxWalls` writes for one box: two a corner. */
+export const WALL_FLOATS = FACES.length * 6 * 2;
+
+/**
+ * Where on its wall each corner `boxTriangles` writes is, written into `out`
+ * from `at`: how far along the wall, and how far up it, in meters. A box
+ * shorter than `least`, and every lid, is given -1 up, which says "no
+ * windows here". Returns the next place.
+ */
+export function boxWalls(box, least, out, at) {
+    let i = at;
+    const plain = box.h < least;
+    FACES.forEach((face, index) => {
+        const lid = index === FACES.length - 1;
+        // Walls 0 and 2 run across the box, 1 and 3 along its depth.
+        const wide = index % 2 === 0 ? box.w : box.d;
+        // The corners in boxTriangles' order: p, q, r, p, r, s, where p and
+        // s are the wall's foot and q and r its top.
+        const corners = [[0, 0], [0, box.h], [wide, box.h], [0, 0], [wide, box.h], [wide, 0]];
+        for (const [along, up] of corners) {
+            out[i] = lid || plain ? 0 : along;
+            out[i + 1] = lid || plain ? -1 : up;
+            i += 2;
+        }
+    });
+    return i;
+}
+
+/**
+ * The rubble at the feet of the ruined towers: `{ x, y, z, width, height,
+ * depth, turn }` each, the same every time. Only towers near enough to be
+ * told apart from the seat, and no more pieces than the config allows.
+ */
+export function rubbleSpots(config, city = OFFICE) {
+    const R = config.city.rubble;
+    const random = seeded(R.seed);
+    const out = [];
+    for (const tower of ruined(config, city)) {
+        if (!(tower.rubble > 0) || Math.hypot(tower.x, tower.z) > R.within) continue;
+        const count = Math.round(R.each * Math.min(1, tower.rubble / 1.4));
+        const slab = 3 + tower.h * 0.035;
+        for (let i = 0; i < count; i++) {
+            const angle = random() * Math.PI * 2;
+            const reach = Math.max(tower.w, tower.d) * (0.45 + (0.25 + tower.rubble * 0.5) * random());
+            const size = R.size[0] + (R.size[1] - R.size[0]) * random() * random();
+            const height = size * (0.45 + 0.5 * random());
+            const piece = {
+                x: tower.x + Math.sin(angle) * reach, y: tower.base + slab + height * 0.25, z: tower.z + Math.cos(angle) * reach,
+                width: size * (0.7 + 0.6 * random()), height, depth: size * (0.7 + 0.6 * random()), turn: random() * Math.PI
+            };
+            // None of it in the bay: a piece that would lie past the
+            // waterfront is left out (after its draws, so leaving it out
+            // moves no other piece).
+            if (piece.z + size > cityShore(piece.x, config, city)) continue;
+            out.push(piece);
+            if (out.length >= R.most) return out;
+        }
+    }
+    return out;
+}
+
+/** Where each gondola hangs on the wheel's ring, from its hub: `[x, y, z]`. */
+export function gondolaSpots(wheel) {
+    const out = [];
+    for (let i = 0; i < wheel.gondolas; i++) {
+        const angle = (i + 0.5) / wheel.gondolas * Math.PI * 2;
+        out.push([Math.cos(angle) * wheel.radius, Math.sin(angle) * wheel.radius, 0]);
+    }
+    return out;
 }
 
 /**

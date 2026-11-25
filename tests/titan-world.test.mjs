@@ -19,8 +19,9 @@ import { loadRealThree } from './helpers/real-three.mjs';
 const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
 const {
     laneAside, landHalf, onSpit, isLand, spitRows, stripeSpots, barSpots, lightSpots, barricadeSpots, mastSpots,
-    seawallSpots, landPositions, buildWorld
+    seawallSpots, landPositions, buildWorld, runwayMarks, flattenSpots
 } = await import('../www/titan/js/world.js');
+const { pavedSpots, capSpots } = await import('../www/titan/js/landmarks.js');
 const { createTitan, stepTitan, poseOf } = await import('../www/titan/js/titans.js');
 const { framesOf, buildOf } = await import('../www/titan/js/rig.js');
 const { shapesOf, cornersOf } = await import('../www/titan/js/zones.js');
@@ -170,7 +171,9 @@ describe('EVERY TITAN OF EVERY RUN, walked by the rules', () => {
     test('nothing that is meant to stay standing is touched: the control tower, the hangars, and the wheel at either place', () => {
         const solids = [
             { name: 'tower', x: W.tower.x, z: W.tower.z, hw: W.tower.cab / 2, hd: W.tower.cab / 2 },
-            ...W.hangars.map((h, i) => ({ name: `hangar ${i}`, x: h.x, z: h.z, hw: h.width / 2, hd: h.depth / 2 }))
+            ...W.hangars.map((h, i) => ({ name: `hangar ${i}`, x: h.x, z: h.z, hw: h.width / 2, hd: h.depth / 2 })),
+            // T6: the fuel farm, which no titan should ever wade through.
+            ...W.tanks.map((tank, i) => ({ name: `tank ${i}`, x: tank.x, z: tank.z, hw: W.tank.across / 2, hd: W.tank.across / 2 }))
         ];
         const toSolid = (s, p) => Math.hypot(Math.max(0, Math.abs(p[0] - s.x) - s.hw), Math.max(0, Math.abs(p[2] - s.z) - s.hd));
         const toSpan = ([a, b], p) => {
@@ -189,7 +192,7 @@ describe('EVERY TITAN OF EVERY RUN, walked by the rules', () => {
         }
         const close = Object.entries(least).filter(([, gap]) => !(gap > 25)).map(([name, gap]) => `${name} ${gap.toFixed(1)}`);
         expect(close).toEqual([]);
-        expect(Object.keys(least).sort()).toEqual(['hangar 0', 'hangar 1', 'tower', 'wheel far', 'wheel near']);
+        expect(Object.keys(least).sort()).toEqual(['hangar 0', 'hangar 1', 'tank 0', 'tank 1', 'tank 2', 'tank 3', 'tower', 'wheel far', 'wheel near']);
     });
 });
 
@@ -329,11 +332,12 @@ describe('what stands on the airfield', () => {
 describe('as it is built, on real three.js', () => {
     let THREE;
     let built;
+    let world;
     beforeAll(async () => {
         THREE = await loadRealThree();
         globalThis.THREE = THREE;
         built = buildScene(CONFIG, { aspect: 16 / 9 });
-        buildWorld(built.scene, CONFIG);
+        world = buildWorld(built.scene, CONFIG);
         built.scene.updateMatrixWorld(true);
     });
     afterAll(() => { delete globalThis.THREE; });
@@ -341,11 +345,20 @@ describe('as it is built, on real three.js', () => {
     const named = (name) => built.scene.getObjectByName(name);
 
     test('one box for every answer the arithmetic gives', () => {
-        expect(named('runway-paint').count).toBe(stripeSpots(W.runway).length + barSpots(W.runway).length);
+        // The runway's paint is its stripes, its bars, its threshold and its
+        // number (T6).
+        expect(named('runway-paint').count).toBe(runwayMarks(W).length);
+        expect(runwayMarks(W).length).toBeGreaterThan(stripeSpots(W.runway).length + barSpots(W.runway).length + 12);
         expect(named('runway-lights').geometry.getAttribute('position').count).toBe(lightSpots(W.runway).length);
-        for (const name of ['airliners', 'airliner-wings', 'airliner-fins']) expect(named(name).count).toBe(barricadeSpots(W.barricade).length);
-        for (const name of ['masts', 'mast-heads', 'mast-lamps']) expect(named(name).count).toBe(mastSpots(W.masts).length);
+        // Each kind a foot can flatten is two meshes, standing and down.
+        for (const name of ['airliners', 'airliners-down']) expect(named(name).count).toBe(barricadeSpots(W.barricade).length);
+        for (const name of ['masts', 'masts-down', 'mast-lamps']) expect(named(name).count).toBe(mastSpots(W.masts).length);
+        for (const name of ['trucks', 'trucks-down']) expect(named(name).count).toBe(W.trucks.length);
         expect(named('hangars').count).toBe(W.hangars.length);
+        expect(named('fuel-tanks').count).toBe(W.tanks.length);
+        expect(named('paved').count).toBe(pavedSpots(W).length);
+        expect(named('craters').count).toBe(W.craters.count);
+        expect(named('parapet-cap').count).toBe(capSpots(W).length);
         expect(named('seawall').count).toBe(seawallSpots(CONFIG).length);
     });
 
@@ -391,39 +404,128 @@ describe('as it is built, on real three.js', () => {
         expect(named('runway-paint').material.polygonOffsetFactor).toBeLessThan(named('runway').material.polygonOffsetFactor);
     });
 
-    test('an airliner is a body, a wing across it and a fin at its tail, standing on its wheels', () => {
-        const a = W.airliner;
+    /** One instance of an instanced mesh, as the box it fills in the world. */
+    const instanceBox = (name, i) => {
+        const mesh = named(name);
         const matrix = new THREE.Matrix4();
-        const at = new THREE.Vector3();
-        const turn = new THREE.Quaternion();
-        const size = new THREE.Vector3();
-        const read = (name, i) => { named(name).getMatrixAt(i, matrix); matrix.decompose(at, turn, size); return { at: at.clone(), size: size.clone() }; };
+        mesh.getMatrixAt(i, matrix);
+        mesh.geometry.computeBoundingBox();
+        return { box: mesh.geometry.boundingBox.clone().applyMatrix4(matrix), drawn: Math.abs(matrix.determinant()) > 0, matrix };
+    };
+
+    test('an airliner is the config\'s length and span, standing on its wheels across the field, nose to tail', () => {
+        const a = W.airliner;
         barricadeSpots(W.barricade).forEach((spot, i) => {
-            const body = read('airliners', i);
-            const wing = read('airliner-wings', i);
-            const fin = read('airliner-fins', i);
-            expect(body.size.x).toBeCloseTo(a.length, 5);
-            expect(body.at.y - body.size.y / 2).toBeCloseTo(a.belly, 5);
-            expect(wing.size.z).toBeCloseTo(a.wing, 5);
-            expect(wing.size.z).toBeGreaterThan(body.size.z * 5);
-            // The fin is at the tail, which is the end away from the nose,
-            // and stands above the body.
-            expect(Math.sign(fin.at.x - body.at.x)).toBe(-spot.nose);
-            expect(fin.at.y - fin.size.y / 2).toBeCloseTo(a.belly + a.body, 5);
-            expect(fin.at.y + fin.size.y / 2).toBeGreaterThan(17);
-            expect(fin.at.y + fin.size.y / 2).toBeLessThan(23);
+            const { box, drawn, matrix } = instanceBox('airliners', i);
+            expect(drawn).toBe(true);
+            expect(box.max.x - box.min.x).toBeGreaterThan(a.length - 2);
+            expect(box.max.x - box.min.x).toBeLessThan(a.length + 2);
+            expect(box.max.z - box.min.z).toBeGreaterThan(a.wing - 2);
+            expect(box.min.y).toBeCloseTo(0, 4);
+            expect(box.max.y).toBeGreaterThan(17);
+            expect(box.max.y).toBeLessThan(23);
+            expect((box.min.x + box.max.x) / 2).toBeGreaterThan(spot.x - 4);
+            expect((box.min.x + box.max.x) / 2).toBeLessThan(spot.x + 4);
+            // Its nose (built toward +x) points the way the spot says.
+            const nose = new THREE.Vector3(1, 0, 0).transformDirection(matrix);
+            expect(nose.x).toBeCloseTo(spot.nose, 6);
+            // And nothing of its flattened self is drawn yet.
+            expect(instanceBox('airliners-down', i).drawn).toBe(false);
         });
     });
 
-    test('the control tower stands its full height where the config puts it, its cab on top', () => {
+    test('A TITAN KNOCKS DOWN WHAT IT WALKS THROUGH: flatten swaps the standing thing for what is left of it, and reset stands it up', () => {
+        const spots = flattenSpots(CONFIG);
+        const up = (name, i) => instanceBox(name, i).drawn;
+        world.flatten({ kind: 'airliner', index: 2, toward: 0 });
+        expect([up('airliners', 2), up('airliners-down', 2)]).toEqual([false, true]);
+        expect([up('airliners', 3), up('airliners-down', 3)]).toEqual([true, false]);
+        const wreck = instanceBox('airliners-down', 2).box;
+        expect(wreck.max.y).toBeLessThan(13);
+        expect((wreck.min.x + wreck.max.x) / 2).toBeGreaterThan(spots.airliners[2].x - 6);
+        expect((wreck.min.x + wreck.max.x) / 2).toBeLessThan(spots.airliners[2].x + 6);
+
+        // A mast falls the way it was pushed, and its lamps go out with it.
+        world.flatten({ kind: 'mast', index: 1, toward: -Math.PI / 2 });
+        expect([up('masts', 1), up('masts-down', 1), up('mast-lamps', 1)]).toEqual([false, true, false]);
+        expect(up('mast-lamps', 0)).toBe(true);
+        const fallen = instanceBox('masts-down', 1).box;
+        // Toward the gun: it reaches its own height that way, and lies low.
+        expect(fallen.max.z).toBeGreaterThan(spots.masts[1].z + W.masts.height * 0.9);
+        expect(fallen.min.z).toBeGreaterThan(spots.masts[1].z - 8);
+        expect(fallen.max.y).toBeLessThan(6);
+
+        world.flatten({ kind: 'truck', index: 0, toward: 0 });
+        expect([up('trucks', 0), up('trucks-down', 0)]).toEqual([false, true]);
+
+        // A runway light that is out is not there to be seen.
+        const lights = named('runway-lights').geometry.getAttribute('position');
+        expect(lights.getY(5)).toBeCloseTo(W.runway.lights.height, 6);
+        world.flatten({ kind: 'light', index: 5 });
+        expect(lights.getY(5)).toBeLessThan(-100);
+        expect(lights.getY(4)).toBeCloseTo(W.runway.lights.height, 6);
+        // Something the world has no kind for is nothing.
+        expect(() => world.flatten({ kind: 'cloud', index: 0 })).not.toThrow();
+        expect(() => world.flatten({ kind: 'light', index: 999 })).not.toThrow();
+
+        world.reset();
+        expect([up('airliners', 2), up('airliners-down', 2)]).toEqual([true, false]);
+        expect([up('masts', 1), up('masts-down', 1), up('mast-lamps', 1)]).toEqual([true, false, true]);
+        expect([up('trucks', 0), up('trucks-down', 0)]).toEqual([true, false]);
+        expect(lights.getY(5)).toBeCloseTo(W.runway.lights.height, 6);
+    });
+
+    test('the trucks stand where the config parks them, on the ground or up on the berm, and each hangar is its own size', () => {
+        W.trucks.forEach((truck, i) => {
+            const { box } = instanceBox('trucks', i);
+            expect(box.min.y).toBeCloseTo(truck.y || 0, 4);
+            expect(box.max.y - box.min.y).toBeGreaterThan(W.truck.height);
+            expect(Math.hypot((box.min.x + box.max.x) / 2 - truck.x, (box.min.z + box.max.z) / 2 - truck.z)).toBeLessThan(1);
+            // Parked on the land, and one on the berm is on the berm.
+            expect(isLand(truck.x, truck.z, CONFIG)).toBe(true);
+            if (truck.y) expect(Math.abs(truck.x)).toBeLessThan(W.ridge.width / 2);
+        });
+        W.hangars.forEach((hangar, i) => {
+            const { box } = instanceBox('hangars', i);
+            expect(box.max.y).toBeCloseTo(hangar.height, 3);
+            expect(box.max.z - box.min.z).toBeCloseTo(hangar.depth, 3);
+            expect(box.max.x).toBeCloseTo(hangar.x + hangar.width / 2, 3);
+        });
+    });
+
+    test('what is poured and painted lies on the land and not in it: the taxiways under the runway, the craters over both, the paint over all', () => {
+        const offset = (name) => named(name).material.polygonOffsetFactor;
+        expect(named('paved').material.polygonOffset).toBe(true);
+        expect(offset('paved')).toBeGreaterThan(offset('runway'));
+        expect(offset('craters')).toBeLessThan(offset('runway'));
+        expect(offset('runway-paint')).toBeLessThan(offset('craters'));
+        for (const name of ['paved', 'craters']) {
+            const box = new THREE.Box3().setFromObject(named(name));
+            expect(box.min.y).toBeGreaterThanOrEqual(0);
+            expect(box.max.y).toBeLessThan(0.2);
+        }
+        // Each strip in its own color.
+        const tint = new THREE.Color();
+        named('paved').getColorAt(0, tint);
+        expect(tint.getHex()).toBe(W.apron.color);
+        named('paved').getColorAt(1, tint);
+        expect(tint.getHex()).toBe(W.taxiway.color);
+    });
+
+    test('the control tower stands where the config puts it: its cab of glass at its full height, its roof and mast over that', () => {
         const box = new THREE.Box3().setFromObject(named('control-tower'));
-        expect(box.max.y).toBeCloseTo(W.tower.height, 4);
+        expect(box.max.y).toBeGreaterThan(W.tower.height);
+        expect(box.max.y).toBeLessThan(W.tower.height + 12);
         expect(box.min.y).toBeCloseTo(0, 5);
-        expect((box.min.x + box.max.x) / 2).toBeCloseTo(W.tower.x, 4);
-        expect((box.min.z + box.max.z) / 2).toBeCloseTo(W.tower.z, 4);
         const cab = new THREE.Box3().setFromObject(named('control-cab'));
         expect(cab.max.y).toBeCloseTo(W.tower.height, 4);
-        expect(cab.max.x - cab.min.x).toBeCloseTo(W.tower.cab, 4);
+        expect((cab.min.x + cab.max.x) / 2).toBeCloseTo(W.tower.x, 4);
+        expect((cab.min.z + cab.max.z) / 2).toBeCloseTo(W.tower.z, 4);
+        expect(cab.max.x - cab.min.x).toBeGreaterThan(W.tower.cab - 0.5);
+        expect(cab.max.x - cab.min.x).toBeLessThan(W.tower.cab + 0.5);
+        // The glass is darker than the concrete under it.
+        const shade = (name) => named(name).geometry.getAttribute('color').getX(0);
+        expect(shade('control-cab')).toBeLessThan(shade('control-shaft'));
     });
 
     test('NOTHING IS BUILT FAR BEHIND THE SEAT: the land stops where the config says, and nothing stands behind it', () => {

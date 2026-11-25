@@ -2,13 +2,19 @@
 /**
  * world.js - the airfield, the berm, and the things on them.
  *
- * AT E1 THIS IS THE PLACE IN BOXES (TASKS E1). The gun is dug in on a berm
- * across the seaward end of a runway that runs straight back to the city,
- * the bay is on both flanks, and everything that stands on the airfield is a
- * plain box at its real size and in its real place. It answers the question
- * T0 asked of scale and fog, for the setting: is this the place? The two
- * figures beside the gun are still real people from the shared person part.
- * The dressed world is T6.
+ * The gun is dug in on a berm across the seaward end of a runway that runs
+ * straight back to the city, and the bay is on both flanks. E1 laid that out
+ * in plain boxes, each at its real size and in its real place. T6 DRESSED
+ * IT, and moved nothing: the airliners, the masts, the tower, the hangars
+ * and the rest are shapes now (landmarks.js says what each is made of), the
+ * ground has taxiways, an apron and craters on it, and the runway has its
+ * number. The two figures beside the gun are real people from the shared
+ * person part, and the soldiers of the line are soldierview.js's.
+ *
+ * A TITAN KNOCKS DOWN WHAT IT WALKS THROUGH. `flatten` is told what a
+ * footfall reached (landmarks.js stepOn) and swaps that airliner, mast or
+ * truck for what is left of it, or puts that runway light out. `reset`
+ * stands everything up again for the next run.
  *
  * THE LAND IS WHATEVER THE LANES NEED, AND A MARGIN. `landHalf` reads the
  * lanes the titans walk and puts the water's edge a margin outside the
@@ -30,6 +36,11 @@
 
 import { createPerson } from '../../shared/js/people-1.0.0.min.js';
 import { cityShore, cityGround } from './skyline.min.js';
+import {
+    airlinerParts, mastParts, truckParts, towerParts, cabParts, hangarParts, tankParts,
+    thresholdMarks, pavedSpots, craterSpots, capSpots
+} from './landmarks.min.js';
+import { solidOf, lumpOf, partMaterial, stood, flattenable } from './landmarkview.min.js';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const smooth = (t) => { const x = clamp01(t); return x * x * (3 - 2 * x); };
@@ -119,12 +130,29 @@ export function lightSpots(runway) {
     return out;
 }
 
-/** Where each airliner of the barricade stands: its middle, and which way
- *  its nose points along the line (`nose`, -1 or 1). */
+/** Where each airliner of the barricade stands: its middle, which way its
+ *  nose points along the line (`nose`, -1 or 1), and the turn that is. */
 export function barricadeSpots(barricade) {
     return spaced(barricade.from, barricade.to, barricade.every).map((x, i) => ({
-        x, z: -barricade.range, nose: i % 2 === 0 ? 1 : -1
+        x, z: -barricade.range, nose: i % 2 === 0 ? 1 : -1, turn: i % 2 === 0 ? 0 : Math.PI
     }));
+}
+
+/** Every mark of paint on the runway: its stripes, its bars, the bars of
+ *  its threshold and its number. */
+export function runwayMarks(world) {
+    return [...stripeSpots(world.runway), ...barSpots(world.runway), ...thresholdMarks(world)];
+}
+
+/** Everything a foot can flatten, and where (landmarks.js createLandmarks). */
+export function flattenSpots(config) {
+    const world = config.world;
+    return {
+        airliners: barricadeSpots(world.barricade),
+        masts: mastSpots(world.masts),
+        trucks: world.trucks,
+        lights: lightSpots(world.runway)
+    };
 }
 
 /** Where the light masts stand. */
@@ -248,7 +276,7 @@ function buildRunway(group, world) {
     const strip = box(r.half * 2, r.lift, length, laid(r.color), 0, r.lift / 2, (r.from + r.to) / 2);
     strip.name = 'runway';
     group.add(strip);
-    const marks = [...stripeSpots(r), ...barSpots(r)].map((m) => ({
+    const marks = runwayMarks(world).map((m) => ({
         x: m.x, y: r.lift * 1.5, z: m.z, width: m.width, height: r.lift, depth: m.length
     }));
     const paint = laid(r.paint);
@@ -260,7 +288,8 @@ function buildRunway(group, world) {
     const positions = new Float32Array(spots.length * 3);
     spots.forEach((s, i) => { positions[i * 3] = s.x; positions[i * 3 + 1] = r.lights.height; positions[i * 3 + 2] = s.z; });
     const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const attribute = new THREE.BufferAttribute(positions, 3);
+    geometry.setAttribute('position', attribute);
     // Lit, and dimmed by the fog like everything else: no exception is made
     // for them, so they cannot give away what the fog hides.
     const lights = new THREE.Points(geometry, new THREE.PointsMaterial({
@@ -269,59 +298,126 @@ function buildRunway(group, world) {
     lights.name = 'runway-lights';
     lights.frustumCulled = false;
     group.add(lights);
+    // A LIGHT THAT IS OUT IS A LIGHT THAT IS NOT THERE: it is put far under
+    // the ground, since a point has no size to shrink.
+    const set = (index, lit) => {
+        positions[index * 3 + 1] = lit ? r.lights.height : -r.lights.buried;
+        attribute.needsUpdate = true;
+    };
+    return {
+        out: (index) => { if (index >= 0 && index < spots.length) set(index, false); },
+        reset: () => spots.forEach((_, i) => set(i, true))
+    };
 }
 
-function buildBarricade(group, world) {
+/** The taxiways, the apron and the craters: what makes the field a place. */
+function buildPaved(group, config) {
+    const world = config.world;
+    const paved = pavedSpots(world);
+    const material = laid(0xffffff);
+    material.polygonOffsetFactor = -1;
+    material.polygonOffsetUnits = -1;
+    const lift = world.runway.lift;
+    const mesh = boxes(paved.map((p) => ({ x: p.x, y: lift / 2, z: p.z, width: p.width, height: lift, depth: p.length })), material, 'paved');
+    const tint = new THREE.Color();
+    paved.forEach((p, i) => mesh.setColorAt(i, tint.set(p.color)));
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    group.add(mesh);
+
+    // A crater is a dark round patch, over the ground, the taxiways and the
+    // runway, and under the runway's paint.
+    const craters = craterSpots(world, (depth, side) => landHalf(depth, side, config));
+    const scorch = laid(world.craters.color);
+    scorch.polygonOffsetFactor = -3;
+    scorch.polygonOffsetUnits = -3;
+    const disc = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.5, 0.5, 1, 9), scorch, craters.length);
+    const matrix = new THREE.Matrix4();
+    const position = new THREE.Vector3();
+    const turn = new THREE.Quaternion();
+    const scale = new THREE.Vector3();
+    const up = new THREE.Vector3(0, 1, 0);
+    craters.forEach((c, i) => {
+        position.set(c.x, lift, c.z);
+        turn.setFromAxisAngle(up, c.turn);
+        scale.set(c.width, lift, c.length);
+        disc.setMatrixAt(i, matrix.compose(position, turn, scale));
+    });
+    disc.instanceMatrix.needsUpdate = true;
+    disc.name = 'craters';
+    disc.frustumCulled = false;
+    group.add(disc);
+}
+
+function buildBarricade(group, world, material) {
     const a = world.airliner;
-    const spots = barricadeSpots(world.barricade);
-    const material = lit(a.color);
-    group.add(boxes(spots.map((s) => ({
-        x: s.x, y: a.belly + a.body / 2, z: s.z, width: a.length, height: a.body, depth: a.body
-    })), material, 'airliners'));
-    group.add(boxes(spots.map((s) => ({
-        x: s.x - s.nose * a.length * 0.04, y: a.belly + a.body * 0.3, z: s.z, width: a.chord, height: 0.9, depth: a.wing
-    })), material, 'airliner-wings'));
-    group.add(boxes(spots.map((s) => ({
-        x: s.x - s.nose * (a.length - a.finLength) / 2, y: a.belly + a.body + a.fin / 2, z: s.z,
-        width: a.finLength, height: a.fin, depth: 0.9
-    })), material, 'airliner-fins'));
+    const planes = flattenable(solidOf(airlinerParts(a), a.color), solidOf(airlinerParts(a, true), a.color), material, barricadeSpots(world.barricade), 'airliners');
+    group.add(planes.up, planes.down);
+    return planes;
 }
 
-function buildMasts(group, world) {
+function buildMasts(group, world, material) {
     const m = world.masts;
-    const material = lit(m.color);
     const spots = mastSpots(m);
-    group.add(boxes(spots.map((s) => ({
-        x: s.x, y: m.height / 2, z: s.z, width: m.shaft, height: m.height, depth: m.shaft
-    })), material, 'masts'));
-    group.add(boxes(spots.map((s) => ({
-        x: s.x, y: m.height - m.shaft / 2, z: s.z, width: m.head, height: m.shaft, depth: m.shaft
-    })), material, 'mast-heads'));
+    const masts = flattenable(solidOf(mastParts(m), m.color), solidOf(mastParts(m, true), m.color), material, spots, 'masts', { falls: true });
+    group.add(masts.up, masts.down);
     // The lamps are lit, and take the fog like the mast they hang on.
     const lamp = new THREE.MeshBasicMaterial({ color: m.lamp, fog: true });
-    group.add(boxes(spots.map((s) => ({
+    const lampSpots = spots.map((s) => ({
         x: s.x, y: m.height - m.shaft * 1.3, z: s.z + m.shaft * 0.6, width: m.head * 0.9, height: m.shaft * 0.5, depth: 0.4
-    })), lamp, 'mast-lamps'));
+    }));
+    const lamps = boxes(lampSpots, lamp, 'mast-lamps');
+    group.add(lamps);
+    const gone = new THREE.Matrix4().makeScale(0, 0, 0);
+    const lit = spots.map((_, i) => { const at = new THREE.Matrix4(); lamps.getMatrixAt(i, at); return at; });
+    return {
+        ...masts,
+        // A fallen mast's lamps are out.
+        flatten(index, toward) {
+            masts.flatten(index, toward);
+            if (!lit[index]) return;
+            lamps.setMatrixAt(index, gone);
+            lamps.instanceMatrix.needsUpdate = true;
+        },
+        reset() {
+            masts.reset();
+            lit.forEach((at, i) => lamps.setMatrixAt(i, at));
+            lamps.instanceMatrix.needsUpdate = true;
+        }
+    };
 }
 
-function buildTower(group, world) {
+function buildTrucks(group, world, material) {
+    const t = world.truck;
+    const trucks = flattenable(solidOf(truckParts(t), t.color), solidOf(truckParts(t, true), t.color), material, world.trucks, 'trucks');
+    group.add(trucks.up, trucks.down);
+    return trucks;
+}
+
+function buildTower(group, world, material) {
     const t = world.tower;
-    const material = lit(t.color);
     const tower = new THREE.Group();
     tower.name = 'control-tower';
-    const shaft = t.height - t.cabHeight;
-    tower.add(box(t.shaft, shaft, t.shaft, material, 0, shaft / 2, 0));
-    const cab = box(t.cab, t.cabHeight, t.cab, material, 0, shaft + t.cabHeight / 2, 0);
+    const shaft = new THREE.Mesh(solidOf(towerParts(t), t.color), material);
+    shaft.name = 'control-shaft';
+    const cab = new THREE.Mesh(solidOf(cabParts(t), t.glass), material);
     cab.name = 'control-cab';
-    tower.add(cab);
+    tower.add(shaft, cab);
     tower.position.set(t.x, 0, t.z);
     group.add(tower);
 }
 
-function buildHangars(group, world) {
-    group.add(boxes(world.hangars.map((h) => ({
-        x: h.x, y: h.height / 2, z: h.z, width: h.width, height: h.height, depth: h.depth
-    })), lit(world.hangar.color), 'hangars'));
+function buildHangars(group, world, material) {
+    // One hangar a unit on a side, stretched to each one's own size.
+    group.add(stood(solidOf(hangarParts(world.hangar), world.hangar.color), material, world.hangars, 'hangars'));
+    group.add(stood(solidOf(tankParts(world.tank), world.tank.color), material, world.tanks, 'fuel-tanks'));
+}
+
+/** The sandbags that cap the parapet, each a lump of its own shade. */
+function buildCap(group, world) {
+    const cap = world.cap;
+    const material = new THREE.MeshLambertMaterial({ color: cap.color, flatShading: true, vertexColors: true });
+    const spots = capSpots(world).map((s) => ({ ...s, width: cap.bag[0], height: cap.bag[1], depth: cap.bag[2] }));
+    group.add(stood(lumpOf(7, cap.lump), material, spots, 'parapet-cap'));
 }
 
 /** The seawall along the left edge of the land: one box a stretch. */
@@ -362,20 +458,40 @@ function buildPeople(group, world) {
     group.add(people);
 }
 
-/** Build the airfield into `scene`, in boxes. Returns its group. */
+/**
+ * Build the airfield into `scene`. Returns its group, `flatten(hit)` for
+ * what a footfall reached (one of landmarks.js stepOn's answers) and
+ * `reset()` to stand everything up again.
+ */
 export function buildWorld(scene, config) {
     const world = config.world;
     const group = new THREE.Group();
     group.name = 'world';
+    const material = partMaterial();
     buildGround(group, config);
     buildRidge(group, world);
-    buildRunway(group, world);
-    buildBarricade(group, world);
-    buildMasts(group, world);
-    buildTower(group, world);
-    buildHangars(group, world);
+    buildCap(group, world);
+    const lights = buildRunway(group, world);
+    buildPaved(group, config);
+    const kinds = {
+        airliner: buildBarricade(group, world, material),
+        mast: buildMasts(group, world, material),
+        truck: buildTrucks(group, world, material)
+    };
+    buildTower(group, world, material);
+    buildHangars(group, world, material);
     buildSeawall(group, config);
     buildPeople(group, world);
     scene.add(group);
-    return { group };
+    return {
+        group,
+        flatten(hit) {
+            if (hit.kind === 'light') lights.out(hit.index);
+            else if (kinds[hit.kind]) kinds[hit.kind].flatten(hit.index, hit.toward);
+        },
+        reset() {
+            lights.reset();
+            for (const kind of Object.values(kinds)) kind.reset();
+        }
+    };
 }

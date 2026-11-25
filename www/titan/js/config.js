@@ -305,7 +305,7 @@ export const TITAN_CONFIG = Object.freeze({
             half: 30, from: -14, to: -760, lift: 0.04, color: 0x55514c, paint: 0xd9d2c2,
             stripe: { length: 30, gap: 20, width: 1.2, from: 40 },
             bars: { every: 150, length: 42, width: 8, aside: 13 },
-            lights: { every: 60, size: 1.7, height: 0.6, color: 0xfff1cf }
+            lights: { every: 60, size: 1.7, height: 0.6, color: 0xfff1cf, buried: 400 }
         },
         // The barricade: airliners nose to tail across the field, where the
         // highway was and for the same reason. Each is three boxes at E1.
@@ -319,13 +319,135 @@ export const TITAN_CONFIG = Object.freeze({
             range: 360, height: 45, shaft: 2.6, head: 11, every: 90,
             from: -225, to: 225, color: 0x6a655f, lamp: 0xffe6b8
         },
-        tower: { x: 300, z: -150, height: 80, shaft: 11, cab: 19, cabHeight: 9, color: 0x8d8478 },
+        tower: { x: 300, z: -150, height: 80, shaft: 11, cab: 19, cabHeight: 9, color: 0x8d8478, glass: 0x2f3a40 },
         hangars: [
             { x: 250, z: -62, width: 70, depth: 84, height: 23 },
             { x: 258, z: -176, width: 62, depth: 70, height: 21 }
         ],
-        hangar: { color: 0x7f776b },
+        hangar: { color: 0x7f776b, door: 0x3a3632, wall: 0.62 },
         seawall: { height: 1.8, thick: 3, color: 0x6f6a62 },
+
+        // ---- THE WORLD, DRESSED (TASKS T6, landmarks.js) ---------------------
+        //
+        // A TITAN KNOCKS DOWN WHAT IT WALKS THROUGH. Each airliner, mast and
+        // truck has a standing shape and a flattened one, and a footfall
+        // that lands near enough switches it, once, for the rest of the
+        // run. `reach` is how near: an airliner is long and its wings are
+        // wide, so it has a reach along its length and one across it, and
+        // the rest are a plain distance. A runway light goes out the same
+        // way. EACH IS FOR A FOOT OF NO SIZE: the foot's own length is added
+        // (landmarks.js reachOf), so a foot ten meters long reaches a truck
+        // eighteen meters from its ankle and an apex's reaches twenty-eight.
+        // Measured over every titan of every run: no foot is ever planted
+        // on something still standing (tests/titan-landmarks).
+        reach: { airliner: { along: 36, across: 30 }, mast: 8, truck: 8, light: 12 },
+        // Fuel trucks and buses, 11 meters long. The first six stand where
+        // a lane runs, so each is stepped on. The next two are on the apron
+        // and the last three are parked on the berm, on the line (`y`).
+        truck: { length: 11, width: 3.2, height: 3.4, color: 0xb9a36a, dark: 0x35322e },
+        trucks: [
+            { x: -9, z: -182, turn: 0.2 }, { x: 13, z: -236, turn: -1.3 },
+            { x: -70, z: -206, turn: 1.1 }, { x: 76, z: -214, turn: 0.5 },
+            { x: -166, z: -252, turn: -0.4 }, { x: 150, z: -206, turn: 1.5 },
+            { x: 182, z: -148, turn: 0.1 }, { x: 196, z: -66, turn: 1.57 },
+            { x: -88, z: 2, turn: 0.15, y: 11.4 }, { x: 90, z: 2.5, turn: -0.2, y: 11.4 }, { x: 128, z: 1, turn: 1.4, y: 11.4 }
+        ],
+        // The fuel farm, on the apron between the hangars.
+        tank: { across: 14, height: 11, cap: 2.2, color: 0xcfc9bc, band: 0x8f5a3c },
+        tanks: [{ x: 200, z: -114 }, { x: 218, z: -114 }, { x: 200, z: -131 }, { x: 218, z: -131 }],
+        // WHAT IS PAINTED AND POURED ON THE GROUND. A field this size in one
+        // color is a floor and not a place. The taxiways run beside the
+        // runway and join it, the apron is poured concrete under the
+        // hangars, and the craters are where the fighting has already been.
+        // Each strip is `{ x, z, width, length }` by its middle.
+        taxiway: {
+            color: 0x6b655d,
+            strips: [
+                { x: 110, z: -140, width: 18, length: 220 }, { x: -100, z: -165, width: 18, length: 270 },
+                { x: 70, z: -60, width: 80, length: 16 }, { x: 70, z: -150, width: 80, length: 16 }, { x: 70, z: -240, width: 80, length: 16 },
+                { x: -65, z: -90, width: 70, length: 16 }, { x: -65, z: -210, width: 70, length: 16 }
+            ]
+        },
+        apron: { color: 0x8f887c, x: 220, z: -118, width: 140, length: 196 },
+        craters: { count: 46, seed: 4117, from: 70, to: 690, radius: [5, 15], inside: 24, color: 0x6e5a44 },
+        // The runway's own marks beyond its stripes and bars: the bars of
+        // its threshold, and its number, which reads the right way up from
+        // the seat. A digit is `tall` by `wide`, drawn in strokes `stroke`
+        // thick.
+        // THEY ARE WHERE THE SEAT CAN SEE THEM. The berm's own lip hides
+        // the ground out to 81 meters (the eye is 1.6 meters above a top
+        // that runs ten meters forward), so the threshold begins past that
+        // and the number is beyond it. A real runway has them at its very
+        // end, which here nobody would ever see. The number is taller than
+        // a real one, since it is seen at six degrees.
+        threshold: { from: 84, length: 14, width: 1.9, gap: 1.7, each: 6, aside: 4 },
+        number: { text: '09', near: 100, tall: 26, wide: 8, stroke: 2, apart: 13 },
+        // The parapet is capped with sandbags, set into its top so the view
+        // over it is what it was.
+        cap: { bag: [1.15, 0.36, 0.72], rise: 0.08, color: 0x8a7b62, lump: { inset: 0.3, rough: 0.04, shade: 0.16 } },
+
+        // ---- THE SOLDIERS (TASKS T6, soldiers.js) ----------------------------
+        //
+        // The line is held by people. They stand in a firing trench along
+        // the berm's forward edge, chest deep, with a row of sandbags in
+        // front of them, and two crew each of the neighbors' guns. THEIR
+        // ROUNDS DO NOTHING TO A TITAN: like the rest of the background
+        // they are told what the rules say and decide none of it.
+        //
+        // WHY A TRENCH, AND WHY THERE. The berm's own lip hides every bit
+        // of ground nearer than 81 meters, so soldiers out on the field in
+        // front of it (the first plan) could not be seen at all. And a
+        // soldier standing on the berm, arms and rifle up in a cheer, comes
+        // up in front of a titan's knee at the line. Chest deep, the top of
+        // a cheer is under every knee from anywhere along the trench
+        // (tests/titan-soldiers measures it).
+        soldiers: {
+            seed: 61,
+            // A soldier is about 1,700 triangles as the crowd part bakes
+            // one. A phone draws only those of the trench within this many
+            // meters of the gun to either side, which is about half.
+            phoneWithin: 50,
+            // The trench: how far ahead of the seat, how deep the soldiers
+            // stand in it, and each stretch of it as [from, to, soldiers]
+            // along the berm. It leaves the two figures beside the gun and
+            // each neighboring gun's own sandbags alone.
+            trench: {
+                z: -8.2, depth: 1.0, width: 1.3, color: 0x4a4034,
+                runs: [
+                    [-20.5, -4.5, 7], [7, 20.5, 6], [-48.5, -34.5, 5], [34.5, 48.5, 5],
+                    [-81.5, -68.5, 4], [68.5, 81.5, 4], [-100.5, -93.5, 2], [93.5, 100.5, 2]
+                ],
+                bag: [1.3, 0.5, 0.7], sand: 0x8a7b62
+            },
+            // Beside each neighboring gun, from the gun's own place.
+            crew: [[-2.6, 2.2], [2.5, 2.6]],
+            look: {
+                shirt: 0x5b6348, pants: 0x3f4433, helmet: 0x464c36,
+                skins: [0xe8b796, 0xc68a5e, 0x8d5a3b, 0xf0c8a8, 0x6b4428]
+            },
+            // The arms of a soldier with a rifle at the shoulder.
+            // (Searched against the real figure: the hands come together
+            // twenty centimeters apart, at the chest and half a meter out.)
+            aim: { x: -1.42, z: -0.2, fore: -0.42 },
+            // The rifle: its size, and where its middle is and how far it is
+            // tipped up in each stance, from the soles, facing forward.
+            rifle: {
+                size: [0.07, 0.1, 1.05], color: 0x2b2a27,
+                aim: { at: [0, 1.38, 0.62], pitch: 0.16 },
+                down: { at: [0.33, 0.8, 0.1], pitch: -0.35 },
+                up: { at: [0.3, 2.02, 0.06], pitch: 1.35 }
+            },
+            // They aim and fire once a titan is nearer than this.
+            aimFrom: 560,
+            // A shot every so many seconds, each soldier at a pace of their
+            // own, with a flash at the muzzle this long and this wide.
+            fire: { every: [0.55, 1.7], flash: 0.06, size: 1.0, color: 0xffd9a0 },
+            // A foot coming down within `range` of the gun makes them duck
+            // by `sink` meters for this long.
+            brace: { range: 240, seconds: 0.6, sink: 0.3 },
+            // And a titan falling has them cheer for this long.
+            cheer: { seconds: 2.8, rate: 2.1 }
+        },
         // Two figures from the shared person part beside the gun. A person
         // next to a mast next to a titan is the strongest scale cue there is.
         // The first stands close enough to straight ahead that a phone held
@@ -368,6 +490,19 @@ export const TITAN_CONFIG = Object.freeze({
         // was lost against it. Distance pales things, fog or no fog.
         color: 0x8a7f73,
         dark: 0x74695f,
+        // THE TOWERS HAVE FLOORS (TASKS T6). Every wall taller than `least`
+        // meters is drawn with rows of dark windows, a window every `across`
+        // meters and a floor every `floor`. `pane` is where in its cell a
+        // window begins and ends, across and then up, and `dark` is how
+        // much of the wall's light a window takes. Far off, where a window
+        // is smaller than a pixel, the wall is darkened evenly by the same
+        // amount, so the city does not shimmer.
+        windows: { across: 4.6, floor: 3.7, pane: [0.2, 0.8, 0.3, 0.86], dark: 0.38, least: 14 },
+        // WHAT LIES AT THEIR FEET. Pieces of what came down, round the foot
+        // of every ruined tower within `within` meters of the gun: `each`
+        // for a tower that lost everything, each between the two sizes, and
+        // no more than `most` in all.
+        rubble: { seed: 8804, within: 1700, each: 7, most: 320, size: [5, 17], lump: { inset: 0.26, rough: 0.06, shade: 0.3 } },
         // THE FAR GLOWS HANG AT THE FOG'S FAR EDGE, not at the city (PLANNING
         // 7.1). A titan is released behind them and its shape first shows in
         // front of them. `gap` is the bearing either side of the runway's
@@ -389,6 +524,9 @@ export const TITAN_CONFIG = Object.freeze({
         wheel: {
             radius: 59.5, hub: 75.5, deck: 4, tube: 2, apart: 12, spokes: 12, lamps: 96,
             legs: 32, color: 0x8a8580,
+            // Its gondolas: pods that lie along the axle, so they look the
+            // same wherever the wheel has turned to.
+            gondolas: 24, pod: [5.2, 7, 5.2], podColor: 0xcfc4ae,
             sites: { near: { x: 330, z: -300 }, far: { x: 368, z: -381 } },
             site: 'near',
             // One turn in this many seconds, and which lamps are dead.
@@ -410,6 +548,13 @@ export const TITAN_CONFIG = Object.freeze({
     // mesh out there is too coarse to carry it. A wind sea in a narrow bay:
     // short and steep, which is what reads as rough from a low seat.
     sea: {
+        // A SHIP RIDES IT (TASKS T6): a freighter adrift in the bay off the
+        // left flank, listing, lifted and tipped by the same waves the
+        // water is drawn with (sea.js shipAt). Its bow is toward `heading`.
+        ship: {
+            x: -345, z: -240, heading: 0.45, length: 112, beam: 17, hull: 9.5, draft: 3.2, list: 0.11,
+            color: 0x5a3f38, deck: 0x8b8478, house: 0xd8d2c4, cargo: [0x9a5a3c, 0x4f6b78, 0x8a8a52, 0x7a4a4a]
+        },
         level: -3.3,
         color: 0x4f5a58,
         foam: 0xd8d6cc,
@@ -1185,6 +1330,8 @@ export const TITAN_CONFIG = Object.freeze({
         spent: { size: 3, life: 0.16, color: 0x8a6a4a },
         puff: { size: 9, life: 0.9, color: 0xb8956a },
         footfall: { size: 34, life: 1.6, color: 0xb8956a },
+        // The dust of something flattened under a foot (TASKS T6).
+        collapse: { size: 58, life: 2.3, color: 0xa88a66 },
         blast: { size: 46, life: 1.3, color: 0xffc078 },
         // A spark of welding on the parapet, while a repair runs.
         weld: { size: 0.2, life: 0.4, swell: 0.25, color: 0xcfe4ff }

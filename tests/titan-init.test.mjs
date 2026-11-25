@@ -429,6 +429,45 @@ describe('main.js, booted without a browser', () => {
             expect(mid.ambient.rounds).toBeLessThan(high.ambient.rounds);
         });
 
+        test('T6, A TITAN KNOCKS DOWN WHAT IT WALKS THROUGH: by the time it is at the airliners something is flattened, the soldiers are aiming at it, and a new run stands it all up', async () => {
+            const main = await boot({ hostname: 'localhost', search: '?difficulty=medium' });
+            dom.el('start-btn').click();
+            expect(main.getState().flattened).toBe(0);
+            expect(main.getState().soldiers).toMatchObject({ aiming: false, firing: 0, cheering: false });
+            expect(main.getState().soldiers.soldiers).toBeGreaterThan(30);
+            // The first titan sets out at two seconds and is past the
+            // barricade, four hundred meters on, within the minute.
+            for (let i = 0; i < 62 * 60; i++) main.frame(1 / 60);
+            const state = main.getState();
+            expect(state.run.released).toBeGreaterThanOrEqual(1);
+            expect(state.flattened).toBeGreaterThanOrEqual(1);
+            expect(state.soldiers.aiming).toBe(true);
+            // The rules are as they were: nothing here hurt it.
+            expect(state.run.felled).toBe(0);
+            dom.el('pause-btn').click();
+            dom.el('restart-btn').click();
+            expect(main.getState().flattened).toBe(0);
+            expect(main.getState().soldiers.aiming).toBe(false);
+        });
+
+        test('T6, THE SAME RUN FLATTENS THE SAME THINGS: played twice the same way, the rules end on the same numbers and the airfield in the same state', async () => {
+            const played = async (search) => {
+                const main = await boot({ hostname: 'localhost', search });
+                fire(dom.documentStub, 'keydown', { code: 'Space', target: dom.documentStub.body, preventDefault() {} });
+                for (let i = 0; i < 25 * 60; i++) main.frame(1 / 60);
+                const s = main.getState();
+                dom.uninstall();
+                dom = null;
+                return s;
+            };
+            const loud = await played('?t=60&difficulty=medium');
+            expect(loud.soldiers.aiming).toBe(true);
+            expect(loud.flattened).toBeGreaterThanOrEqual(1);
+            const again = await played('?t=60&difficulty=medium');
+            expect(again.run).toEqual(loud.run);
+            expect(again.flattened).toBe(loud.flattened);
+        });
+
         test('?death= PLAYS A DEATH OVER AND OVER: the titan falls the way that blow fells it, crumbles, is gone, and falls again', async () => {
             const falls = {};
             for (const how of ['head', 'knee', 'blast']) {

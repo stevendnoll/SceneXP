@@ -34,6 +34,7 @@ const { createCityView } = await import('../www/titan/js/cityview.js');
 const { createSea } = await import('../www/titan/js/sea.js');
 const { createStormView } = await import('../www/titan/js/stormview.js');
 const { createAmbientView } = await import('../www/titan/js/ambientview.js');
+const { createSoldierView } = await import('../www/titan/js/soldierview.js');
 const { lookAt, flashed } = await import('../www/titan/js/weather.js');
 const { glowSpots, fireSpots, ruined, wheelSite } = await import('../www/titan/js/skyline.js');
 const { buildOf } = await import('../www/titan/js/rig.js');
@@ -58,6 +59,7 @@ beforeAll(async () => {
     createSea(built.scene, CONFIG);
     createStormView(built.scene, built.camera, CONFIG, TITAN_LIGHTNING);
     createAmbientView(built.scene, CONFIG);
+    createSoldierView(built.scene, CONFIG);
     for (const kind of Object.keys(CONFIG.titans.kinds)) {
         built.scene.add(createTitanView(buildOf(kind, CONFIG.titans), CONFIG).group);
     }
@@ -105,7 +107,7 @@ describe('the fog itself', () => {
 describe('everything in the scene', () => {
     test('the scene is the whole of it: the airfield, the bay, the city and the storm, four titans, the gun, the tracers, the sky', () => {
         const names = new Set(drawn().map((o) => o.name));
-        for (const name of ['ground', 'ridge', 'parapet', 'runway', 'runway-paint', 'runway-lights', 'airliners', 'airliner-wings', 'airliner-fins', 'masts', 'mast-heads', 'mast-lamps', 'control-cab', 'hangars', 'seawall', 'sea', 'sea-far', 'city', 'wheel-rim', 'wheel-spoke', 'wheel-leg', 'wheel-lamps', 'wheel-pier', 'city-glows', 'rain', 'lightning', 'neighbor-base', 'neighbor-barrel', 'neighbor-shield', 'neighbor-sandbags', 'ambient-aircraft-fuselage', 'ambient-transport-wing', 'wreckage-slab', 'splash-core', 'searchlight-housing', 'searchlight-beam', 'radar', 'windsock-sock', 'gulls', 'ambient-tracers', 'ambient-sparks', 'ambient-glows', 'ambient-smoke', 'ambient-embers', 'sky', 'tracers', 'bursts', 'strike-marker', 'strike-flare', 'strike-glow', 'strike-smoke', 'fuselage', 'wing', 'emblem-rockets-part', 'emblem-flak-part', 'emblem-lance-part', 'icon-tick', 'rocket-body', 'rocket-flame', 'rocket-glow', 'lance-beam', 'weapon-glow', 'weapon-smoke', 'barrel', 'ammo-can', 'feed', 'rockets-tube', 'flak-brake', 'lance-rail', 'pelvis-box', 'kneeL-box', 'seam-head', 'blot-L']) {
+        for (const name of ['ground', 'ridge', 'parapet', 'runway', 'runway-paint', 'runway-lights', 'paved', 'craters', 'parapet-cap', 'airliners', 'airliners-down', 'masts', 'masts-down', 'mast-lamps', 'trucks', 'trucks-down', 'control-shaft', 'control-cab', 'hangars', 'fuel-tanks', 'seawall', 'ship', 'city-rubble', 'wheel-gondolas', 'soldier-rifles', 'soldier-flashes', 'trench', 'trench-sandbags', 'sea', 'sea-far', 'city', 'wheel-rim', 'wheel-spoke', 'wheel-leg', 'wheel-lamps', 'wheel-pier', 'city-glows', 'rain', 'lightning', 'neighbor-base', 'neighbor-barrel', 'neighbor-shield', 'neighbor-sandbags', 'ambient-aircraft-fuselage', 'ambient-transport-wing', 'wreckage-slab', 'splash-core', 'searchlight-housing', 'searchlight-beam', 'radar', 'windsock-sock', 'gulls', 'ambient-tracers', 'ambient-sparks', 'ambient-glows', 'ambient-smoke', 'ambient-embers', 'sky', 'tracers', 'bursts', 'strike-marker', 'strike-flare', 'strike-glow', 'strike-smoke', 'fuselage', 'wing', 'emblem-rockets-part', 'emblem-flak-part', 'emblem-lance-part', 'icon-tick', 'rocket-body', 'rocket-flame', 'rocket-glow', 'lance-beam', 'weapon-glow', 'weapon-smoke', 'barrel', 'ammo-can', 'feed', 'rockets-tube', 'flak-brake', 'lance-rail', 'pelvis-box', 'kneeL-box', 'seam-head', 'blot-L']) {
             expect([name, names.has(name)]).toEqual([name, true]);
         }
         expect(drawn().length).toBeGreaterThan(100);
@@ -136,8 +138,10 @@ describe('everything in the scene', () => {
         // the embers. E3 added the smoke, which takes light away and fades
         // itself the same way, and the searchlights' beams. THE NEIGHBORS'
         // GUNS, THE AIRCRAFT, THE WRECKAGE, ITS COLUMN AND THE GULLS ARE
-        // NOT ON IT.
-        expect([...exempt].sort()).toEqual(['ambient-embers', 'ambient-glows', 'ambient-smoke', 'ambient-sparks', 'ambient-tracers', 'bursts', 'city-glows', 'lance-beam', 'lightning', 'rocket-glow', 'seam', 'searchlight-beam', 'sky', 'strike-flare', 'strike-glow', 'strike-smoke', 'tracers', 'weapon-glow', 'weapon-smoke', 'wheel-lamps']);
+        // NOT ON IT. T6 added one: the flash at a soldier's muzzle, which
+        // is light. THE SOLDIERS, THEIR RIFLES, EVERY LANDMARK STANDING OR
+        // FLATTENED, THE SHIP, THE RUBBLE AND THE GONDOLAS ARE NOT ON IT.
+        expect([...exempt].sort()).toEqual(['ambient-embers', 'ambient-glows', 'ambient-smoke', 'ambient-sparks', 'ambient-tracers', 'bursts', 'city-glows', 'lance-beam', 'lightning', 'rocket-glow', 'seam', 'searchlight-beam', 'sky', 'soldier-flashes', 'strike-flare', 'strike-glow', 'strike-smoke', 'tracers', 'weapon-glow', 'weapon-smoke', 'wheel-lamps']);
     });
 
     test('the people beside the gun are real figures, and they take the fog like everything else', () => {

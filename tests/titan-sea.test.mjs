@@ -13,7 +13,7 @@ import { loadRealThree } from './helpers/real-three.mjs';
 const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
 const {
     FADE_FROM, waveNumbers, greatest, steepness, waveAt, glsl, seaChunk, spliceSea, coastRange, reachesWater, firstWetBearing,
-    rayRanges, TUCK, seaGrid, createSea
+    rayRanges, TUCK, seaGrid, createSea, shipAt
 } = await import('../www/titan/js/sea.js');
 const { onSpit, landHalf } = await import('../www/titan/js/world.js');
 const { weatherAt } = await import('../www/titan/js/weather.js');
@@ -350,6 +350,68 @@ describe('the mesh on both flanks', () => {
     });
 });
 
+describe('A SHIP RIDES IT (TASKS T6)', () => {
+    const SHIP = SEA.ship;
+    // The sea at its largest, and larger than it ever is.
+    const wild = 1;
+
+    test('it is in the bay, all of it: off the left flank, clear of the land and of every lane', () => {
+        const fx = Math.sin(SHIP.heading);
+        const fz = -Math.cos(SHIP.heading);
+        for (const along of [-0.5, -0.25, 0, 0.25, 0.5]) {
+            for (const across of [-0.5, 0.5]) {
+                const x = SHIP.x + fx * along * SHIP.length - fz * across * SHIP.beam;
+                const z = SHIP.z + fz * along * SHIP.length + fx * across * SHIP.beam;
+                expect(onSpit(x, z, CONFIG)).toBe(false);
+                // And not a hair off the seawall: a hull's width of water.
+                expect(-x - landHalf(-z, -1, CONFIG)).toBeGreaterThan(SHIP.beam);
+            }
+        }
+        // Near enough to be a ship and not a speck, inside the waves' reach.
+        expect(Math.hypot(SHIP.x, SHIP.z)).toBeLessThan(600);
+    });
+
+    test('IT SITS ON THE WATER THAT IS DRAWN: lifted to the middle of the four heights under it, at every moment and in every sea', () => {
+        const fx = Math.sin(SHIP.heading);
+        const fz = -Math.cos(SHIP.heading);
+        const reach = SHIP.length * 0.36;
+        for (const size of [CONFIG.weather.sea.calm, CONFIG.weather.sea.full, wild]) {
+            for (const seconds of [0, 1.7, 9.3, 44, 301.5]) {
+                const at = shipAt(seconds, size, CONFIG);
+                const y = (px, pz) => waveAt(px, pz, seconds, size, SEA).y;
+                const bow = y(SHIP.x + fx * reach, SHIP.z + fz * reach);
+                const stern = y(SHIP.x - fx * reach, SHIP.z - fz * reach);
+                const starboard = y(SHIP.x - fz * SHIP.beam / 2, SHIP.z + fx * SHIP.beam / 2);
+                const port = y(SHIP.x + fz * SHIP.beam / 2, SHIP.z - fx * SHIP.beam / 2);
+                expect(at.y).toBeCloseTo(SEA.level + (bow + stern + starboard + port) / 4, 9);
+                // Bow higher than stern is bow up, and it goes no further
+                // than the water under it does.
+                expect(Math.sign(at.pitch)).toBe(Math.sign(bow - stern));
+                expect(Math.tan(at.pitch) * reach * 2).toBeCloseTo(bow - stern, 9);
+                expect(at.roll - SHIP.list).toBeCloseTo(Math.atan2(port - starboard, SHIP.beam), 9);
+                expect([at.x, at.z, at.heading]).toEqual([SHIP.x, SHIP.z, SHIP.heading]);
+            }
+        }
+    });
+
+    test('it moves with the sea and lies still on a flat one, always on its list, and never so far over that it would be on its side', () => {
+        const flat = shipAt(12, 0, CONFIG);
+        expect(flat.y).toBeCloseTo(SEA.level, 9);
+        expect(flat.pitch).toBeCloseTo(0, 9);
+        expect(flat.roll).toBeCloseTo(SHIP.list, 9);
+        const heights = new Set();
+        let most = 0;
+        for (let seconds = 0; seconds < 60; seconds += 0.5) {
+            const at = shipAt(seconds, wild, CONFIG);
+            heights.add(at.y.toFixed(2));
+            most = Math.max(most, Math.abs(at.roll), Math.abs(at.pitch));
+        }
+        expect(heights.size).toBeGreaterThan(20);
+        expect(most).toBeLessThan(0.6);
+        expect(SHIP.list).toBeGreaterThan(0.05);
+    });
+});
+
 describe('as it is built, on real three.js', () => {
     let THREE;
     let scene;
@@ -429,6 +491,19 @@ describe('as it is built, on real three.js', () => {
         // Out past the city, for when the fog lifts.
         expect(still.min.z).toBeLessThanOrEqual(-(CONFIG.world.spit.shore + CONFIG.world.spit.cityDeep));
         expect(sea.still.material.fog).toBe(true);
-        expect(scene.getObjectByName('bay').children).toHaveLength(2);
+        // The ship's mesh goes where the arithmetic says, bow to its heading.
+        sea.update(9.3, 0.8);
+        const at = shipAt(9.3, 0.8, CONFIG);
+        expect(sea.ship.position.toArray()).toEqual([at.x, at.y, at.z]);
+        sea.ship.updateMatrixWorld(true);
+        const bow = new THREE.Vector3(0, 0, -1).transformDirection(sea.ship.matrixWorld);
+        expect(bow.x).toBeGreaterThan(0);
+        expect(Math.atan2(bow.x, -bow.z)).toBeCloseTo(at.heading, 1);
+        // Listing to starboard: its starboard side (+x of the hull) is down.
+        const starboard = new THREE.Vector3(1, 0, 0).transformDirection(sea.ship.matrixWorld);
+        expect(Math.sign(starboard.y)).toBe(-Math.sign(at.roll));
+        expect(sea.ship.material.fog).toBe(true);
+        // The still water, the mesh, and the ship that rides it (T6).
+        expect(scene.getObjectByName('bay').children.map((child) => child.name)).toEqual(['sea-far', 'sea', 'ship']);
     });
 });

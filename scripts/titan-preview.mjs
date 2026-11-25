@@ -33,6 +33,15 @@
  *                     gun in its sandbags, the fighter, the transport, the
  *                     wreckage and its column, a searchlight and the
  *                     windsock, and the line as it is from the seat
+ *   t6-wide.png       the dressed world from the seat (TASKS T6): at rest, a
+ *   t6-tall.png       titan at the line over the forward posts, and the gun
+ *                     at each limit
+ *   landmarks.png     what stands on the airfield (TASKS T6): an airliner,
+ *                     a mast and a truck, each standing and flattened, the
+ *                     tower, a hangar and the fuel farm, and the runway's
+ *                     number from the seat. Each part is drawn as a mesh of
+ *                     its own, since this rasterizer draws neither an
+ *                     instanced mesh nor a vertex color
  *   strike-wide.png   an air strike in seven moments, from the flare going
  *   strike-tall.png   down to the dust standing. The flare, the smoke and
  *                     the blasts are soft additive squares on the page,
@@ -66,7 +75,10 @@ const { visibility, fogAt, buildLanes, laneById, walkedAtRange } = await import(
 const { buildOf, jointsOf } = await import('../www/titan/js/rig.js');
 const { placeWalker, placeStanding } = await import('../www/titan/js/gait.js');
 const { fovFor, aimCamera } = await import('../www/titan/js/stage.js');
-const { landHalf, barSpots, stripeSpots, barricadeSpots, mastSpots } = await import('../www/titan/js/world.js');
+const { landHalf, barSpots, stripeSpots, barricadeSpots, mastSpots, runwayMarks } = await import('../www/titan/js/world.js');
+const L = await import('../www/titan/js/landmarks.js');
+const { shipAt } = await import('../www/titan/js/sea.js');
+const { soldierSpots, trenchBags, trenchStrips } = await import('../www/titan/js/soldiers.js');
 const { createCityView } = await import('../www/titan/js/cityview.js');
 const { wheelSite, ruined } = await import('../www/titan/js/skyline.js');
 const { lookAt, flashed } = await import('../www/titan/js/weather.js');
@@ -279,7 +291,7 @@ async function drawPoses(kind = 'walker') {
  * off in or a flash shows it in, and `wheel` names which of its two places
  * the wheel stands at.
  */
-function battlefield({ city = false, wheel = null, reach = 700 } = {}) {
+function battlefield({ city = false, wheel = null, reach = 700, down = [] } = {}) {
     const root = new THREE.Group();
     const W = C.world;
     // The land and the bay, in strips across, each tinted by its distance.
@@ -298,29 +310,74 @@ function battlefield({ city = false, wheel = null, reach = 700 } = {}) {
         root.add(box(900, 0.2, 60, C.sea.color, side * (half + 450), C.sea.level, 18));
         root.add(box(half, 0.2, 60, W.ground.color, side * half / 2, -0.1, 18));
     }
-    for (const mark of [...stripeSpots(W.runway), ...barSpots(W.runway)]) {
+    // What is poured and painted (T6): the apron and taxiways, the craters,
+    // and the runway's paint over them.
+    for (const p of L.pavedSpots(W)) {
+        const near = Math.max(14, -p.z - p.length / 2);
+        const far = Math.min(reach, -p.z + p.length / 2);
+        if (far <= near) continue;
+        root.add(box(p.width, 0.1, far - near, fogged(p.color, (near + far) / 2), p.x, 0.05, -(near + far) / 2));
+    }
+    for (const c of L.craterSpots(W, (depth, side) => landHalf(depth, side, C))) {
+        if (-c.z > reach) continue;
+        const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 1, 9), new THREE.MeshLambertMaterial({ color: fogged(W.craters.color, -c.z) }));
+        disc.position.set(c.x, 0.16, c.z);
+        disc.rotation.y = c.turn;
+        disc.scale.set(c.width, 0.1, c.length);
+        root.add(disc);
+    }
+    for (const mark of runwayMarks(W)) {
         if (-mark.z > reach) continue;
         root.add(box(mark.width, 0.1, mark.length, fogged(W.runway.paint, -mark.z), mark.x, 0.25, mark.z));
     }
+    // The landmarks, as landmarks.js makes them (T6). `down` names what a
+    // titan has already flattened, as `airliner3` or `mast0`.
+    const fallen = (name) => down.includes(name);
     const a = W.airliner;
-    for (const spot of barricadeSpots(W.barricade)) {
-        const color = fogged(a.color, Math.hypot(spot.x, spot.z));
-        root.add(box(a.length, a.body, a.body, color, spot.x, a.belly + a.body / 2, spot.z));
-        root.add(box(a.chord, 0.9, a.wing, color, spot.x - spot.nose * a.length * 0.04, a.belly + a.body * 0.3, spot.z));
-        root.add(box(a.finLength, a.fin, 0.9, color, spot.x - spot.nose * (a.length - a.finLength) / 2, a.belly + a.body + a.fin / 2, spot.z));
-    }
+    barricadeSpots(W.barricade).forEach((spot, i) => {
+        root.add(thing(L.airlinerParts(a, fallen(`airliner${i}`)), fogged(a.color, Math.hypot(spot.x, spot.z)), spot.x, spot.z, spot.turn));
+    });
     const m = W.masts;
-    for (const spot of mastSpots(m)) {
-        const color = fogged(m.color, Math.hypot(spot.x, spot.z));
-        root.add(box(m.shaft, m.height, m.shaft, color, spot.x, m.height / 2, spot.z));
-        root.add(box(m.head, m.shaft, m.shaft, color, spot.x, m.height - m.shaft / 2, spot.z));
-    }
+    mastSpots(m).forEach((spot, i) => {
+        root.add(thing(L.mastParts(m, fallen(`mast${i}`)), fogged(m.color, Math.hypot(spot.x, spot.z)), spot.x, spot.z, fallen(`mast${i}`) ? -Math.PI / 2 : 0));
+    });
+    W.trucks.forEach((truck, i) => {
+        const one = thing(L.truckParts(W.truck, fallen(`truck${i}`)), fogged(W.truck.color, Math.hypot(truck.x, truck.z)), truck.x, truck.z, truck.turn);
+        one.position.y = truck.y || 0;
+        // A truck up on the berm beside the seat is behind the lens at rest.
+        if (!truck.y) root.add(one);
+    });
     const t = W.tower;
     const towerColor = fogged(t.color, Math.hypot(t.x, t.z));
-    root.add(box(t.shaft, t.height - t.cabHeight, t.shaft, towerColor, t.x, (t.height - t.cabHeight) / 2, t.z));
-    root.add(box(t.cab, t.cabHeight, t.cab, towerColor, t.x, t.height - t.cabHeight / 2, t.z));
+    root.add(thing(L.towerParts(t), towerColor, t.x, t.z));
+    root.add(thing(L.cabParts(t), fogged(t.glass, Math.hypot(t.x, t.z)), t.x, t.z));
     for (const h of W.hangars) {
-        root.add(box(h.width, h.height, h.depth, fogged(W.hangar.color, Math.hypot(h.x, h.z)), h.x, h.height / 2, h.z));
+        root.add(thing(L.hangarParts(W.hangar), fogged(W.hangar.color, Math.hypot(h.x, h.z)), h.x, h.z, 0, [h.width, h.height, h.depth]));
+    }
+    for (const tank of W.tanks) root.add(thing(L.tankParts(W.tank), fogged(W.tank.color, Math.hypot(tank.x, tank.z)), tank.x, tank.z));
+    // The ship, and the soldiers of the forward posts with their sandbags.
+    {
+        const ship = shipAt(0, C.weather.sea.calm, C);
+        const hull = thing(L.shipParts(C.sea.ship), fogged(C.sea.ship.color, Math.hypot(ship.x, ship.z)), ship.x, ship.z, -ship.heading);
+        hull.position.y = ship.y;
+        hull.rotation.order = 'YXZ';
+        hull.rotation.set(ship.pitch, -ship.heading, -ship.roll);
+        root.add(hull);
+        const S = W.soldiers;
+        const T = S.trench;
+        for (const strip of trenchStrips(S)) root.add(box(strip.width, 0.04, strip.length, T.color, strip.x, W.ridge.top + 0.03, strip.z));
+        for (const bag of trenchBags(S, W.ridge.top)) {
+            const mesh = box(T.bag[0], T.bag[1], T.bag[2], T.sand, bag.x, bag.y, bag.z);
+            mesh.rotation.y = bag.turn;
+            root.add(mesh);
+        }
+        // The soldiers: the shared figure, sunk into the trench. (The page
+        // draws them through the crowd part, with rifles.)
+        for (const spot of soldierSpots(C)) {
+            const who = createPerson({ role: 'soldier', x: spot.x, z: spot.z, rotationY: spot.ry, shirtColor: S.look.shirt, sleeveColor: S.look.shirt, pantsColor: S.look.pants, hairStyle: 'buzz' });
+            who.position.y = spot.y;
+            root.add(who);
+        }
     }
     // The wheel and, when asked for, the city: the page's own meshes, each
     // tinted as a whole by its distance.
@@ -347,7 +404,7 @@ function battlefield({ city = false, wheel = null, reach = 700 } = {}) {
     }
     // The berm's lip and the parapet, ahead of the seat only.
     const r = W.ridge;
-    root.add(box(200, r.top, 6, r.color, 0, r.top / 2, r.front + 3));
+    root.add(box(r.width, r.top, 6, r.color, 0, r.top / 2, r.front + 3));
     const wall = W.parapet;
     root.add(box(wall.half * 2 + wall.thick, wall.height, wall.thick, wall.color, 0, r.top + wall.height / 2, wall.front));
     const people = new THREE.Group();
@@ -407,7 +464,7 @@ async function drawSetting(name, aspect, cellH, frames = SETTING, file = `settin
     const sheet = new Uint8Array(sheetW * CELL.h * rows * 3).fill(255);
     frames.forEach((f, i) => {
         HAZE = hazeOf(f.look, f.fog === undefined ? C.fog.on !== false : f.fog);
-        const root = battlefield({ city: f.city !== false, wheel: f.wheel || null, reach: 760 });
+        const root = battlefield({ city: f.city !== false, wheel: f.wheel || null, reach: 760, down: f.down || [] });
         for (const [kind, id, distance] of f.titans || []) root.add(titanAt(kind, id, distance));
         const cam = seatCamera(aspect, f.yaw, (f.pitch || 0) * Math.PI / 180);
         root.add(cam);
@@ -418,6 +475,16 @@ async function drawSetting(name, aspect, cellH, frames = SETTING, file = `settin
     await writeFile(out, png(sheetW, CELL.h * rows, sheet));
     console.log(`${file}: ${frames.map((f) => f.label).join(' | ')} -> ${out}`);
 }
+
+// The dressed world (TASKS T6): at rest, a titan at the line with what it
+// flattened behind it, and the gun at each limit.
+const DRESSED = [
+    { label: 'at rest, a walker beyond the airliners', yaw: 0, look: lookAt(0, C), city: true, titans: [['walker', 3, 375]] },
+    { label: 'a walker at the line, what it walked through flattened', yaw: 0, pitch: -6, look: lookAt(0.5, C), city: true, titans: [['walker', 3, 92]], down: ['airliner3', 'truck0', 'truck1'] },
+    { label: 'turned a little left: the trench, a walker at the line in lane 2', yaw: -26, pitch: -4, look: lookAt(0, C), city: true, titans: [['walker', 2, 118]], down: ['airliner1', 'airliner2', 'truck2'] },
+    { label: 'left limit: the ship, a strider through the barricade', yaw: -65, look: lookAt(0, C), city: true, titans: [['strider', 1, 200]], down: ['airliner0', 'mast0'] },
+    { label: 'right limit: the apron, a walker through the barricade', yaw: 65, look: lookAt(0, C), city: true, titans: [['walker', 5, 230]], down: ['airliner6', 'airliner5', 'mast5', 'truck5'] }
+];
 
 const WHEELS = [
     { label: 'near, at rest', yaw: 0, look: lookAt(0, C), wheel: 'near', titans: [['walker', 5, 380]] },
@@ -520,6 +587,105 @@ async function drawAmbient() {
     const out = path.join(OUT, 'ambient-wide.png');
     await writeFile(out, png(CELL.w * COLS, CELL.h * rows, sheet));
     console.log(`ambient: a neighboring gun | the fighter | the transport | wreckage and its column | the windsock | the line from the seat -> ${out}`);
+}
+
+// ---- landmarks: what stands on the airfield -------------------------------------
+
+/** A thing's parts (landmarks.js), each as a mesh of its own, at a spot. */
+function thing(parts, color, x = 0, z = 0, turn = 0, stretch = [1, 1, 1]) {
+    const group = new THREE.Group();
+    for (const part of parts) {
+        const geometry = part.shape === 'tube' ? new THREE.CylinderGeometry(0.5 * part.taper, 0.5, 1, part.sides) : new THREE.BoxGeometry(1, 1, 1);
+        const tint = new THREE.Color(part.color === null || part.color === undefined ? color : part.color).multiplyScalar(part.tone);
+        const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ color: tint }));
+        mesh.position.set(part.at[0], part.at[1], part.at[2]);
+        mesh.rotation.set(part.turn[0], part.turn[1], part.turn[2]);
+        mesh.scale.set(part.size[0], part.size[1], part.size[2]);
+        group.add(mesh);
+    }
+    group.position.set(x, 0, z);
+    group.rotation.y = turn;
+    group.scale.set(stretch[0], stretch[1], stretch[2]);
+    return group;
+}
+
+async function drawLandmarks() {
+    const CELL = { w: 460, h: 300 };
+    const COLS = 3;
+    const cells = [];
+    const W = C.world;
+    const ground = () => {
+        const root = new THREE.Group();
+        root.add(box(900, 0.4, 900, W.ground.color, 0, -0.2, 0));
+        return root;
+    };
+    const shot = (root, from, to, fov = 34) => {
+        const cam = new THREE.PerspectiveCamera(fov, CELL.w / CELL.h, 0.5, 4000);
+        cam.position.set(from[0], from[1], from[2]);
+        cam.lookAt(to[0], to[1], to[2]);
+        root.add(cam);
+        cells.push(render(root, cam, CELL.w, CELL.h, { bg: [226, 214, 196] }));
+    };
+    const person = (x, z) => box(0.6, 1.8, 0.6, 0x5b6348, x, 0.9, z);
+    // An airliner, standing and flattened, a person beside each.
+    for (const down of [false, true]) {
+        const root = ground();
+        root.add(thing(L.airlinerParts(W.airliner, down), W.airliner.color));
+        root.add(person(10, 34));
+        shot(root, [52, 30, 84], [0, 5, 0]);
+    }
+    // A mast and a truck, each standing and down.
+    {
+        const root = ground();
+        root.add(thing(L.mastParts(W.masts), W.masts.color, -34, 0));
+        root.add(thing(L.mastParts(W.masts, true), W.masts.color, -14, 0, 0.3));
+        root.add(thing(L.truckParts(W.truck), W.truck.color, -20, 26, 0.5));
+        root.add(thing(L.truckParts(W.truck, true), W.truck.color, 4, 30, 0.2));
+        root.add(person(-8, 32));
+        shot(root, [30, 34, 96], [0, 16, 0]);
+    }
+    // The tower, a hangar and the fuel farm.
+    {
+        const root = ground();
+        const t = W.tower;
+        root.add(thing(L.towerParts(t), t.color, 40, 0));
+        root.add(thing(L.cabParts(t), t.glass, 40, 0));
+        const h = W.hangars[0];
+        root.add(thing(L.hangarParts(W.hangar), W.hangar.color, -40, 0, 0, [h.width, h.height, h.depth]));
+        for (const tank of W.tanks) root.add(thing(L.tankParts(W.tank), W.tank.color, tank.x - 209 - 60, tank.z + 122 + 70));
+        root.add(person(-90, 60));
+        shot(root, [-190, 70, 190], [-10, 26, 0], 40);
+    }
+    // The runway's near end from the seat, and from above.
+    for (const from of [[0, C.seat.eyeHeight, 0], [0, 150, 30]]) {
+        const root = new THREE.Group();
+        root.add(box(600, 0.2, 400, W.ground.color, 0, -0.1, -214));
+        root.add(box(W.runway.half * 2, 0.1, 400, W.runway.color, 0, 0.05, -214));
+        for (const p of L.pavedSpots(W)) {
+            if (-p.z - p.length / 2 < 14) continue;
+            root.add(box(p.width, 0.1, Math.min(p.length, 300), p.color, p.x, 0.02, p.z));
+        }
+        for (const c of L.craterSpots(W, (depth, side) => landHalf(depth, side, C))) {
+            if (-c.z > 400) continue;
+            const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 1, 9), new THREE.MeshLambertMaterial({ color: W.craters.color }));
+            disc.position.set(c.x, 0.12, c.z);
+            disc.rotation.y = c.turn;
+            disc.scale.set(c.width, 0.1, c.length);
+            root.add(disc);
+        }
+        for (const m of runwayMarks(W)) {
+            if (-m.z > 400) continue;
+            root.add(box(m.width, 0.1, m.length, W.runway.paint, m.x, 0.2, m.z));
+        }
+        for (const truck of W.trucks) if (!truck.y) root.add(thing(L.truckParts(W.truck), W.truck.color, truck.x, truck.z, truck.turn));
+        shot(root, from, [0, 0, from[1] > 50 ? -90 : -70], from[1] > 50 ? 60 : 50);
+    }
+    const rows = Math.ceil(cells.length / COLS);
+    const sheet = new Uint8Array(CELL.w * COLS * CELL.h * rows * 3).fill(255);
+    cells.forEach((cell, i) => place(sheet, CELL.w * COLS, cell, CELL.w, CELL.h, i % COLS, Math.floor(i / COLS)));
+    const out = path.join(OUT, 'landmarks.png');
+    await writeFile(out, png(CELL.w * COLS, CELL.h * rows, sheet));
+    console.log(`landmarks: an airliner standing | flattened | a mast and a truck, each standing and down | the tower, a hangar, the fuel farm | the runway's near end from the seat | and from above -> ${out}`);
 }
 
 // ---- map: the airfield from above ---------------------------------------------
@@ -787,8 +953,13 @@ if (want('setting')) {
     await drawSetting('tall', 9 / 19.5, 520);
     await drawSetting('wide', 16 / 9, 300, WHEELS, 'wheel-wide.png');
 }
+if (want('dressed')) {
+    await drawSetting('wide', 16 / 9, 380, DRESSED, 't6-wide.png');
+    await drawSetting('tall', 9 / 19.5, 620, DRESSED, 't6-tall.png');
+}
 if (want('map')) await drawMap();
 if (want('ambient')) await drawAmbient();
+if (want('landmarks')) await drawLandmarks();
 if (want('reload')) {
     await drawReload('wide', 16 / 9, 420);
     await drawReload('tall', 9 / 19.5, 640);

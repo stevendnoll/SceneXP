@@ -23,11 +23,11 @@ const CONFIG = { ...SHIPPED, fog: { ...SHIPPED.fog, on: true } };
 const {
     OFFICE, shoreZ, elevation, seeded, blockAt, districtOf, officeTowers, southTowers, seatOf, turned, cityShore,
     cityGround, plan, ruin, ruined, wheelSite, wheelSpan, lampShare, glowSpots, glowLevel, leanPoint, towerBoxes,
-    boxCorners, boxTriangles, BOX_FLOATS, wheelParts, lampSpots, wheelTurn
+    boxCorners, boxTriangles, BOX_FLOATS, wheelParts, lampSpots, wheelTurn, boxWalls, WALL_FLOATS, rubbleSpots, gondolaSpots
 } = await import('../www/titan/js/skyline.js');
 const { visibility } = await import('../www/titan/js/field.js');
 const { landHalf } = await import('../www/titan/js/world.js');
-const { createCityView } = await import('../www/titan/js/cityview.js');
+const { createCityView, windowChunk, spliceWindows } = await import('../www/titan/js/cityview.js');
 const { buildScene } = await import('../www/titan/js/stage.js');
 
 const DEG = Math.PI / 180;
@@ -524,6 +524,130 @@ describe('the far glows', () => {
     });
 });
 
+describe('the city, dressed (TASKS T6)', () => {
+    const WIN = CONFIG.city.windows;
+
+    test('EVERY CORNER KNOWS WHERE ON ITS WALL IT IS: along it and up it in meters, in the order the triangles are written', () => {
+        const box = { x: 0, y: 0, z: 0, w: 30, h: 90, d: 20, lean: 0, toward: 0, shade: 0.8 };
+        const walls = new Float32Array(WALL_FLOATS);
+        expect(boxWalls(box, WIN.least, walls, 0)).toBe(WALL_FLOATS);
+        expect(WALL_FLOATS).toBe(BOX_FLOATS / 3 * 2);
+        const positions = new Float32Array(BOX_FLOATS);
+        boxTriangles(box, positions, 0);
+        for (let corner = 0; corner < BOX_FLOATS / 3; corner++) {
+            const [x, y, z] = [positions[corner * 3], positions[corner * 3 + 1], positions[corner * 3 + 2]];
+            const [along, up] = [walls[corner * 2], walls[corner * 2 + 1]];
+            const face = Math.floor(corner / 6);
+            if (face === 4) {
+                // The lid has no windows.
+                expect(up).toBe(-1);
+                continue;
+            }
+            // Up a wall is the corner's own height.
+            expect(up).toBeCloseTo(y, 5);
+            // Along it runs the wall's whole width, from one of its ends.
+            const wide = face % 2 === 0 ? box.w : box.d;
+            const across = face % 2 === 0 ? x : z;
+            expect([0, wide]).toContain(along);
+            expect(Math.abs(across)).toBeCloseTo(wide / 2, 5);
+        }
+        // The two ends of a wall are different corners of the box.
+        const ends = new Map();
+        for (let corner = 0; corner < 6; corner++) ends.set(walls[corner * 2], positions[corner * 3]);
+        expect(ends.get(0)).not.toBe(ends.get(30));
+    });
+
+    test('a wall too low for floors is plain, and so is rubble: every corner says "no windows here"', () => {
+        const low = { x: 0, y: 0, z: 0, w: 60, h: WIN.least - 1, d: 60, lean: 0, toward: 0, shade: 0.5 };
+        const walls = new Float32Array(WALL_FLOATS).fill(9);
+        boxWalls(low, WIN.least, walls, 0);
+        for (let i = 1; i < WALL_FLOATS; i += 2) expect(walls[i]).toBe(-1);
+        const tall = { ...low, h: 200 };
+        boxWalls(tall, Infinity, walls, 0);
+        for (let i = 1; i < WALL_FLOATS; i += 2) expect(walls[i]).toBe(-1);
+    });
+
+    test('THE WINDOWS ARE A STRING: the config\'s numbers written as floats, a varying shared by both stages, and an even darkening where a window is too fine to draw', () => {
+        const chunk = windowChunk(WIN);
+        expect(chunk.head).toContain('attribute vec2 aWall;');
+        expect(chunk.head).toContain('varying vec2 vWall;');
+        expect(chunk.tail).toBe('varying vec2 vWall;');
+        expect(chunk.move).toBe('vWall = aWall;');
+        expect(chunk.paint).toContain(`vec2( ${WIN.across}, ${WIN.floor} )`);
+        // Only where the wall says it has windows.
+        expect(chunk.paint).toContain('if ( vWall.y >= 0.0 )');
+        expect(chunk.paint).toContain('fwidth( wallCell )');
+        // The share of a cell that is window, which is what the wall fades
+        // to far off: 0.6 across by 0.56 up.
+        const [x0, x1, y0, y1] = WIN.pane;
+        expect(chunk.paint).toContain(String(Number(((x1 - x0) * (y1 - y0)).toFixed(4))));
+        expect(chunk.paint).toContain(`1.0 - ${WIN.dark} *`);
+        // No integer where GLSL wants a float, and nothing a build would choke on.
+        expect(chunk.paint).not.toMatch(/[(,*] \d+ [),]/);
+        expect(`${chunk.head}${chunk.paint}`).not.toContain('`');
+        expect(chunk.paint.split('{').length).toBe(chunk.paint.split('}').length);
+        expect(chunk.paint.split('(').length).toBe(chunk.paint.split(')').length);
+        // Every smoothstep's edges are in order: low, then high.
+        expect(chunk.paint.match(/smoothstep\( [\d.]+ - wallBlur\.[xy], [\d.]+ \+ wallBlur\.[xy], wallAt\.[xy] \)/g)).toHaveLength(4);
+    });
+
+    test('they are spliced onto four lines of three\'s own shader, and a shader without them is left exactly as it was', () => {
+        const shader = {
+            vertexShader: 'void main() {\n#include <common>\n#include <begin_vertex>\n}',
+            fragmentShader: '#include <common>\nvoid main() {\n#include <color_fragment>\n}'
+        };
+        expect(spliceWindows(shader, WIN)).toBe(true);
+        expect(shader.vertexShader.indexOf('attribute vec2 aWall;')).toBeGreaterThan(shader.vertexShader.indexOf('#include <common>'));
+        expect(shader.vertexShader.indexOf('vWall = aWall;')).toBeGreaterThan(shader.vertexShader.indexOf('#include <begin_vertex>'));
+        expect(shader.fragmentShader.indexOf('wallCell')).toBeGreaterThan(shader.fragmentShader.indexOf('#include <color_fragment>'));
+        expect(shader.fragmentShader.indexOf('varying vec2 vWall;')).toBeLessThan(shader.fragmentShader.indexOf('void main'));
+        for (const missing of ['#include <begin_vertex>', '#include <color_fragment>']) {
+            const reworded = {
+                vertexShader: shader.vertexShader.replace(missing, ''), fragmentShader: '#include <common>\n#include <color_fragment>'.replace(missing, '')
+            };
+            const before = { ...reworded };
+            expect(spliceWindows(reworded, WIN)).toBe(false);
+            expect(reworded).toEqual(before);
+        }
+    });
+
+    test('RUBBLE LIES AT THE FEET OF WHAT FELL: the same every time, round ruined towers only, near enough to be seen, and never more than the config allows', () => {
+        const R = CONFIG.city.rubble;
+        const rubble = rubbleSpots(CONFIG);
+        expect(rubble).toEqual(rubbleSpots(CONFIG));
+        expect(rubble.length).toBeGreaterThan(100);
+        expect(rubble.length).toBeLessThanOrEqual(R.most);
+        const towers = ruined(CONFIG).filter((tower) => tower.rubble > 0 && Math.hypot(tower.x, tower.z) <= R.within);
+        for (const piece of rubble) {
+            expect(piece.width).toBeGreaterThan(R.size[0] * 0.6);
+            expect(piece.width).toBeLessThan(R.size[1] * 1.4);
+            // Within reach of a ruined tower, and on its ground or above it.
+            const near = towers.some((tower) => Math.hypot(piece.x - tower.x, piece.z - tower.z) < Math.max(tower.w, tower.d) * 1.5 && piece.y > tower.base);
+            expect(near).toBe(true);
+            // Beyond the waterfront: none of it is in the bay.
+            expect(piece.z).toBeLessThan(cityShore(piece.x, CONFIG));
+        }
+        // A tower that was spared has none.
+        expect(ruined(CONFIG).some((tower) => tower.rubble === 0)).toBe(true);
+    });
+
+    test('the wheel has its gondolas, evenly round its rim', () => {
+        const W = CONFIG.city.wheel;
+        const pods = gondolaSpots(W);
+        expect(pods).toHaveLength(W.gondolas);
+        for (const pod of pods) {
+            expect(Math.hypot(pod[0], pod[1])).toBeCloseTo(W.radius, 9);
+            expect(pod[2]).toBe(0);
+        }
+        const gap = Math.hypot(pods[1][0] - pods[0][0], pods[1][1] - pods[0][1]);
+        const last = Math.hypot(pods[0][0] - pods[pods.length - 1][0], pods[0][1] - pods[pods.length - 1][1]);
+        expect(last).toBeCloseTo(gap, 9);
+        // Clear of one another, and between the wheel's two rims.
+        expect(gap).toBeGreaterThan(W.pod[0] * 2);
+        expect(W.pod[1]).toBeLessThan(W.apart);
+    });
+});
+
 describe('as it is drawn, on real three.js', () => {
     let THREE;
     let built;
@@ -666,5 +790,45 @@ describe('as it is drawn, on real three.js', () => {
         // Never brighter than its strength of the fire's own red.
         const full = new THREE.Color().setRGB(((G.color >> 16) & 255) / 255 * G.strength, 0, 0, THREE.SRGBColorSpace).r;
         for (const r of [...before, ...after]) { expect(r).toBeGreaterThan(0); expect(r).toBeLessThanOrEqual(full + 1e-9); }
+    });
+
+    test('T6: the city\'s mesh says where on its wall every corner is, and its material is its own program', () => {
+        const position = view.city.geometry.getAttribute('position');
+        const walls = view.city.geometry.getAttribute('aWall');
+        expect(walls.itemSize).toBe(2);
+        expect(walls.count).toBe(position.count);
+        let windowed = 0;
+        let plain = 0;
+        for (let i = 0; i < walls.count; i++) (walls.getY(i) >= 0 ? (windowed += 1) : (plain += 1));
+        // Four walls of every box that is tall enough and is not rubble,
+        // and nothing else: not a lid, a stump, or a slab of rubble.
+        const tall = ruined(CONFIG).flatMap(towerBoxes).filter((box) => box.part !== 'rubble' && box.h >= CONFIG.city.windows.least);
+        expect(tall.length).toBeGreaterThan(200);
+        expect(windowed).toBe(tall.length * 24);
+        expect(plain).toBe(walls.count - windowed);
+        expect(view.city.material.customProgramCacheKey()).toBe('titan-city');
+        const shader = {
+            vertexShader: THREE.ShaderLib.lambert.vertexShader, fragmentShader: THREE.ShaderLib.lambert.fragmentShader
+        };
+        // Three's own Lambert shader has every line the windows hang on.
+        view.city.material.onBeforeCompile(shader);
+        expect(shader.fragmentShader).toContain('wallCell');
+        expect(shader.vertexShader).toContain('vWall = aWall;');
+    });
+
+    test('T6: the rubble is part of the city, shown and hidden with it, and the gondolas turn with the ring', () => {
+        expect(view.rubble.parent).toBe(view.city);
+        expect(view.rubble.count).toBe(rubbleSpots(CONFIG).length);
+        expect(view.rubble.material.fog).toBe(true);
+        const pods = built.scene.getObjectByName('wheel-gondolas');
+        expect(pods.parent).toBe(view.ring);
+        expect(pods.count).toBe(CONFIG.city.wheel.gondolas);
+        expect(pods.material.fog).toBe(true);
+        // A pod lies along the axle (z in the ring's frame), so it looks
+        // the same wherever the wheel has turned to.
+        pods.geometry.computeBoundingBox();
+        const box = pods.geometry.boundingBox;
+        expect(box.max.z - box.min.z).toBeCloseTo(1, 5);
+        expect(box.max.x - box.min.x).toBeCloseTo(box.max.y - box.min.y, 1);
     });
 });

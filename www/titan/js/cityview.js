@@ -27,14 +27,74 @@
  */
 
 import {
-    ruined, towerBoxes, boxTriangles, BOX_FLOATS, wheelSite, wheelParts, lampSpots, wheelTurn,
-    lampShare, glowSpots, fireSpots, glowLevel
+    ruined, towerBoxes, boxTriangles, BOX_FLOATS, boxWalls, WALL_FLOATS, rubbleSpots, gondolaSpots,
+    wheelSite, wheelParts, lampSpots, wheelTurn, lampShare, glowSpots, fireSpots, glowLevel
 } from './skyline.min.js';
+import { lumpOf, stood } from './landmarkview.min.js';
 import { visibility } from './field.min.js';
 import { glowTexture } from './effects.min.js';
 import { landHalf } from './world.min.js';
 
 const rgbOf = (hex) => [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255];
+
+/** A number as GLSL wants a float written. */
+const glsl = (value) => (Number.isInteger(value) ? `${value}.0` : String(value));
+
+/**
+ * THE TOWERS' WINDOWS, as the lines a built-in material's shader is given
+ * (TASKS T6). `aWall` is where on its wall a corner is, in meters (skyline.js
+ * boxWalls), and a wall is darkened wherever that falls inside a window. A
+ * window smaller than a pixel would shimmer, so the wall fades there to the
+ * even darkening the windows come to on average.
+ */
+export function windowChunk(windows) {
+    const [x0, x1, y0, y1] = windows.pane;
+    const average = (x1 - x0) * (y1 - y0);
+    return {
+        head: 'attribute vec2 aWall;\nvarying vec2 vWall;',
+        move: 'vWall = aWall;',
+        tail: 'varying vec2 vWall;',
+        paint: [
+            'if ( vWall.y >= 0.0 ) {',
+            `    vec2 wallCell = vWall / vec2( ${glsl(windows.across)}, ${glsl(windows.floor)} );`,
+            '    vec2 wallAt = fract( wallCell );',
+            '    vec2 wallBlur = fwidth( wallCell );',
+            `    float paneAcross = smoothstep( ${glsl(x0)} - wallBlur.x, ${glsl(x0)} + wallBlur.x, wallAt.x ) - smoothstep( ${glsl(x1)} - wallBlur.x, ${glsl(x1)} + wallBlur.x, wallAt.x );`,
+            `    float paneUp = smoothstep( ${glsl(y0)} - wallBlur.y, ${glsl(y0)} + wallBlur.y, wallAt.y ) - smoothstep( ${glsl(y1)} - wallBlur.y, ${glsl(y1)} + wallBlur.y, wallAt.y );`,
+            '    float pane = clamp( paneAcross, 0.0, 1.0 ) * clamp( paneUp, 0.0, 1.0 );',
+            '    float tooFine = clamp( max( wallBlur.x, wallBlur.y ) * 1.6, 0.0, 1.0 );',
+            `    diffuseColor.rgb *= 1.0 - ${glsl(windows.dark)} * mix( pane, ${glsl(Number(average.toFixed(4)))}, tooFine );`,
+            '}'
+        ].join('\n')
+    };
+}
+
+const ANCHORS = {
+    vertexHead: '#include <common>',
+    vertexMove: '#include <begin_vertex>',
+    fragmentHead: '#include <common>',
+    fragmentPaint: '#include <color_fragment>'
+};
+
+/**
+ * Splice the windows into a built-in material's shader. Returns false, and
+ * leaves the shader alone, if any line it hangs on is missing, which is what
+ * a three.js upgrade that reworded one would look like: the towers are then
+ * plain walls, as they were.
+ */
+export function spliceWindows(shader, windows) {
+    const has = shader.vertexShader.includes(ANCHORS.vertexHead) && shader.vertexShader.includes(ANCHORS.vertexMove)
+        && shader.fragmentShader.includes(ANCHORS.fragmentHead) && shader.fragmentShader.includes(ANCHORS.fragmentPaint);
+    if (!has) return false;
+    const chunk = windowChunk(windows);
+    shader.vertexShader = shader.vertexShader
+        .replace(ANCHORS.vertexHead, `${ANCHORS.vertexHead}\n${chunk.head}`)
+        .replace(ANCHORS.vertexMove, `${ANCHORS.vertexMove}\n\t${chunk.move}`);
+    shader.fragmentShader = shader.fragmentShader
+        .replace(ANCHORS.fragmentHead, `${ANCHORS.fragmentHead}\n${chunk.tail}`)
+        .replace(ANCHORS.fragmentPaint, `${ANCHORS.fragmentPaint}\n${chunk.paint}`);
+    return true;
+}
 
 /** Every tower's boxes as one mesh, shaded tower by tower. */
 function buildTowers(config) {
@@ -42,12 +102,16 @@ function buildTowers(config) {
     const boxes = towers.flatMap(towerBoxes);
     const positions = new Float32Array(boxes.length * BOX_FLOATS);
     const colors = new Float32Array(boxes.length * BOX_FLOATS);
+    const walls = new Float32Array(boxes.length * WALL_FLOATS);
+    let wallAt = 0;
     const light = rgbOf(config.city.color);
     const dark = rgbOf(config.city.dark);
     const linear = new THREE.Color();
     let at = 0;
     for (const box of boxes) {
         const next = boxTriangles(box, positions, at);
+        // A slab of rubble has no floors, whatever its height.
+        wallAt = boxWalls(box, box.part === 'rubble' ? Infinity : config.city.windows.least, walls, wallAt);
         const k = Math.max(0, Math.min(1, box.shade));
         // Vertex colors are read as linear, so the screen color is converted.
         linear.setRGB(dark[0] + (light[0] - dark[0]) * k, dark[1] + (light[1] - dark[1]) * k, dark[2] + (light[2] - dark[2]) * k, THREE.SRGBColorSpace);
@@ -61,7 +125,12 @@ function buildTowers(config) {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+    geometry.setAttribute('aWall', new THREE.BufferAttribute(walls, 2));
+    const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    material.onBeforeCompile = (shader) => { spliceWindows(shader, config.city.windows); };
+    // One program for this city and no other material's.
+    material.customProgramCacheKey = () => 'titan-city';
+    const mesh = new THREE.Mesh(geometry, material);
     mesh.name = 'city';
     mesh.frustumCulled = false;
     mesh.userData.towers = towers.length;
@@ -107,6 +176,13 @@ function buildWheel(config, which) {
         mesh.name = 'wheel-spoke';
         ring.add(mesh);
     }
+
+    // The gondolas, one instanced mesh that turns with the ring.
+    const pod = new THREE.CylinderGeometry(0.5, 0.5, 1, 8);
+    pod.rotateX(Math.PI / 2);
+    const gondolas = stood(pod, new THREE.MeshLambertMaterial({ color: W.podColor, flatShading: true }),
+        gondolaSpots(W).map((p) => ({ x: p[0], y: p[1], z: p[2], width: W.pod[0], height: W.pod[2], depth: W.pod[1] })), 'wheel-gondolas');
+    ring.add(gondolas);
 
     const spots = lampSpots(W);
     const positions = new Float32Array(spots.length * 3);
@@ -196,6 +272,11 @@ export function createCityView(scene, config, { wheel: which = null } = {}) {
     const wheel = buildWheel(config, which || config.city.wheel.site);
     const pier = buildPier(config, wheel.site);
     const glows = buildGlows(config);
+    // What came down, at the towers' feet: part of the city, and shown and
+    // hidden with it.
+    const R = config.city.rubble;
+    const rubble = stood(lumpOf(31, R.lump), new THREE.MeshLambertMaterial({ color: config.city.dark, flatShading: true, vertexColors: true }), rubbleSpots(config), 'city-rubble');
+    city.add(rubble);
     group.add(city, wheel.group, pier, glows.mesh);
     scene.add(group);
 
@@ -219,6 +300,7 @@ export function createCityView(scene, config, { wheel: which = null } = {}) {
     return {
         group,
         city,
+        rubble,
         wheel: wheel.group,
         ring: wheel.ring,
         lamps: wheel.lamps,

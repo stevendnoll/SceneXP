@@ -36,6 +36,8 @@
  */
 
 import { onSpit } from './world.min.js';
+import { shipParts } from './landmarks.min.js';
+import { solidOf, partMaterial } from './landmarkview.min.js';
 
 const TAU = Math.PI * 2;
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -265,6 +267,36 @@ export function seaGrid(config, { mobile = false } = {}) {
 }
 
 /**
+ * WHERE THE SHIP IS (TASKS T6): riding the same waves the water is drawn
+ * with. The water's height is read at its bow, its stern and either beam,
+ * and the ship is lifted to their middle and tipped by their differences:
+ * `{ x, y, z, pitch, roll, heading }`, with `pitch` bow-up and `roll` to
+ * starboard, and its list always on it.
+ */
+export function shipAt(seconds, size, config) {
+    const ship = config.sea.ship;
+    const sea = config.sea;
+    // Its bow is toward `heading`, a bearing from -z round to +x.
+    const fx = Math.sin(ship.heading);
+    const fz = -Math.cos(ship.heading);
+    const reach = ship.length * 0.36;
+    const half = ship.beam / 2;
+    const at = (along, across) => waveAt(ship.x + fx * along - fz * across, ship.z + fz * along + fx * across, seconds, size, sea).y;
+    const bow = at(reach, 0);
+    const stern = at(-reach, 0);
+    const starboard = at(0, half);
+    const port = at(0, -half);
+    return {
+        x: ship.x,
+        y: sea.level + (bow + stern + starboard + port) / 4,
+        z: ship.z,
+        pitch: Math.atan2(bow - stern, reach * 2),
+        roll: ship.list + Math.atan2(port - starboard, ship.beam),
+        heading: ship.heading
+    };
+}
+
+/**
  * The sea in the scene. `update(seconds, size)` moves it: the clock the
  * waves run on, and the sea's size as a share of its largest (weather.js).
  */
@@ -303,9 +335,21 @@ export function createSea(scene, config, { mobile = false } = {}) {
     still.position.y = sea.level - greatest(sea) - 0.3;
     still.name = 'sea-far';
 
+    // The ship, which rides it (shipAt).
+    const hull = new THREE.Mesh(solidOf(shipParts(sea.ship), sea.ship.color), partMaterial());
+    hull.name = 'ship';
+    hull.rotation.order = 'YXZ';
+    const ride = (seconds, size) => {
+        const at = shipAt(seconds, size, config);
+        hull.position.set(at.x, at.y, at.z);
+        // Its bow is built toward -z: turned to its heading, then tipped.
+        hull.rotation.set(at.pitch, -at.heading, -at.roll);
+    };
+    ride(0, config.weather.sea.calm);
+
     const group = new THREE.Group();
     group.name = 'bay';
-    group.add(still, mesh);
+    group.add(still, mesh, hull);
     scene.add(group);
 
     return {
@@ -314,9 +358,11 @@ export function createSea(scene, config, { mobile = false } = {}) {
         still,
         uniforms,
         grid,
+        ship: hull,
         update(seconds, size) {
             uniforms.uSeaTime.value = seconds;
             uniforms.uSeaSize.value = size;
+            ride(seconds, size);
         }
     };
 }

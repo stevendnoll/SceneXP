@@ -70,7 +70,9 @@ import { createSim, takeSteps } from './sim.min.js';
 import { giveWeapon } from './gun.min.js';
 import { heldAt, nextReturn, sharesAt } from './radio.min.js';
 import { createStage, aimCamera, gunPoint, fovFor } from './stage.min.js';
-import { buildWorld } from './world.min.js';
+import { buildWorld, flattenSpots } from './world.min.js';
+import { createLandmarks, stepOn } from './landmarks.min.js';
+import { createSoldierView } from './soldierview.min.js';
 import { createCityView } from './cityview.min.js';
 import { createSea } from './sea.min.js';
 import { createStormView } from './stormview.min.js';
@@ -141,6 +143,13 @@ let weaponView = null;
 let strikeView = null;
 let welder = null;
 // The setting: the city and the wheel, the bay, and the storm.
+// The airfield, what on it is still standing, and the soldiers of the line
+// (TASKS T6).
+let world = null;
+let marks = null;
+let soldiers = null;
+// Whether a titan fell this frame, for the soldiers to cheer.
+let fell = false;
 let cityView = null;
 let sea = null;
 let storm = null;
@@ -334,7 +343,9 @@ async function init() {
     stage.setFog(state.foggy);
 
     updateLoadingStatus('Laying out the airfield…', 45);
-    buildWorld(stage.scene, CONFIG);
+    world = buildWorld(stage.scene, CONFIG);
+    marks = createLandmarks(flattenSpots(CONFIG));
+    soldiers = createSoldierView(stage.scene, CONFIG, { mobile: state.mobile });
     cityView = createCityView(stage.scene, CONFIG, { wheel: qa.wheel });
     sea = createSea(stage.scene, CONFIG, { mobile: state.mobile });
     storm = createStormView(stage.scene, stage.camera, CONFIG, TITAN_LIGHTNING, {
@@ -716,6 +727,11 @@ function startRun(difficulty, { skip = 0 } = {}) {
     strikeLands = null;
     storm.reset();
     ambient.reset();
+    // Everything a foot flattened is standing again.
+    marks = createLandmarks(flattenSpots(CONFIG));
+    world.reset();
+    soldiers.reset();
+    fell = false;
     footfalls = [];
     state.stopped = false;
     taps = [];
@@ -935,6 +951,14 @@ function handle(events, healthBefore) {
                 footfalls.push({ x: event.x, z: event.z });
                 // Dust where a foot comes down, once the titan can be seen at all.
                 if (event.range < CONFIG.fog.far) bursts.burst([event.x, 3, event.z], 'footfall');
+                // And whatever it came down on is flattened, in its own dust.
+                for (const hit of stepOn(marks, { x: event.x, z: event.z, foot: footOf(event.id) }, CONFIG.world.reach)) {
+                    world.flatten(hit);
+                    if (hit.kind !== 'light') bursts.burst([hit.x, 6, hit.z], 'collapse');
+                }
+                break;
+            case 'death':
+                fell = true;
                 break;
             case 'strike-landed':
                 // The blasts are airstrike.js's. This is the line that says
@@ -1115,6 +1139,12 @@ function frameGame(delta, pointed) {
     }, { width: window.innerWidth, height: window.innerHeight }, clock);
 }
 
+/** How long the foot of the titan with this id is, or nothing if it is gone. */
+function footOf(id) {
+    const titan = sim ? sim.state.titans.find((one) => one.id === id) : null;
+    return titan ? titan.build.footFront : 0;
+}
+
 // The titan `?death=` is watching die, by the rules themselves.
 let dying = null;
 
@@ -1219,6 +1249,16 @@ function frameSetting(delta) {
         calm: isCalm(),
         strikeAt: playing ? strikeLands : null
     });
+    // The soldiers are told the same, and outside a run they aim at whatever
+    // a screenshot address has put in front of them.
+    soldiers.sync({
+        time: stormTime,
+        titans: playing ? watched : (state.mode === 'game' ? [] : [{ living: true, range: state.range }]),
+        steps: playing ? footfalls : [],
+        fell,
+        calm: isCalm()
+    });
+    fell = false;
     footfalls = [];
     sea.update(sceneTime, weather.sea);
     cityView.update(sceneTime);
@@ -1304,6 +1344,8 @@ export function getState() {
         storm: storm ? storm.state() : null,
         ambient: ambient ? ambient.state() : null,
         city: cityView ? cityView.state() : null,
+        flattened: marks ? marks.flattened : 0,
+        soldiers: soldiers ? soldiers.state() : null,
         gunPose: gunPose ? { ...gunPose } : null,
         run: sim ? {
             time: sim.state.time, step: sim.state.step, health: sim.state.health, felled: sim.state.felled,
