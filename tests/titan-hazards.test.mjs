@@ -11,8 +11,9 @@
  * WHAT IS HELD HERE. Which things can go up, and that each is a target from
  * the seat where it is drawn. That a few rounds set one off, and a rocket or
  * the lance at once. That its blast hurts the titans it reaches, and takes a
- * leg as a knee. That one trodden flat first is gone. That one sets off its
- * neighbors, taking turns, never three in a second. That the rules flatten
+ * leg as a knee. That one trodden flat first is gone. That one going up
+ * sets its neighbors burning and no more, and an air strike's set off in
+ * turn, never three in a second. That the rules flatten
  * exactly what the page used to. And that the view burns what the rules
  * say is burning, on the run's clock.
  */
@@ -24,11 +25,12 @@ const H = await import('../www/titan/js/hazards.js');
 const { createLandmarks, flattenSpots, stepOn } = await import('../www/titan/js/landmarks.js');
 const { createSim } = await import('../www/titan/js/sim.js');
 const { createTitan } = await import('../www/titan/js/titans.js');
-const { walkedAtRange } = await import('../www/titan/js/field.js');
+const { walkedAtRange, lanePoint } = await import('../www/titan/js/field.js');
+const { laneOf } = await import('../www/titan/js/titans.js');
 const { giveWeapon } = await import('../www/titan/js/gun.js');
 const { markerFor } = await import('../www/titan/js/radio.js');
-const { blastText, blastTold, sentencesFor } = await import('../www/titan/js/hud.js');
-const { createHazardView, dueBy, wreckStrength, flameSpot } = await import('../www/titan/js/hazardview.js');
+const { blastText, blastTold, sentencesFor, hazardName } = await import('../www/titan/js/hud.js');
+const { createHazardView, dueBy, wreckStrength, flameSpot, sizeOf, goesUpBig } = await import('../www/titan/js/hazardview.js');
 
 const HZ = CONFIG.sim.hz;
 const DT = 1 / HZ;
@@ -56,14 +58,24 @@ const started = () => {
     return sim;
 };
 const find = (sim, kind, index) => sim.state.hazards.list.find((h) => h.kind === kind && h.index === index);
+/** Where a visitor aims at one: its middle, or a tank's upper part, which
+ *  is what shows over the jets from the seat. */
+const aimOf = (h) => {
+    if (h.kind !== 'tank') return H.centerOf(h, CONFIG);
+    return [h.x, (CONFIG.world.tank.height + CONFIG.world.tank.cap) * 0.85, h.z];
+};
 /** The barricade's middle airliner, which lane 3 walks through. */
 const MIDDLE = SPOTS.airliners.findIndex((spot) => spot.x === 0);
 
 describe('which things can go up', () => {
-    test('every airliner of the barricade and every truck out on the field the gun can turn to, none of the three parked on the berm beside the gun', () => {
+    test('every airliner of the barricade, every truck out on the field the gun can turn to, and every fuel tank; none of the three trucks parked on the berm beside the gun', () => {
         const hazards = fresh();
         const airliners = hazards.list.filter((h) => h.kind === 'airliner');
         const trucks = hazards.list.filter((h) => h.kind === 'truck');
+        const tanks = hazards.list.filter((h) => h.kind === 'tank');
+        // The farm's four and, since Steve's QA of 2026-11-25, five past the jets.
+        expect(tanks).toHaveLength(SPOTS.tanks.length);
+        expect(tanks).toHaveLength(9);
         expect(airliners).toHaveLength(SPOTS.airliners.length);
         expect(airliners).toHaveLength(7);
         // The berm's three are left out for being on the line, whatever
@@ -78,7 +90,8 @@ describe('which things can go up', () => {
         expect(out).toHaveLength(1);
         expect(Math.abs(Math.atan2(out[0].x, -out[0].z))).toBeGreaterThan(CONFIG.seat.yawLimit);
         expect(trucks).toHaveLength(field.length - out.length);
-        expect(trucks).toHaveLength(7);
+        // Seven, and six more beside the lanes since Steve's QA of 2026-11-25.
+        expect(trucks).toHaveLength(13);
         // The index is the world's own, so the rules and the view name the same one.
         for (const h of hazards.list) {
             const spot = SPOTS[`${h.kind}s`][h.index];
@@ -102,18 +115,86 @@ describe('which things can go up', () => {
 });
 
 describe('to a round', () => {
-    test('FROM THE SEAT EVERY ONE IS A TARGET: the reticle on its middle is on it, within the gun\'s reach, in front of the ground behind it', () => {
+    test('FROM THE SEAT EVERY ONE IS A TARGET: the reticle on it (on a tank, high up) is on it, within the gun\'s reach, in front of the ground behind it', () => {
         const hazards = fresh();
         for (const h of hazards.list) {
-            const middle = H.centerOf(h, CONFIG);
+            const middle = aimOf(h);
             // And the gun turns that far: within its traverse and its tilt.
             const at = anglesTo(middle, CONFIG);
             expect(Math.abs(at.yaw)).toBeLessThanOrEqual(CONFIG.seat.yawLimit);
             expect(-at.pitch).toBeLessThanOrEqual(CONFIG.seat.pitchDown);
-            const met = H.firstHazard(EYE, toward(middle), hazards, CONFIG);
-            expect([h.kind, h.index, met && met.hazard.id]).toEqual([h.kind, h.index, h.id]);
+            // Somewhere across its width, as the seat sees it: the farm's
+            // tanks stand in a cluster, and one is partly behind another.
+            const wide = h.kind === 'tank' ? CONFIG.world.tank.across : 0;
+            const bearing = Math.atan2(h.x, -h.z);
+            const across = [Math.cos(bearing), Math.sin(bearing)];
+            const met = [0, -0.4, 0.4]
+                .map((share) => H.firstHazard(EYE, toward([middle[0] + share * wide * across[0], middle[1], middle[2] + share * wide * across[1]]), hazards, CONFIG))
+                .find((one) => one && one.hazard.id === h.id);
+            // The farm's back tank is wholly behind two of the others,
+            // until they go up (below).
+            if (h.kind === 'tank' && h.index === 3) {
+                expect(met).toBeUndefined();
+                continue;
+            }
+            expect([h.kind, h.index, Boolean(met)]).toEqual([h.kind, h.index, true]);
             expect(met.t).toBeLessThan(CONFIG.gun.reach);
-            expect(met.t).toBeLessThan(Math.hypot(middle[0] - EYE[0], middle[1] - EYE[1], middle[2] - EYE[2]) + 0.01);
+            expect(met.t).toBeLessThan(Math.hypot(middle[0] - EYE[0], middle[1] - EYE[1], middle[2] - EYE[2]) + wide);
+        }
+    });
+
+    test('THE FARM\'S BACK TANK IS BEHIND TWO OTHERS, and is a target once they have gone up', () => {
+        const hazards = fresh();
+        const farm = hazards.list.filter((h) => h.kind === 'tank' && h.index < 4);
+        const back = farm.find((h) => h.index === 3);
+        const at = aimOf(back);
+        const before = H.firstHazard(EYE, toward(at), hazards, CONFIG);
+        expect(before.hazard.kind).toBe('tank');
+        expect(before.hazard.index).not.toBe(3);
+        for (const h of farm.filter((one) => one !== back)) H.blowUp(hazards, h);
+        expect(H.firstHazard(EYE, toward(at), hazards, CONFIG).hazard).toBe(back);
+    });
+
+    test('PAST THE JETS, A TANK SHOWS OVER THEM (Steve\'s QA, 2026-11-25): the top of every one is seen from the seat across its whole width, clear of every tail fin', () => {
+        const hazards = fresh();
+        const jets = { list: hazards.list.filter((h) => h.kind === 'airliner') };
+        const k = CONFIG.world.tank;
+        const past = hazards.list.filter((h) => h.kind === 'tank' && Math.hypot(h.x, h.z) > CONFIG.world.barricade.range);
+        expect(past).toHaveLength(5);
+        for (const h of past) {
+            for (const across of [-0.4, -0.2, 0, 0.2, 0.4]) {
+                const top = [h.x + across * k.across, (k.height + k.cap) * 0.85, h.z];
+                const far = Math.hypot(top[0] - EYE[0], top[1] - EYE[1], top[2] - EYE[2]);
+                const met = H.firstHazard(EYE, toward(top), jets, CONFIG);
+                expect([h.index, across, Boolean(met && met.t < far)]).toEqual([h.index, across, false]);
+            }
+        }
+        // And a truck there would not be: its roof is under the jets' line.
+        const t = CONFIG.world.truck;
+        for (const h of past) {
+            const roof = [h.x, t.height, h.z];
+            const met = H.firstHazard(EYE, toward(roof), jets, CONFIG);
+            expect([h.index, Boolean(met)]).toEqual([h.index, Math.abs(Math.atan2(h.x, -h.z)) < 36 * Math.PI / 180]);
+        }
+    });
+
+    test('EVERY ONE IS A TRAP SOME TITAN WALKS PAST: a lane runs within its blast of it', () => {
+        const hazards = fresh();
+        const lanes = CONFIG.lanes.map((lane) => laneOf('walker', lane.id, CONFIG));
+        const nearest = (h) => Math.min(...lanes.map((lane) => {
+            let least = Infinity;
+            for (let walked = 0; walked <= lane.length; walked += 2) {
+                const p = lanePoint(lane, walked);
+                least = Math.min(least, Math.hypot(p.x - h.x, p.z - h.z));
+            }
+            return least;
+        }));
+        // The fuel farm and the truck on the apron beside it stand off every
+        // lane: they are there to be shot, not used. Every other one is.
+        const offLane = (one) => (one.kind === 'tank' && one.index < 4) || (one.kind === 'truck' && one.index === 6);
+        expect(hazards.list.filter(offLane)).toHaveLength(5);
+        for (const h of hazards.list.filter((one) => !offLane(one))) {
+            expect([h.kind, h.index, nearest(h) < CONFIG.hazards[h.kind].radius]).toEqual([h.kind, h.index, true]);
         }
     });
 
@@ -178,62 +259,84 @@ describe('to a round', () => {
     });
 });
 
-describe('one sets off the next, and they take turns', () => {
-    test('the middle airliner lights its neighbors, nearest first, and none further than its reach', () => {
+describe('ONE THAT GOES UP SETS ITS NEIGHBORS BURNING (Steve\'s QA, 2026-11-25: one jet shot set off the whole row)', () => {
+    test('the middle airliner scorches its neighbors, nearest first, each one round from going up, and none further than its spread', () => {
         const hazards = fresh();
         const middle = hazards.list.find((h) => h.kind === 'airliner' && h.index === MIDDLE);
         H.blowUp(hazards, middle);
-        const lit = H.lightChain(hazards, middle, CONFIG);
-        const reach = CONFIG.hazards.airliner.chain;
-        expect(lit.length).toBeGreaterThanOrEqual(2);
-        for (const one of lit) expect(Math.hypot(one.x - middle.x, one.z - middle.z)).toBeLessThanOrEqual(reach);
-        for (const one of hazards.list.filter((h) => h !== middle && !lit.includes(h))) {
+        const scorched = H.scorchNear(hazards, middle, CONFIG);
+        const reach = CONFIG.hazards.airliner.spread;
+        const near = scorched.map((one) => one.hazard);
+        expect(near.length).toBeGreaterThanOrEqual(2);
+        for (const one of scorched) {
+            expect(Math.hypot(one.hazard.x - middle.x, one.hazard.z - middle.z)).toBeLessThanOrEqual(reach);
+            expect(one.hazard).toMatchObject({ state: 'burning', hp: CONFIG.hazards.scorch, fuse: null });
+            expect(one).toMatchObject({ lit: true, dealt: one.hazard.maxHp - CONFIG.hazards.scorch });
+        }
+        for (const one of hazards.list.filter((h) => h !== middle && !near.includes(h))) {
             expect(Math.hypot(one.x - middle.x, one.z - middle.z)).toBeGreaterThan(reach);
+            expect(one.state).toBe('standing');
         }
-        const far = lit.map((one) => Math.hypot(one.x - middle.x, one.z - middle.z));
+        const far = near.map((one) => Math.hypot(one.x - middle.x, one.z - middle.z));
         expect(far).toEqual([...far].sort((a, b) => a - b));
+        // NOTHING ELSE WENT UP: one shot is one jet.
+        expect(hazards.blown).toBe(1);
+        // One round each, and no more.
+        expect(CONFIG.hazards.scorch).toBeLessThanOrEqual(CONFIG.gun.damage);
+        expect(CONFIG.hazards.scorch).toBeGreaterThan(0);
     });
 
-    test('THE FUSES TAKE TURNS: the whole barricade goes up one after another, a fuse apart, never three in one second', () => {
+    test('one already burning is not caught again, one lower still keeps what it has, and one put out under a foot is passed by', () => {
         const hazards = fresh();
         const middle = hazards.list.find((h) => h.kind === 'airliner' && h.index === MIDDLE);
-        H.blowUp(hazards, middle);
-        H.lightChain(hazards, middle, CONFIG);
-        const times = [0];
-        for (let i = 0; i < 20 * HZ; i++) {
-            for (const one of H.stepFuses(hazards, DT)) {
-                H.blowUp(hazards, one);
-                H.lightChain(hazards, one, CONFIG);
-                times.push(hazards.clock);
-            }
-        }
-        // Every airliner went up.
-        expect(hazards.list.filter((h) => h.kind === 'airliner').every((h) => h.state === 'blown')).toBe(true);
-        for (let i = 1; i < times.length; i++) expect(times[i] - times[i - 1]).toBeGreaterThanOrEqual(CONFIG.hazards.fuse - DT / 2);
-        for (const t of times) expect(times.filter((u) => u >= t && u < t + 1).length).toBeLessThanOrEqual(3);
-        // Every fuse is lit at least a fuse after the blast that lit it,
-        // the strike's too, which is why a queue of them is enough.
-        expect(CONFIG.hazards.afterStrike).toBeGreaterThanOrEqual(CONFIG.hazards.fuse);
-        // And it is quick enough to be one event: under five seconds for the line.
-        const line = hazards.list.filter((h) => h.kind === 'airliner').length;
-        expect(times[line - 1]).toBeLessThan(5);
-    });
-
-    test('a fuse already lit is not lit again, and one put out under a foot is not set off by it', () => {
-        const hazards = fresh();
-        const middle = hazards.list.find((h) => h.kind === 'airliner' && h.index === MIDDLE);
-        const next = hazards.list.find((h) => h.kind === 'airliner' && h.index === MIDDLE + 1);
-        expect(H.crush(hazards, { kind: 'airliner', index: MIDDLE + 1 })).toBe(next);
-        expect(H.isLive(next)).toBe(false);
+        const left = hazards.list.find((h) => h.kind === 'airliner' && h.index === MIDDLE - 1);
+        const right = hazards.list.find((h) => h.kind === 'airliner' && h.index === MIDDLE + 1);
+        expect(H.crush(hazards, { kind: 'airliner', index: MIDDLE + 1 })).toBe(right);
+        expect(H.isLive(right)).toBe(false);
         expect(hazards.crushed).toBe(1);
         expect(H.crush(hazards, { kind: 'airliner', index: MIDDLE + 1 })).toBeNull();
         expect(H.crush(hazards, { kind: 'mast', index: 0 })).toBeNull();
+        H.hurtHazard(hazards, left, left.maxHp - 4);
         H.blowUp(hazards, middle);
-        const lit = H.lightChain(hazards, middle, CONFIG);
-        expect(lit).not.toContain(next);
-        const fuses = lit.map((one) => one.fuse);
-        expect(H.lightChain(hazards, middle, CONFIG)).toEqual([]);
-        expect(lit.map((one) => one.fuse)).toEqual(fuses);
+        const scorched = H.scorchNear(hazards, middle, CONFIG);
+        expect(scorched.map((one) => one.hazard)).not.toContain(right);
+        expect(scorched.find((one) => one.hazard === left)).toMatchObject({ lit: false, dealt: 0 });
+        expect(left.hp).toBe(4);
+        expect(right.state).toBe('crushed');
+    });
+
+    test('AN AIR STRIKE\'S FUSES TAKE TURNS: the whole barricade lit at once goes up one after another, a fuse apart, never three in one second', () => {
+        const hazards = fresh();
+        const line = hazards.list.filter((h) => h.kind === 'airliner');
+        H.lightFuses(hazards, line, CONFIG, CONFIG.hazards.afterStrike);
+        // Lit again, nothing changes.
+        const fuses = line.map((one) => one.fuse);
+        H.lightFuses(hazards, line, CONFIG, CONFIG.hazards.afterStrike);
+        expect(line.map((one) => one.fuse)).toEqual(fuses);
+        const times = [];
+        for (let i = 0; i < 20 * HZ; i++) {
+            for (const one of H.stepFuses(hazards, DT)) {
+                H.blowUp(hazards, one);
+                times.push(hazards.clock);
+            }
+        }
+        expect(line.every((h) => h.state === 'blown')).toBe(true);
+        expect(times[0]).toBeCloseTo(CONFIG.hazards.afterStrike, 1);
+        for (let i = 1; i < times.length; i++) expect(times[i] - times[i - 1]).toBeGreaterThanOrEqual(CONFIG.hazards.fuse - DT / 2);
+        for (const t of times) expect(times.filter((u) => u >= t && u < t + 1).length).toBeLessThanOrEqual(3);
+        // Every fuse is lit at least a fuse after the blast that lit it,
+        // which is why a queue of them is enough.
+        expect(CONFIG.hazards.afterStrike).toBeGreaterThanOrEqual(CONFIG.hazards.fuse);
+        // And one crushed while its fuse burned does not go up.
+        const again = fresh();
+        const two = again.list.filter((h) => h.kind === 'airliner').slice(0, 2);
+        H.lightFuses(again, two, CONFIG, CONFIG.hazards.afterStrike);
+        H.crush(again, { kind: 'airliner', index: two[1].index });
+        const gone = [];
+        for (let i = 0; i < 5 * HZ; i++) {
+            for (const one of H.stepFuses(again, DT)) if (H.blowUp(again, one)) gone.push(one);
+        }
+        expect(gone).toEqual([two[0]]);
     });
 });
 
@@ -320,24 +423,32 @@ describe('through the rules', () => {
         expect(events.find((e) => e.type === 'hazard-blown' && e.id === truck.id)).toBeDefined();
     });
 
-    test('THROUGH THE RULES THE BARRICADE GOES UP IN TURN: the neighbors a fuse later, and every blast told to the page', () => {
+    test('THROUGH THE RULES, ONE SHOT IS ONE JET: its neighbors burn one round from going up, and a round each sets them off in turn', () => {
         const sim = started();
         const airliner = find(sim, 'airliner', MIDDLE);
-        giveWeapon(sim.state.gun, 'lance', CONFIG, [], { now: true });
         const aim = anglesTo(H.centerOf(airliner, CONFIG), CONFIG);
-        const times = [];
-        for (let i = 0; i < 8 * HZ; i++) {
-            sim.step({ ...aim, fire: sim.state.stats.fired === 0 });
-            for (const e of sim.drain()) if (e.type === 'hazard-blown') times.push({ t: sim.state.time, kind: e.kind, index: e.index, cause: e.cause });
-        }
-        expect(times[0]).toMatchObject({ kind: 'airliner', index: MIDDLE, cause: 'lance' });
-        expect(times.filter((one) => one.kind === 'airliner')).toHaveLength(SPOTS.airliners.length);
-        expect(times.slice(1).every((one) => one.cause === 'chain')).toBe(true);
-        expect(times[1].t - times[0].t).toBeCloseTo(CONFIG.hazards.fuse, 1);
-        for (const one of times) expect(times.filter((u) => u.t >= one.t && u.t < one.t + 1).length).toBeLessThanOrEqual(3);
-        expect(sim.state.stats.blown).toBe(times.length);
-        // The marks of the field are down for each.
-        for (const one of times) expect(sim.state.marks[`${one.kind}s`][one.index].down).toBe(true);
+        // The machine gun on the middle jet until it goes up, and then
+        // eight seconds more of nothing.
+        const events = stepFor(sim, 8 * HZ, (s) => ({ ...aim, fire: airliner.state !== 'blown' }));
+        const blown = events.filter((e) => e.type === 'hazard-blown');
+        expect(blown).toHaveLength(1);
+        expect(blown[0]).toMatchObject({ kind: 'airliner', index: MIDDLE, cause: 'mg' });
+        const scorched = events.filter((e) => e.type === 'hazard-scorched');
+        expect(scorched.map((e) => e.id).sort()).toEqual([...blown[0].scorched].sort());
+        expect(scorched.length).toBeGreaterThanOrEqual(2);
+        for (const e of scorched) expect(e).toMatchObject({ by: airliner.id, hp: CONFIG.hazards.scorch, lit: true });
+        expect(sim.state.stats.blown).toBe(1);
+        // A neighbor: one machine-gun round sets it off, and it scorches the next.
+        const next = find(sim, 'airliner', MIDDLE - 1);
+        expect(next.state).toBe('burning');
+        const there = anglesTo(H.centerOf(next, CONFIG), CONFIG);
+        const after = stepFor(sim, HZ, (s) => ({ ...there, fire: s.state.hazards.list.find((h) => h.id === next.id).state === 'burning' }));
+        expect(after.filter((e) => e.type === 'hazard-hit' && e.id === next.id)).toHaveLength(1);
+        const second = after.find((e) => e.type === 'hazard-blown');
+        expect(second).toMatchObject({ id: next.id, cause: 'mg' });
+        expect(find(sim, 'airliner', MIDDLE - 2).state).toBe('burning');
+        expect(sim.state.stats.blown).toBe(2);
+        for (const e of [...blown, second]) expect(sim.state.marks[`${e.kind}s`][e.index].down).toBe(true);
     });
 
     test('AN AIR STRIKE SETS OFF WHAT IT REACHES, once its own blasts are done, and a strike can be marked on a jet', () => {
@@ -406,17 +517,19 @@ describe('the words', () => {
         expect(blastText('truck', 0)).toBe('Fuel truck destroyed.');
         expect(blastText('airliner', 1)).toBe('Airliner destroyed. The blast caught a titan.');
         expect(blastText('airliner', 3)).toBe('Airliner destroyed. The blast caught 3 titans.');
+        expect(blastText('tank', 1)).toBe('Fuel tank destroyed. The blast caught a titan.');
+        expect(H.HAZARD_KINDS.map(hazardName)).toEqual(['Airliner', 'Fuel truck', 'Fuel tank']);
         for (const text of [blastText('truck', 2), blastText('airliner', 0)]) expect(text).not.toMatch(/[;—]/);
     });
 
-    test('A BARRICADE GOING UP IS TOLD ONCE: a chain blast is said only if it caught a titan', () => {
+    test('A STRIKE ON THE BARRICADE IS TOLD ONCE: what the strike set off is said only if it caught a titan', () => {
         expect(blastTold({ cause: 'mg', hurt: [] })).toBe(true);
-        expect(blastTold({ cause: 'chain', hurt: [] })).toBe(false);
-        expect(blastTold({ cause: 'chain', hurt: [4] })).toBe(true);
+        expect(blastTold({ cause: 'strike', hurt: [] })).toBe(false);
+        expect(blastTold({ cause: 'strike', hurt: [4] })).toBe(true);
         const said = sentencesFor([
             { type: 'hazard-blown', kind: 'airliner', cause: 'lance', hurt: [] },
-            { type: 'hazard-blown', kind: 'airliner', cause: 'chain', hurt: [] },
-            { type: 'hazard-blown', kind: 'truck', cause: 'chain', hurt: [2] }
+            { type: 'hazard-blown', kind: 'airliner', cause: 'strike', hurt: [] },
+            { type: 'hazard-blown', kind: 'truck', cause: 'strike', hurt: [2] }
         ], { titans: [], maxHealth: 100, healthBefore: 100, total: 9 });
         expect(said.map((s) => s.text)).toEqual(['Airliner destroyed.', 'Fuel truck destroyed. The blast caught a titan.']);
     });
@@ -449,6 +562,17 @@ describe('as it is seen', () => {
             expect(Math.hypot(at[0] - h.x, at[2] - h.z)).toBeLessThanOrEqual(size[0] * V.spread / 2 + 1e-9);
             expect(at[1]).toBeGreaterThan(size[1] * 0.6);
         }
+    });
+
+    test('EACH BURNS AS LARGE AS IT IS: flames along its length and over its top, and an airliner or a tank goes up big', () => {
+        const W = CONFIG.world;
+        expect(sizeOf('airliner', W)).toEqual([W.airliner.length, W.airliner.belly + W.airliner.body]);
+        expect(sizeOf('truck', W)).toEqual([W.truck.length, W.truck.height]);
+        expect(sizeOf('tank', W)).toEqual([W.tank.across, W.tank.height + W.tank.cap]);
+        expect(H.HAZARD_KINDS.map(goesUpBig)).toEqual([true, false, true]);
+        // A tank's flames are on its roof, thirteen meters up, not a truck's.
+        const tank = one('tank');
+        for (let i = 0; i < 20; i++) expect(flameSpot(tank, i, sizeOf('tank', W), V.spread)[1]).toBeGreaterThan(W.tank.height * 0.8);
     });
 
     test('ALIGHT, IT BURNS: flames and smoke as its time goes on, none while the clock stands still, and out when a foot comes down on it', () => {

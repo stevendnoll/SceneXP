@@ -8286,7 +8286,7 @@ html [data-ui-theme="ember" lang="en"]
             span.td-level-name
               "Chaos"
             span.td-level-note
-              "Twenty-seven titans, five at a time, and a rocket launcher that never runs out."
+              "Twenty-seven titans, eight at a time, and a rocket launcher that never runs out."
             span#best-chaos.td-level-best
         label.td-check.td-sound [for="sound-briefing"]
           input#sound-briefing [type="checkbox"]

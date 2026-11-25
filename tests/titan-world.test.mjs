@@ -173,7 +173,10 @@ describe('EVERY TITAN OF EVERY RUN, walked by the rules', () => {
             { name: 'tower', x: W.tower.x, z: W.tower.z, hw: W.tower.cab / 2, hd: W.tower.cab / 2 },
             ...W.hangars.map((h, i) => ({ name: `hangar ${i}`, x: h.x, z: h.z, hw: h.width / 2, hd: h.depth / 2 })),
             // T6: the fuel farm, which no titan should ever wade through.
-            ...W.tanks.map((tank, i) => ({ name: `tank ${i}`, x: tank.x, z: tank.z, hw: W.tank.across / 2, hd: W.tank.across / 2 }))
+            // (Its first four tanks. The five past the jets, since Steve's
+            // QA of 2026-11-25, stand beside the lanes and are trodden flat
+            // now and then, as a truck is: tests/titan-landmarks.)
+            ...W.tanks.slice(0, 4).map((tank, i) => ({ name: `tank ${i}`, x: tank.x, z: tank.z, hw: W.tank.across / 2, hd: W.tank.across / 2 }))
         ];
         const toSolid = (s, p) => Math.hypot(Math.max(0, Math.abs(p[0] - s.x) - s.hw), Math.max(0, Math.abs(p[2] - s.z) - s.hd));
         const toSpan = ([a, b], p) => {

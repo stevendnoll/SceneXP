@@ -108,7 +108,7 @@ import { createGovernor, askFlash, resetGovernor } from './comfort.min.js';
 import { createAim } from './aim.min.js';
 import {
     createHud, projectToFrame, aimOfFrame, clockText, levelName, weaponName, callText, refusalText,
-    strikeText, sentencesFor, resultDetail, accuracyOf, awayText, awayLine, blastText, blastTold
+    strikeText, sentencesFor, resultDetail, accuracyOf, awayText, awayLine, blastText, blastTold, hazardName
 } from './hud.min.js';
 import { createTeach, stepTeach, factsOf, promptText, howToPlay } from './teach.min.js';
 import { createStore } from './store.min.js';
@@ -120,9 +120,9 @@ const LEVELS = ['easy', 'medium', 'hard', 'chaos'];
 const CARDS = ['briefing', 'pause', 'settings', 'end'];
 // The control a card puts focus on when it opens: its primary action.
 const FIRST = { briefing: 'start-btn', pause: 'resume-btn', settings: 'settings-done-btn', end: 'again-btn' };
-// How many titans can be on the plain at once: five alive on Chaos (one a
-// lane), and two still falling.
-const VIEWS = 7;
+// How many titans can be on the plain at once: eight alive on Chaos (two to
+// a lane), and two still falling.
+const VIEWS = 10;
 
 const state = {
     // 'loading', then the shared game state part's phase: 'briefing',
@@ -1291,7 +1291,7 @@ function handle(events, healthBefore) {
                     // Said once a run: the first thing alight is news.
                     if (!toldAlight) {
                         toldAlight = true;
-                        hud.notice(`${event.kind === 'airliner' ? 'Airliner' : 'Fuel truck'} on fire. A few more hits will set it off.`, clock);
+                        hud.notice(`${hazardName(event.kind)} on fire. A few more hits will set it off.`, clock);
                     }
                 }
                 break;
@@ -1299,7 +1299,7 @@ function handle(events, healthBefore) {
                 // What is left of it where it stood, its blast, wreckage
                 // thrown up, the seat jolted by how near, and a line said.
                 const hazard = hazardOf(event.id);
-                const big = event.kind === 'airliner';
+                const big = event.kind !== 'truck';
                 world.flatten({ kind: event.kind, index: event.index, toward: 0 });
                 if (hazard) {
                     hazardView.blow(hazard, event.point, sim.state.time, {
@@ -1314,6 +1314,13 @@ function handle(events, healthBefore) {
             case 'hazard-crushed':
                 hazardView.out(event.id);
                 break;
+            case 'hazard-scorched': {
+                // Caught alight by a neighbor going up: it burns, one round
+                // from going up itself.
+                const hazard = hazardOf(event.id);
+                if (event.lit && hazard) hazardView.lit(hazard, sim.state.time);
+                break;
+            }
             case 'death':
                 fell = true;
                 fellAt = sim.state.time;
@@ -2053,6 +2060,7 @@ export function getState() {
         city: cityView ? cityView.state() : null,
         flattened: sim ? sim.state.marks.flattened : 0,
         hazards: hazardView ? hazardView.state() : null,
+        views: { pool: views.length, assigned: assigned.size },
         soldiers: soldiers ? soldiers.state() : null,
         gunPose: gunPose ? { ...gunPose } : null,
         run: sim ? {

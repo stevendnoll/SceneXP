@@ -900,7 +900,9 @@ describe('a visitor at the page', () => {
             play(1);
             keyUp('Space');
             expect(truck.state).toBe('blown');
-            expect(main.getState().hazards).toMatchObject({ burning: 0, wrecks: 1, blasts: 1 });
+            // Burning now: whatever stood near enough to catch from it.
+            const caught = sim().state.hazards.list.filter((h) => h.state === 'burning').length;
+            expect(main.getState().hazards).toMatchObject({ burning: caught, wrecks: 1, blasts: 1 });
             expect(text('hud-notice')).toBe('Fuel truck destroyed.');
             // A second one alight is not news: it is said once a run.
             const another = sim().state.hazards.list.find((h) => h.kind === 'truck' && h.state === 'standing');
@@ -920,24 +922,33 @@ describe('a visitor at the page', () => {
             expect(sim().state.hazards.list.every((h) => h.state === 'standing')).toBe(true);
         });
 
-        test('THE VISITOR\'S OWN BLASTS ASK THE FLASH GOVERNOR (PRD 16.1): a rocket into the barricade and the chain after it, and the fourth in a second is a swell', async () => {
+        test('THE VISITOR\'S OWN BLASTS ASK THE FLASH GOVERNOR (PRD 16.1): a rocket into a jet and the next into its burning neighbor, and the fourth in a second is a swell', async () => {
             await boot();
             start('easy');
             play(1);
             const middle = sim().state.hazards.list.find((h) => h.kind === 'airliner' && h.x === 0);
+            const next = sim().state.hazards.list.find((h) => h.kind === 'airliner' && h.x === -72);
             giveWeapon(sim().state.gun, 'rockets', CONFIG, [], { now: true });
-            const at = anglesTo([middle.x, 6, middle.z], CONFIG);
-            main.__test__.aim().set(at.yaw, at.pitch);
+            const aimAt = (h) => {
+                const at = anglesTo([h.x, 6, h.z], CONFIG);
+                main.__test__.aim().set(at.yaw, at.pitch);
+            };
+            // One rocket at the middle jet, and the next, a rocket's
+            // interval later, at the jet beside it: each lands as a rocket's
+            // blast and a jet going up on the same step, under a second
+            // apart. The fourth flash in that second is refused.
+            aimAt(middle);
             key('Space');
             play(0.05);
+            aimAt(next);
+            play(1 / CONFIG.weapons.rockets.perSecond);
             keyUp('Space');
-            // The rocket's blast and the airliner on the same step, then the
-            // neighbors a fuse apart: the fourth inside a second is refused.
-            play(6);
+            play(4);
+            expect(middle.state).toBe('blown');
+            expect(next.state).toBe('blown');
             const seen = main.getState().hazards;
-            expect(seen.blasts).toBeGreaterThanOrEqual(5);
-            expect(seen.swells).toBeGreaterThanOrEqual(1);
-            expect(seen.swells).toBeLessThan(seen.blasts);
+            expect(seen.blasts).toBe(2);
+            expect(seen.swells).toBe(1);
             // A new run starts the count again.
             dom.el('pause-btn').click();
             dom.el('restart-btn').click();
@@ -946,6 +957,7 @@ describe('a visitor at the page', () => {
     });
 
     describe('CHAOS (Steve\'s QA, 2026-11-25)', () => {
+        const sim = () => main.__test__.sim();
         test('chosen on the briefing: rockets up on the gun from the first frame, shots without end on the HUD, and the ammunition call says why not', async () => {
             await boot();
             start('chaos');
@@ -966,6 +978,25 @@ describe('a visitor at the page', () => {
             expect(run().weapon).toBe('rockets');
             // And it is remembered as the difficulty chosen last.
             expect(globalThis.localStorage.getItem(CONFIG.storage.difficulty)).toBe('chaos');
+        });
+
+        test('EIGHT OUT AT ONCE, EVERY ONE DRAWN (Steve\'s QA, 2026-11-25: "more simultaneous titans"): two to a lane, and a view for each', async () => {
+            await boot();
+            start('chaos');
+            // Nobody at the gun: by fifty seconds every titan of the first
+            // eight is out, and two lanes hold two.
+            let most = 0;
+            for (let i = 0; i < 52; i++) {
+                play(1);
+                const living = sim().state.titans.filter((t) => !t.fall);
+                most = Math.max(most, living.length);
+                expect(main.getState().views.assigned).toBe(sim().state.titans.length);
+            }
+            expect(most).toBe(CONFIG.difficulty.chaos.limit);
+            const lanes = new Map();
+            for (const t of sim().state.titans) lanes.set(t.laneId, (lanes.get(t.laneId) || 0) + 1);
+            expect(Math.max(...lanes.values())).toBe(2);
+            expect(main.getState().views.pool).toBeGreaterThanOrEqual(CONFIG.difficulty.chaos.limit + 2);
         });
     });
 

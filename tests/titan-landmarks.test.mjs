@@ -233,12 +233,26 @@ describe('EVERY TITAN OF EVERY RUN, walked by the rules', () => {
         for (const entry of authored()) {
             walkOf(entry).marks.airliners.forEach((plane, i) => { if (plane.down) all.airliners[i].down = true; });
             walkOf(entry).marks.trucks.forEach((truck, i) => { if (truck.down) all.trucks[i].down = true; });
+            walkOf(entry).marks.tanks.forEach((tank, i) => { if (tank.down) all.tanks[i].down = true; });
             walkOf(entry).marks.masts.forEach((mast, i) => { if (mast.down) all.masts[i].down = true; });
         }
         expect(all.airliners.every((plane) => plane.down)).toBe(true);
-        // The first six trucks stand where a lane runs. The rest are on the
-        // apron and up on the berm.
-        expect(all.trucks.map((truck) => truck.down)).toEqual(W.trucks.map((_, i) => i < 6));
+        // The first six trucks stand where a lane runs. The next five are on
+        // the apron and up on the berm.
+        expect(all.trucks.slice(0, 11).map((truck) => truck.down)).toEqual(W.trucks.slice(0, 11).map((_, i) => i < 6));
+        // THE SIX BESIDE THE LANES (Steve's QA, 2026-11-25) are trodden
+        // flat only now and then, by the widest titans: over every titan
+        // of every list, at least half of them never are, and stay traps.
+        const beside = all.trucks.slice(11);
+        expect(beside).toHaveLength(6);
+        expect(beside.filter((truck) => !truck.down).length).toBeGreaterThanOrEqual(3);
+        // The fuel farm is never reached. The tanks past the jets, beside
+        // the lanes, are now and then, and not all of them.
+        expect(all.tanks.slice(0, 4).every((tank) => !tank.down)).toBe(true);
+        const far = all.tanks.slice(4);
+        expect(far).toHaveLength(5);
+        expect(far.some((tank) => !tank.down)).toBe(true);
+        expect(far.some((tank) => tank.down)).toBe(true);
         // Some masts are walked through and some are walked between.
         const down = all.masts.filter((mast) => mast.down).length;
         expect(down).toBeGreaterThan(0);
@@ -311,7 +325,8 @@ describe('what is on the ground', () => {
         }
         const a = W.apron;
         const onApron = (p) => Math.abs(p.x - a.x) < a.width / 2 && Math.abs(p.z - a.z) < a.length / 2;
-        for (const tank of W.tanks) expect(onApron(tank)).toBe(true);
+        // The farm's four tanks: the rest stand past the jets.
+        for (const tank of W.tanks.slice(0, 4)) expect(onApron(tank)).toBe(true);
         expect(onApron(W.trucks[6]) && onApron(W.trucks[7])).toBe(true);
         expect(L.pavedSpots(W)[0].color).toBe(a.color);
     });
@@ -383,7 +398,9 @@ describe('as they are built, on real three.js', () => {
         const pairs = [
             ['airliner', L.airlinerParts(W.airliner), L.airlinerParts(W.airliner, true), 0.6],
             ['mast', L.mastParts(W.masts), L.mastParts(W.masts, true), 0.15],
-            ['truck', L.truckParts(W.truck), L.truckParts(W.truck, true), 0.5]
+            ['truck', L.truckParts(W.truck), L.truckParts(W.truck, true), 0.5],
+            // A tank burst (Steve's QA, 2026-11-25: tanks can go up and be trodden on).
+            ['tank', L.tankParts(W.tank), L.tankParts(W.tank, true), 0.5]
         ];
         for (const [name, up, down, most] of pairs) {
             const stood = boundsOf(up);

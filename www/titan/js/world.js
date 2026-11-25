@@ -381,7 +381,14 @@ function buildTower(group, world, material) {
 function buildHangars(group, world, material) {
     // One hangar a unit on a side, stretched to each one's own size.
     group.add(stood(solidOf(hangarParts(world.hangar), world.hangar.color), material, world.hangars, 'hangars'));
-    group.add(stood(solidOf(tankParts(world.tank), world.tank.color), material, world.tanks, 'fuel-tanks'));
+}
+
+/** The fuel tanks, standing and burst, as a truck is: a tank can be set off
+ *  (hazards.js) and trodden on. */
+function buildTanks(group, world, material) {
+    const tanks = flattenable(solidOf(tankParts(world.tank), world.tank.color), solidOf(tankParts(world.tank, true), world.tank.color), material, world.tanks, 'fuel-tanks');
+    group.add(tanks.up, tanks.down);
+    return tanks;
 }
 
 /** The sandbags that cap the parapet, each a lump of its own shade. */
@@ -434,7 +441,8 @@ export function buildWorld(scene, config) {
     const kinds = {
         airliner: buildBarricade(group, world, material),
         mast: buildMasts(group, world, material),
-        truck: buildTrucks(group, world, material)
+        truck: buildTrucks(group, world, material),
+        tank: buildTanks(group, world, material)
     };
     buildTower(group, world, material);
     buildHangars(group, world, material);

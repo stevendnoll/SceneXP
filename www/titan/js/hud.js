@@ -110,19 +110,25 @@ export const refusalText = (reason) => REFUSALS[reason] || REFUSALS['no-calls'];
 /** What is said when a strike lands, by whether it hurt anything. */
 export const strikeText = (hurt) => (hurt > 0 ? 'The air strike landed on target.' : 'The air strike landed wide.');
 
-/** A jet or a fuel truck gone up, in words: what it was, and how many
- *  titans its blast caught. */
+const HAZARDS = { airliner: 'Airliner', truck: 'Fuel truck', tank: 'Fuel tank' };
+
+/** What a thing on the field that can be set off is called (hazards.js). */
+export const hazardName = (kind) => HAZARDS[kind] || 'Fuel truck';
+
+/** A jet, a fuel truck or a fuel tank gone up, in words: what it was, and
+ *  how many titans its blast caught. */
 export function blastText(kind, hurt) {
-    const what = kind === 'airliner' ? 'Airliner' : 'Fuel truck';
+    const what = hazardName(kind);
     if (!(hurt > 0)) return `${what} destroyed.`;
     return hurt === 1 ? `${what} destroyed. The blast caught a titan.` : `${what} destroyed. The blast caught ${hurt} titans.`;
 }
 
-/** Whether a blast is worth telling: one the visitor set off, or one a
- *  chain set off that caught a titan. A barricade going up one airliner
- *  after another is told once, not seven times. */
+/** Whether a blast is worth telling: one the visitor set off, or one an
+ *  air strike set off that caught a titan. A strike on the barricade going
+ *  up one airliner after another is told by the strike's own line, not
+ *  seven times more. */
 export function blastTold(event) {
-    return event.cause !== 'chain' || event.hurt.length > 0;
+    return event.cause !== 'strike' || event.hurt.length > 0;
 }
 
 /** Which side of the gun a bearing is on, in words. */

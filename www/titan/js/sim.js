@@ -56,7 +56,7 @@
  * first is a leg, and a hit on a leg is a hit on its knee.
  */
 
-import { aimRay, lanePoint } from './field.min.js';
+import { aimRay, lanePoint, walkedAtRange } from './field.min.js';
 import { framesOf } from './rig.min.js';
 import { shapesOf, worldOf, multiplierOf, isWeak, burstOn, localOf } from './zones.min.js';
 import { createTitan, stepTitan, hurtTitan, poseOf, isLiving } from './titans.min.js';
@@ -68,7 +68,7 @@ import { jointsOf } from './rig.min.js';
 import { createRock, rockAt, velocityOf, firstRock, volleyOf } from './rubble.min.js';
 import { createLandmarks, flattenSpots, stepOn } from './landmarks.min.js';
 import {
-    createHazards, isLive, rayHazard, hurtHazard, blowUp, lightChain, lightFuses, stepFuses, crush, centerOf, distanceToHazard, isLeg
+    createHazards, isLive, rayHazard, hurtHazard, blowUp, scorchNear, lightFuses, stepFuses, crush, centerOf, distanceToHazard, isLeg
 } from './hazards.min.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -165,6 +165,30 @@ export function createSim(config, difficulty = 'medium') {
         hazards
     });
 
+    /** TWO TO A LANE (Chaos, waves.js): a titan with another living one
+     *  ahead of it in its lane comes no nearer the gun than `queue.behind`
+     *  meters beyond it. BY RANGE, NOT BY WALKED: each kind has a lane of
+     *  its own length (a bigger one stops further out), so the same walked
+     *  distance on two of them is not the same place, and holding by it put
+     *  one 92 meters behind another and one 188. Every other titan's `hold`
+     *  is null. */
+    function holdBehind() {
+        const lanes = new Map();
+        for (const titan of state.titans) {
+            titan.hold = null;
+            if (!isLiving(titan)) continue;
+            if (!lanes.has(titan.laneId)) lanes.set(titan.laneId, []);
+            lanes.get(titan.laneId).push(titan);
+        }
+        for (const group of lanes.values()) {
+            if (group.length < 2) continue;
+            group.sort((a, b) => a.range - b.range || a.id - b.id);
+            for (let i = 1; i < group.length; i++) {
+                group[i].hold = walkedAtRange(group[i].lane, group[i - 1].range + config.waves.queue.behind);
+            }
+        }
+    }
+
     // ---- The field: what a foot flattens, and what goes up ---------------------
 
     /** A foot came down: whatever it reaches is flattened, as the page
@@ -195,7 +219,7 @@ export function createSim(config, difficulty = 'medium') {
     /**
      * A hazard that has gone up (hazards.js has marked it): what is left of
      * it lies where it stood, its blast hurts every titan it reaches, and
-     * it lights the fuse of the others near it.
+     * the others near it catch fire, one round from going up.
      */
     function goUp(hazard, cause) {
         const spec = config.hazards[hazard.kind];
@@ -214,11 +238,17 @@ export function createSim(config, difficulty = 'medium') {
             });
             if (dealt > 0) hurtIds.push(titan.id);
         }
-        const chained = lightChain(hazards, hazard, config);
+        const scorched = scorchNear(hazards, hazard, config);
         events.push({
             type: 'hazard-blown', id: hazard.id, kind: hazard.kind, index: hazard.index, x: hazard.x, z: hazard.z,
-            point, radius: spec.radius, hurt: hurtIds, chained: chained.map((one) => one.id), cause
+            point, radius: spec.radius, hurt: hurtIds, scorched: scorched.map((one) => one.hazard.id), cause
         });
+        for (const one of scorched) {
+            events.push({
+                type: 'hazard-scorched', id: one.hazard.id, kind: one.hazard.kind, index: one.hazard.index,
+                by: hazard.id, damage: one.dealt, hp: one.hazard.hp, lit: one.lit
+            });
+        }
     }
 
     /** Every live hazard within `radius` of a blast or burst at `point`
@@ -604,6 +634,7 @@ export function createSim(config, difficulty = 'medium') {
 
         stepPickups(pickups, state.time, config.pickups, events);
 
+        holdBehind();
         for (const titan of state.titans) {
             const told = events.length;
             const blow = stepTitan(titan, dt, config, events);
@@ -650,9 +681,9 @@ export function createSim(config, difficulty = 'medium') {
             else i += 1;
         }
         flyRockets();
-        // A fuse lit by a blast near it runs down, and that one goes up.
+        // A fuse an air strike lit runs down, and that one goes up.
         for (const hazard of stepFuses(hazards, dt)) {
-            if (blowUp(hazards, hazard)) goUp(hazard, 'chain');
+            if (blowUp(hazards, hazard)) goUp(hazard, 'strike');
         }
         // Whether a titan out of the ground is within the blast of one that
         // could still go up (teach.js tells the visitor so, once).

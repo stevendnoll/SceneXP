@@ -414,21 +414,47 @@ export const TITAN_CONFIG = Object.freeze({
         // eighteen meters from its ankle and an apex's reaches twenty-eight.
         // Measured over every titan of every run: no foot is ever planted
         // on something still standing (tests/titan-landmarks).
-        reach: { airliner: { along: 36, across: 30 }, mast: 8, truck: 8, light: 12 },
+        reach: { airliner: { along: 36, across: 30 }, mast: 8, truck: 8, tank: 10, light: 12 },
         // Fuel trucks and buses, 11 meters long. The first six stand where
         // a lane runs, so each is stepped on. The next two are on the apron
-        // and the last three are parked on the berm, on the line (`y`).
+        // and the three after are parked on the berm, on the line (`y`).
+        //
+        // THE LAST SIX ARE NEW (Steve's QA, 2026-11-25: "add more fuel
+        // trucks"), and each stands BESIDE a lane, thirty meters or so off
+        // its middle, between 150 and 260 meters out: a titan walks past
+        // it, and treads on it only now and then, so it is a trap to spring
+        // more often than not. None past the jets: from the seat the
+        // barricade hides everything a truck's height behind it, from 36
+        // degrees left to 36 right and past 750 meters (hazards.js), and
+        // every lane runs inside that. The tanks below stand past them.
         truck: { length: 11, width: 3.2, height: 3.4, color: 0xb9a36a, dark: 0x35322e },
         trucks: [
             { x: -9, z: -182, turn: 0.2 }, { x: 13, z: -236, turn: -1.3 },
             { x: -70, z: -206, turn: 1.1 }, { x: 76, z: -214, turn: 0.5 },
             { x: -166, z: -252, turn: -0.4 }, { x: 150, z: -206, turn: 1.5 },
             { x: 182, z: -148, turn: 0.1 }, { x: 196, z: -66, turn: 1.57 },
-            { x: -88, z: 2, turn: 0.15, y: 11.4 }, { x: 90, z: 2.5, turn: -0.2, y: 11.4 }, { x: 128, z: 1, turn: 1.4, y: 11.4 }
+            { x: -88, z: 2, turn: 0.15, y: 11.4 }, { x: 90, z: 2.5, turn: -0.2, y: 11.4 }, { x: 128, z: 1, turn: 1.4, y: 11.4 },
+            { x: -34, z: -150, turn: 0.9 }, { x: -88, z: -131, turn: -0.5 }, { x: -142, z: -125, turn: 0.3 },
+            { x: 97, z: -170, turn: -1.1 }, { x: -50, z: -243, turn: 1.4 }, { x: 36, z: -262, turn: -0.2 }
         ],
-        // The fuel farm, on the apron between the hangars.
+        // Fuel tanks, thirteen meters to the top of the cap. The first four
+        // are the fuel farm, on the apron between the hangars.
+        //
+        // THE LAST FIVE STAND PAST THE JETS (Steve's QA, 2026-11-25: fuel
+        // "a little further out past the jets"), each beside a lane between
+        // 420 and 560 meters out. A tank is tall enough to be seen over the
+        // barricade from the seat when a truck would not be: the jets' roofs
+        // are nine and a half meters up, so past them only what stands over
+        // about eight shows. EACH IS CLEAR OF THE JETS' TAIL FINS, which
+        // stand twenty-one meters high and hide anything behind them (one
+        // first put five degrees right of the runway was behind the middle
+        // jet's fin): tests/titan-hazards holds every tank's top seen across
+        // its width. All of them can be set off (hazards.js), the farm's too.
         tank: { across: 14, height: 11, cap: 2.2, color: 0xcfc9bc, band: 0x8f5a3c },
-        tanks: [{ x: 200, z: -114 }, { x: 218, z: -114 }, { x: 200, z: -131 }, { x: 218, z: -131 }],
+        tanks: [
+            { x: 200, z: -114 }, { x: 218, z: -114 }, { x: 200, z: -131 }, { x: 218, z: -131 },
+            { x: -35, z: -470 }, { x: -117, z: -507 }, { x: 100, z: -430 }, { x: -194, z: -381 }, { x: 253, z: -498 }
+        ],
         // WHAT IS PAINTED AND POURED ON THE GROUND. A field this size in one
         // color is a floor and not a place. The taxiways run beside the
         // runway and join it, the apron is poured concrete under the
@@ -1569,8 +1595,15 @@ export const TITAN_CONFIG = Object.freeze({
         // with the wind (`drift` meters a second at its strongest), and
         // are the sky's own color (backdrop.js skyTone: `mix` of the way
         // to the zenith's, and `shade` of that), so the storm greys them.
+        //
+        // SHORTER-LIVED SINCE STEVE'S QA (2026-11-25: they "look good at
+        // first but persist a bit too long"). They lived 55 s, longer than
+        // a flight takes to cross (about 31 s), so each hung in the sky for
+        // well over a minute. Now 24 s, fading over the last half, and as
+        // wide at any age as they were (they spread about 1.2 m a second),
+        // so the first seconds look as they did.
         trail: {
-            engines: 13, gap: 40, step: 1.2, width: [5, 70], life: 55, form: 2.5, fade: 0.4,
+            engines: 13, gap: 40, step: 1.2, width: [5, 34], life: 24, form: 2.5, fade: 0.5,
             alpha: 0.85, drift: 4, mix: 0.75, shade: 1.12
         }
     },
@@ -1740,20 +1773,28 @@ export const TITAN_CONFIG = Object.freeze({
     // has seven airliners and seven trucks, and most are trodden flat
     // before they are used, so they are a bonus and not a weapon.
     //
-    // `chain` is how far from its middle a blast sets off another. The
-    // barricade's airliners stand seventy-two meters apart, so one sets off
-    // the next. THE FUSES TAKE TURNS (hazards.js): each lit one goes up
-    // `fuse` seconds after the one before, so the whole line goes up over
-    // about four seconds and never three in one second (PRD 16.1). NOT
-    // MEASURED with the scripted players, on Steve's word.
+    // ONE THAT GOES UP SETS ITS NEIGHBORS BURNING (Steve's QA, 2026-11-25:
+    // one jet shot set off the whole row). Every other within `spread` of
+    // its middle catches fire and is left with `scorch`: one round from
+    // going up. The barricade's airliners stand seventy-two meters apart,
+    // so one scorches the next, and the visitor sets each off when a titan
+    // is beside it. An air strike still sets off what it reaches, by
+    // FUSES THAT TAKE TURNS (hazards.js): `fuse` seconds apart, never three
+    // in one second (PRD 16.1). NOT MEASURED with the scripted players, on
+    // Steve's word.
     //
     // AN AIR STRIKE SETS OFF what it reaches, one after another, starting
     // `afterStrike` seconds after it lands, once its own blasts are done.
+    //
+    // A FUEL TANK holds more than a truck, and goes up harder and wider:
+    // twelve rounds, or one rocket or lance shot, and a titan's leg within
+    // about twenty-five meters of it goes down onto its knee.
     hazards: {
         forgive: 1.15, least: 0.9,
-        fuse: 0.45, afterStrike: 0.9,
-        airliner: { health: 80, radius: 60, damage: 1100, chain: 80 },
-        truck: { health: 50, radius: 40, damage: 900, chain: 45 }
+        fuse: 0.45, afterStrike: 0.9, scorch: 10,
+        airliner: { health: 80, radius: 60, damage: 1100, spread: 80 },
+        truck: { health: 50, radius: 40, damage: 900, spread: 45 },
+        tank: { health: 120, radius: 55, damage: 1400, spread: 50 }
     },
 
     // A HAZARD AS IT IS SEEN (hazardview.js). None of this decides anything.
@@ -1803,11 +1844,11 @@ export const TITAN_CONFIG = Object.freeze({
     // `glow.size` times its width and never under `glow.minAngle` radians
     // across. It tumbles `spin` radians a second, and lays a puff of dust
     // every `trail.every` meters it has flown. `pool` is how many can be
-    // drawn at once, in the air and in fists together: Chaos's five titans
-    // out at once, each with one in its fist and one in the air, is ten,
-    // and Medium's three with volleys of two is nine.
+    // drawn at once, in the air and in fists together: Chaos's eight titans
+    // out at once, each with one in its fist and one in the air, is
+    // sixteen, and Medium's three with volleys of two is nine.
     rubbleView: {
-        pool: 14, spin: 2.3, color: 0x6a5a52, ember: 0x4a1c06,
+        pool: 16, spin: 2.3, color: 0x6a5a52, ember: 0x4a1c06,
         glow: { size: 2.3, minAngle: 0.014, color: 0xff8a3c, strength: 0.6 },
         trail: { every: 16, size: 0.9, life: 2.4, color: 0x6c5a4c },
         lump: { seed: 211, inset: 0.24, rough: 0.07, shade: 0.3 }
@@ -2017,7 +2058,19 @@ export const TITAN_CONFIG = Object.freeze({
         // throw, since five titans throw at once. The ammunition call has
         // nothing to bring (radio.js `unlimited`). NOT MEASURED with the
         // scripted players, on Steve's word: his play sets it.
-        chaos: { titanHealth: 0.6, titanSpeed: 1, limit: 5, titanDamage: 1, calls: 3, callSeconds: 40, volley: 1, home: 'rockets' }
+        //
+        // MORE AT ONCE, AND FASTER (Steve's QA, 2026-11-25: "way too easy,
+        // we need more simultaneous titans and the titans could be a little
+        // faster"). TWO TO A LANE (`perLane`, waves.js), so eight out at
+        // once where five were all five lanes could hold; a fifth faster
+        // than Medium, a little faster than Hard; and released six seconds
+        // apart, not ten (`waves.chaos`), since a visitor who fells them
+        // quickly was waiting on the clock. Health is as it was: the next
+        // thing to raise if it is still easy.
+        chaos: {
+            titanHealth: 0.6, titanSpeed: 1.2, limit: 8, perLane: 2, titanDamage: 1, calls: 3, callSeconds: 40,
+            volley: 1, home: 'rockets'
+        }
     },
 
     // WHO COMES, AND WHEN (waves.js). Each entry is a kind, a lane, and the
@@ -2028,6 +2081,16 @@ export const TITAN_CONFIG = Object.freeze({
     // walker down the middle and the last is always the apex.
     waves: {
         breath: 3,
+        // TWO TO A LANE, on Chaos (`difficulty.chaos.perLane`, waves.js): a
+        // second is released into a lane once the first has walked `clear`
+        // meters, and comes no nearer the gun than `behind` meters beyond it
+        // (stopping on the last whole step short of that), so with the first
+        // at the line the second waits 112 to 172 meters behind it and never
+        // further out than 282, in front of the jets, where it can be seen
+        // and shot. (At 150 behind, a strider behind a brute in lane two or
+        // four stood at 303 meters, among them: tests/titan-waves holds every
+        // pair the Chaos list can make.)
+        queue: { clear: 120, behind: 110 },
         // WHICH LANE is not free choice. Lanes two and four stand twenty
         // meters further out than their neighbors, which is the only place
         // a brute has room: beside a walker or a strider in one, three or
@@ -2072,39 +2135,41 @@ export const TITAN_CONFIG = Object.freeze({
         ],
         // CHAOS: twenty-seven, and one apex at the end as on every list.
         // THE LANES TAKE TURNS, three, one, five, two, four and round again,
-        // so each titan takes the lane of the one five before it, which a
-        // visitor who fells each within about forty seconds has emptied:
-        // ten seconds apart, a lane comes free every fifty. Brutes only in
-        // two and four, where they have room. The last two before the apex
-        // are spaced wider, so the middle is clear for it.
+        // so each titan takes the lane of the one five before it. Six
+        // seconds apart (ten until Steve's QA of 2026-11-25 found Chaos too
+        // easy), a lane is given a titan every thirty, and holds two
+        // (`difficulty.chaos.perLane`): the one five before is still in it
+        // unless it fell fast, and the new one follows it down. Brutes only
+        // in two and four, where they have room. The last two before the
+        // apex are spaced wider, so the middle is clear for it.
         chaos: [
             { kind: 'walker', lane: 3, gap: 2 },
-            { kind: 'walker', lane: 1, gap: 12 },
-            { kind: 'walker', lane: 5, gap: 10 },
-            { kind: 'brute', lane: 2, gap: 10 },
-            { kind: 'strider', lane: 4, gap: 10 },
-            { kind: 'strider', lane: 3, gap: 10 },
+            { kind: 'walker', lane: 1, gap: 8 },
+            { kind: 'walker', lane: 5, gap: 6 },
+            { kind: 'brute', lane: 2, gap: 6 },
+            { kind: 'strider', lane: 4, gap: 6 },
+            { kind: 'strider', lane: 3, gap: 6 },
+            { kind: 'walker', lane: 1, gap: 6 },
+            { kind: 'strider', lane: 5, gap: 6 },
+            { kind: 'walker', lane: 2, gap: 6 },
+            { kind: 'brute', lane: 4, gap: 6 },
+            { kind: 'walker', lane: 3, gap: 6 },
+            { kind: 'strider', lane: 1, gap: 6 },
+            { kind: 'walker', lane: 5, gap: 6 },
+            { kind: 'brute', lane: 2, gap: 6 },
+            { kind: 'brute', lane: 4, gap: 6 },
+            { kind: 'strider', lane: 3, gap: 6 },
+            { kind: 'walker', lane: 1, gap: 6 },
+            { kind: 'walker', lane: 5, gap: 6 },
+            { kind: 'strider', lane: 2, gap: 6 },
+            { kind: 'brute', lane: 4, gap: 6 },
+            { kind: 'walker', lane: 3, gap: 6 },
+            { kind: 'strider', lane: 1, gap: 6 },
+            { kind: 'strider', lane: 5, gap: 6 },
+            { kind: 'brute', lane: 2, gap: 6 },
+            { kind: 'brute', lane: 4, gap: 6 },
             { kind: 'walker', lane: 1, gap: 10 },
-            { kind: 'strider', lane: 5, gap: 10 },
-            { kind: 'walker', lane: 2, gap: 10 },
-            { kind: 'brute', lane: 4, gap: 10 },
-            { kind: 'walker', lane: 3, gap: 10 },
-            { kind: 'strider', lane: 1, gap: 10 },
-            { kind: 'walker', lane: 5, gap: 10 },
-            { kind: 'brute', lane: 2, gap: 10 },
-            { kind: 'brute', lane: 4, gap: 10 },
-            { kind: 'strider', lane: 3, gap: 10 },
-            { kind: 'walker', lane: 1, gap: 10 },
-            { kind: 'walker', lane: 5, gap: 10 },
-            { kind: 'strider', lane: 2, gap: 10 },
-            { kind: 'brute', lane: 4, gap: 10 },
-            { kind: 'walker', lane: 3, gap: 10 },
-            { kind: 'strider', lane: 1, gap: 10 },
-            { kind: 'strider', lane: 5, gap: 10 },
-            { kind: 'brute', lane: 2, gap: 10 },
-            { kind: 'brute', lane: 4, gap: 10 },
-            { kind: 'walker', lane: 1, gap: 14 },
-            { kind: 'apex', lane: 3, gap: 26 }
+            { kind: 'apex', lane: 3, gap: 20 }
         ]
     },
 

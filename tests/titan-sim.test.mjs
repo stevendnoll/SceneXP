@@ -15,7 +15,8 @@ const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
 const { aimRay } = await import('../www/titan/js/field.js');
 const { shapesOf, distanceToBox, multiplierOf } = await import('../www/titan/js/zones.js');
 const { createSim, takeSteps, DIFFICULTIES } = await import('../www/titan/js/sim.js');
-const { isLiving, createTitan } = await import('../www/titan/js/titans.js');
+const { isLiving, createTitan, hurtTitan } = await import('../www/titan/js/titans.js');
+const { soleOf } = await import('../www/titan/js/rig.js');
 const { giveWeapon, strengthAt, flightSteps } = await import('../www/titan/js/gun.js');
 const { aimDirection } = await import('../www/titan/js/stage.js');
 
@@ -77,6 +78,87 @@ describe('a run, at its start', () => {
         expect(sim.drain().find((e) => e.type === 'fired')).toMatchObject({ weapon: 'rockets' });
         // Elsewhere the call is the same as ever.
         expect(createSim(CONFIG, 'medium').refusals().ammo).toBe('belt-full');
+    });
+
+    test('CHAOS, TWO TO A LANE (Steve\'s QA, 2026-11-25): the second follows the first, held back on both feet and never nearer than it may be, and walks on when the first falls', () => {
+        const Q = CONFIG.waves.queue;
+        const sim = createSim(CONFIG, 'chaos');
+        let pair = null;
+        for (let i = 0; i < 120 * HZ && !pair; i++) {
+            sim.step({});
+            sim.drain();
+            const living = sim.state.titans.filter(isLiving);
+            for (const one of living) {
+                const ahead = living.find((other) => other !== one && other.laneId === one.laneId && other.walked > one.walked);
+                if (ahead) pair = { front: ahead, back: one };
+            }
+        }
+        expect(pair).not.toBeNull();
+        const { front, back } = pair;
+        // Released only once the first was well clear of the pit.
+        expect(front.walked).toBeGreaterThanOrEqual(Q.clear);
+        // Played on until the first is at the line and the second held.
+        let held = 0;
+        let stepsWhileHeld = 0;
+        for (let i = 0; i < 120 * HZ; i++) {
+            const before = back.walked;
+            sim.step({});
+            const events = sim.drain();
+            if (!isLiving(back) || !isLiving(front)) break;
+            // Never nearer the gun than the hold allows: by range, since
+            // each kind's lane is its own length.
+            expect(back.range - front.range).toBeGreaterThanOrEqual(Q.behind - 1e-3);
+            if (back.state === 'walking' && back.walked === before && back.walked > 0) {
+                held += 1;
+                // On a whole step, both feet down, and no foot coming down.
+                expect(back.walked % back.build.step).toBeCloseTo(0, 6);
+                expect(events.some((e) => e.type === 'footfall' && e.id === back.id)).toBe(false);
+                if (held === 30) {
+                    const frames = sim.frames(back);
+                    for (const side of ['L', 'R']) expect([side, soleOf(back.build, frames, side)[1] < 0.6]).toEqual([side, true]);
+                }
+                if (front.state !== 'walking' && held > 120) {
+                    stepsWhileHeld = held;
+                    // With the first at the line, the second waits well
+                    // back from it and in front of the jets, where it can
+                    // be seen and shot.
+                    expect(back.range - front.range).toBeGreaterThan(100);
+                    expect(back.range).toBeLessThan(CONFIG.world.barricade.range);
+                    break;
+                }
+            }
+        }
+        expect(stepsWhileHeld).toBeGreaterThan(120);
+        // The first falls: the second walks on to the line.
+        hurtTitan(front, { amount: Infinity, zone: 'chest', side: null, cause: 'mg', away: 1 }, CONFIG, []);
+        const was = back.walked;
+        stepFor(sim, 10 * HZ, {});
+        expect(back.walked).toBeGreaterThan(was + 40);
+        // Every other difficulty keeps one to a lane.
+        expect(CONFIG.difficulty.medium.perLane || 1).toBe(1);
+    });
+
+    test('HELD BY RANGE, WHATEVER THE TWO KINDS: a walker behind a strider at the line waits no nearer than it may, though their lanes are not the same length', () => {
+        const Q = CONFIG.waves.queue;
+        const sim = createSim(CONFIG, 'chaos');
+        stepFor(sim, 1, {});
+        // A strider at the line in the middle lane, and a walker climbing out behind it.
+        const front = createTitan(81, { kind: 'strider', lane: 3 }, CONFIG, sim.level, { risen: true });
+        front.walked = front.lane.length;
+        front.state = 'waiting';
+        front.range = Math.hypot(front.lane.to.x, front.lane.to.z);
+        const back = createTitan(82, { kind: 'walker', lane: 3 }, CONFIG, sim.level, { risen: true });
+        sim.state.titans.push(front, back);
+        // Their lanes differ: the same walked is not the same place.
+        expect(Math.abs(front.lane.length - back.lane.length)).toBeGreaterThan(5);
+        let last = -1;
+        for (let i = 0; i < 90 * HZ && back.walked !== last; i++) {
+            last = back.walked;
+            stepFor(sim, HZ, {});
+            expect(back.range - front.range).toBeGreaterThanOrEqual(Q.behind - 1e-3);
+        }
+        expect(back.walked).toBe(last);
+        expect(back.range - front.range).toBeLessThan(Q.behind + back.build.step + 1);
     });
 
     test('a difficulty nobody defined is Medium, not a crash', () => {

@@ -137,8 +137,8 @@ const WORDS = {
         touch: 'That titan threw a boulder at the line. Shoot it out of the air before it lands.'
     },
     fuel: {
-        keys: 'A titan is walking past a jet or a fuel truck. Shoot it a few times to set it off under the titan.',
-        touch: 'A titan is walking past a jet or a fuel truck. Shoot it a few times to set it off under the titan.'
+        keys: 'A titan is walking past a jet or some fuel. Shoot it a few times to set it off under the titan.',
+        touch: 'A titan is walking past a jet or some fuel. Shoot it a few times to set it off under the titan.'
     },
     aim: {
         keys: 'Aim for the glowing seams. The head, the neck and the knees are the weak points.',

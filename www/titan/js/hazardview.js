@@ -49,6 +49,18 @@ export function dueBy(seconds, every) {
     return 1 + Math.floor(seconds / every + 1e-9);
 }
 
+/** How large what burns is: `[length, height]`, from the world's sizes. */
+export function sizeOf(kind, world) {
+    if (kind === 'airliner') return [world.airliner.length, world.airliner.belly + world.airliner.body];
+    if (kind === 'tank') return [world.tank.across, world.tank.height + world.tank.cap];
+    return [world.truck.length, world.truck.height];
+}
+
+/** Whether a kind goes up big: an airliner or a tank, and not a truck. */
+export function goesUpBig(kind) {
+    return kind !== 'truck';
+}
+
 /** How strongly a wreck still burns `age` seconds after it went up: fully,
  *  then dying away over the last `fade` share of `seconds`, then out. */
 export function wreckStrength(age, wreck) {
@@ -68,9 +80,6 @@ export function createHazardView(scene, config, { mobile = false } = {}) {
     const glow = createBursts(scene, config, { kinds: V.glow, size: V.glow.pool, name: 'hazard-glow' });
     const dark = createBursts(scene, config, { kinds: V.dark, size: V.dark.pool, name: 'hazard-smoke', dark: true });
     const thin = mobile ? 1 / V.mobile : 1;
-    const sizeOf = (kind) => (kind === 'airliner'
-        ? [world.airliner.length, world.airliner.belly + world.airliner.body]
-        : [world.truck.length, world.truck.height]);
 
     // What burns, by hazard id: `{ kind, from, flames, puffs, wreck }`,
     // `from` the run clock it caught at, `wreck` whether it has gone up.
@@ -87,7 +96,8 @@ export function createHazardView(scene, config, { mobile = false } = {}) {
      *  the flash governor refused (`bright` false) swells, with no flash at
      *  its heart, and so does every one under calmer effects. */
     function blow(hazard, point, time, { calm = false, bright = true } = {}) {
-        const big = hazard.kind === 'airliner';
+        // An airliner or a tank goes up big, and a truck smaller.
+        const big = goesUpBig(hazard.kind);
         const swell = calm || !bright;
         glow.burst(point, (big ? 'fireballBig' : 'fireball') + (swell ? 'Swell' : ''));
         if (!swell) glow.burst(point, 'core');
@@ -121,8 +131,8 @@ export function createHazardView(scene, config, { mobile = false } = {}) {
                 continue;
             }
             const look = fire.wreck ? V.wreck : V.burning;
-            const big = fire.hazard.kind === 'airliner';
-            const size = sizeOf(fire.hazard.kind);
+            const big = goesUpBig(fire.hazard.kind);
+            const size = sizeOf(fire.hazard.kind, world);
             const flames = dueBy(age, look.flicker * thin);
             for (; fire.flames < flames; fire.flames++) {
                 // A dying wreck shows fewer, and fewer still as it dies.

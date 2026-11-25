@@ -208,8 +208,23 @@ export function hangarParts(hangar) {
     ];
 }
 
-/** A fuel tank: a drum, a low cone on it, and a painted band. */
-export function tankParts(tank) {
+/**
+ * A fuel tank: a drum, a low cone on it, and a painted band. Gone up or
+ * trodden on, it is burst: the lowest third of its wall still standing,
+ * scorched and torn open, its roof down beside it, and two plates of its
+ * wall thrown flat.
+ */
+export function tankParts(tank, down = false) {
+    if (down) {
+        const low = tank.height * 0.32;
+        return [
+            tube([tank.across, low, tank.across], [0, low / 2, 0], [0, 0, 0], 0.55, { sides: 12 }),
+            tube([tank.across * 1.012, low * 0.3, tank.across * 1.012], [0, low * 0.8, 0], [0, 0, 0], 0.45, { sides: 12, color: tank.band }),
+            tube([tank.across * 0.92, tank.cap, tank.across * 0.92], [tank.across * 0.8, 1.1, tank.across * 0.25], [0.3, 0, 0.22], 0.5, { taper: 0.12, sides: 12 }),
+            box([tank.across * 0.45, 0.3, tank.height * 0.35], [-tank.across * 0.85, 0.2, 2], [0, 0.6, 0], 0.5),
+            box([tank.across * 0.4, 0.3, tank.height * 0.3], [tank.across * 0.1, 0.2, -tank.across * 0.85], [0, -0.4, 0], 0.5)
+        ];
+    }
     return [
         tube([tank.across, tank.height, tank.across], [0, tank.height / 2, 0], [0, 0, 0], 1, { sides: 12 }),
         tube([tank.across, tank.cap, tank.across], [0, tank.height + tank.cap / 2, 0], [0, 0, 0], 0.9, { taper: 0.12, sides: 12 }),
@@ -383,6 +398,7 @@ export function flattenSpots(config) {
         airliners: barricadeSpots(world.barricade),
         masts: mastSpots(world.masts),
         trucks: world.trucks,
+        tanks: world.tanks,
         lights: lightSpots(world.runway)
     };
 }
@@ -402,6 +418,7 @@ export function createLandmarks(spots) {
         // A truck parked up on the berm is out of any foot's reach by where
         // it is, and needs no rule of its own.
         trucks: standing(spots.trucks),
+        tanks: standing(spots.tanks || []),
         lights: standing(spots.lights),
         flattened: 0
     };
@@ -429,6 +446,7 @@ export function reachOf(foot, reach) {
         airliner: { along: reach.airliner.along + foot * 0.7, across: reach.airliner.across + foot },
         mast: reach.mast + foot,
         truck: reach.truck + foot,
+        tank: reach.tank + foot,
         light: reach.light + foot
     };
 }
@@ -453,7 +471,9 @@ export function stepOn(marks, step, base) {
         if (plane.down) return;
         if (Math.abs(step.x - plane.x) <= reach.airliner.along && Math.abs(step.z - plane.z) <= reach.airliner.across) fell('airliner', marks.airliners, i);
     });
-    for (const [kind, list, far] of [['mast', marks.masts, reach.mast], ['truck', marks.trucks, reach.truck], ['light', marks.lights, reach.light]]) {
+    for (const [kind, list, far] of [
+        ['mast', marks.masts, reach.mast], ['truck', marks.trucks, reach.truck], ['tank', marks.tanks, reach.tank], ['light', marks.lights, reach.light]
+    ]) {
         list.forEach((thing, i) => {
             if (thing.down) return;
             if (Math.hypot(step.x - thing.x, step.z - thing.z) <= far) fell(kind, list, i);

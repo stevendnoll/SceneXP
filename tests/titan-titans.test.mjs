@@ -373,6 +373,27 @@ describe('dying', () => {
         expect(events.find((e) => e.type === 'death')).toMatchObject({ id: 1, kind: 'walker', fall: 'crumple' });
     });
 
+    test('HELD BEHIND ANOTHER (Chaos, two to a lane): no further than its hold, stopped on a whole step, never back the way it came, and on again when let go', () => {
+        const titan = createTitan(1, { kind: 'walker', lane: 3 }, CONFIG, CONFIG.difficulty.chaos, { risen: true });
+        expect(titan).toMatchObject({ state: 'walking', hold: null });
+        const step = titan.build.step;
+        titan.walked = 100;
+        // A hold behind where it already is does not walk it back.
+        titan.hold = 40;
+        for (let i = 0; i < 60; i++) stepTitan(titan, 1 / 60, CONFIG, []);
+        expect(titan.walked).toBe(100);
+        // A hold further on: it walks to the last whole step short of it.
+        titan.hold = 200;
+        const events = [];
+        for (let i = 0; i < 60 * 60; i++) stepTitan(titan, 1 / 60, CONFIG, events);
+        expect(titan.walked).toBe(Math.floor(200 / step) * step);
+        expect(titan.walked).toBeLessThanOrEqual(200);
+        // And let go, it walks on.
+        titan.hold = null;
+        for (let i = 0; i < 60; i++) stepTitan(titan, 1 / 60, CONFIG, events);
+        expect(titan.walked).toBeGreaterThan(Math.floor(200 / step) * step);
+    });
+
     test('the killing blow chooses the fall (PRD 8.8.3)', () => {
         expect(fallFor('head', 'mg')).toBe('topple');
         expect(fallFor('neck', 'lance')).toBe('topple');

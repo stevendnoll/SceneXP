@@ -121,6 +121,9 @@ export function createTitan(id, entry, config, level, { risen = false } = {}) {
         // Damage taken on each knee since it last gave way, and what the
         // next stagger needs.
         knee: { L: 0, R: 0 },
+        // How far down its lane it may walk this step, behind another in
+        // the same lane (sim.js, Chaos), or null.
+        hold: null,
         need: config.stagger.need,
         staggers: 0,
         stagger: null,
@@ -143,7 +146,15 @@ function footfall(titan, which, spot, events) {
 function walk(titan, dt, config, events) {
     const { build, lane } = titan;
     const before = titan.walked;
-    titan.walked = Math.min(lane.length, before + (build.step * titan.speed / build.stepSeconds) * dt);
+    let to = before + (build.step * titan.speed / build.stepSeconds) * dt;
+    // HELD BEHIND THE ONE AHEAD in its lane (Chaos, sim.js `hold`): no
+    // further than `hold` meters down it, and stopped on a whole step, as a
+    // foot comes down, so it stands on both feet and not on one with the
+    // other in the air. Never back the way it came.
+    if (typeof titan.hold === 'number') {
+        to = Math.min(to, Math.max(before, Math.floor(titan.hold / build.step) * build.step));
+    }
+    titan.walked = Math.min(lane.length, to);
 
     // A foot comes down at the start of each whole step: the one that step
     // is planted on.

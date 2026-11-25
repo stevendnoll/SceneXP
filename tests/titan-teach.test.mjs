@@ -158,17 +158,18 @@ describe('what a run says about itself', () => {
         expect(first.fire).toBeGreaterThan(2);
         expect(first.fire).toBeLessThan(12);
         // Nobody acted on anything, so each gave way to the next in time.
-        // The first boulder is thrown before the first blow can land. The
-        // first titan reaches the barricade about a minute in, while the
-        // rubble tip is still up, and the jets and trucks are next, ahead
-        // of the repair the landed boulder made due. (Before they could be
+        // The first titan walks past a fuel tank beyond the jets (Steve's
+        // QA, 2026-11-25, put five there) just before it throws, so the
+        // fuel tip is up first and the rubble tip, earlier in the list,
+        // takes its place as the boulder flies. The repair the landed
+        // boulder made due waits behind the icon. (Before anything could be
         // set off, the order was fire, rubble, repair, pickup, air: the
         // fuel tip's time on the screen pushed the rest later, and a run
         // nobody defends is over before two titans are out.)
-        expect(Object.keys(first)).toEqual(['fire', 'rubble', 'fuel', 'pickup', 'repair']);
-        expect(first.rubble).toBeGreaterThan(first.fire);
+        expect(Object.keys(first)).toEqual(['fire', 'fuel', 'rubble', 'pickup', 'repair']);
+        expect(first.fuel).toBeGreaterThan(first.fire);
+        expect(first.rubble).toBeGreaterThan(first.fuel);
         expect(first.rubble).toBeLessThan(CONFIG.pickups.medium[0].at);
-        expect(first.fuel).toBeGreaterThan(first.rubble);
         // AN ICON IS NOT KEPT WAITING: its prompt is up the moment it is,
         // though the call for repairs was due before it.
         expect(first.pickup).toBeCloseTo(CONFIG.pickups.medium[0].at, 0);

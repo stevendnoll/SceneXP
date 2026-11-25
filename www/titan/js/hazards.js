@@ -14,27 +14,33 @@
  * A thing a titan walks through becomes a trap for the visitor to spring:
  * wait for the titan to come alongside, and set it off under it.
  *
- * WHICH. Every airliner of the barricade, and every fuel truck out on the
- * field that the gun can turn to. NOT the three trucks parked up on the
- * berm, which stand on the line itself beside the gun, where a blast would
- * be in the visitor's own position, nor the one on the apron past the gun's
- * traverse (`seat.yawLimit`), which nothing could shoot, and not the fuel
- * farm, which no titan passes.
+ * WHICH. Every airliner of the barricade, every fuel truck out on the field
+ * that the gun can turn to, and every fuel tank (the farm's, and since
+ * Steve's QA of 2026-11-25 five more past the jets, tall enough to be seen
+ * over them). NOT the three trucks parked up on the berm, which stand on
+ * the line itself beside the gun, where a blast would be in the visitor's
+ * own position, nor the one on the apron past the gun's traverse
+ * (`seat.yawLimit`), which nothing could shoot.
  *
  * EACH GOES UP ONCE. Shot, it catches fire on the first hit (`burning`, so
  * the visitor can see it is live) and goes up when it has taken its
  * `health` (`blown`). One that a titan's foot flattens first is `crushed`
  * and is gone (landmarks.js stepOn decides that, exactly as it always has),
- * which is the race: catch it before the titan treads on it. One that goes
- * up lights the fuse of every other still standing within its `chain`
- * reach, nearest first, so the barricade can go up one airliner after
- * another.
+ * which is the race: catch it before the titan treads on it.
  *
- * THE FUSES TAKE TURNS (PRD 16.1: never more than three blasts in any
- * second). Lit fuses are queued on the hazards' own clock, each running out
- * at least `fuse` seconds after the one queued before it. Left to burn on their own, the middle airliner's two
- * neighbors and the truck beside it went up on the same step, and two more
- * less than half a second later: five in a second.
+ * ONE THAT GOES UP SETS ITS NEIGHBORS BURNING, IT DOES NOT SET THEM OFF
+ * (Steve's QA, 2026-11-25: one jet shot set off the whole row, one after
+ * another). Every other still standing
+ * within its `spread` catches fire and is left `scorch` from going up (one
+ * round), so a whole row can still go up, but one shot at a time, each the
+ * visitor's to time. When every blast set off the next, the first jet shot
+ * spent every trap on the field at once.
+ *
+ * AN AIR STRIKE STILL SETS OFF WHAT IT REACHES, by fuses that TAKE TURNS
+ * (PRD 16.1: never more than three blasts in any second): lit fuses are
+ * queued on the hazards' own clock, each running out at least `fuse`
+ * seconds after the one queued before it. (Fuses that each ran their own
+ * time once put three on one step and five in a second.)
  *
  * TO A ROUND, each is a few boxes in its own frame, turned as it stands (a
  * turn about y, as landmarkview.js places it, nose toward +x), each a
@@ -43,7 +49,7 @@
  */
 
 /** The kinds that can be set off. */
-export const HAZARD_KINDS = Object.freeze(['airliner', 'truck']);
+export const HAZARD_KINDS = Object.freeze(['airliner', 'truck', 'tank']);
 
 /** Whether a hazard can still be hit, and still go up. */
 export function isLive(hazard) {
@@ -62,6 +68,7 @@ export function hazardSpots(spots) {
     (spots.trucks || []).forEach((spot, index) => {
         if (spot.y === undefined) out.push({ kind: 'truck', index, x: spot.x, z: spot.z, turn: spot.turn || 0 });
     });
+    (spots.tanks || []).forEach((spot, index) => out.push({ kind: 'tank', index, x: spot.x, z: spot.z, turn: 0 }));
     return out;
 }
 
@@ -80,6 +87,13 @@ export function boxesOf(kind, config) {
             { center: [0, a.belly + a.body * 0.3, 0], half: grow([a.chord * 0.75, 0.5, a.wing / 2]) },
             { center: [-a.length * 0.4, a.belly + a.body + a.fin / 2, 0], half: grow([a.finLength / 2, a.fin / 2, 0.4]) }
         ];
+    }
+    if (kind === 'tank') {
+        // A drum, as the box round it: its corners are a little more
+        // than is drawn, which `forgive` would give anyway.
+        const k = config.world.tank;
+        const tall = k.height + k.cap;
+        return [{ center: [0, tall / 2, 0], half: grow([k.across / 2, tall / 2, k.across / 2]) }];
     }
     const t = config.world.truck;
     return [{ center: [0, (0.3 + t.height + 0.6) / 2, 0], half: grow([t.length / 2, (t.height + 0.3) / 2, t.width / 2]) }];
@@ -231,19 +245,26 @@ export function lightFuses(hazards, ones, config, after) {
 }
 
 /**
- * Light the fuse of every other live hazard within `hazard`'s `chain`
- * reach that is not already lit, nearest first. Returns those it lit.
+ * A hazard has gone up: every other live one within its `spread` catches
+ * fire and is left with no more than `scorch` (ONE THAT GOES UP SETS ITS
+ * NEIGHBORS BURNING). Returns `{ hazard, dealt, lit }` for each, nearest
+ * first: what it lost, and whether this caught it alight.
  */
-export function lightChain(hazards, hazard, config) {
-    const reach = config.hazards[hazard.kind].chain;
-    const lit = hazards.list
-        .filter((other) => other !== hazard && isLive(other) && other.fuse === null)
+export function scorchNear(hazards, hazard, config) {
+    const reach = config.hazards[hazard.kind].spread;
+    return hazards.list
+        .filter((other) => other !== hazard && isLive(other))
         .map((other) => ({ other, far: Math.hypot(other.x - hazard.x, other.z - hazard.z) }))
         .filter((one) => one.far <= reach)
         .sort((a, b) => a.far - b.far || a.other.id - b.other.id)
-        .map((one) => one.other);
-    lightFuses(hazards, lit, config, config.hazards.fuse);
-    return lit;
+        .map(({ other }) => {
+            const lit = other.state === 'standing';
+            const left = Math.min(other.hp, config.hazards.scorch);
+            const dealt = other.hp - left;
+            other.hp = left;
+            other.state = 'burning';
+            return { hazard: other, dealt, lit };
+        });
 }
 
 /** One step of the hazards' clock and every lit fuse. Returns the hazards

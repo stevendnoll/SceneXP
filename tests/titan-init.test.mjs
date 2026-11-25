@@ -941,7 +941,7 @@ describe('the page carries what the scene and the site need', () => {
         }
         // Chaos says what makes it Chaos, and how many at once.
         expect(group).toContain('rocket launcher that never runs out');
-        expect(group).toContain(`${['', 'one', 'two', 'three', 'four', 'five'][CONFIG.difficulty.chaos.limit]} at a time`);
+        expect(group).toContain(`${['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][CONFIG.difficulty.chaos.limit]} at a time`);
         expect(group).toMatch(/<span id="best-chaos" class="td-level-best"><\/span>/);
     });
 

@@ -133,6 +133,20 @@ describe('THEIR CONTRAILS', () => {
         expect(BM.trailOf(flight, 0, -1, flight.at + flight.seconds + C.life + 5, 0, B)).toEqual([]);
     });
 
+    test('NOT HUNG IN THE SKY (Steve\'s QA, 2026-11-25: "persist a bit too long"): a stretch of contrail is gone within half a minute, and is full for half of that', () => {
+        expect(C.life).toBeLessThanOrEqual(30);
+        // Shorter-lived than a flight takes to cross, so it does not outstay it.
+        expect(C.life).toBeLessThan(flight.seconds);
+        // Full for the first half of its life, before it fades.
+        const half = BM.trailOf(flight, 0, -1, flight.at + flight.seconds * 0.9, 0, B)
+            .filter((p) => p.age > C.form * 2 && p.age < C.life * (1 - C.fade));
+        expect(half.length).toBeGreaterThan(3);
+        for (const p of half) expect(p.alpha).toBeCloseTo(C.alpha, 6);
+        // Spreading about as fast as it did: it reaches its full width over its life.
+        expect((C.width[1] - C.width[0]) / C.life).toBeGreaterThan(1);
+        expect((C.width[1] - C.width[0]) / C.life).toBeLessThan(1.4);
+    });
+
     test('they drift downwind with age, and not at all in still air', () => {
         const t = flight.at + 30;
         const still = BM.trailOf(flight, 1, 1, t, 0, B);

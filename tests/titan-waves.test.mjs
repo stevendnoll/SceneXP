@@ -47,21 +47,35 @@ function play(difficulty, lifeOf, seconds = 1500) {
     let living = [];
     let id = 1;
     const tick = 0.1;
+    const perLane = level.perLane || 1;
     for (let step = 1; step <= seconds / tick && !(allReleased(waves) && living.length === 0); step++) {
         const time = step * tick;
         living = living.filter((titan) => titan.dies > time);
+        // Each walks down its lane once it has climbed out, as the rules
+        // have it (no nearer the one ahead than that one is: two to a lane
+        // is held apart by sim.js, and only Chaos has two).
+        for (const titan of living) {
+            const pace = titan.build.step * titan.speed / titan.build.stepSeconds;
+            titan.walked = Math.min(titan.lane.length, Math.max(0, time - titan.born - CONFIG.rise.seconds) * pace);
+        }
         if (!allReleased(waves)) {
             const next = waves.list[waves.next];
-            if (time - waves.last >= next.gap && living.length < level.limit && !hasRoom(next, living, CONFIG)) waited += tick;
+            if (time - waves.last >= next.gap && living.length < level.limit && !hasRoom(next, living, CONFIG, level)) waited += tick;
         }
         const entry = stepWaves(waves, time, living, CONFIG, level);
         if (entry) {
             const titan = createTitan(id++, entry, CONFIG, level);
             titan.dies = time + lifeOf(entry, releases.length);
+            titan.born = time;
+            // A second in a lane only once the first is clear of the pit.
+            const ahead = living.filter((one) => one.laneId === titan.laneId);
+            if (ahead.some((one) => !(one.walked >= CONFIG.waves.queue.clear))) broken.lane += 1;
             releases.push({ time, entry, before: living.length });
             living.push(titan);
             if (living.length > level.limit) broken.limit += 1;
-            if (new Set(living.map((one) => one.laneId)).size !== living.length) broken.lane += 1;
+            const lanes = new Map();
+            for (const one of living) lanes.set(one.laneId, (lanes.get(one.laneId) || 0) + 1);
+            if ([...lanes.values()].some((n) => n > perLane)) broken.lane += 1;
             for (const other of living) {
                 if (other !== titan && Math.abs(other.laneId - titan.laneId) === 1 && crowds(other, titan)) broken.crowded += 1;
             }
@@ -291,9 +305,16 @@ describe('CHAOS (Steve\'s QA, 2026-11-25: "3x the number of titans but the user 
     const LIST = CONFIG.waves.chaos;
     const LEVEL = CONFIG.difficulty.chaos;
 
-    test('three times Medium\'s titans, five out at once, one apex and it is last, and every kind met', () => {
+    test('three times Medium\'s titans, eight out at once (two to a lane), faster than Hard, one apex and it is last, and every kind met', () => {
         expect(LIST).toHaveLength(3 * CONFIG.waves.medium.length);
-        expect(LEVEL.limit).toBe(CONFIG.lanes.length);
+        // Steve's QA, 2026-11-25: "way too easy, we need more simultaneous
+        // titans and the titans could be a little faster".
+        expect(LEVEL.perLane).toBe(2);
+        expect(LEVEL.limit).toBeGreaterThan(CONFIG.lanes.length);
+        expect(LEVEL.limit).toBeLessThanOrEqual(CONFIG.lanes.length * LEVEL.perLane);
+        expect(LEVEL.titanSpeed).toBeGreaterThan(CONFIG.difficulty.hard.titanSpeed);
+        // Every other difficulty keeps one to a lane.
+        for (const name of DIFFICULTIES) expect(CONFIG.difficulty[name].perLane || 1).toBe(1);
         expect(LIST[0]).toEqual({ kind: 'walker', lane: 3, gap: 2 });
         expect(LIST[LIST.length - 1]).toMatchObject({ kind: 'apex', lane: 3 });
         expect(LIST.filter((entry) => entry.kind === 'apex')).toHaveLength(1);
@@ -308,6 +329,41 @@ describe('CHAOS (Steve\'s QA, 2026-11-25: "3x the number of titans but the user 
         for (const entry of LIST.filter((one) => one.kind === 'brute')) expect([2, 4]).toContain(entry.lane);
         // Rockets in hand from the start, and one stone a throw.
         expect(LEVEL).toMatchObject({ home: 'rockets', volley: 1 });
+    });
+
+    test('A SECOND IN A LANE only once the first is clear of its pit, never a third, and only on Chaos', () => {
+        const Q = CONFIG.waves.queue;
+        const walker = { kind: 'walker', lane: 3, gap: 1 };
+        const ahead = (walked) => Object.assign(createTitan(70, { kind: 'walker', lane: 3 }, CONFIG, LEVEL), { walked });
+        expect(hasRoom(walker, [ahead(Q.clear - 1)], CONFIG, LEVEL)).toBe(false);
+        expect(hasRoom(walker, [ahead(Q.clear)], CONFIG, LEVEL)).toBe(true);
+        expect(hasRoom(walker, [ahead(400), ahead(300)], CONFIG, LEVEL)).toBe(false);
+        expect(hasRoom(walker, [ahead(400)], CONFIG, CONFIG.difficulty.medium)).toBe(false);
+        expect(hasRoom(walker, [ahead(400)], CONFIG)).toBe(false);
+        // Clear of the pit: more than the widest titan's climb throws up.
+        expect(Q.clear).toBeGreaterThanOrEqual(100);
+    });
+
+    test('A SECOND HELD BEHIND ONE AT THE LINE WAITS IN FRONT OF THE JETS, well back from it: every pair the Chaos list can put in one lane', async () => {
+        const { lanePoint, rangeOf, walkedAtRange } = await import('../www/titan/js/field.js');
+        const { laneOf } = await import('../www/titan/js/titans.js');
+        const Q = CONFIG.waves.queue;
+        let pairs = 0;
+        for (let i = 0; i < LIST.length; i++) {
+            for (let j = i + 1; j < LIST.length; j++) {
+                if (LIST[i].lane !== LIST[j].lane) continue;
+                pairs += 1;
+                const ahead = laneOf(LIST[i].kind, LIST[i].lane, CONFIG);
+                const mine = laneOf(LIST[j].kind, LIST[j].lane, CONFIG);
+                const front = rangeOf(lanePoint(ahead, ahead.length));
+                const step = CONFIG.titans.kinds[LIST[j].kind].step;
+                // As sim.js holds it, and titans.js stops it on a whole step.
+                const walked = Math.max(0, Math.floor(walkedAtRange(mine, front + Q.behind) / step) * step);
+                const range = rangeOf(lanePoint(mine, walked));
+                expect([i, j, range < CONFIG.world.barricade.range - 10, range - front > 100]).toEqual([i, j, true, true]);
+            }
+        }
+        expect(pairs).toBeGreaterThan(40);
     });
 
     test('THE LANES TAKE TURNS: each titan but the apex takes the lane of the one five before it', () => {
@@ -325,19 +381,22 @@ describe('CHAOS (Steve\'s QA, 2026-11-25: "3x the number of titans but the user 
         }
     });
 
-    test('AS AUTHORED, NOBODY WAITS FOR ROOM when every titan is felled within forty seconds, and a slower visitor has all five out', () => {
+    test('AS AUTHORED, NOBODY WAITS FOR ROOM when every titan is felled within forty seconds, and a slower visitor has eight out', () => {
         const { waves, broken, waited, releases } = play('chaos', () => 40, 2000);
         expect(broken).toEqual(SOUND);
         expect(allReleased(waves)).toBe(true);
-        expect(waited).toBe(0);
-        // Four out at once at that pace (a titan every ten seconds).
-        expect(Math.max(...releases.map((r) => r.before))).toBe(3);
+        // Nobody but the apex, which waits for the middle to clear.
+        expect(waited).toBeLessThan(25);
+        // Six or seven out at once at that pace (a titan every six seconds),
+        // more than five lanes could ever hold one to a lane.
+        expect(Math.max(...releases.map((r) => r.before))).toBeGreaterThanOrEqual(CONFIG.lanes.length);
         const slow = play('chaos', () => 70, 3000);
         expect(slow.broken).toEqual(SOUND);
         expect(Math.max(...slow.releases.map((r) => r.before))).toBe(LEVEL.limit - 1);
-        // The last of them out about five minutes in.
+        // The last of them out three minutes or so in: half again as quick
+        // as when they came ten seconds apart.
         const apexAt = releases[releases.length - 1].time;
-        expect(apexAt).toBeGreaterThan(240);
-        expect(apexAt).toBeLessThan(330);
+        expect(apexAt).toBeGreaterThan(150);
+        expect(apexAt).toBeLessThan(240);
     });
 });
