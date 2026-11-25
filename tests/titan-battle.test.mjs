@@ -118,7 +118,7 @@ describe('THE LINE TAKES LOSSES', () => {
             globalThis.THREE = THREE;
         });
         afterAll(() => { delete globalThis.THREE; });
-        const emerged = { living: true, stage: 'emerged', range: 300, chest: [40, 62, -300] };
+        const emerged = { living: true, out: true, stage: 'emerged', range: 300, chest: [40, 62, -300] };
 
         test('A GUN KNOCKED OUT FIRES NOTHING, HANGS ITS BARRELS AND BURNS, and the others fight on', () => {
             const run = (losses) => {

@@ -390,12 +390,18 @@ describe('the set pieces: where', () => {
 
 describe('the neighboring guns', () => {
     const G = A.guns;
-    const titan = (stage, range, living = true) => ({ stage, range, living, chest: [0, 60, -range] });
+    const titan = (stage, range, living = true, out = true) => ({ stage, range, living, out, chest: [0, 60, -range] });
 
-    test('THEY FIRE AT THE NEAREST TITAN THAT HAS EMERGED, and at nothing the fog still hides', () => {
+    test('THEY FIRE AT THE NEAREST TITAN THAT IS OUT OF THE GROUND, from the moment it is, whatever its old fog stage (Steve\'s QA, 2026-11-25)', () => {
         const near = titan('emerged', 200);
         expect(gunTarget([titan('emerged', 350), near, titan('emerged', 300)])).toBe(near);
-        expect(gunTarget([titan('silhouette', 500), titan('lights', 640), titan('hidden', 690)])).toBeNull();
+        // Climbing out at the release line, in plain sight: a target now.
+        const climbing = titan('hidden', 690);
+        expect(gunTarget([climbing])).toBe(climbing);
+        expect(gunTarget([titan('silhouette', 500), titan('lights', 640)])).toEqual(titan('silhouette', 500));
+        // Still in the ground (or, with the fog on, not yet out of it): not one.
+        expect(gunTarget([titan('hidden', 690, true, false), titan('lights', 640, true, false)])).toBeNull();
+        expect(gunTarget([titan('emerged', 100, true, false), near])).toBe(near);
         // A nearer one that is falling is not a target.
         expect(gunTarget([titan('emerged', 100, false), near])).toBe(near);
         expect(gunTarget([])).toBeNull();
@@ -568,7 +574,7 @@ describe('IT DECIDES NOTHING, BY CONSTRUCTION', () => {
 
     test('what it is told of a titan is a copy: it is handed no titan it could hurt', async () => {
         const source = await readFile(new URL('../www/titan/js/main.js', import.meta.url), 'utf8');
-        expect(source).toContain('watched.push({ living: isLiving(titan), stage: titan.stage, range: titan.range, chest });');
+        expect(source).toContain('watched.push({ living: isLiving(titan), out, stage: titan.stage, range: titan.range, chest: aimed });');
         expect(source).toMatch(/ambient\.sync\(\{[^}]*titans: playing \? watched : \[\]/);
     });
 });
@@ -586,7 +592,7 @@ describe('as it is drawn, on real three.js', () => {
         const view = createAmbientView(built.scene, CONFIG, options);
         return { built, view };
     };
-    const emerged = (x = 40, range = 300) => ({ living: true, stage: 'emerged', range, chest: [x, 62, -range] });
+    const emerged = (x = 40, range = 300) => ({ living: true, out: true, stage: 'emerged', range, chest: [x, 62, -range] });
     const play = (view, seconds, of, from = 0) => {
         for (let step = 1; step <= seconds * HZ; step++) view.sync({ time: from + step / HZ, delta: 1 / HZ, titans: [], strength: 1, ...of(from + step / HZ) });
     };
@@ -1137,7 +1143,7 @@ describe('DRESSED (TASKS E3): as it is drawn, on real three.js', () => {
         const built = buildScene(CONFIG, { aspect: 16 / 9 });
         return { built, view: createAmbientView(built.scene, CONFIG, options) };
     };
-    const emerged = (x = 40, range = 300) => ({ living: true, stage: 'emerged', range, chest: [x, 62, -range] });
+    const emerged = (x = 40, range = 300) => ({ living: true, out: true, stage: 'emerged', range, chest: [x, 62, -range] });
     const frames = (view, seconds, of, from = 0, each = () => {}) => {
         for (let step = 1; step <= seconds * HZ; step++) {
             const time = from + step / HZ;
@@ -1476,7 +1482,7 @@ describe('WHAT THE BACKGROUND BEGINS IS TOLD TO THE SOUND, ONCE (T8 round 2)', (
     test('every set piece as it begins, and every neighbor\'s round from its own gun, and the reports empty when taken', () => {
         const built = buildScene(CONFIG, { aspect: 16 / 9 });
         const view = createAmbientView(built.scene, CONFIG, {});
-        const target = { living: true, stage: 'emerged', range: 300, chest: [40, 62, -300] };
+        const target = { living: true, out: true, stage: 'emerged', range: 300, chest: [40, 62, -300] };
         const heard = [];
         for (let step = 1; step <= 120 * 60; step++) {
             view.sync({ time: step / 60, delta: 1 / 60, titans: [target], strength: 1 });

@@ -24,6 +24,7 @@ const { ON_FIELD, distancesOf } = await import('../www/titan/js/board.js');
 
 const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
 const { giveWeapon } = await import('../www/titan/js/gun.js');
+const { jointsOf } = await import('../www/titan/js/rig.js');
 
 const KEYS = CONFIG.storage;
 const HZ = CONFIG.sim.hz;
@@ -1190,6 +1191,65 @@ describe('a visitor at the page', () => {
         });
     });
 
+    describe('THE LINE OPENS UP AS A TITAN CLIMBS OUT (Steve\'s QA, 2026-11-25)', () => {
+        test('the trench, the neighbors\' guns and the howitzers all fire on the first titan while it is still climbing out at the release line, and not before any of it shows', async () => {
+            await boot();
+            start();
+            const sim = main.__test__.sim();
+            let before = null;
+            let opened = null;
+            for (let i = 0; i < 20 * HZ && !opened; i++) {
+                main.frame(STEP);
+                const titan = sim.state.titans[0];
+                const state = main.getState();
+                if (!titan) {
+                    expect(state.soldiers.aiming).toBe(false);
+                    continue;
+                }
+                if (!before) before = { rounds: state.ambient.rounds, shells: state.line.shells };
+                if (state.soldiers.aiming) opened = { titan, state: titan.state, range: titan.range, at: sim.state.time };
+            }
+            expect(opened).not.toBeNull();
+            // Still climbing out, far beyond where any of the line used to wait.
+            expect(opened.state).toBe('rising');
+            expect(opened.range).toBeGreaterThan(CONFIG.stages.release - 40);
+            // The moment it was out, and not with it still under the ground:
+            // its head was over the ground on the frame they opened up.
+            const placed = sim.placed(opened.titan);
+            const joints = jointsOf(opened.titan.build, placed.pose, placed.place);
+            expect(joints.headTop[1]).toBeGreaterThan(CONFIG.line.outAbove);
+            // AS SOON AS IT STARTS: its chest is still under the ground.
+            expect((joints.waist[1] + joints.neckBase[1]) / 2).toBeLessThan(0);
+            // And the rest of the line with them, within a few seconds, while
+            // it is still climbing.
+            for (let i = 0; i < 4 * HZ && opened.titan.state === 'rising'; i++) main.frame(STEP);
+            const now = main.getState();
+            expect(now.ambient.rounds).toBeGreaterThan(before.rounds);
+            expect(now.line.shells + now.line.rounds).toBeGreaterThan(before.shells);
+        });
+    });
+
+    describe('THE WARSHIP AND THE BOMBERS (2026-11-25)', () => {
+        test('in a run the warship fires once a titan is out, its shells come down, a flight goes over on the setting\'s clock, and a restart quiets the warship', async () => {
+            await boot();
+            start();
+            const N = CONFIG.navy;
+            play(N.fire.first + N.fire.ripple * N.turrets.length + N.shells.flight + 1);
+            const navy = main.getState().navy;
+            expect(navy.salvos).toBeGreaterThanOrEqual(1);
+            expect(navy.shots).toBeGreaterThanOrEqual(N.turrets.length);
+            expect(navy.landed).toBeGreaterThanOrEqual(N.turrets.length);
+            play(Math.max(0, CONFIG.bombers.first + 5 - main.getState().sceneTime));
+            expect(main.getState().bombers).toMatchObject({ flights: 1, flying: CONFIG.bombers.count, shown: true });
+            dom.el('pause-btn').click();
+            dom.el('restart-btn').click();
+            expect(main.getState().navy).toMatchObject({ salvos: 0, shots: 0, landed: 0, inAir: 0 });
+            // The bombers keep the setting's clock: still going over.
+            main.frame(STEP);
+            expect(main.getState().bombers.flights).toBe(1);
+        });
+    });
+
     describe('THE SETTING DECIDES NOTHING, AND FOLLOWS THE FIGHT (TASKS E1)', () => {
         const W = CONFIG.weather;
 
@@ -1311,7 +1371,7 @@ describe('a visitor at the page', () => {
             expect(main.getState().city.shown).toBe(true);
         });
 
-        test('THE BACKGROUND GOES QUIET WHILE A TITAN COMES THROUGH THE FOG, and the neighbors open fire once it has walked out', async () => {
+        test('THE BACKGROUND\'S SET PIECES GO QUIET WHILE A TITAN COMES THROUGH THE FOG\'S OLD STAGES, and the neighbors fire on it all the while, from the moment it climbs out (Steve\'s QA, 2026-11-25)', async () => {
             await boot();
             start('easy');
             // The transport is leaving as the run begins.
@@ -1327,13 +1387,15 @@ describe('a visitor at the page', () => {
             expect(run().released).toBe(1);
             expect(main.getState().ambient.hush).toBe(true);
             expect(main.getState().ambient.begun).toBe(before);
-            expect(main.getState().ambient.rounds).toBe(0);
+            // Out of the ground, it is already being fired on, far off.
+            const early = main.getState().ambient.rounds;
+            expect(early).toBeGreaterThan(0);
             // Its shape shows, and the set pieces begin again.
             play(20);
             expect(main.getState().ambient.hush).toBe(false);
             expect(main.getState().ambient.begun).toBeGreaterThan(before);
-            expect(main.getState().ambient.rounds).toBe(0);
-            // It walks out of the fog, and the neighbors turn to it and fire.
+            expect(main.getState().ambient.rounds).toBeGreaterThan(early);
+            // It walks out of the fog's old reach, and the neighbors still fire.
             // On its way down the runway its feet send the gulls up.
             // (It spent its first seven and a half seconds climbing out of
             // the ground, so it is out of the fog's old reach that much later.)

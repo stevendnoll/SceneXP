@@ -57,7 +57,10 @@ export function fogAt(distance, height, fog) {
  * stage: for the eighty meters between `seamGone` and the fog's far edge the
  * seams are all there is to see.
  */
-export function seamVisibility(distance, stages) {
+export function seamVisibility(distance, stages, fog = null) {
+    // With the fog off there is nothing to dim them toward: an ember is
+    // seen at any distance (Steve's QA, 2026-11-25: far titans were dark).
+    if (fog && fog.on === false) return 1;
     return clamp01((stages.seamGone - distance) / (stages.seamGone - stages.seamFull));
 }
 

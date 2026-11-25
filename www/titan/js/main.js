@@ -88,6 +88,8 @@ import { aimOf, stepWeather, weatherAt, lookAt, flashed } from './weather.min.js
 import { createAmbientView } from './ambientview.min.js';
 import { createBackdropView } from './backdropview.min.js';
 import { createLineView } from './lineview.min.js';
+import { createNavyView } from './navyview.min.js';
+import { createBomberView } from './bomberview.min.js';
 import { createMoteView } from './moteview.min.js';
 import { footfallOf, breachOf, shatterOf, impactOf, collapseOf, plateOf } from './motes.min.js';
 import { createBreachView } from './breachview.min.js';
@@ -180,6 +182,9 @@ let ambient = null;
 // the howitzers, the stores and the helicopters at its flanks (lineview.js).
 let backdrop = null;
 let line = null;
+// The warship in the bay, and the bombers high over (Steve, 2026-11-25).
+let navy = null;
+let bombers = null;
 // Everything thrown into the air: spray, dust, clods and pieces of stone
 // (moteview.js). One pool, on the storm's clock.
 let motes = null;
@@ -436,6 +441,12 @@ async function init() {
     ambient = createAmbientView(stage.scene, CONFIG, { mobile: state.mobile, motes });
     backdrop = createBackdropView(stage.scene, CONFIG, { mobile: state.mobile });
     line = createLineView(stage.scene, CONFIG, { mobile: state.mobile, motes });
+    // `?navy` has the warship fire on its own schedule whether or not a
+    // titan is out, its first salvo at once, and `?bombers` sends the first
+    // flight over at once: both to be looked at.
+    navy = createNavyView(stage.scene, qa.navy ? { ...CONFIG, navy: { ...CONFIG.navy, fire: { ...CONFIG.navy.fire, first: 1 } } } : CONFIG,
+        { motes, always: qa.navy });
+    bombers = createBomberView(stage.scene, qa.bombers ? { ...CONFIG, bombers: { ...CONFIG.bombers, first: 1 } } : CONFIG);
     breaches = createBreachView(stage.scene, CONFIG);
     rubbleView = createRubbleView(stage.scene, CONFIG, { motes });
     if (qa.weather !== null) state.weather = qa.weather;
@@ -946,6 +957,7 @@ function startRun(difficulty, { skip = 0 } = {}) {
     storm.reset();
     ambient.reset();
     line.reset();
+    navy.reset();
     motes.clear();
     breaches.clear();
     cityView.reset();
@@ -1428,9 +1440,16 @@ function drawTitans(share, view) {
         if (titan.throwing && !titan.throwing.flung && isLiving(titan)) {
             heldRocks.push({ point: joints[`hand${titan.throwing.side}`], size: CONFIG.rubble.size * titan.build.height, t: titan.throwing.t });
         }
-        // What the background is told of it: where it is, and its chest.
+        // What the background is told of it: where it is, whether it is OUT
+        // (any of it above the ground, so the line opens up on it the
+        // moment it starts to climb out: Steve's QA, 2026-11-25; with the
+        // fog on, only once it has emerged from it), and where to aim: its
+        // chest, or while that is still in the ground, the highest of it
+        // that is out.
         const chest = [(joints.waist[0] + joints.neckBase[0]) / 2, (joints.waist[1] + joints.neckBase[1]) / 2, (joints.waist[2] + joints.neckBase[2]) / 2];
-        watched.push({ living: isLiving(titan), stage: titan.stage, range: titan.range, chest });
+        const out = isLiving(titan) && (state.foggy ? titan.stage === 'emerged' : head[1] > CONFIG.line.outAbove);
+        const aimed = chest[1] > CONFIG.line.chestAbove ? chest : [head[0], Math.max(1, head[1] - CONFIG.line.belowHead), head[2]];
+        watched.push({ living: isLiving(titan), out, stage: titan.stage, range: titan.range, chest: aimed });
     }
     // A view whose titan the rules have forgotten is free again.
     for (const [id, target] of assigned) {
@@ -1728,11 +1747,26 @@ function frameSetting(delta) {
         strength: strengthOf(qa.ambient, { mobile: state.mobile, calm: isCalm() }, CONFIG.ambient),
         calm: isCalm()
     });
+    // The warship fires by the run's clock, as the howitzers do, and rides
+    // the swell by the setting's, as the freighter does.
+    navy.sync({
+        time: stormTime,
+        clock: sceneTime,
+        delta: moved,
+        titans: playing ? watched : [],
+        strength: strengthOf(qa.ambient, { mobile: state.mobile, calm: isCalm() }, CONFIG.ambient),
+        calm: isCalm(),
+        sea: weather.sea
+    });
+    // The bombers keep the setting's clock, which never starts again, and
+    // are the sky's, put away with it while the fog is on.
+    bombers.sync({ time: sceneTime, look: seen, wind: weather.wind });
+    bombers.show(!state.foggy);
     // The soldiers are told the same, and outside a run they aim at whatever
     // a screenshot address has put in front of them.
     soldiers.sync({
         time: stormTime,
-        titans: playing ? watched : (state.mode === 'game' ? [] : [{ living: true, range: state.range }]),
+        titans: playing ? watched : (state.mode === 'game' ? [] : [{ living: true, out: true, range: state.range }]),
         steps: playing ? footfalls : [],
         fell,
         calm: isCalm(),
@@ -1757,7 +1791,9 @@ function frameSetting(delta) {
  * nothing waits to be heard late.
  */
 function hearTheSetting() {
-    const happenings = [...ambient.takeHeard(), ...line.takeHeard(), ...storm.takeHeard(), ...toppled];
+    const happenings = [
+        ...ambient.takeHeard(), ...line.takeHeard(), ...storm.takeHeard(), ...navy.takeHeard(), ...bombers.takeHeard(), ...toppled
+    ];
     toppled = [];
     if (!happenings.length || !audio.isOn()) return;
     audio.play(hearSetting(hearing, happenings, listener(), CONFIG.sound, {
@@ -1934,6 +1970,8 @@ export function getState() {
         ambient: ambient ? ambient.state() : null,
         backdrop: backdrop ? backdrop.state() : null,
         line: line ? line.state() : null,
+        navy: navy ? navy.state() : null,
+        bombers: bombers ? bombers.state() : null,
         motes: motes ? motes.state() : null,
         breaches: breaches ? breaches.state() : null,
         shake: shake.trauma,

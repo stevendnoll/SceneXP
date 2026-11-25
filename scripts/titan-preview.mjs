@@ -49,6 +49,12 @@
  *                     number from the seat. Each part is drawn as a mesh of
  *                     its own, since this rasterizer draws neither an
  *                     instanced mesh nor a vertex color
+ *   sky-wide.png      the warship in the bay and the bombers high over
+ *   sky-tall.png      (2026-11-25): at rest with a flight going away, the
+ *                     warship turned to and zoomed in on, the flight
+ *                     overhead, the contrails lingering, and the storm.
+ *                     Each contrail is a see-through ribbon here at one
+ *                     opacity, where the page fades each point of it
  *   strike-wide.png   an air strike in seven moments, from the flare going
  *   strike-tall.png   down to the dust standing. The flare, the smoke and
  *                     the blasts are soft additive squares on the page,
@@ -104,6 +110,9 @@ const { createWeaponView, PICKUPS } = await import('../www/titan/js/weaponview.j
 const { iconPoint } = await import('../www/titan/js/pickups.js');
 const { createPerson } = await import('../www/shared/js/people-1.0.0.js');
 const { moteAt, splashOf, breachOf, footfallOf } = await import('../www/titan/js/motes.js');
+const NV = await import('../www/titan/js/navy.js');
+const BM = await import('../www/titan/js/bombers.js');
+const { aimDirection } = await import('../www/titan/js/stage.js');
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'specs', 'titan', 'previews');
@@ -1165,6 +1174,124 @@ async function drawFlanks(name, aspect, cellH) {
     console.log(`${file}: ${FLANKS.map((f) => f.label).join(' | ')} -> ${out}`);
 }
 
+// ---- sky: the warship and the bombers (2026-11-25) ------------------------------
+
+/**
+ * The warship with its turrets trained on salvo 0's mark, and flight 0 of
+ * the bombers `after` seconds after it set out with its contrails: plain
+ * meshes, and only what is in front of a camera looking along `yaw` and
+ * `pitch` (the rasterizer does not clip at the lens).
+ */
+function skyAndSea(yaw, pitch, look, after) {
+    const root = new THREE.Group();
+    const N = C.navy;
+    const T = N.turret;
+    const f = aimDirection(yaw * Math.PI / 180, pitch);
+    const eye = [0, C.seat.eyeHeight, 0];
+    const ahead = (p, margin = 30) => (p[0] - eye[0]) * f.x + (p[1] - eye[1]) * f.y + (p[2] - eye[2]) * f.z > margin;
+    const place = shipAt(0, C.weather.sea.calm, C, N.ship);
+    if (ahead([place.x, place.y, place.z], 200)) {
+        const hull = thing(NV.warshipParts(N), N.ship.color);
+        hull.rotation.order = 'YXZ';
+        hull.position.set(place.x, place.y, place.z);
+        hull.rotation.set(place.pitch, -place.heading, -place.roll);
+        const mark = NV.markOf(0, N);
+        for (const turret of N.turrets) {
+            const mount = thing(NV.turretParts(T), N.ship.color);
+            const local = NV.turretLocal(turret, N);
+            mount.position.set(local[0], local[1], local[2]);
+            const bearing = NV.bearingTo(NV.turretWorld(place, turret, N), mark);
+            mount.rotation.y = -NV.wrap(bearing - place.heading);
+            const guns = new THREE.Group();
+            guns.position.set(0, T.size[1] * 0.55, -T.size[2] / 2);
+            guns.rotation.x = T.elevation;
+            for (const x of NV.barrelOffsets(T)) guns.add(box(T.bore, T.bore, T.barrel, N.ship.dark, x, 0, -T.barrel / 2));
+            mount.add(guns);
+            hull.add(mount);
+        }
+        root.add(hull);
+    }
+    const B = C.bombers;
+    const flight = BM.flightOf(0, B);
+    const time = flight.at + after;
+    for (let i = 0; i < B.count; i++) {
+        const at = BM.planeAt(flight, i, time, B);
+        if (at && at.flying && ahead(at.point)) {
+            const plane = thing(BM.bomberParts(B.plane), B.plane.color);
+            plane.rotation.order = 'YXZ';
+            plane.position.set(at.point[0], at.point[1], at.point[2]);
+            plane.rotation.set(-Math.asin(at.dir[1]), Math.atan2(at.dir[0], at.dir[2]), 0);
+            root.add(plane);
+        }
+        for (const side of [-1, 1]) {
+            const trail = BM.trailOf(flight, i, side, time, 0.3, B);
+            const positions = [];
+            for (let k = 1; k < trail.length; k++) {
+                const a = trail[k - 1];
+                const b = trail[k];
+                if (!ahead(a.point) || !ahead(b.point) || a.alpha < 0.05) continue;
+                const across = (p) => {
+                    const toEye = [p.point[0] - eye[0], p.point[1] - eye[1], p.point[2] - eye[2]];
+                    const d = flight.dir;
+                    const c = [d[1] * toEye[2] - d[2] * toEye[1], d[2] * toEye[0] - d[0] * toEye[2], d[0] * toEye[1] - d[1] * toEye[0]];
+                    const n = Math.hypot(...c) || 1;
+                    return c.map((v) => v / n * p.width / 2);
+                };
+                const sa = across(a);
+                const sb = across(b);
+                const a0 = a.point.map((v, j) => v - sa[j]);
+                const a1 = a.point.map((v, j) => v + sa[j]);
+                const b0 = b.point.map((v, j) => v - sb[j]);
+                const b1 = b.point.map((v, j) => v + sb[j]);
+                positions.push(...a0, ...a1, ...b0, ...a1, ...b1, ...b0);
+            }
+            if (!positions.length) continue;
+            const geometry = new THREE.BufferGeometry();
+            geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(positions), 3));
+            geometry.computeVertexNormals();
+            const tone = hexOf3(BD.skyTone(look, B.trail.mix, B.trail.shade));
+            root.add(new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ color: tone, side: THREE.DoubleSide, transparent: true, opacity: 0.6 })));
+        }
+    }
+    return root;
+}
+
+const SKY = [
+    { label: 'at rest: a flight going away, the warship at the edge', yaw: 0, pitch: 6, after: 30, look: lookAt(0, C), titans: [['walker', 3, 375]] },
+    { label: 'turned to the warship', yaw: -65, pitch: 1, after: 30, look: lookAt(0, C), titans: [] },
+    { label: 'the warship at three times', yaw: -65, pitch: 0, zoom: 3, after: 30, look: lookAt(0, C), titans: [] },
+    { label: 'overhead: the flight going over', yaw: 0, pitch: 60, after: 13, look: lookAt(0, C), titans: [] },
+    { label: 'up and ahead: the contrails after', yaw: 0, pitch: 22, after: 50, look: lookAt(0, C), titans: [['walker', 3, 375]] },
+    { label: 'at rest, the storm', yaw: 0, pitch: 6, after: 30, look: lookAt(1, C), titans: [['walker', 3, 375]] }
+];
+
+async function drawSky(name, aspect, cellH) {
+    const CELL = { w: Math.round(cellH * aspect), h: cellH };
+    const COLS = aspect > 1 ? 3 : 6;
+    const rows = Math.ceil(SKY.length / COLS);
+    const sheetW = CELL.w * COLS;
+    const sheet = new Uint8Array(sheetW * CELL.h * rows * 3).fill(255);
+    SKY.forEach((f, i) => {
+        HAZE = hazeOf(f.look, false);
+        const root = battlefield({ city: true, reach: 760 });
+        for (const [kind, id, distance] of f.titans || []) root.add(titanAt(kind, id, distance));
+        root.add(farAndFlank(f.yaw, f.look, { helis: false }));
+        root.add(skyAndSea(f.yaw, f.pitch * Math.PI / 180, f.look, f.after));
+        const cam = seatCamera(aspect, f.yaw, f.pitch * Math.PI / 180);
+        if (f.zoom) {
+            cam.fov = zoomedFov(cam.fov, f.zoom);
+            cam.updateProjectionMatrix();
+        }
+        root.add(cam);
+        place(sheet, sheetW, render(root, cam, CELL.w, CELL.h, { bg: bgOf(HAZE.color), shadows: false }), CELL.w, CELL.h, i % COLS, Math.floor(i / COLS));
+    });
+    HAZE = { color: FOG, near: C.fog.near, far: C.fog.far };
+    const file = `sky-${name}.png`;
+    const out = path.join(OUT, file);
+    await writeFile(out, png(sheetW, CELL.h * rows, sheet));
+    console.log(`${file}: ${SKY.map((f) => f.label).join(' | ')} -> ${out}`);
+}
+
 await mkdir(OUT, { recursive: true });
 const only = process.argv.slice(2);
 const want = (name) => !only.length || only.includes(name);
@@ -1194,6 +1321,10 @@ if (want('dressed')) {
 if (want('flanks')) {
     await drawFlanks('wide', 16 / 9, 420);
     await drawFlanks('tall', 9 / 19.5, 620);
+}
+if (want('sky')) {
+    await drawSky('wide', 16 / 9, 420);
+    await drawSky('tall', 9 / 19.5, 620);
 }
 if (want('map')) await drawMap();
 if (want('ambient')) await drawAmbient();

@@ -48,6 +48,8 @@ const { createBreachView } = await import('../www/titan/js/breachview.js');
 const { createRubbleView } = await import('../www/titan/js/rubbleview.js');
 const { createBackdropView } = await import('../www/titan/js/backdropview.js');
 const { createLineView } = await import('../www/titan/js/lineview.js');
+const { createNavyView } = await import('../www/titan/js/navyview.js');
+const { createBomberView } = await import('../www/titan/js/bomberview.js');
 
 const DEG = Math.PI / 180;
 
@@ -77,6 +79,8 @@ beforeAll(async () => {
     createRubbleView(built.scene, CONFIG);
     createBackdropView(built.scene, CONFIG);
     createLineView(built.scene, CONFIG);
+    createNavyView(built.scene, CONFIG);
+    createBomberView(built.scene, CONFIG);
     built.scene.updateMatrixWorld(true);
 });
 afterAll(() => { delete globalThis.THREE; });
@@ -116,7 +120,7 @@ describe('the fog itself', () => {
 describe('everything in the scene', () => {
     test('the scene is the whole of it: the airfield, the bay, the city and the storm, four titans, the gun, the tracers, the sky', () => {
         const names = new Set(drawn().map((o) => o.name));
-        for (const name of ['ground', 'ridge', 'parapet', 'runway', 'runway-paint', 'runway-lights', 'paved', 'craters', 'parapet-cap', 'airliners', 'airliners-down', 'masts', 'masts-down', 'mast-lamps', 'trucks', 'trucks-down', 'control-shaft', 'control-cab', 'hangars', 'fuel-tanks', 'seawall', 'ship', 'city-rubble', 'wheel-gondolas', 'soldier-rifles', 'soldier-flashes', 'trench', 'trench-sandbags', 'sea', 'sea-far', 'city', 'wheel-rim', 'wheel-spoke', 'wheel-leg', 'wheel-lamps', 'wheel-pier', 'city-glows', 'rain', 'lightning', 'neighbor-base', 'neighbor-barrel', 'neighbor-shield', 'neighbor-sandbags', 'ambient-aircraft-fuselage', 'ambient-transport-wing', 'wreckage-slab', 'splash-ring', 'motes', 'mote-lumps', 'breach-slabs', 'breach-pits', 'breach-glow', 'boulders', 'boulder-glow', 'ambient-ash', 'casings', 'searchlight-housing', 'searchlight-beam', 'radar', 'windsock-sock', 'gulls', 'ambient-tracers', 'ambient-sparks', 'ambient-glows', 'ambient-smoke', 'ambient-embers', 'sky', 'tracers', 'bursts', 'strike-marker', 'strike-flare', 'strike-glow', 'strike-smoke', 'fuselage', 'wing', 'emblem-rockets-part', 'emblem-flak-part', 'emblem-lance-part', 'icon-tick', 'rocket-body', 'rocket-flame', 'rocket-glow', 'lance-beam', 'weapon-glow', 'weapon-smoke', 'barrel', 'ammo-can', 'feed', 'rockets-tube', 'flak-brake', 'lance-rail', 'pelvis-box', 'kneeL-box', 'seam-head', 'blot-L', 'sun-disc', 'sun-halo', 'clouds-low', 'clouds-high', 'city-plumes', 'far-hills', 'far-bridge', 'far-port', 'howitzers', 'howitzer-barrels', 'line-crates', 'line-tents', 'line-masts', 'line-lamp', 'line-paths', 'helicopter-body', 'helicopter-rotor', 'helicopter-tail-rotor', 'line-flashes', 'line-tracers']) {
+        for (const name of ['ground', 'ridge', 'parapet', 'runway', 'runway-paint', 'runway-lights', 'paved', 'craters', 'parapet-cap', 'airliners', 'airliners-down', 'masts', 'masts-down', 'mast-lamps', 'trucks', 'trucks-down', 'control-shaft', 'control-cab', 'hangars', 'fuel-tanks', 'seawall', 'ship', 'city-rubble', 'wheel-gondolas', 'soldier-rifles', 'soldier-flashes', 'trench', 'trench-sandbags', 'sea', 'sea-far', 'city', 'wheel-rim', 'wheel-spoke', 'wheel-leg', 'wheel-lamps', 'wheel-pier', 'city-glows', 'rain', 'lightning', 'neighbor-base', 'neighbor-barrel', 'neighbor-shield', 'neighbor-sandbags', 'ambient-aircraft-fuselage', 'ambient-transport-wing', 'wreckage-slab', 'splash-ring', 'motes', 'mote-lumps', 'breach-slabs', 'breach-pits', 'breach-glow', 'boulders', 'boulder-glow', 'ambient-ash', 'casings', 'searchlight-housing', 'searchlight-beam', 'radar', 'windsock-sock', 'gulls', 'ambient-tracers', 'ambient-sparks', 'ambient-glows', 'ambient-smoke', 'ambient-embers', 'sky', 'tracers', 'bursts', 'strike-marker', 'strike-flare', 'strike-glow', 'strike-smoke', 'fuselage', 'wing', 'emblem-rockets-part', 'emblem-flak-part', 'emblem-lance-part', 'icon-tick', 'rocket-body', 'rocket-flame', 'rocket-glow', 'lance-beam', 'weapon-glow', 'weapon-smoke', 'barrel', 'ammo-can', 'feed', 'rockets-tube', 'flak-brake', 'lance-rail', 'pelvis-box', 'kneeL-box', 'seam-head', 'blot-L', 'sun-disc', 'sun-halo', 'clouds-low', 'clouds-high', 'city-plumes', 'far-hills', 'far-bridge', 'far-port', 'howitzers', 'howitzer-barrels', 'line-crates', 'line-tents', 'line-masts', 'line-lamp', 'line-paths', 'helicopter-body', 'helicopter-rotor', 'helicopter-tail-rotor', 'line-flashes', 'line-tracers', 'warship', 'warship-turret', 'warship-barrel', 'navy-flashes', 'bomber', 'contrails']) {
             expect([name, names.has(name)]).toEqual([name, true]);
         }
         expect(drawn().length).toBeGreaterThan(100);
@@ -163,7 +167,12 @@ describe('everything in the scene', () => {
         // howitzer's muzzle, and the helicopters' tracers). THE BRIDGE, THE
         // PORT, THE HOWITZERS, THE CRATES, THE TENTS, THE MASTS AND THEIR
         // LAMPS, AND THE HELICOPTERS ARE NOT ON IT.
-        expect([...exempt].sort()).toEqual(['ambient-embers', 'ambient-glows', 'ambient-smoke', 'ambient-sparks', 'ambient-tracers', 'boulder-glow', 'breach-glow', 'bursts', 'city-glows', 'city-plumes', 'clouds-high', 'clouds-low', 'far-hills', 'lance-beam', 'lightning', 'line-flashes', 'line-tracers', 'rocket-glow', 'seam', 'searchlight-beam', 'sky', 'soldier-flashes', 'strike-flare', 'strike-glow', 'strike-smoke', 'sun-disc', 'sun-halo', 'tracers', 'weapon-glow', 'weapon-smoke', 'wheel-lamps']);
+        // The warship and the bombers (2026-11-25) added two: the flashes at
+        // the warship's muzzles and the blooms where its shells come down
+        // (light), and the contrails (the sky's own color, as the clouds
+        // are). THE WARSHIP, ITS TURRETS AND BARRELS, AND THE BOMBERS ARE
+        // NOT ON IT.
+        expect([...exempt].sort()).toEqual(['ambient-embers', 'ambient-glows', 'ambient-smoke', 'ambient-sparks', 'ambient-tracers', 'boulder-glow', 'breach-glow', 'bursts', 'city-glows', 'city-plumes', 'clouds-high', 'clouds-low', 'contrails', 'far-hills', 'lance-beam', 'lightning', 'line-flashes', 'line-tracers', 'navy-flashes', 'rocket-glow', 'seam', 'searchlight-beam', 'sky', 'soldier-flashes', 'strike-flare', 'strike-glow', 'strike-smoke', 'sun-disc', 'sun-halo', 'tracers', 'weapon-glow', 'weapon-smoke', 'wheel-lamps']);
     });
 
     test('nobody stands idle beside the gun: the two gray-box figures are gone from the airfield', () => {

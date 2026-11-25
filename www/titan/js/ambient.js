@@ -315,14 +315,17 @@ export function wreckageAt(piece, time, wreckage) {
 // ---- The answering layer: the neighboring guns ------------------------------------
 
 /**
- * Which titan the neighbors fire at: the nearest living one that has
- * EMERGED, or null. Never one the fog is still hiding, so a gun that turns
- * gives nothing away.
+ * Which titan the neighbors fire at: the nearest living one that is OUT
+ * (main.js: any of it above the ground, or with the fog on, emerged from
+ * it), or null. So they open up as one starts to climb out (Steve's QA,
+ * 2026-11-25), and a gun that turns never gives away one still hidden.
  */
 export function gunTarget(titans) {
     let best = null;
     for (const titan of titans) {
-        if (!titan.living || titan.stage !== 'emerged') continue;
+        // OUT of the ground (main.js says so), not merely through some fog
+        // stage: the line opens up as a titan starts to climb out.
+        if (!titan.living || !titan.out) continue;
         if (!best || titan.range < best.range) best = titan;
     }
     return best;

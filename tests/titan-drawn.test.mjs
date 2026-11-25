@@ -888,9 +888,10 @@ describe('the seams', () => {
         mid.forEach((v, i) => expect(v).toBeCloseTo((fog[i] + seam[i]) / 2, 9));
     });
 
-    test('the view sets them from the titan\'s own distance', () => {
+    test('in the fog the view dims them by the titan\'s own distance', () => {
+        const foggy = { ...CONFIG, fog: { ...CONFIG.fog, on: true } };
         const build = buildOf('walker', CONFIG.titans);
-        const titan = createTitanView(build, CONFIG);
+        const titan = createTitanView(build, foggy);
         const lane = laneById(lanes, 3);
         const far = placeStanding(build, lane, 0, CONFIG.gait);
         titan.apply(far.pose, far.place);
@@ -898,6 +899,52 @@ describe('the seams', () => {
         const near = placeStanding(build, lane, lane.length, CONFIG.gait);
         titan.apply(near.pose, near.place);
         expect(titan.seam.color.getHex(THREE.SRGBColorSpace)).toBe(CONFIG.titans.look.seam);
+    });
+
+    test('WITH THE FOG OFF, AS IT SHIPS, AN EMBER IS AN EMBER AT ANY DISTANCE (Steve\'s QA, 2026-11-25: far titans were dark)', () => {
+        expect(CONFIG.fog.on).toBe(false);
+        const build = buildOf('apex', CONFIG.titans);
+        const titan = createTitanView(build, CONFIG);
+        const lane = laneById(lanes, 3);
+        for (const walked of [0, lane.length / 2, lane.length]) {
+            const placed = placeStanding(build, lane, walked, CONFIG.gait);
+            titan.apply(placed.pose, placed.place);
+            expect([walked, titan.seam.color.getHex(THREE.SRGBColorSpace)]).toEqual([walked, CONFIG.titans.look.seam]);
+        }
+        for (const d of [CONFIG.stages.release, 1000]) expect(at(d)).toEqual(fog);
+        expect(seamColorAt(CONFIG.stages.release, CONFIG.stages, CONFIG.titans.look.seam, CONFIG.fog.color, CONFIG.fog)).toEqual(seam);
+    });
+
+    test('A VIEW HANDED ON FROM A TITAN THAT CRUMBLED IS WHOLE AGAIN, seams and all, for a titan of the same kind or another (Steve\'s QA, 2026-11-25: "black blocky figures")', () => {
+        const lane = laneById(lanes, 3);
+        const seamsOf = (view) => {
+            const out = [];
+            view.group.traverse((node) => { if (node.isMesh && /^seam-/.test(node.name)) out.push(node); });
+            return out;
+        };
+        const scalesOf = (view) => {
+            const out = [];
+            view.group.traverse((node) => { if (node.isMesh) out.push(`${node.name}:${node.visible ? node.scale.toArray().map((v) => v.toFixed(4)).join(',') : 'hidden'}`); });
+            return out.sort();
+        };
+        for (const [first, next] of [['walker', 'brute'], ['walker', 'walker'], ['apex', 'strider']]) {
+            const view = createTitanView(buildOf(first, CONFIG.titans), CONFIG);
+            const fell = placeStanding(view.build, lane, lane.length, CONFIG.gait);
+            view.apply(fell.pose, fell.place, { share: 0, crumble: 1 });
+            expect(seamsOf(view).every((mesh) => !mesh.visible)).toBe(true);
+            // Handed to the next titan, as main.js viewFor does.
+            const build = buildOf(next, CONFIG.titans);
+            view.rebuild(build);
+            const placed = placeStanding(build, lane, 0, CONFIG.gait);
+            view.apply(placed.pose, placed.place, { share: 1, crumble: 0 });
+            const shown = seamsOf(view);
+            expect(shown.length).toBe(5);
+            for (const mesh of shown) expect([first, next, mesh.name, mesh.visible]).toEqual([first, next, mesh.name, true]);
+            // And it is exactly what a fresh view of that kind is.
+            const fresh = createTitanView(build, CONFIG);
+            fresh.apply(placed.pose, placed.place, { share: 1, crumble: 0 });
+            expect(scalesOf(view)).toEqual(scalesOf(fresh));
+        }
     });
 });
 

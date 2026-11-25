@@ -58,9 +58,10 @@ function rockGeometry(seed, rock) {
 }
 
 /** A seam's color at a distance, as seen: the fog's color far off, its own
- *  up close. Plain [r, g, b] from two 0xrrggbb numbers. */
-export function seamColorAt(distance, stages, seamColor, fogColor) {
-    const k = seamVisibility(distance, stages);
+ *  up close, and its own at any distance when the fog is off (`fog`, the
+ *  config's). Plain [r, g, b] from two 0xrrggbb numbers. */
+export function seamColorAt(distance, stages, seamColor, fogColor, fog = null) {
+    const k = seamVisibility(distance, stages, fog);
     const out = [];
     for (const shift of [16, 8, 0]) {
         const far = ((fogColor >> shift) & 255) / 255;
@@ -185,7 +186,15 @@ export function createTitanView(build, config) {
             lay(boxes[bone.name], boxOf(next, bone));
         }
         for (const which of ['L', 'R']) lay(knees[which], kneeBoxOf(next));
-        for (const { entry, mesh } of seams) lay(mesh, seamBoxOf(next, entry));
+        // SHOWN AGAIN. A view is handed from a titan that crumbled (which
+        // hid its seams) to the next one, and a new titan's crumble is the
+        // same nothing the reset below writes, so nothing else would ever
+        // show them: every titan drawn on a reused view was dark stone
+        // with no seams at all (Steve's QA, 2026-11-25).
+        for (const { entry, mesh } of seams) {
+            lay(mesh, seamBoxOf(next, entry));
+            mesh.visible = true;
+        }
         for (const { plate, mesh } of plates) {
             lay(mesh, pieceOn(boxOf(next, boneOf(plate.bone)), plate));
             mesh.visible = true;
@@ -272,7 +281,7 @@ export function createTitanView(build, config) {
         // Hotter as it is hurt, and then dimmed for its distance as before.
         const hot = seamHeat(share, look.seam, look.seamHot);
         const heated = (Math.round(hot[0] * 255) << 16) | (Math.round(hot[1] * 255) << 8) | Math.round(hot[2] * 255);
-        const [r, g, b] = seamColorAt(range, config.stages, heated, config.fog.color);
+        const [r, g, b] = seamColorAt(range, config.stages, heated, config.fog.color, config.fog);
         seam.color.setRGB(r, g, b, THREE.SRGBColorSpace);
 
         const frames = framesOf(made, pose, place);

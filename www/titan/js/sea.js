@@ -343,10 +343,10 @@ export function seaGrid(config, { mobile = false } = {}) {
  * with. The water's height is read at its bow, its stern and either beam,
  * and the ship is lifted to their middle and tipped by their differences:
  * `{ x, y, z, pitch, roll, heading }`, with `pitch` bow-up and `roll` to
- * starboard, and its list always on it.
+ * starboard, and its list always on it. `ship` is the freighter unless
+ * another is named (the warship, navy.js).
  */
-export function shipAt(seconds, size, config) {
-    const ship = config.sea.ship;
+export function shipAt(seconds, size, config, ship = config.sea.ship) {
     const sea = config.sea;
     // Its bow is toward `heading`, a bearing from -z round to +x.
     const fx = Math.sin(ship.heading);

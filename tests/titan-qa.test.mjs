@@ -89,7 +89,7 @@ describe('what an address asks for', () => {
             pose: 'walker', distance: 200, look: 'up', stage: null, walk: null, fog: false, stats: true, frozen: true,
             start: null, difficulty: null, card: null, end: null, strike: null, weapon: null, shot: null,
             weather: null, flash: null, wheel: null, thin: false, ambient: null, fogOn: false, death: null, rise: null,
-            zoom: null, yaw: null, sound: false, board: false
+            zoom: null, yaw: null, sound: false, board: false, navy: false, bombers: false
         });
         expect(ask('?look=down').look).toBeNull();
     });
@@ -367,5 +367,14 @@ describe('the sound\'s addresses (TASKS T8)', () => {
         expect(ask('?boards').board).toBe(false);
         expect(ask('?board&sound=on&pose=walker&d=300')).toMatchObject({ board: true, sound: true, pose: 'walker', distance: 300 });
         expect(NO_QA.board).toBe(false);
+    });
+});
+
+describe('the warship\'s and the bombers\' addresses (2026-11-25)', () => {
+    test('?navy and ?bombers, with or without a value, beside any other address, and neither by default', () => {
+        expect(ask('?navy')).toMatchObject({ navy: true, bombers: false });
+        expect(ask('?bombers=1&navy&yaw=40')).toMatchObject({ navy: true, bombers: true, yaw: 40 * Math.PI / 180 });
+        expect(ask('?navys')).toMatchObject({ navy: false });
+        expect(NO_QA).toMatchObject({ navy: false, bombers: false });
     });
 });

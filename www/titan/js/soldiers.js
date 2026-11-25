@@ -127,14 +127,15 @@ export function standing(member, lost) {
 }
 
 /**
- * What the soldiers are told: `aiming` is whether a living titan is near
- * enough to shoot at, and `braceAt` and `cheerAt` are when a foot last came
+ * What the soldiers are told: `aiming` is whether a living titan is OUT of
+ * the ground (main.js) and in reach of a rifle at all, so they open fire as
+ * one starts to climb out (Steve's QA, 2026-11-25), and `braceAt` and `cheerAt` are when a foot last came
  * down near the line and when a titan last fell (or -Infinity).
  */
 export function momentOf({ time, titans = [], braceAt = -Infinity, cheerAt = -Infinity }, soldiers) {
     return {
         time,
-        aiming: titans.some((titan) => titan.living && titan.range <= soldiers.aimFrom),
+        aiming: titans.some((titan) => titan.living && titan.out && titan.range <= soldiers.aimFrom),
         braceAt,
         cheerAt
     };

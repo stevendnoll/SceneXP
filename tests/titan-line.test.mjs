@@ -229,12 +229,15 @@ describe('the howitzers', () => {
         }
     });
 
-    test('nothing fires at an empty field, or with the background off', () => {
-        const living = [{ living: true }];
+    test('nothing fires at an empty field, at a titan still in the ground, or with the background off', () => {
+        const living = [{ living: true, out: true }];
         expect(L.busy(living, 0.65)).toBe(0.65);
+        // Released, but nothing of it above the ground yet.
+        expect(L.busy([{ living: true, out: false }], 1)).toBe(0);
+        expect(L.busy([{ living: true, out: false }, { living: true, out: true }], 1)).toBe(1);
         expect(L.busy(living, 0)).toBe(0);
         expect(L.busy([], 1)).toBe(0);
-        expect(L.busy([{ living: false }], 1)).toBe(0);
+        expect(L.busy([{ living: false, out: true }], 1)).toBe(0);
         expect(L.busy(living, 7)).toBe(1);
     });
 });
@@ -461,7 +464,7 @@ describe('the shapes, on real three', () => {
 
         // A titan on the field: every gun fires what the plan says, no more.
         view.reset();
-        const titans = [{ living: true, stage: 'emerged', range: 300, chest: [20, 60, -300] }];
+        const titans = [{ living: true, out: true, stage: 'emerged', range: 300, chest: [20, 60, -300] }];
         const plan = L.firePlan(K.howitzers, K.howitzer);
         let kicked = 0;
         let toward = 0;
@@ -529,7 +532,7 @@ describe('WHAT THE LINE FIRES IS TOLD TO THE SOUND, ONCE (T8 round 2)', () => {
     test('each howitzer\'s shell from its muzzle and each helicopter\'s round, as many as are drawn, and the reports empty when taken', async () => {
         const { createLineView } = await import('../www/titan/js/lineview.js');
         const view = createLineView(new THREE.Scene(), CONFIG, { motes: { emit: () => {} } });
-        const titans = [{ living: true, stage: 'emerged', range: 300, chest: [20, 60, -300] }];
+        const titans = [{ living: true, out: true, stage: 'emerged', range: 300, chest: [20, 60, -300] }];
         for (let t = 0; t <= 60; t += 1 / 30) view.sync({ time: t, clock: t, delta: 1 / 30, titans, strength: 0.65 });
         const heard = view.takeHeard();
         const state = view.state();

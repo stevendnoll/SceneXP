@@ -133,7 +133,7 @@ describe('where they stand', () => {
         expect(ahead.length).toBeGreaterThanOrEqual(1);
         // And every one of them is a soldier of the line, who aims and fires
         // when there is something to fire at.
-        const moment = S.momentOf({ time: 3, titans: [{ living: true, range: 300 }] }, SOLDIERS);
+        const moment = S.momentOf({ time: 3, titans: [{ living: true, out: true, range: 300 }] }, SOLDIERS);
         for (const spot of ahead) expect(S.stanceOf(spot, moment, SOLDIERS).pose).toBe('aim');
     });
 
@@ -280,10 +280,12 @@ describe('how they stand', () => {
     test('they aim only at a living titan that is near enough, and stand easy otherwise', () => {
         const moment = (titans) => S.momentOf({ time: 5, titans }, SOLDIERS);
         expect(moment([]).aiming).toBe(false);
-        expect(moment([{ living: true, range: SOLDIERS.aimFrom + 1 }]).aiming).toBe(false);
-        expect(moment([{ living: true, range: SOLDIERS.aimFrom }]).aiming).toBe(true);
-        expect(moment([{ living: false, range: 100 }]).aiming).toBe(false);
-        expect(moment([{ living: false, range: 100 }, { living: true, range: 300 }]).aiming).toBe(true);
+        expect(moment([{ living: true, out: true, range: SOLDIERS.aimFrom + 1 }]).aiming).toBe(false);
+        expect(moment([{ living: true, out: true, range: SOLDIERS.aimFrom }]).aiming).toBe(true);
+        expect(moment([{ living: false, out: true, range: 100 }]).aiming).toBe(false);
+        expect(moment([{ living: false, out: true, range: 100 }, { living: true, out: true, range: 300 }]).aiming).toBe(true);
+        // Released and near, but nothing of it out of the ground yet.
+        expect(moment([{ living: true, out: false, range: 300 }]).aiming).toBe(false);
         expect(S.stanceOf(one, still, SOLDIERS)).toEqual({ pose: 'down', hop: 0, lean: 0 });
         expect(S.stanceOf(one, { ...still, aiming: true }, SOLDIERS)).toEqual({ pose: 'aim', hop: 0, lean: 0 });
         // With nothing said of when, nobody has ducked or cheered.
@@ -553,7 +555,7 @@ describe('as they are drawn, on real three.js', () => {
     const matrix = () => new THREE.Matrix4();
     const drawn = (mesh, i) => { const m = matrix(); mesh.getMatrixAt(i, m); return Math.abs(m.determinant()) > 0; };
     const placeOf = (mesh, i) => { const m = matrix(); mesh.getMatrixAt(i, m); return new THREE.Vector3().setFromMatrixPosition(m); };
-    const near = [{ living: true, range: 300 }];
+    const near = [{ living: true, out: true, range: 300 }];
 
     test('THE SHARED CROWD PART DRAWS THEM: every soldier a member, in a dozen or so instanced pieces, a rifle and a flash each', () => {
         expect(view.state().ready).toBe(true);

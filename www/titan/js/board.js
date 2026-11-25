@@ -30,14 +30,14 @@ export const AT_GUN = Object.freeze([
 ]);
 export const ON_FIELD = Object.freeze([
     'stone', 'dirt', 'airburst', 'blast', 'bomb', 'footfall', 'rumble', 'breach', 'roar', 'heave', 'groan',
-    'death', 'fall', 'hurl', 'shatter', 'impact', 'neighbor', 'howitzer', 'launch', 'collapse', 'thunder'
+    'death', 'fall', 'hurl', 'shatter', 'impact', 'neighbor', 'howitzer', 'naval', 'launch', 'shellfall', 'collapse', 'thunder'
 ]);
-export const MOVING = Object.freeze(['jet', 'incoming', 'airliner']);
+export const MOVING = Object.freeze(['jet', 'incoming', 'airliner', 'drone']);
 /** The three distances a field voice is played at, in meters, and the
  *  further ones for what is only ever far off. */
 export const DISTANCES = Object.freeze([80, 300, 650]);
 export const FAR = Object.freeze([1100, 1700, 2400]);
-const FAR_VOICES = new Set(['collapse', 'thunder']);
+const FAR_VOICES = new Set(['collapse', 'thunder', 'shellfall']);
 /** How far a field voice is played at. */
 export const distancesOf = (voice) => (FAR_VOICES.has(voice) ? FAR : DISTANCES);
 
@@ -53,7 +53,9 @@ export const SEQUENCES = Object.freeze([
     { name: 'strike', label: 'An air strike' },
     { name: 'flyover', label: 'Jets, then a transport' },
     { name: 'line', label: 'The line firing' },
-    { name: 'storm', label: 'Thunder, far then near' }
+    { name: 'storm', label: 'Thunder, far then near' },
+    { name: 'navy', label: 'The warship fires' },
+    { name: 'bombers', label: 'Bombers over' }
 ]);
 
 /** A titan of a sequence: a Walker 300 meters out, straight ahead. */
@@ -170,6 +172,23 @@ export function boardSequence(name, listener, config, rng = Math.random) {
     } else if (name === 'storm') {
         add('thunder', spot(2300, -30), 0);
         add('thunder', spot(1150, 25), 8);
+    } else if (name === 'navy') {
+        // A salvo from where the warship lies, its turrets a moment apart,
+        // and its shells coming down in the city.
+        const ship = config.navy.ship;
+        for (let i = 0; i < config.navy.turrets.length; i++) {
+            add('naval', [ship.x, 14, ship.z], i * config.navy.fire.ripple);
+            add('shellfall', spot(1500, -8 + i * 4), i * config.navy.fire.ripple + config.navy.shells.flight);
+        }
+    } else if (name === 'bombers') {
+        // A flight's way, as the first one goes: from behind the seat and
+        // out over the city.
+        const B = config.bombers;
+        const from = [-800, B.height, B.from.z];
+        const to = [450, B.height + B.climb, B.to.z];
+        const d = to.map((v, i) => v - from[i]);
+        const seconds = Math.hypot(...d) / B.speed;
+        cues.push(pathCue('drone', (t) => (t >= 0 && t <= seconds ? from.map((v, i) => v + d[i] * t / seconds) : null), 0, seconds, 0, listener, S, { rng }));
     }
     return { cues, firing };
 }

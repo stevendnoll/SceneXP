@@ -407,8 +407,10 @@ export function hear(hearing, events, listener, S, {
  * (`happenings`): `{ kind: 'piece', piece }` for a set piece begun
  * (ambient.js), `{ kind: 'round', point }` for a neighbor's or a
  * helicopter's round, `{ kind: 'howitzer', point }`, `{ kind: 'stroke' }`
- * for lightning, and `{ kind: 'topple', point, after }` for a tower in the
- * city coming down. `time` is the setting's clock, `pieces` the config's
+ * for lightning, `{ kind: 'topple', point, after }` for a tower in the
+ * city coming down, `{ kind: 'naval', point }` and `{ kind: 'shellfall',
+ * point }` for the warship's guns and its shells landing, and `{ kind:
+ * 'flight', positionAt, from, to, now }` for bombers setting out. `time` is the setting's clock, `pieces` the config's
  * `ambient.pieces`, `storm` the lightning's range (`{ near, far, closing }`,
  * how far into the storm, 0 to 1).
  */
@@ -426,6 +428,14 @@ export function hearSetting(hearing, happenings, listener, S, { time = 0, pieces
     for (const one of happenings) {
         if (one.kind === 'round') say('neighbor', one.point);
         else if (one.kind === 'howitzer') say('howitzer', one.point);
+        else if (one.kind === 'naval') say('naval', one.point);
+        else if (one.kind === 'shellfall') say('shellfall', one.point);
+        else if (one.kind === 'flight' && one.positionAt) {
+            // A flight of bombers, followed over by its leader's way, on the
+            // setting's own clock (`now`).
+            const cue = pathCue('drone', one.positionAt, one.from, one.to, one.now === undefined ? time : one.now, listener, S, { rng, calm });
+            if (cue) cues.push(cue);
+        }
         else if (one.kind === 'topple') say('collapse', one.point, { after: one.after || 0 });
         else if (one.kind === 'stroke' && storm) {
             // Somewhere in the lightning's own range, nearer as the storm

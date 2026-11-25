@@ -283,7 +283,8 @@ export function heliAside(spot, helis) {
 }
 
 /** How much of the line's shooting there is, 0 to 1: the background's own
- *  strength, and none of it once a run has no titan left to shoot at. */
+ *  strength, and none of it until a titan is OUT of the ground, or once a
+ *  run has no titan left to shoot at. */
 export function busy(titans, strength) {
-    return titans.some((titan) => titan.living) ? clamp01(strength) : 0;
+    return titans.some((titan) => titan.living && titan.out) ? clamp01(strength) : 0;
 }

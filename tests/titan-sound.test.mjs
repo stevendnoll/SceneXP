@@ -431,6 +431,14 @@ describe('THE BIGGEST GUN ON THE FIELD SOUNDS DEEPER THAN THE SMALLEST (Steve\'s
         expect(heardShare(howitzer, 0, 400)).toBeGreaterThan(heardShare(howitzer, 1000, 24000) * 2);
     });
 
+    test('THE WARSHIP\'S MAIN GUNS ARE DEEPER STILL: as the ear hears them, under the howitzer\'s pitch, a boom and not a knock, and not hollow', () => {
+        const naval = heardLines(S.voices.naval.layers);
+        expect(heardCenter(naval)).toBeLessThan(heardCenter(howitzer));
+        expect(heardShare(naval, 0, 400)).toBeGreaterThan(heardShare(naval, 1000, 24000) * 2);
+        const onset = (voice) => heardShare(heardLines(S.voices[voice].layers, { onset: true }), 600, 2000);
+        expect(onset('naval')).toBeLessThan(onset('gun'));
+    });
+
     test('NOT HOLLOW: at the instant it fires, less of it is in the knock\'s range (600 hertz to 2 kilohertz) than the machine gun\'s own round has', () => {
         // The hollow was a band of noise at 750 hertz, two thirds of what
         // was heard as the shot went off.
@@ -717,7 +725,7 @@ describe('THE SETTING, ON ITS OWN QUIETER BUS (round 2)', () => {
         ]);
         expect(cues.map((c) => c.voice)).toEqual(['neighbor', 'howitzer', 'collapse']);
         expect(cues[2].delay).toBeCloseTo(2.9 + Math.hypot(200, 13, 1400) / 343, 3);
-        for (const voice of ['neighbor', 'howitzer', 'collapse', 'launch', 'airliner', 'thunder']) {
+        for (const voice of ['neighbor', 'howitzer', 'collapse', 'launch', 'airliner', 'thunder', 'naval', 'shellfall', 'drone']) {
             expect([voice, S.voices[voice].bus]).toEqual([voice, 'setting']);
         }
     });
@@ -772,6 +780,17 @@ describe('THE SETTING, ON ITS OWN QUIETER BUS (round 2)', () => {
         expect(heard([{ kind: 'piece', piece: { kind: 'wreckage', at: 0, from: [0, 30, -690], to: [-300, -8, -300] } }])).toEqual([]);
     });
 
+    test('A FLIGHT OF BOMBERS IS FOLLOWED OVER: the drone starts late by its first place, lasts as long as the flight, and crosses from one ear to the other', () => {
+        // From behind the seat on the left to far ahead on the right.
+        const positionAt = (t) => (t >= 100 && t <= 130 ? [-700 + 40 * (t - 100), 1000, 1400 - 128 * (t - 100)] : null);
+        const [cue] = hearSetting(createHearing(), [{ kind: 'flight', now: 100, from: 100, to: 130, positionAt }], EYE, S, { time: 7, rng: still });
+        expect(cue.voice).toBe('drone');
+        expect(cue.delay).toBeCloseTo(Math.hypot(-700, 1000 - 13, 1400) / 343, 2);
+        expect(cue.length).toBeGreaterThan(25);
+        expect(cue.path[0].pan).toBeLessThan(0);
+        expect(cue.path[cue.path.length - 1].pan).toBeGreaterThan(0);
+    });
+
     test('UNDER CALMER EFFECTS the loudest bangs are softened, and nothing else is', () => {
         for (const [voice, spec] of Object.entries(S.voices)) {
             const plain = cueOf(voice, null, EYE, S, { rng: still });
@@ -820,7 +839,9 @@ describe('THE RECIPES', () => {
             { kind: 'round', point: [-27, 13, -5] }, { kind: 'howitzer', point: [-80, 14, 30] },
             { kind: 'topple', point: [0, 0, -1300] }, { kind: 'stroke' },
             { kind: 'piece', piece: { kind: 'salvo', at: 0, rockets: [{ at: 0, from: [0, 16, 60], to: [0, 0, -650] }] } },
-            { kind: 'piece', piece: { kind: 'transport', at: 0 } }
+            { kind: 'piece', piece: { kind: 'transport', at: 0 } },
+            { kind: 'naval', point: [580, 0, -622] }, { kind: 'shellfall', point: [0, 30, -1500] },
+            { kind: 'flight', now: 0, from: 0, to: 30, positionAt: (t) => [-700 + 40 * t, 1000, 1400 - 120 * t] }
         ];
         for (const cue of hearSetting(createHearing(), happenings, EYE, S, {
             pieces: CONFIG.ambient.pieces, storm: { near: 1100, far: 2400, closing: 0.5 }, rng: still
@@ -980,7 +1001,7 @@ describe('EVERY SOUND HAS A VISIBLE TWIN (PRD 17.4)', () => {
         const main = await readFile(new URL('../www/titan/js/main.js', import.meta.url), 'utf8');
         const start = main.indexOf('function hearTheSetting(');
         const body = main.slice(start, main.indexOf('\n}\n', start));
-        for (const view of ['ambient', 'line', 'storm']) expect(body).toMatch(new RegExp(`${view}\\.takeHeard\\(\\)`));
+        for (const view of ['ambient', 'line', 'storm', 'navy', 'bombers']) expect(body).toMatch(new RegExp(`${view}\\.takeHeard\\(\\)`));
         // Taken before the sound is asked about, so nothing waits to be heard late.
         expect(body.indexOf('takeHeard')).toBeLessThan(body.indexOf('audio.isOn()'));
     });
@@ -1050,7 +1071,7 @@ describe('THE SOUND BOARD\'S SEQUENCES (board.js, a QA host only)', () => {
             expect([voice, boardCue(voice, near, EYE, S, still).delay > 0.2]).toEqual([voice, true]);
         }
         // Each moving voice is in a sequence.
-        const moved = new Set(['rubble', 'strike', 'flyover'].flatMap((name) => boardSequence(name, EYE, CONFIG, still).cues.map((c) => c.voice)));
+        const moved = new Set(['rubble', 'strike', 'flyover', 'bombers'].flatMap((name) => boardSequence(name, EYE, CONFIG, still).cues.map((c) => c.voice)));
         for (const voice of MOVING) expect([voice, moved.has(voice)]).toEqual([voice, true]);
     });
 });

@@ -536,8 +536,10 @@ export const TITAN_CONFIG = Object.freeze({
                 hold: { by: 'across' },
                 holdLow: { by: 'across' }
             },
-            // They aim and fire once a titan is nearer than this.
-            aimFrom: 560,
+            // They aim and fire at a titan that is out of the ground (config
+            // `line.outAbove`) and nearer than this: as far as any titan
+            // climbs out (the release is 700 meters).
+            aimFrom: 760,
             // A shot every so many seconds, each soldier at a pace of their
             // own, with a flash at the muzzle this long and this wide.
             fire: { every: [0.55, 1.7], flash: 0.06, size: 1.0, color: 0xffd9a0 },
@@ -1137,6 +1139,15 @@ export const TITAN_CONFIG = Object.freeze({
     // degrees on either hand, each at a bearing and a distance of its own
     // so no two are one clump. `x` and `z` are those, worked out.
     line: {
+        // WHEN THE LINE OPENS UP (Steve's QA, 2026-11-25: they waited for a
+        // titan to come near). A titan is OUT, and the whole line (the
+        // trench, the crews, the neighbors' guns, the helicopters and the
+        // howitzers) fires on it, once its head is `outAbove` meters over
+        // the ground. They aim at its chest once that is `chestAbove`
+        // meters up, and until then `belowHead` under the top of its head.
+        outAbove: 1,
+        chestAbove: 6,
+        belowHead: 3,
         // THE HOWITZERS: three to a flank, firing over the visitor's
         // shoulder into the city. `yaw` is where each points, to the right
         // of straight ahead. A barrel `barrel` long and `bore` thick,
@@ -1350,6 +1361,95 @@ export const TITAN_CONFIG = Object.freeze({
         reach: 640,
         core: 0xffd9a0,
         glow: 0xb3501c
+    },
+
+    // ---- The warship and the bombers (Steve, 2026-11-25) ---------------------
+
+    // THE WARSHIP (navy.js, navyview.js): "a warship in the bay firing its
+    // main guns". A cruiser lying broadside off the LEFT flank, 850 meters
+    // out at 65 degrees, its starboard side to the seat and its bow toward
+    // the city, riding the same swell as the freighter (sea.js shipAt).
+    // NOT THE RIGHT FLANK: from the seat, a ship's whole height is a thin
+    // band just under the horizon, and on the right the hangars, the fuel
+    // farm and the airliners at the barricade fill that band (the preview,
+    // 2026-11-25). Past sixty degrees on the left the water begins 150
+    // meters out and nothing stands in between (its stern is just clear of
+    // the nearest neighbor's sandbags). Placed where all of it and a margin
+    // is open water, 440 meters beyond the freighter (which stands in front
+    // of the last few degrees of its bow) and well outside every lane
+    // (tests/titan-navy). It is out of the frame at rest
+    // and in full view turned to the left, as the line's flanks are. Its
+    // bow is built toward -z, as the freighter's is.
+    navy: {
+        ship: {
+            x: -770, z: -359, heading: 25 * DEG, length: 170, beam: 19, hull: 11, draft: 5, list: 0,
+            color: 0x5d6266, deck: 0x4b5053, house: 0x6c7175, dark: 0x3c4043
+        },
+        // The three turrets, `along` meters from midships toward the bow,
+        // `lift` above the deck (the second stands over the first). Each is
+        // a housing `size` wide, tall and long, with `barrels` barrels
+        // `barrel` long, `apart` apart, raised `elevation`. A turret turns
+        // `turn` radians a second toward where the next salvo is aimed.
+        turrets: [{ along: 52, lift: 0 }, { along: 36, lift: 3.4 }, { along: -56, lift: 0 }],
+        turret: { size: [9, 3.6, 11], barrels: 3, barrel: 15, bore: 0.8, apart: 2.2, elevation: 0.14, turn: 0.35 },
+        // A SALVO every `every[0]` to `every[1]` seconds while a titan is
+        // out (line.js busy), the first `first` seconds in: the turrets
+        // one after another, `ripple` apart, each firing all its barrels
+        // at once. The barrels kick back `kick` meters and run out over
+        // `settle`. A flash at each turret's muzzles (never under calmer
+        // effects, and none within `gap` of the last), and smoke the wind
+        // takes. The same every run.
+        fire: {
+            every: [13, 19], first: 6, ripple: 0.45, seed: 4421, kick: 1.6, settle: 1.9,
+            flash: { size: 26, life: 0.24, swell: 0.2, color: 0xffd9a0, gap: 0.3 },
+            smoke: { puffs: 7, speed: [10, 22], size: [6, 12], life: [4, 7], grow: 3.4, drag: 0.8, wind: 5, color: 0xb2ada4 }
+        },
+        // WHERE THE SHELLS COME DOWN: in the city where the titans come
+        // from, `range` meters from the gun on a bearing between the two
+        // of `bearing`, each turret's `spread` meters from the salvo's
+        // mark, `flight` seconds after it fires: a bloom over the rooftops
+        // (`height` up) and dust. Never near a lane's own ground, so it is
+        // never taken for the visitor's air strike.
+        shells: {
+            flight: 4.8, range: [1300, 1800], bearing: [-24 * DEG, 12 * DEG], spread: 45, height: 30,
+            blast: { size: 70, life: 1.4, swell: 0.12, rise: 8, color: 0xffb468 },
+            dust: { puffs: 6, speed: [6, 14], size: [14, 26], life: [5, 8], grow: 2.6, drag: 0.7, wind: 6, color: 0x9d9284 }
+        }
+    },
+
+    // THE BOMBERS (bombers.js, bomberview.js): "bombers fly high overhead
+    // leaving contrails". A V of `count` heavy bombers now and then, from
+    // behind the seat and to one side out over the field and away over the
+    // city, `height` up: over the cloud deck (whose tops are under 860),
+    // and every point of the way inside the lens's far plane. Far ahead
+    // they are about 20 degrees up, inside a wide frame at rest, and
+    // overhead they are over the visitor.
+    bombers: {
+        first: 35, every: [100, 150], seed: 6113,
+        count: 3, height: 1000, climb: 40, speed: 125,
+        // Where a flight comes from and goes to: `from` behind the seat
+        // (z) and to one side (x, a range of distances from the middle),
+        // `to` far ahead and to the other side.
+        from: { x: [500, 1100], z: 1400 },
+        to: { x: [100, 800], z: -2450 },
+        // The V: each wingman `back` meters behind the one ahead and
+        // `aside` to its side.
+        formation: { back: 70, aside: 55 },
+        // A heavy bomber, its nose toward +z: in parts as the landmarks
+        // are (landmarks.js). Four engines on a long straight wing.
+        plane: { span: 44, length: 30, body: 3.4, chord: 6, tail: 15, fin: 6, color: 0x3d3f40 },
+        // ITS CONTRAILS: one behind each of its outer engines (`engines`
+        // meters either side), forming `gap` meters behind it, drawn
+        // every `step` seconds of the way, `width` meters wide when fresh
+        // and when old, and gone after `life` seconds: fading in over
+        // `form` and out over the last `fade` of their life. They drift
+        // with the wind (`drift` meters a second at its strongest), and
+        // are the sky's own color (backdrop.js skyTone: `mix` of the way
+        // to the zenith's, and `shade` of that), so the storm greys them.
+        trail: {
+            engines: 13, gap: 40, step: 1.2, width: [5, 70], life: 55, form: 2.5, fade: 0.4,
+            alpha: 0.85, drift: 4, mix: 0.75, shade: 1.12
+        }
     },
 
     // ---- The rules (TASKS T1) -------------------------------------------------
@@ -2721,6 +2821,44 @@ export const TITAN_CONFIG = Object.freeze({
                 layers: [
                     { noise: 'lowpass', hz: 300, q: -3, gain: 0.5, attack: 0.8, hold: 2.5, decay: 2, tremolo: { hz: 4, depth: 0.4 } },
                     { noise: 'bandpass', hz: 500, q: 0.8, gain: 0.2, attack: 0.6, hold: 2, decay: 1.5, tremolo: { hz: 9, depth: 0.6 } }
+                ]
+            },
+            // THE WARSHIP'S MAIN GUNS (Steve, 2026-11-25): deeper and longer
+            // than a howitzer, its depth carried by harmonics a small
+            // speaker can play (as the howitzer's is), heard two and a half
+            // seconds after the flash, and rolling off the water.
+            naval: {
+                bus: 'setting', keep: true, gap: 0.25, ref: 600, wet: 0.6, loud: true,
+                vary: { pitch: 0.06, level: 0.08 },
+                layers: [
+                    { tone: true, hz: 45, to: 26, glide: 0.5, gain: 0.85, attack: 0.004, decay: 0.6 },
+                    { tone: true, wave: 'sawtooth', hz: 38, to: 24, glide: 0.8, through: { type: 'lowpass', hz: 240, q: -3 }, gain: 0.55, attack: 0.004, decay: 0.45 },
+                    { noise: 'lowpass', hz: 420, to: 100, glide: 1, q: -3, gain: 0.6, attack: 0.003, decay: 0.8 },
+                    { noise: 'bandpass', hz: 1000, q: 0.5, gain: 0.1, attack: 0.0005, decay: 0.02 },
+                    { noise: 'lowpass', hz: 180, q: -3, gain: 0.4, at: 0.2, attack: 0.3, decay: 1.4, tremolo: { hz: 4, depth: 0.4 } }
+                ]
+            },
+            // Its shells coming down in the city, more than a kilometer and
+            // a half off: a crump, late and dull.
+            shellfall: {
+                bus: 'setting', gap: 0.15, ref: 1200, wet: 0.65, loud: true,
+                vary: { pitch: 0.08, level: 0.1 },
+                layers: [
+                    { tone: true, hz: 40, to: 25, glide: 0.5, gain: 0.4, attack: 0.01, decay: 0.7 },
+                    { noise: 'lowpass', hz: 300, q: -3, gain: 0.5, attack: 0.05, decay: 0.9, tremolo: { hz: 6, depth: 0.4 } },
+                    { noise: 'bandpass', hz: 500, q: 0.8, gain: 0.18, attack: 0.01, decay: 0.5 }
+                ]
+            },
+            // THE BOMBERS' DRONE, a kilometer up: many engines, two notes a
+            // little apart beating slowly, followed across the sky as they
+            // go (a share of the Doppler shift), and soft.
+            drone: {
+                bus: 'setting', keep: true, gap: 0, ref: 1200, wet: 0.5, sustain: true, doppler: 0.3,
+                vary: { pitch: 0.04, level: 0.05 },
+                layers: [
+                    { tone: true, wave: 'sawtooth', hz: 58, through: { type: 'lowpass', hz: 260, q: -3 }, gain: 0.14, attack: 3, decay: 2, tremolo: { hz: 3.1, depth: 0.25 } },
+                    { tone: true, wave: 'sawtooth', hz: 61, through: { type: 'lowpass', hz: 260, q: -3 }, gain: 0.1, attack: 3, decay: 2 },
+                    { noise: 'bandpass', hz: 420, q: 0.7, gain: 0.05, attack: 3, decay: 2 }
                 ]
             },
             // Thunder, from the lightning's own range: three to seven
