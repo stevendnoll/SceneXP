@@ -362,6 +362,85 @@ describe('THE BED IS ALWAYS QUIETER THAN THE VISITOR, AS THE EAR HEARS IT (PRD 7
     });
 });
 
+/**
+ * What the ear hears of a voice the moment it begins (every glide at its
+ * start, its highest, so depth is never flattered): `[hertz, energy]`
+ * lines, A-weighted. A tone is its wave's harmonics through its own filter;
+ * a noise layer is its filter's shape. Each layer's share is its gain
+ * squared over its time.
+ */
+function heardLines(layers, { onset = false } = {}) {
+    const lines = [];
+    for (const l of layers) {
+        // Over its whole time, or (`onset`) at its height, every layer at
+        // its peak together: the moment of the shot, as the ear meets it.
+        const time = onset ? 1 : l.attack / 3 + (l.hold || 0) + l.decay / 2;
+        if (l.tone) {
+            const parts = [];
+            for (let n = 1; n * l.hz < 24000 && n <= 400; n++) {
+                const a = l.wave === 'sawtooth' ? 2 / (Math.PI * n)
+                    : l.wave === 'triangle' ? (n % 2 ? 8 / (Math.PI * Math.PI * n * n) : 0)
+                        : l.wave === 'square' ? (n % 2 ? 4 / (Math.PI * n) : 0) : (n === 1 ? 1 : 0);
+                if (!a) continue;
+                const h = l.through ? H2(l.through.type, l.through.hz, l.through.q, n * l.hz) : 1;
+                parts.push([n * l.hz, a * a / 2 * h]);
+            }
+            const all = parts.reduce((sum, [, p]) => sum + p, 0);
+            for (const [f, p] of parts) lines.push([f, l.gain ** 2 * time * (p / all) * aWeight(f)]);
+        } else {
+            const parts = [];
+            for (let i = 0; i < 4000; i++) {
+                const f = (i + 0.5) / 4000 * 24000;
+                parts.push([f, H2(l.noise, l.hz, l.q, f)]);
+            }
+            const all = parts.reduce((sum, [, p]) => sum + p, 0);
+            for (const [f, p] of parts) lines.push([f, l.gain ** 2 * time * (p / all) * aWeight(f)]);
+        }
+    }
+    return lines;
+}
+const heardCenter = (lines) => lines.reduce((s, [f, e]) => s + f * e, 0) / lines.reduce((s, [, e]) => s + e, 0);
+const heardShare = (lines, lo, hi) => lines.filter(([f]) => f >= lo && f < hi).reduce((s, [, e]) => s + e, 0)
+    / lines.reduce((s, [, e]) => s + e, 0);
+
+describe('THE BIGGEST GUN ON THE FIELD SOUNDS DEEPER THAN THE SMALLEST (Steve\'s QA of round 2)', () => {
+    // "Their shots sound a little high-pitched and hollow. I'd expect a big
+    // cannon/artillery gun to have a deeper sounding blast." As the ear
+    // heard it, the howitzer was centered near 1 kHz, about where the
+    // machine gun is: its depth was a sine no small speaker plays.
+    const howitzer = heardLines(S.voices.howitzer.layers);
+    const gun = heardLines(S.voices.gun.layers);
+
+    test('as the ear hears it, from the moment it fires, a howitzer is centered at under 60 per cent of the machine gun\'s pitch', () => {
+        // It was 86 per cent when Steve heard it.
+        expect(heardCenter(howitzer)).toBeLessThan(heardCenter(gun) * 0.6);
+    });
+
+    test('more than twice as much of what is heard of it is under 400 hertz as over a kilohertz: a boom', () => {
+        // It was a fifth as much.
+        expect(heardShare(howitzer, 0, 400)).toBeGreaterThan(heardShare(howitzer, 1000, 24000) * 2);
+    });
+
+    test('NOT HOLLOW: at the instant it fires, less of it is in the knock\'s range (600 hertz to 2 kilohertz) than the machine gun\'s own round has', () => {
+        // The hollow was a band of noise at 750 hertz, two thirds of what
+        // was heard as the shot went off.
+        const onset = (voice) => heardShare(heardLines(S.voices[voice].layers, { onset: true }), 600, 2000);
+        expect(onset('howitzer')).toBeLessThan(onset('gun'));
+    });
+
+    test('ITS DEPTH IS HEARD, NOT ONLY PLAYED: a layer with harmonics between 80 and 300 hertz carries the low note to a speaker that cannot play it', () => {
+        const harmonic = S.voices.howitzer.layers.filter((l) => l.tone && l.wave && l.wave !== 'sine' && l.hz < 80);
+        expect(harmonic.length).toBeGreaterThan(0);
+        for (const l of harmonic) {
+            const lines = heardLines([l]);
+            expect(heardShare(lines, 80, 300)).toBeGreaterThan(0.5);
+        }
+        // And a phone, which plays almost nothing under 400, still has a
+        // real share of it to play.
+        expect(heardShare(howitzer, 400, 24000)).toBeGreaterThan(0.2);
+    });
+});
+
 describe('THE WIND GUSTS, AND THEN IT LULLS (Steve\'s QA of round 1, "constant")', () => {
     const G = S.bed.wind.gusts;
     /** Ten minutes of gusts from a seeded schedule. */

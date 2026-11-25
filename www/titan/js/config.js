@@ -2627,13 +2627,27 @@ export const TITAN_CONFIG = Object.freeze({
                 ]
             },
             // A howitzer on the flank, over the visitor's shoulder.
+            //
+            // STEVE'S QA OF ROUND 2 (2026-11-25): "a little high-pitched and
+            // hollow. I'd expect a big cannon to have a deeper sounding
+            // blast." As the ear hears it, it was centered near 1 kHz, about
+            // where the machine gun is: its depth was a 50 Hz sine no
+            // laptop or phone can play, and what was left was a band of
+            // noise at 750 Hz, a hollow knock. Now its depth is HEARD: a
+            // sawtooth whose harmonics at about 90 to 280 Hz make the ear
+            // hear the deep note even where the speaker cannot play it, a
+            // darker blast, the crack only a bite, and a low roll after.
+            // About as loud as before. tests/titan-sound holds it deeper
+            // than the machine gun as the ear hears it.
             howitzer: {
                 bus: 'setting', keep: true, gap: 0.2, ref: 150, wet: 0.5, loud: true,
                 vary: { pitch: 0.06, level: 0.08 },
                 layers: [
-                    { tone: true, hz: 50, to: 30, glide: 0.3, gain: 0.8, attack: 0.003, decay: 0.45 },
-                    { noise: 'lowpass', hz: 900, to: 200, glide: 0.5, q: -3, gain: 0.55, attack: 0.002, decay: 0.5 },
-                    { noise: 'bandpass', hz: 750, q: 0.8, gain: 0.28, attack: 0.001, decay: 0.06 }
+                    { tone: true, hz: 55, to: 32, glide: 0.4, gain: 0.8, attack: 0.003, decay: 0.5 },
+                    { tone: true, wave: 'sawtooth', hz: 46, to: 30, glide: 0.6, through: { type: 'lowpass', hz: 280, q: -3 }, gain: 0.5, attack: 0.003, decay: 0.35 },
+                    { noise: 'lowpass', hz: 480, to: 120, glide: 0.8, q: -3, gain: 0.6, attack: 0.002, decay: 0.55 },
+                    { noise: 'bandpass', hz: 1200, q: 0.5, gain: 0.1, attack: 0.0005, decay: 0.015 },
+                    { noise: 'lowpass', hz: 200, q: -3, gain: 0.35, at: 0.12, attack: 0.15, decay: 0.9, tremolo: { hz: 5, depth: 0.4 } }
                 ]
             },
             // A rocket of a salvo leaving the rails behind the line. Its
