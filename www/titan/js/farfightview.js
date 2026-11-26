@@ -20,14 +20,26 @@
  * everywhere (tests/titan-fog). It is put away while the fog is on and when
  * the background is turned off.
  *
- * FOR THE SOUND (T8): each blow, each gun's shot and rocket's hit, and its
- * fall are put in the outbox as they happen, for main.js to take.
+ * IT CLIMBS OUT OF BROKEN GROUND, as the field's titans do (TASKS T9a,
+ * Steve's look at the opening: the ground it came out of "looks like plain
+ * and flat"). The same heaved slabs round a scorched pit (breachview.js),
+ * coming up with its climb and set on the hill's own slope, the same earth
+ * and dust thrown at each moment of the climb (motes.js breachOf), and the
+ * same light up out of the pit as it cracks and heaves, none under calmer
+ * effects. Each arena keeps its pit until its next bout breaks it again.
+ *
+ * FOR THE SOUND (T8): each blow, each gun's shot and rocket's hit, its
+ * heave out of the ground, and its fall are put in the outbox as they
+ * happen, for main.js to take.
  */
 
 import { createBouts, titanAt, jointsAt, aimOf, firing, burstsBetween, tracersOf } from './farfight.min.js';
 import { createTitanView } from './titanview.min.js';
 import { createBursts } from './effects.min.js';
 import { seeded } from './stone.min.js';
+import { createBreachView } from './breachview.min.js';
+import { breachOf, climbDustOf } from './motes.min.js';
+import { cityGround } from './skyline.min.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -94,6 +106,13 @@ export function createFarFightView(scene, config, { motes = null } = {}) {
     group.add(tracers);
 
     const bursts = createBursts(group, config, { kinds: F.bursts, size: 40, name: 'far-flashes' });
+    // The ground it breaks: a breach for each arena, in the fight's own
+    // group, so it is put away with it.
+    const breaches = createBreachView(group, { ...config, breach: { ...config.breach, most: F.arenas.length } });
+    const groundAt = (x, z) => cityGround(x, z, config);
+    // How much of a recipe is thrown: the pool's own share (less on a
+    // phone), and less again under calmer effects.
+    const shareOf = (calm) => (motes && Number.isFinite(motes.share) ? motes.share : 1) * (calm ? config.ambient.calm : 1);
 
     let heard = [];
     let boutShown = first.k;
@@ -152,6 +171,18 @@ export function createFarFightView(scene, config, { motes = null } = {}) {
             firingNow = 0;
             return;
         }
+        // Where it climbs out, and the ground it breaks there, from the
+        // moment the bout begins.
+        const rising = bout.moves[0].stride;
+        const spot = rising.from;
+        // Sized to be read from a kilometer off (config `farfight.breach`):
+        // the broken ground, and what is thrown up out of it.
+        const size = bout.build.height * F.breach.ground;
+        const dusty = bout.build.height * F.breach.dust;
+        if (t >= 0) {
+            breaches.breakGround(bout.k, spot, size, rising.dir, { groundAt });
+            breaches.grow(bout.k, Math.min(1, t / bout.rise));
+        }
         now = titanAt(bout, t, config);
         titan.group.visible = Boolean(now);
         if (now) titan.apply(now.pose, now.place, { share: now.share, crumble: now.crumble });
@@ -159,10 +190,45 @@ export function createFarFightView(scene, config, { motes = null } = {}) {
         const aims = now ? bout.posts.map((post) => aimOf(bout, joints, post)) : [];
         const muzzleOf = (post) => [post.x, bout.ground + T.muzzle, post.z];
 
+        // THE DUST ROLLING OUT OF THE PIT while it climbs: a puff every
+        // `every` seconds. After a jump of the clock (the opening sets it
+        // part way into the climb) the puffs still alive are put back, each
+        // as old as it would be, so the dust is already standing.
+        const B = config.motes.breach;
+        // (A clock that has not moved, a pause or a held moment, has no
+        // puff due since the last: it throws nothing.)
+        if (motes && t >= 0) {
+            const jumped = last === null || t < last || t - last >= 1;
+            const from = jumped ? Math.max(0, t - B.dust.life[1]) : last;
+            const floor = groundAt(spot.x, spot.z);
+            const share = shareOf(calm);
+            for (let n = Math.floor(from / B.every) + 1; n * B.every <= Math.min(t, bout.rise); n++) {
+                const puff = climbDustOf(spot, dusty, F.seed + bout.k * 6151 + n, B, share)
+                    .map((one) => ({ ...one, at: [one.at[0], one.at[1] + floor, one.at[2]] }));
+                motes.emit(puff, time - (t - n * B.every));
+            }
+        }
+
         // What began since the last frame. Not after a jump of the clock
         // (a page brought back, an address that starts part way in), which
         // would set off everything at once.
         if (last !== null && t > last && t - last < 1) {
+            // Each moment of its climb throws up earth, slabs and dust from
+            // the pit, on the hill and not under it; its cracking and its
+            // heave light the pit; and the heave is heard.
+            const floor = groundAt(spot.x, spot.z);
+            config.rise.moments.forEach((moment, i) => {
+                const at = moment.at * bout.rise;
+                if (!(at > last && at <= t)) return;
+                const thrown = breachOf(spot, dusty, moment.kind, F.seed + bout.k * 977 + i, config.motes.breach, shareOf(calm));
+                if (motes) {
+                    motes.emit(thrown.map((one) => ({
+                        ...one, at: [one.at[0], one.at[1] + floor, one.at[2]], floor: one.floor === undefined ? undefined : one.floor + floor
+                    })), time);
+                }
+                if (!calm && (moment.kind === 'crack' || moment.kind === 'heave')) breaches.light(spot, size, floor);
+                if (moment.kind === 'heave') heard.push({ kind: 'farblow', point: [spot.x, floor, spot.z] });
+            });
             for (const move of bout.moves) {
                 if (move.kind !== 'strike' || !(move.lands > last && move.lands <= t)) continue;
                 const post = bout.posts[move.post];
@@ -250,6 +316,7 @@ export function createFarFightView(scene, config, { motes = null } = {}) {
         geometry.attributes.position.needsUpdate = true;
         geometry.attributes.color.needsUpdate = true;
         bursts.update(delta, seat);
+        breaches.update(delta, seat);
     }
 
     return {
@@ -257,6 +324,7 @@ export function createFarFightView(scene, config, { motes = null } = {}) {
         titan,
         tracers,
         bursts,
+        breaches,
         sync,
         show(on) {
             shown = Boolean(on);
@@ -276,7 +344,8 @@ export function createFarFightView(scene, config, { motes = null } = {}) {
             firing: firingNow,
             tracers: drawn,
             rockets: rockets.length,
-            shown: shown && strong
+            shown: shown && strong,
+            breaches: breaches.state()
         })
     };
 }

@@ -16,7 +16,7 @@ import { loadRealThree } from './helpers/real-three.mjs';
 const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
 const {
     GRAVITY, moteAt, riseOf, throwFor, shareOf, splashOf, foamRingAt, footfallOf, breachOf, shatterOf, impactOf,
-    plateOf, collapseOf, chunksOf, blastOf
+    plateOf, collapseOf, chunksOf, blastOf, climbDustOf
 } = await import('../www/titan/js/motes.js');
 const { createMoteView } = await import('../www/titan/js/moteview.js');
 const { buildScene } = await import('../www/titan/js/stage.js');
@@ -282,6 +282,44 @@ describe('a foot comes down', () => {
 describe('the ground breaks, a boulder, a plate and a tower', () => {
     const B = M.breach;
     const spot = { x: 0, z: -720 };
+
+    test('DUST ROLLS OUT OF THE PIT while a titan climbs (TASKS T9a): a puff of billows from round its edge, LOWER, SMALLER AND SLOWER than a burst\'s, and the same for the same seed', () => {
+        const puff = climbDustOf(spot, 100, 5, B);
+        expect(puff).toHaveLength(B.puff);
+        expect(climbDustOf(spot, 100, 5, B)).toEqual(puff);
+        expect(climbDustOf(spot, 100, 6, B)).not.toEqual(puff);
+        const D = B.dust;
+        for (const billow of puff) {
+            expect(billow.solid).toBeUndefined();
+            expect(billow.gravity).toBe(0);
+            // From round the pit's edge, out to a heave's reach.
+            const from = Math.hypot(billow.at[0] - spot.x, billow.at[2] - spot.z);
+            expect(from).toBeGreaterThanOrEqual(B.heave.wide * 0.5 - 1e-9);
+            expect(from).toBeLessThanOrEqual(B.heave.wide + 1e-9);
+            // Rising, and drifting outward, away from the pit.
+            expect(billow.v[1]).toBeGreaterThan(0);
+            expect((billow.at[0] - spot.x) * billow.v[0] + (billow.at[2] - spot.z) * billow.v[2]).toBeGreaterThan(0);
+            // Lower and slower than a burst's, and swelling less.
+            expect(billow.at[1]).toBeLessThanOrEqual(D.lift[1] / 2 + 1e-9);
+            expect(billow.v[1]).toBeLessThanOrEqual(D.rise[1] * B.roll.rise + 1e-9);
+            expect(billow.size).toBeGreaterThanOrEqual(D.size[0] * B.roll.size - 1e-9);
+            expect(billow.size).toBeLessThanOrEqual(D.size[1] * B.roll.size + 1e-9);
+            expect(billow.grow).toBe(B.roll.grow);
+            expect(D.colors).toContain(billow.color);
+        }
+        expect(B.roll.rise).toBeLessThan(1);
+        expect(B.roll.grow).toBeLessThan(2.6);
+        // A titan twice as tall rolls out dust twice the size, from twice as far.
+        const big = climbDustOf(spot, 200, 5, B);
+        big.forEach((billow, i) => {
+            expect(billow.size).toBeCloseTo(puff[i].size * 2, 9);
+            expect(Math.hypot(billow.at[0] - spot.x, billow.at[2] - spot.z)).toBeCloseTo(Math.hypot(puff[i].at[0] - spot.x, puff[i].at[2] - spot.z) * 2, 9);
+        });
+        // Less of it on a phone and under calmer effects, never none.
+        expect(climbDustOf(spot, 100, 5, { ...B, puff: 4 }, 0.5)).toHaveLength(2);
+        expect(climbDustOf(spot, 100, 5, B, 0.01)).toHaveLength(1);
+        expect(B.every).toBeGreaterThan(0.1);
+    });
 
     test('each moment of a climb is slabs thrown up and dust raised, from inside its own patch', () => {
         for (const kind of ['crack', 'slam', 'heave', 'step']) {

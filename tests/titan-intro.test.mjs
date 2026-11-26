@@ -485,6 +485,16 @@ describe('the opening on the page', () => {
         expect(main.getState().sceneTime).toBe(I.clock);
     });
 
+    test('THE CITY\'S TITAN IS ALREADY IN BROKEN GROUND AND ITS OWN DUST at the first frame (Steve\'s look at the opening: the ground was "plain and flat")', async () => {
+        await boot();
+        const before = main.getState().motes.emitted;
+        main.frame(1 / 60);
+        expect(main.getState().farFight.breaches).toMatchObject({ open: 1 });
+        // The dust a climb that far along has rolled out, put back at once.
+        const climbed = I.clock - CONFIG.farfight.first;
+        expect(main.getState().motes.emitted - before).toBeGreaterThanOrEqual(Math.floor(climbed / CONFIG.motes.breach.every));
+    });
+
     test('each caption is shown at its moment and HANDED TO A SCREEN READER ONCE', async () => {
         await boot();
         expect(shown('intro-caption')).toBe(false);

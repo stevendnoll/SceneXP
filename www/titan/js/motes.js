@@ -276,6 +276,36 @@ export function breachOf(spot, size, kind, seed, spec, share = 1) {
 }
 
 /**
+ * DUST ROLLING OUT OF THE PIT WHILE A TITAN CLIMBS (config `motes.breach`,
+ * `every`, `puff` and `roll`): one puff, `puff` billows of the breach's own
+ * dust, smaller and slower than a burst's (`roll`), rolling from round the
+ * pit's edge and drifting out low. One every `every`
+ * seconds of a climb hides the line where a body as big as a tower passes
+ * through flat ground, and the ground round it, from far off. `size` is the
+ * titan's height in meters, as for `breachOf`.
+ */
+export function climbDustOf(spot, size, seed, spec, share = 1) {
+    const random = seeded(seed);
+    const scale = size / 100;
+    const D = spec.dust;
+    const R = spec.roll;
+    const out = [];
+    for (let i = 0; i < shareOf(spec.puff, share); i++) {
+        const angle = random() * Math.PI * 2;
+        const from = spec.heave.wide * scale * (0.5 + 0.5 * random());
+        const away = pick(D.out, random()) * scale;
+        out.push({
+            at: [spot.x + Math.cos(angle) * from, pick(D.lift, random()) * scale * 0.5, spot.z + Math.sin(angle) * from],
+            v: [Math.cos(angle) * away, pick(D.rise, random()) * scale * R.rise, Math.sin(angle) * away],
+            size: pick(D.size, random()) * scale * R.size, life: pick(D.life, random()),
+            grow: R.grow, gravity: 0, drag: D.drag, wind: D.wind,
+            color: D.colors[Math.floor(random() * D.colors.length)]
+        });
+    }
+    return out;
+}
+
+/**
  * A BOULDER COMES APART IN THE AIR (config `motes.shatter`), shot down at
  * `point` while it was moving at `velocity`. Its pieces keep most of its
  * way and are thrown outward from its middle, in a puff of its own dust.

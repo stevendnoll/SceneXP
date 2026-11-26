@@ -8,7 +8,13 @@
  * the slabs come up with its climb and then stay until the next run.
  *
  * The slabs and the pit are lit and take the scene's fog, like the ground
- * they are made of. THE LIGHT THAT COMES UP OUT OF THE PIT is added light
+ * they are made of.
+ *
+ * ON GROUND THAT IS NOT FLAT (the other fight's, on Corner Office's hill:
+ * TASKS T9a, Steve's look at the opening): `breakGround` takes a `groundAt`,
+ * each slab is set on the ground under it, and the pit lies at the ground
+ * under its middle, tipped to the slope, so no side of it floats or sinks.
+ * The airfield's breaches have none, and are where they always were. THE LIGHT THAT COMES UP OUT OF THE PIT is added light
  * in a small pool of its own, which looks after its own fading as every
  * glow here does.
  */
@@ -48,6 +54,8 @@ export function createBreachView(scene, config) {
     const gone = new THREE.Matrix4().makeScale(0, 0, 0);
     const position = new THREE.Vector3();
     const turn = new THREE.Quaternion();
+    const upright = new THREE.Vector3(0, 1, 0);
+    const normal = new THREE.Vector3();
     const euler = new THREE.Euler(0, 0, 0, 'YXZ');
     const scale = new THREE.Vector3();
     const tint = new THREE.Color();
@@ -76,15 +84,15 @@ export function createBreachView(scene, config) {
         breach.spots.forEach((spot, i) => {
             const up = pushedAt(share, spot.at, M);
             // It comes up out of the ground: sunk by what is not yet pushed.
-            position.set(spot.x, spot.y - spot.height * (1 - up), spot.z);
+            position.set(spot.x, breach.under[i] + spot.y - spot.height * (1 - up), spot.z);
             turn.setFromEuler(euler.set(spot.tilt * up, spot.turn, 0));
             scale.set(spot.width * up, spot.height * up, spot.depth * up);
             slabs.setMatrixAt(breach.slot * M.count + i, matrix.compose(position, turn, scale));
         });
         slabs.instanceMatrix.needsUpdate = true;
         const wide = breach.pit.radius * pushedAt(share, 0, M);
-        position.set(breach.pit.x, lift, breach.pit.z);
-        turn.identity();
+        position.set(breach.pit.x, breach.floor + lift, breach.pit.z);
+        turn.copy(breach.tip);
         scale.set(wide, lift, wide);
         pits.setMatrixAt(breach.slot, matrix.compose(position, turn, scale));
         pits.instanceMatrix.needsUpdate = true;
@@ -94,14 +102,29 @@ export function createBreachView(scene, config) {
      * A titan breaks ground: `id` is the titan's, `spot` where (`{ x, z }`),
      * `height` how tall it is and `dir` the way its lane runs. The oldest
      * breach gives up its slot if a run ever sends more than the pool holds.
+     * `groundAt(x, z)`, if given, is the ground's height there (else 0).
      */
-    function breakGround(id, spot, height, dir) {
+    function breakGround(id, spot, height, dir, { groundAt = null } = {}) {
         if (open.has(id)) return;
         const slot = used % B.most;
         used += 1;
         for (const [other, breach] of open) if (breach.slot === slot) open.delete(other);
         const spots = moundSpots(spot, height, dir, M.seed + used * 131, M, config.world.runway.half);
-        const breach = { slot, spots, pit: pitOf(spot, height, M), share: null };
+        const pit = pitOf(spot, height, M);
+        const ground = groundAt || (() => 0);
+        // The slope under the pit, across its width each way.
+        const r = pit.radius;
+        const across = (ground(pit.x + r, pit.z) - ground(pit.x - r, pit.z)) / (2 * r);
+        const along = (ground(pit.x, pit.z + r) - ground(pit.x, pit.z - r)) / (2 * r);
+        const tip = new THREE.Quaternion().setFromUnitVectors(upright, normal.set(-across, 1, -along).normalize());
+        const breach = {
+            slot, spots, pit, share: null,
+            // On a hill the pit sits a little higher still: the hill as
+            // drawn is a coarse mesh, up to 0.2 m off the hill's own sum
+            // inside an arena, and a disc seen nearly edge on from a
+            // kilometer away must not fight it for the same depth.
+            under: spots.map((one) => ground(one.x, one.z)), floor: ground(pit.x, pit.z) + (groundAt ? B.hill : 0), tip
+        };
         spots.forEach((one, i) => slabs.setColorAt(slot * M.count + i, tint.set(one.paved ? M.paved : M.earth)));
         if (slabs.instanceColor) slabs.instanceColor.needsUpdate = true;
         open.set(id, breach);
@@ -114,9 +137,10 @@ export function createBreachView(scene, config) {
         if (breach) draw(breach, Math.max(0, Math.min(1, share)));
     }
 
-    /** Light the pit at `spot`, for a titan `height` meters tall. */
-    function light(spot, height) {
-        glow.burst([spot.x, height * 0.08, spot.z], 'light');
+    /** Light the pit at `spot`, for a titan `height` meters tall, on
+     *  ground `ground` meters up. */
+    function light(spot, height, ground = 0) {
+        glow.burst([spot.x, ground + height * 0.08, spot.z], 'light');
     }
 
     return {

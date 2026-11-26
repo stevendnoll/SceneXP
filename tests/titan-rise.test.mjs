@@ -660,6 +660,45 @@ describe('THE GROUND IT BROKE STAYS BROKEN', () => {
             expect(view.state().used).toBe(1);
         });
 
+        test('ON A HILL (the other fight\'s, TASKS T9a): each slab stands on the ground under it, and the pit lies on the ground under its middle, a little over it, TIPPED TO THE SLOPE; on the flat, as it always was', () => {
+            const slope = { x: 0.1, z: -0.05 };
+            const groundAt = (x, z) => 30 + slope.x * x + slope.z * z;
+            const hill = createBreachView(new THREE.Scene(), CONFIG);
+            hill.breakGround(1, spot, 100, dir, { groundAt });
+            hill.grow(1, 1);
+            const made = moundSpots(spot, 100, dir, M.seed + 131, M, CONFIG.world.runway.half);
+            const matrix = new THREE.Matrix4();
+            const at = new THREE.Vector3();
+            made.forEach((slab, i) => {
+                hill.slabs.getMatrixAt(i, matrix);
+                at.setFromMatrixPosition(matrix);
+                expect(at.y).toBeCloseTo(groundAt(slab.x, slab.z) + slab.y, 4);
+            });
+            const lift = CONFIG.world.runway.lift;
+            const upOf = (mesh) => {
+                mesh.getMatrixAt(0, matrix);
+                at.setFromMatrixPosition(matrix);
+                const q = new THREE.Quaternion();
+                matrix.decompose(new THREE.Vector3(), q, new THREE.Vector3());
+                return { y: at.y, up: new THREE.Vector3(0, 1, 0).applyQuaternion(q) };
+            };
+            const pit = upOf(hill.pits);
+            // (An instance's matrix is single precision.)
+            expect(pit.y).toBeCloseTo(groundAt(spot.x, spot.z) + CONFIG.breach.hill + lift, 4);
+            const normal = new THREE.Vector3(-slope.x, 1, -slope.z).normalize();
+            expect(pit.up.angleTo(normal)).toBeLessThan(1e-6);
+            expect(CONFIG.breach.hill).toBeGreaterThan(0.2);
+            expect(CONFIG.breach.hill).toBeLessThan(1);
+            // The flat field's breaches are where they always were: on the
+            // runway's own height, and lying flat.
+            const flat = createBreachView(new THREE.Scene(), CONFIG);
+            flat.breakGround(1, spot, 100, dir);
+            flat.grow(1, 1);
+            const level = upOf(flat.pits);
+            expect(level.y).toBeCloseTo(lift, 6);
+            expect(level.up.angleTo(new THREE.Vector3(0, 1, 0))).toBeLessThan(1e-6);
+        });
+
         test('each titan of a run leaves its own, a new run clears every one, and the light at the pit is its own pool', () => {
             const view = createBreachView(new THREE.Scene(), CONFIG);
             for (let id = 1; id <= 5; id++) {

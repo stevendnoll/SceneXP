@@ -19,6 +19,9 @@ const { ruined, towerBoxes, cityShore } = await import('../www/titan/js/skyline.
 const { buildLanes } = await import('../www/titan/js/field.js');
 const { risePlacement, stancePose } = await import('../www/titan/js/gait.js');
 const { stanceOf } = await import('../www/titan/js/titans.js');
+const { breachOf, climbDustOf } = await import('../www/titan/js/motes.js');
+const { cityGround } = await import('../www/titan/js/skyline.js');
+const { moundSpots } = await import('../www/titan/js/breach.js');
 
 const F = CONFIG.farfight;
 const DEG = Math.PI / 180;
@@ -353,7 +356,11 @@ describe('as it is drawn, on real three.js', () => {
         const blow = bout.moves.find((move) => move.kind === 'strike');
         const heard = play(view, F.first + bout.rise * 0.6, F.first + blow.lands + 0.1);
         expect(view.state().phase).toBe('fight');
-        expect(heard.filter((one) => one.kind === 'farblow')).toHaveLength(bout.moves.filter((m) => m.kind === 'strike' && m.lands <= blow.lands + 0.1).length);
+        // Its blows, each heard where it lands (its heave out of the ground,
+        // heard at the pit, is the other crump: TASKS T9a).
+        const pit = bout.moves[0].stride.from;
+        const blows = heard.filter((one) => one.kind === 'farblow' && Math.hypot(one.point[0] - pit.x, one.point[2] - pit.z) > 1);
+        expect(blows).toHaveLength(bout.moves.filter((m) => m.kind === 'strike' && m.lands <= blow.lands + 0.1).length);
         expect(heard.some((one) => one.kind === 'farshot')).toBe(true);
         expect(emitted.length).toBeGreaterThan(0);
         // Its fall, heard once, and then it crumbles away.
@@ -362,6 +369,157 @@ describe('as it is drawn, on real three.js', () => {
         play(view, F.first + bout.fallAt + bout.fallSeconds + 0.5, F.first + bout.fallAt + bout.fallSeconds + bout.lie + 0.5);
         expect(view.titan.group.visible).toBe(false);
         expect(view.state().tracers).toBe(0);
+    });
+
+    describe('IT CLIMBS OUT OF BROKEN GROUND (TASKS T9a, Steve: the ground it came out of "looks like plain and flat")', () => {
+        const bout = BOUTS[0];
+        const B = CONFIG.motes.breach;
+        const rising = bout.moves[0].stride;
+        const spot = rising.from;
+        const floor = cityGround(spot.x, spot.z, CONFIG);
+        const dusty = bout.build.height * F.breach.dust;
+        const lifted = (list) => list.map((one) => ({ ...one, at: [one.at[0], one.at[1] + floor, one.at[2]] }));
+        const puffOf = (n, share = 1) => lifted(climbDustOf(spot, dusty, F.seed + bout.k * 6151 + n, B, share));
+        const burstOf = (i, kind) => lifted(breachOf(spot, dusty, kind, F.seed + bout.k * 977 + i, B))
+            .map((one) => ({ ...one, floor: one.floor === undefined ? undefined : one.floor + floor }));
+        const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+        test('the field\'s breach, larger, to be read from a kilometer: nothing before the bout, then slabs coming up with the climb, set on the hill', () => {
+            expect(F.breach.ground).toBeGreaterThan(1.5);
+            expect(F.breach.dust).toBeLessThan(F.breach.ground);
+            const { view } = make();
+            play(view, 0, F.first - 0.1);
+            expect(view.state().breaches).toMatchObject({ open: 0 });
+            expect(view.breaches.group.parent).toBe(view.group);
+            const shown = () => {
+                const matrix = new THREE.Matrix4();
+                let n = 0;
+                for (let i = 0; i < view.breaches.slabs.count; i++) {
+                    view.breaches.slabs.getMatrixAt(i, matrix);
+                    if (Math.abs(matrix.elements[5]) > 1e-9) n += 1;
+                }
+                return n;
+            };
+            play(view, F.first - 0.1, F.first + bout.rise * 0.3);
+            expect(view.state().breaches).toMatchObject({ open: 1 });
+            const part = shown();
+            expect(part).toBeGreaterThan(0);
+            expect(part).toBeLessThan(CONFIG.breach.mound.count);
+            play(view, F.first + bout.rise * 0.3, F.first + bout.rise + 1);
+            expect(shown()).toBe(CONFIG.breach.mound.count);
+            // On the hill, not under it: every slab's middle is near the
+            // ground under it.
+            const matrix = new THREE.Matrix4();
+            const at = new THREE.Vector3();
+            // And at the larger breach's own reach: out at its ring, round
+            // the pit a titan this size times `ground` would leave, each
+            // slab as high as it stands over the ground under it.
+            const size = bout.build.height * F.breach.ground;
+            const ring = CONFIG.breach.mound.ring.map((share) => share * size);
+            const made = moundSpots(spot, size, rising.dir, CONFIG.breach.mound.seed + 131, CONFIG.breach.mound, CONFIG.world.runway.half);
+            for (let i = 0; i < CONFIG.breach.mound.count; i++) {
+                view.breaches.slabs.getMatrixAt(i, matrix);
+                at.setFromMatrixPosition(matrix);
+                expect(at.y).toBeCloseTo(cityGround(made[i].x, made[i].z, CONFIG) + made[i].y, 3);
+                const out = Math.hypot(at.x - spot.x, at.z - spot.z);
+                expect(out).toBeGreaterThanOrEqual(ring[0] - 1e-3);
+                expect(out).toBeLessThanOrEqual(ring[1] + 1e-3);
+            }
+            // Each arena keeps its own: the next bout breaks the other.
+            const two = BOUTS[1];
+            play(view, two.at - 0.1, two.at + 1);
+            expect(view.state().breaches).toMatchObject({ open: 2, used: 2 });
+        });
+
+        test('DUST ROLLS OUT OF THE PIT, a puff every `every` seconds of the climb and none after, on the hill and not under it', () => {
+            const { view, emitted } = make();
+            play(view, F.first - 0.2, F.first + bout.rise + 3);
+            const puffs = Math.floor(bout.rise / B.every);
+            for (let n = 1; n <= puffs; n++) {
+                const want = puffOf(n);
+                const found = emitted.filter((one) => same(one.list, want));
+                expect([n, found.length]).toEqual([n, 1]);
+                // Born at its own moment of the climb, to a frame.
+                expect(Math.abs(found[0].time - (F.first + n * B.every))).toBeLessThan(1e-6);
+            }
+            expect(emitted.some((one) => same(one.list, puffOf(puffs + 1)))).toBe(false);
+            for (const n of [1, puffs]) for (const billow of puffOf(n)) expect(billow.at[1]).toBeGreaterThanOrEqual(floor);
+        });
+
+        test('A JUMP INTO THE CLIMB PUTS BACK THE DUST STILL IN THE AIR, each as old as it would be; and a clock that has not moved throws nothing', () => {
+            const { view, emitted } = make();
+            view.sync({ clock: 0, time: 0, delta: 0, strength: 0.65 });
+            const at = F.first + 5;
+            view.sync({ clock: at, time: 100, delta: 1 / 30, strength: 0.65 });
+            const back = Math.floor((5 - B.dust.life[1]) / B.every);
+            for (let n = Math.max(1, back + 1); n * B.every <= 5; n++) {
+                const found = emitted.filter((one) => same(one.list, puffOf(n)));
+                expect([n, found.length]).toEqual([n, 1]);
+                expect(found[0].time).toBeCloseTo(100 - (5 - n * B.every), 9);
+            }
+            // None so old it would already be gone.
+            expect(emitted.every((one) => one.time >= 100 - B.dust.life[1] - 1e-9)).toBe(true);
+            // And no moment of the climb jumped over is thrown at once.
+            expect(emitted.some((one) => one.list.some((mote) => mote.solid))).toBe(false);
+            const count = emitted.length;
+            view.sync({ clock: at, time: 100, delta: 1 / 30, strength: 0.65 });
+            view.sync({ clock: at, time: 100, delta: 1 / 30, strength: 0.65 });
+            expect(emitted.length).toBe(count);
+        });
+
+        test('THE LIGHT UP OUT OF THE PIT is drawn at the pit, on the hill, not in the hill under it', () => {
+            const { view } = make();
+            const crack = CONFIG.rise.moments.find((moment) => moment.kind === 'crack');
+            play(view, F.first - 0.2, F.first + crack.at * bout.rise + 0.3);
+            const mesh = view.breaches.glow.mesh;
+            const matrix = new THREE.Matrix4();
+            const at = new THREE.Vector3();
+            let drawn = 0;
+            for (let i = 0; i < mesh.count; i++) {
+                mesh.getMatrixAt(i, matrix);
+                // A hidden one is all zeros (decompose calls that scale 1).
+                if (Math.hypot(matrix.elements[0], matrix.elements[1], matrix.elements[2]) < 1e-6) continue;
+                at.setFromMatrixPosition(matrix);
+                drawn += 1;
+                expect(at.y).toBeGreaterThan(floor);
+                expect(Math.hypot(at.x - spot.x, at.z - spot.z)).toBeLessThan(1);
+            }
+            expect(drawn).toBe(1);
+        });
+
+        test('EACH MOMENT OF THE CLIMB throws the breach\'s burst once, on the hill; its cracking and its heave light the pit (never under calm); the heave is heard', () => {
+            const { view, emitted } = make();
+            let lit = 0;
+            let was = 0;
+            const heard = [];
+            for (let t = F.first - 0.2; t <= F.first + bout.rise - 0.05; t += 1 / 30) {
+                view.sync({ clock: t, time: t, delta: 1 / 30, strength: 0.65 });
+                heard.push(...view.takeHeard());
+                const now = view.state().breaches.lit;
+                if (now > was) lit += now - was;
+                was = now;
+            }
+            CONFIG.rise.moments.forEach((moment, i) => {
+                if (moment.at * bout.rise > bout.rise - 0.05) return;
+                const found = emitted.filter((one) => same(one.list, burstOf(i, moment.kind)));
+                expect([moment.kind, found.length]).toEqual([moment.kind, 1]);
+                expect(found[0].list.filter((one) => one.solid).every((one) => one.floor === floor)).toBe(true);
+            });
+            expect(lit).toBe(CONFIG.rise.moments.filter((m) => m.kind === 'crack' || m.kind === 'heave').length);
+            const heave = heard.filter((one) => one.kind === 'farblow');
+            expect(heave).toHaveLength(1);
+            expect(heave[0].point).toEqual([spot.x, floor, spot.z]);
+            const calm = make();
+            let calmLit = 0;
+            for (let t = F.first - 0.2; t <= F.first + bout.rise; t += 1 / 30) {
+                calm.view.sync({ clock: t, time: t, delta: 1 / 30, strength: 0.65, calm: true });
+                calmLit = Math.max(calmLit, calm.view.state().breaches.lit);
+            }
+            expect(calmLit).toBe(0);
+            // Less dust under calm, never none.
+            const n = 3;
+            expect(calm.emitted.some((one) => same(one.list, puffOf(n, CONFIG.ambient.calm)))).toBe(true);
+        });
     });
 
     test('TRACERS WHILE ITS SOLDIERS FIRE, a streak a dash, and none once they stop', () => {

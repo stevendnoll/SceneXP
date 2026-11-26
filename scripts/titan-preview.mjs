@@ -97,7 +97,7 @@ const { shipAt } = await import('../www/titan/js/sea.js');
 const { soldierSpots, trenchBags, trenchStrips } = await import('../www/titan/js/soldiers.js');
 const { createCityView } = await import('../www/titan/js/cityview.js');
 const { wheelSite, ruined } = await import('../www/titan/js/skyline.js');
-const { lookAt, flashed } = await import('../www/titan/js/weather.js');
+const { lookAt, flashed, weatherAt } = await import('../www/titan/js/weather.js');
 const { laneOf } = await import('../www/titan/js/titans.js');
 const { createAmbientView } = await import('../www/titan/js/ambientview.js');
 const { sandbagSpots, gunPoint } = await import('../www/titan/js/ambient.js');
@@ -109,10 +109,12 @@ const { createStrikeView, cuesOf, timesOf, flareSize } = await import('../www/ti
 const { createWeaponView, PICKUPS } = await import('../www/titan/js/weaponview.js');
 const { iconPoint } = await import('../www/titan/js/pickups.js');
 const { createPerson } = await import('../www/shared/js/people-1.0.0.js');
-const { moteAt, splashOf, breachOf, footfallOf } = await import('../www/titan/js/motes.js');
+const { moteAt, splashOf, breachOf, footfallOf, climbDustOf } = await import('../www/titan/js/motes.js');
 const NV = await import('../www/titan/js/navy.js');
 const FF = await import('../www/titan/js/farfight.js');
 const BM = await import('../www/titan/js/bombers.js');
+const BR = await import('../www/titan/js/breach.js');
+const { cityGround, landPositions } = { ...(await import('../www/titan/js/skyline.js')), ...(await import('../www/titan/js/world.js')) };
 const { aimDirection } = await import('../www/titan/js/stage.js');
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -1313,17 +1315,39 @@ const struck = (bout) => {
     return move.t0 + C.strike.windup * 0.7;
 };
 const FAR = [
-    { label: 'at rest: the other fight, right of the lanes', yaw: 0, pitch: 4, bout: 0, at: (b) => b.rise + 40, titans: [['walker', 3, 375]] },
-    { label: 'turned to it, three times', yaw: 26, pitch: 3, zoom: 3, bout: 0, at: (b) => b.rise + 40, titans: [] },
-    { label: 'a blow wound up', yaw: 26, pitch: 3, zoom: 3, bout: 0, at: struck, titans: [] },
-    { label: 'on a knee', yaw: 26, pitch: 3, zoom: 3, bout: 0, at: knelt, titans: [] },
-    { label: 'down, crumbling', yaw: 26, pitch: 2, zoom: 3, bout: 0, at: (b) => b.fallAt + b.fallSeconds + b.lie * 0.3, titans: [] },
-    { label: 'the next, on the left, three times', yaw: -22, pitch: 3, zoom: 3, bout: 1, at: (b) => b.rise + 30, titans: [] }
+    { label: 'at rest: the other fight, left of the lanes (its arenas swapped for the opening, T9a)', yaw: 0, pitch: 4, bout: 0, at: (b) => b.rise + 40, titans: [['walker', 3, 375]] },
+    { label: 'climbing out of broken ground, three times (T9a)', yaw: -22, pitch: 3, zoom: 3, bout: 0, at: (b) => b.rise * 0.7, titans: [] },
+    { label: 'a blow wound up', yaw: -22, pitch: 3, zoom: 3, bout: 0, at: struck, titans: [] },
+    { label: 'on a knee', yaw: -22, pitch: 3, zoom: 3, bout: 0, at: knelt, titans: [] },
+    { label: 'down, crumbling', yaw: -22, pitch: 2, zoom: 3, bout: 0, at: (b) => b.fallAt + b.fallSeconds + b.lie * 0.3, titans: [] },
+    { label: 'the next, on the right, climbing out, three times', yaw: 26, pitch: 3, zoom: 3, bout: 1, at: (b) => b.rise * 0.7, titans: [] }
 ];
 
 /** The other fight's titan and its tracers, `t` seconds into a bout. */
 function farFight(bout, t) {
     const root = new THREE.Group();
+    // The ground it breaks (breachview.js, on the hill: TASKS T9a), as
+    // plain boxes and a dark disc tipped to the slope.
+    if (t >= 0) {
+        const rising = bout.moves[0].stride;
+        const M = C.breach.mound;
+        const share = Math.min(1, t / bout.rise);
+        const groundAt = (x, z) => cityGround(x, z, C);
+        const size = bout.build.height * C.farfight.breach.ground;
+        for (const spot of BR.moundSpots(rising.from, size, rising.dir, M.seed + 131, M, 0)) {
+            const up = BR.pushedAt(share, spot.at, M);
+            if (up <= 0) continue;
+            const slab = box(spot.width * up, spot.height * up, spot.depth * up, M.earth, spot.x,
+                groundAt(spot.x, spot.z) + spot.y - spot.height * (1 - up), spot.z);
+            slab.rotation.order = 'YXZ';
+            slab.rotation.set(spot.tilt * up, spot.turn, 0);
+            root.add(slab);
+        }
+        const pit = BR.pitOf(rising.from, size, M);
+        const disc = new THREE.Mesh(new THREE.CylinderGeometry(pit.radius, pit.radius, 0.4, 14), new THREE.MeshLambertMaterial({ color: M.scorch }));
+        disc.position.set(pit.x, groundAt(pit.x, pit.z) + C.breach.hill, pit.z);
+        root.add(disc);
+    }
     const titan = FF.titanAt(bout, t, C);
     if (!titan) return root;
     const view = createTitanView(bout.build, C);
@@ -1348,6 +1372,49 @@ function farFight(bout, t) {
     return root;
 }
 
+/**
+ * What the other fight's climb has thrown into the air `t` seconds into its
+ * bout (farfightview.js, TASKS T9a), as the page throws it: the dust
+ * rolling out of the pit every `every` seconds, and each moment's slabs and
+ * dust from `since` on (the page throws no moment it jumped over). Dust is
+ * a see-through ball the size of its soft middle, a slab a box.
+ */
+function farDust(bout, t, since = 0) {
+    const root = new THREE.Group();
+    const B = C.motes.breach;
+    const rising = bout.moves[0].stride;
+    const spot = rising.from;
+    const size = bout.build.height * C.farfight.breach.dust;
+    const floor = cityGround(spot.x, spot.z, C);
+    const wind = weatherAt(0, C.weather).wind;
+    const lifted = (list) => list.map((one) => ({ ...one, at: [one.at[0], one.at[1] + floor, one.at[2]] }));
+    const thrown = [];
+    for (let n = 1; n * B.every <= Math.min(t, bout.rise); n++) {
+        for (const one of lifted(climbDustOf(spot, size, C.farfight.seed + bout.k * 6151 + n, B))) thrown.push([one, t - n * B.every]);
+    }
+    C.rise.moments.forEach((moment, i) => {
+        const at = moment.at * bout.rise;
+        if (at <= since || at > t) return;
+        for (const one of lifted(breachOf(spot, size, moment.kind, C.farfight.seed + bout.k * 977 + i, C.motes.breach))) thrown.push([one, t - at]);
+    });
+    for (const [one, age] of thrown) {
+        const now = moteAt(one, age, wind);
+        if (!now || now.size <= 0) continue;
+        if (one.solid) {
+            const shape = one.shape || [1, 1, 1];
+            const lump = box(now.size * shape[0], now.size * shape[1], now.size * shape[2], one.color, now.point[0], now.point[1], now.point[2]);
+            lump.rotation.set(now.turn, now.turn * 0.7, 0);
+            root.add(lump);
+        } else {
+            const ball = new THREE.Mesh(new THREE.SphereGeometry(now.size * 0.3, 10, 8),
+                new THREE.MeshLambertMaterial({ color: one.color, transparent: true, opacity: 0.5 }));
+            ball.position.set(now.point[0], now.point[1], now.point[2]);
+            root.add(ball);
+        }
+    }
+    return root;
+}
+
 async function drawFar(name, aspect, cellH) {
     const CELL = { w: Math.round(cellH * aspect), h: cellH };
     const COLS = aspect > 1 ? 3 : 6;
@@ -1362,6 +1429,7 @@ async function drawFar(name, aspect, cellH) {
         root.add(farAndFlank(f.yaw, look, { helis: false }));
         const bout = BOUTS[f.bout];
         root.add(farFight(bout, f.at(bout)));
+        root.add(farDust(bout, f.at(bout)));
         const cam = seatCamera(aspect, f.yaw, f.pitch * Math.PI / 180);
         if (f.zoom) {
             cam.fov = zoomedFov(cam.fov, f.zoom);
@@ -1401,11 +1469,17 @@ function openingScene(t) {
     HAZE = hazeOf(look, false);
     const root = battlefield({ city: true, reach: 760, heightOf });
     root.add(box(9000, 0.2, 9000, C.sea.color, 0, C.sea.level - 0.3, -1200));
+    // The land as the page draws it, the city's hill and all (world.js).
+    const land = new THREE.BufferGeometry();
+    land.setAttribute('position', new THREE.BufferAttribute(landPositions(C), 3));
+    land.computeVertexNormals();
+    root.add(new THREE.Mesh(land, new THREE.MeshLambertMaterial({ color: C.world.ground.color, side: THREE.DoubleSide })));
     const r = C.world.ridge;
     root.add(box(r.width, r.top, r.depth, r.color, 0, r.top / 2, r.front + r.depth / 2));
     root.add(farAndFlank(0, look, { helis: true, time: C.intro.clock + t, all: true }));
     const bout = BOUTS[0];
     root.add(farFight(bout, C.intro.clock + t - bout.at));
+    root.add(farDust(bout, C.intro.clock + t - bout.at, C.intro.clock - bout.at));
     // The warship in the bay (and no bombers: the first flight is later).
     root.add(skyAndSea(-55, 0, look, -1e4));
     for (const plane of aircraftOf({ kind: 'transport', at: 0 }, t, C.ambient.pieces)) {
@@ -1433,6 +1507,13 @@ async function drawIntro(name, aspect, cellH) {
     const sheet = new Uint8Array(sheetW * CELL.h * rows * 3).fill(255);
     INTRO_AT.forEach((t, i) => {
         const at = introAt(t, C);
+        // INTRO_EYE=x,y,z,lx,ly,lz,zoom looks from somewhere else, for a
+        // close look at one thing at that moment.
+        if (process.env.INTRO_EYE) {
+            const v = process.env.INTRO_EYE.split(',').map(Number);
+            Object.assign(at, { eye: v.slice(0, 3), zoom: v[6] || 1, near: 1, far: 6000 });
+            Object.assign(at, { yaw: Math.atan2(v[3] - v[0], -(v[5] - v[2])), pitch: Math.atan2(v[4] - v[1], Math.hypot(v[3] - v[0], v[5] - v[2])) });
+        }
         const root = openingScene(t);
         const cam = new THREE.PerspectiveCamera(zoomedFov(fovFor(aspect, C.lens), at.zoom), aspect, at.near, at.far);
         cam.position.set(at.eye[0], at.eye[1], at.eye[2]);

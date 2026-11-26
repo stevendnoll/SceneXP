@@ -1570,6 +1570,14 @@ export const TITAN_CONFIG = Object.freeze({
         pause: [1.5, 4],
         blend: 1.2,
         last: 0.17,
+        // THE GROUND IT BREAKS is the field's breach (breachview.js, the
+        // same slabs, pit, dust and light), `ground` times the size a titan
+        // of its height leaves on the field: a breach is made to be read
+        // from the seat at 700 m, and this one is seen from 1,150 m, and in
+        // the opening from 128 m up, where slabs the field's size were
+        // specks at its feet. Its dust, `dust` times: at the ground's size
+        // a billow swelled past a hundred meters and buried the titan.
+        breach: { ground: 2.2, dust: 1.4 },
         // Its soldiers fire once `outAt` of its climb is done.
         outAt: 0.45,
         // `count` posts round the far side of the arena, `ring` meters
@@ -1922,6 +1930,9 @@ export const TITAN_CONFIG = Object.freeze({
         // createBursts), so it never takes a spark from the gun. Sized for
         // a titan a hundred meters tall. Not under calmer effects.
         glow: { pool: 6, light: { size: 95, life: 2.6, swell: 0.25, rise: 9, color: 0x9a4a1c } },
+        // How far over a hill's ground a pit on it lies, meters (the other
+        // fight's, breachview.js): clear of the coarse mesh the hill is.
+        hill: 0.3,
         mound: {
             count: 11, ring: [0.2, 0.33], size: [0.07, 0.15], tall: [0.5, 1.0], tilt: [0.25, 0.8], gap: 0.6,
             from: 0.02, by: 0.62, push: 0.14, pit: 0.2,
@@ -2604,8 +2615,16 @@ export const TITAN_CONFIG = Object.freeze({
             slam: { wide: 12, slabs: 5, dust: 8, height: [8, 24] },
             heave: { wide: 24, slabs: 16, dust: 16, height: [24, 62] },
             step: { wide: 14, slabs: 6, dust: 8, height: [6, 20] },
-            // And while it climbs, a puff of dust every this many seconds.
+            // And while it climbs, a puff of `puff` billows of dust every
+            // this many seconds (motes.js climbDustOf). The other fight's
+            // titan has them (TASKS T9a). THE FIELD'S DO NOT YET: this
+            // number was here, unused, before the other fight took it up.
             every: 0.35,
+            puff: 2,
+            // A rolling puff hugs the ground: its billows this share of a
+            // burst's size, rising this share as fast, and swelling to
+            // `grow` times their size.
+            roll: { size: 1.3, rise: 0.4, grow: 2 },
             slab: { out: [4, 14], size: [3.2, 7.5], life: 7.6, spin: [0.8, 2.6], colors: [0x55514c, 0x6e5a44, 0x8a7458] },
             dust: { out: [3, 9], lift: [2, 16], rise: [3, 8], size: [16, 30], life: [4, 7], drag: 0.55, wind: 6, colors: [0xc4aa80, 0x93795a, 0x6c5a47] }
         },
