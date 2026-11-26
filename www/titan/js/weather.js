@@ -93,12 +93,17 @@ const mix3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], 
  * and an intensity. At 0 it is the config's own dusk to the last digit, and
  * at 1 it is `weather.storm`. The fog's two distances are the config's at
  * every point.
+ *
+ * AND PAST THE DUSK, WHEN THE LINE HAS HELD (TASKS T9b): `clearing`, 0 to 1,
+ * takes the look on from wherever the arc has it toward `weather.clear`, a
+ * clear golden evening. Only a won run's ending ever asks for it; at 0 the
+ * look is the arc's own, exactly.
  */
-export function lookAt(at, config) {
+export function lookAt(at, config, clearing = 0) {
     const k = weatherAt(at, config.weather).dark;
     const storm = config.weather.storm;
     const L = config.light;
-    return {
+    const look = {
         fog: mix3(rgb(config.fog.color), rgb(storm.fog), k),
         zenith: mix3(rgb(config.sky.zenith), rgb(storm.zenith), k),
         near: config.fog.near,
@@ -108,6 +113,20 @@ export function lookAt(at, config) {
             color: mix3(rgb(L.sky.color), rgb(storm.sky.color), k),
             ground: mix3(rgb(L.sky.ground), rgb(storm.sky.ground), k),
             intensity: lerp(L.sky.intensity, storm.sky.intensity, k)
+        }
+    };
+    const c = clamp01(clearing);
+    if (c === 0) return look;
+    const C = config.weather.clear;
+    return {
+        ...look,
+        fog: mix3(look.fog, rgb(C.fog), c),
+        zenith: mix3(look.zenith, rgb(C.zenith), c),
+        sun: { color: mix3(look.sun.color, rgb(C.sun.color), c), intensity: lerp(look.sun.intensity, C.sun.intensity, c) },
+        fill: {
+            color: mix3(look.fill.color, rgb(C.sky.color), c),
+            ground: mix3(look.fill.ground, rgb(C.sky.ground), c),
+            intensity: lerp(look.fill.intensity, C.sky.intensity, c)
         }
     };
 }

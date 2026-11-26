@@ -128,6 +128,8 @@ export function createSim(config, difficulty = 'medium') {
     const hazards = createHazards(flattenSpots(config), config);
     state.hazards = hazards;
 
+    // The rules a won run's fallen titans keep: they lie, and are not gone.
+    const lying = { ...config, fall: { ...config.fall, lie: Infinity } };
     let events = [];
     let nextId = 1;
     let nextRock = 1;
@@ -568,8 +570,11 @@ export function createSim(config, difficulty = 'medium') {
         if (state.phase !== 'running') {
             // The run is decided, and its clock has stopped where it ended.
             // Only what is already falling goes on falling, so the ending
-            // has something to watch.
-            for (const titan of state.titans) if (titan.fall) stepTitan(titan, dt, config, events);
+            // has something to watch. ON A WIN WHAT FELL STAYS WHERE IT
+            // FELL (TASKS T9b): the last titan lies in its lane for the
+            // ending's last frame, and is never taken away.
+            const rules = state.phase === 'won' ? lying : config;
+            for (const titan of state.titans) if (titan.fall) stepTitan(titan, dt, rules, events);
             state.titans = state.titans.filter((titan) => !titan.gone);
             // And what was in the air comes down, and costs nothing now.
             flyRocks(true);
@@ -690,6 +695,17 @@ export function createSim(config, difficulty = 'medium') {
         /** Rounds, rockets and boulders in the air, for the view to draw. */
         flying() {
             return { pending, rockets, rocks: state.rocks };
+        },
+        /**
+         * A SCREENSHOT ADDRESS'S WAY TO FELL A TITAN ON THE SPOT (`?ending=`,
+         * qa.js), as a blow of the rules' own (`hit`, titans.js hurtTitan)
+         * and counted as one. No visitor's input reaches it. Returns the
+         * damage dealt (none to a titan already down, or one not here).
+         */
+        fell(id, hit) {
+            const titan = state.titans.find((one) => one.id === id);
+            if (!titan || !isLiving(titan) || state.phase !== 'running') return 0;
+            return hurt(titan, hit);
         },
         level,
         eye

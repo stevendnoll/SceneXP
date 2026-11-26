@@ -98,7 +98,7 @@
     <title>Titan Defense | SceneXP</title>
 
     <link rel="preload" href="../shared/css/styles-1.0.0.min.css?v=7" as="style">
-    <link rel="preload" href="css/experience.min.css?v=9" as="style">
+    <link rel="preload" href="css/experience.min.css?v=10" as="style">
     <link rel="modulepreload" href="../lib/three/r186/three.min.js">
     <!-- BEGIN generated modulepreload (npm run build): every module this page imports, fetched at once -->
     <link rel="modulepreload" href="js/main.min.js">
@@ -150,6 +150,7 @@
     <link rel="modulepreload" href="js/sound.min.js">
     <link rel="modulepreload" href="js/audio.min.js">
     <link rel="modulepreload" href="js/intro.min.js">
+    <link rel="modulepreload" href="js/finale.min.js">
     <link rel="modulepreload" href="js/zones.min.js">
     <link rel="modulepreload" href="js/waves.min.js">
     <link rel="modulepreload" href="js/pickups.min.js">
@@ -172,7 +173,7 @@
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
 
     <link rel="stylesheet" href="../shared/css/styles-1.0.0.min.css?v=7">
-    <link rel="stylesheet" href="css/experience.min.css?v=9">
+    <link rel="stylesheet" href="css/experience.min.css?v=10">
 
     <!-- When JS is off, the 3D scene can't run: swap in a static fallback layout.
          A <noscript> <link> is CSP-safe (no inline styles). -->
@@ -369,6 +370,12 @@
          and a live region in a hidden subtree says nothing. -->
     <button type="button" id="skip-intro-btn" class="skip-intro-btn" aria-label="Skip the opening">
         Skip<span class="skip-intro-hint">&nbsp;the opening</span>
+    </button>
+    <!-- AN ENDING'S SHOT (js/finale.js, TASKS T9b) has the same one focused
+         Skip, and Escape: straight to the end card. The mouse is handed
+         back as the shot begins, so it can be clicked. -->
+    <button type="button" id="skip-ending-btn" class="skip-intro-btn" aria-label="Skip to the results">
+        Skip<span class="skip-intro-hint">&nbsp;to the results</span>
     </button>
     <div id="intro-caption" class="intro-caption" aria-hidden="true">
         <p class="intro-caption-line" id="intro-caption-line"></p>

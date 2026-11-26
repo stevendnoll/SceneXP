@@ -1562,6 +1562,92 @@ async function drawIntro(name, aspect, cellH) {
     console.log(`${file}: ${INTRO_AT.map((t) => `${t}s ${introAt(t, C).beat}`).join(' | ')} -> ${out}`);
 }
 
+// ---- won: a won run's ending (TASKS T9b) ----------------------------------------
+
+const { wonAt, flaresOf } = await import('../www/titan/js/finale.js');
+
+// WON_AT=3,6 in the environment draws just those moments.
+const WON_AT = process.env.WON_AT ? process.env.WON_AT.split(',').map(Number) : [0.6, 2.0, 3.6, 4.6, 5.4, 6.2, 7.0, 7.8, 8.6, 9.6];
+
+/** The apex, felled by the ending's blow `range` meters out in lane 3,
+ *  `after` seconds into its fall (the rules' own fall), as drawn. */
+function felledApex(after) {
+    const titan = createTitan(1, { kind: 'apex', lane: 3 }, C, C.difficulty.medium, { risen: true });
+    titan.walked = walkedAtRange(titan.lane, C.qa.ending.range);
+    hurtTitan(titan, C.qa.ending.blow, C, []);
+    for (let t = 0; t < after; t += 1 / 60) stepTitan(titan, 1 / 60, { ...C, fall: { ...C.fall, lie: Infinity } }, []);
+    const placed = poseOf(titan, C);
+    const view = createTitanView(titan.build, C);
+    view.apply(placed.pose, placed.place, { share: 0, crumble: 0 });
+    for (const blot of Object.values(view.blots)) blot.visible = false;
+    return { group: view.group, titan };
+}
+
+const WON_CELL = Number(process.env.WON_CELL) || 300;
+
+async function drawWon(name, aspect, cellH) {
+    const CELL = { w: Math.round(cellH * aspect), h: cellH };
+    const COLS = aspect > 1 ? 3 : 5;
+    const rows = Math.ceil(WON_AT.length / COLS);
+    const sheetW = CELL.w * COLS;
+    const sheet = new Uint8Array(sheetW * CELL.h * rows * 3).fill(255);
+    // The gun on the apex's head as it stood when it was felled.
+    const standing = felledApex(0);
+    const at0 = poseOf(standing.titan, C);
+    const head = jointsOf(standing.titan.build, at0.pose, at0.place).headTop;
+    const from = { yaw: Math.atan2(head[0], -head[2]), pitch: Math.atan2(head[1] - C.seat.eyeHeight, Math.hypot(head[0], head[2])), zoom: 1 };
+    const storm = 0.85;
+    WON_AT.forEach((t, i) => {
+        const at = wonAt(t, from, storm, C);
+        // The world's seconds by now, at the ending's pace.
+        let world = 0;
+        for (let u = 0; u < t; u += 1 / 60) world += wonAt(u, from, storm, C).pace / 60;
+        const root = openingScene(100);
+        HAZE = hazeOf(lookAt(at.weather, C, at.clearing), false);
+        root.add(felledApex(world).group);
+        for (const group of flaresOf(C.finale.won.flares, 3, moteAt)) {
+            if (group.after > t) continue;
+            for (const one of group.list) {
+                const now = moteAt(one, t - group.after, 0);
+                if (!now || now.size <= 0) continue;
+                const ball = new THREE.Mesh(new THREE.SphereGeometry(now.size * (one.hot ? 0.5 : 0.3), 10, 8),
+                    new THREE.MeshLambertMaterial({ color: one.color, transparent: !one.hot, opacity: one.hot ? 1 : 0.45, emissive: one.hot ? one.color : 0x000000 }));
+                ball.position.set(now.point[0], now.point[1], now.point[2]);
+                root.add(ball);
+            }
+        }
+        for (const plane of aircraftOf({ kind: 'transport', at: 0 }, world, C.ambient.pieces)) {
+            const craft = new THREE.Group();
+            for (const part of C.ambient.aircraft.transport) {
+                const mesh = box(part.size[0], part.size[1], part.size[2], C.ambient.aircraft.color, part.at[0], part.at[1], part.at[2]);
+                mesh.rotation.y = part.turn || 0;
+                craft.add(mesh);
+            }
+            craft.position.set(plane.point[0], plane.point[1], plane.point[2]);
+            craft.rotation.order = 'YXZ';
+            craft.rotation.set(-plane.climb, plane.heading, 0);
+            craft.scale.setScalar(C.ambient.pieces.transport.scale);
+            root.add(craft);
+        }
+        const cam = new THREE.PerspectiveCamera(zoomedFov(fovFor(aspect, C.lens), at.zoom), aspect, at.near, at.far);
+        cam.position.set(at.eye[0], at.eye[1], at.eye[2]);
+        cam.rotation.order = 'YXZ';
+        aimCamera(cam, at.yaw, at.pitch);
+        cam.updateProjectionMatrix();
+        root.add(cam);
+        if (at.gun > 0) {
+            const gun = createGunView(cam, C);
+            gun.group.position.y = -(1 - at.gun) * C.intro.drop;
+        }
+        place(sheet, sheetW, render(root, cam, CELL.w, CELL.h, { bg: bgOf(HAZE.color), shadows: false }), CELL.w, CELL.h, i % COLS, Math.floor(i / COLS));
+    });
+    HAZE = { color: FOG, near: C.fog.near, far: C.fog.far };
+    const file = `won-${name}.png`;
+    const out = path.join(OUT, file);
+    await writeFile(out, png(sheetW, CELL.h * rows, sheet));
+    console.log(`${file}: ${WON_AT.map((t) => `${t}s`).join(' | ')} -> ${out}`);
+}
+
 await mkdir(OUT, { recursive: true });
 const only = process.argv.slice(2);
 const want = (name) => !only.length || only.includes(name);
@@ -1603,6 +1689,10 @@ if (want('far')) {
 if (want('intro')) {
     await drawIntro('wide', 16 / 9, INTRO_CELL);
     await drawIntro('tall', 9 / 19.5, Math.round(INTRO_CELL * 1.75));
+}
+if (want('won')) {
+    await drawWon('wide', 16 / 9, WON_CELL);
+    await drawWon('tall', 9 / 19.5, Math.round(WON_CELL * 1.75));
 }
 if (want('map')) await drawMap();
 if (want('ambient')) await drawAmbient();

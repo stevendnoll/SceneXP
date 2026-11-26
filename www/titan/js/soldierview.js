@@ -194,10 +194,10 @@ export function createSoldierView(scene, config, { mobile = false } = {}) {
         bags,
         trench,
         spots,
-        sync({ time, titans = [], steps = [], fell = false, calm = false, lost = 0 }) {
+        sync({ time, titans = [], steps = [], fell = false, calm = false, lost = 0, won = false }) {
             if (steps.some((step) => felt(step, S))) braceAt = time;
             if (fell) cheerAt = time;
-            moment = momentOf({ time, titans, braceAt, cheerAt }, S);
+            moment = momentOf({ time, titans, braceAt, cheerAt, won }, S);
             muster(lost);
             draw(calm);
         },
@@ -211,7 +211,8 @@ export function createSoldierView(scene, config, { mobile = false } = {}) {
         state: () => ({
             soldiers: spots.length, standing: spots.filter((spot) => standing(spot, gone_)).length,
             ready: crowd.ready, aiming: moment.aiming, firing,
-            braced: moment.time - braceAt < S.brace.seconds, cheering: moment.time - cheerAt < S.cheer.seconds
+            braced: moment.time - braceAt < S.brace.seconds,
+            cheering: moment.time - cheerAt < (moment.won ? S.cheer.won.seconds : S.cheer.seconds), won: moment.won
         })
     };
 }

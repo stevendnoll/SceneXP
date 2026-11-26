@@ -289,7 +289,7 @@ describe('how they stand', () => {
         expect(S.stanceOf(one, still, SOLDIERS)).toEqual({ pose: 'down', hop: 0, lean: 0 });
         expect(S.stanceOf(one, { ...still, aiming: true }, SOLDIERS)).toEqual({ pose: 'aim', hop: 0, lean: 0 });
         // With nothing said of when, nobody has ducked or cheered.
-        expect(S.momentOf({ time: 0 }, SOLDIERS)).toEqual({ time: 0, aiming: false, braceAt: -Infinity, cheerAt: -Infinity });
+        expect(S.momentOf({ time: 0 }, SOLDIERS)).toEqual({ time: 0, aiming: false, braceAt: -Infinity, cheerAt: -Infinity, won: false });
     });
 
     test('A FOOT COMING DOWN NEAR MAKES THEM DUCK: down fast, up slower, never below the config\'s depth, and over when the config says', () => {

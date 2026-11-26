@@ -1738,6 +1738,9 @@ describe('a visitor at the page', () => {
         });
 
         /** Win an Easy run: every titan is one round from falling, and the gun is on its chest. */
+        // A won run's card comes up at the end of its shot (TASKS T9b).
+        const WON_CARD = CONFIG.finale.won.card + 0.2;
+
         function winEasy() {
             start('easy');
             key('Space');
@@ -1764,7 +1767,10 @@ describe('a visitor at the page', () => {
             // The last titan is still coming down behind where the card will be.
             expect(cardsUp()).toEqual([]);
             expect(run().titans).toBeGreaterThanOrEqual(1);
+            // Not at the old moment: the win has its shot.
             play(CONFIG.wait.end + 0.2);
+            expect(cardsUp()).toEqual([]);
+            play(WON_CARD - CONFIG.wait.end - 0.2);
             expect(cardsUp()).toEqual(['end']);
             expect(text('end-title')).toBe('The line held');
             // The title has said the line held. The line under it does not say it again.
@@ -1791,7 +1797,7 @@ describe('a visitor at the page', () => {
             expect(text('best-hard')).toBe('');
             winEasy();
             expect(main.getState().result).toMatchObject({ isBest: false, best: 5 });
-            play(CONFIG.wait.end + 0.2);
+            play(WON_CARD);
             expect(text('end-summary')).toBe('All 5 titans are down. Every transport got away. Thank you for holding it.');
             expect(text('end-best')).toBe('0:05');
             expect(JSON.parse(globalThis.localStorage.getItem(KEYS.best)).easy).toBe(5);
@@ -1801,7 +1807,7 @@ describe('a visitor at the page', () => {
             winEasy();
             expect(main.getState().result.isBest).toBe(true);
             expect(JSON.parse(globalThis.localStorage.getItem(KEYS.best)).easy).toBeLessThan(120);
-            play(CONFIG.wait.end + 0.2);
+            play(WON_CARD);
             dom.el('end-level-btn').click();
             expect(text('best-easy')).toMatch(/^Your best: 0:\d\d$/);
         });
@@ -1809,7 +1815,7 @@ describe('a visitor at the page', () => {
         test('Forget my best times clears them, and only them', async () => {
             await boot({ stored: { [KEYS.best]: JSON.stringify({ easy: 5000, medium: 300, hard: null }), [KEYS.difficulty]: 'easy' } });
             winEasy();
-            play(CONFIG.wait.end + 0.2);
+            play(WON_CARD);
             dom.el('forget-best-btn').click();
             expect(globalThis.localStorage.getItem(KEYS.best)).toBeNull();
             expect(text('end-best')).toBe('None yet');

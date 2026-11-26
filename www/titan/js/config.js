@@ -601,7 +601,17 @@ export const TITAN_CONFIG = Object.freeze({
                 length: [1.0, 2.2],
                 kinds: [['watch', 0.45], ['ease', 0.2], ['raise', 0.2], ['pump', 0.15]],
                 pump: 1.2,
-                busy: { watch: 0.75, length: 0.5 }
+                busy: { watch: 0.75, length: 0.5 },
+                // WHEN THE LINE HAS HELD (TASKS T9b): the last titan's fall,
+                // celebrated by more of them, for longer, and later or
+                // sooner each, so it is never one movement. Still a few
+                // only watch.
+                won: {
+                    seconds: 9,
+                    delay: [0.3, 2.4],
+                    length: [2.6, 5.5],
+                    kinds: [['watch', 0.1], ['ease', 0.2], ['raise', 0.32], ['pump', 0.38]]
+                }
             }
         }
     },
@@ -1018,6 +1028,15 @@ export const TITAN_CONFIG = Object.freeze({
             zenith: 0x1b1a1f,
             sun: { color: 0xc9a48a, intensity: 0.35 },
             sky: { color: 0xb7bfc8, ground: 0x4a4138, intensity: 1.15 }
+        },
+        // THE CLEAR EVENING A WON RUN ENDS IN (TASKS T9b, weather.js
+        // lookAt's `clearing`): past the opening's dusk, the haze warmer and
+        // brighter, the zenith gone to a dusky blue, the sun out and gold.
+        clear: {
+            fog: 0xddaa6c,
+            zenith: 0x5a6c92,
+            sun: { color: 0xffd08a, intensity: 2.9 },
+            sky: { color: 0xffe3bf, ground: 0x8c6c4a, intensity: 2.3 }
         },
         // A FLASH SHOWS WHAT IS STANDING IN THE FOG, for as long as it lasts
         // (stage.js setLook). The fog and the sky go `strength` of the way
@@ -2497,6 +2516,61 @@ export const TITAN_CONFIG = Object.freeze({
     // says it did not, and how long after a run ends its card comes up.
     wait: { lock: 1.2, end: 2.6 },
 
+    // ---- The endings (finale.js, TASKS T9b and T9c, PRD 13.1) ----------------
+    //
+    // A WIN, about nine and a half seconds, each moment in real seconds from
+    // the blow that fells the last titan. The world runs at `pace` of real
+    // time ([seconds, share], eased between): slowed for its fall and back
+    // by the time it lands. The HUD fades out between the two `hud`
+    // moments. The storm goes out between the two `clear` moments, run back
+    // to the opening's dusk over the first `storm` of that and on to the
+    // clear evening (weather.clear) from `overlap` of the way through the
+    // storm's going. Flares go up from the trench (`flares.launches`: the
+    // moment, x and z, and which of `colors`), each shot up at `speed`,
+    // leaning up to `lean`, drifting down under its parachute (`gravity`
+    // against `drag`), and trailing smoke for `trail.for` seconds of its
+    // climb. The camera holds the seat as the gun was aimed until the first
+    // key's moment, and then pulls out through the rest (intro.js keys,
+    // the same curve), the gun dropping out of the frame between the two
+    // `gun` moments. The end card comes up at `card`, over the last key.
+    // (Its first moves are `follow`'s, below.)
+    // UNDER CALMER EFFECTS OR REDUCED MOTION it is a still (`calm`): the
+    // camera stays, the storm clears over `calm.clear`, and the card comes
+    // up at `calm.card`, as it always did.
+    finale: {
+        won: {
+            card: 9.6,
+            pace: [[0, 0.3], [1.3, 0.3], [2.4, 1]],
+            hud: [0.2, 1.2],
+            gun: [4.0, 4.9],
+            clear: [2.0, 8.0],
+            storm: 0.55,
+            overlap: 0.6,
+            calm: { card: 2.6, clear: [0, 2.4] },
+            // The camera holds the visitor's own frame until `hold`, then
+            // tips down the way the gun faced to `pitch` above the horizon,
+            // where the felled titan lies, by `until`; from there it turns
+            // up the runway (slowly: a kill at the gun's limit is 65 degrees
+            // round) and pulls out through `keys`.
+            follow: { hold: 1.4, until: 3.9, pitch: 0.035 },
+            keys: [
+                // (Far enough out that the curve leaving the seat at rest
+                // does not first dip and drift forward: a first stretch much
+                // shorter than the next makes it overshoot backward.)
+                { t: 6.3, eye: [-2, 22, 18], look: [-10, 40, -1000], zoom: 1 },
+                { t: 7.6, eye: [-10, 34, 48], look: [-30, 45, -900], zoom: 1 },
+                { t: 8.7, eye: [-50, 82, 150], look: [-90, 55, -800], zoom: 1 },
+                { t: 9.6, eye: [-80, 118, 225], look: [-110, 50, -800], zoom: 1, stop: true }
+            ],
+            flares: {
+                launches: [[3.0, -62, -8.6, 0], [3.4, 24, -8.6, 1], [3.9, -18, -8.6, 2], [4.3, 66, -8.6, 0], [4.8, -100, -8.6, 1]],
+                y: 11, speed: [38, 48], lean: 0.25, size: 5, life: 8, gravity: 2.5, drag: 0.55, wind: 3,
+                colors: [0xff4a2a, 0x5cff7a, 0xfff0c0],
+                trail: { every: 0.12, for: 2.4, size: 2.4, life: 4.5, grow: 2.2, rise: 0.6, color: 0xd8d0c4 }
+            }
+        }
+    },
+
     // ---- The opening (intro.js, TASKS T9a, PRD 14.1) -------------------------
     //
     // About twelve and a half seconds, in four beats, each beginning at its
@@ -3504,6 +3578,9 @@ export const TITAN_CONFIG = Object.freeze({
             range: 200,
             blows: { head: { zone: 'head', cause: 'gun' }, knee: { zone: 'knee', cause: 'gun' }, blast: { zone: 'chest', cause: 'air' } }
         },
+        // `?ending=`: how far out the titan a run is decided on stands, and
+        // the blow that fells it (titans.js hurtTitan).
+        ending: { range: 420, blow: { amount: Infinity, zone: 'head', cause: 'gun', side: 'L', away: 1 } },
         // `?flash` with no number: how many seconds into a stroke of
         // lightning the moment is held. The flash is at its brightest.
         flash: 0.06,

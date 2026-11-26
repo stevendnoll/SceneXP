@@ -1110,6 +1110,17 @@
     }
 }
 
+/* A WON RUN'S ENDING (TASKS T9b): the HUD fades away over its first second,
+   or, under calmer effects, is simply gone. */
+.game-hud.ending {
+    opacity: 0;
+    transition: opacity 1s ease-in;
+}
+
+.game-hud.ended {
+    opacity: 0;
+}
+
 /* THE BRIEFING COMES UP OVER THE OPENING'S LAST FRAME, and fades in rather
    than cutting, so the join cannot be seen. Only after the opening, and
    not under reduced motion. */
@@ -1134,5 +1145,9 @@
 
     .td-dialog.arriving {
         animation: none;
+    }
+
+    .game-hud.ending {
+        transition: none;
     }
 }

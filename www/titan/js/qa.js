@@ -74,6 +74,10 @@
  *   ?intro                      the opening played whatever else the address
  *                               says, calmer effects included
  *   ?intro=off                  no opening: the briefing at once
+ *   ?ending=won                 a run decided at once, on its last titan, and
+ *                               its ending shot played (T9b)
+ *   ?ending=won&at=6            the same, HELD that many seconds in (to a
+ *                               tenth); Skip or Escape goes on to the card
  *
  * THE OPENING PLAYS ON EVERY PAGE LOAD (TASKS T9a), and an address that opens
  * on something else, or holds the setting to look at it (every option here
@@ -110,7 +114,8 @@ export const NO_QA = Object.freeze({
     pose: null, distance: null, look: null, stage: null, walk: null, fog: true, stats: false, frozen: false,
     start: null, difficulty: null, card: null, end: null, strike: null, weapon: null, shot: null,
     weather: null, flash: null, wheel: null, thin: false, ambient: null, fogOn: false, death: null, rise: null,
-    zoom: null, yaw: null, sound: false, board: false, navy: false, bombers: false, farfight: null, intro: null
+    zoom: null, yaw: null, sound: false, board: false, navy: false, bombers: false, farfight: null, intro: null,
+    ending: null
 });
 
 const DIFFICULTIES = ['easy', 'medium', 'hard', 'chaos'];
@@ -200,8 +205,18 @@ export function qaOptions(search, config) {
         bombers: params.has('bombers'),
         // The other fight: at once, or that many seconds in.
         farfight: params.has('farfight') ? (/^\d{1,3}$/.test(params.get('farfight') || '') ? Number(params.get('farfight')) : 0) : null,
-        intro: introOf(params, config)
+        intro: introOf(params, config),
+        ending: endingOf(params)
     };
+}
+
+/** `?ending=won` plays a won run's ending, and `&at=6` holds it that many
+ *  seconds in: `{ kind, hold }`, or null. (Only a win has its shot yet.) */
+function endingOf(params) {
+    const kind = oneOf(['won'], params.get('ending'));
+    if (!kind) return null;
+    const raw = params.get('at') || '';
+    return { kind, hold: /^\d{1,2}(\.\d)?$/.test(raw) ? Number(raw) : null };
 }
 
 /** `?intro=6` holds the opening at that moment, `?intro` plays it, and
@@ -218,7 +233,7 @@ function introOf(params, config) {
  *  to be looked at: each skips the opening. The opening's own, the
  *  readout, the sound, the board and the difficulty do not. */
 const ELSEWHERE = ['pose', 'stage', 'walk', 'start', 'card', 'end', 'strike', 'weapon', 'weather', 'flash', 'wheel',
-    'ambient', 'death', 'rise', 'zoom', 'yaw', 'farfight'];
+    'ambient', 'death', 'rise', 'zoom', 'yaw', 'farfight', 'ending'];
 
 /** Whether the address opens the page on something other than the opening. */
 export function opensElsewhere(qa) {

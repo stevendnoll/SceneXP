@@ -132,12 +132,13 @@ export function standing(member, lost) {
  * one starts to climb out (Steve's QA, 2026-11-25), and `braceAt` and `cheerAt` are when a foot last came
  * down near the line and when a titan last fell (or -Infinity).
  */
-export function momentOf({ time, titans = [], braceAt = -Infinity, cheerAt = -Infinity }, soldiers) {
+export function momentOf({ time, titans = [], braceAt = -Infinity, cheerAt = -Infinity, won = false }, soldiers) {
     return {
         time,
         aiming: titans.some((titan) => titan.living && titan.out && titan.range <= soldiers.aimFrom),
         braceAt,
-        cheerAt
+        cheerAt,
+        won
     };
 }
 
@@ -166,8 +167,10 @@ function rollOf(member, cheerAt, salt) {
  * config's `busy.watch` of them keep watching, and the rest are briefer.
  */
 export function reactionOf(member, moment, soldiers) {
-    const C = soldiers.cheer;
-    const busy = Boolean(moment.aiming);
+    // THE LINE HAS HELD (TASKS T9b): more of them join in, for longer, each
+    // still in their own way (`cheer.won`).
+    const C = moment.won ? { ...soldiers.cheer, ...soldiers.cheer.won } : soldiers.cheer;
+    const busy = Boolean(moment.aiming) && !moment.won;
     const pick = (list, u) => {
         const total = list.reduce((sum, [, w]) => sum + w, 0);
         let left = u * total;
@@ -202,7 +205,7 @@ export function reactionOf(member, moment, soldiers) {
  * there is not.
  */
 export function stanceOf(member, moment, soldiers) {
-    const C = soldiers.cheer;
+    const C = moment.won ? { ...soldiers.cheer, ...soldiers.cheer.won } : soldiers.cheer;
     const since = moment.time - moment.cheerAt;
     if (since >= 0 && since < C.seconds) {
         const reaction = reactionOf(member, moment, soldiers);

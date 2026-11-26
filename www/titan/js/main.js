@@ -98,7 +98,7 @@ import { createNavyView } from './navyview.min.js';
 import { createBomberView } from './bomberview.min.js';
 import { createFarFightView } from './farfightview.min.js';
 import { createMoteView } from './moteview.min.js';
-import { footfallOf, breachOf, shatterOf, impactOf, fallOf, plateOf, chunksOf, blastOf } from './motes.min.js';
+import { footfallOf, breachOf, shatterOf, impactOf, fallOf, plateOf, chunksOf, blastOf, moteAt } from './motes.min.js';
 import { fallPlan } from './skyline.min.js';
 import { createBreachView } from './breachview.min.js';
 import { createShake, kick, stepShake, offsetOf, footJolt, breachJolt, joltAt } from './shake.min.js';
@@ -124,6 +124,7 @@ import { isQaHost, qaOptions, strikeSpot, NO_QA, fpsOf, statsLines, opensElsewhe
 import { createHearing, resetHearing, hear, hearSetting } from './sound.min.js';
 import { createAudio } from './audio.min.js';
 import { introAt, tremorBetween } from './intro.min.js';
+import { wonAt, flaresOf } from './finale.min.js';
 
 const LEVELS = ['easy', 'medium', 'hard', 'chaos'];
 const CARDS = ['briefing', 'pause', 'settings', 'end'];
@@ -163,7 +164,10 @@ const state = {
     hidden: false,
     // Whether the visitor skipped the opening (for the suite, and for
     // nothing else).
-    skipped: false
+    skipped: false,
+    // How far past the dusk to the clear evening the look is (weather.js
+    // lookAt): only a won run's ending moves it.
+    clearing: 0
 };
 
 let qa = NO_QA;
@@ -171,6 +175,12 @@ let stage = null;
 // The opening while it plays (intro.js): its clock, whether a screenshot
 // address is holding it, and the last caption handed to a screen reader.
 let opening = null;
+// The ending shot of a decided run (finale.js, TASKS T9b): its kind and
+// clock, where the gun was aimed and the storm stood when it began, the
+// flares still to go up, each fallen titan's crumble as it was at the
+// decision (held there), and whether it is over (the card is up and the
+// camera stays on its last frame) or held for a screenshot.
+let ending = null;
 let views = [];
 let build = null;
 let lane = null;
@@ -436,7 +446,8 @@ async function init() {
         'calm-effects', 'show-prompts', 'end-title', 'end-summary', 'end-time', 'end-felled', 'end-accuracy',
         'end-weak', 'end-calls', 'end-best', 'end-best-label', 'again-btn', 'end-note', 'end-level-btn',
         'forget-best-btn', 'end-home-link', 'zoom-btn', 'sound-briefing', 'sound-pause', 'sound-btn',
-        'sound-volume', 'sound-volume-value', 'skip-intro-btn', 'intro-caption', 'intro-caption-line', 'intro-announce'
+        'sound-volume', 'sound-volume-value', 'skip-intro-btn', 'intro-caption', 'intro-caption-line', 'intro-announce',
+        'skip-ending-btn'
     ];
     for (const id of ids) el[id] = document.getElementById(id);
     el.canvas = el['game-canvas'];
@@ -597,6 +608,10 @@ function openFirst() {
         setChromeVisible(true);
         return;
     }
+    if (qa.ending) {
+        stageEnding(qa.ending);
+        return;
+    }
     if (qa.end) {
         result = sampleResult(qa.end);
         state.phase = qa.end;
@@ -705,7 +720,7 @@ function stepIntro(delta) {
     });
     if (tremorBetween(before, now, I)) tremor();
     const at = introAt(now, CONFIG);
-    placeIntroCamera(at, delta);
+    placeCamera(at, delta);
     showCaptions(at.captions);
     if (at.done && !opening.held) endIntro();
 }
@@ -740,13 +755,15 @@ function tremor() {
 }
 
 /**
- * The camera where the opening has it: its place, its aim, its lens (a
- * zoom on the game's own), and its planes. THE SKY GOES WITH IT, since the
- * dome is a sphere round the seat and a camera hundreds of meters away
- * would be outside it. The gun waits below the frame until the camera
- * settles in the seat, and the seat's shake is felt only once it is there.
+ * The camera where the opening, or an ending, has it: its place, its aim,
+ * its lens (a zoom on the game's own), and its planes. THE SKY GOES WITH
+ * IT, since the dome is a sphere round the seat and a camera hundreds of
+ * meters away would be outside it. The gun is below the frame while the
+ * camera is away from the seat (`at.gun`, 1 up, 0 gone), drawn at the size
+ * it always is through the sight, and the seat's shake is felt only while
+ * the camera is in it.
  */
-function placeIntroCamera(at, delta) {
+function placeCamera(at, delta) {
     const camera = stage.camera;
     camera.position.set(at.eye[0], at.eye[1], at.eye[2]);
     aimCamera(camera, at.yaw, at.pitch);
@@ -755,10 +772,103 @@ function placeIntroCamera(at, delta) {
     camera.near = at.near;
     camera.far = at.far;
     camera.updateProjectionMatrix();
-    if (at.away === 0) jolt(delta, 1);
+    if (at.away === 0) jolt(delta, at.zoom);
     stage.sky.position.copy(camera.position);
     gunView.group.visible = at.gun > 0;
     gunView.group.position.y = -(1 - at.gun) * CONFIG.intro.drop;
+    gunView.group.scale.set(1 / at.zoom, 1 / at.zoom, 1);
+}
+
+// ---- The endings (finale.js, TASKS T9b) ----------------------------------------
+
+/**
+ * A WON RUN'S ENDING BEGINS, at the blow that fells the last titan: the shot
+ * starts on the frame the visitor was watching (the gun's aim and zoom), the
+ * trigger and the buttons go at once and the HUD fades, the mouse is handed
+ * back so the Skip button can be pressed (and it takes the focus, so Enter
+ * and Space press it), and the flares are made ready to go up. Each fallen
+ * titan's crumble is held where it is: the last lies whole in its lane.
+ */
+function startEnding(kind) {
+    const calm = isCalm();
+    const F = CONFIG.finale[kind];
+    ending = {
+        kind,
+        t: 0,
+        calm,
+        from: { yaw: aim.state.yaw, pitch: aim.state.pitch, zoom: aim.state.zoomNow },
+        at: state.weather,
+        held: false,
+        over: false,
+        flares: calm ? [] : flaresOf(F.flares, seedOf(), moteAt),
+        launched: 0,
+        frozen: new Map()
+    };
+    for (const titan of sim.state.titans) if (titan.fall) ending.frozen.set(titan.id, crumbleOf(titan.fall, CONFIG.fall.lie));
+    state.endIn = 0;
+    for (const id of ['fire-btn', 'zoom-btn', 'pause-btn', 'sound-btn']) {
+        if (el[id]) el[id].classList.remove('visible');
+    }
+    if (el['game-hud']) el['game-hud'].classList.add(calm ? 'ended' : 'ending');
+    releaseMouse();
+    showSkipEnding(true);
+}
+
+/** The ending's Skip button: up for the shot and focused, and gone with it. */
+function showSkipEnding(on) {
+    const skip = el['skip-ending-btn'];
+    if (!skip) return;
+    skip.classList.toggle('visible', on);
+    if (on && skip.focus) skip.focus();
+}
+
+/**
+ * One frame of the ending: its clock, the camera, the storm going out, the
+ * flares that are due, and the card at its moment. Returns the world's
+ * seconds for this frame: the ending's pace of these real ones (its slow
+ * motion), and none while a screenshot holds it. Once the card is up the
+ * camera stays on the last frame, and the world goes on at its own pace.
+ */
+function stepEnding(delta) {
+    if (!ending.held && !ending.over) ending.t += delta;
+    const at = wonAt(ending.t, ending.from, ending.at, CONFIG, { calm: ending.calm });
+    placeCamera(at, delta);
+    state.weather = at.weather;
+    state.clearing = at.clearing;
+    while (ending.launched < ending.flares.length && ending.flares[ending.launched].after <= ending.t) {
+        motes.emit(ending.flares[ending.launched].list, stormTime);
+        ending.launched += 1;
+    }
+    if (at.done && !ending.over && !ending.held) finishEnding();
+    if (ending.held) return 0;
+    return delta * at.pace;
+}
+
+/** The shot is over: the end card fades in over its last frame. */
+function finishEnding() {
+    ending.over = true;
+    showSkipEnding(false);
+    showEnd();
+    if (el['end-card']) el['end-card'].classList.add('arriving');
+}
+
+/** Skip, or Escape: straight to the shot's last frame and the card. */
+function skipEnding() {
+    if (!ending || ending.over) return;
+    ending.held = false;
+    ending.t = ending.calm ? CONFIG.finale[ending.kind].calm.card : CONFIG.finale[ending.kind].card;
+    state.stopped = false;
+    stepEnding(0);
+}
+
+/** Leave any ending behind: the camera back in the seat, the sky as the
+ *  storm's arc has it, the HUD whole, for a new run or the briefing. */
+function leaveEnding() {
+    if (ending) seatTheCamera();
+    ending = null;
+    state.clearing = 0;
+    showSkipEnding(false);
+    if (el['game-hud']) el['game-hud'].classList.remove('ending', 'ended');
 }
 
 /** The camera back in the seat, through the game's own lens, the sky round
@@ -844,6 +954,39 @@ function demoWeapon(weapon, shot) {
     state.stopped = true;
 }
 
+/**
+ * A SCREENSHOT STATE: an ending, played from the blow that decides the run
+ * (`?ending=won`). The run is one titan, the last of the difficulty's list
+ * (the apex), released at once and played on, nobody at the gun, until it
+ * stands `qa.ending.range` meters out; the gun is put on its head and it is
+ * felled there by a blow of the rules' own (sim.js `fell`), and the next
+ * frame decides the run and begins the shot. With `hold`, the shot is
+ * played on to that many seconds and HELD. Never reached by a visitor.
+ */
+function stageEnding({ kind, hold }) {
+    const list = CONFIG.waves[state.difficulty];
+    const last = { ...list[list.length - 1], lane: 3, gap: 0 };
+    startRun(state.difficulty, { rules: { ...CONFIG, waves: { ...CONFIG.waves, [state.difficulty]: [last] } } });
+    const titan = () => sim.state.titans[0];
+    for (let i = 0; i < 180 * HZ && sim.state.phase === 'running'; i++) {
+        sim.step({});
+        if (titan() && titan().state !== 'rising' && titan().range <= CONFIG.qa.ending.range) break;
+    }
+    sim.drain();
+    if (!titan()) return;
+    const placed = sim.placed(titan());
+    const at = lookAtHead(titan().build, placed.pose, placed.place, CONFIG.seat.eyeHeight);
+    aim.set(at.yaw, at.pitch);
+    if (kind === 'won') sim.fell(titan().id, CONFIG.qa.ending.blow);
+    if (hold === null) return;
+    // The deciding frame, then the shot up to the moment, drawing nothing.
+    step(1 / 60);
+    while (ending && ending.t < hold && !ending.over) step(Math.min(1 / 30, hold - ending.t));
+    if (!ending || ending.over) return;
+    ending.held = true;
+    state.stopped = true;
+}
+
 /** Numbers for a screenshot of the end card. Never shown to a visitor. */
 function sampleResult(which) {
     const won = which === 'won';
@@ -893,8 +1036,10 @@ function setChromeVisible(on) {
 /** Put one card up (or none), and focus its primary action. */
 function showCard(name) {
     state.card = name;
-    // The briefing fades in only as the opening hands over to it.
+    // The briefing fades in only as the opening hands over to it, and the
+    // end card only as an ending does.
     if (el['briefing-card']) el['briefing-card'].classList.remove('arriving');
+    if (el['end-card']) el['end-card'].classList.remove('arriving');
     for (const card of CARDS) {
         if (el[`${card}-card`]) el[`${card}-card`].classList.toggle('hidden', card !== name);
     }
@@ -1157,10 +1302,12 @@ function lockRefused() {
 
 /** Begin a run on `difficulty`. `skip` seconds of it are played out first
  *  with nobody at the gun (a screenshot state). */
-function startRun(difficulty, { skip = 0 } = {}) {
+function startRun(difficulty, { skip = 0, rules = CONFIG } = {}) {
     state.difficulty = LEVELS.includes(difficulty) ? difficulty : 'easy';
     store.setDifficulty(state.difficulty);
-    sim = createSim(CONFIG, state.difficulty);
+    // Out of any ending, and back in the seat.
+    leaveEnding();
+    sim = createSim(rules, state.difficulty);
     teach = createTeach();
     result = null;
     accumulator = 0;
@@ -1250,6 +1397,7 @@ function resume() {
 
 /** Leave the run for the briefing, to choose again. */
 function toBriefing() {
+    leaveEnding();
     sim = null;
     result = null;
     audio.cut();
@@ -1278,8 +1426,11 @@ function onResult(event) {
     };
     transition(event.result);
     aim.reset();
-    state.endIn = CONFIG.wait.end;
     hud.prompt(null);
+    // A WIN HAS ITS SHOT (TASKS T9b). A loss still waits a moment for the
+    // last of what fell, and then puts the card up (its shot is T9c).
+    if (event.result === 'won' && state.mode === 'game') startEnding('won');
+    else state.endIn = CONFIG.wait.end;
 }
 
 function showEnd() {
@@ -1326,6 +1477,7 @@ function setupEventListeners(signal) {
     });
     on('briefing-settings-btn', 'click', () => openSettings('briefing'));
     on('skip-intro-btn', 'click', () => endIntro({ skipped: true }));
+    on('skip-ending-btn', 'click', () => skipEnding());
     on('pause-btn', 'click', () => pause());
     on('resume-btn', 'click', () => {
         audio.wake();
@@ -1374,6 +1526,11 @@ function setupEventListeners(signal) {
         // Escape skips the opening, as its button does. P does not.
         if (state.phase === 'intro') {
             if (event.code === 'Escape') endIntro({ skipped: true });
+            return;
+        }
+        // And an ending's shot, to the card.
+        if (ending && !ending.over) {
+            if (event.code === 'Escape') skipEnding();
             return;
         }
         const tag = event.target && event.target.tagName ? String(event.target.tagName).toUpperCase() : '';
@@ -1725,8 +1882,11 @@ function drawTitans(share, view) {
         const placed = between(was.get(titan.id), after, share);
         // The stone shows its damage, and a fallen titan crumbles for as
         // long as the rules let it lie.
+        // (After a win, each is held as it was at the decision: the last
+        // lies whole.)
+        const crumble = ending && ending.frozen.has(titan.id) ? ending.frozen.get(titan.id) : crumbleOf(titan.fall, CONFIG.fall.lie);
         target.apply(placed.pose, placed.place, {
-            share: titan.hp / titan.maxHp, crumble: crumbleOf(titan.fall, CONFIG.fall.lie), time: sim.state.time
+            share: titan.hp / titan.maxHp, crumble, time: sim.state.time
         });
         target.group.visible = true;
         // The ground it is climbing out of heaves up with it.
@@ -2015,7 +2175,7 @@ function frameSetting(delta) {
         if (now_ > losses && playing) hud.notice(now_ >= CONFIG.ambient.losses.at.length ? 'The line is breaking. Hold it.' : 'A gun on the line is down.', clock);
         losses = now_;
     }
-    const look = lookAt(state.weather, CONFIG);
+    const look = lookAt(state.weather, CONFIG, state.clearing);
     // `?fog=thin`: the same look with the fog pushed out, for comparison.
     if (qa.thin) Object.assign(look, CONFIG.qa.thin);
     const seen = flashed(look, state.flash, CONFIG.weather);
@@ -2038,8 +2198,9 @@ function frameSetting(delta) {
         calm: isCalm(),
         strikeAt: playing ? strikeLands : null,
         losses,
-        // A transport for the start of the run, and one for every titan down.
-        away: playing ? 1 + run.felled : 0
+        // A transport for the start of the run, and one for every titan
+        // down, the last of them as the run is decided (the ending's).
+        away: run && (playing || state.phase === 'won' || state.phase === 'lost') ? 1 + run.felled : 0
     });
     // The rest of the line: its howitzers fire by the run's clock, and its
     // helicopters hang by the setting's.
@@ -2085,7 +2246,8 @@ function frameSetting(delta) {
         steps: playing ? footfalls : [],
         fell,
         calm: isCalm(),
-        lost: soldiersLost(losses, CONFIG.ambient.losses)
+        lost: soldiersLost(losses, CONFIG.ambient.losses),
+        won: Boolean(ending && ending.kind === 'won')
     });
     fell = false;
     footfalls = [];
@@ -2163,16 +2325,20 @@ export function frame(delta) {
 function step(delta) {
     clock += delta;
     const pointed = aim.update(delta, { snap: isCalm() });
+    // The world's seconds: the frame's, or an ending's pace of them.
+    let world = delta;
     if (state.phase === 'intro') {
         stepIntro(delta);
+    } else if (ending) {
+        world = stepEnding(delta);
     } else {
         aimCamera(stage.camera, pointed.yaw, pointed.pitch);
         sight(pointed.zoomNow);
         jolt(delta, pointed.zoomNow);
     }
-    if (state.mode === 'game') frameGame(delta, pointed);
-    else frameQa(delta, pointed);
-    frameSetting(delta);
+    if (state.mode === 'game') frameGame(world, pointed);
+    else frameQa(world, pointed);
+    frameSetting(world);
     frameBed();
     hud.tick(clock);
 }
@@ -2180,7 +2346,7 @@ function step(delta) {
 /** Where the scene is seen from: the seat, or while the opening plays, the
  *  camera wherever it has gone (motes turn to face it). */
 function viewer() {
-    if (state.phase !== 'intro') return EYE;
+    if (state.phase !== 'intro' && !ending) return EYE;
     const p = stage.camera.position;
     return { x: p.x, y: p.y, z: p.z };
 }
@@ -2299,6 +2465,10 @@ export function getState() {
         weapons: weaponView ? weaponView.state() : null,
         sceneTime,
         intro: opening ? { ...introAt(opening.t, CONFIG), held: opening.held } : null,
+        ending: ending ? {
+            ...wonAt(ending.t, ending.from, ending.at, CONFIG, { calm: ending.calm }),
+            kind: ending.kind, held: ending.held, over: ending.over, calm: ending.calm, launched: ending.launched, flares: ending.flares.length
+        } : null,
         death: dying ? { fall: dying.fall.kind, crumble: crumbleOf(dying.fall, CONFIG.fall.lie), gone: dying.gone } : null,
         rise: climbing ? { id: climbing.id, state: climbing.state, share: riseShare(climbing), walked: climbing.walked } : null,
         storm: storm ? storm.state() : null,
@@ -2379,6 +2549,6 @@ if (typeof document !== 'undefined') {
 
 export { init };
 export const __test__ = {
-    pause, resume, startRun, toBriefing, onLockChange, lockRefused, showEnd, hasWebGL, disposeGameState, endIntro,
+    pause, resume, startRun, toBriefing, onLockChange, lockRefused, showEnd, hasWebGL, disposeGameState, endIntro, skipEnding,
     sim: () => sim, aim: () => aim, audio: () => audio
 };

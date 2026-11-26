@@ -753,9 +753,15 @@ describe('how a run ends', () => {
         const deaths = events.filter((e) => e.type === 'death');
         expect(deaths[deaths.length - 1].kind).toBe('apex');
         expect(sim.state.titans.some((t) => t.fall && !t.gone)).toBe(true);
+        // IT COMES DOWN, AND STAYS DOWN (TASKS T9b): what fell in a won run
+        // lies where it fell for the ending, and is never taken away.
         const falling = stepFor(sim, 30 * HZ);
-        expect(falling.filter((e) => e.type === 'gone').length).toBeGreaterThanOrEqual(1);
-        expect(sim.state.titans).toHaveLength(0);
+        expect(falling.filter((e) => e.type === 'gone')).toHaveLength(0);
+        expect(sim.state.titans.length).toBeGreaterThanOrEqual(1);
+        for (const titan of sim.state.titans) {
+            expect(titan.fall.t).toBeGreaterThan(titan.fall.seconds);
+            expect(titan.gone).toBe(false);
+        }
     });
 
     test('A FALLEN TITAN IS GONE TO THE RULES AT ONCE: the next comes a breath after it dies, while it is still coming down', () => {

@@ -89,7 +89,7 @@ describe('what an address asks for', () => {
             pose: 'walker', distance: 200, look: 'up', stage: null, walk: null, fog: false, stats: true, frozen: true,
             start: null, difficulty: null, card: null, end: null, strike: null, weapon: null, shot: null,
             weather: null, flash: null, wheel: null, thin: false, ambient: null, fogOn: false, death: null, rise: null,
-            zoom: null, yaw: null, sound: false, board: false, navy: false, bombers: false, farfight: null, intro: null
+            zoom: null, yaw: null, sound: false, board: false, navy: false, bombers: false, farfight: null, intro: null, ending: null
         });
         expect(ask('?look=down').look).toBeNull();
     });
@@ -415,5 +415,19 @@ describe('the opening\'s addresses (TASKS T9a)', () => {
             expect([search, opensElsewhere(ask(search))]).toEqual([search, true]);
         }
         expect(opensElsewhere(NO_QA)).toBe(false);
+    });
+});
+
+describe('the endings\' addresses (TASKS T9b)', () => {
+    test('?ending=won plays a won run\'s ending, &at=6 holds it (to a tenth), and nothing else is an ending', () => {
+        expect(ask('?ending=won')).toMatchObject({ ending: { kind: 'won', hold: null } });
+        expect(ask('?ending=won&at=6.5')).toMatchObject({ ending: { kind: 'won', hold: 6.5 } });
+        for (const raw of ['-2', '6.25', 'soon']) expect([raw, ask(`?ending=won&at=${raw}`).ending]).toEqual([raw, { kind: 'won', hold: null }]);
+        // Only a win has its shot so far.
+        for (const kind of ['lost', 'draw', '']) expect([kind, ask(`?ending=${kind}`).ending]).toEqual([kind, null]);
+        expect(ask('?at=6').ending).toBeNull();
+        expect(NO_QA.ending).toBeNull();
+        // And it opens on something else, so it skips the opening.
+        expect(opensElsewhere(ask('?ending=won'))).toBe(true);
     });
 });
