@@ -24,7 +24,7 @@ const {
     OFFICE, shoreZ, elevation, seeded, blockAt, districtOf, officeTowers, southTowers, seatOf, turned, cityShore,
     cityGround, plan, ruin, ruined, wheelSite, wheelSpan, lampShare, glowSpots, glowLevel, leanPoint, towerBoxes,
     boxCorners, boxTriangles, BOX_FLOATS, wheelParts, lampSpots, wheelTurn, boxWalls, WALL_FLOATS, rubbleSpots, gondolaSpots,
-    towerStyle, faceSeed, wearOf, faceOf, farDarkening, boxLook, LOOK_FLOATS
+    towerStyle, faceSeed, wearOf, faceOf, farDarkening, boxLook, LOOK_FLOATS, cityTowers, openingTowers, doomed, detailBoxes
 } = await import('../www/titan/js/skyline.js');
 const { visibility } = await import('../www/titan/js/field.js');
 const { landHalf } = await import('../www/titan/js/world.js');
@@ -838,32 +838,132 @@ describe('as it is drawn, on real three.js', () => {
         expect(view.city.visible).toBe(false);
     });
 
-    test('the city is one mesh holding every box of every tower, shaded between its two grays', () => {
-        const city = ruined(CONFIG);
+    test('the city is one mesh holding every box of every tower (the opening\'s dressed in their own facade), shaded between its two grays and the facade\'s own tints', () => {
+        const city = cityTowers(CONFIG);
         const boxes = city.flatMap(towerBoxes);
         expect(view.city.userData.towers).toBe(city.length);
         const position = view.city.geometry.getAttribute('position');
         expect(position.count).toBe(boxes.length * BOX_FLOATS / 3);
         const box = new THREE.Box3().setFromBufferAttribute(position);
-        // On the city's ground, and as tall as its tallest ruin on its hill.
+        // On the city's ground, and as tall as its tallest ruin on its hill,
+        // or the opening's tower's mast.
         expect(box.min.y).toBeGreaterThanOrEqual(0);
         const tallest = Math.max(...city.map((t) => t.base + t.stands));
         expect(box.max.y).toBeGreaterThan(tallest - 1);
-        expect(box.max.y).toBeLessThan(tallest + 30);
+        expect(box.max.y).toBeLessThanOrEqual(Math.max(tallest + 30, ...boxes.map((b) => b.y + b.h)) + 1e-3);
         // All of it beyond where a titan is released.
         let nearest = Infinity;
         for (let i = 0; i < position.count; i++) nearest = Math.min(nearest, Math.hypot(position.getX(i), position.getZ(i)));
         expect(nearest).toBeGreaterThan(CONFIG.stages.release);
         expect(view.city.material.vertexColors).toBe(true);
         expect(view.city.material.fog).toBe(true);
-        // Every color is between the dark gray and the light one.
+        // Every color is between the dark gray and the light one, but a
+        // dressed facade's, which is its own tint.
         const color = view.city.geometry.getAttribute('color');
         const light = new THREE.Color(CONFIG.city.color);
         const dark = new THREE.Color(CONFIG.city.dark);
-        for (let i = 0; i < color.count; i += 97) {
-            expect(color.getX(i)).toBeGreaterThanOrEqual(dark.r - 1e-6);
-            expect(color.getX(i)).toBeLessThanOrEqual(light.r + 1e-6);
+        const D = CONFIG.city.detail;
+        const tints = [D.pier.tint, D.band.tint, D.ledge.tint, D.crown.tint, D.crown.mast.tint].map((hex) => new THREE.Color(hex).r);
+        let at = 0;
+        for (const one of boxes) {
+            const r = color.getX(at);
+            if (one.tint !== undefined) {
+                expect(r).toBeCloseTo(new THREE.Color(one.tint).r, 5);
+                expect(tints.some((t) => Math.abs(t - r) < 1e-5)).toBe(true);
+            } else {
+                expect(r).toBeGreaterThanOrEqual(dark.r - 1e-6);
+                expect(r).toBeLessThanOrEqual(light.r + 1e-6);
+            }
+            at += BOX_FLOATS / 3;
         }
+    });
+
+    describe('A FACADE OF ITS OWN for the opening\'s towers (TASKS T9a, Steve: "could we add more detail to the sides of the building?")', () => {
+        const D = CONFIG.city.detail;
+        const [hero] = openingTowers(CONFIG);
+        const boxes = towerBoxes(hero);
+        const sections = boxes.filter((b) => b.part === 'body' || b.part === 'section');
+        const details = boxes.filter((b) => b.part === 'detail');
+
+        test('only the opening\'s towers are dressed: the rest of the city, and every tower a run brings down, as it was', () => {
+            const city = cityTowers(CONFIG);
+            const opening = new Set(openingTowers(CONFIG).map((t) => t.index));
+            const plain = ruined(CONFIG);
+            city.forEach((tower, i) => {
+                if (opening.has(i)) {
+                    expect(tower.detail).toBe(D);
+                    expect(towerBoxes(tower).some((b) => b.part === 'detail')).toBe(true);
+                } else {
+                    expect(tower).toEqual(plain[i]);
+                }
+            });
+            for (const tower of doomed(CONFIG)) expect(towerBoxes(tower).some((b) => b.part === 'detail')).toBe(false);
+        });
+
+        test('A PIER UP EVERY CORNER of every section, and one every few meters up each face, standing proud of it', () => {
+            for (const section of sections) {
+                const piers = details.filter((b) => b.y === section.y && b.h === section.h);
+                // Four corners, each with a pier on it (within half a pier).
+                const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sz]) => [section.x + sx * section.w / 2, section.z + sz * section.d / 2]);
+                for (const [cx, cz] of corners) {
+                    const on = piers.filter((p) => Math.abs(p.x - cx) <= D.pier.corner && Math.abs(p.z - cz) <= D.pier.corner);
+                    // One of them the corner's own, square and the chunkiest.
+                    expect(on.filter((p) => Math.abs(p.w - D.pier.corner) < 1e-9 && Math.abs(p.d - D.pier.corner) < 1e-9)).toHaveLength(1);
+                }
+                expect(D.pier.corner).toBeGreaterThan(D.pier.width);
+                const perFace = [section.w, section.d, section.w, section.d].map((length) => Math.max(1, Math.round(length / D.pier.every)));
+                expect(piers).toHaveLength(perFace.reduce((a, b) => a + b, 0));
+                for (const p of piers) {
+                    // Outside the wall, never inside it, and no further out
+                    // than a corner's pier.
+                    const outX = Math.abs(p.x - section.x) + p.w / 2 - section.w / 2;
+                    const outZ = Math.abs(p.z - section.z) + p.d / 2 - section.d / 2;
+                    expect(Math.max(outX, outZ)).toBeGreaterThan(0);
+                    expect(Math.max(outX, outZ)).toBeLessThanOrEqual(D.pier.corner + 1e-9);
+                    expect(Math.min(p.w, p.d)).toBeGreaterThanOrEqual(D.pier.out - 1e-9);
+                    expect(p.tint).toBe(D.pier.tint);
+                }
+            }
+        });
+
+        test('A BAND ROUND EVERY FOUR FLOORS of every section and A LEDGE ROUND ITS TOP; and on its roof, plant and a mast', () => {
+            for (const section of sections) {
+                const top = section.y + section.h;
+                const bands = details.filter((b) => b.tint === D.band.tint && b.y > section.y && b.y < top && Math.abs(b.w - (section.w + 2 * D.band.out)) < 1e-9);
+                const want = [];
+                for (let y = section.y + D.band.every; y < top - D.band.height; y += D.band.every) want.push(y);
+                expect(bands.map((b) => b.y)).toEqual(want.map((y) => expect.closeTo(y, 9)));
+                expect(want.length).toBeGreaterThan(0);
+                const ledge = details.filter((b) => b.tint === D.ledge.tint && Math.abs(b.y + b.h - top) < 1e-9);
+                expect(ledge).toHaveLength(1);
+                expect(ledge[0].w).toBeCloseTo(section.w + 2 * D.ledge.out, 9);
+            }
+            const crown = sections[sections.length - 1];
+            const roof = crown.y + crown.h;
+            const onRoof = details.filter((b) => Math.abs(b.y - roof) < 1e-9);
+            expect(onRoof.filter((b) => b.tint === D.crown.tint)).toHaveLength(D.crown.plant.length);
+            const mast = onRoof.filter((b) => b.tint === D.crown.mast.tint);
+            expect(mast).toHaveLength(1);
+            expect(mast[0].h).toBe(D.crown.mast.height);
+            // It stands on the roof, not out over its edge.
+            for (const b of onRoof) {
+                expect(Math.abs(b.x - crown.x) + b.w / 2).toBeLessThanOrEqual(crown.w / 2 + 1e-9);
+                expect(Math.abs(b.z - crown.z) + b.d / 2).toBeLessThanOrEqual(crown.d / 2 + 1e-9);
+            }
+            // All of it plain: no windows painted on any of it.
+            for (const b of details) expect(b.plain).toBe(true);
+            // A broken tower is not dressed.
+            expect(detailBoxes({ ...hero, state: 'broken' }, boxes, D).length).toBeGreaterThan(0);
+            expect(towerBoxes({ ...hero, state: 'broken' }).some((b) => b.part === 'detail')).toBe(false);
+        });
+
+        test('CHUNKY ON PURPOSE: nothing narrower than a meter and a half across its face, seen from a kilometer and a half', () => {
+            for (const b of details) {
+                const face = Math.max(b.w, b.d);
+                expect(face).toBeGreaterThanOrEqual(1.5);
+                if (b.tint === D.band.tint || b.tint === D.ledge.tint) expect(b.h).toBeGreaterThanOrEqual(1.5);
+            }
+        });
     });
 
     test('the wheel stands where its site says, 135 meters tall, its face to the gun', () => {

@@ -109,7 +109,7 @@ const { createStrikeView, cuesOf, timesOf, flareSize } = await import('../www/ti
 const { createWeaponView, PICKUPS } = await import('../www/titan/js/weaponview.js');
 const { iconPoint } = await import('../www/titan/js/pickups.js');
 const { createPerson } = await import('../www/shared/js/people-1.0.0.js');
-const { moteAt, splashOf, breachOf, footfallOf, climbDustOf } = await import('../www/titan/js/motes.js');
+const { moteAt, splashOf, breachOf, footfallOf, climbDustOf, fallOf } = await import('../www/titan/js/motes.js');
 const NV = await import('../www/titan/js/navy.js');
 const FF = await import('../www/titan/js/farfight.js');
 const BM = await import('../www/titan/js/bombers.js');
@@ -1448,7 +1448,7 @@ async function drawFar(name, aspect, cellH) {
 // ---- intro: the opening, frame by frame (TASKS T9a) --------------------------
 
 const { introAt } = await import('../www/titan/js/intro.js');
-const { openingTowers, standsAt } = await import('../www/titan/js/skyline.js');
+const { openingTowers, standsAt, fallingBoxes, fallPlan, towerBoxes, boxTriangles, BOX_FLOATS } = await import('../www/titan/js/skyline.js');
 const { aircraftOf } = await import('../www/titan/js/ambient.js');
 
 // INTRO_AT=1.5,4.6 in the environment draws just those moments.
@@ -1460,14 +1460,46 @@ const INTRO_CELL = Number(process.env.INTRO_CELL) || 300;
  *  whole, the bay under everything, and the far horizon all round. */
 function openingScene(t) {
     const K = C.city.collapse;
-    const falling = new Map(openingTowers(C).map((tower, i) => [tower.index, K.opening.at[i]]));
-    const heightOf = (tower) => {
-        if (!falling.has(tower.index)) return tower.stands;
-        return tower.stands * standsAt((t - falling.get(tower.index)) / K.seconds, K);
-    };
+    const O = K.opening;
+    const falling = new Map(openingTowers(C).map((tower, i) => [tower.index, { tower, began: O.at[i] }]));
+    // The opening's towers are drawn as they fall (below), not as slabs.
+    const heightOf = (tower) => (falling.has(tower.index) ? 0 : tower.stands);
     const look = lookAt(0, C);
     HAZE = hazeOf(look, false);
     const root = battlefield({ city: true, reach: 760, heightOf });
+    // THE OPENING'S TOWERS, FALLING (skyline.js fallingBoxes), and what each
+    // throws out (motes.js fallOf): dust a see-through ball the size of its
+    // soft middle, a piece a box, an ember a small bright ball.
+    for (const { tower, began } of falling.values()) {
+        const u = Math.max(0, (t - began) / O.seconds);
+        for (const box of fallingBoxes(tower, towerBoxes(tower), Math.min(1, u), K)) {
+            if (!(box.h > 0)) continue;
+            const positions = new Float32Array(BOX_FLOATS);
+            boxTriangles(box, positions, 0);
+            const geometry = new THREE.BufferGeometry();
+            geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geometry.computeVertexNormals();
+            root.add(new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ color: box.tint !== undefined ? box.tint : C.city.color, flatShading: true })));
+        }
+        if (t < began) continue;
+        const wind = weatherAt(0, C.weather).wind;
+        for (const group of fallOf(fallPlan(tower, K, O.seconds), 4242 + tower.index, C.motes.fall)) {
+            for (const one of group.list) {
+                const now = moteAt(one, t - began - group.after, wind);
+                if (!now || now.size <= 0) continue;
+                if (one.solid) {
+                    const lump = box(now.size, now.size * 0.55, now.size * 0.8, one.color, now.point[0], now.point[1], now.point[2]);
+                    lump.rotation.set(now.turn, now.turn * 0.7, 0);
+                    root.add(lump);
+                } else {
+                    const ball = new THREE.Mesh(new THREE.SphereGeometry(now.size * (one.hot ? 0.25 : 0.3), 10, 8),
+                        new THREE.MeshLambertMaterial({ color: one.color, transparent: !one.hot, opacity: one.hot ? 1 : 0.5, emissive: one.hot ? one.color : 0x000000 }));
+                    ball.position.set(now.point[0], now.point[1], now.point[2]);
+                    root.add(ball);
+                }
+            }
+        }
+    }
     root.add(box(9000, 0.2, 9000, C.sea.color, 0, C.sea.level - 0.3, -1200));
     // The land as the page draws it, the city's hill and all (world.js).
     const land = new THREE.BufferGeometry();

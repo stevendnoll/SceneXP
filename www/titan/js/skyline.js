@@ -299,6 +299,15 @@ export function doomed(config, city = OFFICE) {
 }
 
 /**
+ * Every tower as the city draws it: `ruined`, with the opening's towers
+ * (`openingTowers`) in their places, dressed in their own facade.
+ */
+export function cityTowers(config, city = OFFICE) {
+    const dressed = new Map(openingTowers(config, city).map((tower) => [tower.index, tower]));
+    return ruined(config, city).map((tower, index) => dressed.get(index) || tower);
+}
+
+/**
  * THE OPENING'S TOWERS (TASKS T9a): the `collapse.opening.count` tallest
  * towers within `within` meters of `near` that could come down as a run's
  * do (whole or broken or leaning, not burning, at least `least` tall) and
@@ -314,17 +323,155 @@ export function openingTowers(config, city = OFFICE) {
         .filter((tower) => !taken.has(tower.index) && !tower.burning && tower.state !== 'fallen' && tower.stands >= C.least
             && Math.hypot(tower.x - O.near[0], tower.z - O.near[1]) <= O.within)
         .sort((a, b) => b.stands - a.stands)
-        .slice(0, O.count);
+        .slice(0, O.count)
+        // Seen close, falling in the middle of the opening's frame: drawn
+        // with a facade of its own (`detailBoxes`).
+        .map((tower) => ({ ...tower, detail: config.city.detail }));
 }
 
 /**
  * How much of a falling tower's height is left `u` of the way through its
- * collapse: all of it at first, `collapse.stump` of it at the end, coming
- * down slowly and then all at once, as a building does.
+ * collapse: all of it while it breaks and its top tips (`collapse.hold` of
+ * the fall), then down to `collapse.stump` of it, faster and faster, as a
+ * building that has given way comes down (`collapse.power`: 2 is a steady
+ * pull, as gravity is).
  */
 export function standsAt(u, collapse) {
-    const t = Math.max(0, Math.min(1, u));
-    return 1 - (1 - collapse.stump) * t * t * t;
+    const t = Math.max(0, Math.min(1, (u - collapse.hold) / (1 - collapse.hold)));
+    return 1 - (1 - collapse.stump) * t ** collapse.power;
+}
+
+// ---- A tower comes down (TASKS T9a) ------------------------------------------
+//
+// STEVE, ON THE OPENING'S FIRST FALL: "Since it's one of the first thing
+// that's moving and it's in the center of the screen it draws attention. We
+// should really make that first falling building look fantastic." Until
+// then a falling tower's corners were drawn down toward its foot, which
+// SQUEEZED IT: its floors, and the windows on them, pressed together as it
+// shrank, a box squashing and not a building falling. Now it comes down as
+// buildings do. It breaks at a floor (its first setback, if it has one) and
+// the block above tips; then it is CRUSHED FROM THE TOP DOWN: each of its
+// boxes is cut off at a front that comes down faster and faster, and what
+// still stands below the front keeps every floor and window it had, as the
+// part of a building not yet reached does. What is cut away goes as dust
+// and pieces from the front (motes.js fallOf). A tower that already leans
+// leans further as it goes, and one with no setback leans as a whole.
+
+/** How tall a tower's boxes stand above its foot, roof and all: where its
+ *  crushing front begins (what lies on the ground, its podium and rubble,
+ *  is not counted). */
+export function heightOf(boxes, base) {
+    const parts = boxes.filter((box) => box.part !== 'podium' && box.part !== 'rubble');
+    return Math.max(...parts.map((box) => box.y + box.h)) - base;
+}
+
+/** Where a tower breaks, in meters above its foot: its first setback under
+ *  its top, or 0 if it has none (it has no block of its own to tip, and
+ *  leans as a whole). */
+export function breakOf(tower, fall) {
+    const tiers = (tower.tiers || []).filter((tier) => tier.from > 0 && tier.from < tower.stands);
+    return tiers.length ? tiers[0].from : 0;
+}
+
+/** The way a falling tower tips, as `leanPoint` takes it: across the line
+ *  from the seat, so the tip is seen side on, to the side its seed says. A
+ *  tower that already leans goes on leaning its own way. */
+export function fallToward(tower, fall) {
+    if (tower.lean) return tower.toward;
+    const side = seeded(fall.seed + (tower.index || 0) * 31)() < 0.5 ? -1 : 1;
+    return Math.atan2(tower.x, tower.z) + side * Math.PI / 2;
+}
+
+/** How far the falling block has tipped, radians, `u` of the way through. */
+export function tipAt(u, fall) {
+    const t = Math.max(0, Math.min(1, u / fall.leanBy));
+    return fall.lean * t * t * (3 - 2 * t);
+}
+
+/**
+ * What motes.js `fallOf` needs to know of one tower's fall, `seconds` long:
+ * its middle and foot, the height it breaks at (its first setback, or
+ * `fall.burstAt` of its height), its crushing front's height `t` seconds
+ * in, its width at a height (its widest box there, or its top box's), and
+ * its widest at the foot.
+ */
+export function fallPlan(tower, collapse, seconds) {
+    const boxes = towerBoxes(tower).filter((box) => box.part !== 'podium' && box.part !== 'rubble');
+    const hb = breakOf(tower, collapse.fall);
+    const full = heightOf(boxes, tower.base);
+    return {
+        x: tower.x,
+        z: tower.z,
+        base: tower.base,
+        breakAt: tower.base + (hb > 0 ? hb : tower.stands * collapse.fall.burstAt),
+        seconds,
+        topAt: (t) => tower.base + full * standsAt(t / seconds, collapse),
+        // Where the tower's own upright line is at height `y` (as it stood)
+        // `t` seconds in: carried round as the block above the break tips,
+        // or the whole tower leans, so what the front throws comes from
+        // where the falling top really is.
+        axisAt: (t, y) => {
+            const tip = tipAt(t / seconds, collapse.fall);
+            if (!(tip > 0)) return [tower.x, y, tower.z];
+            const toward = fallToward(tower, collapse.fall);
+            const whole = tower.lean ? tower.lean + tip * collapse.fall.whole : tip * collapse.fall.whole;
+            const angle = hb > 0 && !tower.lean ? tip : whole;
+            const pivot = hb > 0 && !tower.lean ? tower.base + hb : tower.base;
+            if (y <= pivot) return [tower.x, y, tower.z];
+            const at = leanPoint([0, y - pivot, 0], angle, tower.lean ? tower.toward : toward);
+            return [tower.x + at[0], pivot + at[1], tower.z + at[2]];
+        },
+        widthAt: (y) => {
+            const here = boxes.filter((box) => box.y <= y + 1e-6 && box.y + box.h >= y - 1e-6);
+            const from = here.length ? here : boxes.slice(-1);
+            return Math.max(...from.map((box) => Math.max(box.w, box.d)));
+        },
+        wide: Math.max(tower.w, tower.d)
+    };
+}
+
+/**
+ * A tower's boxes (`towerBoxes`) as they are drawn `u` of the way through
+ * its fall, the same list in the same order, each a box `boxTriangles` and
+ * `boxWalls` draw. A box above the front is cut to it, its windows left
+ * where they were; one the front has passed is nothing (no width, depth or
+ * height). The block above the break tips about the break, as one. At `u`
+ * 0 every box is the one it was, exactly.
+ */
+export function fallingBoxes(tower, boxes, u, collapse) {
+    const F = collapse.fall;
+    // Nothing is cut until the front moves (a roof's own top, worked out
+    // again, can come back a hair short of where it was).
+    const share = standsAt(u, collapse);
+    const top = share >= 1 ? Infinity : tower.base + heightOf(boxes, tower.base) * share;
+    const tip = tipAt(u, F);
+    const hb = breakOf(tower, F);
+    const toward = fallToward(tower, F);
+    const hinge = [tower.x, tower.base + hb, tower.z];
+    return boxes.map((box) => {
+        const h = Math.max(0, Math.min(box.h, top - box.y));
+        // Gone: nothing, folded down to the front, where its dust is.
+        if (!(h > 1e-6)) {
+            const y = Math.min(box.y, top);
+            return { ...box, y, pivot: y, w: 0, h: 0, d: 0 };
+        }
+        let out = h < box.h ? { ...box, h } : box;
+        // What lies on the ground (the podium, the rubble) stays put.
+        if (!(tip > 0) || box.part === 'podium' || box.part === 'rubble') return out;
+        if (tower.lean) {
+            // It leans further, the way it already leaned, about its foot.
+            if (box.lean) out = { ...out, lean: box.lean + tip * F.whole };
+            return out;
+        }
+        if (hb > 0 && box.y < hinge[1] - 1e-6) return out;
+        // The block above the break, or the whole tower if it has none,
+        // turned about the hinge as one: each box's foot is carried round
+        // the hinge, and the box tipped about its own foot by as much.
+        const angle = hb > 0 ? tip : tip * F.whole;
+        const at = leanPoint([box.x - hinge[0], box.y - hinge[1], box.z - hinge[2]], angle, toward);
+        const y = hinge[1] + at[1];
+        return { ...out, x: hinge[0] + at[0], y, z: hinge[2] + at[2], pivot: y, lean: angle, toward };
+    });
 }
 
 /**
@@ -552,12 +699,91 @@ export function towerBoxes(tower) {
             });
         }
     }
+    if (tower.detail && (tower.state === 'whole' || tower.state === 'leaning')) out.push(...detailBoxes(tower, out, tower.detail));
     if (tower.podium && tower.state !== 'fallen') {
         out.push({ x: tower.x, y, z: tower.z, w: tower.podium.w, h: tower.podium.h, d: tower.podium.d, lean: 0, toward: 0, shade: tower.tone * 0.6, part: 'podium' });
     }
     if (tower.rubble > 0) {
         const reach = Math.max(tower.w, tower.d) * (1 + tower.rubble);
         out.push({ x: tower.x, y, z: tower.z, w: reach, h: 3 + tower.h * 0.035, d: reach, lean: 0, toward: 0, shade: 0.15, plain: true, part: 'rubble' });
+    }
+    return out;
+}
+
+/**
+ * A FACADE OF ITS OWN, for a tower seen close (TASKS T9a, Steve on the
+ * opening's first falling tower: "could we add more detail to the sides of
+ * the building?"). In real boxes, standing proud of its walls, chunky on
+ * purpose: at a kilometer and a half a line under two meters wide is less
+ * than a pixel and shimmers as the camera moves. For each section of it
+ * (`sections`, its body and setbacks, as `towerBoxes` made them):
+ *
+ *   piers     a pier up each corner, and one every `pier.every` meters up
+ *             each face, darker than the glass between
+ *   bands     a band round every `band.every` meters (four floors), paler
+ *   ledge     a ledge round its top, where it steps back, darker
+ *
+ * and on the top of it, plant (`crown.plant`, boxes as shares of the roof)
+ * and a mast (`crown.mast`): the outline a tower is seen by against the
+ * sky. Each is `plain` (no windows) and `tint`ed, and a part of the tower
+ * like any other, so it is crushed by the front and tips with the block
+ * above the break as it falls (`fallingBoxes`).
+ */
+export function detailBoxes(tower, sections, spec) {
+    const out = [];
+    const shape = { lean: tower.lean || 0, toward: tower.toward, pivot: tower.base, tall: tower.stands, plain: true, part: 'detail' };
+    const body = sections.filter((box) => box.part === 'body' || box.part === 'section');
+    const P = spec.pier;
+    const Bd = spec.band;
+    const L = spec.ledge;
+    for (const box of body) {
+        const top = box.y + box.h;
+        // Round its four corners in turn: a face runs from one corner to
+        // the next, its piers stand just proud of it (`out`, along the
+        // face's outward normal), and each face draws the pier at the
+        // corner it starts from, so every corner has one.
+        const ring = [[-box.w / 2, -box.d / 2], [box.w / 2, -box.d / 2], [box.w / 2, box.d / 2], [-box.w / 2, box.d / 2]];
+        for (let f = 0; f < 4; f++) {
+            const [ax, az] = ring[f];
+            const [bx, bz] = ring[(f + 1) % 4];
+            const length = Math.hypot(bx - ax, bz - az);
+            const ux = (bx - ax) / length;
+            const uz = (bz - az) / length;
+            // Outward: the face's normal, turned from its run.
+            const nx = uz;
+            const nz = -ux;
+            const count = Math.max(1, Math.round(length / P.every));
+            for (let k = 0; k < count; k++) {
+                const corner = k === 0;
+                const wide = corner ? P.corner : P.width;
+                const deep = corner ? P.corner : P.out;
+                const along = (length * k) / count;
+                const cx = ax + ux * along + nx * (deep / 2);
+                const cz = az + uz * along + nz * (deep / 2);
+                // Its width runs along the face, its depth out from it.
+                const alongX = Math.abs(ux) > 0.5;
+                out.push({
+                    ...shape, x: box.x + cx, y: box.y, z: box.z + cz,
+                    w: alongX ? wide : deep, h: box.h, d: alongX ? deep : wide, tint: P.tint
+                });
+            }
+        }
+        // Bands round it, every few floors, from its foot to under its top.
+        for (let y = box.y + Bd.every; y < top - Bd.height; y += Bd.every) {
+            out.push({ ...shape, x: box.x, y, z: box.z, w: box.w + Bd.out * 2, h: Bd.height, d: box.d + Bd.out * 2, tint: Bd.tint });
+        }
+        // And a ledge round its top.
+        out.push({ ...shape, x: box.x, y: top - L.height, z: box.z, w: box.w + L.out * 2, h: L.height, d: box.d + L.out * 2, tint: L.tint });
+    }
+    // Its roof: plant, and a mast, on the highest section.
+    const crown = body[body.length - 1];
+    if (crown) {
+        const y = crown.y + crown.h;
+        spec.crown.plant.forEach(([fx, fz, fw, fd, h]) => {
+            out.push({ ...shape, x: crown.x + fx * crown.w, y, z: crown.z + fz * crown.d, w: fw * crown.w, h, d: fd * crown.d, tint: spec.crown.tint });
+        });
+        const M = spec.crown.mast;
+        out.push({ ...shape, x: crown.x + M.at[0] * crown.w, y, z: crown.z + M.at[1] * crown.d, w: M.width, h: M.height, d: M.width, tint: M.tint });
     }
     return out;
 }

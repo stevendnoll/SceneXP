@@ -705,17 +705,47 @@ export const TITAN_CONFIG = Object.freeze({
         // nineteen, where twelve ran out before Hard's fourteen did. They
         // are drawn in the same order as before, so the first twelve are
         // the twelve there were, and all of them are in the one city mesh.
+        // HOW ONE COMES DOWN (skyline.js standsAt and fallingBoxes; TASKS
+        // T9a, Steve: make the opening's first fall "look fantastic"). It
+        // holds for `hold` of its fall while it breaks and its top tips,
+        // then is crushed from the top down, faster and faster (`power`).
+        // `fall`: the block above its first setback tips `lean` radians by
+        // `leanBy` of the fall, across the seat's line of sight to the side
+        // its `seed` says; a tower with no setback, or one already leaning,
+        // tips as a whole by `whole` of that; and one with no setback
+        // breaks, for its dust, at `burstAt` of its height.
         collapse: { count: 21, seconds: 6.5, stump: 0.07, least: 70, within: 1500, bearing: 40 * DEG, seed: 311, apex: 3, apart: 1.4,
+            hold: 0.22, power: 2,
+            fall: { seed: 977, lean: 11 * DEG, leanBy: 0.5, whole: 0.45, burstAt: 0.6 },
             // THE OPENING'S OWN TOWERS (TASKS T9a): `count` more, the
             // tallest of those that could fall within `within` meters of
             // `near` and are not one of a run's, each beginning to fall
             // `at` seconds into the opening. They never stand again, so a
             // run's city is the same however the opening ended
             // (skyline.js openingTowers, cityview.js fallFor and settle).
-            // Negative: begun that long before the opening's first frame,
-            // so the end of each fall, which is most of what is seen, comes
-            // while the camera is on the city.
-            opening: { count: 2, near: [-540, -1240], within: 160, at: [-2.5, -0.5] } },
+            // Each comes down in `seconds`, quicker than a run's, so its
+            // break, its tip and its fall are all seen before the camera
+            // leaves the city (the first breaks a third of a second in).
+            opening: { count: 2, near: [-540, -1240], within: 160, at: [0.3, 1], seconds: 5.5 } },
+        // THE OPENING'S TOWERS WEAR A FACADE OF THEIR OWN (skyline.js
+        // detailBoxes; TASKS T9a, Steve: "could we add more detail to the
+        // sides of the building?"), in boxes that stand proud of their
+        // walls, each `tint`ed: a pier up each corner (`corner` square) and
+        // every `every` meters up each face, `width` wide and `out` deep; a
+        // band round each section every `every` meters (four floors); a
+        // ledge round each section's top; and on the roof, plant (each
+        // [x, z, width, depth] as shares of the roof, and a height) and a
+        // mast. Chunky on purpose: they are seen from 1.5 km.
+        detail: {
+            pier: { every: 11, width: 1.6, out: 1.1, corner: 3.4, tint: 0x5f5850 },
+            band: { every: 15.2, height: 1.7, out: 0.9, tint: 0x9d9284 },
+            ledge: { height: 2.6, out: 1.6, tint: 0x5a534c },
+            crown: {
+                tint: 0x6a625a,
+                plant: [[-0.22, 0.16, 0.3, 0.28, 5], [0.24, -0.2, 0.22, 0.26, 7], [0.26, 0.26, 0.16, 0.16, 3.5]],
+                mast: { at: [-0.1, -0.08], width: 2.2, height: 38, tint: 0x45413d }
+            }
+        },
         // THE FAR GLOWS HANG AT THE FOG'S FAR EDGE, not at the city (PLANNING
         // 7.1). A titan is released behind them and its shape first shows in
         // front of them. `gap` is the bearing either side of the runway's
@@ -2691,12 +2721,29 @@ export const TITAN_CONFIG = Object.freeze({
             emberColors: [0xffe0a0, 0xffa24a, 0xff6a24]
         },
 
-        // A TOWER COMES DOWN in the city (skyline.js `doomed`): dust that
-        // rolls out from its foot and climbs. Sizes are shares of the
-        // tower's width, and `up` is how far up what fell the dust begins.
-        collapse: {
-            count: 16, out: [4, 12], rise: [3, 9], up: 0.45, size: [0.5, 1.0], life: [7, 12], drag: 0.35, wind: 8,
-            colors: [0xa89880, 0x8a7c6a, 0x6f6458]
+        // A TOWER COMES DOWN in the city (motes.js fallOf; TASKS T9a):
+        // floors blowing out where it breaks (`break`: dust, pieces and
+        // embers), dust bursting out of its faces at the crushing front and
+        // pieces raining down, every `every` seconds while the front moves
+        // (`front`), and a cloud rolling out low from its foot from
+        // `ground.from` of the fall, with one last heave as it ends. Each
+        // billow's size is a share of the tower's width where it is thrown;
+        // the front's leave going down with it (`carry` of its speed) and
+        // settle by their `gravity` against the air's drag.
+        fall: {
+            every: 0.3,
+            dust: { drag: 0.4, wind: 8, colors: [0xa89880, 0x8a7c6a, 0x6f6458, 0xb8a68a] },
+            break: {
+                jets: 14, out: [14, 30], rise: [-1, 3], gravity: 3, size: [0.45, 0.8], life: [6, 10], grow: 2.6, chunks: 10,
+                embers: 14, burst: [8, 22], emberSize: [2.5, 5], emberLife: [1.2, 2.4], drag: 0.6,
+                emberColors: [0xffe0a0, 0xffa24a, 0xff6a24]
+            },
+            front: { least: 0.5, jets: 4, out: [10, 22], rise: [-2, 4], carry: 0.7, gravity: 4, size: [0.55, 0.95], life: [7, 11], grow: 2.6, chunks: 2 },
+            ground: { from: 0.55, puffs: 3, last: 10, ring: 0.6, lift: [2, 8], out: [6, 16], rise: [1, 3], size: [0.9, 1.5], life: [11, 16], grow: 2.4 },
+            // A piece leaves the front with `carry` of its speed, never up
+            // (`lift`), and falls by the front's own pull times `ahead`, or
+            // by gravity if that is more: ahead of the front, never over it.
+            chunk: { out: [3, 9], lift: [-4, 0], carry: 1, ahead: 1.2, size: [3, 7], life: 7, spin: [0.8, 2.4], colors: [0x5a524c, 0x6e6458, 0x4a433e] }
         }
     },
 

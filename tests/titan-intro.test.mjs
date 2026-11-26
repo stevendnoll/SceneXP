@@ -21,9 +21,10 @@ import { installDom, flushAsync, fire } from './helpers/dom-stub.mjs';
 const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
 const { introAt, curveAt, captionAmount, beatAt, aimAt, tremorBetween } = await import('../www/titan/js/intro.js');
 const { fovFor, zoomedFov, aimCamera } = await import('../www/titan/js/stage.js');
-const { openingTowers, doomed, ruined, standsAt } = await import('../www/titan/js/skyline.js');
+const { openingTowers, doomed, ruined, standsAt, fallPlan, heightOf, towerBoxes } = await import('../www/titan/js/skyline.js');
 const { createBouts, titanAt, jointsAt } = await import('../www/titan/js/farfight.js');
 const { aircraftOf } = await import('../www/titan/js/ambient.js');
+const { fallOf } = await import('../www/titan/js/motes.js');
 const { laneOf } = await import('../www/titan/js/titans.js');
 const { createCityView } = await import('../www/titan/js/cityview.js');
 
@@ -285,20 +286,23 @@ describe('WHAT EACH BEAT HAS IN ITS FRAME, through a real camera, on a wide scre
         }
     });
 
-    test('TWO TOWERS COME DOWN BEHIND IT, and the last of each fall is in the wide frame', () => {
+    test('TWO TOWERS COME DOWN BEHIND IT, the first breaking after the opening begins: each break, its tipping top and its crushing front in the wide frame, and the first\'s on a phone too', () => {
         const towers = openingTowers(CONFIG);
+        const O = K.opening;
+        // The first breaks once the opening is under way, so the break is
+        // seen, and both are down before the camera leaves the city.
+        expect(O.at[0]).toBeGreaterThan(0);
+        towers.forEach((tower, i) => expect(O.at[i] + O.seconds).toBeLessThanOrEqual(flight.from + 3.5));
         towers.forEach((tower, i) => {
-            const began = K.opening.at[i];
-            // The part of the fall that is seen (the last half: slowly, and
-            // then all at once) is in the city's beat or the flight's.
-            const half = began + K.seconds * 0.5;
-            const done = began + K.seconds;
-            expect(half).toBeGreaterThanOrEqual(0);
-            expect(done).toBeLessThanOrEqual(flight.from + 3);
-            for (let t = Math.max(0, half); t <= Math.min(done, flight.from + 2); t += 0.25) {
-                const height = tower.stands * standsAt((t - began) / K.seconds, K);
-                const p = seen(t, SHAPES.wide, [tower.x, tower.base + height, tower.z]);
-                expect([i, t, inside(p)]).toEqual([i, t, true]);
+            const plan = fallPlan(tower, K, O.seconds);
+            const shapes = i === 0 ? Object.entries(SHAPES) : [['wide', SHAPES.wide]];
+            for (let t = O.at[i]; t <= Math.min(O.at[i] + O.seconds * 0.8, flight.from + 2); t += 0.25) {
+                const after = t - O.at[i];
+                for (const [shape, aspect] of shapes) {
+                    const front = seen(t, aspect, [tower.x, plan.topAt(after), tower.z]);
+                    const broken = seen(t, aspect, [tower.x, plan.breakAt, tower.z]);
+                    expect([i, shape, t, inside(front), inside(broken)]).toEqual([i, shape, t, true, true]);
+                }
             }
         });
     });
@@ -401,16 +405,23 @@ describe('THE OPENING\'S OWN TOWERS', () => {
             // Begun two and a half seconds ago.
             expect(view.fallFor(tower, -2.5)).toBe(tower);
             expect(view.fallFor(tower, 0)).toBeNull();
-            view.update(9);
-            const share = standsAt(3.5 / K.seconds, K);
-            expect(topOf(view, tower)).toBeCloseTo(tower.base + (tall - tower.base) * share, 3);
-            view.update(8 + K.seconds);
-            expect(topOf(view, tower)).toBeCloseTo(tower.base + (tall - tower.base) * K.stump, 3);
+            // On its own seconds, the opening's (quicker than a run's): by
+            // now well into its fall, and crushed to below where it stood.
+            view.update(8 + K.opening.seconds * 0.8 - 2.5);
+            const full = heightOf(towerBoxes(tower), tower.base);
+            const front = tower.base + full * standsAt(0.8, K);
+            expect(topOf(view, tower)).toBeLessThan(tall - 20);
+            expect(topOf(view, tower)).toBeGreaterThan(front - 15);
+            expect(view.state().opening).toEqual({ falling: 1, fallen: 0 });
+            const stump = tower.base + full * K.stump;
+            view.update(8 + K.opening.seconds);
+            expect(topOf(view, tower)).toBeCloseTo(stump, 3);
             expect(view.state().opening).toEqual({ falling: 0, fallen: 1 });
+            expect(K.opening.seconds).toBeLessThan(K.seconds);
             // A run's tower is not one of them, nor is it touched.
             expect(view.fallFor(view.fated[0], 0)).toBeNull();
             view.reset();
-            expect(topOf(view, tower)).toBeCloseTo(tower.base + (tall - tower.base) * K.stump, 3);
+            expect(topOf(view, tower)).toBeCloseTo(stump, 3);
             expect(view.state().opening.fallen).toBe(1);
             // And a run's towers are all still its own to bring down.
             for (let i = 0; i < K.count; i++) expect(view.topple(0)).not.toBeNull();
@@ -418,10 +429,9 @@ describe('THE OPENING\'S OWN TOWERS', () => {
 
         test('SETTLED, every one is down at once, and stays down', () => {
             const view = createCityView(new THREE.Scene(), CONFIG);
-            const talls = view.opening.map((tower) => topOf(view, tower));
             view.settle();
-            view.opening.forEach((tower, i) => {
-                expect(topOf(view, tower)).toBeCloseTo(tower.base + (talls[i] - tower.base) * K.stump, 3);
+            view.opening.forEach((tower) => {
+                expect(topOf(view, tower)).toBeCloseTo(tower.base + heightOf(towerBoxes(tower), tower.base) * K.stump, 3);
             });
             expect(view.state().opening).toEqual({ falling: 0, fallen: K.opening.count });
             view.update(100);
@@ -514,7 +524,7 @@ describe('the opening on the page', () => {
 
     test('ITS TOWERS COME DOWN AT THEIR MOMENTS, while it plays, and not only when it ends', async () => {
         await boot();
-        const doneAt = K.opening.at.map((at) => at + K.seconds);
+        const doneAt = K.opening.at.map((at) => at + K.opening.seconds);
         playTo(Math.min(...doneAt) - 0.3);
         expect(main.getState().city.opening.fallen).toBe(0);
         expect(main.getState().city.opening.falling).toBe(K.opening.count);
@@ -523,6 +533,18 @@ describe('the opening on the page', () => {
         playTo(Math.max(...doneAt) + 0.3);
         expect(main.getState().city.opening.fallen).toBe(K.opening.count);
         expect(main.getState().phase).toBe('intro');
+    });
+
+    test('THE FIRST TOWER BREAKS IN FRONT OF THE VISITOR, AND THROWS ALL OF ITS FALL: its dust, its pieces and its embers, laid out over its seconds', async () => {
+        await boot();
+        const O = K.opening;
+        playTo(O.at[0] - 0.05);
+        const before = main.getState().motes.emitted;
+        playTo(O.at[0] + 0.05);
+        const [hero] = openingTowers(CONFIG);
+        const thrown = fallOf(fallPlan(hero, K, O.seconds), 1, CONFIG.motes.fall).reduce((sum, group) => sum + group.list.length, 0);
+        expect(main.getState().motes.emitted - before).toBeGreaterThanOrEqual(thrown);
+        expect(main.getState().city.opening.falling).toBe(1);
     });
 
     test('THE TREMOR: the seat is shaken, the shake dies away, and dust goes up far out', async () => {

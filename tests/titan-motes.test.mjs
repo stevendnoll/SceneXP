@@ -16,8 +16,9 @@ import { loadRealThree } from './helpers/real-three.mjs';
 const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
 const {
     GRAVITY, moteAt, riseOf, throwFor, shareOf, splashOf, foamRingAt, footfallOf, breachOf, shatterOf, impactOf,
-    plateOf, collapseOf, chunksOf, blastOf, climbDustOf
+    plateOf, fallOf, chunksOf, blastOf, climbDustOf
 } = await import('../www/titan/js/motes.js');
+const { fallPlan, openingTowers, doomed } = await import('../www/titan/js/skyline.js');
 const { createMoteView } = await import('../www/titan/js/moteview.js');
 const { buildScene } = await import('../www/titan/js/stage.js');
 
@@ -408,19 +409,137 @@ describe('the ground breaks, a boulder, a plate and a tower', () => {
         }
     });
 
-    test('a tower coming down raises dust as wide as the tower, from its foot, for a long while', () => {
-        const K = M.collapse;
-        const tower = { x: 300, z: -900, base: 12, w: 50, d: 44 };
-        const dust = collapseOf(tower, 120, 2, K);
-        expect(dust).toHaveLength(K.count);
-        for (const mote of dust) {
-            expect(mote.solid).toBeUndefined();
-            expect(mote.at[1]).toBeGreaterThanOrEqual(12);
-            expect(mote.at[1]).toBeLessThanOrEqual(12 + 120 * K.up);
-            expect(mote.size).toBeGreaterThan(20);
-            expect(mote.life).toBeGreaterThanOrEqual(K.life[0]);
-            expect(mote.v[1]).toBeGreaterThan(0);
-        }
+    describe('A TOWER COMES DOWN (TASKS T9a, Steve: make the opening\'s first fall "look fantastic")', () => {
+        const S = M.fall;
+        const K = CONFIG.city.collapse;
+        const [hero] = openingTowers(CONFIG);
+        const plan = fallPlan(hero, K, K.opening.seconds);
+        const groups = fallOf(plan, 7, S);
+        const out = (mote) => {
+            const r = [mote.at[0] - plan.x, mote.at[2] - plan.z];
+            return r[0] * mote.v[0] + r[1] * mote.v[2];
+        };
+
+        test('laid out over its seconds, in order, from the break to one last heave as it ends; the same for the same seed', () => {
+            expect(groups[0].after).toBe(0);
+            for (let i = 1; i < groups.length; i++) expect(groups[i].after).toBeGreaterThan(groups[i - 1].after);
+            expect(groups[groups.length - 1].after).toBe(plan.seconds);
+            expect(fallOf(plan, 7, S)).toEqual(groups);
+            expect(fallOf(plan, 8, S)).not.toEqual(groups);
+        });
+
+        test('THE BREAK: floors blowing out of every face at the height it breaks, pieces that fall to its foot, and embers', () => {
+            const [broken] = groups;
+            const dust = broken.list.filter((mote) => !mote.solid && !mote.hot);
+            const pieces = broken.list.filter((mote) => mote.solid);
+            const embers = broken.list.filter((mote) => mote.hot);
+            expect([dust.length, pieces.length, embers.length]).toEqual([S.break.jets, S.break.chunks, S.break.embers]);
+            const width = plan.widthAt(plan.breakAt);
+            for (const mote of [...dust, ...pieces]) {
+                expect(mote.at[1]).toBe(plan.breakAt);
+                // Out of its faces, and driven away from it.
+                expect(Math.hypot(mote.at[0] - plan.x, mote.at[2] - plan.z)).toBeCloseTo(width / 2, 6);
+                expect(out(mote)).toBeGreaterThan(0);
+            }
+            for (const mote of dust) {
+                expect(mote.size).toBeGreaterThanOrEqual(width * S.break.size[0] - 1e-9);
+                expect(mote.size).toBeLessThanOrEqual(width * S.break.size[1] + 1e-9);
+            }
+            for (const piece of pieces) expect(piece.floor).toBe(plan.base);
+            for (const ember of embers) expect(ember.at).toEqual([plan.x, plan.breakAt, plan.z]);
+        });
+
+        test('THE FRONT: dust bursting from the faces at the crushing front\'s height, and pieces raining, only while the front moves', () => {
+            const hold = plan.seconds * K.hold;
+            let fronts = 0;
+            // (The first is the break, and the last the heave as it ends.)
+            for (const group of groups.slice(1, -1)) {
+                const y = plan.topAt(group.after);
+                // Thrown from where the falling top really is: its own line,
+                // carried round as it tips.
+                const [cx, cy, cz] = plan.axisAt(group.after, y);
+                const atFront = group.list.filter((mote) => Math.abs(mote.at[1] - cy) < 1e-9);
+                if (group.after <= hold) {
+                    // The front has not moved yet.
+                    expect(atFront).toEqual([]);
+                    continue;
+                }
+                if (plan.topAt(group.after - S.every) - y <= S.front.least) continue;
+                fronts += 1;
+                expect(atFront.filter((mote) => !mote.solid)).toHaveLength(S.front.jets);
+                expect(atFront.filter((mote) => mote.solid)).toHaveLength(S.front.chunks);
+                const width = plan.widthAt(y);
+                for (const mote of atFront) {
+                    expect(Math.hypot(mote.at[0] - cx, mote.at[2] - cz)).toBeCloseTo(width / 2, 6);
+                    // Out from where it is thrown.
+                    expect((mote.at[0] - cx) * mote.v[0] + (mote.at[2] - cz) * mote.v[2]).toBeGreaterThan(0);
+                    if (!mote.solid) expect(mote.size).toBeGreaterThanOrEqual(width * S.front.size[0] - 1e-9);
+                }
+            }
+            // Every step from the hold to the end.
+            expect(fronts).toBeGreaterThanOrEqual(Math.floor((plan.seconds - hold) / S.every) - 2);
+        });
+
+        test('NOTHING HANGS OVER IT (Steve: the rubble "seems to defy gravity"): no piece goes up, every piece falls by the front\'s own pull or more, and none is ever above the falling front', () => {
+            const h = 0.02;
+            const pull = -(plan.topAt(plan.seconds * 0.8 + h) - 2 * plan.topAt(plan.seconds * 0.8) + plan.topAt(plan.seconds * 0.8 - h)) / (h * h);
+            expect(pull).toBeGreaterThan(9.81);
+            let pieces = 0;
+            for (const group of groups) {
+                for (const piece of group.list.filter((mote) => mote.solid)) {
+                    pieces += 1;
+                    expect(piece.v[1]).toBeLessThanOrEqual(0);
+                    expect(piece.gravity).toBeGreaterThanOrEqual(pull - 1e-6);
+                    for (let age = 0; age < piece.life; age += 0.05) {
+                        const now = moteAt(piece, age);
+                        if (!now) break;
+                        const t = Math.min(group.after + age, plan.seconds);
+                        expect(now.point[1]).toBeLessThanOrEqual(plan.topAt(t) + 1e-6);
+                    }
+                }
+            }
+            expect(pieces).toBeGreaterThan(20);
+            // And the front's dust leaves going down with it, and settles.
+            for (const group of groups.slice(1, -1)) {
+                const speed = (plan.topAt(group.after - h) - plan.topAt(group.after + h)) / (2 * h);
+                if (speed < 5) continue;
+                const [, cy] = plan.axisAt(group.after, plan.topAt(group.after));
+                for (const dust of group.list.filter((m) => !m.solid && Math.abs(m.at[1] - cy) < 1e-9)) {
+                    expect(dust.v[1]).toBeLessThan(0);
+                    expect(dust.gravity).toBeGreaterThan(0);
+                }
+            }
+        });
+
+        test('THE GROUND: a cloud rolling out low from its foot from `ground.from` of the fall, and a last heave as it ends', () => {
+            const low = (mote) => mote.at[1] <= plan.base + S.ground.lift[1] + 1e-9 && !mote.solid;
+            for (const group of groups) {
+                const ground = group.list.filter(low);
+                if (group.after < plan.seconds * S.ground.from) expect([group.after, ground.length]).toEqual([group.after, 0]);
+            }
+            const last = groups[groups.length - 1].list;
+            expect(last.filter(low)).toHaveLength(S.ground.last);
+            for (const mote of last) {
+                expect(Math.hypot(mote.at[0] - plan.x, mote.at[2] - plan.z)).toBeCloseTo(plan.wide * S.ground.ring / 2, 6);
+                expect(mote.size).toBeGreaterThanOrEqual(plan.wide * S.ground.ring * S.ground.size[0] - 1e-9);
+                expect(out(mote)).toBeGreaterThan(0);
+                expect(mote.life).toBeGreaterThanOrEqual(S.ground.life[0]);
+            }
+            // The cloud swells more slowly than it lives: it hangs.
+            expect(S.ground.life[0]).toBeGreaterThan(S.break.life[1]);
+        });
+
+        test('less of all of it on a phone and under calmer effects, never none; and it is the size of the tower that falls', () => {
+            const half = fallOf(plan, 7, S, 0.5);
+            const count = (list) => list.reduce((sum, group) => sum + group.list.length, 0);
+            expect(count(half)).toBeLessThan(count(groups) * 0.6);
+            expect(half[0].list.length).toBeGreaterThan(0);
+            const small = doomed(CONFIG).sort((a, b) => a.stands - b.stands)[0];
+            const smallPlan = fallPlan(small, K, K.seconds);
+            const [broken] = fallOf(smallPlan, 7, S);
+            expect(Math.max(...broken.list.filter((m) => !m.solid && !m.hot).map((m) => m.size)))
+                .toBeLessThanOrEqual(smallPlan.widthAt(smallPlan.breakAt) * S.break.size[1] + 1e-9);
+        });
     });
 });
 

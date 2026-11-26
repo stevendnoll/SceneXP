@@ -405,26 +405,119 @@ export function plateOf(point, out, size, seed, spec, share = 1) {
 }
 
 /**
- * A TOWER COMES DOWN (config `motes.collapse`): the dust that rolls out
- * from its foot and climbs as it goes. `tower` is `{ x, z, base, w, d }`
- * and `tall` the height that fell.
+ * A TOWER COMES DOWN (config `motes.fall`; TASKS T9a, Steve: make the first
+ * falling building "look fantastic"). What the fall throws out, laid out
+ * over its seconds, as `[{ after, list }]`: `after` is seconds into the fall
+ * and `list` the motes that begin then. `fall` says where and how:
+ *
+ *   x, z, base   the tower's middle, and its foot's height
+ *   breakAt      the height it breaks at (the floor where its top tips)
+ *   seconds      how long it takes to come down
+ *   topAt(t)     the height of the crushing front `t` seconds in
+ *   axisAt(t, y) where the tower's upright line at height `y` (as it stood)
+ *                is `t` seconds in, tipped as its top is (optional)
+ *   widthAt(y)   how wide the tower is at height `y`, meters
+ *   wide         its widest, at the foot
+ *
+ * NOTHING HANGS OVER IT (Steve's look: "the rubble flying out of the top
+ * doesn't look quite right - it seems to defy gravity"). The front comes
+ * down faster than a thing let go of would fall (a tall tower is crushed
+ * in a few seconds), so pieces thrown up and left to ordinary gravity were
+ * left hanging over the falling top. Now a piece leaves the front moving
+ * down with it (`chunk.carry` of its speed), is never thrown up, and falls
+ * by the front's own pull or more (`chunk.ahead`), so it falls ahead of the
+ * front, as the debris of a falling building does. The front's dust leaves
+ * moving down with it too (`front.carry`), and settles.
+ *
+ * THREE THINGS, as a building that has given way throws them:
+ *
+ *   the break     floors blowing out where it breaks: dust driven out of
+ *                 every face, pieces, and embers
+ *   the front     as the front comes down, dust bursting out of the faces
+ *                 at the front, every `every` seconds, and pieces raining
+ *                 down outside the foot
+ *   the ground    from `ground.from` of the fall, and in one last heave as
+ *                 it ends, a cloud rolling out low from its foot
  */
-export function collapseOf(tower, tall, seed, spec, share = 1) {
+export function fallOf(fall, seed, spec, share = 1) {
     const random = seeded(seed);
-    const out = [];
-    const wide = Math.max(tower.w, tower.d);
-    for (let i = 0; i < shareOf(spec.count, share); i++) {
-        const angle = random() * Math.PI * 2;
-        const away = pick(spec.out, random());
-        out.push({
-            at: [tower.x + Math.cos(angle) * wide * 0.5, tower.base + random() * tall * spec.up, tower.z + Math.sin(angle) * wide * 0.5],
-            v: [Math.cos(angle) * away, pick(spec.rise, random()), Math.sin(angle) * away],
-            size: wide * pick(spec.size, random()), life: pick(spec.life, random()),
-            grow: 2.8, gravity: 0, drag: spec.drag, wind: spec.wind,
-            color: spec.colors[Math.floor(random() * spec.colors.length)]
-        });
+    const groups = [];
+    const D = spec.dust;
+    const C = spec.chunk;
+    // How fast the front is coming down `t` seconds in, and the most it is
+    // pulled down by at any moment, from its own heights.
+    const h = 0.02;
+    const speedAt = (t) => Math.max(0, (fall.topAt(t - h) - fall.topAt(t + h)) / (2 * h));
+    let pull = 0;
+    for (let t = h; t < fall.seconds - h; t += fall.seconds / 50) {
+        pull = Math.max(pull, -(fall.topAt(t + h) - 2 * fall.topAt(t) + fall.topAt(t - h)) / (h * h));
     }
-    return out;
+    const falls = Math.max(GRAVITY, pull * C.ahead);
+    // A billow of dust driven out of the faces at height `y`, `kind` its
+    // recipe, at a share `size` of the tower's width there, leaving with
+    // `kind.carry` of the front's speed `speed`.
+    // The middle of the tower at height `y`, `after` seconds in: on its own
+    // line, carried round as its top tips.
+    const middle = (after, y) => (fall.axisAt ? fall.axisAt(after, y) : [fall.x, y, fall.z]);
+    const billow = (y, kind, width, speed = 0, after = 0) => {
+        const angle = random() * Math.PI * 2;
+        const away = pick(kind.out, random());
+        const [cx, cy, cz] = middle(after, y);
+        return {
+            at: [cx + Math.cos(angle) * width * 0.5, cy, cz + Math.sin(angle) * width * 0.5],
+            v: [Math.cos(angle) * away, pick(kind.rise, random()) - speed * (kind.carry || 0), Math.sin(angle) * away],
+            size: width * pick(kind.size, random()), life: pick(kind.life, random()),
+            grow: kind.grow, gravity: kind.gravity || 0, drag: D.drag, wind: D.wind,
+            color: D.colors[Math.floor(random() * D.colors.length)]
+        };
+    };
+    // A piece knocked out of the faces at height `y`, going down with the
+    // front (`speed`) and falling ahead of it to the ground.
+    const piece = (y, width, speed = 0, after = 0) => {
+        const angle = random() * Math.PI * 2;
+        const away = pick(C.out, random());
+        const [cx, cy, cz] = middle(after, y);
+        return {
+            at: [cx + Math.cos(angle) * width * 0.5, cy, cz + Math.sin(angle) * width * 0.5],
+            v: [Math.cos(angle) * away, pick(C.lift, random()) - speed * C.carry, Math.sin(angle) * away],
+            size: pick(C.size, random()), life: C.life, floor: fall.base, gravity: falls,
+            solid: true, spin: pick(C.spin, random()), shape: [1, 0.55, 0.8],
+            color: C.colors[Math.floor(random() * C.colors.length)]
+        };
+    };
+
+    // THE BREAK.
+    const B = spec.break;
+    const wideAtBreak = fall.widthAt(fall.breakAt);
+    const broken = [];
+    for (let i = 0; i < shareOf(B.jets, share); i++) broken.push(billow(fall.breakAt, B, wideAtBreak));
+    for (let i = 0; i < shareOf(B.chunks, share); i++) broken.push(piece(fall.breakAt, wideAtBreak));
+    broken.push(...embersOf([fall.x, fall.breakAt, fall.z], [0, 0, 0], 0, Math.sqrt(wideAtBreak / 40), random, B, share));
+    groups.push({ after: 0, list: broken });
+
+    // THE FRONT, AND THE GROUND.
+    const Fr = spec.front;
+    const G = spec.ground;
+    const steps = Math.floor(fall.seconds / spec.every + 1e-9);
+    for (let k = 1; k <= steps; k++) {
+        const after = k * spec.every;
+        const list = [];
+        const y = fall.topAt(after);
+        if (fall.topAt(after - spec.every) - y > Fr.least) {
+            const width = fall.widthAt(y);
+            const speed = speedAt(after);
+            for (let i = 0; i < shareOf(Fr.jets, share); i++) list.push(billow(y, Fr, width, speed, after));
+            for (let i = 0; i < shareOf(Fr.chunks, share); i++) list.push(piece(y, width, speed, after));
+        }
+        if (after >= fall.seconds * G.from) {
+            for (let i = 0; i < shareOf(G.puffs, share); i++) list.push(billow(fall.base + pick(G.lift, random()), G, fall.wide * G.ring));
+        }
+        if (list.length) groups.push({ after, list });
+    }
+    const last = [];
+    for (let i = 0; i < shareOf(G.last, share); i++) last.push(billow(fall.base + pick(G.lift, random()), G, fall.wide * G.ring));
+    groups.push({ after: fall.seconds, list: last });
+    return groups;
 }
 
 /** A direction even over the ball, from two draws of `random`. */

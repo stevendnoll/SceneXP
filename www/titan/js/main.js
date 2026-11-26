@@ -98,7 +98,8 @@ import { createNavyView } from './navyview.min.js';
 import { createBomberView } from './bomberview.min.js';
 import { createFarFightView } from './farfightview.min.js';
 import { createMoteView } from './moteview.min.js';
-import { footfallOf, breachOf, shatterOf, impactOf, collapseOf, plateOf, chunksOf, blastOf } from './motes.min.js';
+import { footfallOf, breachOf, shatterOf, impactOf, fallOf, plateOf, chunksOf, blastOf } from './motes.min.js';
+import { fallPlan } from './skyline.min.js';
 import { createBreachView } from './breachview.min.js';
 import { createShake, kick, stepShake, offsetOf, footJolt, breachJolt, joltAt } from './shake.min.js';
 import { createRubbleView } from './rubbleview.min.js';
@@ -709,12 +710,22 @@ function stepIntro(delta) {
     if (at.done && !opening.held) endIntro();
 }
 
-/** One of the opening's towers comes down, in its own dust, `delay`
- *  seconds from now (less than none: it began that long ago). */
+/** One of the opening's towers comes down, `delay` seconds from now (less
+ *  than none: it began that long ago). */
 function dropTower(tower, delay) {
-    const K = CONFIG.city.collapse;
     if (!cityView.fallFor(tower, delay)) return;
-    motes.emit(collapseOf(tower, tower.stands, seedOf(), CONFIG.motes.collapse, shareNow()), stormTime + delay + K.seconds * 0.45);
+    throwFall(tower, CONFIG.city.collapse.opening.seconds, stormTime + delay);
+}
+
+/**
+ * What a tower throws out as it comes down (motes.js fallOf, TASKS T9a):
+ * floors blowing out where it breaks, dust bursting from the crushing
+ * front with pieces raining down, and the cloud rolling out from its
+ * foot, each laid out over its `seconds` from `from` on the motes' clock.
+ */
+function throwFall(tower, seconds, from) {
+    const plan = fallPlan(tower, CONFIG.city.collapse, seconds);
+    for (const group of fallOf(plan, seedOf(), CONFIG.motes.fall, shareNow())) motes.emit(group.list, from + group.after);
 }
 
 /** The seat shudders, and dust lifts far out where the first titan of
@@ -1680,11 +1691,11 @@ function breakGround(event, climber = null) {
         for (let i = 0; i < (event.kind === 'apex' ? K.apex : 1); i++) {
             const tower = cityView.topple(bearing, i * K.apart);
             if (!tower) break;
-            // And heard, a kilometer and more away, as it goes all at once.
-            toppled.push({ kind: 'topple', point: [tower.x, 0, tower.z], after: i * K.apart + K.seconds * 0.45 });
-            // Its dust, as it goes: thrown for the moment it starts to fall.
-            const dust = collapseOf(tower, tower.stands, seedOf(), CONFIG.motes.collapse, shareNow());
-            motes.emit(dust, (sim && state.phase === 'playing' ? sim.state.time : stormTime) + i * K.apart + K.seconds * 0.45);
+            // And heard, a kilometer and more away, from the moment it
+            // gives way.
+            toppled.push({ kind: 'topple', point: [tower.x, 0, tower.z], after: i * K.apart + K.seconds * K.hold });
+            // What it throws out as it breaks and comes down.
+            throwFall(tower, K.seconds, (sim && state.phase === 'playing' ? sim.state.time : stormTime) + i * K.apart);
         }
     }
 }

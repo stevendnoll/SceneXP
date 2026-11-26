@@ -29,7 +29,7 @@
 import {
     ruined, towerBoxes, boxTriangles, BOX_FLOATS, boxWalls, WALL_FLOATS, faceOf, boxLook, LOOK_FLOATS, rubbleSpots, gondolaSpots,
     wheelSite, wheelParts, lampSpots, wheelTurn, lampShare, glowSpots, fireSpots, glowLevel,
-    doomed, standsAt, nextToFall, openingTowers
+    doomed, nextToFall, openingTowers, fallingBoxes, cityTowers
 } from './skyline.min.js';
 import { lumpOf, stood } from './landmarkview.min.js';
 import { visibility } from './field.min.js';
@@ -148,7 +148,7 @@ export function spliceWindows(shader, windows) {
 
 /** Every tower's boxes as one mesh, shaded tower by tower. */
 function buildTowers(config) {
-    const towers = ruined(config);
+    const towers = cityTowers(config);
     const each = towers.map(towerBoxes);
     const boxes = each.flat();
     // Where in the mesh each tower's own corners are, so one tower can be
@@ -181,7 +181,13 @@ function buildTowers(config) {
         lookAt = boxLook(faceOf(owners[b], box.part, W), facades, wears, fars, lookAt);
         const k = Math.max(0, Math.min(1, box.shade));
         // Vertex colors are read as linear, so the screen color is converted.
-        linear.setRGB(dark[0] + (light[0] - dark[0]) * k, dark[1] + (light[1] - dark[1]) * k, dark[2] + (light[2] - dark[2]) * k, THREE.SRGBColorSpace);
+        // A box of a facade of its own has its own tint.
+        if (box.tint !== undefined) {
+            const own = rgbOf(box.tint);
+            linear.setRGB(own[0], own[1], own[2], THREE.SRGBColorSpace);
+        } else {
+            linear.setRGB(dark[0] + (light[0] - dark[0]) * k, dark[1] + (light[1] - dark[1]) * k, dark[2] + (light[2] - dark[2]) * k, THREE.SRGBColorSpace);
+        }
         for (let i = at; i < next; i += 3) {
             colors[i] = linear.r;
             colors[i + 1] = linear.g;
@@ -369,28 +375,57 @@ export function createCityView(scene, config, { wheel: which = null } = {}) {
     let shown = false;
 
     // THE CITY KEEPS DYING. The towers that fall during a run, each with
-    // its corners as they stand, and the ones coming down now.
+    // its boxes, its corners and its walls as they stand, and the ones
+    // coming down now. A falling tower is drawn AS ITS OWN BOXES RE-CUT
+    // (skyline.js fallingBoxes): crushed from the top, its upper block
+    // tipping, and its walls' heights written with its corners, so the
+    // floors it still has keep their windows (TASKS T9a).
     const K = config.city.collapse;
+    const W = config.city.windows;
     const corners = city.geometry.getAttribute('position');
+    const wallsOf = city.geometry.getAttribute('aWall');
     const array = corners && ArrayBuffer.isView(corners.array) ? corners.array : null;
+    const walls = wallsOf && ArrayBuffer.isView(wallsOf.array) ? wallsOf.array : null;
     const spans = city.userData.spans || [];
-    const fate = (tower) => {
+    const fate = (tower, seconds) => {
         const span = spans[tower.index];
-        return { tower, span, rest: array && span ? array.slice(span.from, span.to) : null, at: null, down: false };
+        const wall = span ? { from: span.from / BOX_FLOATS * WALL_FLOATS, to: span.to / BOX_FLOATS * WALL_FLOATS } : null;
+        return {
+            tower, span, wall, boxes: towerBoxes(tower), seconds,
+            rest: array && span ? array.slice(span.from, span.to) : null,
+            restWalls: walls && wall ? walls.slice(wall.from, wall.to) : null,
+            at: null, down: false
+        };
     };
-    const fated = doomed(config).map(fate);
-    const opening = openingTowers(config).map(fate);
+    const fated = doomed(config).map((tower) => fate(tower, K.seconds));
+    const opening = openingTowers(config).map((tower) => fate(tower, K.opening.seconds));
     let clock = 0;
 
-    /** Write one tower's corners with `share` of its height left. */
-    function stand(one, share) {
-        if (!one.rest) return;
-        for (let i = 0; i < one.rest.length; i += 3) {
-            array[one.span.from + i + 1] = one.tower.base + (one.rest[i + 1] - one.tower.base) * share;
-        }
-        // Only that tower's stretch of the mesh is sent again.
+    /** Send one tower's stretch of the mesh, and of its walls, again. */
+    function send(one) {
         if (typeof corners.addUpdateRange === 'function') corners.addUpdateRange(one.span.from, one.span.to - one.span.from);
         corners.needsUpdate = true;
+        if (!walls) return;
+        if (typeof wallsOf.addUpdateRange === 'function') wallsOf.addUpdateRange(one.wall.from, one.wall.to - one.wall.from);
+        wallsOf.needsUpdate = true;
+    }
+
+    /** Draw one tower `u` of the way through its fall. */
+    function pose(one, u) {
+        if (!one.rest) return;
+        fallingBoxes(one.tower, one.boxes, Math.max(0, Math.min(1, u)), K).forEach((box, k) => {
+            boxTriangles(box, array, one.span.from + k * BOX_FLOATS);
+            if (walls) boxWalls(box, box.part === 'rubble' ? Infinity : W.least, walls, one.wall.from + k * WALL_FLOATS);
+        });
+        send(one);
+    }
+
+    /** One tower as it stood, exactly. */
+    function restore(one) {
+        if (!one.rest) return;
+        array.set(one.rest, one.span.from);
+        if (walls && one.restWalls) walls.set(one.restWalls, one.wall.from);
+        send(one);
     }
 
     /**
@@ -422,7 +457,7 @@ export function createCityView(scene, config, { wheel: which = null } = {}) {
     function settle() {
         for (const one of opening) {
             if (one.down) continue;
-            stand(one, K.stump);
+            pose(one, 1);
             one.at = -Infinity;
             one.down = true;
         }
@@ -431,7 +466,7 @@ export function createCityView(scene, config, { wheel: which = null } = {}) {
     /** Every tower standing again, for a new run. */
     function reset() {
         for (const one of fated) {
-            if (one.at !== null) stand(one, 1);
+            if (one.at !== null) restore(one);
             one.at = null;
             one.down = false;
         }
@@ -441,8 +476,8 @@ export function createCityView(scene, config, { wheel: which = null } = {}) {
         clock = seconds;
         for (const one of [...fated, ...opening]) {
             if (one.at === null || one.down || seconds < one.at) continue;
-            const u = (seconds - one.at) / K.seconds;
-            stand(one, standsAt(u, K));
+            const u = (seconds - one.at) / one.seconds;
+            pose(one, u);
             if (u >= 1) one.down = true;
         }
         wheel.ring.rotation.z = wheelTurn(seconds, config.city.wheel);
