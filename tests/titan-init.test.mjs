@@ -215,7 +215,7 @@ describe('main.js, booted without a browser', () => {
         test('a start so late that the line has fallen is the lost run it is', async () => {
             const main = await boot({ hostname: 'localhost', search: '?t=400&difficulty=hard' });
             expect(main.getState().phase).toBe('lost');
-            expect(main.getState().result).toMatchObject({ result: 'lost', felled: 0, total: 14 });
+            expect(main.getState().result).toMatchObject({ result: 'lost', felled: 0, total: CONFIG.waves.hard.length });
         });
 
         test('?strike is a run with an air strike called at once, where the nearest titan will be when it lands', async () => {
@@ -289,13 +289,18 @@ describe('main.js, booted without a browser', () => {
             dom = null;
             // Held at the opening, with a run far enough in that its own
             // weather would have come on.
-            const dry = await boot({ hostname: 'localhost', search: '?weather=0&t=120&difficulty=medium' });
+            // (A hundred seconds: since the titans walk faster, 2026-11-25, a
+            // Medium run nobody defends is lost by a hundred and twenty.)
+            const dry = await boot({ hostname: 'localhost', search: '?weather=0&t=100&difficulty=medium' });
             for (let i = 0; i < 120; i++) dry.frame(1 / 60);
             expect(dry.getState().run.released).toBeGreaterThanOrEqual(3);
             expect(dry.getState().weather).toBe(0);
             dom.uninstall();
             dom = null;
-            const free = await boot({ hostname: 'localhost', search: '?t=120&difficulty=medium' });
+            // Easy, where an undefended run has two of five out by then: the
+            // storm follows the share of a run's titans released, and Medium's
+            // thirteen (2026-11-25) hold three back while three live.
+            const free = await boot({ hostname: 'localhost', search: '?t=120&difficulty=easy' });
             for (let i = 0; i < 120; i++) free.frame(1 / 60);
             expect(free.getState().weather).toBeGreaterThan(0.1);
         });
@@ -651,7 +656,7 @@ describe('main.js, booted without a browser', () => {
         });
 
         test('?weapon= is a run with that weapon already in hand, on the gun and on the HUD', async () => {
-            for (const [weapon, name] of [['rockets', 'Rockets'], ['flak', 'Flak cannon'], ['lance', 'Lance']]) {
+            for (const [weapon, name] of [['rockets', 'Rockets']]) {
                 const main = await boot({ hostname: 'localhost', search: `?weapon=${weapon}&difficulty=medium` });
                 const s = main.getState();
                 expect(s).toMatchObject({ phase: 'playing', card: null, stopped: false });
@@ -665,7 +670,7 @@ describe('main.js, booted without a browser', () => {
                 dom.uninstall();
             }
             // A start time of its own is kept.
-            const late = await boot({ hostname: 'localhost', search: '?weapon=flak&t=30' });
+            const late = await boot({ hostname: 'localhost', search: '?weapon=rockets&t=30' });
             expect(late.getState().run.time).toBeCloseTo(30, 6);
         });
 
@@ -684,23 +689,15 @@ describe('main.js, booted without a browser', () => {
             expect(main.getState().weapons).toEqual(s.weapons);
             dom.uninstall();
 
-            // The lance, a tenth of a second after it fired: its line is still up.
+            // The retired weapons are the ordinary run: nothing in hand.
             main = await boot({ hostname: 'localhost', search: '?weapon=lance&shot=0.1&difficulty=medium' });
             s = main.getState();
-            expect(s.stopped).toBe(true);
-            expect(s.run.fired).toBe(1);
-            expect(s.weapons.beams).toBe(1);
-            dom.uninstall();
-
-            // Flak for a second: four shells, and their puffs in the air.
-            main = await boot({ hostname: 'localhost', search: '?weapon=flak&shot=1&difficulty=medium' });
-            s = main.getState();
-            expect(s.run.fired).toBe(Math.floor(CONFIG.weapons.flak.perSecond) + 1);
-            expect(s.weapons.bursts).toBeGreaterThan(2);
+            expect(s.stopped).toBe(false);
+            expect(s.run === null || s.run.weapon === 'mg').toBe(true);
         });
 
         test('NOT FROM THE PUBLIC SITE: ?weapon there is the ordinary page', async () => {
-            const main = await boot({ search: '?weapon=lance&shot=0.1' });
+            const main = await boot({ search: '?weapon=rockets&shot=0.1' });
             expect(main.getState()).toMatchObject({ phase: 'briefing', card: 'briefing', stopped: false, run: null });
         });
 
@@ -708,7 +705,7 @@ describe('main.js, booted without a browser', () => {
             let main = await boot({ hostname: 'localhost', search: '?card=pause&difficulty=hard' });
             expect(main.getState()).toMatchObject({ phase: 'paused', card: 'pause', difficulty: 'hard' });
             expect(cardsUp()).toEqual(['pause']);
-            expect(dom.el('pause-summary').textContent).toMatch(/^Hard\. 14 titans left/);
+            expect(dom.el('pause-summary').textContent).toMatch(new RegExp(`^Hard\\. ${CONFIG.waves.hard.length} titans left`));
             dom.uninstall();
 
             main = await boot({ hostname: 'localhost', search: '?card=settings' });
@@ -719,7 +716,7 @@ describe('main.js, booted without a browser', () => {
             main = await boot({ hostname: 'localhost', search: '?end=won&difficulty=medium' });
             expect(cardsUp()).toEqual(['end']);
             expect(dom.el('end-title').textContent).toBe('The line held');
-            expect(dom.el('end-felled').textContent).toBe('9 of 9');
+            expect(dom.el('end-felled').textContent).toBe(`${CONFIG.waves.medium.length} of ${CONFIG.waves.medium.length}`);
             expect(dom.el('end-best-label').textContent).toBe('Best time on Medium');
             dom.uninstall();
 
@@ -935,7 +932,7 @@ describe('the page carries what the scene and the site need', () => {
             ['easy', 'easy', true], ['medium', 'medium', false], ['hard', 'hard', false], ['chaos', 'chaos', false]
         ]);
         // Each says how many titans, and the numbers are the config's.
-        const words = { 5: 'Five', 9: 'Nine', 14: 'Fourteen', 27: 'Twenty-seven' };
+        const words = { 5: 'Five', 13: 'Thirteen', 19: 'Nineteen', 27: 'Twenty-seven' };
         for (const level of ['easy', 'medium', 'hard', 'chaos']) {
             expect(group).toMatch(new RegExp(`${words[CONFIG.waves[level].length]} titans[.,]`));
         }
@@ -1002,17 +999,14 @@ describe('the page carries what the scene and the site need', () => {
         for (const selector of ['.call-btn.unavailable', '.is-touch .call-btn.unavailable']) {
             expect(rule(selector)).not.toMatch(/display: none|pointer-events: none|visibility: hidden/);
         }
-        // A WEAPON ICON'S GLYPH IS ITS SHAPE. All three are cut from the
-        // same pale square, and each is cut differently: no glyph has a
-        // color, a size or an edge of its own.
-        const glyphs = ['rockets', 'flak', 'lance'].map((weapon) => rule(`.icon-glyph.${weapon}`));
-        for (const glyph of glyphs) {
-            expect(glyph).toMatch(/clip-path: polygon\(/);
-            expect(glyph).not.toMatch(/background|color|width|height|border/);
-        }
-        expect(new Set(glyphs.map((glyph) => glyph.match(/polygon\(([^)]*)\)/)[1])).size).toBe(3);
-        // A rocket has seven corners, a burst twelve, a slash five.
-        expect(glyphs.map((glyph) => glyph.match(/polygon\(([^)]*)\)/)[1].split(',').length)).toEqual([7, 12, 5]);
+        // A WEAPON ICON'S GLYPH IS ITS SHAPE, cut from a pale square: it has
+        // no color, size or edge of its own. A rocket has seven corners.
+        // (The flak cannon's burst and the lance's slash went with them.)
+        const glyph = rule('.icon-glyph.rockets');
+        expect(glyph).toMatch(/clip-path: polygon\(/);
+        expect(glyph).not.toMatch(/background|color|width|height|border/);
+        expect(glyph.match(/polygon\(([^)]*)\)/)[1].split(',')).toHaveLength(7);
+        for (const gone of ['flak', 'lance']) expect(css.includes(`.icon-glyph.${gone}`)).toBe(false);
         expect(rule('.icon-glyph')).toMatch(/background: #fff4e4/);
         expect(visible).toMatch(/<div id="icon-marks"><\/div>/);
         // A repair's promise is hatched, so it is told from the fill by its

@@ -9,8 +9,8 @@
  * damage to any nearby titans."
  *
  * WHAT IS HELD HERE. Which things can go up, and that each is a target from
- * the seat where it is drawn. That a few rounds set one off, and a rocket or
- * the lance at once. That its blast hurts the titans it reaches, and takes a
+ * the seat where it is drawn. That a few rounds set one off, and a rocket
+ * at once. That its blast hurts the titans it reaches, and takes a
  * leg as a knee. That one trodden flat first is gone. That one going up
  * sets its neighbors burning and no more, and an air strike's set off in
  * turn, never three in a second. That the rules flatten
@@ -238,12 +238,11 @@ describe('to a round', () => {
         expect(H.distanceToHazard([out.x, out.y, out.z], truck, CONFIG)).toBeCloseTo(12 - half, 6);
     });
 
-    test('a few rounds: eight for an airliner, five for a truck, and one rocket or lance shot for either; the first hit sets it burning', () => {
+    test('a few rounds: eight for an airliner, five for a truck, and one rocket for either; the first hit sets it burning', () => {
         expect(Math.ceil(CONFIG.hazards.airliner.health / CONFIG.gun.damage)).toBe(8);
         expect(Math.ceil(CONFIG.hazards.truck.health / CONFIG.gun.damage)).toBe(5);
         for (const kind of H.HAZARD_KINDS) {
             expect(CONFIG.weapons.rockets.damage).toBeGreaterThanOrEqual(CONFIG.hazards[kind].health);
-            expect(CONFIG.weapons.lance.damage).toBeGreaterThanOrEqual(CONFIG.hazards[kind].health);
         }
         const hazards = fresh();
         const truck = hazards.list.find((h) => h.kind === 'truck');
@@ -403,8 +402,8 @@ describe('through the rules', () => {
         expect(sim.state.health).toBe(sim.state.maxHealth);
     });
 
-    test('A ROCKET OR THE LANCE SETS ONE OFF AT ONCE, and a rocket into the ground beside a truck does too', () => {
-        for (const weapon of ['lance', 'rockets']) {
+    test('A ROCKET SETS ONE OFF AT ONCE, and a rocket into the ground beside a truck does too', () => {
+        for (const weapon of ['rockets']) {
             const sim = started();
             const airliner = find(sim, 'airliner', MIDDLE);
             giveWeapon(sim.state.gun, weapon, CONFIG, [], { now: true });
@@ -527,7 +526,7 @@ describe('the words', () => {
         expect(blastTold({ cause: 'strike', hurt: [] })).toBe(false);
         expect(blastTold({ cause: 'strike', hurt: [4] })).toBe(true);
         const said = sentencesFor([
-            { type: 'hazard-blown', kind: 'airliner', cause: 'lance', hurt: [] },
+            { type: 'hazard-blown', kind: 'airliner', cause: 'rockets', hurt: [] },
             { type: 'hazard-blown', kind: 'airliner', cause: 'strike', hurt: [] },
             { type: 'hazard-blown', kind: 'truck', cause: 'strike', hurt: [2] }
         ], { titans: [], maxHealth: 100, healthBefore: 100, total: 9 });

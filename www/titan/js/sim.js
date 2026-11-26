@@ -58,17 +58,17 @@
 
 import { aimRay, lanePoint, walkedAtRange } from './field.min.js';
 import { framesOf } from './rig.min.js';
-import { shapesOf, worldOf, multiplierOf, isWeak, burstOn, localOf } from './zones.min.js';
+import { shapesOf, worldOf, multiplierOf, isWeak, burstOn, localOf, onBox } from './zones.min.js';
 import { createTitan, stepTitan, hurtTitan, poseOf, isLiving } from './titans.min.js';
 import { createWaves, stepWaves, allReleased, totalOf } from './waves.min.js';
 import { stepCadence, createGun, stepTrigger, startReload, giveWeapon, sight, flightSteps, strengthAt } from './gun.min.js';
 import { createRadio, heldAt, nextReturn, spend, refusal, markerFor, strikeShare, stepRepair } from './radio.min.js';
 import { createPickups, stepPickups, iconHit, takeIcon } from './pickups.min.js';
 import { jointsOf } from './rig.min.js';
-import { createRock, rockAt, velocityOf, firstRock, volleyOf } from './rubble.min.js';
+import { createRock, rockAt, velocityOf, volleyOf } from './rubble.min.js';
 import { createLandmarks, flattenSpots, stepOn } from './landmarks.min.js';
 import {
-    createHazards, isLive, rayHazard, hurtHazard, blowUp, scorchNear, lightFuses, stepFuses, crush, centerOf, distanceToHazard, isLeg
+    createHazards, isLive, hurtHazard, blowUp, scorchNear, lightFuses, stepFuses, crush, centerOf, distanceToHazard, isLeg
 } from './hazards.min.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -134,7 +134,7 @@ export function createSim(config, difficulty = 'medium') {
     // Every call of `step`, counted, the ones after the run is decided
     // included. Only for knowing how fresh a remembered pose is.
     let tick = 0;
-    // Rounds and shells in the air, and rockets, which are real objects.
+    // Rounds in the air, and rockets, which are real objects.
     const pending = [];
     const rockets = [];
     const shapes = {};
@@ -229,7 +229,7 @@ export function createSim(config, difficulty = 'medium') {
         const point = centerOf(hazard, config);
         const hurtIds = [];
         for (const titan of living()) {
-            const reached = burstOn(point, spec.radius, shapesFor(titan), framesFor(titan), config.zones);
+            const reached = burstOn(point, spec.radius, shapesFor(titan), framesFor(titan));
             if (!reached) continue;
             const leg = isLeg(reached.shape);
             const amount = spec.damage * (1 - reached.distance / spec.radius);
@@ -251,16 +251,15 @@ export function createSim(config, difficulty = 'medium') {
         }
     }
 
-    /** Every live hazard within `radius` of a blast or burst at `point`
-     *  takes `damage`, less with distance where it `falloff`s. Returns
-     *  whether any took some. */
-    function burstOnHazards(point, radius, damage, weapon, falloff) {
+    /** Every live hazard within `radius` of a blast at `point` takes
+     *  `damage`, less with distance. Returns whether any took some. */
+    function burstOnHazards(point, radius, damage, weapon) {
         let any = false;
         for (const hazard of hazards.list) {
             if (!isLive(hazard)) continue;
             const far = distanceToHazard(point, hazard, config);
             if (far > radius) continue;
-            if (hitHazard(hazard, damage * (falloff ? 1 - far / radius : 1), point, weapon) > 0) any = true;
+            if (hitHazard(hazard, damage * (1 - far / radius), point, weapon) > 0) any = true;
         }
         return any;
     }
@@ -421,31 +420,33 @@ export function createSim(config, difficulty = 'medium') {
         if (anyWeak) state.stats.weak += 1;
     }
 
-    /** A blast or a burst at `point`: every titan within `radius` of it. */
-    function burst(point, radius, damage, weapon, falloff, direct) {
+    /**
+     * A rocket's blast at `point`: every titan within `radius` of it. A
+     * rocket is a blast and is worth no zone: all of its damage on a direct
+     * hit, wherever, fading with distance beside one. The zone it struck
+     * still counts (two rockets fold a knee).
+     *
+     * EACH HIT SAYS WHERE ON THE TITAN, for the scorch it leaves
+     * (titanview.js `wound`): the box it struck (`shape`, zones.js) and the
+     * point on that box, in the bone's own frame (`local`). For a blast
+     * beside a titan that is the nearest point of the nearest box.
+     */
+    function burst(point, radius, damage, weapon, direct) {
         events.push({ type: 'burst', weapon, point, radius });
         let any = false;
-        let anyWeak = false;
         for (const titan of living()) {
-            const reached = burstOn(point, radius, shapesFor(titan), framesFor(titan), config.zones);
+            const reached = burstOn(point, radius, shapesFor(titan), framesFor(titan));
             if (!reached) continue;
             const struck = direct && direct.titan === titan;
-            // A shell's burst is worth the dearest zone inside it. A rocket
-            // is a blast and is worth no zone: all of its damage on a
-            // direct hit, wherever, fading with distance beside one. The
-            // zone it struck still counts (two rockets fold a knee).
-            const shape = struck ? direct.shape : (falloff ? reached.shape : reached.best);
-            const share = falloff && !struck ? 1 - reached.distance / radius : 1;
-            const worth = falloff ? 1 : multiplierOf(shape.zone, config.zones);
-            const amount = damage * share * worth;
-            const dealt = hurt(titan, { amount, zone: shape.zone, side: shape.side, cause: weapon, away: awayFrom(titan, point) });
-            const weak = isWeak(shape.zone) && worth > 1;
+            const shape = struck ? direct.shape : reached.shape;
+            const share = struck ? 1 : 1 - reached.distance / radius;
+            const dealt = hurt(titan, { amount: damage * share, zone: shape.zone, side: shape.side, cause: weapon, away: awayFrom(titan, point) });
+            const local = struck ? direct.local : onBox(localOf(framesFor(titan)[shape.bone], point), shape);
             any = true;
-            anyWeak = anyWeak || weak;
-            events.push({ type: 'hit', id: titan.id, zone: shape.zone, weak, damage: dealt, point, weapon });
+            events.push({ type: 'hit', id: titan.id, zone: shape.zone, weak: false, damage: dealt, point, weapon, shape: shape.name, local });
         }
-        if (burstOnHazards(point, radius, damage, weapon, falloff)) any = true;
-        tally(any, anyWeak);
+        if (burstOnHazards(point, radius, damage, weapon)) any = true;
+        tally(any, false);
     }
 
     function fire(shot, dir) {
@@ -456,45 +457,8 @@ export function createSim(config, difficulty = 'medium') {
             events.push({ type: 'fired', weapon, dir, meets: 'flight', distance: 0, seconds: 0 });
             return;
         }
-        const field = targets();
-        if (weapon === 'lance') {
-            // One line through everything on it, at once.
-            const meets = sight(eye, dir, { titans: [], icons: null }, config);
-            let any = false;
-            let anyWeak = false;
-            for (const target of field.titans) {
-                const one = sight(eye, dir, { titans: [target], icons: null }, config);
-                if (one.kind !== 'titan') continue;
-                const zone = one.shape.zone;
-                const amount = config.weapons.lance.damage * multiplierOf(zone, config.zones);
-                const dealt = hurt(target.titan, { amount, zone, side: one.shape.side, cause: weapon });
-                any = true;
-                anyWeak = anyWeak || isWeak(zone);
-                events.push({ type: 'hit', id: target.titan.id, zone, weak: isWeak(zone), damage: dealt, point: one.point, weapon });
-            }
-            // And through every boulder on it, each of which it breaks, and
-            // every jet and truck on it, each of which it sets off.
-            for (const rock of state.rocks.slice()) {
-                const one = firstRock(eye, dir, [rock], config.rubble);
-                if (!one || one.t > config.gun.reach) continue;
-                if (hurtRock(rock, config.weapons.lance.damage, one.point, weapon) > 0) any = true;
-            }
-            for (const hazard of hazards.list) {
-                if (!isLive(hazard)) continue;
-                const t = rayHazard(eye, dir, hazard, config);
-                if (t === null || t > config.gun.reach) continue;
-                const point = [eye[0] + dir[0] * t, eye[1] + dir[1] * t, eye[2] + dir[2] * t];
-                if (hitHazard(hazard, config.weapons.lance.damage, point, weapon) > 0) any = true;
-            }
-            tally(any, anyWeak);
-            const icon = iconHit(eye, dir, pickups, config.pickups);
-            events.push({ type: 'fired', weapon, dir, meets: meets.kind, distance: meets.t, seconds: 0 });
-            if (icon) take(icon.icon, 'round');
-            return;
-        }
-        const speed = weapon === 'flak' ? config.weapons.flak.speed : config.gun.speed;
-        const meets = sight(eye, dir, field, config);
-        const round = { lands: state.step + flightSteps(meets.t, speed, hz), weapon, kind: meets.kind, point: meets.point };
+        const meets = sight(eye, dir, targets(), config);
+        const round = { lands: state.step + flightSteps(meets.t, config.gun.speed, hz), weapon, kind: meets.kind, point: meets.point };
         if (meets.kind === 'titan') {
             round.id = meets.titan.id;
             round.bone = meets.shape.bone;
@@ -517,7 +481,6 @@ export function createSim(config, difficulty = 'medium') {
     }
 
     function land(round) {
-        const flak = round.weapon === 'flak';
         if (round.kind === 'icon') {
             const icon = pickups.live.find((one) => one.id === round.icon);
             if (icon) take(icon, 'round');
@@ -529,19 +492,15 @@ export function createSim(config, difficulty = 'medium') {
             // still in the air it is hit, where it has got to.
             const rock = state.rocks.find((one) => one.id === round.rock);
             if (!rock) return;
-            const point = rockAt(rock);
-            if (flak) burst(point, config.weapons.flak.burst, config.weapons.flak.damage, 'flak', false, null);
-            const dealt = hurtRock(rock, flak ? config.weapons.flak.damage : config.gun.damage, point, round.weapon);
-            if (dealt > 0 && !flak) tally(true, false);
+            const dealt = hurtRock(rock, config.gun.damage, rockAt(rock), round.weapon);
+            if (dealt > 0) tally(true, false);
             return;
         }
         if (round.kind === 'hazard') {
             // A jet or a truck does not move, so the round meets it where
             // the reticle was, if it is still there to meet.
             const hazard = hazards.list.find((one) => one.id === round.hazard);
-            if (flak) {
-                burst(round.point, config.weapons.flak.burst, config.weapons.flak.damage, 'flak', false, null);
-            } else if (hazard && isLive(hazard)) {
+            if (hazard && isLive(hazard)) {
                 if (hitHazard(hazard, config.gun.damage, round.point, round.weapon) > 0) tally(true, false);
             } else {
                 events.push({ type: 'ground', point: round.point, weapon: round.weapon });
@@ -549,8 +508,7 @@ export function createSim(config, difficulty = 'medium') {
             return;
         }
         if (round.kind === 'ground') {
-            if (flak) burst(round.point, config.weapons.flak.burst, config.weapons.flak.damage, 'flak', false, null);
-            else events.push({ type: 'ground', point: round.point, weapon: round.weapon });
+            events.push({ type: 'ground', point: round.point, weapon: round.weapon });
             return;
         }
         const titan = byId(round.id);
@@ -561,10 +519,6 @@ export function createSim(config, difficulty = 'medium') {
             // It died while the round was in the air. The round lands on the
             // fall and does nothing.
             events.push({ type: 'hit', id: titan.id, zone: round.zone, weak: false, damage: 0, point, weapon: round.weapon, spent: true });
-            return;
-        }
-        if (flak) {
-            burst(point, config.weapons.flak.burst, config.weapons.flak.damage, 'flak', false, null);
             return;
         }
         const weak = isWeak(round.zone);
@@ -594,7 +548,7 @@ export function createSim(config, difficulty = 'medium') {
                 take(meets.icon, 'round');
                 continue;
             }
-            burst(meets.point, spec.blast, spec.damage, 'rockets', true, meets.kind === 'titan' ? meets : null);
+            burst(meets.point, spec.blast, spec.damage, 'rockets', meets.kind === 'titan' ? meets : null);
             if (meets.kind === 'rock') hurtRock(meets.rock, spec.damage, meets.point, 'rockets');
         }
     }
@@ -733,7 +687,7 @@ export function createSim(config, difficulty = 'medium') {
         refusals(aimed = null) {
             return { ammo: ask('ammo').why, repair: ask('repair').why, air: ask('air', aimed || sightNow()).why };
         },
-        /** Rounds, shells, rockets and boulders in the air, for the view to draw. */
+        /** Rounds, rockets and boulders in the air, for the view to draw. */
         flying() {
             return { pending, rockets, rocks: state.rocks };
         },

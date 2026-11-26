@@ -22,7 +22,7 @@ const CONFIG = { ...SHIPPED, fog: { ...SHIPPED.fog, on: true } };
 const {
     clockText, kindName, weaponName, levelName, callText, refusalText, strikeText, sideOf, percentOf,
     projectToFrame, aimOfFrame, toPixels, placeBar, edgeMarker, placeIcon, iconText, shownTitans, fromStage, healthQuarter,
-    createAnnouncer, sentencesFor, resultLine, resultDetail, accuracyOf, createHud
+    createAnnouncer, sentencesFor, resultLine, resultDetail, accuracyOf, createHud, shownText, moreText
 } = await import('../www/titan/js/hud.js');
 const { REFUSALS, createRadio, spend, heldAt, nextReturn, sharesAt } = await import('../www/titan/js/radio.js');
 const { createSim } = await import('../www/titan/js/sim.js');
@@ -504,10 +504,10 @@ describe('THE LIVE REGION SAYS ONE THING AT A TIME, A FEW SECONDS APART (PRD 18.
         expect(texts).toContain('Walker emerging on the right.');
         expect(texts).toContain('Air support is inbound. Ten seconds.');
         expect(texts).toContain('The air strike landed wide.');
-        expect(texts.some((t) => /^New weapon on the (left|right): Rockets\. Shoot its icon to take it\.$/.test(t))).toBe(true);
+        expect(texts.some((t) => /^Rockets on the (left|right)\. Shoot the icon to take them\.$/.test(t))).toBe(true);
         expect(texts.filter((t) => /^Emplacement at \d+ percent\.$/.test(t))).toHaveLength(3);
         const last = said[said.length - 1];
-        expect(last).toEqual({ text: 'The line fell at titan 1 of 9.', urgent: true });
+        expect(last).toEqual({ text: `The line fell at titan 1 of ${CONFIG.waves.medium.length}.`, urgent: true });
         // Nothing in the fog is given away: a titan is spoken of only as it emerges.
         expect(texts.filter((t) => /emerging/.test(t)).length).toBeLessThanOrEqual(sim.state.released);
         for (const t of texts) expect(t).not.toMatch(/[—;]/);
@@ -851,29 +851,37 @@ describe('the HUD on the page', () => {
         test('off to a side, or behind: a marker at that edge with its name and the seconds it has left, and no label', () => {
             for (const [at, side] of [[{ x: 1.7, y: 0.2, ahead: true }, 'right'], [{ x: -1.2, y: 0, ahead: true }, 'left'], [{ x: 2, y: 0, ahead: false }, 'right'], [{ x: -2, y: 0, ahead: false }, 'left']]) {
                 expect(placeIcon(at, WIDE, HUD)).toMatchObject({ kind: 'marker', side });
-                hud.update(snap({ icons: one('lance', at, 3.2) }), WIDE, 0);
+                hud.update(snap({ icons: one('rockets', at, 3.2) }), WIDE, 0);
                 expect([up(label()), up(marker())]).toEqual([false, true]);
                 expect(marker().classList.contains('right')).toBe(side === 'right');
-                expect(marker().children[2].textContent).toBe('Lance 4 s');
+                expect(marker().children[2].textContent).toBe('Rockets 4 s');
             }
         });
 
         test('UNLIKE A TITAN IN THE FOG, AN ICON IS ALWAYS POINTED AT: it is the visitor\'s to find, on a schedule they can learn', () => {
             // A titan that is only a silhouette, off to the side, has no marker. An icon there has one.
             const aside = { x: 2, y: 0, ahead: true };
-            hud.update(snap({ titans: [{ id: 3, kind: 'walker', stage: 'silhouette', living: true, share: 1, head: aside }], icons: one('flak', aside) }), WIDE, 0);
+            hud.update(snap({ titans: [{ id: 3, kind: 'walker', stage: 'silhouette', living: true, share: 1, head: aside }], icons: one('rockets', aside) }), WIDE, 0);
             expect(dom.el('edge-markers').children.every((node) => node.classList.contains('hidden'))).toBe(true);
             expect(up(marker())).toBe(true);
         });
 
-        test('the seconds are whole and never nothing while it is still there', () => {
-            expect(iconText('rockets', 10)).toBe('Rockets 10 s');
-            expect(iconText('flak', 9.01)).toBe('Flak cannon 10 s');
-            expect(iconText('lance', 0.02)).toBe('Lance 1 s');
-            expect(iconText('lance', 0)).toBe('Lance 1 s');
+        test('WHAT AN ICON SAYS: rockets are up, where, and more rockets in hand say how many (every icon is rockets since 2026-11-25)', () => {
+            expect(shownText('rockets')).toBe('Rockets are up. Shoot the icon to take them.');
+            expect(shownText('rockets', 'on the left')).toBe('Rockets on the left. Shoot the icon to take them.');
+            expect(moreText(8, 13)).toBe('8 more rockets. 13 in hand.');
+            expect(weaponName('rockets')).toBe('Rockets');
+            for (const gone of ['flak', 'lance']) expect(weaponName(gone)).toBe('Machine gun');
         });
 
-        test('ICONS ARE TOLD APART BY SHAPE: each weapon\'s glyph is its own class, on the label and on the marker, and nothing else differs', () => {
+        test('the seconds are whole and never nothing while it is still there', () => {
+            expect(iconText('rockets', 10)).toBe('Rockets 10 s');
+            expect(iconText('rockets', 9.01)).toBe('Rockets 10 s');
+            expect(iconText('rockets', 0.02)).toBe('Rockets 1 s');
+            expect(iconText('rockets', 0)).toBe('Rockets 1 s');
+        });
+
+        test('AN ICON\'S GLYPH IS ITS WEAPON\'S SHAPE: its own class, on the label and on the marker, and nothing else differs', () => {
             const classes = new Set();
             for (const weapon of Object.keys(CONFIG.weapons)) {
                 hud.update(snap({ icons: one(weapon, IN) }), WIDE, 0);
@@ -885,7 +893,9 @@ describe('the HUD on the page', () => {
                 expect(marker().className).toBe('edge-marker icon-marker right');
                 expect(marker().children[0].className).toBe('edge-arrow');
             }
-            expect(classes.size).toBe(3);
+            // One weapon since the flak cannon and the lance were retired.
+            expect(classes.size).toBe(Object.keys(CONFIG.weapons).length);
+            expect(classes.size).toBe(1);
         });
 
         test('no icon, no name and no marker, and a new run starts with neither', () => {

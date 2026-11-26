@@ -188,6 +188,32 @@ describe('what a strike lights, and when', () => {
         });
     });
 
+    test('BIGGER (Steve\'s QA, 2026-11-25: "a little bigger and more noticeable"): each blast burns on as a fireball that climbs, and a column of smoke stands up after it', () => {
+        const blasts = blastsOf(strike, CONFIG);
+        const B = LOOK.blasts;
+        for (const kind of ['fire', 'column']) expect(cues.filter((cue) => cue.kind === kind)).toHaveLength(blasts.length);
+        blasts.forEach((blast, i) => {
+            const fire = cues.filter((cue) => cue.kind === 'fire')[i];
+            const column = cues.filter((cue) => cue.kind === 'column')[i];
+            expect(fire.at).toBeCloseTo(blast.at + B.fireAfter, 12);
+            expect(column.at).toBeCloseTo(blast.at + B.columnAfter, 12);
+            expect([fire.point[0], fire.point[2], column.point[0], column.point[2]]).toEqual([blast.x, blast.z, blast.x, blast.z]);
+            // Each climbs off the blast, from above where it was lit.
+            expect(fire.point[1]).toBeGreaterThan(B.height);
+            expect(column.point[1]).toBeGreaterThan(fire.point[1]);
+        });
+        // Half as large again as the blasts were, and still never a flash:
+        // what burns on swells in over a third of its life and more.
+        expect(LOOK.glow.blast.size).toBeGreaterThanOrEqual(64 * 1.5);
+        expect(LOOK.dark.dust.size).toBeGreaterThanOrEqual(92 * 1.5);
+        expect(LOOK.glow.fire.swell).toBeGreaterThanOrEqual(0.3);
+        expect(burstAt(0, LOOK.glow.fire).strength).toBe(0);
+        expect(LOOK.glow.fire.rise).toBeGreaterThan(LOOK.glow.blast.rise);
+        expect(LOOK.dark.column.rise * LOOK.dark.column.life).toBeGreaterThan(100);
+        // What it hurts did not grow with it.
+        expect(AIR).toMatchObject({ full: 70, reach: 110, damage: 1500 });
+    });
+
     test('every kind it names is one the config draws, in the pool that draws it', () => {
         for (const cue of cues) {
             const spec = LOOK.glow[cue.kind] || LOOK.dark[cue.kind];
@@ -198,8 +224,13 @@ describe('what a strike lights, and when', () => {
         for (const kind of ['smoke', 'dust']) expect(LOOK.glow[kind]).toBeUndefined();
     });
 
+    // Every kind each pool draws.
+    const KINDS = (table) => Object.keys(table).filter((key) => key !== 'pool');
+
     test('BOTH POOLS HOLD A WHOLE STRIKE: nothing is reused while it is still alive', () => {
-        for (const [table, kinds] of [[LOOK.glow, ['blast', 'core']], [LOOK.dark, ['smoke', 'dust']]]) {
+        expect(KINDS(LOOK.glow).sort()).toEqual(['blast', 'core', 'fire']);
+        expect(KINDS(LOOK.dark).sort()).toEqual(['column', 'dust', 'smoke']);
+        for (const [table, kinds] of [[LOOK.glow, KINDS(LOOK.glow)], [LOOK.dark, KINDS(LOOK.dark)]]) {
             const mine = cues.filter((cue) => kinds.includes(cue.kind));
             let most = 0;
             for (const cue of mine) {
@@ -214,7 +245,7 @@ describe('what a strike lights, and when', () => {
     test('and a second strike called the moment the first lands, whose smoke climbs through the first one\'s dust', () => {
         const second = { x: strike.x, z: strike.z, lands: strike.lands + 1 + AIR.delay * HZ };
         const both = [...cues, ...cuesOf(second, CONFIG)];
-        for (const [table, kinds] of [[LOOK.glow, ['blast', 'core']], [LOOK.dark, ['smoke', 'dust']]]) {
+        for (const [table, kinds] of [[LOOK.glow, KINDS(LOOK.glow)], [LOOK.dark, KINDS(LOOK.dark)]]) {
             const mine = both.filter((cue) => kinds.includes(cue.kind));
             let most = 0;
             for (const cue of mine) {
@@ -492,7 +523,8 @@ describe('the view, on real three', () => {
         const before = view.state();
         expect(before.cues).toBeGreaterThan(0);
         expect(before.runs).toBe(1);
-        play(lands + 1 / 60, blasts[4].at + LOOK.blasts.dustAfter + 0.05, held);
+        const B = LOOK.blasts;
+        play(lands + 1 / 60, blasts[4].at + Math.max(B.dustAfter, B.fireAfter, B.columnAfter) + 0.05, held);
         expect(view.state().cues).toBe(0);
         // Still a run: the aircraft are on their way out.
         expect(view.state().aircraft).toBeGreaterThan(0);
@@ -500,6 +532,26 @@ describe('the view, on real three', () => {
         play(blasts[4].at + 0.4, lands + 12, held);
         expect(view.state()).toEqual({ marked: false, aircraft: 0, runs: 0, cues: 0, bursts: 0 });
         expect(view.aircraft.map((plane) => plane.visible)).toEqual([false, false]);
+    });
+
+    test('THE PAGE IS TOLD AS EACH BLAST GOES OFF, once a blast, where it is, on the clock it is given: a pause tells nothing', () => {
+        const told = [];
+        const own = createStrikeView(new THREE.Scene(), CONFIG, { onBlast: (point) => told.push({ point, at: clock }) });
+        let clock = called;
+        const blasts = cuesOf(strike, CONFIG).filter((cue) => cue.kind === 'blast');
+        for (; clock <= blasts[1].at + 1 / 120; clock += 1 / 60) own.sync(clock < lands ? strike : null, clock, EYE);
+        expect(told).toHaveLength(2);
+        // A clock that stands still, sixty frames over: nothing more.
+        for (let i = 0; i < 60; i++) own.sync(strike, clock, EYE);
+        expect(told).toHaveLength(2);
+        for (; clock <= lands + 3; clock += 1 / 60) own.sync(clock < lands ? strike : null, clock, EYE);
+        expect(told.map((one) => one.point)).toEqual(blasts.map((cue) => cue.point));
+        told.forEach((one, i) => {
+            expect(one.at).toBeGreaterThanOrEqual(blasts[i].at - 1e-9);
+            expect(one.at).toBeLessThan(blasts[i].at + 1 / 60);
+        });
+        // And a view nobody asked to be told tells nobody.
+        expect(() => createStrikeView(new THREE.Scene(), CONFIG).sync(strike, lands, EYE)).not.toThrow();
     });
 
     test('aircraft that are gone early do not take the last blasts with them', () => {
@@ -516,7 +568,8 @@ describe('the view, on real three', () => {
         expect(own.state().aircraft).toBe(0);
         expect(own.state().cues).toBeGreaterThan(0);
         expect(own.state().runs).toBe(1);
-        for (let time = lands + 0.1; time <= lands + 1.2; time += 1 / 60) {
+        const last = cuesOf(strike, CONFIG).pop().at;
+        for (let time = lands + 0.1; time <= last + 0.1; time += 1 / 60) {
             own.sync(null, time, EYE);
             own.update(1 / 60, EYE);
         }

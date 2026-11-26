@@ -39,9 +39,9 @@
  * A LIVE WEAPON ICON IS NAMED, AND POINTED AT WHEN IT IS OUT OF VIEW (PRD
  * 11.2.6 and 15.1, TASKS T4). In the frame it has its name beside it. Off
  * to a side it has a marker at that edge with its name and the seconds it
- * has left. Either way a small glyph goes with the name, and THE THREE
- * GLYPHS ARE THREE SHAPES, drawn by the stylesheet: nothing tells a rocket
- * from a lance by its color. An icon is the visitor's to find, on a
+ * has left. Either way a small glyph goes with the name, a shape drawn by
+ * the stylesheet (a rocket on its fins: there were three shapes until the
+ * flak cannon and the lance were retired). An icon is the visitor's to find, on a
  * schedule they can learn, so unlike a titan in the fog it is always
  * pointed at.
  *
@@ -79,11 +79,24 @@ export function clockText(seconds) {
 }
 
 const KINDS = { walker: 'Walker', strider: 'Strider', brute: 'Brute', apex: 'Apex' };
-const WEAPONS = { mg: 'Machine gun', rockets: 'Rockets', flak: 'Flak cannon', lance: 'Lance' };
+const WEAPONS = { mg: 'Machine gun', rockets: 'Rockets' };
 const LEVELS = { easy: 'Easy', medium: 'Medium', hard: 'Hard', chaos: 'Chaos' };
 
 export const kindName = (kind) => KINDS[kind] || 'Titan';
 export const weaponName = (weapon) => WEAPONS[weapon] || 'Machine gun';
+
+/** An icon just shown, as the notice says it, and as it is spoken (`side`
+ *  from `sideOf`). Every icon is rockets since Steve's QA of 2026-11-25,
+ *  so it no longer calls each one a new weapon. */
+export function shownText(weapon, side = null) {
+    return side ? `${weaponName(weapon)} ${side}. Shoot the icon to take them.` : `${weaponName(weapon)} are up. Shoot the icon to take them.`;
+}
+
+/** Rockets taken with rockets still in hand (gun.js giveWeapon): how many
+ *  came, and how many that makes. */
+export function moreText(added, shots) {
+    return `${added} more rockets. ${shots} in hand.`;
+}
 export const levelName = (difficulty) => LEVELS[difficulty] || 'Medium';
 
 const CALLS = {
@@ -360,7 +373,7 @@ export function sentencesFor(events, context) {
         } else if (event.type === 'hazard-blown' && blastTold(event)) {
             out.push({ text: blastText(event.kind, event.hurt.length), topic: 'hazard' });
         } else if (event.type === 'icon-shown') {
-            out.push({ text: `New weapon ${sideOf(Math.atan2(event.point[0], -event.point[2]))}: ${weaponName(event.weapon)}. Shoot its icon to take it.` });
+            out.push({ text: shownText(event.weapon, sideOf(Math.atan2(event.point[0], -event.point[2]))) });
         } else if (event.type === 'result') {
             out.push({ text: resultLine(event), urgent: true });
         }

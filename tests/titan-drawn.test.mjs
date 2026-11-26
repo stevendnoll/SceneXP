@@ -28,7 +28,7 @@ const { placeWalker, placeStanding, walkPose } = await import('../www/titan/js/g
 const {
     fovFor, acrossFor, aimCamera, aimDirection, turnByAim, gunPoint, skyColorAt, rgbOf, buildScene
 } = await import('../www/titan/js/stage.js');
-const { createTitanView, seamColorAt, blotOpacity } = await import('../www/titan/js/titanview.js');
+const { createTitanView, seamColorAt, blotOpacity, woundOn, woundHeat } = await import('../www/titan/js/titanview.js');
 const { createGunView, reloadPose, swapPose, bodyAt } = await import('../www/titan/js/gunview.js');
 const { shapesOf, cornersOf, firstHit } = await import('../www/titan/js/zones.js');
 const { createTitan, stepTitan, hurtTitan, poseOf } = await import('../www/titan/js/titans.js');
@@ -339,7 +339,9 @@ describe('THE RELOAD IS SEEN AT THE GUN (PRD 10.2.1, TASKS T3)', () => {
 
 describe('THE WEAPON IN HAND IS SEEN AT THE GUN (TASKS T4)', () => {
     const LOOK = CONFIG.weaponView.gun;
-    const WEAPONS = ['rockets', 'flak', 'lance'];
+    // The rockets alone since the flak cannon and the lance were retired
+    // (Steve's QA, 2026-11-25).
+    const WEAPONS = ['rockets'];
     const BARREL = 0.1;
     const at = (object) => object.getWorldPosition(new THREE.Vector3());
 
@@ -359,9 +361,8 @@ describe('THE WEAPON IN HAND IS SEEN AT THE GUN (TASKS T4)', () => {
         expect(LOOK.swap.seconds).toBeGreaterThanOrEqual(0.3);
     });
 
-    test('each weapon has boxes of its own, and no two weapons the same ones', () => {
-        const outline = (weapon) => LOOK[weapon].map((part) => `${part.name}:${part.size.join('x')}@${part.at.join(',')}`).join('|');
-        expect(new Set(WEAPONS.map(outline)).size).toBe(3);
+    test('the rockets have boxes of their own, and nothing else that is gone has any left', () => {
+        expect(Object.keys(LOOK).filter((key) => Array.isArray(LOOK[key]))).toEqual(WEAPONS);
         for (const weapon of WEAPONS) expect(LOOK[weapon].length).toBeGreaterThan(0);
     });
 
@@ -440,26 +441,26 @@ describe('THE WEAPON IN HAND IS SEEN AT THE GUN (TASKS T4)', () => {
         });
 
         test('a clock that stands still changes nothing: a pause in the middle of the dip holds it there', () => {
-            gun.apply({ reload: null, weapon: 'flak' }, LOOK.swap.seconds * 0.3);
+            gun.apply({ reload: null, weapon: 'rockets' }, LOOK.swap.seconds * 0.3);
             const held = gun.body.rotation.x;
-            for (let i = 0; i < 30; i++) gun.apply({ reload: null, weapon: 'flak' }, 0);
+            for (let i = 0; i < 30; i++) gun.apply({ reload: null, weapon: 'rockets' }, 0);
             expect(gun.body.rotation.x).toBe(held);
             expect(shown()).toEqual([]);
         });
 
-        test('spent: it dips again and the machine gun comes back, and one weapon taken over another changes straight to it', () => {
-            gun.apply({ reload: null, weapon: 'lance' }, LOOK.swap.seconds);
-            expect(shown()).toEqual(['lance']);
+        test('spent: it dips again and the machine gun comes back, and a weapon taken back before the last is up changes straight to it', () => {
+            gun.apply({ reload: null, weapon: 'rockets' }, LOOK.swap.seconds);
+            expect(shown()).toEqual(['rockets']);
             gun.apply({ reload: null, weapon: 'mg' }, LOOK.swap.seconds * 0.6);
             expect(shown()).toEqual([]);
             gun.apply({ reload: null, weapon: 'mg' }, LOOK.swap.seconds);
             expect(gun.apply({ reload: null, weapon: 'mg' })).toMatchObject({ weapon: 'mg', dip: 0 });
-            // Rockets, and flak taken before the rockets are even up.
+            // Rockets, and the machine gun back before the rockets are even up.
             gun.apply({ reload: null, weapon: 'rockets' }, LOOK.swap.seconds * 0.2);
-            gun.apply({ reload: null, weapon: 'flak' }, 0);
-            const done = gun.apply({ reload: null, weapon: 'flak' }, LOOK.swap.seconds);
-            expect(done).toMatchObject({ weapon: 'flak', dip: 0 });
-            expect(shown()).toEqual(['flak']);
+            gun.apply({ reload: null, weapon: 'mg' }, 0);
+            const done = gun.apply({ reload: null, weapon: 'mg' }, LOOK.swap.seconds);
+            expect(done).toMatchObject({ weapon: 'mg', dip: 0 });
+            expect(shown()).toEqual([]);
         });
 
         test('a reload and a change at once: the gun is down by both, and level when both are done', () => {
@@ -469,8 +470,8 @@ describe('THE WEAPON IN HAND IS SEEN AT THE GUN (TASKS T4)', () => {
         });
 
         test('a new run puts the machine gun back at once, whatever was on it or changing', () => {
-            gun.apply({ reload: null, weapon: 'lance' }, LOOK.swap.seconds * 0.7);
-            expect(shown()).toEqual(['lance']);
+            gun.apply({ reload: null, weapon: 'rockets' }, LOOK.swap.seconds * 0.7);
+            expect(shown()).toEqual(['rockets']);
             expect(gun.reset()).toEqual({ dip: 0, roll: 0, can: 0, weapon: 'mg' });
             expect(shown()).toEqual([]);
             expect(gun.body.rotation.x).toBeCloseTo(0, 12);
@@ -871,6 +872,139 @@ describe('ONE VIEW SERVES EVERY KIND', () => {
         expect(view.group.getObjectByName('chest-box').geometry).not.toBe(view.group.getObjectByName('head-box').geometry);
         // An apex is twice a walker.
         expect(view.group.getObjectByName('chest-box').scale.y).toBeCloseTo(52, 9);
+    });
+});
+
+describe('A ROCKET LEAVES A WOUND (Steve\'s QA, 2026-11-25: "flashier damage when a rocket strikes a titan")', () => {
+    const W = CONFIG.titans.look.wound;
+    const build = buildOf('walker', CONFIG.titans);
+    const pose = walkPose(build, 0.3, 'L', CONFIG.gait);
+    const place = { x: 40, y: build.hipHeight, z: -300, heading: 0.3 };
+    const chest = shapesOf(build).find((shape) => shape.name === 'chest');
+    // A point on the chest's front face (+Z in its own frame), as a rocket
+    // that struck it says (sim.js `local`).
+    const front = [chest.center[0] + 4, chest.center[1] + 3, chest.center[2] + chest.half[2]];
+    // Read straight from the matrix: each column's length is a size, and
+    // the last is the place. (three's own `decompose` calls a matrix of
+    // nothing a scale of one.)
+    const parts = (view, i) => {
+        const m = new THREE.Matrix4();
+        view.woundMesh.getMatrixAt(i, m);
+        const e = m.elements;
+        const column = (k) => Math.hypot(e[k], e[k + 1], e[k + 2]);
+        return { at: new THREE.Vector3(e[12], e[13], e[14]), size: new THREE.Vector3(column(0), column(4), column(8)) };
+    };
+    const brightness = (hex) => ((hex >> 16) & 255) + ((hex >> 8) & 255) + (hex & 255);
+
+    test('LAID FLAT ON THE FACE IT STRUCK, where the drawn stone has that face, half in it and half proud of it', () => {
+        const view = createTitanView(build, CONFIG);
+        expect(view.wound('chest', front, 0)).toBe(true);
+        view.apply(pose, place, { time: 0.1 });
+        view.group.updateMatrixWorld(true);
+        const { at, size } = parts(view, 0);
+        const want = pointIn(framesOf(build, pose, place).chest, front);
+        // (An instance's matrix is single precision: hundredths of a millimeter out here.)
+        expect(at.distanceTo(new THREE.Vector3(...want))).toBeLessThan(1e-4);
+        // On the DRAWN chest's front face, inside its edges.
+        const onFace = view.group.getObjectByName('chest-box').worldToLocal(at.clone());
+        expect(onFace.z).toBeCloseTo(0.5, 4);
+        expect(Math.abs(onFace.x)).toBeLessThan(0.5);
+        expect(Math.abs(onFace.y)).toBeLessThan(0.5);
+        // Thin through the face, as wide as the config says across it.
+        expect(size.z).toBeCloseTo(W.depth, 4);
+        expect(size.x).toBeCloseTo(W.size, 4);
+        expect(size.y).toBeCloseTo(W.size, 4);
+        // And it stands prouder than a plate on that face does, so no plate hides it.
+        const plate = CONFIG.titans.look.plates.find((one) => one.bone === 'chest' && one.at[2] > 0);
+        expect(W.depth / 2).toBeGreaterThan(plate.size[2] * chest.half[2]);
+    });
+
+    test('NEVER WIDER THAN THE FACE, NOR OVER ITS EDGE: on every box of every kind, at its corners', () => {
+        for (const kind of KINDS) {
+            const made = buildOf(kind, CONFIG.titans);
+            const scale = made.height / 100;
+            for (const shape of shapesOf(made)) {
+                for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const face of [0, 1, 2]) for (const out of [-1, 1]) {
+                    // A point on a face (either of the two across that axis),
+                    // near one of its corners: a wound laid there is pulled in
+                    // off the edge, and lies on that face and not the other.
+                    const across = [0, 1, 2].filter((i) => i !== face);
+                    const local = shape.center.map((c, i) => c + shape.half[i] * (i === face ? out : (i === across[0] ? sx : sy) * 0.97));
+                    const box = woundOn(shape, local, W.size * scale, W.depth * scale);
+                    expect([kind, shape.name, box.face]).toEqual([kind, shape.name, face]);
+                    for (let i = 0; i < 3; i++) {
+                        if (i === face) continue;
+                        expect(box.center[i] + box.size[i] / 2).toBeLessThanOrEqual(shape.center[i] + shape.half[i] + 1e-9);
+                        expect(box.center[i] - box.size[i] / 2).toBeGreaterThanOrEqual(shape.center[i] - shape.half[i] - 1e-9);
+                    }
+                    expect(box.center[face]).toBeCloseTo(shape.center[face] + out * shape.half[face], 9);
+                }
+            }
+        }
+    });
+
+    test('IT COOLS: white hot, orange, a dull red, and a dark scorch that stays; and a clock that stands still holds it', () => {
+        expect(woundHeat(0, W.heat)).toBe(W.heat[0][1]);
+        expect(woundHeat(-1, W.heat)).toBe(W.heat[0][1]);
+        expect(woundHeat(999, W.heat)).toBe(W.heat[W.heat.length - 1][1]);
+        // Never brighter than a moment before (but for a channel rounding
+        // the other way between two stops).
+        let before = Infinity;
+        for (let t = 0; t <= W.heat[W.heat.length - 1][0] + 1; t += 0.1) {
+            const now = brightness(woundHeat(t, W.heat));
+            expect(now).toBeLessThanOrEqual(before + 1);
+            before = now;
+        }
+        // Hot for a second or so, a scorch within ten.
+        expect(brightness(woundHeat(1, W.heat))).toBeGreaterThan(brightness(0x808080));
+        expect(brightness(woundHeat(10, W.heat))).toBeLessThan(brightness(CONFIG.titans.look.stone));
+        // As drawn.
+        const view = createTitanView(build, CONFIG);
+        view.wound('chest', front, 5);
+        const color = () => {
+            const c = new THREE.Color();
+            view.woundMesh.getColorAt(0, c);
+            return c.getHex(THREE.SRGBColorSpace);
+        };
+        view.apply(pose, place, { time: 5.05 });
+        const hot = color();
+        view.apply(pose, place, { time: 5.05 });
+        expect(color()).toBe(hot);
+        view.apply(pose, place, { time: 25 });
+        expect(brightness(color())).toBeLessThan(brightness(hot) / 4);
+    });
+
+    test('THE OLDEST GIVES WAY: never more than its count on a titan, none on a new titan given the view, and none once it crumbles', () => {
+        const view = createTitanView(build, CONFIG);
+        for (let i = 0; i < W.count + 3; i++) view.wound('chest', front, i);
+        expect(view.wounds()).toBe(W.count);
+        expect(view.woundMesh.count).toBe(W.count);
+        view.apply(pose, place, { time: 20 });
+        for (let i = 0; i < W.count; i++) expect(parts(view, i).size.x).toBeGreaterThan(0);
+        // Crumbling: all gone.
+        view.apply(pose, place, { time: 20, crumble: 0.2 });
+        for (let i = 0; i < W.count; i++) expect(parts(view, i).size.x).toBe(0);
+        // Given to the next titan: none, and nothing of the last is drawn.
+        view.rebuild(buildOf('brute', CONFIG.titans));
+        expect(view.wounds()).toBe(0);
+        view.apply(pose, place, { time: 21 });
+        for (let i = 0; i < W.count; i++) expect(parts(view, i).size.x).toBe(0);
+        // A box it does not have, or no point, lays nothing.
+        expect(view.wound('wing', front, 0)).toBe(false);
+        expect(view.wound('chest', null, 0)).toBe(false);
+        expect(view.wounds()).toBe(0);
+    });
+
+    test('ONE DRAW A TITAN: an instanced box of its own, unlit, looking after its own fading as the seams do', () => {
+        const view = createTitanView(build, CONFIG);
+        const mesh = view.woundMesh;
+        expect(mesh.isInstancedMesh).toBe(true);
+        expect(mesh.name).toBe('wounds');
+        expect(mesh.parent).toBe(view.group);
+        expect(mesh.material.isMeshBasicMaterial).toBe(true);
+        expect(mesh.material.fog).toBe(false);
+        expect(mesh.material.userData.selfFog).toBe(true);
+        expect(mesh.instanceColor).toBeTruthy();
     });
 });
 

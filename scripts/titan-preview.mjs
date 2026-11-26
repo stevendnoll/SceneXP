@@ -22,9 +22,9 @@
  *                     phone held upright
  *   reload-wide.png   the gun through a reload, in six moments (TASKS T3)
  *   reload-tall.png
- *   weapons-wide.png  the three weapon icons as they hang (new, half gone,
- *   weapons-tall.png  nearly gone), a rocket in the air, and the gun with
- *                     each weapon on it (TASKS T4)
+ *   weapons-wide.png  the rockets icon as it hangs (new, half gone, nearly
+ *   weapons-tall.png  gone), its emblem close up, and the gun with and
+ *                     without the rockets on it (TASKS T4)
  *   setting-wide.png  the place from the seat (TASKS E1): at rest in the
  *   setting-tall.png  opening's light, the gun at each limit, at rest in
  *                     the storm, in a flash of lightning, and with the fog
@@ -944,11 +944,11 @@ async function drawWeapons(name, aspect, cellH) {
     const point = iconPoint(entry, C.pickups);
     const toIcon = { yaw: Math.atan2(point[0], -point[2]), pitch: Math.atan2(point[1] - eye.y, Math.hypot(point[0], point[2])) };
     const cells = [
-        // The three icons, with the gun on each: new, half gone, nearly gone.
-        ...PICKUPS.map((weapon, i) => ({ icon: weapon, left: [10, 5, 1.2][i], gun: 'mg', aim: toIcon })),
-        // All three again through a long lens, to judge the shapes.
+        // The icon, with the gun on it: new, half gone, nearly gone.
+        ...[10, 5, 1.2].map((left) => ({ icon: PICKUPS[0], left, gun: 'mg', aim: toIcon })),
+        // Its emblem through a long lens, at three turns, to judge the shape.
         { close: true, gun: 'mg', aim: toIcon },
-        ...['mg', 'rockets', 'flak', 'lance'].map((gun) => ({ gun, aim: { yaw: 0, pitch: 0 } }))
+        ...['mg', ...PICKUPS].map((gun) => ({ gun, aim: { yaw: 0, pitch: 0 } }))
     ];
     cells.forEach((cell, i) => {
         const root = battlefield();
@@ -962,10 +962,11 @@ async function drawWeapons(name, aspect, cellH) {
         gun.group.visible = !cell.close;
         gun.apply({ reload: null, weapon: cell.gun }, C.weaponView.gun.swap.seconds);
         if (cell.close) {
-            // One of each, side by side, at three turns of the emblem.
-            PICKUPS.forEach((weapon, k) => {
+            // Side by side, at three turns of the emblem.
+            [0, 1, 2].forEach((k) => {
+                const weapon = PICKUPS[0];
                 const one = createWeaponView(root, C);
-                for (const mesh of [one.beamMesh, one.glow.mesh, one.dark.mesh, one.flares]) mesh.visible = false;
+                for (const mesh of [one.glow.mesh, one.dark.mesh, one.flares]) mesh.visible = false;
                 const side = (k - 1) * 4.6;
                 one.sync({
                     icons: [{ id: 1, weapon, point: [point[0] + side * Math.cos(toIcon.yaw), point[1], point[2] + side * Math.sin(toIcon.yaw)], until: 7 }],
@@ -975,7 +976,6 @@ async function drawWeapons(name, aspect, cellH) {
         }
         const view = createWeaponView(root, C);
         view.flares.visible = false;
-        view.beamMesh.visible = false;
         view.glow.mesh.visible = false;
         view.dark.mesh.visible = false;
         const dir = [Math.sin(cell.aim.yaw) * Math.cos(cell.aim.pitch), Math.sin(cell.aim.pitch), -Math.cos(cell.aim.yaw) * Math.cos(cell.aim.pitch)];
@@ -988,7 +988,7 @@ async function drawWeapons(name, aspect, cellH) {
     });
     const file = path.join(OUT, `weapons-${name}.png`);
     await writeFile(file, png(sheetW, CELL.h * 2, sheet));
-    console.log(`weapons-${name}: rockets icon, new | flak icon, half gone | lance icon, nearly gone | all three through a long lens | the gun: machine gun | rockets | flak | lance -> ${file}`);
+    console.log(`weapons-${name}: rockets icon, new | half gone | nearly gone | its emblem at three turns through a long lens | the gun: machine gun | rockets -> ${file}`);
 }
 
 // ---- flanks: the sky, the far horizon and the rest of the line -----------------

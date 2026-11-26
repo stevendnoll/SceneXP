@@ -294,7 +294,10 @@ describe('THE CITY KEEPS DYING', () => {
         expect(towers.some((tower) => tower.bearing < 0)).toBe(true);
         expect(towers.some((tower) => tower.bearing > 0)).toBe(true);
         // Enough for the longest run: one a titan, and the apex's extra.
-        expect(K.count).toBeGreaterThanOrEqual(CONFIG.waves.medium.length - 1 + K.apex);
+        // (Chaos's twenty-seven are more than the city has to give.)
+        const longest = Math.max(...['easy', 'medium', 'hard'].map((level) => CONFIG.waves[level].length));
+        expect(longest).toBe(CONFIG.waves.hard.length);
+        expect(K.count).toBeGreaterThanOrEqual(longest - 1 + K.apex);
     });
 
     test('it comes down slowly and then all at once, to a stump, and never goes back up', () => {

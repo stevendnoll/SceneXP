@@ -8054,7 +8054,7 @@ html [data-ui-theme="ember" lang="en"]
     title
       "Titan Defense | SceneXP"
     link [as="style" href="../shared/css/styles-1.0.0.min.css?v=7" rel="preload"]
-    link [as="style" href="css/experience.min.css?v=7" rel="preload"]
+    link [as="style" href="css/experience.min.css?v=8" rel="preload"]
     link [href="../lib/three/r186/three.min.js" rel="modulepreload"]
     link [href="js/main.min.js" rel="modulepreload"]
     link [href="js/config.min.js" rel="modulepreload"]
@@ -8123,7 +8123,7 @@ html [data-ui-theme="ember" lang="en"]
     link [href="../shared/js/people-1.0.0.min.js" rel="modulepreload"]
     link [href="favicon.svg" rel="icon" type="image/svg+xml"]
     link [href="../shared/css/styles-1.0.0.min.css?v=7" rel="stylesheet"]
-    link [href="css/experience.min.css?v=7" rel="stylesheet"]
+    link [href="css/experience.min.css?v=8" rel="stylesheet"]
     noscript
       link [href="../shared/css/no-js-1.0.0.min.css" rel="stylesheet"]
   body
@@ -8272,14 +8272,14 @@ html [data-ui-theme="ember" lang="en"]
             span.td-level-name
               "Medium"
             span.td-level-note
-              "Nine titans. Aim for the seams and spend your calls well."
+              "Thirteen titans. Take every rocket, and spend your calls well."
             span#best-medium.td-level-best
           label.td-level [for="level-hard"]
             input#level-hard [name="level" type="radio" value="hard"]
             span.td-level-name
               "Hard"
             span.td-level-note
-              "Fourteen titans. Learn where the weapons appear."
+              "Nineteen titans. Learn where the rockets appear."
             span#best-hard.td-level-best
           label.td-level [for="level-chaos"]
             input#level-chaos [name="level" type="radio" value="chaos"]

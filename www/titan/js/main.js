@@ -7,9 +7,10 @@
  * end card, and a HUD that says what is going on. T3 drew what the three
  * radio calls do (gunview.js, airstrike.js). T4 draws the weapon icons and
  * each weapon's own fire (weaponview.js): an emblem in a ring that counts
- * down, a rocket with its trail, a flak shell's dark puff, the lance's
- * line, and the weapon in hand on the gun. Everything is still the
- * gray-box: box titans, box landmarks, plain sparks.
+ * down, a rocket with its trail, and the weapon in hand on the gun. (The
+ * flak cannon and the lance came with it, and were retired on Steve's QA of
+ * 2026-11-25.) Everything is still the gray-box: box titans, box
+ * landmarks, plain sparks.
  *
  * E1 IS THE PLACE, IN BOXES (TASKS E1): the airfield (world.js), Corner
  * Office's city in ruins and the wheel (cityview.js), the bay (sea.js), and
@@ -91,7 +92,7 @@ import { createNavyView } from './navyview.min.js';
 import { createBomberView } from './bomberview.min.js';
 import { createFarFightView } from './farfightview.min.js';
 import { createMoteView } from './moteview.min.js';
-import { footfallOf, breachOf, shatterOf, impactOf, collapseOf, plateOf } from './motes.min.js';
+import { footfallOf, breachOf, shatterOf, impactOf, collapseOf, plateOf, chunksOf, blastOf } from './motes.min.js';
 import { createBreachView } from './breachview.min.js';
 import { createShake, kick, stepShake, offsetOf, footJolt, breachJolt, joltAt } from './shake.min.js';
 import { createRubbleView } from './rubbleview.min.js';
@@ -108,7 +109,7 @@ import { createGovernor, askFlash, resetGovernor } from './comfort.min.js';
 import { createAim } from './aim.min.js';
 import {
     createHud, projectToFrame, aimOfFrame, clockText, levelName, weaponName, callText, refusalText,
-    strikeText, sentencesFor, resultDetail, accuracyOf, awayText, awayLine, blastText, blastTold, hazardName
+    strikeText, sentencesFor, resultDetail, accuracyOf, awayText, awayLine, blastText, blastTold, hazardName, moreText, shownText
 } from './hud.min.js';
 import { createTeach, stepTeach, factsOf, promptText, howToPlay } from './teach.min.js';
 import { createStore } from './store.min.js';
@@ -488,7 +489,7 @@ async function init() {
     bursts = createBursts(stage.scene, CONFIG);
     weaponView = createWeaponView(stage.scene, CONFIG);
     hazardView = createHazardView(stage.scene, CONFIG, { mobile: state.mobile });
-    strikeView = createStrikeView(stage.scene, CONFIG);
+    strikeView = createStrikeView(stage.scene, CONFIG, { onBlast: strikeBlast });
     welder = createWelder(bursts, CONFIG);
     hud = createHud({ doc: document, config: CONFIG, touch: state.mobile, foggy: state.foggy });
     // Off on every arrival, and nothing built until the visitor asks. A QA
@@ -1225,15 +1226,38 @@ function fireTracer(sight, distance, yaw, pitch) {
     state.rounds += 1;
 }
 
-/** The lance's line: from the muzzle to where the shot ends, `distance`
- *  along `sight` from the eye. */
-function fireBeam(sight, distance, yaw, pitch) {
-    const muzzle = muzzleNow(yaw, pitch);
-    weaponView.beam(
-        [muzzle.x, muzzle.y, muzzle.z],
-        [EYE.x + sight[0] * distance, EYE.y + sight[1] * distance, EYE.z + sight[2] * distance]
-    );
-    state.rounds += 1;
+/**
+ * A ROCKET BURST ON A TITAN (Steve's QA, 2026-11-25: "It would be cool to
+ * see some flashier damage when a rocket strikes a titan"). Over and above
+ * the blast every rocket makes: a wound burned into the face it struck
+ * (titanview.js), slabs of its stone blown back off that face with embers
+ * and dust (motes.js chunksOf), fire and smoke climbing off it
+ * (weaponview.js `struck`), and a knock at the seat from one near the line.
+ * The titan rocking with it is the rules' (titans.js `reel`). None of it is
+ * a flash: the blast is still the one bright thing, and the governor's.
+ */
+function struck(event) {
+    const titan = sim.state.titans.find((one) => one.id === event.id);
+    const view = assigned.get(event.id);
+    if (view && event.shape) view.wound(event.shape, event.local, sim.state.time);
+    const far = Math.hypot(event.point[0], event.point[2]) || 1;
+    // Back toward the gun, along the ground: the face a rocket struck is
+    // the one facing it.
+    const out = [-event.point[0] / far, 0, -event.point[2] / far];
+    throwUp(chunksOf(event.point, out, titan ? titan.build.height / 100 : 1, seedOf(), CONFIG.motes.chunks, shareNow()));
+    weaponView.struck(event.point);
+    if (!isCalm()) kick(shake, joltAt(far, CONFIG.shake.rocket));
+}
+
+/**
+ * ONE BLAST OF AN AIR STRIKE goes off (airstrike.js calls this as it draws
+ * each, at `point`): wreckage and a ring of dust out along the ground, and
+ * the seat jolted by how near (Steve's QA, 2026-11-25: the strike's
+ * explosions "a little bigger and more noticeable").
+ */
+function strikeBlast(point) {
+    throwUp(blastOf([point[0], 0, point[2]], seedOf(), CONFIG.motes.strike, shareNow()));
+    if (!isCalm()) kick(shake, joltAt(Math.hypot(point[0], point[2]), CONFIG.shake.strike, CONFIG.airstrike.blasts.jolt));
 }
 
 /** Hand what the rules did to whoever draws it or says it. */
@@ -1241,10 +1265,9 @@ function handle(events, healthBefore) {
     for (const event of events) {
         switch (event.type) {
             case 'fired':
-                // A rocket is a thing in the air, drawn as one, and the
-                // lance is a line (weaponview.js). The rest are tracers.
-                if (event.weapon === 'lance') fireBeam(event.dir, event.distance, sim.state.aim.yaw, sim.state.aim.pitch);
-                else if (event.weapon !== 'rockets') fireTracer(event.dir, event.distance, sim.state.aim.yaw, sim.state.aim.pitch);
+                // A rocket is a thing in the air, drawn as one
+                // (weaponview.js). A round is a tracer.
+                if (event.weapon !== 'rockets') fireTracer(event.dir, event.distance, sim.state.aim.yaw, sim.state.aim.pitch);
                 // The gun kicks, and the machine gun throws out a casing.
                 if (event.weapon === 'mg') gunView.shot(sim.state.time);
                 firedAt = sim.state.time;
@@ -1253,14 +1276,14 @@ function handle(events, healthBefore) {
             case 'hit':
                 bursts.burst(event.point, event.spent ? 'spent' : (event.weak ? 'weak' : 'spark'));
                 if (!event.spent) hud.mark(event.weak ? 'weak' : 'hit', clock);
+                if (event.weapon === 'rockets' && event.id !== undefined && !event.spent && event.damage > 0) struck(event);
                 break;
             case 'ground':
                 bursts.burst(event.point, 'puff');
                 break;
             case 'burst':
-                // A rocket's blast, or a flak shell's puff in the air.
-                if (event.weapon === 'flak') weaponView.airburst(event.point);
-                else weaponView.blast(event.point, askFlash(flashes, sim.state.time, 'visitor', CONFIG.comfort));
+                // A rocket's blast.
+                weaponView.blast(event.point, askFlash(flashes, sim.state.time, 'visitor', CONFIG.comfort));
                 break;
             case 'breach':
                 breakGround(event);
@@ -1360,13 +1383,15 @@ function handle(events, healthBefore) {
                 hud.notice(event.ok ? callText(event.call) : refusalText(event.reason), clock);
                 break;
             case 'icon-shown':
-                hud.notice(`New weapon: ${weaponName(event.weapon)}. Shoot its icon to take it.`, clock);
+                hud.notice(shownText(event.weapon), clock);
                 break;
             case 'icon-taken':
                 hud.notice(`${weaponName(event.weapon)} in hand.`, clock);
                 break;
             case 'weapon':
                 if (event.weapon === 'mg') hud.notice('Back to the machine gun.', clock);
+                // More of what was already in hand (gun.js giveWeapon).
+                else if (event.added > 0) hud.notice(moreText(event.added, event.shots), clock);
                 break;
             case 'belt-empty':
                 hud.notice('Belt empty. Firing from the reserve.', clock);
@@ -1490,7 +1515,9 @@ function drawTitans(share, view) {
         const placed = between(was.get(titan.id), after, share);
         // The stone shows its damage, and a fallen titan crumbles for as
         // long as the rules let it lie.
-        target.apply(placed.pose, placed.place, { share: titan.hp / titan.maxHp, crumble: crumbleOf(titan.fall, CONFIG.fall.lie) });
+        target.apply(placed.pose, placed.place, {
+            share: titan.hp / titan.maxHp, crumble: crumbleOf(titan.fall, CONFIG.fall.lie), time: sim.state.time
+        });
         target.group.visible = true;
         // The ground it is climbing out of heaves up with it.
         breaches.grow(titan.id, riseShare(titan));
@@ -2061,6 +2088,8 @@ export function getState() {
         flattened: sim ? sim.state.marks.flattened : 0,
         hazards: hazardView ? hazardView.state() : null,
         views: { pool: views.length, assigned: assigned.size },
+        // The wounds the rockets have burned into the titans on the field.
+        wounds: [...assigned.values()].reduce((sum, view) => sum + view.wounds(), 0),
         soldiers: soldiers ? soldiers.state() : null,
         gunPose: gunPose ? { ...gunPose } : null,
         run: sim ? {

@@ -68,8 +68,9 @@ export function stepCadence(accumulator, delta, interval, maxRounds) {
     return { rounds, accumulator: left };
 }
 
-/** The weapons, the machine gun first. */
-export const WEAPONS = Object.freeze(['mg', 'rockets', 'flak', 'lance']);
+/** The weapons, the machine gun first. (The flak cannon and the lance were
+ *  retired on Steve's QA of 2026-11-25: the rockets were the fun.) */
+export const WEAPONS = Object.freeze(['mg', 'rockets']);
 
 /** A gun at the start of a run: a full belt, and the `home` weapon in hand
  *  (the machine gun, unless the difficulty says otherwise). */
@@ -111,10 +112,24 @@ export function startReload(gun, config, events) {
  * was taken (the rules say; unknown is taken as held), not until that press
  * has been let go. `now` skips both, for a weapon that is already up (a QA
  * address, or a test about what the weapon does rather than how it comes).
+ *
+ * THE SAME WEAPON AGAIN IS MORE OF IT (Steve's QA, 2026-11-25, when the
+ * rocket icons came twice as often). Rockets taken with rockets still in
+ * hand add a load to what is left, up to the weapon's `most`, and the event
+ * says how many came (`added`). Nothing is swapped, so nothing waits: the
+ * launcher is already up and the visitor is already firing it. A home
+ * weapon that never runs out (Chaos) is not added to.
  */
 export function giveWeapon(gun, weapon, config, events, { now = false, held = true } = {}) {
+    const spec = config.weapons[weapon];
+    if (gun.weapon === weapon && weapon !== 'mg') {
+        const before = gun.shots;
+        if (Number.isFinite(before)) gun.shots = Math.min(Math.max(spec.most || 0, spec.shots), before + spec.shots);
+        events.push({ type: 'weapon', weapon, shots: gun.shots, added: Number.isFinite(before) ? gun.shots - before : 0 });
+        return;
+    }
     gun.weapon = weapon;
-    gun.shots = config.weapons[weapon].shots;
+    gun.shots = spec.shots;
     gun.acc = Infinity;
     gun.ready = now ? 0 : config.pickups.ready;
     gun.waiting = !now && Boolean(held);

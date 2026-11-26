@@ -174,21 +174,28 @@ export function distanceToBox(point, frame, shape) {
 }
 
 /**
- * What a burst at `point` reaches on one titan: the nearest box and, of
- * every box within `radius`, the dearest zone. `{ distance, shape, best }`,
- * or null when nothing is within `radius`. This is what makes a bursting
- * shell forgiving: near a knee is the knee.
+ * What a blast at `point` reaches on one titan: the nearest box, and how far
+ * it is. `{ distance, shape }`, or null when nothing is within `radius`.
+ * (It also named the dearest zone within reach, for the flak shell's
+ * forgiving burst, until the flak cannon was retired.)
  */
-export function burstOn(point, radius, shapes, frames, zones) {
+export function burstOn(point, radius, shapes, frames) {
     let nearest = null;
-    let best = null;
     for (const shape of shapes) {
         const distance = distanceToBox(point, frames[shape.bone], shape);
         if (distance > radius) continue;
         if (!nearest || distance < nearest.distance) nearest = { distance, shape };
-        if (!best || multiplierOf(shape.zone, zones) > multiplierOf(best.zone, zones)) best = shape;
     }
-    return nearest ? { distance: nearest.distance, shape: nearest.shape, best } : null;
+    return nearest;
+}
+
+/**
+ * The point of a box nearest to `local` (both in the bone's own frame): the
+ * point itself if it is inside or on the box. Where a blast beside a titan
+ * reached it, for the scorch it leaves (sim.js, titanview.js `wound`).
+ */
+export function onBox(local, shape) {
+    return [0, 1, 2].map((i) => Math.min(shape.center[i] + shape.half[i], Math.max(shape.center[i] - shape.half[i], local[i])));
 }
 
 /** The eight corners of a box, in the world, for a pose. For the tests and

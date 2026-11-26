@@ -1,10 +1,10 @@
 // © 2026 Continuum Commerce LLC. MIT licensed.
 /**
  * moteview.js - motes.js's answers, drawn: one pool of soft round squares
- * for spray and dust, and one of tumbling lumps for clods and pieces of
- * stone.
+ * for spray and dust, one of tumbling lumps for clods and pieces of stone,
+ * and one of embers.
  *
- * TWO DRAW CALLS FOR ALL OF IT, and nothing is made after the pools are.
+ * THREE DRAW CALLS FOR ALL OF IT, and nothing is made after the pools are.
  * Whatever throws something into the air (a splash, a footfall, a titan
  * coming out of the ground, a boulder shot down) hands this a list of motes
  * and forgets them.
@@ -15,6 +15,8 @@
  * see-through things: a soft round edge from the same small texture, used
  * as how solid each pixel is. They are LIT, so spray goes gray in the storm
  * with everything else, and they take the scene's fog like anything solid.
+ * AN EMBER IS (motes.js `hot`): the third pool is added light, unlit, the
+ * same soft square, and it looks after its own fog as the sparks do.
  * A mote fades by shrinking (motes.js), which is why nothing here has to be
  * sorted by depth.
  *
@@ -33,6 +35,7 @@ export function createMoteView(scene, config, { mobile = false } = {}) {
     const M = config.motes;
     const softSize = mobile ? M.pool.mobile.soft : M.pool.soft;
     const solidSize = mobile ? M.pool.mobile.solid : M.pool.solid;
+    const hotSize = mobile ? M.pool.mobile.hot : M.pool.hot;
 
     const softMaterial = new THREE.MeshLambertMaterial({
         color: 0xffffff, alphaMap: glowTexture(), transparent: true, depthWrite: false, side: THREE.DoubleSide
@@ -48,6 +51,17 @@ export function createMoteView(scene, config, { mobile = false } = {}) {
     solid.name = 'mote-lumps';
     solid.frustumCulled = false;
 
+    const hotMaterial = new THREE.MeshBasicMaterial({
+        color: 0xffffff, map: glowTexture(), transparent: true, blending: THREE.AdditiveBlending,
+        depthWrite: false, side: THREE.DoubleSide, fog: false
+    });
+    hotMaterial.userData.selfFog = true;
+    const hot = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), hotMaterial, hotSize);
+    hot.name = 'mote-embers';
+    hot.frustumCulled = false;
+    // Over the dust, as the other lights are.
+    hot.renderOrder = 1001;
+
     const matrix = new THREE.Matrix4();
     const gone = new THREE.Matrix4().makeScale(0, 0, 0);
     const tint = new THREE.Color();
@@ -58,7 +72,8 @@ export function createMoteView(scene, config, { mobile = false } = {}) {
 
     const pools = {
         soft: { mesh: soft, size: softSize, list: [], next: 0 },
-        solid: { mesh: solid, size: solidSize, list: [], next: 0 }
+        solid: { mesh: solid, size: solidSize, list: [], next: 0 },
+        hot: { mesh: hot, size: hotSize, list: [], next: 0 }
     };
     for (const pool of Object.values(pools)) {
         for (let i = 0; i < pool.size; i++) {
@@ -75,7 +90,7 @@ export function createMoteView(scene, config, { mobile = false } = {}) {
     /** Throw a list of motes (motes.js) into the air at `time`. */
     function emit(motes, time) {
         for (const mote of motes) {
-            const pool = mote.solid ? pools.solid : pools.soft;
+            const pool = mote.solid ? pools.solid : (mote.hot ? pools.hot : pools.soft);
             if (!pool.size) continue;
             const index = pool.next;
             pool.next = (pool.next + 1) % pool.size;
@@ -148,12 +163,13 @@ export function createMoteView(scene, config, { mobile = false } = {}) {
     return {
         soft,
         solid,
+        hot,
         emit,
         update,
         clear,
         /** How much a recipe is thinned here: a phone draws fewer. */
         share: mobile ? M.pool.mobile.share : 1,
-        state: () => ({ soft: live(pools.soft), solid: live(pools.solid), emitted }),
-        sizes: { soft: softSize, solid: solidSize }
+        state: () => ({ soft: live(pools.soft), solid: live(pools.solid), hot: live(pools.hot), emitted }),
+        sizes: { soft: softSize, solid: solidSize, hot: hotSize }
     };
 }

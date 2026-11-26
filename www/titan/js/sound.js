@@ -72,10 +72,10 @@ export const SOUNDING = Object.freeze([
 ]);
 
 /** The voice each weapon's shot is. */
-const SHOT = Object.freeze({ mg: 'gun', flak: 'flak', rockets: 'rocket', lance: 'lance' });
+const SHOT = Object.freeze({ mg: 'gun', rockets: 'rocket' });
 
 /** The voice each weapon's burst is. */
-const BURST = Object.freeze({ rockets: 'blast', flak: 'airburst' });
+const BURST = Object.freeze({ rockets: 'blast' });
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -270,9 +270,11 @@ export function hear(hearing, events, listener, S, {
                 say(SHOT[event.weapon] || 'gun', null);
                 break;
             case 'hit':
-                // A blast or a shell's burst is its own sound, so only a
-                // round or the lance chips stone.
+                // A blast is its own sound, so only a round chips stone.
+                // A ROCKET ON A TITAN breaks pieces off it (main.js throws
+                // them), heard as a boulder coming apart, under the blast.
                 if (!BURST[event.weapon]) say('stone', event.point);
+                else if (event.id !== undefined && event.damage > 0) say('shatter', event.point);
                 // The mark on the reticle for a weak point, heard at once:
                 // it is the HUD's, not the field's.
                 if (event.weak && !event.spent) say('mark', null);

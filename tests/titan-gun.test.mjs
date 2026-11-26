@@ -196,24 +196,60 @@ describe('a pickup weapon', () => {
     test('the belt is not touched while another weapon is in hand, and a reload called meanwhile still fills it', () => {
         const gun = createGun(CONFIG);
         trigger(gun, 5);
-        giveWeapon(gun, 'flak', CONFIG, [], { now: true });
+        giveWeapon(gun, 'rockets', CONFIG, [], { now: true });
         startReload(gun, CONFIG, []);
         const fired = trigger(gun, 3);
-        // The cannon is not silenced by the machine gun's reload.
-        expect(fired.weapons).toEqual(['flak']);
-        expect(fired.count).toBe(3 * CONFIG.weapons.flak.perSecond);
+        // The launcher is not silenced by the machine gun's reload.
+        expect(fired.weapons).toEqual(['rockets']);
+        expect(fired.count).toBe(Math.floor(3 * CONFIG.weapons.rockets.perSecond) + 1);
         expect(gun.belt).toBe(CONFIG.gun.belt);
-        expect(gun.weapon).toBe('flak');
+        expect(gun.weapon).toBe('rockets');
     });
 
-    test('a second pickup replaces the first, with a full load of its own (PRD 11.2.8)', () => {
-        const gun = createGun(CONFIG);
-        giveWeapon(gun, 'rockets', CONFIG, [], { now: true });
-        trigger(gun, 2);
-        expect(gun.shots).toBeLessThan(CONFIG.weapons.rockets.shots);
-        giveWeapon(gun, 'lance', CONFIG, [], { now: true });
-        expect(gun).toMatchObject({ weapon: 'lance', shots: CONFIG.weapons.lance.shots });
-        expect(stepTrigger(gun, DT, true, CONFIG, []).count).toBe(1);
+    describe('THE SAME WEAPON AGAIN IS MORE OF IT (Steve\'s QA, 2026-11-25: the rocket icons came twice as often)', () => {
+        const R = CONFIG.weapons.rockets;
+
+        test('rockets taken with rockets in hand add a load to what is left, and say how many came', () => {
+            const gun = createGun(CONFIG);
+            giveWeapon(gun, 'rockets', CONFIG, [], { now: true });
+            const fired = trigger(gun, 3 / R.perSecond - 0.01);
+            expect(fired.count).toBe(3);
+            expect(gun.shots).toBe(R.shots - 3);
+            const events = [];
+            giveWeapon(gun, 'rockets', CONFIG, events);
+            expect(gun.shots).toBe(2 * R.shots - 3);
+            expect(events).toEqual([{ type: 'weapon', weapon: 'rockets', shots: 2 * R.shots - 3, added: R.shots }]);
+        });
+
+        test('never more than `most`: a load taken over a nearly full one is cut to what fits', () => {
+            expect(R.most).toBeGreaterThanOrEqual(2 * R.shots);
+            const gun = createGun(CONFIG);
+            giveWeapon(gun, 'rockets', CONFIG, [], { now: true });
+            giveWeapon(gun, 'rockets', CONFIG, [], { now: true });
+            expect(gun.shots).toBe(Math.min(R.most, 2 * R.shots));
+            const events = [];
+            giveWeapon(gun, 'rockets', CONFIG, events);
+            expect(gun.shots).toBe(R.most);
+            expect(events[0].added).toBe(Math.min(R.shots, R.most - Math.min(R.most, 2 * R.shots)));
+        });
+
+        test('nothing waits, since nothing changed hands: held through the taking, the launcher fires on', () => {
+            const gun = createGun(CONFIG);
+            giveWeapon(gun, 'rockets', CONFIG, [], { now: true });
+            expect(trigger(gun, 1).count).toBeGreaterThan(0);
+            giveWeapon(gun, 'rockets', CONFIG, []);
+            expect(gun).toMatchObject({ ready: 0, waiting: false });
+            expect(trigger(gun, 1 / R.perSecond + 0.02).count).toBe(1);
+        });
+
+        test('taken over the machine gun it is a load of its own and waits as any weapon taken does', () => {
+            const gun = createGun(CONFIG);
+            trigger(gun, 1);
+            const events = [];
+            giveWeapon(gun, 'rockets', CONFIG, events);
+            expect(gun).toMatchObject({ weapon: 'rockets', shots: R.shots, waiting: true });
+            expect(events).toEqual([{ type: 'weapon', weapon: 'rockets', shots: R.shots }]);
+        });
     });
 
     describe('A WEAPON JUST TAKEN WAITS (Steve\'s QA, 2026-11-25: "the weapon seems to fire a shot immediately after selection")', () => {
@@ -249,7 +285,7 @@ describe('a pickup weapon', () => {
 
         test('taking one sets both, and a step with the trigger up clears the one and runs down the other', () => {
             const gun = createGun(CONFIG);
-            giveWeapon(gun, 'flak', CONFIG, []);
+            giveWeapon(gun, 'rockets', CONFIG, []);
             expect(gun).toMatchObject({ ready: READY, waiting: true });
             stepTrigger(gun, DT, false, CONFIG, []);
             expect(gun.waiting).toBe(false);
@@ -258,8 +294,8 @@ describe('a pickup weapon', () => {
 
         test('the machine gun coming back when a pickup is spent does not wait: held on, it fires on', () => {
             const gun = createGun(CONFIG);
-            giveWeapon(gun, 'lance', CONFIG, [], { now: true });
-            const spec = CONFIG.weapons.lance;
+            giveWeapon(gun, 'rockets', CONFIG, [], { now: true });
+            const spec = CONFIG.weapons.rockets;
             const events = [];
             trigger(gun, spec.shots / spec.perSecond, true, events);
             expect(gun.weapon).toBe('mg');
@@ -297,32 +333,31 @@ describe('a pickup weapon', () => {
         });
     });
 
-    test('each is worth picking up, and none is the machine gun with a different name', () => {
-        const { rockets, flak, lance } = CONFIG.weapons;
-        // Rockets are slow enough to have to be led, and a round is not.
+    test('the rockets are worth picking up, and are not the machine gun with a different name', () => {
+        const { rockets } = CONFIG.weapons;
+        // Slow enough to have to be led, and a round is not.
         expect(rockets.speed).toBeLessThan(CONFIG.gun.speed / 3);
-        // A shell is slower than a round and bursts wide enough to forgive.
-        expect(flak.speed).toBeLessThan(CONFIG.gun.speed);
-        expect(flak.burst).toBeGreaterThan(CONFIG.titans.frame.thick.thigh[0] / 2);
-        expect(flak.damage).toBeGreaterThan(CONFIG.gun.damage);
-        // A lance shot is a rare, heavy thing.
-        expect(lance.shots).toBeLessThanOrEqual(6);
-        expect(lance.damage).toBeGreaterThan(CONFIG.gun.damage * 30);
-        // A whole pickup is worth about a standard titan, and not three.
+        // A load is worth about a standard titan, and not three.
         const walker = CONFIG.titans.kinds.walker.health;
-        for (const [name, total] of [['rockets', rockets.shots * rockets.damage], ['flak', flak.shots * flak.damage * 1.5], ['lance', lance.shots * lance.damage * 1.5]]) {
-            expect([name, total > walker * 0.6, total < walker * 2]).toEqual([name, true, true]);
-        }
+        expect(rockets.shots * rockets.damage).toBeGreaterThan(walker * 0.6);
+        expect(rockets.shots * rockets.damage).toBeLessThan(walker * 2);
+        // Two on one knee drop a titan onto it.
+        expect(2 * rockets.damage).toBeGreaterThanOrEqual(CONFIG.stagger.need);
     });
 
-    test('THE LANCE WAS CUT (Steve\'s QA, 2026-11-25): a whole load on heads is no longer an apex, and one shot on a knee still drops a titan onto it', () => {
-        const { rockets, lance } = CONFIG.weapons;
-        const apex = CONFIG.titans.kinds.apex.health * CONFIG.difficulty.medium.titanHealth;
-        // At 600 a shot it was 9,000 on heads, all of a Medium apex.
-        expect(lance.shots * lance.damage * CONFIG.zones.head).toBeLessThan(apex * 0.75);
-        // Still the strongest icon.
-        expect(lance.shots * lance.damage * CONFIG.zones.head).toBeGreaterThan(rockets.shots * rockets.damage);
-        expect(lance.damage * CONFIG.zones.knee).toBeGreaterThanOrEqual(CONFIG.stagger.need);
+    test('THE FLAK CANNON AND THE LANCE ARE RETIRED (Steve\'s QA, 2026-11-25: "the rocket launcher is the most fun weapon"): nothing of either is left to give', () => {
+        expect(WEAPONS).toEqual(['mg', 'rockets']);
+        expect(Object.keys(CONFIG.weapons)).toEqual(['rockets']);
+        expect(Object.keys(CONFIG.weaponView.icon.emblems)).toEqual(['rockets']);
+        for (const gone of ['flak', 'lance', 'airburst']) {
+            expect([gone, CONFIG.sound.voices[gone]]).toEqual([gone, undefined]);
+            expect([gone, CONFIG.weaponView.gun[gone]]).toEqual([gone, undefined]);
+        }
+        expect(CONFIG.weaponView.beam).toBeUndefined();
+        // Every icon on every list is rockets.
+        for (const level of ['easy', 'medium', 'hard', 'chaos']) {
+            for (const entry of CONFIG.pickups[level]) expect([level, entry.weapon]).toEqual([level, 'rockets']);
+        }
     });
 });
 
@@ -339,15 +374,16 @@ describe('ON CHAOS, A ROCKET LAUNCHER THAT NEVER RUNS DRY (Steve\'s QA, 2026-11-
         expect(gun.belt).toBe(CONFIG.gun.belt);
     });
 
-    test('an icon\'s weapon spent, the rockets come back, still without end, and at once', () => {
+    test('rockets given to a launcher that never runs dry leave it so: never cut to a load, nothing added, and nothing waits', () => {
+        // Chaos has no icons since every icon is rockets, but a QA address
+        // can still hand rockets over.
         const gun = createGun(CONFIG, { home: 'rockets' });
-        giveWeapon(gun, 'flak', CONFIG, [], { now: true });
-        const spec = CONFIG.weapons.flak;
         const events = [];
-        const spent = trigger(gun, spec.shots / spec.perSecond + 2, true, events);
-        expect(events.filter((e) => e.type === 'weapon').pop()).toEqual({ type: 'weapon', weapon: 'rockets', shots: Infinity });
-        expect(spent.weapons).toEqual(['flak', 'rockets']);
-        expect(gun).toMatchObject({ weapon: 'rockets', shots: Infinity });
+        giveWeapon(gun, 'rockets', CONFIG, events);
+        expect(gun).toMatchObject({ weapon: 'rockets', shots: Infinity, ready: 0, waiting: false });
+        expect(events).toEqual([{ type: 'weapon', weapon: 'rockets', shots: Infinity, added: 0 }]);
+        expect(trigger(gun, 1).count).toBeGreaterThan(0);
+        expect(CONFIG.pickups.chaos).toEqual([]);
     });
 
     test('everywhere else the home is the machine gun, and a name that is no weapon is too', () => {

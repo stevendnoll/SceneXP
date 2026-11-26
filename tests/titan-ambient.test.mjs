@@ -32,6 +32,7 @@ const { createMoteView } = await import('../www/titan/js/moteview.js');
 const { isLand, landHalf } = await import('../www/titan/js/world.js');
 const { seeded, wheelSite } = await import('../www/titan/js/skyline.js');
 const { buildOf } = await import('../www/titan/js/rig.js');
+const { createTitan } = await import('../www/titan/js/titans.js');
 const { buildScene, fovFor, aimCamera } = await import('../www/titan/js/stage.js');
 
 const DEG = Math.PI / 180;
@@ -173,12 +174,18 @@ describe('the set pieces: when', () => {
         expect(longest).toBeLessThanOrEqual(P.longest);
         expect(longest).toBeGreaterThan(P.longest - 2);
         // The shortest a titan takes from its release to its silhouette is
-        // longer than that, on every difficulty and for every kind.
-        for (const level of ['easy', 'medium', 'hard']) {
+        // longer than that, on every difficulty and for every kind. SINCE
+        // TITANS CLIMB OUT OF THE GROUND that is the climb and then the walk
+        // (the stage stays "hidden" through the climb: titans.js walk is
+        // what moves it on). It was the walk alone until Medium and Hard
+        // were made faster (2026-11-25), when a Hard strider's walk alone
+        // came to 7.3 seconds; with its climb it is 15.6.
+        for (const level of ['easy', 'medium', 'hard', 'chaos']) {
             for (const kind of Object.keys(CONFIG.titans.kinds)) {
-                const spec = CONFIG.titans.kinds[kind];
-                const speed = spec.step / spec.stepSeconds * CONFIG.difficulty[level].titanSpeed;
-                expect((CONFIG.stages.release - CONFIG.stages.silhouette) / speed).toBeGreaterThan(P.longest - 0.5);
+                const titan = createTitan(1, { kind, lane: 3 }, CONFIG, CONFIG.difficulty[level]);
+                const speed = titan.build.step / titan.build.stepSeconds * titan.speed;
+                const walk = (CONFIG.stages.release - CONFIG.stages.silhouette) / speed;
+                expect(titan.rise + walk).toBeGreaterThan(P.longest + 2);
             }
         }
     });

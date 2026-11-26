@@ -508,15 +508,6 @@ describe('THE GUN IS A LOW CHUG, NOT A HISS (PRD 17.5, PLANNING 10)', () => {
         const loudest = (layers) => layers.reduce((s, l) => s + power(l, rate, 500, 2000), 0);
         expect(loudest(foot)).toBeGreaterThanOrEqual(loudest(gun));
     });
-
-    test('flak is the same kind of sound, heavier', async () => {
-        const rate = 48000;
-        const gun = await gunLayers('gun');
-        const flak = await gunLayers('flak');
-        const sum = (layers, lo, hi) => layers.reduce((s, l) => s + energy(l, rate, lo, hi), 0);
-        expect(sum(flak, 2000, 24000) / sum(flak, 0, 24000)).toBeLessThan(0.05);
-        expect(sum(flak, 0, 24000)).toBeGreaterThan(sum(gun, 0, 24000));
-    });
 });
 
 describe('A CROWD OF SMALL SOUNDS NEVER CROWDS OUT THE ONES THAT MATTER', () => {

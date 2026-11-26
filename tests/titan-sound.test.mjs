@@ -187,9 +187,10 @@ describe('THE GUN: EVERY ROUND HEARD, NO TWO ALIKE', () => {
         expect(20 * Math.log10(1 + level)).toBeLessThan(2);
     });
 
-    test('each pickup weapon has its own shot', () => {
+    test('the rockets have their own shot, and the flak cannon and the lance have none left (retired, Steve\'s QA of 2026-11-25)', () => {
         const cue = (weapon) => hear(createHearing(), [{ type: 'fired', weapon }], EYE, S, { rng: still })[0].voice;
-        expect(['mg', 'flak', 'rockets', 'lance'].map(cue)).toEqual(['gun', 'flak', 'rocket', 'lance']);
+        expect(['mg', 'rockets'].map(cue)).toEqual(['gun', 'rocket']);
+        for (const gone of ['flak', 'lance', 'airburst']) expect([gone, S.voices[gone]]).toEqual([gone, undefined]);
     });
 });
 
@@ -230,23 +231,32 @@ describe('A HELD SEAM IS A RATTLE AND A STEADY PING, NOT A WALL', () => {
 });
 
 describe('BURSTS AND BLASTS', () => {
-    test('a rocket\'s blast is the blast and not a chip on stone as well, and a flak shell bursts in the air', () => {
+    test('a rocket\'s blast is the blast and not a chip on stone as well', () => {
         const rocket = hear(createHearing(), [
             { type: 'burst', weapon: 'rockets', point: spot(300), radius: 25 },
             { type: 'hit', weapon: 'rockets', weak: false, point: spot(300) }
         ], EYE, S, { rng: still }).map((c) => c.voice);
         expect(rocket).toEqual(['blast']);
-        const flak = hear(createHearing(), [
-            { type: 'burst', weapon: 'flak', point: spot(300), radius: 7 },
-            { type: 'hit', weapon: 'flak', weak: true, point: spot(300) }
-        ], EYE, S, { rng: still }).map((c) => c.voice);
-        expect(flak).toEqual(['airburst', 'mark']);
     });
 
-    test('the lance chips every titan its line passes through', () => {
+    test('A ROCKET ON A TITAN BREAKS STONE OFF IT, and is heard doing it (Steve\'s QA, 2026-11-25), once however many titans one blast reaches', () => {
+        const on = hear(createHearing(), [
+            { type: 'burst', weapon: 'rockets', point: spot(300), radius: 25 },
+            { type: 'hit', weapon: 'rockets', id: 1, damage: 450, weak: false, point: spot(300) },
+            { type: 'hit', weapon: 'rockets', id: 2, damage: 120, weak: false, point: spot(300) }
+        ], EYE, S, { rng: still }).map((c) => c.voice);
+        expect(on).toEqual(['blast', 'shatter']);
+        // Nothing broken off one it did not hurt.
+        const none = hear(createHearing(), [
+            { type: 'hit', weapon: 'rockets', id: 1, damage: 0, weak: false, point: spot(300) }
+        ], EYE, S, { rng: still }).map((c) => c.voice);
+        expect(none).toEqual([]);
+    });
+
+    test('two rounds on two titans in the same instant are one chip', () => {
         const cues = hear(createHearing(), [
-            { type: 'hit', weapon: 'lance', point: spot(200, -5), id: 1 },
-            { type: 'hit', weapon: 'lance', point: spot(420, 3), id: 2 }
+            { type: 'hit', weapon: 'mg', point: spot(200, -5), id: 1 },
+            { type: 'hit', weapon: 'mg', point: spot(420, 3), id: 2 }
         ], EYE, S, { rng: still });
         expect(cues.map((c) => c.voice)).toEqual(['stone']);
         // The second is inside the first's gap at the same instant. A gap
@@ -910,8 +920,10 @@ describe('THE RECIPES', () => {
         // one a gap.
         const fastest = {
             gun: CONFIG.gun.roundsPerSecond,
-            flak: CONFIG.weapons.flak.perSecond,
-            airburst: CONFIG.weapons.flak.perSecond,
+            rocket: CONFIG.weapons.rockets.perSecond,
+            blast: CONFIG.weapons.rockets.perSecond,
+            // One a rocket on a titan, however many it reaches (its gap).
+            shatter: CONFIG.weapons.rockets.perSecond,
             stone: 1 / S.voices.stone.gap,
             dirt: 1 / S.voices.dirt.gap,
             mark: 1 / S.voices.mark.gap,
@@ -932,7 +944,7 @@ describe('THE RECIPES', () => {
     });
 
     test('the visitor\'s own shots, a titan\'s footfall and call, and everything coming at the seat are never dropped for room', () => {
-        for (const name of ['gun', 'flak', 'rocket', 'lance', 'footfall', 'blast', 'roar', 'death', 'fall', 'blow', 'incoming', 'impact', 'jet', 'bomb']) {
+        for (const name of ['gun', 'rocket', 'footfall', 'blast', 'shatter', 'roar', 'death', 'fall', 'blow', 'incoming', 'impact', 'jet', 'bomb']) {
             expect([name, S.voices[name].keep]).toEqual([name, true]);
         }
         expect(S.voices.gun.gap).toBe(0);

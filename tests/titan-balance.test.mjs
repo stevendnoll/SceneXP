@@ -147,7 +147,9 @@ describe('EACH WEAPON ARRIVES WHEN IT HAS SOMETHING TO DO (TASKS T4)', () => {
             // Rockets first, on every difficulty: the plainest of the three to use.
             expect(list[0].weapon).toBe('rockets');
         }
-        expect(lists.map((list) => list.length)).toEqual([2, 4, 6]);
+        // Ten on Medium and twelve on Hard since every icon became rockets,
+        // one every thirty-five seconds (Steve's QA, 2026-11-25).
+        expect(lists.map((list) => list.length)).toEqual([2, 10, 12]);
     });
 });
 

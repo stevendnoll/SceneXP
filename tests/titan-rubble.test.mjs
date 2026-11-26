@@ -429,8 +429,8 @@ describe('THROUGH THE RULES', () => {
         expect(all.some((e) => e.type === 'hit' && e.id !== undefined)).toBe(false);
     });
 
-    test('every weapon breaks one: the lance through it, a flak shell on it, and a rocket that meets it', () => {
-        for (const weapon of ['lance', 'flak', 'rockets']) {
+    test('a rocket that meets one breaks it (the only pickup weapon since Steve\'s QA of 2026-11-25)', () => {
+        for (const weapon of ['rockets']) {
             const { sim } = runUntil('rock');
             const rock = sim.state.rocks[0];
             giveWeapon(sim.state.gun, weapon, CONFIG, [], { now: true });
@@ -480,13 +480,19 @@ describe('THROUGH THE RULES', () => {
         expect(run()).toEqual(a);
     });
 
-    test('EVERY BOULDER OF A MEDIUM RUN LET LAND IS A REAL COST AND NOT THE WHOLE LINE: more than half of its health since the volley, and less than all', () => {
+    test('EVERY BOULDER OF A MEDIUM RUN LET LAND IS A REAL COST AND NOT A LOSS BY ITSELF: more than half of the line, and less than the line and one set of repairs', () => {
         // Between a quarter and a half of it when a throw was one boulder.
         // The volley (Steve's QA, 2026-11-25) doubled it on purpose: on
         // Medium the rubble is a second job, and cannot be left to land.
+        // It was less than the whole line until Medium's list grew from
+        // nine to thirteen (Steve's QA, later the same day: "we need more
+        // titans"): each titan throws what it did, and a longer run throws
+        // more, 124 in all. The run is longer by as much, and its repairs
+        // come back as often, so it is still not a loss by itself to a
+        // visitor who calls for them.
         const total = CONFIG.waves.medium.reduce((sum, entry) => sum + throwsOf(entry.kind, MEDIUM, R).length * volleyOf(MEDIUM) * R.damage[entry.kind] * MEDIUM.titanDamage, 0);
         expect(total).toBeGreaterThan(CONFIG.emplacement.health * 0.5);
-        expect(total).toBeLessThan(CONFIG.emplacement.health);
+        expect(total).toBeLessThan(CONFIG.emplacement.health + MEDIUM.calls * CONFIG.radio.repair.amount);
         for (const kind of KINDS) expect(R.damage[kind]).toBeLessThan(CONFIG.titans.kinds[kind].strike);
     });
 
@@ -515,10 +521,11 @@ describe('A VOLLEY (Steve\'s QA, 2026-11-25: "had the titans throw multiple ston
         expect(volleyOf(CONFIG.difficulty.easy)).toBe(1);
         expect(volleyOf(MEDIUM)).toBe(2);
         expect(volleyOf(CONFIG.difficulty.hard)).toBe(1);
-        // Every stone of a run let land, Hard against Medium: within a tenth.
+        // Every stone of a run let land, Hard against Medium: within an
+        // eighth (a tenth until both lists grew, 2026-11-25: 110 and 124).
         const total = (d) => CONFIG.waves[d].reduce((sum, entry) => sum
             + throwsOf(entry.kind, CONFIG.difficulty[d], R).length * volleyOf(CONFIG.difficulty[d]) * R.damage[entry.kind] * CONFIG.difficulty[d].titanDamage, 0);
-        expect(Math.abs(total('hard') - total('medium')) / total('medium')).toBeLessThan(0.1);
+        expect(Math.abs(total('hard') - total('medium')) / total('medium')).toBeLessThan(0.125);
         expect(volleyOf({})).toBe(1);
         expect(volleyOf({ volley: 0 })).toBe(1);
         expect(volleyOf({ volley: 2.7 })).toBe(2);

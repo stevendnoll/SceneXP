@@ -294,7 +294,7 @@ describe('THE CLIMB, IN THE RULES', () => {
         expect(events.filter((e) => e.type === 'risen')).toEqual([{ type: 'risen', id: titan.id }]);
         expect(riseShare(titan)).toBe(1);
         expect(titan.walked).toBeGreaterThan(0);
-        expect(titan.walked).toBeLessThan(speedOf(titan.build) * 3 / HZ);
+        expect(titan.walked).toBeLessThan(speedOf(titan.build) * titan.speed * 3 / HZ);
     });
 
     test('what is left of the step it finishes on goes into the walk, so a slow frame loses nothing', () => {
@@ -303,7 +303,8 @@ describe('THE CLIMB, IN THE RULES', () => {
         for (let i = 0; i < Math.round((fine.rise + 1) * 600); i++) stepTitan(fine, 1 / 600, CONFIG, []);
         const steps = Math.ceil((coarse.rise + 1) / 0.25);
         for (let i = 0; i < steps; i++) stepTitan(coarse, 0.25, CONFIG, []);
-        const pace = speedOf(coarse.build);
+        // At the level's pace (Medium's titans walk a tenth faster since 2026-11-25).
+        const pace = speedOf(coarse.build) * coarse.speed;
         expect(coarse.walked).toBeCloseTo((steps * 0.25 - coarse.rise) * pace, 6);
         expect(fine.walked).toBeCloseTo(1 * pace, 1);
     });
@@ -352,7 +353,7 @@ describe('THE CLIMB, IN THE RULES', () => {
         const events = [];
         for (let i = 0; i < 5 * HZ; i++) stepTitan(titan, 1 / HZ, CONFIG, events);
         expect(events.some((e) => e.type === 'breach' || e.type === 'risen')).toBe(false);
-        expect(titan.walked).toBeCloseTo(5 * speedOf(titan.build), 6);
+        expect(titan.walked).toBeCloseTo(5 * speedOf(titan.build) * titan.speed, 6);
     });
 
     test('EVERY ARRIVAL IS LATER BY THE CLIMB AND NOTHING ELSE: it reaches the line in its climb and then the walk it always had', () => {

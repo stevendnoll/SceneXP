@@ -303,7 +303,19 @@ export const TITAN_CONFIG = Object.freeze({
             // The soft dark blot under each foot: its radius as a share of
             // the foot's length, its darkness on the ground, and the height
             // at which a lifted foot's blot has faded out.
-            blot: { radius: 0.7, opacity: 0.42, fadeHeight: 9 }
+            blot: { radius: 0.7, opacity: 0.42, fadeHeight: 9 },
+            // THE WOUND A ROCKET LEAVES (titanview.js; Steve's QA,
+            // 2026-11-25: "flashier damage when a rocket strikes a titan"):
+            // a slab of light `size` meters across on a walker (larger on a
+            // taller titan, by height) and `depth` through, half of it proud
+            // of the stone, which is more than a plate stands. Its `heat`
+            // over the seconds after the blast: white hot, orange, a dull
+            // red, and a dark scorch that stays. `count` a titan, and the
+            // oldest gives way to the newest.
+            wound: {
+                count: 8, size: 7, depth: 3.2,
+                heat: [[0, 0xfff4d0], [0.3, 0xffc060], [1.6, 0xff7a2a], [4.5, 0xa8321a], [8, 0x3a1a12], [12, 0x221815]]
+            }
         }
     },
 
@@ -688,8 +700,12 @@ export const TITAN_CONFIG = Object.freeze({
         // least `least` meters tall, within `within` meters of the gun and
         // `bearing` of the runway's line, which is to say one the seat can
         // watch fall. It takes `seconds` to come down, slowly and then all
-        // at once, to `stump` of its height.
-        collapse: { count: 12, seconds: 6.5, stump: 0.07, least: 70, within: 1500, bearing: 40 * DEG, seed: 311, apex: 3, apart: 1.4 },
+        // at once, to `stump` of its height. TWENTY-ONE since Medium and
+        // Hard were given more titans (2026-11-25): enough for Hard's
+        // nineteen, where twelve ran out before Hard's fourteen did. They
+        // are drawn in the same order as before, so the first twelve are
+        // the twelve there were, and all of them are in the one city mesh.
+        collapse: { count: 21, seconds: 6.5, stump: 0.07, least: 70, within: 1500, bearing: 40 * DEG, seed: 311, apex: 3, apart: 1.4 },
         // THE FAR GLOWS HANG AT THE FOG'S FAR EDGE, not at the city (PLANNING
         // 7.1). A titan is released behind them and its shape first shows in
         // front of them. `gap` is the bearing either side of the runway's
@@ -1322,6 +1338,9 @@ export const TITAN_CONFIG = Object.freeze({
         footfall: { amount: 0.5, near: 90, power: 1.25, foot: 14 },
         breach: { amount: 0.9, near: 110, power: 1.25 },
         strike: { amount: 0.85, near: 130, power: 1.4 },
+        // A rocket bursting on a titan (Steve's QA, 2026-11-25): a knock,
+        // felt from one at the line, hardly from one far out.
+        rocket: { amount: 0.3, near: 120, power: 1.4 },
         blow: 0.95,
         rubble: 0.75
     },
@@ -1634,6 +1653,26 @@ export const TITAN_CONFIG = Object.freeze({
     // stays `down` in all, and takes `rise` to get up.
     stagger: { need: 600, grow: 1.5, fall: 0.7, down: 5, rise: 1.3 },
 
+    // A BLAST ROCKS A TITAN (titans.js `reelOf`; Steve's QA, 2026-11-25: "It
+    // would be cool to see some flashier damage when a rocket strikes a
+    // titan"). A rocket, a jet or truck going up, or an air strike leans
+    // its chest back by `lean` radians and over, away from the blast, by
+    // `tip`, over `up` seconds, and it comes back upright over `back`. The
+    // head goes `head` as far again. `full` damage is the whole of it, and
+    // a blast worth under `least` of that (the edge of one) does not rock
+    // it at all. A second blast while it is still rocking starts from where
+    // the first has it, never from upright, so nothing jumps.
+    //
+    // IT IS IN THE RULES, NOT ONLY THE VIEW. The pose is what a round is
+    // scored against, and a titan drawn leaning while its boxes stood
+    // upright would have its head drawn a few meters from where it is hit.
+    // THE SIDEWAYS TIP IS THE LARGER: leaning back is leaning away down the
+    // line of sight, which from the seat hardly moves anything. Small, and
+    // quick, as a blow to something that size is: the top of a walker's head
+    // moves about four and a half meters, which from three hundred is about
+    // ten pixels on a desktop, and its feet not at all.
+    reel: { up: 0.18, back: 1.1, lean: 0.035, tip: 0.075, head: 0.6, full: 450, least: 0.25 },
+
     // A titan at the line strikes once every `every` seconds: it waits,
     // winds up for `windup` (the telegraph), swings for `swing`, and the
     // blow lands as the swing ends. `recover` brings it upright again. The
@@ -1757,9 +1796,8 @@ export const TITAN_CONFIG = Object.freeze({
     // To a round each is a few boxes a little larger than what is drawn:
     // `forgive` times each half, and never under `least` meters. `health` is
     // what it takes to go up: eight rounds for an airliner and five for a
-    // truck, and one rocket or lance shot, or two or three flak shells, for
-    // either. A truck is hit by flak, a rocket, an air strike or another's
-    // blast as a titan is: by what reaches it.
+    // truck, and one rocket for either. A truck is hit by a rocket, an air
+    // strike or another's blast as a titan is: by what reaches it.
     //
     // ITS BLAST is as a rocket's: all of `damage` at its middle, less with
     // distance, nothing past `radius`, measured to the nearest part of each
@@ -1787,7 +1825,7 @@ export const TITAN_CONFIG = Object.freeze({
     // `afterStrike` seconds after it lands, once its own blasts are done.
     //
     // A FUEL TANK holds more than a truck, and goes up harder and wider:
-    // twelve rounds, or one rocket or lance shot, and a titan's leg within
+    // twelve rounds, or one rocket, and a titan's leg within
     // about twenty-five meters of it goes down onto its knee.
     hazards: {
         forgive: 1.15, least: 0.9,
@@ -1881,21 +1919,19 @@ export const TITAN_CONFIG = Object.freeze({
 
     // The weapons an icon gives (PRD 11.3). Each replaces the machine gun
     // until its own shots are spent.
+    // THE ONE PICKUP WEAPON IS THE ROCKET LAUNCHER (Steve's QA, 2026-11-25:
+    // "the rocket launcher is the most fun weapon... What if we replaced the
+    // lance and flack options with more rocket launcher options?"). The
+    // flak cannon and the lance are gone from the game, rules, view and
+    // sound alike, and every icon on every list is rockets.
+    //
+    // Real objects in the air, slow enough to have to be led. A load is
+    // `shots`, and AN ICON TAKEN WITH ROCKETS STILL IN HAND ADDS A LOAD to
+    // what is left, up to `most` (gun.js giveWeapon). Until the icons came
+    // twice as often, taking one set the count back to a load, so a visitor
+    // who took the next icon early threw away what they had not fired.
     weapons: {
-        // Real objects in the air, slow enough to have to be led.
-        rockets: { shots: 8, perSecond: 1.2, speed: 140, damage: 450, blast: 25, reach: 800 },
-        // Shells that burst at whatever the reticle was on. Everything
-        // within `burst` meters is hit, at the best zone inside it.
-        flak: { shots: 60, perSecond: 4, speed: 300, damage: 30, burst: 7 },
-        // One line through everything on it, at once.
-        //
-        // CUT FROM 600 A SHOT TO 400 (Steve's QA, 2026-11-25: Medium too
-        // easy, "made the lance weapon less powerful"). At 600 its five
-        // shots on a head were 9,000 damage, about all of an apex's health
-        // on Medium, where a whole load of rockets is 3,600. At 400 it is
-        // 6,000, still the strongest icon, and one shot on a knee (800)
-        // still drops a titan onto it (`stagger.need`).
-        lance: { shots: 5, perSecond: 1 / 1.7, damage: 400 }
+        rockets: { shots: 8, most: 16, perSecond: 1.2, speed: 140, damage: 450, blast: 25, reach: 800 }
     },
 
     // The radio (PRD 10). How many calls and how soon each returns is the
@@ -1965,17 +2001,39 @@ export const TITAN_CONFIG = Object.freeze({
         // `spacing` meters and `every` seconds from one blast to the next.
         // Five at thirty-five meters reach from one edge of the strike's
         // full effect to the other.
-        blasts: { count: 5, spacing: 35, every: 0.34, height: 14, dustAfter: 0.25, dustHeight: 22 },
+        //
+        // BIGGER (Steve's QA, 2026-11-25: "a little bigger and more
+        // noticeable"). Each blast's fire is centered higher (`height`, 14
+        // -> 20) since it is wider; a fireball climbs off it `fireAfter`
+        // seconds on, from `fireHeight`; dust stands up after `dustAfter`
+        // from `dustHeight`; and a column of smoke after `columnAfter` from
+        // `columnHeight`. As each goes off the page throws its wreckage and
+        // a ring of dust (config `motes.strike`) and jolts the seat by
+        // `jolt` of a strike's whole jolt (`shake.strike`). WHAT IS HURT IS
+        // UNCHANGED (`radio.air`): only what it looks like grew.
+        blasts: {
+            count: 5, spacing: 35, every: 0.34, height: 20,
+            fireAfter: 0.15, fireHeight: 30, dustAfter: 0.25, dustHeight: 30, columnAfter: 0.6, columnHeight: 48,
+            jolt: 0.5
+        },
         // THE STRIKE'S OWN TWO POOLS of soft squares (effects.js
         // createBursts), so a strike never borrows a spark from the gun.
         // `rise` is meters a second upward, and `swell` the share of its
         // life a burst takes to come up to full strength.
         //
         // What glows is ADDED to the frame, as the gun's sparks are.
+        //
+        // Each blast's fire 64 -> 100 meters and its heart 30 -> 48, both
+        // longer lived, and a `fire` of its own that climbs off it and
+        // swells in over a third of its life, so it is never a flash. (Not
+        // wider: at 110 the five ran together into one wall of fire from
+        // the nearest a marker can be, and the line no longer read as a
+        // line, tests/titan-airstrike.)
         glow: {
-            pool: 12,
-            blast: { size: 64, life: 1.5, swell: 0.12, rise: 6, color: 0xffb468 },
-            core: { size: 30, life: 0.55, swell: 0.25, rise: 4, color: 0xfff0c8 }
+            pool: 20,
+            blast: { size: 100, life: 2.0, swell: 0.12, rise: 8, color: 0xffb468 },
+            core: { size: 48, life: 0.8, swell: 0.25, rise: 5, color: 0xfff0c8 },
+            fire: { size: 72, life: 3.0, swell: 0.32, rise: 16, color: 0xff8a3c }
         },
         // SMOKE AND DUST ARE TAKEN AWAY FROM THE FRAME, NOT ADDED TO IT. The
         // fog here is pale amber, and light added to a pale ground is a
@@ -1984,10 +2042,14 @@ export const TITAN_CONFIG = Object.freeze({
         // share of red, green and blue a puff REMOVES at its thickest. The
         // smoke takes most of the green and blue and leaves signal red. The
         // dust takes a little of everything, and more of the blue.
+        //
+        // The dust 92 -> 140 meters and longer standing, and a `column` of
+        // smoke that climbs after each blast, darker and quicker to rise.
         dark: {
-            pool: 32,
+            pool: 48,
             smoke: { size: 17, life: 5, swell: 0.1, rise: 14, color: 0x38a8c0 },
-            dust: { size: 92, life: 6, swell: 0.2, rise: 5, color: 0x3c4c66 }
+            dust: { size: 140, life: 8.5, swell: 0.2, rise: 5, color: 0x3c4c66 },
+            column: { size: 80, life: 10, swell: 0.25, rise: 15, color: 0x3a4658 }
         }
     },
 
@@ -2045,9 +2107,21 @@ export const TITAN_CONFIG = Object.freeze({
         // put as much rubble at the line (78 points if every stone landed)
         // as Medium's volleys do (80). With two there as well, the skilled
         // scripted player's wins on Hard went from seven in ten to two.
+        // (With the longer lists of the same day, 110 on Hard and 124 on
+        // Medium: more than the line, if none were shot down and no repair
+        // was called.)
+        //
+        // FASTER ON MEDIUM AND HARD (Steve's QA, 2026-11-25: "make the titans
+        // walk faster"), Medium 1 -> 1.1 and Hard 1.15 -> 1.25, and Easy as
+        // it was. Modest on purpose: `titanSpeed` brings each step sooner
+        // (titans.js), it does not lengthen the stride, and the slow
+        // four-second step is much of why a walker reads as a hundred
+        // meters tall. A walker down the middle took seventy-eight seconds
+        // from where it climbs out to the line, and now takes seventy-one on
+        // Medium and sixty-two on Hard.
         easy: { titanHealth: 0.8, titanSpeed: 0.85, limit: 2, titanDamage: 0.75, calls: 3, callSeconds: 30, volley: 1 },
-        medium: { titanHealth: 0.97, titanSpeed: 1, limit: 3, titanDamage: 1, calls: 3, callSeconds: 45, volley: 2 },
-        hard: { titanHealth: 1.04, titanSpeed: 1.15, limit: 4, titanDamage: 1.25, calls: 2, callSeconds: 42, volley: 1 },
+        medium: { titanHealth: 0.97, titanSpeed: 1.1, limit: 3, titanDamage: 1, calls: 3, callSeconds: 45, volley: 2 },
+        hard: { titanHealth: 1.04, titanSpeed: 1.25, limit: 4, titanDamage: 1.25, calls: 2, callSeconds: 42, volley: 1 },
         // CHAOS (Steve's QA, 2026-11-25: "3x the number of titans but the
         // user gets the rocket launcher with unlimited ammo"). Three times
         // Medium's nine, five out at once (one a lane, the most the lanes
@@ -2062,13 +2136,14 @@ export const TITAN_CONFIG = Object.freeze({
         // MORE AT ONCE, AND FASTER (Steve's QA, 2026-11-25: "way too easy,
         // we need more simultaneous titans and the titans could be a little
         // faster"). TWO TO A LANE (`perLane`, waves.js), so eight out at
-        // once where five were all five lanes could hold; a fifth faster
-        // than Medium, a little faster than Hard; and released six seconds
+        // once where five were all five lanes could hold; faster than
+        // Medium and a little faster than Hard; and released six seconds
         // apart, not ten (`waves.chaos`), since a visitor who fells them
         // quickly was waiting on the clock. Health is as it was: the next
-        // thing to raise if it is still easy.
+        // thing to raise if it is still easy. (1.2 until Medium and Hard
+        // were made faster, the same day: 1.3 keeps it the fastest.)
         chaos: {
-            titanHealth: 0.6, titanSpeed: 1.2, limit: 8, perLane: 2, titanDamage: 1, calls: 3, callSeconds: 40,
+            titanHealth: 0.6, titanSpeed: 1.3, limit: 8, perLane: 2, titanDamage: 1, calls: 3, callSeconds: 40,
             volley: 1, home: 'rockets'
         }
     },
@@ -2106,6 +2181,14 @@ export const TITAN_CONFIG = Object.freeze({
             { kind: 'walker', lane: 5, gap: 30 },
             { kind: 'apex', lane: 3, gap: 30 }
         ],
+        //
+        // MORE OF THEM ON MEDIUM AND HARD (Steve's QA, 2026-11-25: "The
+        // rocket launcher kills the titans pretty fast... we need more
+        // titans. Let's keep easy mode unchanged"). Medium nine -> thirteen
+        // and Hard fourteen -> nineteen, each new one put in before the last
+        // two, which still take lanes one and five for the apex. Nothing
+        // that was there moved, so a visitor who knew the first nine minutes
+        // of a list still knows them.
         medium: [
             { kind: 'walker', lane: 3, gap: 2 },
             { kind: 'walker', lane: 5, gap: 45 },
@@ -2114,6 +2197,10 @@ export const TITAN_CONFIG = Object.freeze({
             { kind: 'walker', lane: 3, gap: 24 },
             { kind: 'brute', lane: 2, gap: 26 },
             { kind: 'strider', lane: 5, gap: 24 },
+            { kind: 'walker', lane: 1, gap: 22 },
+            { kind: 'strider', lane: 3, gap: 22 },
+            { kind: 'brute', lane: 4, gap: 24 },
+            { kind: 'strider', lane: 5, gap: 22 },
             { kind: 'walker', lane: 1, gap: 24 },
             { kind: 'apex', lane: 3, gap: 28 }
         ],
@@ -2129,6 +2216,11 @@ export const TITAN_CONFIG = Object.freeze({
             { kind: 'strider', lane: 1, gap: 22 },
             { kind: 'walker', lane: 3, gap: 22 },
             { kind: 'brute', lane: 2, gap: 24 },
+            { kind: 'walker', lane: 5, gap: 22 },
+            { kind: 'strider', lane: 1, gap: 22 },
+            { kind: 'brute', lane: 4, gap: 24 },
+            { kind: 'walker', lane: 3, gap: 22 },
+            { kind: 'strider', lane: 2, gap: 22 },
             { kind: 'walker', lane: 5, gap: 22 },
             { kind: 'strider', lane: 1, gap: 22 },
             { kind: 'apex', lane: 3, gap: 26 }
@@ -2211,33 +2303,50 @@ export const TITAN_CONFIG = Object.freeze({
         live: 10,
         tap: 1.8,
         ready: 0.6,
+        //
+        // EVERY ICON IS ROCKETS, AND ON MEDIUM AND HARD ONE COMES EVERY
+        // THIRTY-FIVE SECONDS (Steve's QA, 2026-11-25: "a lot of time is just
+        // spent shooting at a titan with the default machine gun... spawn
+        // the rocket option more often"). Medium's two loads were 7,200
+        // damage against about 39,000 of titan health, so most of a run was
+        // the machine gun whatever the visitor did. Ten loads on Medium are
+        // 36,000 against its longer list's 54,000, two thirds of it, and
+        // twelve on Hard are 43,200 against 80,000, over half. Each takes the next of the four places in turn, so a
+        // visitor learns to look between the lanes. EASY IS AS IT WAS, but
+        // for its lance, which is rockets in the same place at the same
+        // moment. CHAOS HAS NONE: its rockets never run out, and an icon
+        // would have nothing to give.
         easy: [
             { at: 77, bearing: 13 * DEG, height: 28, weapon: 'rockets' },
-            { at: 132, bearing: -13 * DEG, height: 32, weapon: 'lance' }
+            { at: 132, bearing: -13 * DEG, height: 32, weapon: 'rockets' }
         ],
         medium: [
             { at: 77, bearing: -13 * DEG, height: 28, weapon: 'rockets' },
-            { at: 132, bearing: 39 * DEG, height: 30, weapon: 'flak' },
-            { at: 197, bearing: 13 * DEG, height: 32, weapon: 'lance' },
-            { at: 257, bearing: -39 * DEG, height: 30, weapon: 'rockets' }
+            { at: 112, bearing: 39 * DEG, height: 30, weapon: 'rockets' },
+            { at: 147, bearing: 13 * DEG, height: 32, weapon: 'rockets' },
+            { at: 182, bearing: -39 * DEG, height: 30, weapon: 'rockets' },
+            { at: 217, bearing: -13 * DEG, height: 28, weapon: 'rockets' },
+            { at: 252, bearing: 39 * DEG, height: 30, weapon: 'rockets' },
+            { at: 287, bearing: 13 * DEG, height: 32, weapon: 'rockets' },
+            { at: 322, bearing: -39 * DEG, height: 30, weapon: 'rockets' },
+            { at: 357, bearing: -13 * DEG, height: 28, weapon: 'rockets' },
+            { at: 392, bearing: 39 * DEG, height: 30, weapon: 'rockets' }
         ],
         hard: [
             { at: 72, bearing: 13 * DEG, height: 28, weapon: 'rockets' },
-            { at: 122, bearing: -39 * DEG, height: 30, weapon: 'flak' },
-            { at: 182, bearing: -13 * DEG, height: 32, weapon: 'lance' },
-            { at: 242, bearing: 39 * DEG, height: 30, weapon: 'rockets' },
-            { at: 307, bearing: 13 * DEG, height: 34, weapon: 'flak' },
-            { at: 372, bearing: -13 * DEG, height: 28, weapon: 'lance' }
+            { at: 107, bearing: -39 * DEG, height: 30, weapon: 'rockets' },
+            { at: 142, bearing: -13 * DEG, height: 32, weapon: 'rockets' },
+            { at: 177, bearing: 39 * DEG, height: 30, weapon: 'rockets' },
+            { at: 212, bearing: 13 * DEG, height: 34, weapon: 'rockets' },
+            { at: 247, bearing: -39 * DEG, height: 30, weapon: 'rockets' },
+            { at: 282, bearing: -13 * DEG, height: 28, weapon: 'rockets' },
+            { at: 317, bearing: 39 * DEG, height: 30, weapon: 'rockets' },
+            { at: 352, bearing: 13 * DEG, height: 32, weapon: 'rockets' },
+            { at: 387, bearing: -39 * DEG, height: 30, weapon: 'rockets' },
+            { at: 422, bearing: -13 * DEG, height: 34, weapon: 'rockets' },
+            { at: 457, bearing: 39 * DEG, height: 30, weapon: 'rockets' }
         ],
-        // Chaos hands rockets over at the start, so its icons are the other
-        // two, each where an icon already hangs on another list.
-        chaos: [
-            { at: 60, bearing: 13 * DEG, height: 28, weapon: 'flak' },
-            { at: 120, bearing: -39 * DEG, height: 30, weapon: 'lance' },
-            { at: 180, bearing: 39 * DEG, height: 30, weapon: 'flak' },
-            { at: 240, bearing: -13 * DEG, height: 32, weapon: 'lance' },
-            { at: 300, bearing: 13 * DEG, height: 34, weapon: 'flak' }
-        ]
+        chaos: []
     },
 
     // ---- Input ----------------------------------------------------------------
@@ -2364,7 +2473,10 @@ export const TITAN_CONFIG = Object.freeze({
     // ones. A phone has about half, and is handed half of every recipe
     // (`share`). A pair of numbers is a least and a most.
     motes: {
-        pool: { soft: 520, solid: 150, mobile: { soft: 240, solid: 64, share: 0.5 } },
+        // `hot` is the embers' pool (added light), and the solid pool grew
+        // from 150 (64 on a phone) with the rockets' slabs and the strike's
+        // wreckage (Steve's QA, 2026-11-25).
+        pool: { soft: 520, solid: 240, hot: 180, mobile: { soft: 240, solid: 100, hot: 72, share: 0.5 } },
         // A solid mote is one of stone.js's rocks.
         lump: { seed: 57, inset: 0.26, rough: 0.06, shade: 0.3 },
 
@@ -2455,6 +2567,35 @@ export const TITAN_CONFIG = Object.freeze({
             dust: 5, dustSize: [0.5, 0.9], dustLife: [1.8, 3], dustColor: 0x8a7868
         },
 
+        // A ROCKET ON A TITAN (motes.js chunksOf; Steve's QA, 2026-11-25:
+        // "flashier damage when a rocket strikes a titan"). Slabs of its
+        // stone blown back toward the gun at `push` meters a second and up
+        // at `lift`, `scatter` to either side, each `size` meters on a
+        // walker and twice that on an apex. They are seen from two to three
+        // hundred meters, where a slab a hand's width is nothing, so these
+        // are the size of a car: three meters is about nine pixels on a
+        // desktop at three hundred. EMBERS from the seams behind the stone,
+        // leaning `lean` toward the gun, and stone dust pushed `puff`.
+        chunks: {
+            pieces: 9, push: [8, 20], lift: [3, 13], scatter: 14, size: [1.6, 3.8], life: 6.5, spin: [1.2, 4.5], color: 0x4a403c,
+            embers: 16, lean: 0.7, burst: [9, 24], emberSize: [1.6, 3.2], emberLife: [0.9, 1.9], drag: 0.7,
+            emberColors: [0xffe0a0, 0xffa24a, 0xff6a24],
+            dust: 5, puff: 5, dustSize: [6, 11], dustLife: [1.8, 3.2], dustColor: 0x7c6c60
+        },
+
+        // ONE BLAST OF AN AIR STRIKE (motes.js blastOf; Steve's QA,
+        // 2026-11-25: the strike's explosions "a little bigger and more
+        // noticeable"). Earth and wreckage thrown to between the two
+        // heights, a RING of dust driven out along the ground as the shock
+        // goes out (the footfall's ring, harder and wider), and embers.
+        strike: {
+            clods: 14, out: [8, 26], height: [22, 60], size: [1.2, 3.2], life: 7, spin: [1.5, 5], color: 0x3a3631,
+            ring: { count: 16, out: [20, 38], lift: [1, 4], rise: [1, 3.5], size: [14, 26], life: [3.2, 5.2], drag: 0.6, wind: 5 },
+            colors: [0x8a7a66, 0x6a5e52, 0x4f4740],
+            embers: 10, burst: [14, 32], emberSize: [2.2, 4.4], emberLife: [1.0, 2.2], drag: 0.6,
+            emberColors: [0xffe0a0, 0xffa24a, 0xff6a24]
+        },
+
         // A TOWER COMES DOWN in the city (skyline.js `doomed`): dust that
         // rolls out from its foot and climbs. Sizes are shares of the
         // tower's width, and `up` is how far up what fell the dust begins.
@@ -2476,11 +2617,11 @@ export const TITAN_CONFIG = Object.freeze({
         // and it is made of `ticks` marks that go out one by one as the
         // icon's ten seconds run. The emblem turns `turn` radians a second.
         //
-        // THE THREE EMBLEMS ARE TOLD APART BY SHAPE, never by color (PRD
-        // 11.2.6): a rocket standing on its fins, a burst of three crossed
-        // bars, and a lance, long and thin and leaning. Each part is a box:
-        // its size, where its middle is from the icon's own, and for the
-        // lance the lean of the whole thing, in radians.
+        // THE EMBLEM IS A ROCKET STANDING ON ITS FINS. There were three,
+        // told apart by shape and never by color (PRD 11.2.6), until the
+        // flak cannon and the lance were retired (Steve's QA, 2026-11-25).
+        // Each part is a box: its size, and where its middle is from the
+        // icon's own. `lean` tips the whole emblem, in radians.
         icon: {
             color: 0xffe9a8,
             turn: 1.6,
@@ -2496,22 +2637,6 @@ export const TITAN_CONFIG = Object.freeze({
                         { size: [0.4, 0.5, 0.4], at: [0, 1.02, 0] },
                         { size: [1.7, 0.5, 0.22], at: [0, -0.72, 0] },
                         { size: [0.22, 0.5, 1.7], at: [0, -0.72, 0] }
-                    ]
-                },
-                flak: {
-                    lean: 0,
-                    parts: [
-                        { size: [2.5, 0.42, 0.42], at: [0, 0, 0] },
-                        { size: [0.42, 2.5, 0.42], at: [0, 0, 0] },
-                        { size: [0.42, 0.42, 2.5], at: [0, 0, 0] },
-                        { size: [1.05, 1.05, 1.05], at: [0, 0, 0] }
-                    ]
-                },
-                lance: {
-                    lean: 0.6,
-                    parts: [
-                        { size: [0.34, 2.8, 0.34], at: [0, 0, 0] },
-                        { size: [0.95, 0.24, 0.95], at: [0, -0.8, 0] }
                     ]
                 }
             }
@@ -2534,44 +2659,33 @@ export const TITAN_CONFIG = Object.freeze({
             glow: { size: 2.6, minAngle: 0.009, floor: 0.35, color: 0xff9a4a },
             drop: 0.42, join: 30, from: 6, trailFrom: 24, trailEvery: 16
         },
-        // THE LANCE IS ONE LINE, drawn all at once from the muzzle to the
-        // end of its reach and gone in `life` seconds. It is cut into
-        // `segments`, each dimmed by the fog where it is and never below
-        // `floor`, so it is seen going into the fog and not as one flat
-        // stripe. `core` and `halo` are its widths in meters, each with a
-        // floor of angle, as a tracer's are.
-        beam: {
-            pool: 2, segments: 12, life: 0.45, core: 0.3, halo: 1.5, minAngle: 0.0035, floor: 0.3,
-            coreColor: 0xfff4d8, haloColor: 0xb8641e
-        },
-        // What glows, added to the frame. A flak shell's flash is small on
-        // purpose: four of them go off a second, which is more than three,
-        // so the thing a visitor sees of a flak burst is its dark puff and
-        // not a light (PRD 16.1).
+        // What glows, added to the frame.
         //
         // A BLAST THE FLASH GOVERNOR REFUSED (comfort.js) is drawn as a
         // swell (`rocketSwell`): the same fire, coming up over half its life
         // instead of at once, so it is not a flash.
         glow: {
-            pool: 10,
+            pool: 18,
             rocketBlast: { size: 50, life: 1.0, swell: 0.12, rise: 4, color: 0xffc078 },
             rocketSwell: { size: 50, life: 1.0, swell: 0.5, rise: 4, color: 0xffc078 },
-            flakCore: { size: 4, life: 0.24, swell: 0.3, color: 0xffd9a0 }
+            // A ROCKET ON A TITAN burns on after its blast (Steve's QA,
+            // 2026-11-25): fire climbing off the face it struck. It swells
+            // in over a quarter of its life, so it is never a flash.
+            rocketFire: { size: 30, life: 1.9, swell: 0.25, rise: 11, color: 0xff8a3c }
         },
         // What is taken away from the frame: smoke (effects.js createBursts,
         // a `dark` pool). A `color` is the share of red, green and blue a
-        // puff removes at its thickest. Flak's is thin, so that puffs piling
-        // up four a second darken a patch of sky and do not flicker it.
+        // puff removes at its thickest.
         dark: {
-            pool: 112,
+            pool: 128,
             trail: { size: 4.5, life: 1.3, swell: 0.1, rise: 1.5, color: 0x4a5258 },
             rocketSmoke: { size: 44, life: 2.6, swell: 0.15, rise: 6, color: 0x444c58 },
-            flak: { size: 15, life: 1.6, swell: 0.15, rise: 2, color: 0x2c3238 }
+            // And the smoke that climbs off the wound after it.
+            rocketPlume: { size: 24, life: 3.8, swell: 0.2, rise: 9, color: 0x3c444e }
         },
-        // THE WEAPON IN HAND IS SEEN AT THE GUN (gunview.js). Each pickup
-        // puts its own boxes on the gun, placed from the muzzle as the can
-        // is: a launch tube either side of the barrel's end, a sleeve and a
-        // wide brake at the muzzle, and two rails that reach past it.
+        // THE WEAPON IN HAND IS SEEN AT THE GUN (gunview.js). The rockets
+        // put their own boxes on the gun, placed from the muzzle as the can
+        // is: a launch tube either side of the barrel's end.
         // Changing weapon dips the gun by `swap.dip` radians over
         // `swap.seconds`, and the boxes change at the bottom of the dip.
         //
@@ -2586,14 +2700,6 @@ export const TITAN_CONFIG = Object.freeze({
             rockets: [
                 { name: 'tube', size: [0.09, 0.09, 0.7], at: [-0.1, 0, 0.35] },
                 { name: 'tube', size: [0.09, 0.09, 0.7], at: [0.1, 0, 0.35] }
-            ],
-            flak: [
-                { name: 'sleeve', size: [0.14, 0.1, 0.6], at: [0, 0, 0.3] },
-                { name: 'brake', size: [0.24, 0.1, 0.16], at: [0, 0, 0.08] }
-            ],
-            lance: [
-                { name: 'rail', size: [0.03, 0.1, 1.0], at: [-0.07, 0, 0.2] },
-                { name: 'rail', size: [0.03, 0.1, 1.0], at: [0.07, 0, 0.2] }
             ],
             color: 0x5a5148,
             swap: { seconds: 0.5, dip: 0.22 }
@@ -2751,17 +2857,6 @@ export const TITAN_CONFIG = Object.freeze({
                     { noise: 'bandpass', hz: 1600, q: 1, gain: 0.07, attack: 0.0005, decay: 0.012 }
                 ]
             },
-            // Flak: heavier and slower than the gun.
-            flak: {
-                bus: 'gun', keep: true, gap: 0, wet: 0.18,
-                vary: { pitch: 0.05, level: 0.1 },
-                layers: [
-                    { tone: true, hz: 120, to: 45, glide: 0.07, gain: 0.55, attack: 0.002, decay: 0.09 },
-                    { noise: 'lowpass', hz: 380, q: -3, gain: 0.34, attack: 0.001, decay: 0.08 },
-                    { noise: 'bandpass', hz: 750, q: 0.8, gain: 0.24, attack: 0.001, decay: 0.05 },
-                    { noise: 'bandpass', hz: 1400, q: 1, gain: 0.07, attack: 0.0005, decay: 0.02 }
-                ]
-            },
             // A rocket leaving the rail: a thump and a rising rush.
             rocket: {
                 bus: 'gun', keep: true, gap: 0, wet: 0.2,
@@ -2770,17 +2865,6 @@ export const TITAN_CONFIG = Object.freeze({
                     { tone: true, hz: 90, to: 60, glide: 0.08, gain: 0.4, attack: 0.002, decay: 0.07 },
                     { noise: 'bandpass', hz: 500, to: 1500, glide: 0.45, q: 1.1, gain: 0.3, attack: 0.04, decay: 0.22 },
                     { noise: 'lowpass', hz: 300, q: -3, gain: 0.24, attack: 0.01, decay: 0.25 }
-                ]
-            },
-            // The lance: a charge that climbs, a heavy body, and a sizzle
-            // that falls away.
-            lance: {
-                bus: 'gun', keep: true, gap: 0, wet: 0.3,
-                vary: { pitch: 0.02, level: 0.05 },
-                layers: [
-                    { tone: true, hz: 160, to: 640, glide: 0.12, gain: 0.18, attack: 0.01, decay: 0.22 },
-                    { tone: true, hz: 80, to: 48, glide: 0.3, gain: 0.5, attack: 0.005, decay: 0.35 },
-                    { noise: 'bandpass', hz: 1200, to: 300, glide: 0.5, q: 0.9, gain: 0.24, attack: 0.004, decay: 0.3 }
                 ]
             },
             // A round on stone, out on the field: a chip and a knock. Small,
@@ -2823,17 +2907,6 @@ export const TITAN_CONFIG = Object.freeze({
                     { noise: 'lowpass', hz: 1600, to: 220, glide: 0.5, q: -3, gain: 0.5, attack: 0.002, decay: 0.4 },
                     { noise: 'bandpass', hz: 1000, q: 0.8, gain: 0.22, attack: 0.001, decay: 0.05 },
                     { noise: 'bandpass', hz: 520, q: 0.7, gain: 0.28, at: 0.06, attack: 0.02, decay: 0.5 }
-                ]
-            },
-            // A flak shell bursting in the air: sharper and thinner than a
-            // blast.
-            airburst: {
-                bus: 'world', gap: 0.05, ref: 160, wet: 0.4,
-                vary: { pitch: 0.07, level: 0.12 },
-                layers: [
-                    { noise: 'bandpass', hz: 950, q: 0.8, gain: 0.3, attack: 0.001, decay: 0.045 },
-                    { tone: true, hz: 70, to: 40, glide: 0.2, gain: 0.35, attack: 0.003, decay: 0.18 },
-                    { noise: 'lowpass', hz: 600, q: -3, gain: 0.22, attack: 0.005, decay: 0.18 }
                 ]
             },
             // A TITAN'S FOOT COMING DOWN, the sound that sells the scale: a
@@ -3000,10 +3073,11 @@ export const TITAN_CONFIG = Object.freeze({
                     { noise: 'lowpass', hz: 200, q: -3, gain: 0.25, attack: 0.3, decay: 0.15 }
                 ]
             },
-            // Shot down in the air (`rock-shattered`): a crack, and pieces
-            // raining down.
+            // Shot down in the air (`rock-shattered`), or pieces blown off a
+            // titan by a rocket (sound.js): a crack, and pieces raining down.
+            // `gap` makes one blast that reaches two titans one crack.
             shatter: {
-                bus: 'world', keep: true, gap: 0, ref: 200, wet: 0.4,
+                bus: 'world', keep: true, gap: 0.1, ref: 200, wet: 0.4,
                 vary: { pitch: 0.06, level: 0.08 },
                 layers: [
                     { noise: 'bandpass', hz: 1100, q: 0.9, gain: 0.3, attack: 0.001, decay: 0.04 },

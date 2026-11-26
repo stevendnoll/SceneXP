@@ -19,7 +19,7 @@ const { rangeOf, aimRay } = await import('../www/titan/js/field.js');
 const { framesOf } = await import('../www/titan/js/rig.js');
 const { shapesOf, firstHit } = await import('../www/titan/js/zones.js');
 const { createPickups, stepPickups, iconPoint, rayBall, iconHit, takeIcon } = await import('../www/titan/js/pickups.js');
-const { createTitan, stepTitan, hurtTitan, poseOf } = await import('../www/titan/js/titans.js');
+const { createTitan, stepTitan, hurtTitan, poseOf, reelBy } = await import('../www/titan/js/titans.js');
 const { createSim } = await import('../www/titan/js/sim.js');
 const { WEAPONS, giveWeapon } = await import('../www/titan/js/gun.js');
 const { fovFor, acrossFor } = await import('../www/titan/js/stage.js');
@@ -49,7 +49,10 @@ describe('THE SAME TIME AND THE SAME PLACE, EVERY RUN (brief, item 3)', () => {
     const shown = (events) => events.filter((e) => e.type === 'icon-shown').map((e) => ({ ...e, step: undefined }));
 
     test('two runs that could not be more different show the same icons, to the step and the millimeter', () => {
-        for (const difficulty of DIFFICULTIES) {
+        // Chaos has none: its rockets never run out (Steve's QA, 2026-11-25,
+        // when every icon became rockets).
+        expect(P.chaos).toEqual([]);
+        for (const difficulty of DIFFICULTIES.filter((d) => d !== 'chaos')) {
             const last = P[difficulty][P[difficulty].length - 1].at;
             const steps = Math.round((last + 1) * HZ);
             // One visitor does nothing at all (and so may lose before the
@@ -87,7 +90,7 @@ describe('THE SAME TIME AND THE SAME PLACE, EVERY RUN (brief, item 3)', () => {
     });
 
     test('the schedule is in time order, far enough apart that no two icons are ever up at once', () => {
-        for (const difficulty of DIFFICULTIES) {
+        for (const difficulty of DIFFICULTIES.filter((d) => P[d].length)) {
             const list = P[difficulty];
             for (let i = 1; i < list.length; i++) {
                 expect(list[i].at - list[i - 1].at).toBeGreaterThan(P.live + 20);
@@ -101,11 +104,26 @@ describe('THE SAME TIME AND THE SAME PLACE, EVERY RUN (brief, item 3)', () => {
             // learn the gun on.
             expect(list[0].at).toBeGreaterThanOrEqual(45);
         }
-        // A harder run is longer and is given more of them, and every weapon is met by Medium.
+        // A harder run is longer and is given more of them.
         expect(P.easy.length).toBeLessThan(P.medium.length);
         expect(P.medium.length).toBeLessThan(P.hard.length);
-        expect(new Set(P.medium.map((e) => e.weapon)).size).toBe(3);
-        expect(new Set(P.hard.map((e) => e.weapon)).size).toBe(3);
+    });
+
+    test('ROCKETS EVERY THIRTY-FIVE SECONDS on Medium and Hard (Steve\'s QA, 2026-11-25: "spawn the rocket option more often"), and Easy\'s two where they were', () => {
+        for (const level of ['medium', 'hard']) {
+            const list = P[level];
+            for (let i = 1; i < list.length; i++) expect([level, i, list[i].at - list[i - 1].at]).toEqual([level, i, 35]);
+            // Each takes the next of the four places between the lanes, so no
+            // two in a row hang in the same place.
+            for (let i = 1; i < list.length; i++) expect(list[i].bearing).not.toBe(list[i - 1].bearing);
+            // Enough to fell more than half of the list's titans, if every
+            // rocket of every load found one.
+            const health = CONFIG.waves[level].reduce((sum, entry) => sum + CONFIG.titans.kinds[entry.kind].health, 0) * CONFIG.difficulty[level].titanHealth;
+            const rockets = list.length * CONFIG.weapons.rockets.shots * CONFIG.weapons.rockets.damage;
+            expect([level, rockets / health > 0.5]).toEqual([level, true]);
+        }
+        // Easy keeps its two moments and places; the lance there is rockets now.
+        expect(P.easy.map((entry) => [entry.at, Math.round(entry.bearing / DEG), entry.height])).toEqual([[77, 13, 28], [132, -13, 32]]);
     });
 });
 
@@ -189,6 +207,22 @@ describe('where an icon may hang', () => {
                     for (let i = 0; i < 2 * HZ; i++) {
                         stepTitan(kneeling, dt, CONFIG, []);
                         if (i % 6 === 0) held.push({ ...kneeling, stagger: { ...kneeling.stagger } });
+                    }
+                }
+                // Rocked by a blast, at the top of the rock either way, all
+                // through a blow (titans.js `reel`, Steve's QA of 2026-11-25):
+                // the tip swings the fists sideways.
+                for (const away of [-1, 1]) {
+                    const rocking = make();
+                    rocking.walked = rocking.lane.length - 1e-6;
+                    stepTitan(rocking, dt, CONFIG, []);
+                    for (let i = 0; i < Math.round(S.every * HZ); i++) {
+                        stepTitan(rocking, dt, CONFIG, []);
+                        if (i % 6 !== 0) continue;
+                        const one = { ...rocking };
+                        reelBy(one, CONFIG.reel.full, away, CONFIG);
+                        one.reel.t = CONFIG.reel.up;
+                        held.push(one);
                     }
                 }
                 for (const titan of held) {
@@ -419,8 +453,11 @@ describe('taking one, through the rules', () => {
         expect(events.find((e) => e.type === 'icon-taken')).toMatchObject({ id: icon.id, by: 'round' });
         expect(events.some((e) => e.type === 'burst')).toBe(false);
         expect(sim.flying().rockets).toHaveLength(0);
-        // The new weapon is in hand with a full load of its own.
-        expect(sim.state.gun).toMatchObject({ weapon: icon.weapon, shots: CONFIG.weapons[icon.weapon].shots });
+        // Its load is added to what was left of the one in hand: the one
+        // rocket that took it is spent (gun.js giveWeapon).
+        const R = CONFIG.weapons[icon.weapon];
+        expect(sim.state.gun).toMatchObject({ weapon: icon.weapon, shots: Math.min(R.most, 2 * R.shots - 1) });
+        expect(events.find((e) => e.type === 'weapon')).toMatchObject({ weapon: 'rockets', added: R.shots });
     });
 
     test('left alone, it leaves, and the machine gun stays in hand', () => {

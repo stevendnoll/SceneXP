@@ -29,9 +29,8 @@
  *   ?strike=9.5                 the same, HELD that many seconds after the
  *                               call (10 is the landing), with the gun free
  *                               to look round the stopped moment
- *   ?weapon=lance               a run with a pickup weapon already in hand
- *                               (rockets, flak, lance)
- *   ?weapon=lance&shot=0.1      the same, fired at the nearest titan for
+ *   ?weapon=rockets             a run with the rockets already in hand
+ *   ?weapon=rockets&shot=0.1    the same, fired at the nearest titan for
  *                               that many seconds and then HELD, so a shot
  *                               that lasts half a second can be captured
  *   ?death=head                 a titan dying, over and over: by a shot to
@@ -105,7 +104,7 @@ export const NO_QA = Object.freeze({
 const DIFFICULTIES = ['easy', 'medium', 'hard', 'chaos'];
 const CARDS = ['briefing', 'pause', 'settings'];
 const ENDS = ['won', 'lost'];
-const WEAPONS = ['rockets', 'flak', 'lance'];
+const WEAPONS = ['rockets'];
 const WHEELS = ['near', 'far'];
 const STRENGTHS = ['off', 'low', 'mid', 'high'];
 const DEATHS = ['head', 'knee', 'blast'];

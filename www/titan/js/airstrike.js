@@ -30,9 +30,17 @@
  * the step the health bars fall. The two before it are the line arriving.
  *
  * NEVER MORE THAN THREE BLASTS IN ANY SECOND, each one swelling in and not
- * switching on, no flash across the frame and no shake of the camera. That
- * is the comfort rule (PRD 16.1) kept by the numbers themselves, since the
- * governor that will keep it for every effect is T7's.
+ * switching on, and no flash across the frame. That is the comfort rule (PRD
+ * 16.1) kept by the numbers themselves, since the governor that will keep
+ * it for every effect is T7's.
+ *
+ * BIGGER SINCE STEVE'S QA OF 2026-11-25 ("a little bigger and more
+ * noticeable"): each blast's fire is larger and burns on as a fireball that
+ * climbs (`fire`), a column of smoke stands up out of each after it
+ * (`column`), and as each goes off the page is told (`onBlast`), which
+ * throws wreckage and a ring of dust out along the ground and jolts the
+ * seat by how near it is, unless effects are calmed. Still three blasts in
+ * any second: what grew is the size and what follows each, never the count.
  *
  * WHAT STANDS UP IS WHAT IS SEEN. The eye is thirteen meters over a plain
  * hundreds of meters wide, so anything lying on the plain is seen edge on.
@@ -98,8 +106,9 @@ export function blastsOf(strike, config) {
  * Everything a strike lights, oldest first: `{ at, kind, point }`, `at` in
  * seconds of the rules' clock and `kind` an entry of the config's
  * `airstrike.glow` or `airstrike.dark`. Smoke off the flare from the call
- * until the landing, then for each blast its fire, its bright heart, and
- * the dust it throws up.
+ * until the landing, then for each blast its fire, its bright heart, the
+ * fireball that climbs off it, the dust it throws up, and the column of
+ * smoke that stands after it.
  */
 export function cuesOf(strike, config) {
     const look = config.airstrike;
@@ -110,10 +119,13 @@ export function cuesOf(strike, config) {
     for (let i = 0; i < puffs; i++) {
         cues.push({ at: called + i * look.smoke.every, kind: 'smoke', point: [strike.x, look.flare.height, strike.z] });
     }
+    const B = look.blasts;
     for (const blast of blastsOf(strike, config)) {
-        cues.push({ at: blast.at, kind: 'blast', point: [blast.x, look.blasts.height, blast.z] });
-        cues.push({ at: blast.at, kind: 'core', point: [blast.x, look.blasts.height, blast.z] });
-        cues.push({ at: blast.at + look.blasts.dustAfter, kind: 'dust', point: [blast.x, look.blasts.dustHeight, blast.z] });
+        cues.push({ at: blast.at, kind: 'blast', point: [blast.x, B.height, blast.z] });
+        cues.push({ at: blast.at, kind: 'core', point: [blast.x, B.height, blast.z] });
+        cues.push({ at: blast.at + B.fireAfter, kind: 'fire', point: [blast.x, B.fireHeight, blast.z] });
+        cues.push({ at: blast.at + B.dustAfter, kind: 'dust', point: [blast.x, B.dustHeight, blast.z] });
+        cues.push({ at: blast.at + B.columnAfter, kind: 'column', point: [blast.x, B.columnHeight, blast.z] });
     }
     // Stable, so two things lit at the same moment stay in the order written.
     return cues.sort((a, b) => a.at - b.at);
@@ -184,12 +196,16 @@ export function flareSize(distance, flare) {
  *                             compiled on, then put away
  *   state()                   `{ marked, aircraft, cues, runs, bursts }`
  *
+ * `onBlast(point)`, if given, is called as each blast goes off, with where
+ * (the page throws its wreckage and jolts the seat). It is called once a
+ * blast, from `sync`, on the clock `sync` is given, so a pause holds it.
+ *
  * A strike is noticed once, by the step it lands on, and everything it will
  * light is worked out then. From there it plays to its end whether or not
  * the rules still hold it, which is how the last two blasts and the dust
  * come after the step the rules forgot it on.
  */
-export function createStrikeView(scene, config) {
+export function createStrikeView(scene, config, { onBlast = null } = {}) {
     const look = config.airstrike;
     const air = config.radio.air;
     const group = new THREE.Group();
@@ -267,6 +283,7 @@ export function createStrikeView(scene, config) {
                 const cue = run.cues[run.next];
                 run.next += 1;
                 poolFor(cue.kind).burst(cue.point, cue.kind);
+                if (cue.kind === 'blast' && onBlast) onBlast(cue.point);
             }
             // The marker burns until the strike lands on it.
             if (time < run.lands) mark = run.strike;

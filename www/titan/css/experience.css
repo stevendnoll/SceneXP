@@ -255,10 +255,9 @@
 
 /* ---- A live weapon icon ---------------------------------------------------
    Its name beside it while it is in the frame, and a marker like a titan's
-   at the frame's edge when it is not. A small glyph goes with the name, and
-   THE THREE GLYPHS ARE THREE SHAPES cut from the same pale square: a rocket
-   standing on its fins, a six-pointed burst, and a lance, which is a slash.
-   No glyph has a color of its own. */
+   at the frame's edge when it is not. A small glyph goes with the name: a
+   rocket standing on its fins, cut from a pale square. (There were three
+   shapes until the flak cannon and the lance were retired.) */
 .icon-label {
     position: absolute;
     top: 0;
@@ -288,14 +287,6 @@
 
 .icon-glyph.rockets {
     clip-path: polygon(50% 0, 76% 28%, 76% 68%, 100% 100%, 0 100%, 24% 68%, 24% 28%);
-}
-
-.icon-glyph.flak {
-    clip-path: polygon(50% 0, 61% 31%, 93% 25%, 72% 50%, 93% 75%, 61% 69%, 50% 100%, 39% 69%, 7% 75%, 28% 50%, 7% 25%, 39% 31%);
-}
-
-.icon-glyph.lance {
-    clip-path: polygon(80% 0, 100% 20%, 20% 100%, 0 100%, 0 80%);
 }
 
 .icon-marker .icon-glyph {

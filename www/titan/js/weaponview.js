@@ -1,6 +1,6 @@
 // © 2026 Continuum Commerce LLC. MIT licensed.
 /**
- * weaponview.js - the weapon icons, and each weapon's own fire (PRD 11,
+ * weaponview.js - the weapon icons, and the rockets' own fire (PRD 11,
  * TASKS T4).
  *
  * THE RULES DECIDE, AND THIS ONLY SHOWS. pickups.js says when an icon is up
@@ -13,17 +13,15 @@
  * it. The ring is as wide as the ball a round has to meet, so what is seen
  * is what can be hit, and it is a row of marks that go out one by one as the
  * icon's ten seconds run (PRD 11.2.4). The emblem turns, the ring faces the
- * eye. THE THREE EMBLEMS ARE TOLD APART BY SHAPE: a rocket on its fins, a
- * burst of crossed bars, a long thin lance leaning. One color between them
- * (PRD 11.2.6).
+ * eye. The emblem is a rocket on its fins. (There were three, told apart by
+ * shape, until the flak cannon and the lance were retired on Steve's QA of
+ * 2026-11-25: the rockets were the fun.)
  *
- * EACH WEAPON HAS A SIGNATURE (PRD 11.3):
- *
- *   rockets   a body with a flame behind it, a glow at its tail and a
- *             trail of smoke, flying slowly enough to be watched, and a
- *             blast where it lands
- *   flak      a dark puff in the air where each shell bursts
- *   lance     one bright line from the muzzle to the end of its reach
+ * A ROCKET'S SIGNATURE (PRD 11.3): a body with a flame behind it, a glow at
+ * its tail and a trail of smoke, flying slowly enough to be watched, and a
+ * blast where it lands. One that lands on a titan burns on there, and smoke
+ * climbs off the wound (`struck`; the wound itself is titanview.js's, and
+ * the stone it breaks off is main.js's to throw).
  *
  * A ROCKET IS FOLLOWED BY ITS GLOW. From behind the gun it flies straight
  * away and is seen end on: half a meter of rocket, which two hundred meters
@@ -44,16 +42,14 @@
  *
  * SMOKE IS TAKEN AWAY FROM THE FRAME, as the air strike's is (effects.js
  * createBursts, a `dark` pool), because added light hardly shows on pale
- * fog. A flak burst is mostly its dark puff for a second reason: four go
- * off a second, and four lights a second in one place is a flicker
- * (PRD 16.1).
+ * fog.
  *
  * The pure pieces are at the top and are tested as numbers. The view is at
  * the bottom.
  */
 
 import { visibility } from './field.min.js';
-import { ribbonMatrix, billboardMatrix, glowTexture, createBursts } from './effects.min.js';
+import { billboardMatrix, glowTexture, createBursts } from './effects.min.js';
 
 // ---- As numbers ---------------------------------------------------------------------
 
@@ -120,38 +116,10 @@ export function trailOwed(before, flown, look) {
     return out;
 }
 
-/**
- * A line cut into `count` equal lengths: `{ tail, head }` each, from
- * `origin` to `end`.
- */
-export function beamSegments(origin, end, count) {
-    const out = [];
-    const at = (share) => [0, 1, 2].map((i) => origin[i] + (end[i] - origin[i]) * share);
-    for (let i = 0; i < count; i++) out.push({ tail: at(i / count), head: at((i + 1) / count) });
-    return out;
-}
-
-/** How bright a beam `age` seconds old is, from 1 to nothing, or null when
- *  it is gone. Brightest as it is fired, and fading the whole of its life. */
-export function beamAt(age, look) {
-    const u = age / look.life;
-    if (!(u >= 0) || u >= 1) return null;
-    return (1 - u) * (1 - u);
-}
-
-/** How much of a stretch of beam `distance` meters off comes through the
- *  fog: the fog's own curve, and never less than the beam's floor. */
-export function beamVisibility(distance, config) {
-    return Math.max(config.weaponView.beam.floor, visibility(distance, config.fog));
-}
-
 /** The weapons an icon can give, in the order the config lists them. */
-export const PICKUPS = Object.freeze(['rockets', 'flak', 'lance']);
+export const PICKUPS = Object.freeze(['rockets']);
 
 // ---- The view -----------------------------------------------------------------------
-
-/** How many instances a stretch of beam takes: its halo and its core. */
-export const PER_SEGMENT = 2;
 
 /**
  * The icons and the weapons' fire, drawn into `scene`.
@@ -159,14 +127,15 @@ export const PER_SEGMENT = 2;
  *   sync(now, delta, eye)   once a frame: `now` is `{ icons, rockets, time }`
  *                           from the rules, `delta` the seconds the emblems
  *                           turn by (none while paused), `eye` the camera
- *   beam(origin, end)       a lance was fired: the line, `[x, y, z]` each
  *   blast(point)            a rocket burst there
- *   airburst(point)         a flak shell burst there
+ *   struck(point)           and it burst on a titan: fire and smoke climb
+ *                           off the face it struck
  *   update(delta, eye)      grow and fade what has been lit
  *   clear()                 a new run
  *   warm(on)                everything shown for the frame the shaders are
  *                           compiled on, then put away
- *   state()                 `{ icons, ticks, turn, rockets, beams, bursts }`
+ *   state()                 `{ icons, ticks, turn, rockets, bursts, lit }`,
+ *                           `lit` the bursts that glow (of `bursts`)
  */
 export function createWeaponView(scene, config) {
     const look = config.weaponView;
@@ -265,38 +234,6 @@ export function createWeaponView(scene, config) {
     flares.instanceMatrix.needsUpdate = true;
     scene.add(flares);
 
-    // ---- The lance's line: soft squares stretched end to end, added to the
-    // frame, with their own fog (stage.js, fact 4).
-    const beamLook = look.beam;
-    const beamMaterial = new THREE.MeshBasicMaterial({
-        color: 0xffffff, map: glowTexture(), transparent: true, blending: THREE.AdditiveBlending,
-        depthWrite: false, side: THREE.DoubleSide, fog: false
-    });
-    beamMaterial.userData.selfFog = true;
-    const perBeam = beamLook.segments * PER_SEGMENT;
-    const beamMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), beamMaterial, beamLook.pool * perBeam);
-    beamMesh.name = 'lance-beam';
-    beamMesh.frustumCulled = false;
-    beamMesh.renderOrder = 1001;
-    const matrix = new THREE.Matrix4();
-    const tint = new THREE.Color();
-    const coreColor = new THREE.Color(beamLook.coreColor);
-    const haloColor = new THREE.Color(beamLook.haloColor);
-    const beams = [];
-    for (let i = 0; i < beamLook.pool; i++) beams.push({ active: false, age: 0, segments: [] });
-    const hideAt = (index) => {
-        matrix.makeScale(0, 0, 0);
-        beamMesh.setMatrixAt(index, matrix);
-    };
-    for (let i = 0; i < beamLook.pool * perBeam; i++) {
-        hideAt(i);
-        // A color from the start, so the first shot compiles nothing.
-        beamMesh.setColorAt(i, tint.setRGB(0, 0, 0));
-    }
-    beamMesh.instanceMatrix.needsUpdate = true;
-    scene.add(beamMesh);
-    let nextBeam = 0;
-
     // ---- What glows, and what smokes.
     const glow = createBursts(scene, config, { kinds: look.glow, size: look.glow.pool, name: 'weapon-glow' });
     const dark = createBursts(scene, config, { kinds: look.dark, size: look.dark.pool, name: 'weapon-smoke', dark: true });
@@ -369,15 +306,6 @@ export function createWeaponView(scene, config) {
         if (flares.instanceColor) flares.instanceColor.needsUpdate = true;
     }
 
-    /** A lance was fired: one line from `origin` to `end`. */
-    function beam(origin, end) {
-        const one = beams[nextBeam];
-        nextBeam = (nextBeam + 1) % beams.length;
-        one.active = true;
-        one.age = 0;
-        one.segments = beamSegments(origin, end, beamLook.segments);
-    }
-
     /** A rocket burst: its fire, and the smoke it leaves. One the flash
      *  governor refused (`bright` false) comes up as a swell. */
     function blast(point, bright = true) {
@@ -385,51 +313,16 @@ export function createWeaponView(scene, config) {
         dark.burst(point, 'rocketSmoke');
     }
 
-    /** A flak shell burst: its dark puff, and a small flash inside it. */
-    function airburst(point) {
-        dark.burst(point, 'flak');
-        glow.burst(point, 'flakCore');
-    }
-
-    function drawBeams(delta, eye) {
-        const from = [eye.x, eye.y, eye.z];
-        beams.forEach((one, b) => {
-            if (!one.active) return;
-            one.age += delta;
-            const strength = beamAt(one.age, beamLook);
-            one.segments.forEach((segment, s) => {
-                const index = b * perBeam + s * PER_SEGMENT;
-                if (strength === null) {
-                    hideAt(index);
-                    hideAt(index + 1);
-                    return;
-                }
-                const mid = [0, 1, 2].map((i) => (segment.head[i] + segment.tail[i]) / 2);
-                const far = Math.hypot(mid[0] - from[0], mid[1] - from[1], mid[2] - from[2]);
-                const core = Math.max(beamLook.core, beamLook.minAngle * far);
-                const seen = strength * beamVisibility(far, config);
-                const halo = ribbonMatrix(segment.head, segment.tail, from, core * beamLook.halo / beamLook.core);
-                const line = ribbonMatrix(segment.head, segment.tail, from, core);
-                if (!halo || !line) {
-                    hideAt(index);
-                    hideAt(index + 1);
-                    return;
-                }
-                beamMesh.setMatrixAt(index, matrix.fromArray(halo));
-                beamMesh.setColorAt(index, tint.copy(haloColor).multiplyScalar(seen));
-                beamMesh.setMatrixAt(index + 1, matrix.fromArray(line));
-                beamMesh.setColorAt(index + 1, tint.copy(coreColor).multiplyScalar(seen));
-            });
-            if (strength === null) one.active = false;
-        });
-        beamMesh.instanceMatrix.needsUpdate = true;
-        if (beamMesh.instanceColor) beamMesh.instanceColor.needsUpdate = true;
+    /** A rocket burst on a titan: fire that climbs off the face it struck,
+     *  swelling in so it is never a flash, and smoke after it. */
+    function struck(point) {
+        glow.burst(point, 'rocketFire');
+        dark.burst(point, 'rocketPlume');
     }
 
     function update(delta, eye) {
         dark.update(delta, eye);
         glow.update(delta, eye);
-        drawBeams(delta, eye);
     }
 
     function clear() {
@@ -437,11 +330,6 @@ export function createWeaponView(scene, config) {
         for (const mesh of rockets) mesh.visible = false;
         for (let i = 0; i < rockets.length; i++) hideFlare(i);
         flares.instanceMatrix.needsUpdate = true;
-        beams.forEach((one, b) => {
-            one.active = false;
-            for (let k = 0; k < perBeam; k++) hideAt(b * perBeam + k);
-        });
-        beamMesh.instanceMatrix.needsUpdate = true;
         trails = new WeakMap();
         shownIcons = 0;
         shownRockets = 0;
@@ -474,13 +362,13 @@ export function createWeaponView(scene, config) {
             ticks: litTicks,
             turn: turned,
             rockets: shownRockets,
-            beams: beams.filter((one) => one.active).length,
-            bursts: glow.active() + dark.active()
+            bursts: glow.active() + dark.active(),
+            lit: glow.active()
         };
     }
 
     return {
-        group, icons, rockets, flares, beamMesh, beamMaterial, glow, dark,
-        sync, beam, blast, airburst, update, clear, warm, state
+        group, icons, rockets, flares, glow, dark,
+        sync, blast, struck, update, clear, warm, state
     };
 }

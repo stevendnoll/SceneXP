@@ -6,11 +6,12 @@
  * The rules decide what an icon is, what takes it, where a rocket is and
  * what a shot hurt (tests/titan-pickups, tests/titan-sim). What is held
  * here is what a visitor is shown of it: an emblem inside a ring as wide as
- * the ball a round must meet, three emblems told apart by shape, a ring
- * that counts an icon's seconds down, a rocket that can be followed with
- * the eye, a trail laid by distance and so the same on every screen, and
- * the comfort rule kept by the numbers (a flak shell's light is small,
- * because four go off a second).
+ * the ball a round must meet, a ring that counts an icon's seconds down, a
+ * rocket that can be followed with the eye, a trail laid by distance and so
+ * the same on every screen, what burns on where one struck a titan, and
+ * the comfort rule kept by the numbers. (The flak cannon and the lance,
+ * with their emblems, their burst and their line, were retired on Steve's
+ * QA of 2026-11-25.)
  *
  * The arithmetic is asserted on numbers. The view is built on real
  * three.js, since the test stub keeps no positions to read back.
@@ -24,8 +25,7 @@ const { TITAN_CONFIG: SHIPPED } = await import('../www/titan/js/config.js');
 // on. What ships is held at the foot of the file.
 const CONFIG = { ...SHIPPED, fog: { ...SHIPPED.fog, on: true } };
 const {
-    ticksLeft, tickAt, rocketShown, rocketGlow, trailOwed, beamSegments, beamAt, beamVisibility,
-    PICKUPS, PER_SEGMENT, createWeaponView
+    ticksLeft, tickAt, rocketShown, rocketGlow, trailOwed, PICKUPS, createWeaponView
 } = await import('../www/titan/js/weaponview.js');
 const { burstAt } = await import('../www/titan/js/effects.js');
 const { visibility } = await import('../www/titan/js/field.js');
@@ -86,7 +86,7 @@ describe('the ring that counts an icon\'s seconds down', () => {
     });
 });
 
-describe('THE THREE EMBLEMS ARE TOLD APART BY SHAPE (PRD 11.2.6)', () => {
+describe('THE EMBLEM: A ROCKET ON ITS FINS (PRD 11.2.6)', () => {
     const emblems = LOOK.icon.emblems;
     /** The box a part's corners reach once its emblem has leaned: `[x, y, z]` half extents from the middle. */
     function reachOf(weapon) {
@@ -104,9 +104,10 @@ describe('THE THREE EMBLEMS ARE TOLD APART BY SHAPE (PRD 11.2.6)', () => {
         return reach;
     }
 
-    test('one for each weapon an icon can give, and no other', () => {
+    test('one for each weapon an icon can give, and no other: the rockets alone', () => {
         expect(Object.keys(emblems).sort()).toEqual([...PICKUPS].sort());
         expect(PICKUPS).toEqual(Object.keys(W));
+        expect(PICKUPS).toEqual(['rockets']);
     });
 
     test('every one fits inside the ring, whichever way it has turned', () => {
@@ -131,28 +132,8 @@ describe('THE THREE EMBLEMS ARE TOLD APART BY SHAPE (PRD 11.2.6)', () => {
         expect(emblems.rockets.parts[3].size[2]).toBe(fin.size[0]);
     });
 
-    test('a burst is the same from every side: three crossed bars, as wide as it is tall as it is deep', () => {
-        const [x, y, z] = reachOf('flak');
-        expect(x).toBeCloseTo(y, 9);
-        expect(y).toBeCloseTo(z, 9);
-        const bars = emblems.flak.parts.slice(0, 3);
-        expect(bars.map((bar) => bar.size.indexOf(Math.max(...bar.size)))).toEqual([0, 1, 2]);
-    });
-
-    test('a lance is long, thin, and leaning, which neither of the others is', () => {
-        const shaft = emblems.lance.parts[0];
-        expect(shaft.size[1]).toBeGreaterThan(shaft.size[0] * 8);
-        expect(emblems.lance.lean).toBeGreaterThan(0.4);
-        expect(emblems.lance.lean).toBeLessThan(0.9);
-        expect(emblems.rockets.lean).toBe(0);
-        expect(emblems.flak.lean).toBe(0);
-    });
-
-    test('no two have the same outline, even measured as a plain box', () => {
-        const outlines = PICKUPS.map((weapon) => reachOf(weapon).map((v) => v.toFixed(1)).join(' '));
-        expect(new Set(outlines).size).toBe(PICKUPS.length);
-        // And nothing is thinner than a few pixels of a phone at the range
-        // an icon hangs: a hand's width is a hairline out there.
+    test('nothing is thinner than a few pixels of a phone at the range an icon hangs', () => {
+        // A hand's width is a hairline out there.
         const far = Math.hypot(P.range, 30 - EYE.y);
         for (const weapon of PICKUPS) {
             for (const part of emblems[weapon].parts) {
@@ -249,92 +230,38 @@ describe('a rocket in the air', () => {
     });
 });
 
-describe('the lance\'s line', () => {
-    const B = LOOK.beam;
-
-    test('cut into equal lengths, end to end, from the muzzle to the end of its reach', () => {
-        const origin = [0, 12.6, -2];
-        const end = [100, 60, -700];
-        const segments = beamSegments(origin, end, B.segments);
-        expect(segments).toHaveLength(B.segments);
-        expect(segments[0].tail).toEqual(origin);
-        segments[B.segments - 1].head.forEach((v, i) => expect(v).toBeCloseTo(end[i], 9));
-        const whole = Math.hypot(100, 47.4, 698);
-        for (let i = 0; i < segments.length; i++) {
-            const { tail, head } = segments[i];
-            expect(Math.hypot(head[0] - tail[0], head[1] - tail[1], head[2] - tail[2])).toBeCloseTo(whole / B.segments, 9);
-            if (i) expect(tail).toEqual(segments[i - 1].head);
-        }
-    });
-
-    test('brightest as it is fired, fading the whole of its life, and gone in under a second', () => {
-        expect(beamAt(0, B)).toBe(1);
-        expect(beamAt(B.life, B)).toBeNull();
-        expect(beamAt(B.life * 2, B)).toBeNull();
-        expect(beamAt(-0.1, B)).toBeNull();
-        let before = 1;
-        for (let age = 1 / 60; age < B.life; age += 1 / 60) {
-            const now = beamAt(age, B);
-            expect(now).toBeLessThan(before);
-            before = now;
-        }
-        expect(B.life).toBeLessThan(1);
-        // Long enough to be seen at all: a dozen frames and more.
-        expect(B.life * 60).toBeGreaterThan(12);
-        // One shot every 1.7 seconds: never two lines at once.
-        expect(B.life).toBeLessThan(1 / W.lance.perSecond);
-    });
-
-    test('ONE LINE THROUGH THE FOG: each stretch is dimmed by the fog where it is, and never below the floor', () => {
-        expect(beamVisibility(50, CONFIG)).toBe(1);
-        expect(beamVisibility(300, CONFIG)).toBeCloseTo(visibility(300, CONFIG.fog), 12);
-        expect(beamVisibility(700, CONFIG)).toBe(B.floor);
-        expect(B.floor).toBeGreaterThan(0.2);
-        expect(B.floor).toBeLessThan(0.6);
-    });
-});
-
 describe('the comfort rule, kept by the numbers (PRD 16.1)', () => {
-    test('FOUR FLAK SHELLS A SECOND IS MORE THAN THREE, so a burst\'s light is small and its puff is thin', () => {
-        expect(W.flak.perSecond).toBeGreaterThan(3);
-        // The nearest a shell ever bursts is on a titan at the line.
-        const nearest = Math.min(...CONFIG.lanes.map((lane) => lane.stand));
-        expect(LOOK.glow.flakCore.size / nearest).toBeLessThan(3 * DEG);
-        expect(burstAt(0, LOOK.glow.flakCore).strength).toBe(0);
-        // The puff takes under a quarter of any color, so puffs piling up
-        // four a second darken a patch and do not flicker it.
-        for (const shift of [16, 8, 0]) expect((LOOK.dark.flak.color >> shift) & 255).toBeLessThan(64);
-        expect(burstAt(0, LOOK.dark.flak).strength).toBe(0);
-        // From one puff to the next, a quarter of a second on, an old puff
-        // has lost under a tenth of the frame's light: less than a flicker.
-        const spec = LOOK.dark.flak;
-        const gap = 1 / W.flak.perSecond;
-        const peak = spec.swell * spec.life;
-        const drop = burstAt(peak, spec).strength - burstAt(peak + gap, spec).strength;
-        expect(drop * ((spec.color >> 16) & 255) / 255).toBeLessThan(0.1);
-    });
-
-    test('rockets and the lance are slower than three a second, and a rocket\'s blast swells in', () => {
+    test('rockets are slower than three a second, and a rocket\'s blast swells in', () => {
         expect(W.rockets.perSecond).toBeLessThan(3);
-        expect(W.lance.perSecond).toBeLessThan(3);
         expect(burstAt(0, LOOK.glow.rocketBlast).strength).toBe(0);
         expect(LOOK.glow.rocketBlast.swell * LOOK.glow.rocketBlast.life).toBeGreaterThan(4 / 60);
         // A blast is about as wide as what it hurts.
         expect(LOOK.glow.rocketBlast.size).toBeCloseTo(W.rockets.blast * 2, -1);
     });
 
-    test('BOTH POOLS HOLD THE WORST THE WEAPONS CAN DO: every rocket of a load in the air at once, and a held flak trigger', () => {
-        // The most rockets that can be flying: a missed one flies its whole reach.
-        const flying = Math.min(W.rockets.shots, Math.ceil(W.rockets.reach / W.rockets.speed * W.rockets.perSecond));
+    test('BOTH POOLS HOLD THE WORST THE ROCKETS CAN DO: every rocket that can be flying at once, each bursting on a titan', () => {
+        // The most rockets that can be flying: a missed one flies its whole
+        // reach. The pool of rockets drawn is that many and more.
+        const flying = Math.ceil(W.rockets.reach / W.rockets.speed * W.rockets.perSecond);
+        expect(flying).toBeLessThanOrEqual(W.rockets.shots);
         const perRocket = Math.ceil(LOOK.dark.trail.life * W.rockets.speed / LOOK.rocket.trailEvery);
-        const smoke = Math.ceil(LOOK.dark.rocketSmoke.life * W.rockets.perSecond);
+        // Each blast's smoke, and the plume off a titan it struck.
+        const smoke = Math.ceil(LOOK.dark.rocketSmoke.life * W.rockets.perSecond) + Math.ceil(LOOK.dark.rocketPlume.life * W.rockets.perSecond);
         expect(flying * perRocket + smoke).toBeLessThanOrEqual(LOOK.dark.pool);
-        expect(Math.ceil(LOOK.dark.flak.life * W.flak.perSecond)).toBeLessThanOrEqual(LOOK.dark.pool);
         const blasts = Math.ceil(LOOK.glow.rocketBlast.life * W.rockets.perSecond);
-        const cores = Math.ceil(LOOK.glow.flakCore.life * W.flak.perSecond);
-        expect(blasts + cores).toBeLessThanOrEqual(LOOK.glow.pool);
-        // A lance never has more lines up than the pool holds.
-        expect(Math.ceil(LOOK.beam.life * W.lance.perSecond)).toBeLessThanOrEqual(LOOK.beam.pool);
+        const fires = Math.ceil(LOOK.glow.rocketFire.life * W.rockets.perSecond);
+        expect(blasts + fires).toBeLessThanOrEqual(LOOK.glow.pool);
+    });
+
+    test('WHAT BURNS ON WHERE A ROCKET STRUCK A TITAN IS NEVER A FLASH: it swells in over a quarter of its life and more, and is smaller than the blast', () => {
+        const fire = LOOK.glow.rocketFire;
+        expect(burstAt(0, fire).strength).toBe(0);
+        expect(fire.swell).toBeGreaterThanOrEqual(0.25);
+        expect(fire.swell * fire.life).toBeGreaterThan(0.4);
+        expect(fire.size).toBeLessThan(LOOK.glow.rocketBlast.size);
+        // It climbs off the face, as fire does.
+        expect(fire.rise).toBeGreaterThan(LOOK.glow.rocketBlast.rise);
+        expect(burstAt(0, LOOK.dark.rocketPlume).strength).toBe(0);
     });
 });
 
@@ -372,7 +299,7 @@ describe('the view, on real three', () => {
         expect(view.icons.map((one) => one.group.visible)).toEqual([false, false]);
         expect(view.rockets.every((mesh) => !mesh.visible)).toBe(true);
         expect(view.rockets).toHaveLength(W.rockets.shots);
-        expect(view.state()).toEqual({ icons: 0, ticks: 0, turn: 0, rockets: 0, beams: 0, bursts: 0 });
+        expect(view.state()).toEqual({ icons: 0, ticks: 0, turn: 0, rockets: 0, bursts: 0, lit: 0 });
     });
 
     test('AN ICON HANGS WHERE THE RULES SCORE IT, with its own emblem and no other', () => {
@@ -391,7 +318,7 @@ describe('the view, on real three', () => {
     });
 
     test('THE RING IS AS WIDE AS THE BALL A ROUND MUST MEET, and faces the eye', () => {
-        const live = icon('flak');
+        const live = icon('rockets');
         view.sync(at([live]), 0, EYE);
         view.group.updateMatrixWorld(true);
         const one = view.icons[0];
@@ -424,7 +351,7 @@ describe('the view, on real three', () => {
     });
 
     test('the emblem turns with the seconds, and stands still while they do', () => {
-        const live = icon('lance');
+        const live = icon('rockets');
         view.sync(at([live]), 0.5, EYE);
         const turned = view.icons[0].spinner.rotation.y;
         expect(turned).toBeCloseTo(0.5 * LOOK.icon.turn, 12);
@@ -439,7 +366,7 @@ describe('the view, on real three', () => {
         expect(view.icons[0].spinner.children).not.toContain(view.icons[0].ring);
     });
 
-    test('ONE COLOR FOR ALL THREE: every emblem and every mark shares a material, which takes the fog', () => {
+    test('ONE COLOR: every emblem and every mark shares a material, which takes the fog', () => {
         const materials = new Set();
         for (const one of view.icons) {
             one.group.traverse((object) => {
@@ -452,23 +379,14 @@ describe('the view, on real three', () => {
         expect(material.color.getHex(THREE.SRGBColorSpace)).toBe(LOOK.icon.color);
     });
 
-    test('built, the three are three shapes: a tall one, a square one, and a long leaning one', () => {
-        const size = (weapon) => {
-            const emblem = view.icons[0].emblems[weapon];
-            emblem.visible = true;
-            emblem.updateMatrixWorld(true);
-            return new THREE.Box3().setFromObject(emblem).getSize(new THREE.Vector3());
-        };
-        const rocket = size('rockets');
-        const flak = size('flak');
-        const lance = size('lance');
+    test('built, the rocket stands tall inside its ring', () => {
+        const emblem = view.icons[0].emblems.rockets;
+        emblem.visible = true;
+        emblem.updateMatrixWorld(true);
+        const rocket = new THREE.Box3().setFromObject(emblem).getSize(new THREE.Vector3());
         expect(rocket.y).toBeGreaterThan(rocket.x * 1.2);
-        expect(flak.x).toBeCloseTo(flak.y, 6);
-        expect(flak.y).toBeCloseTo(flak.z, 6);
-        // The lance leans, so its box is wide as well as tall, and thin in depth.
-        expect(lance.x).toBeGreaterThan(lance.z * 1.5);
-        expect(view.icons[0].emblems.lance.rotation.z).toBe(LOOK.icon.emblems.lance.lean);
-        for (const one of [rocket, flak, lance]) expect(Math.max(one.x, one.y, one.z)).toBeLessThan(P.size);
+        expect(Math.max(rocket.x, rocket.y, rocket.z)).toBeLessThan(P.size);
+        expect(Object.keys(view.icons[0].emblems)).toEqual(['rockets']);
     });
 
     test('A ROCKET IS DRAWN WHERE IT IS, pointing the way it is going, and not at all while it is in the visitor\'s face', () => {
@@ -527,7 +445,7 @@ describe('the view, on real three', () => {
         for (let i = 0; i < 60; i++) view.sync(at([], [rocket]), 0, EYE);
         expect(view.dark.active()).toBe(laid);
         // Each puff is on its path, behind it, and is a puff of trail: a
-        // few meters across, not the cloud a flak shell or a blast leaves.
+        // few meters across, not the cloud a blast leaves.
         view.update(0.2, EYE);
         for (let i = 0; i < laid; i++) {
             const e = matrixAt(view.dark.mesh, i).elements;
@@ -550,78 +468,22 @@ describe('the view, on real three', () => {
         expect(view.dark.active()).toBe(one + 1);
     });
 
-    test('THE LANCE: one line from the muzzle to the end of its reach, drawn at once', () => {
-        const origin = [0, EYE.y - 0.42, -2.1];
-        const end = [60, 40, -700];
-        expect(view.state().beams).toBe(0);
-        view.beam(origin, end);
-        view.update(1 / 60, EYE);
-        expect(view.state().beams).toBe(1);
-        const B = LOOK.beam;
-        for (let i = 0; i < B.segments * PER_SEGMENT; i++) expect([i, drawn(view.beamMesh, i)]).toEqual([i, true]);
-        expect(drawn(view.beamMesh, B.segments * PER_SEGMENT)).toBe(false);
-        // The first stretch is at the muzzle and the last at the far end.
-        const segments = beamSegments(origin, end, B.segments);
-        const mid = (s) => [0, 1, 2].map((k) => (s.head[k] + s.tail[k]) / 2);
-        const first = matrixAt(view.beamMesh, 1).elements;
-        const last = matrixAt(view.beamMesh, (B.segments - 1) * PER_SEGMENT + 1).elements;
-        mid(segments[0]).forEach((v, k) => expect(first[12 + k]).toBeCloseTo(v, 3));
-        mid(segments[B.segments - 1]).forEach((v, k) => expect(last[12 + k]).toBeCloseTo(v, 3));
-        // A halo round a brighter, narrower core.
-        const width = (index) => Math.hypot(...matrixAt(view.beamMesh, index).elements.slice(0, 3));
-        expect(width(0)).toBeGreaterThan(width(1) * 3);
-        expect(colorAt(view.beamMesh, 1).g).toBeGreaterThan(colorAt(view.beamMesh, 0).g);
-    });
-
-    test('it goes INTO the fog: dimmer the further out, and still lit at its far end', () => {
-        view.beam([0, EYE.y - 0.42, -2.1], [0, EYE.y, -740]);
-        view.update(1 / 600, EYE);
-        const B = LOOK.beam;
-        const core = (segment) => colorAt(view.beamMesh, segment * PER_SEGMENT + 1).r;
-        expect(core(0)).toBeGreaterThan(core(5));
-        expect(core(5)).toBeGreaterThan(core(B.segments - 1));
-        const full = new THREE.Color(B.coreColor).r * beamAt(1 / 600, B);
-        expect(core(B.segments - 1) / full).toBeCloseTo(B.floor, 3);
-        expect(core(0) / full).toBeCloseTo(1, 3);
-    });
-
-    test('it fades and is gone, and a clock that stands still keeps it as it is', () => {
-        view.beam([0, EYE.y - 0.42, -2.1], [0, 40, -500]);
-        view.update(0.05, EYE);
-        const early = colorAt(view.beamMesh, 1).r;
-        view.update(0, EYE);
-        expect(colorAt(view.beamMesh, 1).r).toBe(early);
-        view.update(0.2, EYE);
-        expect(colorAt(view.beamMesh, 1).r).toBeLessThan(early);
-        view.update(LOOK.beam.life, EYE);
-        expect(view.state().beams).toBe(0);
-        for (let i = 0; i < LOOK.beam.segments * PER_SEGMENT; i++) expect(drawn(view.beamMesh, i)).toBe(false);
-    });
-
-    test('the pool of lines never grows: a third reuses the first', () => {
-        for (let i = 0; i < 3; i++) view.beam([0, 12, -2], [i * 10, 40, -500]);
-        view.update(1 / 60, EYE);
-        expect(view.state().beams).toBe(LOOK.beam.pool);
-        expect(view.beamMesh.count).toBe(LOOK.beam.pool * LOOK.beam.segments * PER_SEGMENT);
-    });
-
-    test('a rocket\'s burst is fire and the smoke it leaves, and a flak shell\'s is a dark puff with a small light in it', () => {
+    test('a rocket\'s burst is fire and the smoke it leaves, and one on a titan burns on there, with smoke climbing off it', () => {
         view.blast([20, 40, -200]);
         expect([view.glow.active(), view.dark.active()]).toEqual([1, 1]);
-        view.airburst([0, 60, -150]);
+        view.struck([20, 40, -200]);
         expect([view.glow.active(), view.dark.active()]).toEqual([2, 2]);
         // Each is the kind the config names, by its size once it has grown.
         view.update(0.2, EYE);
         const size = (pool, index) => Math.hypot(...matrixAt(pool.mesh, index).elements.slice(0, 3));
         expect(size(view.glow, 0)).toBeGreaterThan(LOOK.glow.rocketBlast.size * 0.4);
         expect(size(view.dark, 0)).toBeGreaterThan(LOOK.dark.rocketSmoke.size * 0.3);
-        expect(size(view.glow, 1)).toBeLessThan(LOOK.glow.flakCore.size * 1.01);
-        expect(size(view.dark, 1)).toBeLessThan(LOOK.dark.flak.size * 1.01);
-        expect(size(view.dark, 1)).toBeGreaterThan(LOOK.glow.flakCore.size);
-        // The flash is gone long before the puff.
-        view.update(LOOK.glow.flakCore.life, EYE);
-        expect(drawn(view.glow.mesh, 1)).toBe(false);
-        expect(drawn(view.dark.mesh, 1)).toBe(true);
+        expect(size(view.glow, 1)).toBeLessThan(LOOK.glow.rocketFire.size * 1.01);
+        // The blast is gone before what burns on after it, which climbs.
+        view.update(LOOK.glow.rocketBlast.life, EYE);
+        expect(drawn(view.glow.mesh, 0)).toBe(false);
+        expect(drawn(view.glow.mesh, 1)).toBe(true);
+        expect(matrixAt(view.glow.mesh, 1).elements[13]).toBeGreaterThan(40 + LOOK.glow.rocketFire.rise);
     });
 
     test('what glows is added to the frame and smoke is taken away from it, each with its own fog', () => {
@@ -630,8 +492,7 @@ describe('the view, on real three', () => {
         expect(view.glow.material.blending).toBe(THREE.AdditiveBlending);
         expect(view.dark.material.blending).toBe(THREE.SubtractiveBlending);
         expect(view.dark.material.premultipliedAlpha).toBe(true);
-        expect(view.beamMaterial.blending).toBe(THREE.AdditiveBlending);
-        for (const material of [view.glow.material, view.dark.material, view.beamMaterial]) {
+        for (const material of [view.glow.material, view.dark.material]) {
             expect(material.fog).toBe(false);
             expect(material.userData.selfFog).toBe(true);
             expect(material.depthWrite).toBe(false);
@@ -642,17 +503,16 @@ describe('the view, on real three', () => {
 
     test('a new run puts everything away, and a rocket in the new run starts its trail from the gun', () => {
         const rocket = flying(200);
-        view.sync(at([icon('flak')], [rocket]), 0.1, EYE);
-        view.beam([0, 12, -2], [0, 40, -500]);
+        view.sync(at([icon('rockets')], [rocket]), 0.1, EYE);
         view.blast([0, 30, -200]);
+        view.struck([0, 30, -200]);
         view.update(1 / 60, EYE);
         expect(view.state().bursts).toBeGreaterThan(0);
         view.clear();
-        expect(view.state()).toEqual({ icons: 0, ticks: 0, turn: 0, rockets: 0, beams: 0, bursts: 0 });
+        expect(view.state()).toEqual({ icons: 0, ticks: 0, turn: 0, rockets: 0, bursts: 0, lit: 0 });
         expect(view.icons[0].group.visible).toBe(false);
         expect(view.rockets[0].visible).toBe(false);
         expect(drawn(view.flares, 0)).toBe(false);
-        expect(drawn(view.beamMesh, 1)).toBe(false);
         // The same rocket object, seen again, owes its whole trail again.
         view.sync(at([], [rocket]), 0, EYE);
         expect(view.dark.active()).toBe(Math.floor((200 - LOOK.rocket.trailFrom) / LOOK.rocket.trailEvery) + 1);
@@ -670,11 +530,8 @@ describe('the view, on real three', () => {
 });
 
 describe('AS IT SHIPS, WITH THE FOG OFF', () => {
-    test('a rocket\'s glow and the lance\'s line are seen whole all the way out', () => {
+    test('a rocket\'s glow is seen whole all the way out', () => {
         expect(SHIPPED.fog.on).toBe(false);
-        for (const distance of [40, 300, 700]) {
-            expect(rocketGlow(distance, SHIPPED).strength).toBe(1);
-            expect(beamVisibility(distance, SHIPPED)).toBe(1);
-        }
+        for (const distance of [40, 300, 700]) expect(rocketGlow(distance, SHIPPED).strength).toBe(1);
     });
 });

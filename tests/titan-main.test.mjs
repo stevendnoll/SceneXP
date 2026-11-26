@@ -87,11 +87,11 @@ describe('a visitor at the page', () => {
             expect(main.getState()).toMatchObject({ phase: 'playing', card: null, difficulty: 'medium' });
             expect(cardsUp()).toEqual([]);
             for (const id of ['game-hud', 'fire-btn', 'pause-btn', 'call-buttons']) expect([id, shown(id)]).toEqual([id, true]);
-            expect(run()).toMatchObject({ time: 0, health: 100, felled: 0, total: 9, belt: CONFIG.gun.belt, weapon: 'mg', fired: 0 });
+            expect(run()).toMatchObject({ time: 0, health: 100, felled: 0, total: CONFIG.waves.medium.length, belt: CONFIG.gun.belt, weapon: 'mg', fired: 0 });
             // The HUD says the same.
             main.frame(STEP);
             expect(text('run-level')).toBe('Medium');
-            expect(text('titans-left')).toBe('9');
+            expect(text('titans-left')).toBe(String(CONFIG.waves.medium.length));
             expect(text('health-number')).toBe('100');
             expect(text('belt-count')).toBe(String(CONFIG.gun.belt));
             expect(text('radio-count')).toBe('3 of 3');
@@ -107,7 +107,7 @@ describe('a visitor at the page', () => {
             await boot({ stored: { [KEYS.difficulty]: 'hard' } });
             expect(['easy', 'medium', 'hard'].map((l) => dom.el(`level-${l}`).checked)).toEqual([false, false, true]);
             start();
-            expect(run().total).toBe(14);
+            expect(run().total).toBe(CONFIG.waves.hard.length);
         });
 
         test('focus is taken off the button, so Space is the trigger and not a second press of it', async () => {
@@ -329,7 +329,7 @@ describe('a visitor at the page', () => {
             play(first.at + 0.1);
             const sim = main.__test__.sim();
             expect(sim.state.icons).toHaveLength(1);
-            expect(text('hud-notice')).toBe('New weapon: Rockets. Shoot its icon to take it.');
+            expect(text('hud-notice')).toBe('Rockets are up. Shoot the icon to take them.');
             // Where the icon is on the glass, with the gun where it is.
             const frame = { width: dom.windowStub.innerWidth, height: dom.windowStub.innerHeight };
             const aspect = frame.width / frame.height;
@@ -542,8 +542,13 @@ describe('a visitor at the page', () => {
             // The aircraft are in the air for the last of it.
             play(CONFIG.radio.air.delay - 4.1 - 1);
             expect(strike().aircraft).toBe(2);
-            // It lands: the marker goes, and the blasts are still walking.
+            // Nothing on the field glows of itself before it lands: embers
+            // come only from rockets and the strike's own blasts.
+            expect(main.getState().motes.hot).toBe(0);
+            // It lands: the marker goes, and the blasts are still walking,
+            // each throwing wreckage, dust and embers (Steve's QA, 2026-11-25).
             play(1.1);
+            expect(main.getState().motes.hot).toBeGreaterThan(0);
             expect(strike().marked).toBe(false);
             expect(strike().cues).toBeGreaterThan(0);
             expect(dom.el('strike-count').classList.contains('hidden')).toBe(true);
@@ -642,7 +647,7 @@ describe('a visitor at the page', () => {
         const sim = () => main.__test__.sim();
         const marks = () => dom.el('icon-marks').children;
         const up = (node) => !node.classList.contains('hidden');
-        const NONE = { icons: 0, ticks: 0, turn: 0, rockets: 0, beams: 0, bursts: 0 };
+        const NONE = { icons: 0, ticks: 0, turn: 0, rockets: 0, bursts: 0, lit: 0 };
         const FIRST = CONFIG.pickups.easy[0];
         /** Play to just after the first icon of an Easy run appears, with nobody firing. */
         const untilIcon = () => {
@@ -677,7 +682,7 @@ describe('a visitor at the page', () => {
             expect(marks().map(up)).toEqual([true, false]);
             expect(marks()[0].children[0].className).toBe('icon-glyph rockets');
             expect(marks()[0].children[1].textContent).toBe('Rockets');
-            expect(text('hud-notice')).toBe('New weapon: Rockets. Shoot its icon to take it.');
+            expect(text('hud-notice')).toBe('Rockets are up. Shoot the icon to take them.');
             play(CONFIG.pickups.live / 2);
             expect(weapons().ticks).toBe(CONFIG.weaponView.icon.ring.ticks / 2);
         });
@@ -765,61 +770,102 @@ describe('a visitor at the page', () => {
             expect(main.getState().rounds).toBe(0);
         });
 
-        test('THE LANCE: one line for each shot, up for under half a second, and no tracer', async () => {
+        test('A ROCKET ON A TITAN (Steve\'s QA, 2026-11-25: "flashier damage"): a wound burned into it, stone and embers thrown off it, fire on it, and a knock at the seat', async () => {
             await boot();
             start('easy');
-            play(1);
-            hand('lance');
+            // The first walker, well out on the plain.
+            play(40);
+            const titan = sim().state.titans[0];
+            expect(titan.state).toBe('walking');
+            hand('rockets');
+            const before = { motes: { ...main.getState().motes }, wounds: main.getState().wounds, glow: weapons().bursts };
+            expect(before.wounds).toBe(0);
+            main.__test__.aim().set(aimAtBox(sim(), titan, 'chest', CONFIG).yaw, aimAtBox(sim(), titan, 'chest', CONFIG).pitch);
+            key('Space');
+            main.frame(STEP);
+            keyUp('Space');
+            // A walker some three hundred meters out: a couple of seconds.
+            let shaken = 0;
+            for (let i = 0; i < 4 * HZ && main.getState().wounds === 0; i++) {
+                main.frame(STEP);
+                shaken = Math.max(shaken, main.getState().shake);
+            }
+            const after = main.getState();
+            expect(after.wounds).toBe(1);
+            expect(titan.hp).toBeLessThan(titan.maxHp);
+            // Stone and embers in the air, and the blast and what burns on.
+            expect(after.motes.solid - before.motes.solid).toBeGreaterThan(0);
+            expect(after.motes.hot - before.motes.hot).toBeGreaterThan(0);
+            expect(after.motes.emitted - before.motes.emitted).toBeGreaterThanOrEqual(
+                Math.round(CONFIG.motes.chunks.pieces + CONFIG.motes.chunks.embers + CONFIG.motes.chunks.dust) * 0.4
+            );
+            // The rules rock it.
+            expect(titan.reel).not.toBeNull();
+            // Its blast's fire is gone in a second, and the fire on the face
+            // it struck still burns.
+            play(CONFIG.weaponView.glow.rocketBlast.life + 0.1);
+            expect(weapons().lit).toBeGreaterThan(0);
+            play(CONFIG.weaponView.glow.rocketFire.life);
+            expect(weapons().lit).toBe(0);
+            // A rocket into the plain makes no wound, and nothing burns on
+            // after its blast.
+            const plain = main.getState();
+            aimAt([-150, 0, -250]);
+            key('Space');
+            main.frame(STEP);
+            keyUp('Space');
+            let landed = false;
+            for (let i = 0; i < 4 * HZ && !landed; i++) {
+                main.frame(STEP);
+                landed = weapons().lit > 0;
+            }
+            expect(landed).toBe(true);
+            play(CONFIG.weaponView.glow.rocketBlast.life + 0.1);
+            expect(weapons().lit).toBe(0);
+            expect(main.getState().wounds).toBe(plain.wounds);
+        });
+
+        test('MORE ROCKETS: an icon taken with rockets in hand adds a load, says how many, and the gun does not dip', async () => {
+            await boot();
+            untilIcon();
+            hand('rockets');
             aimAt([0, 0, -300]);
             key('Space');
             main.frame(STEP);
             keyUp('Space');
-            expect(run().fired).toBe(1);
-            expect(weapons().beams).toBe(1);
-            expect(main.getState().tracers).toBe(0);
-            play(CONFIG.weaponView.beam.life + 0.05);
-            expect(weapons().beams).toBe(0);
-        });
-
-        test('FLAK: a tracer for each shell, and a puff where it bursts', async () => {
-            await boot();
-            start('easy');
-            play(1);
-            hand('flak');
-            aimAt([0, 0, -200]);
+            const left = sim().state.gun.shots;
+            expect(left).toBe(CONFIG.weapons.rockets.shots - 1);
+            play(0.1);
+            const icon = sim().state.icons[0];
+            aimAt(icon.point);
             key('Space');
-            play(0.6);
+            for (let i = 0; i < HZ && sim().state.icons.length; i++) main.frame(STEP);
             keyUp('Space');
-            // Four a second: one at once, and one each quarter second after.
-            expect(run().fired).toBe(3);
-            expect(main.getState().rounds).toBe(run().fired);
-            // Two hundred meters at three hundred a second: the first has burst.
-            play(0.4);
-            expect(weapons().bursts).toBeGreaterThan(0);
-            expect(weapons().rockets).toBe(0);
-            play(3);
-            expect(weapons()).toEqual(NONE);
+            expect(sim().state.icons).toHaveLength(0);
+            const shots = sim().state.gun.shots;
+            // The one that took it was fired from the load in hand.
+            expect(shots).toBe(left - 1 + CONFIG.weapons.rockets.shots);
+            expect(text('hud-notice')).toBe(`${CONFIG.weapons.rockets.shots} more rockets. ${shots} in hand.`);
+            expect(text('belt-count')).toBe(String(shots));
+            expect(main.getState().gunPose).toMatchObject({ weapon: 'rockets', dip: 0 });
         });
 
         test('A PAUSE HOLDS EVERYTHING IN THE AIR: the rocket, its smoke, and the gun half way through its dip', async () => {
             await boot();
             start('easy');
             play(1);
-            giveWeapon(sim().state.gun, 'rockets', CONFIG, [], { now: true });
-            play(CONFIG.weaponView.gun.swap.seconds * 0.3);
+            hand('rockets');
+            // The last rocket of the load: fired, the machine gun comes back,
+            // and the gun dips for it while the rocket is in the air.
+            sim().state.gun.shots = 1;
             aimAt([0, 0, -400]);
             key('Space');
             main.frame(STEP);
             keyUp('Space');
             play(0.4);
-            hand('lance');
-            key('Space');
-            main.frame(STEP);
-            keyUp('Space');
-            giveWeapon(sim().state.gun, 'flak', CONFIG, []);
-            play(0.1);
             const before = { weapons: weapons(), pose: main.getState().gunPose };
-            expect(before.weapons).toMatchObject({ rockets: 1, beams: 1 });
+            expect(before.weapons).toMatchObject({ rockets: 1 });
+            expect(before.weapons.bursts).toBeGreaterThan(0);
             expect(before.pose.dip).toBeGreaterThan(0);
             dom.el('pause-btn').click();
             play(20);
@@ -862,10 +908,10 @@ describe('a visitor at the page', () => {
             await boot();
             start('easy');
             play(1);
-            hand('lance');
+            hand('rockets');
             aimAt([0, 0, -300]);
             key('Space');
-            play(CONFIG.weapons.lance.shots / CONFIG.weapons.lance.perSecond + 0.2);
+            play(CONFIG.weapons.rockets.shots / CONFIG.weapons.rockets.perSecond + 0.2);
             expect(run().weapon).toBe('mg');
             keyUp('Space');
             play(CONFIG.weaponView.gun.swap.seconds + 0.1);
@@ -1188,7 +1234,7 @@ describe('a visitor at the page', () => {
             dom.el('restart-btn').click();
             expect(main.getState()).toMatchObject({ phase: 'playing', card: null, difficulty: 'medium', result: null });
             expect(run()).toEqual({
-                time: 0, step: 0, health: 100, felled: 0, total: 9, released: 0, belt: CONFIG.gun.belt,
+                time: 0, step: 0, health: 100, felled: 0, total: CONFIG.waves.medium.length, released: 0, belt: CONFIG.gun.belt,
                 weapon: 'mg', fired: 0, titans: 0, rocks: 0, shotDown: 0, landed: 0, used: { ammo: 0, repair: 0, air: 0 }
             });
             expect(main.getState().yaw).toBe(0);
@@ -1198,7 +1244,7 @@ describe('a visitor at the page', () => {
             expect(run().fired).toBe(0);
             main.frame(STEP);
             expect(text('radio-count')).toBe('3 of 3');
-            expect(text('titans-left')).toBe('9');
+            expect(text('titans-left')).toBe(String(CONFIG.waves.medium.length));
         });
 
         test('Change difficulty leaves the run for the briefing, and the next run is the one chosen', async () => {
@@ -1214,7 +1260,7 @@ describe('a visitor at the page', () => {
             play(3);
             expect(run()).toBeNull();
             start('hard');
-            expect(run()).toMatchObject({ total: 14, time: 0 });
+            expect(run()).toMatchObject({ total: CONFIG.waves.hard.length, time: 0 });
             expect(main.getState().difficulty).toBe('hard');
         });
     });

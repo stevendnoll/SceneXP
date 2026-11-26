@@ -17,6 +17,15 @@
  * more it is hurt. And when it has fallen it does not vanish: it crumbles,
  * a piece at a time, for as long as the rules let it lie.
  *
+ * A ROCKET LEAVES A WOUND (Steve's QA, 2026-11-25: "flashier damage when a
+ * rocket strikes a titan"). A slab of light laid flat on the face of the box
+ * the blast struck, white hot, cooling through orange and red to a dark
+ * scorch that stays until a newer one takes its place (`look.wound`). It
+ * stands proud of the stone by more than a plate does, so a plate never
+ * hides one. All of a titan's wounds are one draw: an instanced box, placed
+ * each frame from the rules' own frames for the pose, so a wound rides the
+ * bone it is on exactly as the rules score it.
+ *
  * THE APEX HAS A SILHOUETTE OF ITS OWN: a ridge down its back and a slab
  * on each shoulder. They are made for every view and shown only when the
  * view is an apex's.
@@ -34,7 +43,8 @@
  * `userData.selfFog` for tests/titan-fog.
  */
 
-import { BONES, SEAMS, boxOf, seamBoxOf, kneeBoxOf, framesOf, soleOf } from './rig.min.js';
+import { BONES, SEAMS, boxOf, seamBoxOf, kneeBoxOf, framesOf, soleOf, pointIn } from './rig.min.js';
+import { shapesOf } from './zones.min.js';
 import { seamVisibility } from './field.min.js';
 import { rockUnit, pieceOn, plateStands, seamHeat, crumbleAt } from './stone.min.js';
 
@@ -69,6 +79,61 @@ export function seamColorAt(distance, stages, seamColor, fogColor, fog = null) {
         out.push(far + (near - far) * k);
     }
     return out;
+}
+
+/**
+ * Where a wound lies on the box a blast struck (a zones.js shape, `{ center,
+ * half }` in the bone's own frame), from the point it struck there,
+ * `local`: `{ center, size, face }` in that frame. Flat on the face the
+ * point is furthest out through for the box's size (`face` is that axis),
+ * `size` meters across and never wider than the face nor hanging over its
+ * edge, and `depth` through, half of it in the stone and half proud of it.
+ */
+export function woundOn(shape, local, size, depth) {
+    let face = 0;
+    let most = -Infinity;
+    for (let i = 0; i < 3; i++) {
+        const out = Math.abs(local[i] - shape.center[i]) / shape.half[i];
+        if (out > most) {
+            most = out;
+            face = i;
+        }
+    }
+    const center = [];
+    const across = [];
+    for (let i = 0; i < 3; i++) {
+        if (i === face) {
+            center.push(shape.center[i] + (local[i] >= shape.center[i] ? 1 : -1) * shape.half[i]);
+            across.push(depth);
+            continue;
+        }
+        const wide = Math.min(size, shape.half[i] * 2);
+        const room = shape.half[i] - wide / 2;
+        center.push(Math.min(shape.center[i] + room, Math.max(shape.center[i] - room, local[i])));
+        across.push(wide);
+    }
+    return { center, size: across, face };
+}
+
+/** A wound's color `age` seconds after the blast, as 0xrrggbb, between the
+ *  config's `heat` stops (`[seconds, 0xrrggbb]`, in time order): the first
+ *  before it began, the last once it has cooled. */
+export function woundHeat(age, heat) {
+    if (!(age > heat[0][0])) return heat[0][1];
+    for (let i = 1; i < heat.length; i++) {
+        const [at, color] = heat[i];
+        if (age >= at) continue;
+        const [was, from] = heat[i - 1];
+        const u = (age - was) / (at - was);
+        let out = 0;
+        for (const shift of [16, 8, 0]) {
+            const a = (from >> shift) & 255;
+            const b = (color >> shift) & 255;
+            out |= Math.round(a + (b - a) * u) << shift;
+        }
+        return out;
+    }
+    return heat[heat.length - 1][1];
 }
 
 /** How dark a foot's blot is, from the sole's height: full on the ground,
@@ -166,10 +231,32 @@ export function createTitanView(build, config) {
         blots[which] = blot;
     }
 
+    // The wounds the rockets leave (`look.wound`): one instanced box, a slot
+    // each, the oldest given up to the newest. `{ bone, box, born }` each,
+    // `box` in the bone's own frame (`woundOn`).
+    const W = look.wound;
+    const woundMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
+    woundMaterial.userData.selfFog = true;
+    const woundMesh = new THREE.InstancedMesh(cube, woundMaterial, W.count);
+    woundMesh.name = 'wounds';
+    woundMesh.frustumCulled = false;
+    const woundMatrix = new THREE.Matrix4();
+    const woundTint = new THREE.Color();
+    const woundGone = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (let i = 0; i < W.count; i++) {
+        woundMesh.setMatrixAt(i, woundGone);
+        // A color from the start, so the first wound compiles nothing.
+        woundMesh.setColorAt(i, woundTint.setRGB(0, 0, 0));
+    }
+    group.add(woundMesh);
+    let wounds = [];
+    let nextWound = 0;
+    let shapes = [];
+
     // `shed` is the plates that broke away on the last `apply`: where each
     // was, how wide, and which way is out from the body, for whoever throws
     // its pieces into the air (motes.js plateOf).
-    const view = { group, bones, blots, seam, stone, plates, crests, pieces, build: null, lost: 0, shed: [] };
+    const view = { group, bones, blots, seam, stone, plates, crests, pieces, woundMesh, build: null, lost: 0, shed: [] };
     const where = new THREE.Vector3();
     // What the last frame did to it, so a frame that changes nothing writes
     // nothing.
@@ -216,14 +303,35 @@ export function createTitanView(build, config) {
         shownShare = null;
         crumbled = 0;
         view.lost = 0;
+        // No wound of the last titan's is carried over.
+        shapes = shapesOf(next);
+        wounds = [];
+        nextWound = 0;
+        for (let i = 0; i < W.count; i++) woundMesh.setMatrixAt(i, woundGone);
+        woundMesh.instanceMatrix.needsUpdate = true;
         const radius = (next.footFront + next.footBack) * look.blot.radius;
         for (const which of ['L', 'R']) blots[which].scale.set(radius, radius, 1);
     }
 
     /**
+     * A rocket struck it (sim.js `hit`): `shape` is the name of the box it
+     * struck and `local` the point on it, in its bone's own frame, and
+     * `time` the clock `apply` is given. Returns whether a wound was laid.
+     */
+    function wound(shape, local, time) {
+        const box = shapes.find((one) => one.name === shape);
+        if (!box || !Array.isArray(local)) return false;
+        const scale = view.build.height / 100;
+        wounds[nextWound] = { bone: box.bone, box: woundOn(box, local, W.size * scale, W.depth * scale), born: time };
+        nextWound = (nextWound + 1) % W.count;
+        return true;
+    }
+
+    /**
      * Pose and place it. `state` is what else the rules say of it: `share`,
-     * how much of its health is left (1 if not said), and `crumble`, how
-     * far a fallen one is through falling apart, 0 to 1.
+     * how much of its health is left (1 if not said), `crumble`, how far a
+     * fallen one is through falling apart, 0 to 1, and `time`, the clock its
+     * wounds cool by (the rules', so a pause holds them).
      */
     function apply(pose, place, state = {}) {
         const made = view.build;
@@ -293,10 +401,40 @@ export function createTitanView(build, config) {
             blot.position.set(sole[0], 0.3, sole[2]);
             blot.material.opacity = blotOpacity(sole[1], look.blot);
         }
+
+        // Each wound on its bone where the rules have that bone now, at its
+        // heat, dimmed for its distance as a seam is. Gone as it crumbles.
+        if (wounds.length) {
+            const time = state.time || 0;
+            wounds.forEach((one, i) => {
+                if (!one || crumble > 0) {
+                    woundMesh.setMatrixAt(i, woundGone);
+                    return;
+                }
+                const frame = frames[one.bone];
+                const m = frame.m;
+                const [sx, sy, sz] = one.box.size;
+                const at = pointIn(frame, one.box.center);
+                woundMatrix.set(
+                    m[0] * sx, m[1] * sy, m[2] * sz, at[0],
+                    m[3] * sx, m[4] * sy, m[5] * sz, at[1],
+                    m[6] * sx, m[7] * sy, m[8] * sz, at[2],
+                    0, 0, 0, 1
+                );
+                woundMesh.setMatrixAt(i, woundMatrix);
+                const [r, g, b] = seamColorAt(range, config.stages, woundHeat(time - one.born, W.heat), config.fog.color, config.fog);
+                woundMesh.setColorAt(i, woundTint.setRGB(r, g, b, THREE.SRGBColorSpace));
+            });
+            woundMesh.instanceMatrix.needsUpdate = true;
+            if (woundMesh.instanceColor) woundMesh.instanceColor.needsUpdate = true;
+        }
     }
 
     rebuild(build);
     view.apply = apply;
     view.rebuild = rebuild;
+    view.wound = wound;
+    /** How many wounds it wears, for the suite and the QA hook. */
+    view.wounds = () => wounds.filter(Boolean).length;
     return view;
 }

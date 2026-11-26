@@ -87,9 +87,26 @@ function play(difficulty, lifeOf, seconds = 1500) {
 const SOUND = { limit: 0, lane: 0, crowded: 0 };
 
 describe('the three lists', () => {
-    test('five, nine and fourteen titans, the apex included (PRD 12)', () => {
-        expect(DIFFICULTIES.map((d) => CONFIG.waves[d].length)).toEqual([5, 9, 14]);
-        expect(totalOf(createWaves(CONFIG.waves.hard))).toBe(14);
+    test('five, thirteen and nineteen titans, the apex included (PRD 12, and Steve\'s QA of 2026-11-25: more on Medium and Hard)', () => {
+        expect(DIFFICULTIES.map((d) => CONFIG.waves[d].length)).toEqual([5, 13, 19]);
+        expect(totalOf(createWaves(CONFIG.waves.hard))).toBe(19);
+    });
+
+    test('MORE, NOT DIFFERENT: the lists Medium and Hard had are where they were, and the new titans come before the last two and the apex', () => {
+        // What a visitor learned of the first minutes of a list still holds.
+        const before = {
+            medium: ['walker 3 2', 'walker 5 45', 'strider 1 26', 'brute 4 26', 'walker 3 24', 'brute 2 26', 'strider 5 24'],
+            hard: [
+                'walker 3 2', 'walker 5 45', 'strider 1 24', 'brute 4 24', 'walker 2 22', 'strider 3 22', 'walker 5 22',
+                'brute 4 24', 'strider 1 22', 'walker 3 22', 'brute 2 24', 'walker 5 22', 'strider 1 22'
+            ]
+        };
+        for (const [level, kept] of Object.entries(before)) {
+            const list = CONFIG.waves[level].map((entry) => `${entry.kind} ${entry.lane} ${entry.gap}`);
+            expect(list.slice(0, kept.length)).toEqual(kept);
+            // The two before the apex take lanes one and five, so it has the middle.
+            expect(CONFIG.waves[level].slice(-3, -1).map((entry) => entry.lane).sort()).toEqual([1, 5]);
+        }
     });
 
     test('the first is a walker down the middle, soon, and the visitor has it to themselves', () => {
@@ -305,8 +322,10 @@ describe('CHAOS (Steve\'s QA, 2026-11-25: "3x the number of titans but the user 
     const LIST = CONFIG.waves.chaos;
     const LEVEL = CONFIG.difficulty.chaos;
 
-    test('three times Medium\'s titans, eight out at once (two to a lane), faster than Hard, one apex and it is last, and every kind met', () => {
-        expect(LIST).toHaveLength(3 * CONFIG.waves.medium.length);
+    test('three times Medium\'s nine, eight out at once (two to a lane), faster than Hard, one apex and it is last, and every kind met', () => {
+        // Three times Medium as Medium was when Chaos was made. Medium has
+        // thirteen since (2026-11-25), and Chaos was left as it was.
+        expect(LIST).toHaveLength(27);
         // Steve's QA, 2026-11-25: "way too easy, we need more simultaneous
         // titans and the titans could be a little faster".
         expect(LEVEL.perLane).toBe(2);

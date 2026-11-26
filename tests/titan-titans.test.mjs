@@ -22,7 +22,7 @@ const { jointsOf } = await import('../www/titan/js/rig.js');
 const { lowestOf, walkPlacement, plantedSpot } = await import('../www/titan/js/gait.js');
 const {
     createTitan, stepTitan, hurtTitan, poseOf, isLiving, waitOf, halfWidthOf, laneOf, crowds, fallFor,
-    stanceOf, kneelWeight, fallWeight
+    stanceOf, kneelWeight, fallWeight, reelOf, reelBy, REELS
 } = await import('../www/titan/js/titans.js');
 
 const KINDS = Object.keys(CONFIG.titans.kinds);
@@ -396,9 +396,9 @@ describe('dying', () => {
 
     test('the killing blow chooses the fall (PRD 8.8.3)', () => {
         expect(fallFor('head', 'mg')).toBe('topple');
-        expect(fallFor('neck', 'lance')).toBe('topple');
+        expect(fallFor('neck', 'mg')).toBe('topple');
         expect(fallFor('knee', 'mg')).toBe('crumple');
-        expect(fallFor('chest', 'flak')).toBe('crumple');
+        expect(fallFor('chest', 'mg')).toBe('crumple');
         expect(fallFor('body', 'mg')).toBe('crumple');
         // A blast is a blast wherever it landed.
         expect(fallFor('head', 'rockets')).toBe('blast');
@@ -644,6 +644,101 @@ describe('WHERE IT IS: the pose the rules score and the view draws', () => {
         expect(kneelWeight(s.down - 0.01, s)).toBe(1);
         expect(kneelWeight(s.down + s.rise / 2, s)).toBeCloseTo(0.5, 12);
         expect(kneelWeight(s.down + s.rise, s)).toBe(0);
+    });
+});
+
+describe('A BLAST ROCKS IT (config `reel`; Steve\'s QA, 2026-11-25: "flashier damage when a rocket strikes a titan")', () => {
+    const R = CONFIG.reel;
+    const chestOf = (titan) => poseOf(titan, CONFIG).pose.chest;
+
+    test('only a blast: a rocket, a jet or truck going up, an air strike. A round does not, nor a blast too far off to matter', () => {
+        expect([...REELS].sort()).toEqual(['air', 'fuel', 'rockets']);
+        for (const cause of ['mg', 'rockets', 'fuel', 'air']) {
+            const titan = atLine();
+            hurtTitan(titan, { amount: R.full, zone: 'chest', side: null, cause, away: 1 }, CONFIG, []);
+            expect([cause, titan.reel !== null]).toEqual([cause, cause !== 'mg']);
+        }
+        const edge = atLine();
+        hurtTitan(edge, { amount: R.full * R.least * 0.9, zone: 'body', side: null, cause: 'rockets', away: 1 }, CONFIG, []);
+        expect(edge.reel).toBeNull();
+        // Nor one that kills it: it falls from where it stood.
+        const last = atLine();
+        hurtTitan(last, { amount: last.hp, zone: 'chest', side: null, cause: 'rockets', away: 1 }, CONFIG, []);
+        expect(last.fall).not.toBeNull();
+        expect(last.reel).toBeNull();
+    });
+
+    test('back and over, away from the blast, all of it at `up` and none of it once `back` has gone by, and then forgotten', () => {
+        for (const away of [1, -1]) {
+            const titan = atLine();
+            const still = chestOf(titan);
+            reelBy(titan, R.full * 2, away, CONFIG);
+            expect(reelOf(titan.reel, R)).toEqual({ x: 0, z: 0 });
+            const head = poseOf(titan, CONFIG).pose.head;
+            run(titan, R.up);
+            const top = chestOf(titan);
+            expect(top.x - still.x).toBeCloseTo(-R.lean, 2);
+            expect((top.z || 0) - (still.z || 0)).toBeCloseTo(R.tip * away, 2);
+            // The head goes `head` as far again, on top of the chest.
+            const nod = poseOf(titan, CONFIG).pose.head;
+            expect(nod.x - (head.x || 0)).toBeCloseTo(-R.lean * R.head, 2);
+            expect((nod.z || 0) - (head.z || 0)).toBeCloseTo(R.tip * R.head * away, 2);
+            run(titan, R.back * 0.5);
+            const half = reelOf(titan.reel, R);
+            expect(Math.abs(half.z)).toBeLessThan(R.tip * 0.75);
+            expect(Math.abs(half.z)).toBeGreaterThan(R.tip * 0.25);
+            run(titan, R.back * 0.5 + DT);
+            expect(titan.reel).toBeNull();
+            expect(chestOf(titan)).toEqual(still);
+        }
+    });
+
+    test('by how much the blast was worth, never more than the whole of it', () => {
+        const titan = atLine();
+        reelBy(titan, R.full * 0.5, 1, CONFIG);
+        titan.reel.t = R.up;
+        expect(reelOf(titan.reel, R).z).toBeCloseTo(R.tip * 0.5, 9);
+        reelBy(titan, R.full * 9, 1, CONFIG);
+        titan.reel.t = R.up;
+        expect(reelOf(titan.reel, R).z).toBeCloseTo(R.tip, 9);
+    });
+
+    test('A SECOND BLAST NEVER JUMPS IT: from wherever the first has it, even the other way, the lean moves on smoothly', () => {
+        const titan = atLine();
+        reelBy(titan, R.full, 1, CONFIG);
+        run(titan, R.up * 0.6);
+        let was = reelOf(titan.reel, R);
+        reelBy(titan, R.full, -1, CONFIG);
+        expect(reelOf(titan.reel, R)).toEqual(was);
+        // Step by step through the turn back the other way: no step moves
+        // it by more than its smooth turn does at its quickest (a sixth and
+        // a bit of a whole tip a step, over the `up` it has), where starting
+        // again from upright would have jumped it by over half of one.
+        expect(Math.abs(was.z)).toBeGreaterThan(R.tip * 0.5);
+        const quickest = (Math.abs(was.z) + R.tip) * 1.5 / R.up * DT;
+        let most = 0;
+        for (let i = 0; i < Math.round((R.up + R.back) / DT); i++) {
+            run(titan, DT);
+            const now = reelOf(titan.reel, R);
+            most = Math.max(most, Math.abs(now.z - was.z), Math.abs(now.x - was.x));
+            was = now;
+        }
+        expect(most).toBeLessThanOrEqual(quickest + 1e-9);
+        expect(most).toBeLessThan(R.tip * 0.3);
+        expect(titan.reel).toBeNull();
+    });
+
+    test('it rocks the chest and the head and nothing below: its feet stay where they are', () => {
+        const titan = make();
+        titan.walked = 200;
+        const before = joints(titan);
+        reelBy(titan, R.full, 1, CONFIG);
+        titan.reel.t = R.up;
+        const after = joints(titan);
+        for (const name of ['pelvis', 'hipL', 'hipR', 'kneeL', 'kneeR', 'ankleL', 'ankleR', 'soleL', 'soleR']) {
+            expect([name, dist(before[name], after[name]) < 1e-9]).toEqual([name, true]);
+        }
+        expect(dist(before.headTop, after.headTop)).toBeGreaterThan(3);
     });
 });
 

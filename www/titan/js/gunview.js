@@ -177,12 +177,12 @@ export function createGunView(camera, config) {
     feed.name = 'feed';
     put(feed, m.x + feedSpec.at[0], m.y + feedSpec.at[1], m.z + feedSpec.at[2]);
 
-    // The boxes each pickup weapon puts on the gun, placed from the muzzle
-    // as the can is, and hidden until that weapon is in hand.
+    // The boxes the pickup weapon (the rockets) puts on the gun, placed from
+    // the muzzle as the can is, and hidden until it is in hand.
     const weaponLook = config.weaponView.gun;
     const fitted = new THREE.MeshLambertMaterial({ color: weaponLook.color, flatShading: true });
     const bodies = {};
-    for (const weapon of ['rockets', 'flak', 'lance']) {
+    for (const weapon of ['rockets']) {
         bodies[weapon] = weaponLook[weapon].map((part) => {
             const mesh = new THREE.Mesh(new THREE.BoxGeometry(part.size[0], part.size[1], part.size[2]), fitted);
             mesh.name = `${weapon}-${part.name}`;

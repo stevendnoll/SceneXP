@@ -24,7 +24,11 @@
  * order a first run met them in, until rubble could hurt the line early.
  * A visitor who had not yet called for a repair was then still being told
  * to when the first icon came and went, and was told of the icon as it
- * vanished.) The rest are in the order a first run meets them.
+ * vanished.) THEN THE REPAIR, since the line is being hit: it came after
+ * the fuel tip, the aim and the ammunition until the titans walked faster
+ * (2026-11-25), when a Medium run nobody defended was lost before it was
+ * ever said, the fuel tip having come back each time the rubble's and the
+ * icon's stepped aside. The rest are in the order a first run meets them.
  *
  * A prompt becomes DUE the first time its moment comes and stays due until
  * its action is done. The one that shows is the earliest in the list that
@@ -41,7 +45,7 @@
  */
 
 /** The prompts, in the order they are taught. */
-export const PROMPTS = Object.freeze(['fire', 'rubble', 'pickup', 'fuel', 'aim', 'ammo', 'repair', 'air']);
+export const PROMPTS = Object.freeze(['fire', 'rubble', 'pickup', 'repair', 'fuel', 'aim', 'ammo', 'air']);
 
 /** Nothing taught yet. */
 export function createTeach() {

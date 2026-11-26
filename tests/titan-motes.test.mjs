@@ -16,7 +16,7 @@ import { loadRealThree } from './helpers/real-three.mjs';
 const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
 const {
     GRAVITY, moteAt, riseOf, throwFor, shareOf, splashOf, foamRingAt, footfallOf, breachOf, shatterOf, impactOf,
-    plateOf, collapseOf
+    plateOf, collapseOf, chunksOf, blastOf
 } = await import('../www/titan/js/motes.js');
 const { createMoteView } = await import('../www/titan/js/moteview.js');
 const { buildScene } = await import('../www/titan/js/stage.js');
@@ -386,6 +386,101 @@ describe('the ground breaks, a boulder, a plate and a tower', () => {
     });
 });
 
+describe('A ROCKET ON A TITAN, AND AN AIR STRIKE\'S BLAST (Steve\'s QA, 2026-11-25: "flashier damage", "a little bigger and more noticeable")', () => {
+    const C = M.chunks;
+    const point = [30, 70, -260];
+    // Back toward the gun, along the ground.
+    const far = Math.hypot(point[0], point[2]);
+    const out = [-point[0] / far, 0, -point[2] / far];
+
+    test('slabs of its stone, embers and dust, as many as the recipe says, and the same every time for a seed', () => {
+        const chunks = chunksOf(point, out, 1, 7, C);
+        expect(chunks.filter((mote) => mote.solid)).toHaveLength(C.pieces);
+        expect(chunks.filter((mote) => mote.hot)).toHaveLength(C.embers);
+        expect(chunks.filter((mote) => !mote.solid && !mote.hot)).toHaveLength(C.dust);
+        expect(chunksOf(point, out, 1, 7, C)).toEqual(chunks);
+        expect(chunksOf(point, out, 1, 8, C)).not.toEqual(chunks);
+        // A phone throws half, and never none of any.
+        const half = chunksOf(point, out, 1, 7, C, 0.5);
+        expect(half.filter((mote) => mote.solid)).toHaveLength(shareOf(C.pieces, 0.5));
+        expect(half.filter((mote) => mote.hot)).toHaveLength(shareOf(C.embers, 0.5));
+    });
+
+    test('THE SLABS COME OFF THE FACE IT STRUCK, back toward the gun, and fall the long way down to the ground', () => {
+        const slabs = chunksOf(point, out, 1, 11, C).filter((mote) => mote.solid);
+        for (const slab of slabs) {
+            // Toward the gun: what it covers along `out` is forward.
+            expect(slab.v[0] * out[0] + slab.v[2] * out[2]).toBeGreaterThanOrEqual(C.push[0] - 1e-9);
+            expect(slab.floor).toBe(0);
+            expect(slab.color).toBe(CONFIG.titans.look.stone);
+            // A car, not a pebble: seen from hundreds of meters.
+            expect(slab.size).toBeGreaterThanOrEqual(C.size[0]);
+            // In the air for seconds, and gone at the ground.
+            expect(moteAt(slab, 2)).not.toBeNull();
+            let landed = null;
+            for (let t = 0; t < slab.life && landed === null; t += 0.05) if (moteAt(slab, t) === null) landed = t;
+            expect(landed).not.toBeNull();
+        }
+        // Scattered to both sides of it, not in one line.
+        const across = slabs.map((slab) => slab.v[0] * -out[2] + slab.v[2] * out[0]);
+        expect(Math.min(...across)).toBeLessThan(0);
+        expect(Math.max(...across)).toBeGreaterThan(0);
+    });
+
+    test('a larger titan sheds larger slabs', () => {
+        const walker = chunksOf(point, out, 1, 5, C).filter((mote) => mote.solid);
+        const apex = chunksOf(point, out, 2, 5, C).filter((mote) => mote.solid);
+        apex.forEach((slab, i) => expect(slab.size).toBeCloseTo(walker[i].size * 2, 9));
+    });
+
+    test('EMBERS ARE HOT, quick, and mostly upward and toward the gun; they shrink away and never swell', () => {
+        const embers = chunksOf(point, out, 1, 13, C).filter((mote) => mote.hot);
+        for (const ember of embers) {
+            expect(ember.life).toBeLessThanOrEqual(C.emberLife[1]);
+            expect(ember.grow).toBeLessThan(1);
+            expect(C.emberColors).toContain(ember.color);
+            const speed = Math.hypot(...ember.v);
+            expect(speed).toBeGreaterThanOrEqual(C.burst[0] - 1e-9);
+            expect(speed).toBeLessThanOrEqual(C.burst[1] + 1e-9);
+            expect(ember.v[1]).toBeGreaterThan(0);
+            // Never bigger than it began.
+            for (let t = 0; t < ember.life; t += 0.1) {
+                const now = moteAt(ember, t);
+                if (now) expect(now.size).toBeLessThanOrEqual(ember.size + 1e-9);
+            }
+        }
+        const toward = embers.filter((ember) => ember.v[0] * out[0] + ember.v[2] * out[2] > 0).length;
+        expect(toward).toBeGreaterThan(embers.length / 2);
+    });
+
+    test('A STRIKE\'S BLAST: wreckage thrown high, a ring of dust driven out along the ground all the way round, and embers', () => {
+        const S = M.strike;
+        const at = [120, 0, -300];
+        const blast = blastOf(at, 3, S);
+        const clods = blast.filter((mote) => mote.solid);
+        const embers = blast.filter((mote) => mote.hot);
+        const ring = blast.filter((mote) => !mote.solid && !mote.hot);
+        expect([clods.length, ring.length, embers.length]).toEqual([S.clods, S.ring.count, S.embers]);
+        for (const clod of clods) {
+            const top = peakOf(clod).y;
+            expect(top).toBeGreaterThan(S.height[0] * 0.9);
+            expect(top).toBeLessThan(S.height[1] + 3);
+        }
+        // Low and outward, every way round.
+        const bearings = ring.map((puff) => Math.atan2(puff.v[2], puff.v[0]));
+        for (const puff of ring) {
+            expect(puff.at[1]).toBeLessThanOrEqual(S.ring.lift[1] + 1e-9);
+            expect(Math.hypot(puff.v[0], puff.v[2])).toBeGreaterThanOrEqual(S.ring.out[0] - 1e-9);
+        }
+        const sorted = bearings.sort((a, b) => a - b);
+        let gap = sorted[0] + 2 * Math.PI - sorted[sorted.length - 1];
+        for (let i = 1; i < sorted.length; i++) gap = Math.max(gap, sorted[i] - sorted[i - 1]);
+        expect(gap).toBeLessThan(Math.PI / 4);
+        // Wider than a titan's footfall drives its dust.
+        expect(S.ring.out[1]).toBeGreaterThan(M.footfall.ring.out[1]);
+    });
+});
+
 describe('as they are drawn, on real three.js', () => {
     let THREE;
     let built;
@@ -406,17 +501,61 @@ describe('as they are drawn, on real three.js', () => {
         return n;
     };
 
-    test('two pools and two draw calls, sized by the config, and a phone has about half', () => {
+    test('three pools and three draw calls, sized by the config, and a phone has about half', () => {
         const view = createMoteView(built.scene, CONFIG);
-        expect(view.sizes).toEqual({ soft: M.pool.soft, solid: M.pool.solid });
+        expect(view.sizes).toEqual({ soft: M.pool.soft, solid: M.pool.solid, hot: M.pool.hot });
         expect(view.soft.count).toBe(M.pool.soft);
         expect(view.solid.count).toBe(M.pool.solid);
+        expect(view.hot.count).toBe(M.pool.hot);
         expect(view.share).toBe(1);
         const phone = createMoteView(built.scene, CONFIG, { mobile: true });
-        expect(phone.sizes).toEqual({ soft: M.pool.mobile.soft, solid: M.pool.mobile.solid });
+        expect(phone.sizes).toEqual({ soft: M.pool.mobile.soft, solid: M.pool.mobile.solid, hot: M.pool.mobile.hot });
+        for (const pool of ['soft', 'solid', 'hot']) {
+            expect(M.pool.mobile[pool]).toBeLessThan(M.pool[pool] * 0.6);
+            expect(M.pool.mobile[pool]).toBeGreaterThan(M.pool[pool] * 0.3);
+        }
         expect(phone.share).toBe(M.pool.mobile.share);
         expect(shownIn(view.soft)).toBe(0);
         expect(shownIn(view.solid)).toBe(0);
+        expect(shownIn(view.hot)).toBe(0);
+    });
+
+    test('AN EMBER IS A GLOW: added light, unlit, looking after its own fog, and it goes to its own pool and no other', () => {
+        const view = createMoteView(built.scene, CONFIG);
+        const hot = view.hot.material;
+        expect(hot.isMeshBasicMaterial).toBe(true);
+        expect(hot.blending).toBe(THREE.AdditiveBlending);
+        expect(hot.depthWrite).toBe(false);
+        expect(hot.fog).toBe(false);
+        expect(hot.userData.selfFog).toBe(true);
+        expect(view.hot.name).toBe('mote-embers');
+        const point = [0, 60, -250];
+        view.emit(chunksOf(point, [0, 0, 1], 1, 3, M.chunks), 10);
+        view.update(10.2, EYE);
+        expect(shownIn(view.hot)).toBe(M.chunks.embers);
+        expect(shownIn(view.solid)).toBe(M.chunks.pieces);
+        expect(shownIn(view.soft)).toBe(M.chunks.dust);
+        expect(view.state().hot).toBe(M.chunks.embers);
+        // Each ember its own color.
+        const color = new THREE.Color();
+        view.hot.getColorAt(0, color);
+        expect(M.chunks.emberColors).toContain(color.getHex());
+        // And gone once its short life is.
+        view.update(10 + M.chunks.emberLife[1] + 0.1, EYE);
+        expect(shownIn(view.hot)).toBe(0);
+        view.clear();
+    });
+
+    test('A WHOLE STRIKE AND A LOAD OF ROCKETS ON TITANS FIT THE POOLS AT ONCE, on a phone as well', () => {
+        // Five blasts of a strike, and rockets bursting on titans at their
+        // fastest for as long as a slab stays up.
+        const rockets = Math.ceil(M.chunks.life * CONFIG.weapons.rockets.perSecond);
+        for (const [pools, share] of [[M.pool, 1], [M.pool.mobile, M.pool.mobile.share]]) {
+            const solid = 5 * shareOf(M.strike.clods, share) + rockets * shareOf(M.chunks.pieces, share);
+            const hot = 5 * shareOf(M.strike.embers, share) + Math.ceil(M.chunks.emberLife[1] * CONFIG.weapons.rockets.perSecond) * shareOf(M.chunks.embers, share);
+            expect([share, solid <= pools.solid]).toEqual([share, true]);
+            expect([share, hot <= pools.hot]).toEqual([share, true]);
+        }
     });
 
     test('SPRAY IS NOT A GLOW: it is lit, see-through by a soft round edge, takes the fog, and is not added light', () => {

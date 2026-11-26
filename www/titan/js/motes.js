@@ -22,11 +22,13 @@
  * so a pause holds it, a slow phone draws the same arc as a fast desktop,
  * and a test can ask where a drop is at 1.7 seconds without stepping there.
  *
- * TWO KINDS. A SOFT mote is a round soft-edged square that faces the eye:
+ * THREE KINDS. A SOFT mote is a round soft-edged square that faces the eye:
  * a drop of spray, a puff of dust. It swells as it goes and shrinks away at
  * the end of its life, since a thing that fades by shrinking needs no
  * see-through sorting. A SOLID one is a lump of rock that tumbles: a clod,
- * a slab of runway, a piece of a boulder.
+ * a slab of runway, a piece of a boulder. A HOT one (`hot`) is a soft one
+ * that glows, added to the frame and not lit: an ember (moteview.js draws
+ * each kind in its own pool).
  *
  * THINGS THIS SIZE MOVE SLOWLY. Gravity here is the real one. A column of
  * water forty meters tall takes three seconds to go up and three to come
@@ -61,6 +63,7 @@ export const GRAVITY = 9.81;
  *   floor     the height at which it is gone (the sea, the ground)
  *   solid     a lump, which tumbles (`spin` radians a second) and does not
  *             swell. `shape` stretches it: [wide, tall, deep] of its size
+ *   hot       an ember: soft, but drawn as added light (moteview.js)
  */
 export function moteAt(mote, age, wind = 0) {
     if (!(age >= 0) || age >= mote.life) return null;
@@ -392,4 +395,108 @@ export function collapseOf(tower, tall, seed, spec, share = 1) {
         });
     }
     return out;
+}
+
+/** A direction even over the ball, from two draws of `random`. */
+function anyWay(random) {
+    const y = random() * 2 - 1;
+    const a = random() * Math.PI * 2;
+    const flat = Math.sqrt(1 - y * y);
+    return [Math.cos(a) * flat, y, Math.sin(a) * flat];
+}
+
+/** Embers thrown from `point`, leaning `lean` of the way toward `out` (a
+ *  unit vector), hot and quick to go: an `embers` count, `burst` speeds,
+ *  `emberSize`, `emberLife` and `emberColors` from `spec`, each size times
+ *  `scale`. */
+function embersOf(point, out, lean, scale, random, spec, share) {
+    const list = [];
+    for (let i = 0; i < shareOf(spec.embers, share); i++) {
+        const d = anyWay(random);
+        const w = [d[0] + out[0] * lean, Math.abs(d[1]) * 0.8 + 0.3 + out[1] * lean, d[2] + out[2] * lean];
+        const n = Math.hypot(w[0], w[1], w[2]) || 1;
+        const speed = pick(spec.burst, random());
+        list.push({
+            at: point.slice(),
+            v: [w[0] / n * speed, w[1] / n * speed, w[2] / n * speed],
+            size: pick(spec.emberSize, random()) * scale, life: pick(spec.emberLife, random()),
+            grow: 0.45, gravity: GRAVITY, drag: spec.drag, wind: 2, hot: true,
+            color: spec.emberColors[Math.floor(random() * spec.emberColors.length)]
+        });
+    }
+    return list;
+}
+
+/**
+ * A ROCKET BREAKS PIECES OFF A TITAN (config `motes.chunks`; Steve's QA,
+ * 2026-11-25: "flashier damage when a rocket strikes a titan"). Slabs of
+ * its stone blown off at `point`, back the way the rocket came (`out`, a
+ * unit vector along the ground toward the gun: what a blast spalls off a
+ * face comes off the face it struck) and left to fall the long way down, a
+ * spray of embers from the seams behind the stone, and a puff of stone
+ * dust. `scale` is the titan's height over a walker's, so an apex sheds
+ * slabs twice the size.
+ */
+export function chunksOf(point, out, scale, seed, spec, share = 1) {
+    const random = seeded(seed);
+    const list = [];
+    for (let i = 0; i < shareOf(spec.pieces, share); i++) {
+        const push = pick(spec.push, random());
+        const side = (random() - 0.5) * spec.scatter;
+        list.push({
+            at: [point[0] + (random() - 0.5) * 3 * scale, point[1] + (random() - 0.5) * 3 * scale, point[2] + (random() - 0.5) * 3 * scale],
+            // Out, and to either side across `out` (its normal on the ground).
+            v: [out[0] * push - out[2] * side, pick(spec.lift, random()), out[2] * push + out[0] * side],
+            size: pick(spec.size, random()) * scale, life: spec.life, floor: 0,
+            solid: true, spin: pick(spec.spin, random()), shape: [1, 0.8, 0.55], color: spec.color
+        });
+    }
+    list.push(...embersOf(point, [out[0], 0, out[2]], spec.lean, Math.sqrt(scale), random, spec, share));
+    for (let i = 0; i < shareOf(spec.dust, share); i++) {
+        const d = anyWay(random);
+        list.push({
+            at: [point[0] + d[0] * 2, point[1] + d[1] * 2, point[2] + d[2] * 2],
+            v: [out[0] * spec.puff + d[0] * spec.puff * 0.6, 1 + random() * 3, out[2] * spec.puff + d[2] * spec.puff * 0.6],
+            size: pick(spec.dustSize, random()) * scale, life: pick(spec.dustLife, random()),
+            grow: 2.2, gravity: 0.8, drag: 0.8, wind: 6, color: spec.dustColor
+        });
+    }
+    return list;
+}
+
+/**
+ * ONE BLAST OF AN AIR STRIKE ON THE GROUND (config `motes.strike`; Steve's
+ * QA, 2026-11-25: "the air strike explosions [could be] a little bigger and
+ * more noticeable"). Earth and wreckage thrown high, a ring of dust driven
+ * out along the ground from under it as the shock goes out, and embers. At
+ * `point` on the plain.
+ */
+export function blastOf(point, seed, spec, share = 1) {
+    const random = seeded(seed);
+    const list = [];
+    for (let i = 0; i < shareOf(spec.clods, share); i++) {
+        const angle = random() * Math.PI * 2;
+        const away = pick(spec.out, random());
+        list.push({
+            at: [point[0] + Math.cos(angle) * 4, point[1] + 1, point[2] + Math.sin(angle) * 4],
+            v: [Math.cos(angle) * away, throwFor(pick(spec.height, random())), Math.sin(angle) * away],
+            size: pick(spec.size, random()), life: spec.life, floor: 0,
+            solid: true, spin: pick(spec.spin, random()), color: spec.color
+        });
+    }
+    const ring = spec.ring;
+    const count = shareOf(ring.count, share);
+    for (let i = 0; i < count; i++) {
+        const angle = (i + random() * 0.7) / count * Math.PI * 2;
+        const away = pick(ring.out, random());
+        list.push({
+            at: [point[0] + Math.cos(angle) * 6, pick(ring.lift, random()), point[2] + Math.sin(angle) * 6],
+            v: [Math.cos(angle) * away, pick(ring.rise, random()), Math.sin(angle) * away],
+            size: pick(ring.size, random()), life: pick(ring.life, random()),
+            grow: 2.4, gravity: 0, drag: ring.drag, wind: ring.wind,
+            color: spec.colors[Math.floor(random() * spec.colors.length)]
+        });
+    }
+    list.push(...embersOf([point[0], point[1] + 6, point[2]], [0, 1, 0], 0.6, 1, random, spec, share));
+    return list;
 }

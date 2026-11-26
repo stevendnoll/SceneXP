@@ -35,6 +35,12 @@
  * A DEAD TITAN IS NOT A TARGET AND NOT A THREAT, AT ONCE (PRD 8.8.4). It
  * stays in the list while it falls and lies, for the view, with `fall` set.
  * Nothing steps it but the fall's own clock.
+ *
+ * A BLAST ROCKS IT (config `reel`, Steve's QA of 2026-11-25). A rocket, a
+ * fuel blast or an air strike that does not kill it leans it back and over,
+ * away from the blast, for a second. The lean is part of its pose, so it is
+ * scored as it is drawn. A titan felled while it rocks falls from the lean
+ * it had.
  */
 
 import { laneFor, lanePoint, rangeOf, stageAt } from './field.min.js';
@@ -127,6 +133,8 @@ export function createTitan(id, entry, config, level, { risen = false } = {}) {
         need: config.stagger.need,
         staggers: 0,
         stagger: null,
+        // Rocked by a blast: `{ from, to, t }` (`reelOf`), or null.
+        reel: null,
         fall: null,
         gone: false
     };
@@ -264,6 +272,10 @@ export function stepTitan(titan, dt, config, events) {
         }
         return 0;
     }
+    if (titan.reel) {
+        titan.reel.t += dt;
+        if (titan.reel.t >= config.reel.up + config.reel.back) titan.reel = null;
+    }
     hurl(titan, dt, config, events);
     if (titan.stagger) {
         const s = titan.stagger;
@@ -374,6 +386,40 @@ function stagger(titan, down, config, events) {
     events.push({ type: 'stagger', id: titan.id, knee: down, cancelled, seconds: config.stagger.down + config.stagger.rise });
 }
 
+/** What rocks a titan when it is hurt (config `reel`): a blast. */
+export const REELS = Object.freeze(['rockets', 'fuel', 'air']);
+
+/**
+ * How far a blast has a titan rocked, `{ x, z }` radians of chest (lean
+ * back and tip over), for its `reel` `{ from, to, t }`: from where it was
+ * toward `to` over `up` seconds, and back to upright over `back`. Nothing
+ * for no reel.
+ */
+export function reelOf(reel, spec) {
+    if (!reel) return { x: 0, z: 0 };
+    if (reel.t < spec.up) {
+        const u = smooth(reel.t / spec.up);
+        return { x: reel.from.x + (reel.to.x - reel.from.x) * u, z: reel.from.z + (reel.to.z - reel.from.z) * u };
+    }
+    const left = 1 - smooth((reel.t - spec.up) / spec.back);
+    return { x: reel.to.x * left, z: reel.to.z * left };
+}
+
+/**
+ * Rock a titan with a blast worth `amount`, thrown `away` (+1 or -1, as a
+ * fall is): back, and over to the side away from it. From wherever it is
+ * already rocked to, so a second blast never jumps it.
+ */
+export function reelBy(titan, amount, away, config) {
+    const spec = config.reel;
+    const share = Math.min(1, amount / spec.full);
+    if (!(share >= spec.least)) return;
+    const from = reelOf(titan.reel, spec);
+    // Rotation about +Z by a positive angle takes the top toward -X, so a
+    // blast on its +X side (`away` +1) tips it the positive way.
+    titan.reel = { from, to: { x: -spec.lean * share, z: spec.tip * share * (away === -1 ? -1 : 1) }, t: 0 };
+}
+
 /**
  * Hurt a titan. `hit` is `{ amount, zone, side, cause, away }`: the damage
  * after its multiplier, the zone and side it landed on, what did it, and
@@ -397,6 +443,7 @@ export function hurtTitan(titan, hit, config, events) {
         events.push({ type: 'death', id: titan.id, kind: titan.kind, fall: kind, zone: hit.zone, cause: hit.cause });
         return dealt;
     }
+    if (REELS.includes(hit.cause)) reelBy(titan, hit.amount, hit.away, config);
     // A knee gives way when it has taken enough, unless the titan is
     // already down. Damage to a knee while it is down is still damage, and
     // does not count toward the next time. Nor does damage to one while
@@ -445,7 +492,24 @@ function thrown(titan, pose, config) {
     return throwing ? throwPose(pose, throwing.side, throwing.t, config.rubble, throwing.stopped) : pose;
 }
 
+/** A living titan's pose and place, rocked by any blast it is reeling from:
+ *  the chest leans, and the head leans as far again by `head`. */
 function living(titan, config) {
+    const alive = upright(titan, config);
+    if (!titan.reel) return alive;
+    const by = reelOf(titan.reel, config.reel);
+    const chest = alive.pose.chest || {};
+    const head = alive.pose.head || {};
+    const more = config.reel.head;
+    const pose = {
+        ...alive.pose,
+        chest: { ...chest, x: (chest.x || 0) + by.x, z: (chest.z || 0) + by.z },
+        head: { ...head, x: (head.x || 0) + by.x * more, z: (head.z || 0) + by.z * more }
+    };
+    return { ...alive, pose };
+}
+
+function upright(titan, config) {
     const gait = config.gait;
     const { build, lane } = titan;
     if (titan.stagger) {

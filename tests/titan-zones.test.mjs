@@ -14,7 +14,7 @@ const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
 const { BONES, buildOf, framesOf, pointIn, boxOf, kneeBoxOf } = await import('../www/titan/js/rig.js');
 const {
     ZONES, WEAK, shapesOf, multiplierOf, isWeak, localOf, rayBox, firstHit, worldOf,
-    distanceToBox, burstOn, cornersOf
+    distanceToBox, burstOn, onBox, cornersOf
 } = await import('../www/titan/js/zones.js');
 const { fovFor } = await import('../www/titan/js/stage.js');
 
@@ -215,19 +215,32 @@ describe('a burst beside a titan', () => {
         expect(distanceToBox(corner, frames.chest, chest)).toBeCloseTo(5, 9);
     });
 
-    test('it reaches the nearest box, and of everything inside it the dearest zone', () => {
+    test('it reaches the nearest box, and says how far it is', () => {
         // Just above the knee's block, in front of the thigh: nearest is the
-        // thigh, and the knee is inside seven meters.
+        // thigh, though the knee is inside seven meters too.
         const knee = frames.shinL.o;
         const at = [knee[0], knee[1] + build.knee[1] / 2 + 2, knee[2] + build.thick.thigh[1] / 2 + 1];
-        const reached = burstOn(at, 7, shapes, frames, CONFIG.zones);
+        const reached = burstOn(at, 7, shapes, frames);
         expect(reached.shape.name).toBe('thighL');
         expect(reached.distance).toBeCloseTo(1, 6);
-        expect(reached.best.name).toBe('kneeL');
-        // A smaller burst in the same place reaches the thigh alone.
-        expect(burstOn(at, 1.5, shapes, frames, CONFIG.zones).best.name).toBe('thighL');
-        // And well clear of the titan, nothing.
-        expect(burstOn([knee[0] + 60, knee[1], knee[2]], 7, shapes, frames, CONFIG.zones)).toBeNull();
+        expect(Object.keys(reached).sort()).toEqual(['distance', 'shape']);
+        // Just short of it, nothing; and well clear of the titan, nothing.
+        expect(burstOn(at, 0.99, shapes, frames)).toBeNull();
+        expect(burstOn(at, 1.01, shapes, frames).shape.name).toBe('thighL');
+        expect(burstOn([knee[0] + 60, knee[1], knee[2]], 7, shapes, frames)).toBeNull();
+    });
+
+    test('ON A BOX: the nearest point of a box to a point outside it is on its face, and a point inside is itself', () => {
+        const chest = shapes.find((shape) => shape.name === 'chest');
+        const [cx, cy, cz] = chest.center;
+        const [hx, hy, hz] = chest.half;
+        // Straight out from the front face: onto the face, the other two kept.
+        expect(onBox([cx + 2, cy + 3, cz + hz + 9], chest)).toEqual([cx + 2, cy + 3, cz + hz]);
+        // Out past a corner: the corner.
+        expect(onBox([cx - hx - 4, cy + hy + 5, cz - hz - 1], chest)).toEqual([cx - hx, cy + hy, cz - hz]);
+        // Inside, and on a face, untouched.
+        expect(onBox([cx + 1, cy - 2, cz + 3], chest)).toEqual([cx + 1, cy - 2, cz + 3]);
+        expect(onBox([cx + hx, cy, cz], chest)).toEqual([cx + hx, cy, cz]);
     });
 });
 
