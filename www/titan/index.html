@@ -98,7 +98,7 @@
     <title>Titan Defense | SceneXP</title>
 
     <link rel="preload" href="../shared/css/styles-1.0.0.min.css?v=7" as="style">
-    <link rel="preload" href="css/experience.min.css?v=8" as="style">
+    <link rel="preload" href="css/experience.min.css?v=9" as="style">
     <link rel="modulepreload" href="../lib/three/r186/three.min.js">
     <!-- BEGIN generated modulepreload (npm run build): every module this page imports, fetched at once -->
     <link rel="modulepreload" href="js/main.min.js">
@@ -148,6 +148,7 @@
     <link rel="modulepreload" href="js/qa.min.js">
     <link rel="modulepreload" href="js/sound.min.js">
     <link rel="modulepreload" href="js/audio.min.js">
+    <link rel="modulepreload" href="js/intro.min.js">
     <link rel="modulepreload" href="js/zones.min.js">
     <link rel="modulepreload" href="js/waves.min.js">
     <link rel="modulepreload" href="js/pickups.min.js">
@@ -171,7 +172,7 @@
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
 
     <link rel="stylesheet" href="../shared/css/styles-1.0.0.min.css?v=7">
-    <link rel="stylesheet" href="css/experience.min.css?v=8">
+    <link rel="stylesheet" href="css/experience.min.css?v=9">
 
     <!-- When JS is off, the 3D scene can't run: swap in a static fallback layout.
          A <noscript> <link> is CSP-safe (no inline styles). -->
@@ -349,6 +350,30 @@
             <path class="sound-off" d="M16 9.5l5 5M21 9.5l-5 5" />
         </svg>
     </button>
+
+    <!-- THE OPENING (js/intro.js, TASKS T9a): about twelve seconds before
+         the briefing, on every page load and never on Play again.
+
+         ONE FOCUSED BUTTON SKIPS IT, and Escape. Never "any key or any
+         tap", which Earth Defense's testers pressed without meaning to. It
+         takes focus itself while it is up, so Enter and Space work at once,
+         and it is display-toggled, not faded: the briefing arrives the
+         moment it is gone. The aria-label is stable because the visible
+         words are not (a phone drops " the opening"), and the space is a
+         non-breaking one because a flex button collapses a plain one.
+
+         THE CAPTIONS ARE aria-hidden AND THE LIVE REGION SAYS THEM. A
+         caption's opacity is written every frame, and a live region written
+         that often talks over itself, so each line is handed over once.
+         Both sit outside the HUD, which is display:none until a run starts,
+         and a live region in a hidden subtree says nothing. -->
+    <button type="button" id="skip-intro-btn" class="skip-intro-btn" aria-label="Skip the opening">
+        Skip<span class="skip-intro-hint">&nbsp;the opening</span>
+    </button>
+    <div id="intro-caption" class="intro-caption" aria-hidden="true">
+        <p class="intro-caption-line" id="intro-caption-line"></p>
+    </div>
+    <p id="intro-announce" class="sr-only" role="status" aria-live="polite"></p>
 
     <!-- THE FOUR CARDS. Each is a real dialog, hidden with display:none
          (.td-dialog.hidden), so the shared focus trap, which finds the open

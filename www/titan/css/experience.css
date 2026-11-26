@@ -1038,8 +1038,101 @@
     }
 }
 
+/* ---- The opening (TASKS T9a) --------------------------------------------------
+   A caption low in the frame, shadowed rather than boxed (a panel would be
+   a slab across the shot), and the Skip pill under it. Both are
+   display-toggled: the pill must be gone the moment the briefing comes. */
+.intro-caption {
+    display: none;
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: max(92px, calc(env(safe-area-inset-bottom) + 84px));
+    width: min(88vw, 36rem);
+    margin: 0;
+    text-align: center;
+    z-index: 109;
+    pointer-events: none;
+}
+
+.intro-caption.visible {
+    display: block;
+}
+
+.intro-caption-line {
+    margin: 0;
+    font-size: clamp(1.15rem, 3.6vw, 1.7rem);
+    line-height: 1.3;
+    letter-spacing: 0.02em;
+    color: #fff;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95), 0 0 18px rgba(0, 0, 0, 0.75);
+}
+
+.skip-intro-btn {
+    display: none;
+    position: fixed;
+    left: 50%;
+    bottom: max(28px, calc(env(safe-area-inset-bottom) + 20px));
+    transform: translateX(-50%);
+    z-index: 110;
+    align-items: center;
+    min-height: 44px;
+    padding: 0.55rem 1.15rem;
+    font: inherit;
+    font-size: 0.9rem;
+    letter-spacing: 0.04em;
+    color: #fff;
+    background: rgba(24, 14, 7, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 999px;
+    cursor: pointer;
+}
+
+.skip-intro-btn.visible {
+    display: inline-flex;
+}
+
+.skip-intro-btn:hover {
+    background: rgba(48, 30, 17, 0.9);
+    border-color: rgba(255, 255, 255, 0.55);
+}
+
+.skip-intro-btn:focus-visible {
+    outline: 3px solid var(--ui-title);
+    outline-offset: 3px;
+}
+
+/* A phone gets the verb alone (the button's name is "Skip the opening"
+   either way). */
+@media (max-width: 480px) {
+    .skip-intro-hint {
+        display: none;
+    }
+}
+
+/* THE BRIEFING COMES UP OVER THE OPENING'S LAST FRAME, and fades in rather
+   than cutting, so the join cannot be seen. Only after the opening, and
+   not under reduced motion. */
+.td-dialog.arriving {
+    animation: td-arrive 0.6s ease-out both;
+}
+
+@keyframes td-arrive {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .td-primary {
         transition: none;
+    }
+
+    .td-dialog.arriving {
+        animation: none;
     }
 }

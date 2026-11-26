@@ -299,6 +299,25 @@ export function doomed(config, city = OFFICE) {
 }
 
 /**
+ * THE OPENING'S TOWERS (TASKS T9a): the `collapse.opening.count` tallest
+ * towers within `within` meters of `near` that could come down as a run's
+ * do (whole or broken or leaning, not burning, at least `least` tall) and
+ * are not already one of a run's. Tallest first. They fall in the opening
+ * and never stand again, so a run keeps all of its own.
+ */
+export function openingTowers(config, city = OFFICE) {
+    const C = config.city.collapse;
+    const O = C.opening;
+    const taken = new Set(doomed(config, city).map((tower) => tower.index));
+    return ruined(config, city)
+        .map((tower, index) => ({ ...tower, index, range: Math.hypot(tower.x, tower.z), bearing: Math.atan2(tower.x, -tower.z) }))
+        .filter((tower) => !taken.has(tower.index) && !tower.burning && tower.state !== 'fallen' && tower.stands >= C.least
+            && Math.hypot(tower.x - O.near[0], tower.z - O.near[1]) <= O.within)
+        .sort((a, b) => b.stands - a.stands)
+        .slice(0, O.count);
+}
+
+/**
  * How much of a falling tower's height is left `u` of the way through its
  * collapse: all of it at first, `collapse.stump` of it at the end, coming
  * down slowly and then all at once, as a building does.

@@ -45,8 +45,10 @@ describe('a visitor at the page', () => {
         dom = null;
     });
 
-    /** Boot the page. `stored` is what this browser already keeps. */
-    async function boot({ touch = false, stored = {}, lock = false, reduced = false, location = {} } = {}) {
+    /** Boot the page. `stored` is what this browser already keeps. The
+     *  opening (TASKS T9a) is skipped as a visitor would skip it, unless the
+     *  test is about it (`watch`). */
+    async function boot({ touch = false, stored = {}, lock = false, reduced = false, location = {}, watch = false } = {}) {
         installThree();
         dom = installDom();
         Object.assign(dom.windowStub.location, { hostname: 'www.scenexp.com', search: '', ...location });
@@ -59,6 +61,7 @@ describe('a visitor at the page', () => {
         jest.resetModules();
         main = await import('../www/titan/js/main.js');
         await flushAsync(40);
+        if (!watch && main.getState().phase === 'intro') dom.el('skip-intro-btn').click();
         return main;
     }
 
@@ -1429,8 +1432,11 @@ describe('a visitor at the page', () => {
         const barsShown = () => dom.el('titan-bars').children.filter((node) => !node.classList.contains('hidden')).length;
 
         test('a titan climbs out in the city as the page opens and fights its own soldiers, with no bar on the HUD; a run neither starts it again nor is touched by it', async () => {
+            // THE OPENING PUTS THE SETTING'S CLOCK PART WAY INTO THE FIRST
+            // CLIMB (TASKS T9a), so even an opening skipped at once finds the
+            // titan climbing out.
             await boot();
-            play(F.first + 2);
+            play(0.5);
             expect(main.getState().farFight).toMatchObject({ bout: 0, phase: 'rise', shown: true });
             play(20);
             expect(main.getState().farFight.phase).toBe('fight');
@@ -1458,9 +1464,11 @@ describe('a visitor at the page', () => {
             await boot({ location: { hostname: 'localhost', search: '?farfight=60' } });
             play(0.5);
             expect(main.getState().farFight).toMatchObject({ bout: 0, phase: 'fight' });
+            // On the public site the address is nothing: a visitor's page,
+            // its opening putting the first titan part way into its climb.
             await boot({ location: { search: '?farfight=60' } });
             play(0.5);
-            expect(main.getState().farFight.phase).toBeNull();
+            expect(main.getState().farFight).toMatchObject({ bout: 0, phase: 'rise' });
         });
     });
 
@@ -1477,7 +1485,9 @@ describe('a visitor at the page', () => {
             // The game ships with its fog off, so nothing hides the city.
             expect(s.foggy).toBe(false);
             expect(s.city.shown).toBe(true);
-            expect(s.sceneTime).toBeCloseTo(2, 6);
+            // Moving on from where the opening (skipped here at once) put
+            // the setting's clock.
+            expect(s.sceneTime).toBeCloseTo(CONFIG.intro.clock + 2, 6);
         });
 
         test('THE WEATHER WAITS FOR THE TITANS: nothing until enough have set out, and then it creeps', async () => {

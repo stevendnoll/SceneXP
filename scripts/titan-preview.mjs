@@ -349,7 +349,7 @@ async function drawPoses(kind = 'walker') {
  * off in or a flash shows it in, and `wheel` names which of its two places
  * the wheel stands at.
  */
-function battlefield({ city = false, wheel = null, reach = 700, down = [] } = {}) {
+function battlefield({ city = false, wheel = null, reach = 700, down = [], heightOf = (tower) => tower.stands } = {}) {
     const root = new THREE.Group();
     const W = C.world;
     // The land and the bay, in strips across, each tinted by its distance.
@@ -450,15 +450,16 @@ function battlefield({ city = false, wheel = null, reach = 700, down = [] } = {}
     // rasterizer tints a whole mesh one color, so one mesh will not do.)
     if (city) {
         const SLAB = 30;
-        for (const tower of ruined(C)) {
+        ruined(C).forEach((tower, index) => {
             const far = Math.hypot(tower.x, tower.z);
-            for (let low = 0; low < tower.stands; low += SLAB) {
-                const tall = Math.min(SLAB, tower.stands - low);
+            const stands = heightOf({ ...tower, index });
+            for (let low = 0; low < stands; low += SLAB) {
+                const tall = Math.min(SLAB, stands - low);
                 const tint = foggedAt(C.city.dark, far, tower.base + low + tall / 2);
                 if (tint === HAZE.color) continue;
                 root.add(box(tower.w, tall, tower.d, tint, tower.x, tower.base + low + tall / 2, tower.z));
             }
-        }
+        });
     }
     // The berm's lip and the parapet, ahead of the seat only.
     const r = W.ridge;
@@ -1001,12 +1002,14 @@ const hexOf3 = (c) => (Math.round(c[0] * 255) << 16) | (Math.round(c[1] * 255) <
  * what is in front of a camera looking along `yaw` degrees, since it does
  * not clip at the lens. Colors are the look's own (backdrop.js skyTone).
  */
-function farAndFlank(yaw, look, { helis = true, time = 20 } = {}) {
+function farAndFlank(yaw, look, { helis = true, time = 20, all = false } = {}) {
     const root = new THREE.Group();
     const B = C.backdrop;
     const fx = Math.sin(yaw * Math.PI / 180);
     const fz = -Math.cos(yaw * Math.PI / 180);
-    const ahead = (x, z, margin = 30) => x * fx + z * fz > margin;
+    // With `all`, everything, for a camera away from the seat (the
+    // rasterizer clips at the camera now).
+    const ahead = (x, z, margin = 30) => all || x * fx + z * fz > margin;
     const plain = (geometry, color) => new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide }));
     // The sun.
     const sun = BD.sunPlace(C);
@@ -1105,8 +1108,8 @@ function farAndFlank(yaw, look, { helis = true, time = 20 } = {}) {
     // trucks and the neighbors' guns that were already on it.
     const r = C.world.ridge;
     const side = Math.sign(fx) || 1;
-    if (Math.abs(yaw) > 30) {
-        root.add(box(r.width / 2 - 6, 0.2, r.depth - 14, r.color, side * (r.width / 4 + 3), r.top - 0.1, r.front + 7 + (r.depth - 14) / 2));
+    if (Math.abs(yaw) > 30 || all) {
+        if (!all) root.add(box(r.width / 2 - 6, 0.2, r.depth - 14, r.color, side * (r.width / 4 + 3), r.top - 0.1, r.front + 7 + (r.depth - 14) / 2));
         for (const truck of C.world.trucks) {
             if (truck.y && ahead(truck.x, truck.z)) root.add(onTop(thing(L.truckParts(C.world.truck), C.world.truck.color, truck.x, truck.z, truck.turn)));
         }
@@ -1374,6 +1377,78 @@ async function drawFar(name, aspect, cellH) {
     console.log(`${file}: ${FAR.map((f) => f.label).join(' | ')} -> ${out}`);
 }
 
+// ---- intro: the opening, frame by frame (TASKS T9a) --------------------------
+
+const { introAt } = await import('../www/titan/js/intro.js');
+const { openingTowers, standsAt } = await import('../www/titan/js/skyline.js');
+const { aircraftOf } = await import('../www/titan/js/ambient.js');
+
+// INTRO_AT=1.5,4.6 in the environment draws just those moments.
+const INTRO_AT = process.env.INTRO_AT ? process.env.INTRO_AT.split(',').map(Number) : [0.5, 2.5, 3.8, 4.5, 5.2, 6.2, 7.2, 8.2, 9, 9.8, 10.6, 12.4];
+const INTRO_CELL = Number(process.env.INTRO_CELL) || 300;
+
+/** The whole place as the opening sees it `t` seconds in: the city with
+ *  its two towers coming down, the other fight, the transport, the berm
+ *  whole, the bay under everything, and the far horizon all round. */
+function openingScene(t) {
+    const K = C.city.collapse;
+    const falling = new Map(openingTowers(C).map((tower, i) => [tower.index, K.opening.at[i]]));
+    const heightOf = (tower) => {
+        if (!falling.has(tower.index)) return tower.stands;
+        return tower.stands * standsAt((t - falling.get(tower.index)) / K.seconds, K);
+    };
+    const look = lookAt(0, C);
+    HAZE = hazeOf(look, false);
+    const root = battlefield({ city: true, reach: 760, heightOf });
+    root.add(box(9000, 0.2, 9000, C.sea.color, 0, C.sea.level - 0.3, -1200));
+    const r = C.world.ridge;
+    root.add(box(r.width, r.top, r.depth, r.color, 0, r.top / 2, r.front + r.depth / 2));
+    root.add(farAndFlank(0, look, { helis: true, time: C.intro.clock + t, all: true }));
+    const bout = BOUTS[0];
+    root.add(farFight(bout, C.intro.clock + t - bout.at));
+    // The warship in the bay (and no bombers: the first flight is later).
+    root.add(skyAndSea(-55, 0, look, -1e4));
+    for (const plane of aircraftOf({ kind: 'transport', at: 0 }, t, C.ambient.pieces)) {
+        // Each part a plain box, its fin too (judge its place and size).
+        const craft = new THREE.Group();
+        for (const part of C.ambient.aircraft.transport) {
+            const mesh = box(part.size[0], part.size[1], part.size[2], 0xc9c4ba, part.at[0], part.at[1], part.at[2]);
+            mesh.rotation.y = part.turn || 0;
+            craft.add(mesh);
+        }
+        craft.position.set(plane.point[0], plane.point[1], plane.point[2]);
+        craft.rotation.order = 'YXZ';
+        craft.rotation.set(-plane.climb, plane.heading, 0);
+        craft.scale.setScalar(C.ambient.pieces.transport.scale);
+        root.add(craft);
+    }
+    return root;
+}
+
+async function drawIntro(name, aspect, cellH) {
+    const CELL = { w: Math.round(cellH * aspect), h: cellH };
+    const COLS = aspect > 1 ? 3 : 6;
+    const rows = Math.ceil(INTRO_AT.length / COLS);
+    const sheetW = CELL.w * COLS;
+    const sheet = new Uint8Array(sheetW * CELL.h * rows * 3).fill(255);
+    INTRO_AT.forEach((t, i) => {
+        const at = introAt(t, C);
+        const root = openingScene(t);
+        const cam = new THREE.PerspectiveCamera(zoomedFov(fovFor(aspect, C.lens), at.zoom), aspect, at.near, at.far);
+        cam.position.set(at.eye[0], at.eye[1], at.eye[2]);
+        cam.rotation.order = 'YXZ';
+        aimCamera(cam, at.yaw, at.pitch);
+        cam.updateProjectionMatrix();
+        root.add(cam);
+        place(sheet, sheetW, render(root, cam, CELL.w, CELL.h, { bg: bgOf(HAZE.color), shadows: false }), CELL.w, CELL.h, i % COLS, Math.floor(i / COLS));
+    });
+    HAZE = { color: FOG, near: C.fog.near, far: C.fog.far };
+    const file = `intro-${name}.png`;
+    const out = path.join(OUT, file);
+    await writeFile(out, png(sheetW, CELL.h * rows, sheet));
+    console.log(`${file}: ${INTRO_AT.map((t) => `${t}s ${introAt(t, C).beat}`).join(' | ')} -> ${out}`);
+}
+
 await mkdir(OUT, { recursive: true });
 const only = process.argv.slice(2);
 const want = (name) => !only.length || only.includes(name);
@@ -1411,6 +1486,10 @@ if (want('sky')) {
 if (want('far')) {
     await drawFar('wide', 16 / 9, 420);
     await drawFar('tall', 9 / 19.5, 620);
+}
+if (want('intro')) {
+    await drawIntro('wide', 16 / 9, INTRO_CELL);
+    await drawIntro('tall', 9 / 19.5, Math.round(INTRO_CELL * 1.75));
 }
 if (want('map')) await drawMap();
 if (want('ambient')) await drawAmbient();

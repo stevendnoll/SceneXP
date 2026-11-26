@@ -8,7 +8,7 @@
  * never a broken one, since these addresses are typed by hand on a phone.
  */
 const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
-const { isQaHost, qaOptions, strikeSpot, NO_QA, fpsOf, statsLines } = await import('../www/titan/js/qa.js');
+const { isQaHost, qaOptions, strikeSpot, NO_QA, fpsOf, statsLines, opensElsewhere } = await import('../www/titan/js/qa.js');
 const { createSim } = await import('../www/titan/js/sim.js');
 const { isLiving, createTitan } = await import('../www/titan/js/titans.js');
 
@@ -89,7 +89,7 @@ describe('what an address asks for', () => {
             pose: 'walker', distance: 200, look: 'up', stage: null, walk: null, fog: false, stats: true, frozen: true,
             start: null, difficulty: null, card: null, end: null, strike: null, weapon: null, shot: null,
             weather: null, flash: null, wheel: null, thin: false, ambient: null, fogOn: false, death: null, rise: null,
-            zoom: null, yaw: null, sound: false, board: false, navy: false, bombers: false, farfight: null
+            zoom: null, yaw: null, sound: false, board: false, navy: false, bombers: false, farfight: null, intro: null
         });
         expect(ask('?look=down').look).toBeNull();
     });
@@ -389,5 +389,31 @@ describe('the warship\'s and the bombers\' addresses (2026-11-25)', () => {
         expect(ask('?farfight=-5')).toMatchObject({ farfight: 0 });
         expect(ask('?navy')).toMatchObject({ farfight: null });
         expect(NO_QA).toMatchObject({ farfight: null });
+    });
+});
+
+describe('the opening\'s addresses (TASKS T9a)', () => {
+    test('?intro=6 holds it at that moment (to a tenth, up to its end), ?intro plays it, ?intro=off skips it, and none says nothing', () => {
+        expect(ask('?intro=6')).toMatchObject({ intro: { hold: 6 } });
+        expect(ask('?intro=9.5&yaw=-30')).toMatchObject({ intro: { hold: 9.5 }, yaw: -30 * Math.PI / 180 });
+        expect(ask('?intro=99')).toMatchObject({ intro: { hold: CONFIG.intro.length } });
+        expect(ask('?intro')).toMatchObject({ intro: { hold: null } });
+        // Not a moment it can use: played from the start.
+        for (const raw of ['-2', '6.25', 'soon', '']) expect([raw, ask(`?intro=${raw}`).intro]).toEqual([raw, { hold: null }]);
+        expect(ask('?intro=off')).toMatchObject({ intro: false });
+        expect(ask('?navy')).toMatchObject({ intro: null });
+        expect(NO_QA).toMatchObject({ intro: null });
+    });
+
+    test('AN ADDRESS THAT OPENS ON SOMETHING ELSE, OR HOLDS THE SETTING TO BE LOOKED AT, SKIPS IT; the readout, the sound and the difficulty do not', () => {
+        for (const search of ['', '?stats', '?sound=on', '?board', '?difficulty=hard', '?intro=6', '?intro']) {
+            expect([search, opensElsewhere(ask(search))]).toEqual([search, false]);
+        }
+        for (const search of ['?pose=walker', '?stage=lights', '?walk=apex', '?t=75', '?card=pause', '?end=won', '?strike', '?weapon=rockets',
+            '?weather=0.5', '?flash', '?wheel=far', '?ambient=high', '?death=head', '?rise=apex', '?zoom=2', '?yaw=-30', '?farfight',
+            '?navy', '?bombers', '?fog=on', '?fog=thin', '?fog=off']) {
+            expect([search, opensElsewhere(ask(search))]).toEqual([search, true]);
+        }
+        expect(opensElsewhere(NO_QA)).toBe(false);
     });
 });

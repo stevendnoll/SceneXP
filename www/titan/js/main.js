@@ -56,10 +56,16 @@
  * the run's own silences, a pause, a hidden tab and the end card, are
  * passed on wherever a card changes (`syncSound`).
  *
+ * THE OPENING (T9a, intro.js) PLAYS ON EVERY PAGE LOAD, in front of the
+ * briefing: phase 'intro', the camera wherever intro.js says, the setting on
+ * its own clocks as always, and the briefing fading in over the first frame
+ * of play when it ends. One focused Skip button and Escape end it early, and
+ * calmer effects or the device's reduced motion never play it. While the
+ * camera is away from the seat the sky goes with it, the gun waits below
+ * the frame, and what turns to face the eye turns to the camera (`viewer`).
+ *
  * What is NOT here yet, on purpose. The proof-of-work gate and the usage
- * pings arrive together at T11. The rest of the sound (titans' calls,
- * deaths, the radio, the strike, the storm) is T8's second round, and the
- * opening and the two ending shots are T9.
+ * pings arrive together at T11. The two ending shots are T9b and T9c.
  *
  * ON A LOCAL SERVER the address can name a moment to hold for a screenshot
  * (qa.js): a posed titan, a run started part way in, a card held open.
@@ -113,9 +119,10 @@ import {
 } from './hud.min.js';
 import { createTeach, stepTeach, factsOf, promptText, howToPlay } from './teach.min.js';
 import { createStore } from './store.min.js';
-import { isQaHost, qaOptions, strikeSpot, NO_QA, fpsOf, statsLines } from './qa.min.js';
+import { isQaHost, qaOptions, strikeSpot, NO_QA, fpsOf, statsLines, opensElsewhere } from './qa.min.js';
 import { createHearing, resetHearing, hear, hearSetting } from './sound.min.js';
 import { createAudio } from './audio.min.js';
+import { introAt, tremorBetween } from './intro.min.js';
 
 const LEVELS = ['easy', 'medium', 'hard', 'chaos'];
 const CARDS = ['briefing', 'pause', 'settings', 'end'];
@@ -126,8 +133,8 @@ const FIRST = { briefing: 'start-btn', pause: 'resume-btn', settings: 'settings-
 const VIEWS = 10;
 
 const state = {
-    // 'loading', then the shared game state part's phase: 'briefing',
-    // 'playing', 'paused', 'won', 'lost'.
+    // 'loading', 'intro' (the opening, TASKS T9a), then the shared game
+    // state part's phase: 'briefing', 'playing', 'paused', 'won', 'lost'.
     phase: 'loading',
     // 'game', or one of the two screenshot modes: 'pose' and 'loop'.
     mode: 'game',
@@ -152,11 +159,17 @@ const state = {
     // Whether the scene has its fog (config `fog.on`, or `?fog=on`).
     foggy: false,
     // Whether the tab is hidden, which holds the sound as a pause does.
-    hidden: false
+    hidden: false,
+    // Whether the visitor skipped the opening (for the suite, and for
+    // nothing else).
+    skipped: false
 };
 
 let qa = NO_QA;
 let stage = null;
+// The opening while it plays (intro.js): its clock, whether a screenshot
+// address is holding it, and the last caption handed to a screen reader.
+let opening = null;
 let views = [];
 let build = null;
 let lane = null;
@@ -422,7 +435,7 @@ async function init() {
         'calm-effects', 'show-prompts', 'end-title', 'end-summary', 'end-time', 'end-felled', 'end-accuracy',
         'end-weak', 'end-calls', 'end-best', 'end-best-label', 'again-btn', 'end-note', 'end-level-btn',
         'forget-best-btn', 'end-home-link', 'zoom-btn', 'sound-briefing', 'sound-pause', 'sound-btn',
-        'sound-volume', 'sound-volume-value'
+        'sound-volume', 'sound-volume-value', 'skip-intro-btn', 'intro-caption', 'intro-caption-line', 'intro-announce'
     ];
     for (const id of ids) el[id] = document.getElementById(id);
     el.canvas = el['game-canvas'];
@@ -573,6 +586,9 @@ async function init() {
 
 /** What the page opens on: the briefing, or what the address asked for. */
 function openFirst() {
+    // An address that opens on something else finds the opening's towers
+    // already down, as a visitor's run does.
+    if (opensElsewhere(qa)) cityView.settle();
     if (state.mode !== 'game') {
         // A posed titan, or the loop: nothing to read, and the gun is live.
         showCard(null);
@@ -594,8 +610,183 @@ function openFirst() {
         if (qa.card === 'pause') pause();
         return;
     }
+    // THE OPENING, on every page load (TASKS T9a): unless the visitor wants
+    // calmer effects or the device asks for less motion, or a screenshot
+    // address opens on something else. `?intro` always plays it (held at a
+    // moment with `?intro=6`), and `?intro=off` never does.
+    const play = qa.intro ? true : (qa.intro === false ? false : !opensElsewhere(qa) && !isCalm());
+    if (play) {
+        startIntro(qa.intro ? qa.intro.hold : null);
+        return;
+    }
+    // Not played. The city is as the opening would have left it, and for a
+    // visitor so is the setting's clock (a screenshot address keeps its
+    // own, which it may be counting on).
+    passIntro({ clock: !opensElsewhere(qa) });
     showCard('briefing');
     if (qa.card === 'settings') openSettings('briefing');
+}
+
+// ---- The opening (intro.js, TASKS T9a) ---------------------------------------
+
+/**
+ * Begin the opening. The setting's clock is put where the opening wants it
+ * (the other fight's titan part way out of the ground), and the
+ * background's starts at nothing, so its first step sends the transport
+ * every run sends. With `hold` a number of seconds, the opening is played
+ * on to that moment and HELD there for a screenshot (`?intro=`).
+ */
+function startIntro(hold = null) {
+    state.phase = 'intro';
+    opening = { t: 0, held: false, told: -1, dropped: [] };
+    sceneTime = CONFIG.intro.clock;
+    stormTime = 0;
+    ambient.reset();
+    // The city's own clock is the setting's: told now, so a tower set to
+    // fall is timed from it and not from where the clock was.
+    cityView.update(sceneTime);
+    showCard(null);
+    showIntroChrome(true);
+    if (hold === null) return;
+    // Up to the moment, a thirtieth of a second at a time, drawing nothing,
+    // and never quite to the end, which would close it.
+    const until = Math.min(hold, CONFIG.intro.length - 1 / 60);
+    while (opening && opening.t < until) step(Math.min(1 / 30, until - opening.t));
+    if (!opening) return;
+    opening.held = true;
+    state.stopped = true;
+}
+
+/** The Skip button and the caption: up for the opening, and gone with it.
+ *  The button takes the focus, so Enter and Space press it at once. */
+function showIntroChrome(on) {
+    const skip = el['skip-intro-btn'];
+    if (skip) {
+        skip.classList.toggle('visible', on);
+        if (on && skip.focus) skip.focus();
+    }
+    if (!on) showCaptions([]);
+}
+
+/** The caption that is up (they never overlap), at its own fade, and each
+ *  line handed to a screen reader once, as it first appears. */
+function showCaptions(captions) {
+    const shown = captions.find((caption) => caption.amount > 0) || null;
+    if (el['intro-caption']) el['intro-caption'].classList.toggle('visible', Boolean(shown));
+    const line = el['intro-caption-line'];
+    if (!shown || !line) return;
+    if (line.textContent !== shown.text) line.textContent = shown.text;
+    line.style.opacity = String(shown.amount);
+    const index = captions.indexOf(shown);
+    if (opening && index > opening.told) {
+        opening.told = index;
+        if (el['intro-announce']) el['intro-announce'].textContent = shown.text;
+    }
+}
+
+/**
+ * One frame of the opening: its clock, its two towers coming down, the
+ * tremor, and the camera where intro.js says. The setting moves on its own
+ * clocks as it always does (`frameSetting`).
+ */
+function stepIntro(delta) {
+    const I = CONFIG.intro;
+    const before = opening.t;
+    if (!opening.held) opening.t = Math.min(I.length, opening.t + delta);
+    const now = opening.t;
+    // Each of its towers comes down at its moment. One whose moment is
+    // before the opening began is already that far into its fall.
+    CONFIG.city.collapse.opening.at.forEach((when, i) => {
+        const tower = cityView.opening[i];
+        if (!tower || opening.dropped[i] || now < when) return;
+        opening.dropped[i] = true;
+        dropTower(tower, when - now);
+    });
+    if (tremorBetween(before, now, I)) tremor();
+    const at = introAt(now, CONFIG);
+    placeIntroCamera(at, delta);
+    showCaptions(at.captions);
+    if (at.done && !opening.held) endIntro();
+}
+
+/** One of the opening's towers comes down, in its own dust, `delay`
+ *  seconds from now (less than none: it began that long ago). */
+function dropTower(tower, delay) {
+    const K = CONFIG.city.collapse;
+    if (!cityView.fallFor(tower, delay)) return;
+    motes.emit(collapseOf(tower, tower.stands, seedOf(), CONFIG.motes.collapse, shareNow()), stormTime + delay + K.seconds * 0.45);
+}
+
+/** The seat shudders, and dust lifts far out where the first titan of
+ *  every difficulty will climb out. */
+function tremor() {
+    const D = CONFIG.intro.dust;
+    const lane = laneOf(D.kind, D.lane, CONFIG);
+    const build = buildOf(D.kind, CONFIG.titans);
+    const spot = { x: lane.from.x, z: lane.from.z };
+    throwUp(breachOf(spot, build.height, D.moment, seedOf(), CONFIG.motes.breach, shareNow()));
+    if (!isCalm()) kick(shake, CONFIG.intro.shake);
+}
+
+/**
+ * The camera where the opening has it: its place, its aim, its lens (a
+ * zoom on the game's own), and its planes. THE SKY GOES WITH IT, since the
+ * dome is a sphere round the seat and a camera hundreds of meters away
+ * would be outside it. The gun waits below the frame until the camera
+ * settles in the seat, and the seat's shake is felt only once it is there.
+ */
+function placeIntroCamera(at, delta) {
+    const camera = stage.camera;
+    camera.position.set(at.eye[0], at.eye[1], at.eye[2]);
+    aimCamera(camera, at.yaw, at.pitch);
+    camera.rotation.z = 0;
+    stage.setZoom(at.zoom);
+    camera.near = at.near;
+    camera.far = at.far;
+    camera.updateProjectionMatrix();
+    if (at.away === 0) jolt(delta, 1);
+    stage.sky.position.copy(camera.position);
+    gunView.group.visible = at.gun > 0;
+    gunView.group.position.y = -(1 - at.gun) * CONFIG.intro.drop;
+}
+
+/** The camera back in the seat, through the game's own lens, the sky round
+ *  it and the gun in place: where every run is looked at from. */
+function seatTheCamera() {
+    const camera = stage.camera;
+    camera.position.set(EYE.x, EYE.y, EYE.z);
+    camera.near = CONFIG.lens.near;
+    camera.far = CONFIG.lens.far;
+    stage.setZoom(1);
+    camera.updateProjectionMatrix();
+    stage.sky.position.set(EYE.x, EYE.y, EYE.z);
+    gunView.group.visible = true;
+    gunView.group.position.y = 0;
+}
+
+/**
+ * The opening is over: run to its end, skipped, or let go by a screenshot.
+ * Its towers are down whichever, so the city at the first frame of play
+ * is the same however it ended, and the briefing fades in over the seat.
+ */
+function endIntro({ skipped = false } = {}) {
+    if (state.phase !== 'intro') return;
+    opening = null;
+    state.stopped = false;
+    cityView.settle();
+    seatTheCamera();
+    showIntroChrome(false);
+    state.phase = 'briefing';
+    showCard('briefing');
+    if (el['briefing-card']) el['briefing-card'].classList.add('arriving');
+    state.skipped = skipped;
+}
+
+/** The opening not played at all: its towers down, and with `clock`, the
+ *  setting's clock where the opening would have left it. */
+function passIntro({ clock = true } = {}) {
+    cityView.settle();
+    if (clock) sceneTime = CONFIG.intro.clock + CONFIG.intro.length;
 }
 
 /**
@@ -691,6 +882,8 @@ function setChromeVisible(on) {
 /** Put one card up (or none), and focus its primary action. */
 function showCard(name) {
     state.card = name;
+    // The briefing fades in only as the opening hands over to it.
+    if (el['briefing-card']) el['briefing-card'].classList.remove('arriving');
     for (const card of CARDS) {
         if (el[`${card}-card`]) el[`${card}-card`].classList.toggle('hidden', card !== name);
     }
@@ -1121,6 +1314,7 @@ function setupEventListeners(signal) {
         withMouse(() => startRun(level), 'briefing-note');
     });
     on('briefing-settings-btn', 'click', () => openSettings('briefing'));
+    on('skip-intro-btn', 'click', () => endIntro({ skipped: true }));
     on('pause-btn', 'click', () => pause());
     on('resume-btn', 'click', () => {
         audio.wake();
@@ -1166,6 +1360,11 @@ function setupEventListeners(signal) {
     document.addEventListener('keydown', (event) => {
         if (event.defaultPrevented || event.repeat) return;
         if (event.code !== 'Escape' && event.code !== 'KeyP') return;
+        // Escape skips the opening, as its button does. P does not.
+        if (state.phase === 'intro') {
+            if (event.code === 'Escape') endIntro({ skipped: true });
+            return;
+        }
         const tag = event.target && event.target.tagName ? String(event.target.tagName).toUpperCase() : '';
         if (event.code === 'KeyP' && (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT')) return;
         if (state.phase === 'playing' && state.card === null) pause();
@@ -1879,7 +2078,7 @@ function frameSetting(delta) {
     });
     fell = false;
     footfalls = [];
-    motes.update(stormTime, EYE, weather.wind);
+    motes.update(stormTime, viewer(), weather.wind);
     // The sea keeps the setting's clock, which never starts again, so its
     // waves do not jump when a run begins. Its spray is thrown into the
     // motes' pool, which is on the storm's.
@@ -1943,18 +2142,36 @@ function sight(zoom) {
 
 /** One frame: the gun, the rules, the setting, and the draw. */
 export function frame(delta) {
+    step(delta);
+    stage.draw(delta);
+    if (stats) updateStats(delta);
+}
+
+/** Everything a frame does but draw: the camera (the gun's, or the
+ *  opening's), the rules, the setting and the sound. */
+function step(delta) {
     clock += delta;
     const pointed = aim.update(delta, { snap: isCalm() });
-    aimCamera(stage.camera, pointed.yaw, pointed.pitch);
-    sight(pointed.zoomNow);
-    jolt(delta, pointed.zoomNow);
+    if (state.phase === 'intro') {
+        stepIntro(delta);
+    } else {
+        aimCamera(stage.camera, pointed.yaw, pointed.pitch);
+        sight(pointed.zoomNow);
+        jolt(delta, pointed.zoomNow);
+    }
     if (state.mode === 'game') frameGame(delta, pointed);
     else frameQa(delta, pointed);
     frameSetting(delta);
     frameBed();
     hud.tick(clock);
-    stage.draw(delta);
-    if (stats) updateStats(delta);
+}
+
+/** Where the scene is seen from: the seat, or while the opening plays, the
+ *  camera wherever it has gone (motes turn to face it). */
+function viewer() {
+    if (state.phase !== 'intro') return EYE;
+    const p = stage.camera.position;
+    return { x: p.x, y: p.y, z: p.z };
 }
 
 /** The bed, a frame at a time: as far into the storm as the look is,
@@ -2070,6 +2287,7 @@ export function getState() {
         strike: strikeView ? strikeView.state() : null,
         weapons: weaponView ? weaponView.state() : null,
         sceneTime,
+        intro: opening ? { ...introAt(opening.t, CONFIG), held: opening.held } : null,
         death: dying ? { fall: dying.fall.kind, crumble: crumbleOf(dying.fall, CONFIG.fall.lie), gone: dying.gone } : null,
         rise: climbing ? { id: climbing.id, state: climbing.state, share: riseShare(climbing), walked: climbing.walked } : null,
         storm: storm ? storm.state() : null,
@@ -2150,6 +2368,6 @@ if (typeof document !== 'undefined') {
 
 export { init };
 export const __test__ = {
-    pause, resume, startRun, toBriefing, onLockChange, lockRefused, showEnd, hasWebGL, disposeGameState,
+    pause, resume, startRun, toBriefing, onLockChange, lockRefused, showEnd, hasWebGL, disposeGameState, endIntro,
     sim: () => sim, aim: () => aim, audio: () => audio
 };

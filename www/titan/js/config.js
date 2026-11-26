@@ -705,7 +705,17 @@ export const TITAN_CONFIG = Object.freeze({
         // nineteen, where twelve ran out before Hard's fourteen did. They
         // are drawn in the same order as before, so the first twelve are
         // the twelve there were, and all of them are in the one city mesh.
-        collapse: { count: 21, seconds: 6.5, stump: 0.07, least: 70, within: 1500, bearing: 40 * DEG, seed: 311, apex: 3, apart: 1.4 },
+        collapse: { count: 21, seconds: 6.5, stump: 0.07, least: 70, within: 1500, bearing: 40 * DEG, seed: 311, apex: 3, apart: 1.4,
+            // THE OPENING'S OWN TOWERS (TASKS T9a): `count` more, the
+            // tallest of those that could fall within `within` meters of
+            // `near` and are not one of a run's, each beginning to fall
+            // `at` seconds into the opening. They never stand again, so a
+            // run's city is the same however the opening ended
+            // (skyline.js openingTowers, cityview.js fallFor and settle).
+            // Negative: begun that long before the opening's first frame,
+            // so the end of each fall, which is most of what is seen, comes
+            // while the camera is on the city.
+            opening: { count: 2, near: [-540, -1240], within: 160, at: [-2.5, -0.5] } },
         // THE FAR GLOWS HANG AT THE FOG'S FAR EDGE, not at the city (PLANNING
         // 7.1). A titan is released behind them and its shape first shows in
         // front of them. `gap` is the bearing either side of the runway's
@@ -1544,7 +1554,10 @@ export const TITAN_CONFIG = Object.freeze({
     // `last` of its health as it falls, which its seams and plates show.
     farfight: {
         kind: 'walker',
-        arenas: [{ x: 504, z: -1034, radius: 50 }, { x: -431, z: -1066, radius: 45 }],
+        // THE LEFT ONE FIRST (TASKS T9a): the opening watches the first bout's
+        // titan climb out from over the left bay, where the transport every
+        // run sends crosses in front of it.
+        arenas: [{ x: -431, z: -1066, radius: 45 }, { x: 504, z: -1034, radius: 50 }],
         seed: 5531,
         first: 6,
         fight: [150, 230],
@@ -2442,6 +2455,69 @@ export const TITAN_CONFIG = Object.freeze({
     // How long the browser is given to hand over the mouse before the card
     // says it did not, and how long after a run ends its card comes up.
     wait: { lock: 1.2, end: 2.6 },
+
+    // ---- The opening (intro.js, TASKS T9a, PRD 14.1) -------------------------
+    //
+    // About twelve and a half seconds, in four beats, each beginning at its
+    // `from`. THE CAMERA FOLLOWS ONE CURVE THROUGH `keys`, each a moment
+    // (`t`), where the eye is, the point it looks at, and the lens as a
+    // ZOOM ON THE GAME'S OWN (1 is the game's lens on any shape of screen,
+    // 2 a lens twice as long). `stop` arrives at a key at rest. THE LAST
+    // KEY IS THE SEAT, looking straight up the runway at zoom 1: the first
+    // frame of play, which the briefing card comes up over.
+    //
+    // Away from the seat (`away` meters or more) the camera's planes are
+    // `near` and `far`: the far ridges stand nearly 2,900 m from the seat,
+    // and a near plane pushed out keeps the depth buffer fine enough for
+    // the runway's paint. The gun comes up into the frame between the two
+    // `gun` moments, the seat shudders at `tremor`, and dust lifts at the
+    // far end of the lane `dust` names, where the first titan of every
+    // difficulty climbs out.
+    //
+    // THE SETTING'S CLOCK IS SET TO `clock` AS THE OPENING BEGINS, so the
+    // other fight's first titan (farfight.first, 6 s, climbing for 7.5) is
+    // already a quarter of the way out of the ground among the towers.
+    // The background's own clock starts at nothing, as a run's does, so
+    // the transport every run sends sets out at the first frame and is
+    // over the left bay in the second beat.
+    intro: {
+        length: 12.5,
+        clock: 8,
+        near: 3,
+        far: 5200,
+        away: 40,
+        beats: [
+            { name: 'city', from: 0 },
+            { name: 'flight', from: 3.5 },
+            { name: 'pushin', from: 6.5 },
+            { name: 'tremor', from: 10.6 }
+        ],
+        keys: [
+            { t: 0, eye: [-385, 128, 125], look: [-435, 64, -1066], zoom: 2.9 },
+            { t: 3.4, eye: [-392, 127, 118], look: [-438, 74, -1066], zoom: 2.8 },
+            { t: 5.6, eye: [-400, 122, 100], look: [-560, 120, -900], zoom: 1.9 },
+            { t: 7.6, eye: [-250, 70, 92], look: [-80, 40, -600], zoom: 1.15 },
+            { t: 9.3, eye: [-30, 30, 55], look: [0, 16, -700], zoom: 1 },
+            { t: 10.6, eye: [0, 13, 0], look: [0, 13, -1000], zoom: 1, stop: true },
+            { t: 12.5, eye: [0, 13, 0], look: [0, 13, -1000], zoom: 1 }
+        ],
+        // The two lines that carry the premise in silence. Each comes in
+        // over `fade` seconds from `from` and is gone by `to`.
+        captions: [
+            { text: 'The city is empty. Its people made it to the airfield.', from: 0.5, to: 5.2, fade: 0.6 },
+            { text: 'The last flights need time. Hold the line.', from: 8.2, to: 12.4, fade: 0.5 }
+        ],
+        gun: [9.7, 10.7],
+        tremor: 11.1,
+        dust: { kind: 'walker', lane: 3, moment: 'crack' },
+        // How hard the tremor shakes the seat: a jolt of its own, 0 to 1,
+        // and about a footfall at the line's. (A breach 730 m off, scaled,
+        // was 0.07, drained in 45 ms and could not be seen: the opening's
+        // tests found it.)
+        shake: 0.5,
+        // How far below its place the gun waits before it comes up, meters.
+        drop: 0.7
+    },
 
     // Plain marks for what the rules do (effects.js): a spark where a round
     // lands, a brighter one on a weak point, dust where one meets the plain

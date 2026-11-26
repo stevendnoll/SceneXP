@@ -45,8 +45,10 @@ describe('main.js, booted without a browser', () => {
         dom = null;
     });
 
-    /** Boot the page. `hostname` and `search` are its address. */
-    async function boot({ hostname = 'www.scenexp.com', search = '', touch = false, webgl = true } = {}) {
+    /** Boot the page. `hostname` and `search` are its address. THE OPENING
+     *  PLAYS ON EVERY LOAD (TASKS T9a), and is skipped here as a visitor
+     *  would skip it, unless the test is about it (`watch`). */
+    async function boot({ hostname = 'www.scenexp.com', search = '', touch = false, webgl = true, watch = false } = {}) {
         installThree();
         dom = installDom();
         Object.assign(dom.windowStub.location, { hostname, search });
@@ -55,6 +57,7 @@ describe('main.js, booted without a browser', () => {
         jest.resetModules();
         const main = await import('../www/titan/js/main.js');
         await flushAsync(40);
+        if (!watch && main.getState().phase === 'intro') dom.el('skip-intro-btn').click();
         return main;
     }
 

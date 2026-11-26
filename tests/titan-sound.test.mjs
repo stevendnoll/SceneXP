@@ -745,8 +745,10 @@ describe('THE SETTING, ON ITS OWN QUIETER BUS (round 2)', () => {
         const cues = heard([{ kind: 'farblow', point: arena }, { kind: 'farshot', point: arena }, { kind: 'farfall', point: arena }]);
         expect(cues.map((c) => c.voice)).toEqual(['shellfall', 'howitzer', 'collapse']);
         for (const cue of cues) expect(cue.delay).toBeCloseTo(Math.hypot(arena[0], arena[1] - EYE.y, arena[2]) / 343, 2);
-        // Off to the right of the seat, where it is.
-        expect(cues[0].pan).toBeGreaterThan(0);
+        // Off to the side of the seat it is on (the left, since the opening
+        // watches the first bout from over the left bay: TASKS T9a).
+        expect(Math.sign(cues[0].pan)).toBe(Math.sign(CONFIG.farfight.arenas[0].x));
+        expect(Math.abs(cues[0].pan)).toBeGreaterThan(0.1);
         // Far quieter than the line's own howitzers beside the seat.
         const [near] = heard([{ kind: 'howitzer', point: [80, 14, 20] }]);
         expect(cues[1].gain).toBeLessThan(near.gain * 0.3);

@@ -29,7 +29,7 @@
 import {
     ruined, towerBoxes, boxTriangles, BOX_FLOATS, boxWalls, WALL_FLOATS, faceOf, boxLook, LOOK_FLOATS, rubbleSpots, gondolaSpots,
     wheelSite, wheelParts, lampSpots, wheelTurn, lampShare, glowSpots, fireSpots, glowLevel,
-    doomed, standsAt, nextToFall
+    doomed, standsAt, nextToFall, openingTowers
 } from './skyline.min.js';
 import { lumpOf, stood } from './landmarkview.min.js';
 import { visibility } from './field.min.js';
@@ -339,6 +339,12 @@ function buildGlows(config) {
  * tower that is falling. `show(on)` is the city's mesh. `topple(bearing)`
  * begins the fall of the next tower that comes down during a run, and
  * `reset()` stands them all up again.
+ *
+ * THE OPENING'S TOWERS (skyline.js openingTowers, TASKS T9a) are apart
+ * from a run's: `fallFor(tower, delay)` brings one down by the same
+ * curve, `settle()` puts every one of them down at once (a skipped
+ * opening, or none played), and `reset()` LEAVES THEM DOWN, so a run's
+ * city is the same however the opening ended.
  */
 export function createCityView(scene, config, { wheel: which = null } = {}) {
     const group = new THREE.Group();
@@ -368,10 +374,12 @@ export function createCityView(scene, config, { wheel: which = null } = {}) {
     const corners = city.geometry.getAttribute('position');
     const array = corners && ArrayBuffer.isView(corners.array) ? corners.array : null;
     const spans = city.userData.spans || [];
-    const fated = doomed(config).map((tower) => {
+    const fate = (tower) => {
         const span = spans[tower.index];
         return { tower, span, rest: array && span ? array.slice(span.from, span.to) : null, at: null, down: false };
-    });
+    };
+    const fated = doomed(config).map(fate);
+    const opening = openingTowers(config).map(fate);
     let clock = 0;
 
     /** Write one tower's corners with `share` of its height left. */
@@ -398,6 +406,28 @@ export function createCityView(scene, config, { wheel: which = null } = {}) {
         return tower;
     }
 
+    /**
+     * One of the opening's towers comes down, `delay` seconds from now.
+     * Returns it (for whoever raises its dust), or null if it is not one of
+     * them or has already begun.
+     */
+    function fallFor(tower, delay = 0) {
+        const one = opening.find((each) => each.tower.index === tower.index);
+        if (!one || one.at !== null) return null;
+        one.at = clock + delay;
+        return one.tower;
+    }
+
+    /** Every one of the opening's towers down, at once. */
+    function settle() {
+        for (const one of opening) {
+            if (one.down) continue;
+            stand(one, K.stump);
+            one.at = -Infinity;
+            one.down = true;
+        }
+    }
+
     /** Every tower standing again, for a new run. */
     function reset() {
         for (const one of fated) {
@@ -409,7 +439,7 @@ export function createCityView(scene, config, { wheel: which = null } = {}) {
 
     function update(seconds) {
         clock = seconds;
-        for (const one of fated) {
+        for (const one of [...fated, ...opening]) {
             if (one.at === null || one.down || seconds < one.at) continue;
             const u = (seconds - one.at) / K.seconds;
             stand(one, standsAt(u, K));
@@ -442,11 +472,18 @@ export function createCityView(scene, config, { wheel: which = null } = {}) {
         },
         topple,
         reset,
+        fallFor,
+        settle,
         fated: fated.map((one) => one.tower),
+        opening: opening.map((one) => one.tower),
         state: () => ({
             shown, wheel: { x: wheel.site.x, z: wheel.site.z },
             falling: fated.filter((one) => one.at !== null && !one.down).length,
-            fallen: fated.filter((one) => one.down).length
+            fallen: fated.filter((one) => one.down).length,
+            opening: {
+                falling: opening.filter((one) => one.at !== null && !one.down).length,
+                fallen: opening.filter((one) => one.down).length
+            }
         })
     };
 }

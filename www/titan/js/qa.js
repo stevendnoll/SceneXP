@@ -68,6 +68,18 @@
  *                               of the city at once, and ?farfight=60 that
  *                               many seconds into its bout as the page
  *                               opens (up to 999)
+ *   ?intro=6                    the opening HELD that many seconds in (to a
+ *                               tenth, up to its end), to be captured. Skip
+ *                               or Escape lets it go to the briefing
+ *   ?intro                      the opening played whatever else the address
+ *                               says, calmer effects included
+ *   ?intro=off                  no opening: the briefing at once
+ *
+ * THE OPENING PLAYS ON EVERY PAGE LOAD (TASKS T9a), and an address that opens
+ * on something else, or holds the setting to look at it (every option here
+ * but the opening's own, the readout, the sound and the difficulty), skips
+ * it, since each of those was written for the page as it opens
+ * (`opensElsewhere`).
  *
  * A PHONE IS NOT LOCALHOST. A phone opening Steve's Mac over the house
  * network sees an address like 192.168.1.20, so the private network ranges
@@ -98,7 +110,7 @@ export const NO_QA = Object.freeze({
     pose: null, distance: null, look: null, stage: null, walk: null, fog: true, stats: false, frozen: false,
     start: null, difficulty: null, card: null, end: null, strike: null, weapon: null, shot: null,
     weather: null, flash: null, wheel: null, thin: false, ambient: null, fogOn: false, death: null, rise: null,
-    zoom: null, yaw: null, sound: false, board: false, navy: false, bombers: false, farfight: null
+    zoom: null, yaw: null, sound: false, board: false, navy: false, bombers: false, farfight: null, intro: null
 });
 
 const DIFFICULTIES = ['easy', 'medium', 'hard', 'chaos'];
@@ -187,8 +199,31 @@ export function qaOptions(search, config) {
         navy: params.has('navy'),
         bombers: params.has('bombers'),
         // The other fight: at once, or that many seconds in.
-        farfight: params.has('farfight') ? (/^\d{1,3}$/.test(params.get('farfight') || '') ? Number(params.get('farfight')) : 0) : null
+        farfight: params.has('farfight') ? (/^\d{1,3}$/.test(params.get('farfight') || '') ? Number(params.get('farfight')) : 0) : null,
+        intro: introOf(params, config)
     };
+}
+
+/** `?intro=6` holds the opening at that moment, `?intro` plays it, and
+ *  `?intro=off` skips it: `{ hold }` (seconds, or null), false, or null when
+ *  the address says nothing. */
+function introOf(params, config) {
+    if (!params.has('intro')) return null;
+    const raw = params.get('intro') || '';
+    if (raw === 'off') return false;
+    return { hold: /^\d{1,2}(\.\d)?$/.test(raw) ? Math.min(config.intro.length, Number(raw)) : null };
+}
+
+/** The options that open the page on something else, or hold the setting
+ *  to be looked at: each skips the opening. The opening's own, the
+ *  readout, the sound, the board and the difficulty do not. */
+const ELSEWHERE = ['pose', 'stage', 'walk', 'start', 'card', 'end', 'strike', 'weapon', 'weather', 'flash', 'wheel',
+    'ambient', 'death', 'rise', 'zoom', 'yaw', 'farfight'];
+
+/** Whether the address opens the page on something other than the opening. */
+export function opensElsewhere(qa) {
+    return ELSEWHERE.some((key) => qa[key] !== null && qa[key] !== undefined)
+        || qa.navy || qa.bombers || qa.fogOn || qa.thin || qa.fog === false;
 }
 
 /** `?flash` holds a stroke at the config's moment, and `?flash=0.15` that
