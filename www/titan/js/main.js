@@ -124,7 +124,8 @@ import { isQaHost, qaOptions, strikeSpot, NO_QA, fpsOf, statsLines, opensElsewhe
 import { createHearing, resetHearing, hear, hearSetting } from './sound.min.js';
 import { createAudio } from './audio.min.js';
 import { introAt, tremorBetween } from './intro.min.js';
-import { wonAt, shellsOf } from './finale.min.js';
+import { wonAt, shellsOf, lostAt, bankOf, washColor } from './finale.min.js';
+import { createFinaleView } from './finaleview.min.js';
 
 const LEVELS = ['easy', 'medium', 'hard', 'chaos'];
 const CARDS = ['briefing', 'pause', 'settings', 'end'];
@@ -219,6 +220,8 @@ let storm = null;
 // The background: the neighboring guns, the rockets, the aircraft, the
 // wreckage and the embers (ambientview.js).
 let ambient = null;
+// What only the endings draw: a loss's convoy and its dust (finaleview.js).
+let finaleView = null;
 // The sky and the far horizon (backdropview.js), and the rest of the line:
 // the howitzers, the stores and the helicopters at its flanks (lineview.js).
 let backdrop = null;
@@ -449,7 +452,7 @@ async function init() {
         'end-weak', 'end-calls', 'end-best', 'end-best-label', 'again-btn', 'end-note', 'end-level-btn',
         'forget-best-btn', 'end-home-link', 'zoom-btn', 'sound-briefing', 'sound-pause', 'sound-btn',
         'sound-volume', 'sound-volume-value', 'skip-intro-btn', 'intro-caption', 'intro-caption-line', 'intro-announce',
-        'skip-ending-btn'
+        'skip-ending-btn', 'dust-wash', 'dust-wash-sheet'
     ];
     for (const id of ids) el[id] = document.getElementById(id);
     el.canvas = el['game-canvas'];
@@ -483,6 +486,7 @@ async function init() {
         mobile: state.mobile, calm: isCalm()
     });
     ambient = createAmbientView(stage.scene, CONFIG, { mobile: state.mobile, motes });
+    finaleView = createFinaleView(stage.scene, CONFIG, { template: ambient.transport, wash: el['dust-wash'], sheet: el['dust-wash-sheet'] });
     backdrop = createBackdropView(stage.scene, CONFIG, { mobile: state.mobile });
     line = createLineView(stage.scene, CONFIG, { mobile: state.mobile, motes });
     // `?navy` has the warship fire on its own schedule whether or not a
@@ -769,12 +773,13 @@ function placeCamera(at, delta) {
     const camera = stage.camera;
     camera.position.set(at.eye[0], at.eye[1], at.eye[2]);
     aimCamera(camera, at.yaw, at.pitch);
-    camera.rotation.z = 0;
+    // A loss's mount tips the view as it gives way (TASKS T9c).
+    camera.rotation.z = at.roll || 0;
     stage.setZoom(at.zoom);
     camera.near = at.near;
     camera.far = at.far;
     camera.updateProjectionMatrix();
-    if (at.away === 0) jolt(delta, at.zoom);
+    if (at.away === 0) jolt(delta, at.zoom, { y: at.eye[1], roll: at.roll || 0 });
     stage.sky.position.copy(camera.position);
     gunView.group.visible = at.gun > 0;
     gunView.group.position.y = -(1 - at.gun) * CONFIG.intro.drop;
@@ -798,11 +803,17 @@ function startEnding(kind) {
         kind,
         t: 0,
         calm,
+        // How many titans fell: a loss turns to as many transports.
+        n: sim.state.felled,
         from: { yaw: aim.state.yaw, pitch: aim.state.pitch, zoom: aim.state.zoomNow },
         at: state.weather,
         held: false,
         over: false,
-        shells: calm ? [] : shellsOf(F.shells, seedOf(), moteAt, motes.share),
+        // What it throws and is heard doing, each at its moment: a win's
+        // star shells, a loss's dust over the line and its mount giving way.
+        groups: kind === 'won' ? (calm ? [] : shellsOf(F.shells, seedOf(), moteAt, motes.share)) : lossGroups(F, calm),
+        // Whether a loss's trench is empty yet (under the dust).
+        emptied: false,
         launched: 0,
         // How many of its shells' launches and bursts were handed to the
         // hearing so far.
@@ -817,6 +828,27 @@ function startEnding(kind) {
     if (el['game-hud']) el['game-hud'].classList.add(calm ? 'ended' : 'ending');
     releaseMouse();
     showSkipEnding(true);
+}
+
+/** A loss's dust over the line (none under calm) and its mount, heard
+ *  giving way, each at its moment. */
+function lossGroups(F, calm) {
+    const mount = { after: F.tip.at, list: [], heard: { kind: 'mount', point: [EYE.x, EYE.y - 3, EYE.z] } };
+    return [...(calm ? [] : bankOf(F.bank, seedOf(), motes.share)), mount].sort((a, b) => a.after - b.after);
+}
+
+/** Where an ending is now, by its kind (finale.js). */
+function shotAt(shot) {
+    return shot.kind === 'won'
+        ? wonAt(shot.t, shot.from, shot.at, CONFIG, { calm: shot.calm })
+        : lostAt(shot.t, shot.from, shot.n, shot.at, CONFIG, { calm: shot.calm });
+}
+
+/** The moment an ending's card comes up. */
+function cardOf(shot) {
+    const F = CONFIG.finale[shot.kind];
+    if (shot.calm) return F.calm.card;
+    return shot.kind === 'lost' && shot.n === 0 ? F.cardNone : F.card;
 }
 
 /** The ending's Skip button: up for the shot and focused, and gone with it. */
@@ -836,13 +868,20 @@ function showSkipEnding(on) {
  */
 function stepEnding(delta) {
     if (!ending.held && !ending.over) ending.t += delta;
-    const at = wonAt(ending.t, ending.from, ending.at, CONFIG, { calm: ending.calm });
+    const at = shotAt(ending);
     placeCamera(at, delta);
     state.weather = at.weather;
     state.clearing = at.clearing;
-    while (ending.launched < ending.shells.length && ending.shells[ending.launched].after <= ending.t) {
-        const group = ending.shells[ending.launched];
-        motes.emit(group.list, stormTime);
+    if (ending.kind === 'lost') {
+        finaleView.washTo(at.wash, washColor(lookAt(state.weather, CONFIG), CONFIG.finale.lost.wash));
+        finaleView.sync(at.convoy);
+        ending.emptied = at.crews === 0;
+    }
+    // Each thrown as of its own moment, so one a skip passed over is as old
+    // as it would have been.
+    while (ending.launched < ending.groups.length && ending.groups[ending.launched].after <= ending.t) {
+        const group = ending.groups[ending.launched];
+        if (group.list.length) motes.emit(group.list, stormTime - (ending.t - group.after));
         if (group.heard) shellsHeard.push(group.heard);
         ending.launched += 1;
     }
@@ -863,7 +902,7 @@ function finishEnding() {
 function skipEnding() {
     if (!ending || ending.over) return;
     ending.held = false;
-    ending.t = ending.calm ? CONFIG.finale[ending.kind].calm.card : CONFIG.finale[ending.kind].card;
+    ending.t = cardOf(ending);
     state.stopped = false;
     stepEnding(0);
 }
@@ -872,6 +911,7 @@ function skipEnding() {
  *  storm's arc has it, the HUD whole, for a new run or the briefing. */
 function leaveEnding() {
     if (ending) seatTheCamera();
+    if (finaleView) finaleView.reset();
     ending = null;
     state.clearing = 0;
     showSkipEnding(false);
@@ -970,7 +1010,12 @@ function demoWeapon(weapon, shot) {
  * frame decides the run and begins the shot. With `hold`, the shot is
  * played on to that many seconds and HELD. Never reached by a visitor.
  */
-function stageEnding({ kind, hold }) {
+function stageEnding({ kind, hold, felled = null }) {
+    if (kind === 'lost') {
+        stageLoss(felled);
+        holdEnding(hold);
+        return;
+    }
     const list = CONFIG.waves[state.difficulty];
     const last = { ...list[list.length - 1], lane: 3, gap: 0 };
     startRun(state.difficulty, { rules: { ...CONFIG, waves: { ...CONFIG.waves, [state.difficulty]: [last] } } });
@@ -985,8 +1030,43 @@ function stageEnding({ kind, hold }) {
     const at = lookAtHead(titan().build, placed.pose, placed.place, CONFIG.seat.eyeHeight);
     aim.set(at.yaw, at.pitch);
     if (kind === 'won') sim.fell(titan().id, CONFIG.qa.ending.blow);
-    if (hold === null) return;
-    // The deciding frame, then the shot up to the moment, drawing nothing.
+    holdEnding(hold);
+}
+
+/**
+ * A screenshot state for a loss (`?ending=lost`, TASKS T9c): the difficulty's
+ * own run, played with nobody at the gun, `felled` titans felled as each
+ * walks out (`qa.ending.felled` unless the address says), and kept standing
+ * until the first of the rest reaches the line. Then that titan's blow takes
+ * the last of the line (sim.js ruin), with the gun on its head, and the next
+ * frame decides it. Never reached by a visitor.
+ */
+function stageLoss(felled) {
+    const list = CONFIG.waves[state.difficulty];
+    const want = Math.min(felled === null ? CONFIG.qa.ending.felled : felled, list.length - 1);
+    startRun(state.difficulty);
+    const atLine = (titan) => isLiving(titan) && titan.state !== 'rising' && titan.state !== 'walking';
+    for (let i = 0; i < 600 * HZ && sim.state.phase === 'running'; i++) {
+        sim.step({});
+        for (const titan of sim.state.titans) {
+            if (sim.state.felled < want && isLiving(titan) && titan.state === 'walking') sim.fell(titan.id, CONFIG.qa.ending.blow);
+        }
+        if (sim.state.felled >= want && sim.state.titans.some(atLine)) break;
+        sim.state.health = sim.state.maxHealth;
+    }
+    sim.drain();
+    const last = sim.state.titans.find(atLine);
+    if (!last || sim.state.phase !== 'running') return;
+    const placed = sim.placed(last);
+    const at = lookAtHead(last.build, placed.pose, placed.place, CONFIG.seat.eyeHeight);
+    aim.set(at.yaw, at.pitch);
+    sim.ruin(last.id);
+}
+
+/** With `hold` a number, the deciding frame and then the shot up to that
+ *  moment, drawing nothing, and HELD there. */
+function holdEnding(hold) {
+    if (hold === null || hold === undefined) return;
     step(1 / 60);
     while (ending && ending.t < hold && !ending.over) step(Math.min(1 / 30, hold - ending.t));
     if (!ending || ending.over) return;
@@ -1434,9 +1514,9 @@ function onResult(event) {
     transition(event.result);
     aim.reset();
     hud.prompt(null);
-    // A WIN HAS ITS SHOT (TASKS T9b). A loss still waits a moment for the
-    // last of what fell, and then puts the card up (its shot is T9c).
-    if (event.result === 'won' && state.mode === 'game') startEnding('won');
+    // EACH HAS ITS SHOT (TASKS T9b, T9c), and the card comes up over its
+    // last frame. A screenshot of the card alone waits a moment for it.
+    if (state.mode === 'game') startEnding(event.result);
     else state.endIn = CONFIG.wait.end;
 }
 
@@ -2207,7 +2287,10 @@ function frameSetting(delta) {
         losses,
         // A transport for the start of the run, and one for every titan
         // down, the last of them as the run is decided (the ending's).
-        away: run && (playing || state.phase === 'won' || state.phase === 'lost') ? 1 + run.felled : 0
+        away: run && (playing || state.phase === 'won' || state.phase === 'lost') ? 1 + run.felled : 0,
+        // A loss's convoy is every transport that got away (TASKS T9c): the
+        // background's own is not drawn beside it once the dust is up.
+        transports: !(ending && ending.kind === 'lost' && ending.emptied)
     });
     // The rest of the line: its howitzers fire by the run's clock, and its
     // helicopters hang by the setting's.
@@ -2253,7 +2336,8 @@ function frameSetting(delta) {
         steps: playing ? footfalls : [],
         fell,
         calm: isCalm(),
-        lost: soldiersLost(losses, CONFIG.ambient.losses),
+        // Under a loss's dust the crews pull back: the trench is empty after.
+        lost: ending && ending.emptied ? Infinity : soldiersLost(losses, CONFIG.ambient.losses),
         won: Boolean(ending && ending.kind === 'won')
     });
     fell = false;
@@ -2281,7 +2365,7 @@ function hearTheSetting() {
     ];
     toppled = [];
     shellsHeard = [];
-    if (ending) ending.heard += happenings.filter((one) => one.kind === 'shell' || one.kind === 'starburst').length;
+    if (ending) ending.heard += happenings.filter((one) => one.kind === 'shell' || one.kind === 'starburst' || one.kind === 'mount').length;
     if (!happenings.length || !audio.isOn()) return;
     audio.play(hearSetting(hearing, happenings, listener(), CONFIG.sound, {
         time: stormTime,
@@ -2296,16 +2380,18 @@ function hearTheSetting() {
  * camera: the gun's aim, and so where a round goes, is the rules' and is
  * not touched. It holds in a pause, and there is none under calmer effects.
  */
-function jolt(delta, zoom = 1) {
+function jolt(delta, zoom = 1, base = { y: EYE.y, roll: 0 }) {
     const held = state.phase === 'paused' || state.stopped || state.card !== null;
     if (!held) stepShake(shake, delta, CONFIG.shake);
     const off = offsetOf(shake, CONFIG.shake, isCalm());
     // A sight magnifies a tremor as it magnifies everything else, so the
     // turn is less by the zoom and the frame shakes as far as it ever did.
+    // `base` is where a shot has put the eye and its roll (a loss's mount,
+    // giving way), which the shake is about.
     stage.camera.rotation.x += off.pitch / zoom;
     stage.camera.rotation.y += off.yaw / zoom;
-    stage.camera.rotation.z = off.roll;
-    stage.camera.position.y = EYE.y + off.lift;
+    stage.camera.rotation.z = base.roll + off.roll;
+    stage.camera.position.y = base.y + off.lift;
 }
 
 /**
@@ -2475,13 +2561,17 @@ export function getState() {
         sceneTime,
         intro: opening ? { ...introAt(opening.t, CONFIG), held: opening.held } : null,
         ending: ending ? {
-            ...wonAt(ending.t, ending.from, ending.at, CONFIG, { calm: ending.calm }),
-            kind: ending.kind, held: ending.held, over: ending.over, calm: ending.calm, launched: ending.launched, shells: ending.shells.length,
-            bursts: ending.shells.slice(0, ending.launched).filter((group) => group.heard && group.heard.kind === 'starburst').length,
+            ...shotAt(ending),
+            kind: ending.kind, held: ending.held, over: ending.over, calm: ending.calm, n: ending.n, emptied: ending.emptied,
+            launched: ending.launched, groups: ending.groups.length,
+            bursts: ending.groups.slice(0, ending.launched).filter((group) => group.heard && group.heard.kind === 'starburst').length,
             heard: ending.heard,
             // Every burning light its shells throw: a phone's showers are smaller.
-            stars: ending.shells.reduce((sum, group) => sum + group.list.filter((one) => one.hot).length, 0)
+            stars: ending.groups.reduce((sum, group) => sum + group.list.filter((one) => one.hot).length, 0),
+            // Every billow of a loss's dust.
+            dust: ending.groups.reduce((sum, group) => sum + group.list.filter((one) => !one.hot).length, 0)
         } : null,
+        finale: finaleView ? finaleView.state() : null,
         // How far a won run's clear day has come on the bay (sea.js).
         bay: sea ? sea.day() : 0,
         death: dying ? { fall: dying.fall.kind, crumble: crumbleOf(dying.fall, CONFIG.fall.lie), gone: dying.gone } : null,

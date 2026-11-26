@@ -355,7 +355,9 @@ export function createAmbientView(scene, config, { mobile = false, motes = null 
      * taken (ambient.js lossesOf), and `away` how many transports the run
      * has earned.
      */
-    function sync({ time, delta, titans, steps = [], strength, wind = 0, dark = 0, calm = false, strikeAt = null, losses = 0, away = 0 }) {
+    // Whether the transport was drawn this frame.
+    let flown = false;
+    function sync({ time, delta, titans, steps = [], strength, wind = 0, dark = 0, calm = false, strikeAt = null, losses = 0, away = 0, transports = true }) {
         const on = strength > 0;
         quiet = hushed(titans);
         for (const piece of stepAmbient(state, { time, hush: quiet, strikeAt, strength, away }, config)) {
@@ -415,6 +417,7 @@ export function createAmbientView(scene, config, { mobile = false, motes = null 
         // The set pieces, each where ambient.js says it is now.
         for (const plane of fighters) plane.visible = false;
         transport.visible = false;
+        flown = false;
         chunk.visible = false;
         splash.visible = false;
         const live = [];
@@ -468,7 +471,12 @@ export function createAmbientView(scene, config, { mobile = false, motes = null 
                 if (craft.length) {
                     alive = true;
                     if (piece.kind === 'transport') {
-                        place(transport, craft[0]);
+                        // (Not while a loss's convoy is up: it is every
+                        // transport that got away, this one among them.)
+                        if (transports) {
+                            place(transport, craft[0]);
+                            flown = true;
+                        }
                     } else {
                         craft.forEach((one, i) => {
                             place(fighters[i], one);
@@ -639,6 +647,8 @@ export function createAmbientView(scene, config, { mobile = false, motes = null 
         },
         state: () => ({
             hush: quiet,
+            // Whether the transport is drawn this frame.
+            transport: flown,
             begun: state.begun,
             sent: state.sent,
             flying: pieces.map((piece) => piece.kind),

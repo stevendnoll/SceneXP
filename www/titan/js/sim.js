@@ -59,7 +59,7 @@
 import { aimRay, lanePoint, walkedAtRange } from './field.min.js';
 import { framesOf } from './rig.min.js';
 import { shapesOf, worldOf, multiplierOf, isWeak, burstOn, localOf, onBox } from './zones.min.js';
-import { createTitan, stepTitan, hurtTitan, poseOf, isLiving } from './titans.min.js';
+import { createTitan, stepTitan, hurtTitan, poseOf, isLiving, settleTitan } from './titans.min.js';
 import { createWaves, stepWaves, allReleased, totalOf } from './waves.min.js';
 import { stepCadence, createGun, stepTrigger, startReload, giveWeapon, sight, flightSteps, strengthAt } from './gun.min.js';
 import { createRadio, heldAt, nextReturn, spend, refusal, markerFor, strikeShare, stepRepair } from './radio.min.js';
@@ -570,11 +570,16 @@ export function createSim(config, difficulty = 'medium') {
         if (state.phase !== 'running') {
             // The run is decided, and its clock has stopped where it ended.
             // Only what is already falling goes on falling, so the ending
-            // has something to watch. ON A WIN WHAT FELL STAYS WHERE IT
-            // FELL (TASKS T9b): the last titan lies in its lane for the
-            // ending's last frame, and is never taken away.
-            const rules = state.phase === 'won' ? lying : config;
-            for (const titan of state.titans) if (titan.fall) stepTitan(titan, dt, rules, events);
+            // has something to watch, and WHAT FELL STAYS WHERE IT FELL
+            // (TASKS T9b, T9c): the last titan lies in its lane for a win's
+            // last frame, and none is taken away under a loss's. ON A LOSS
+            // every titan still up eases to standing where it is, and one
+            // climbing out of the ground goes on climbing (titans.js
+            // settleTitan).
+            for (const titan of state.titans) {
+                if (titan.fall) stepTitan(titan, dt, lying, events);
+                else if (state.phase === 'lost') settleTitan(titan, dt);
+            }
             state.titans = state.titans.filter((titan) => !titan.gone);
             // And what was in the air comes down, and costs nothing now.
             flyRocks(true);
@@ -706,6 +711,22 @@ export function createSim(config, difficulty = 'medium') {
             const titan = state.titans.find((one) => one.id === id);
             if (!titan || !isLiving(titan) || state.phase !== 'running') return 0;
             return hurt(titan, hit);
+        },
+        /**
+         * A SCREENSHOT ADDRESS'S WAY TO END THE LINE (`?ending=lost`, TASKS
+         * T9c): the blow of titan `id` lands on the emplacement and takes
+         * all the health it has left, as a titan's own strike lands one, so
+         * the next step decides the run as a loss. No visitor's input
+         * reaches it. Returns what it took (nothing from a run decided).
+         */
+        ruin(id) {
+            if (state.phase !== 'running' || !(state.health > 0)) return 0;
+            const amount = state.health;
+            state.health = 0;
+            state.stats.taken += amount;
+            events.push({ type: 'strike', id, damage: amount });
+            events.push({ type: 'damaged', id, amount, health: 0 });
+            return amount;
         },
         level,
         eye

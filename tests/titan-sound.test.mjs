@@ -885,6 +885,7 @@ describe('THE RECIPES', () => {
             { kind: 'piece', piece: { kind: 'transport', at: 0 } },
             { kind: 'naval', point: [580, 0, -622] }, { kind: 'shellfall', point: [0, 30, -1500] },
             { kind: 'shell', point: [0, 11, -8.6] }, { kind: 'starburst', point: [0, 100, -230] },
+            { kind: 'mount', point: [0, 10, 0] },
             { kind: 'flight', now: 0, from: 0, to: 30, positionAt: (t) => [-700 + 40 * t, 1000, 1400 - 120 * t] }
         ];
         for (const cue of hearSetting(createHearing(), happenings, EYE, S, {

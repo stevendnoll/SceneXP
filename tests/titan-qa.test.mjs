@@ -418,16 +418,25 @@ describe('the opening\'s addresses (TASKS T9a)', () => {
     });
 });
 
-describe('the endings\' addresses (TASKS T9b)', () => {
-    test('?ending=won plays a won run\'s ending, &at=6 holds it (to a tenth), and nothing else is an ending', () => {
+describe('the endings\' addresses (TASKS T9b, T9c)', () => {
+    test('?ending=won and ?ending=lost play that ending, &at=6 holds it (to a tenth), and nothing else is an ending', () => {
         expect(ask('?ending=won')).toMatchObject({ ending: { kind: 'won', hold: null } });
         expect(ask('?ending=won&at=6.5')).toMatchObject({ ending: { kind: 'won', hold: 6.5 } });
-        for (const raw of ['-2', '6.25', 'soon']) expect([raw, ask(`?ending=won&at=${raw}`).ending]).toEqual([raw, { kind: 'won', hold: null }]);
-        // Only a win has its shot so far.
-        for (const kind of ['lost', 'draw', '']) expect([kind, ask(`?ending=${kind}`).ending]).toEqual([kind, null]);
+        for (const raw of ['-2', '6.25', 'soon']) expect([raw, ask(`?ending=won&at=${raw}`).ending]).toEqual([raw, { kind: 'won', hold: null, felled: null }]);
+        expect(ask('?ending=lost')).toMatchObject({ ending: { kind: 'lost', hold: null, felled: null } });
+        expect(ask('?ending=lost&at=3')).toMatchObject({ ending: { kind: 'lost', hold: 3 } });
+        for (const kind of ['draw', '', 'LOST']) expect([kind, ask(`?ending=${kind}`).ending]).toEqual([kind, null]);
         expect(ask('?at=6').ending).toBeNull();
         expect(NO_QA.ending).toBeNull();
         // And it opens on something else, so it skips the opening.
         expect(opensElsewhere(ask('?ending=won'))).toBe(true);
+        expect(opensElsewhere(ask('?ending=lost'))).toBe(true);
+    });
+
+    test('A LOSS\'S &felled=N says how many titans it fells on the way, a whole number to 99; a win has none', () => {
+        expect(ask('?ending=lost&felled=0').ending.felled).toBe(0);
+        expect(ask('?ending=lost&felled=12').ending.felled).toBe(12);
+        for (const raw of ['-1', '2.5', '100', 'many', '']) expect([raw, ask(`?ending=lost&felled=${raw}`).ending.felled]).toEqual([raw, null]);
+        expect(ask('?ending=won&felled=3').ending.felled).toBeNull();
     });
 });

@@ -492,6 +492,23 @@ export function stancePose(build, stance) {
     return pose;
 }
 
+// ---- At rest, the line having fallen --------------------------------------------
+
+/**
+ * A titan easing to standing where it is, `u` of the way (0 to 1, eased):
+ * the line has fallen and nothing is left to walk to or strike (TASKS T9c).
+ * From whatever it was doing (`alive`, `{ pose, place, planted }`: a
+ * stride, a blow, a throw, a knee) to standing square, ON THE FOOT IT HAD
+ * PLANTED, which never moves: the body comes up over it and the other leg
+ * is brought in beside it.
+ */
+export function settlePlacement(build, alive, u, gait) {
+    const which = alive.planted || 'L';
+    const pose = blendPose(alive.pose, stancePose(build, standStance(gait)), smooth(u));
+    const sole = soleOf(build, framesOf(build, alive.pose, alive.place), which);
+    return { pose, place: rootFor(build, pose, alive.place.heading, { x: sole[0], z: sole[2] }, which), planted: which };
+}
+
 // ---- Down on one knee ----------------------------------------------------------
 
 /**

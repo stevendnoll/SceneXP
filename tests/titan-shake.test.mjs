@@ -28,7 +28,10 @@ describe('the house rules', () => {
 
     test('main.js moves the camera only: after it is aimed, and never the aim the rules read', async () => {
         const source = await readFile(new URL('../www/titan/js/main.js', import.meta.url), 'utf8');
-        const from = source.indexOf('function jolt(delta, zoom = 1) {');
+        // (`base`: where a shot has put the eye, and its roll, which the
+        // shake is about: a loss's mount giving way, TASKS T9c. The seat,
+        // level, unless a shot says.)
+        const from = source.indexOf('function jolt(delta, zoom = 1, base = { y: EYE.y, roll: 0 }) {');
         expect(from).toBeGreaterThan(0);
         const jolt = source.slice(from, source.indexOf(' * Look through the gun\'s sight at `zoom`.'));
         expect(jolt.length).toBeGreaterThan(200);
@@ -38,15 +41,29 @@ describe('the house rules', () => {
         // ever did. The zoom is handed in: it is not read from the gun.
         expect(jolt).toContain('stage.camera.rotation.x += off.pitch / zoom;');
         expect(jolt).toContain('stage.camera.rotation.y += off.yaw / zoom;');
-        expect(jolt).toContain('stage.camera.position.y = EYE.y + off.lift;');
+        expect(jolt).toContain('stage.camera.position.y = base.y + off.lift;');
+        expect(jolt).toContain('stage.camera.rotation.z = base.roll + off.roll;');
         expect(jolt).not.toMatch(/aim\.|pointed|sim\./);
-        // Aimed first, then shaken, then the rules are handed the aim as it was.
+        // Aimed first, then shaken, then the rules are handed the aim as it
+        // was. (A frame steps everything, `step`, and then draws: TASKS T9a.
+        // The rules are handed the world's seconds, which an ending slows.)
         const frame = source.slice(source.indexOf('export function frame(delta) {'));
-        const shaken = frame.indexOf('jolt(delta, pointed.zoomNow);');
+        expect(frame.indexOf('step(delta);')).toBeGreaterThan(0);
+        expect(frame.indexOf('step(delta);')).toBeLessThan(frame.indexOf('stage.draw(delta);'));
+        const stepped = source.slice(source.indexOf('function step(delta) {'));
+        const shaken = stepped.indexOf('jolt(delta, pointed.zoomNow);');
         expect(shaken).toBeGreaterThan(0);
-        expect(frame.indexOf('aimCamera(stage.camera, pointed.yaw, pointed.pitch);')).toBeLessThan(shaken);
-        expect(shaken).toBeLessThan(frame.indexOf('frameGame(delta, pointed)'));
+        expect(stepped.indexOf('aimCamera(stage.camera, pointed.yaw, pointed.pitch);')).toBeGreaterThan(0);
+        expect(stepped.indexOf('aimCamera(stage.camera, pointed.yaw, pointed.pitch);')).toBeLessThan(shaken);
+        expect(shaken).toBeLessThan(stepped.indexOf('frameGame(world, pointed)'));
         expect(jolt).toContain('offsetOf(shake, CONFIG.shake, isCalm())');
+        // A shot's camera (the opening's, an ending's) is rolled as the shot
+        // says (a loss's mount, giving way: TASKS T9c), and shaken about the
+        // shot's own eye and roll, never the seat's.
+        const placing = source.slice(source.indexOf('function placeCamera(at, delta) {'), source.indexOf('// ---- The endings'));
+        expect(placing.indexOf('aimCamera(camera, at.yaw, at.pitch);')).toBeGreaterThan(0);
+        expect(placing.indexOf('aimCamera(camera, at.yaw, at.pitch);')).toBeLessThan(placing.indexOf('camera.rotation.z = at.roll || 0;'));
+        expect(placing).toContain('jolt(delta, at.zoom, { y: at.eye[1], roll: at.roll || 0 });');
     });
 });
 

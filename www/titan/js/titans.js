@@ -47,7 +47,7 @@ import { laneFor, lanePoint, rangeOf, stageAt } from './field.min.js';
 import { buildOf, jointsOf } from './rig.min.js';
 import {
     walkPlacement, plantedSpot, standStance, mixStance, stancePose, kneelPose,
-    blendPose, rootFor, fallPlacement, risePlacement, sinkPlacement, throwPose, smooth
+    blendPose, rootFor, fallPlacement, risePlacement, sinkPlacement, throwPose, smooth, settlePlacement
 } from './gait.min.js';
 import { throwsOf, throwSeconds } from './rubble.min.js';
 
@@ -540,6 +540,21 @@ function upright(titan, config) {
     return { pose, place: rootFor(build, pose, lane.heading, spot, 'L'), planted: 'L' };
 }
 
+/**
+ * One step of a titan still standing when the line falls (TASKS T9c): it
+ * stops what it was doing and eases to standing where it is (`settle`, the
+ * seconds since, which poseOf turns into a pose), and one still climbing
+ * out of the ground goes on climbing to the top. No blow, no throw, no
+ * step: nothing it does now is heard or felt.
+ */
+export function settleTitan(titan, dt) {
+    if (titan.state === 'rising') {
+        titan.t = Math.min(titan.rise, titan.t + dt);
+        return;
+    }
+    titan.settle = (titan.settle || 0) + dt;
+}
+
 /** How far down a falling titan is, 0 to 1. It gathers speed as it goes. */
 export function fallWeight(fall) {
     const u = clamp01(fall.t / fall.seconds);
@@ -552,7 +567,13 @@ export function fallWeight(fall) {
  */
 export function poseOf(titan, config) {
     const alive = living(titan, config);
-    if (!titan.fall) return alive;
+    if (!titan.fall) {
+        // The line has fallen: it eases to standing where it is (T9c).
+        if (titan.settle !== undefined && titan.state !== 'rising') {
+            return settlePlacement(titan.build, alive, titan.settle / config.gait.settle, config.gait);
+        }
+        return alive;
+    }
     if (titan.fall.kind === 'sink') {
         const sunk = sinkPlacement(titan.build, alive, fallWeight(titan.fall), config.gait);
         return { pose: sunk.pose, place: sunk.place, planted: null };

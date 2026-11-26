@@ -1038,6 +1038,37 @@
     }
 }
 
+/* ---- A loss's dust (TASKS T9c) ------------------------------------------------
+   Over the canvas and under the HUD and the cards. finaleview.js sets the
+   container's opacity and the sheet's transform each frame of a loss, and
+   the dust's color as --wash. The sheet is taller than the frame and fades
+   out toward its top, so its edge rises as a soft line, never a hard one.
+   Its gradient runs to the same color at no opacity, so no gray seam. */
+.dust-wash {
+    display: none;
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    z-index: 70;
+    pointer-events: none;
+    opacity: 0;
+}
+
+.dust-wash.visible {
+    display: block;
+}
+
+.dust-wash-sheet {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 170%;
+    background: linear-gradient(to top, var(--wash, rgb(143, 119, 88)) 0%, var(--wash, rgb(143, 119, 88)) 55%, transparent 100%);
+    transform: translateY(100%);
+    will-change: transform;
+}
+
 /* ---- The opening (TASKS T9a) --------------------------------------------------
    A caption low in the frame, shadowed rather than boxed (a panel would be
    a slab across the shot), and the Skip pill under it. Both are

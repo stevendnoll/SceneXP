@@ -26,7 +26,7 @@ import { arcOf } from './rubble.min.js';
  *  that move (heard only in the sequences, along their way). */
 export const AT_GUN = Object.freeze([
     'gun', 'rocket', 'reload', 'reloaded', 'empty', 'swap', 'mark',
-    'radio', 'refused', 'weld', 'icon', 'taken', 'alarm', 'blow'
+    'radio', 'refused', 'weld', 'icon', 'taken', 'alarm', 'blow', 'mount'
 ]);
 export const ON_FIELD = Object.freeze([
     'stone', 'dirt', 'blast', 'bomb', 'footfall', 'rumble', 'breach', 'roar', 'heave', 'groan',

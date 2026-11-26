@@ -86,7 +86,7 @@ globalThis.THREE = THREE;
 const { TITAN_CONFIG: C } = await import('../www/titan/js/config.js');
 const { visibility, fogAt, buildLanes, laneById, walkedAtRange } = await import('../www/titan/js/field.js');
 const { buildOf, jointsOf } = await import('../www/titan/js/rig.js');
-const { placeWalker, placeStanding, risePlacement } = await import('../www/titan/js/gait.js');
+const { placeWalker, placeStanding, risePlacement, settlePlacement, walkPlacement } = await import('../www/titan/js/gait.js');
 const { fovFor, aimCamera, zoomedFov, skyRise } = await import('../www/titan/js/stage.js');
 const BD = await import('../www/titan/js/backdrop.js');
 const LN = await import('../www/titan/js/line.js');
@@ -351,7 +351,7 @@ async function drawPoses(kind = 'walker') {
  * off in or a flash shows it in, and `wheel` names which of its two places
  * the wheel stands at.
  */
-function battlefield({ city = false, wheel = null, reach = 700, down = [], heightOf = (tower) => tower.stands } = {}) {
+function battlefield({ city = false, wheel = null, reach = 700, down = [], heightOf = (tower) => tower.stands, crews = true } = {}) {
     const root = new THREE.Group();
     const W = C.world;
     // The land and the bay, in strips across, each tinted by its distance.
@@ -433,7 +433,7 @@ function battlefield({ city = false, wheel = null, reach = 700, down = [], heigh
         }
         // The soldiers: the shared figure, sunk into the trench. (The page
         // draws them through the crowd part, with rifles.)
-        for (const spot of soldierSpots(C)) {
+        for (const spot of crews ? soldierSpots(C) : []) {
             const who = createPerson({ role: 'soldier', x: spot.x, z: spot.z, rotationY: spot.ry, shirtColor: S.look.shirt, sleeveColor: S.look.shirt, pantsColor: S.look.pants, hairStyle: 'buzz' });
             who.position.y = spot.y;
             root.add(who);
@@ -1460,7 +1460,7 @@ const INTRO_CELL = Number(process.env.INTRO_CELL) || 300;
 /** The whole place as the opening sees it `t` seconds in: the city with
  *  its two towers coming down, the other fight, the transport, the berm
  *  whole, the bay under everything, and the far horizon all round. */
-function openingScene(t, sky = lookAt(0, C)) {
+function openingScene(t, sky = lookAt(0, C), { crews = true } = {}) {
     const K = C.city.collapse;
     const O = K.opening;
     const falling = new Map(openingTowers(C).map((tower, i) => [tower.index, { tower, began: O.at[i] }]));
@@ -1468,7 +1468,7 @@ function openingScene(t, sky = lookAt(0, C)) {
     const heightOf = (tower) => (falling.has(tower.index) ? 0 : tower.stands);
     const look = sky;
     HAZE = hazeOf(look, false);
-    const root = battlefield({ city: true, reach: 760, heightOf });
+    const root = battlefield({ city: true, reach: 760, heightOf, crews });
     // THE OPENING'S TOWERS, FALLING (skyline.js fallingBoxes), and what each
     // throws out (motes.js fallOf): dust a see-through ball the size of its
     // soft middle, a piece a box, an ember a small bright ball.
@@ -1568,7 +1568,7 @@ async function drawIntro(name, aspect, cellH) {
 
 // ---- won: a won run's ending (TASKS T9b) ----------------------------------------
 
-const { wonAt, shellsOf } = await import('../www/titan/js/finale.js');
+const { wonAt, shellsOf, lostAt, bankOf, washColor } = await import('../www/titan/js/finale.js');
 
 // WON_AT=3,6 in the environment draws just those moments.
 const WON_AT = process.env.WON_AT ? process.env.WON_AT.split(',').map(Number) : [0.6, 2.0, 3.6, 4.6, 5.4, 6.2, 7.0, 7.8, 8.6, 9.6];
@@ -1673,6 +1673,111 @@ async function drawWon(name, aspect, cellH) {
     console.log(`${file}: ${WON_AT.map((t) => `${t}s`).join(' | ')} -> ${out}`);
 }
 
+// ---- lost: a lost run's ending (TASKS T9c) --------------------------------------
+
+// LOST_AT=1,4 draws just those moments; LOST_N is how many were felled.
+const LOST_AT = process.env.LOST_AT ? process.env.LOST_AT.split(',').map(Number) : [0.3, 0.9, 1.6, 2.6, 3.4, 4.2, 5.1, 6.0, 6.8, 7.6];
+const LOST_CELL = Number(process.env.LOST_CELL) || 300;
+const LOST_N = process.env.LOST_N === undefined ? 4 : Number(process.env.LOST_N);
+
+/** The titans left when the line falls, eased to standing where they were:
+ *  three at the line and one on its way. Each `{ group, titan, placed }`. */
+function standingTitans() {
+    return [['walker', 2, null], ['apex', 4, null], ['brute', 1, null], ['strider', 3, 300]].map(([kind, lane, range]) => {
+        const titan = createTitan(1, { kind, lane }, C, C.difficulty.medium, { risen: true });
+        const walked = range === null ? titan.lane.steps * titan.build.step + titan.build.step / 2 : walkedAtRange(titan.lane, range);
+        const alive = walkPlacement(titan.build, titan.lane, walked, C.gait);
+        const placed = settlePlacement(titan.build, alive, 1, C.gait);
+        const view = createTitanView(titan.build, C);
+        view.apply(placed.pose, placed.place, { share: 0, crumble: 0 });
+        for (const blot of Object.values(view.blots)) blot.visible = false;
+        return { group: view.group, titan, placed };
+    });
+}
+
+/** The page's dust wash (experience.css .dust-wash), laid over a rendered
+ *  frame: its sheet's gradient where its top has risen to, at its opacity. */
+function washOver(rgb, w, h, wash, color) {
+    const tint = color.map((v) => v * 255);
+    for (let y = 0; y < h; y++) {
+        // Up from the frame's bottom, in frames; and up the sheet, in sheets.
+        const b = 1 - (y + 0.5) / h;
+        const f = (b + (1 - wash.rise) * 1.7) / 1.7;
+        const sheet = f < 0 || f > 1 ? 0 : (f <= 0.55 ? 1 : 1 - (f - 0.55) / 0.45);
+        const a = wash.opacity * sheet;
+        if (a <= 0) continue;
+        for (let x = 0; x < w; x++) {
+            const o = (y * w + x) * 3;
+            for (let k = 0; k < 3; k++) rgb[o + k] = Math.round(rgb[o + k] + (tint[k] - rgb[o + k]) * a);
+        }
+    }
+    return rgb;
+}
+
+async function drawLost(name, aspect, cellH) {
+    const CELL = { w: Math.round(cellH * aspect), h: cellH };
+    const COLS = aspect > 1 ? 3 : 5;
+    const rows = Math.ceil(LOST_AT.length / COLS);
+    const sheetW = CELL.w * COLS;
+    const sheet = new Uint8Array(sheetW * CELL.h * rows * 3).fill(255);
+    const L = C.finale.lost;
+    const storm = 0.6;
+    const sky = lookAt(storm, C);
+    const color = washColor(sky, L.wash);
+    // The gun on the head of the walker at the line, whose blow it was.
+    const [first] = standingTitans();
+    const head = jointsOf(first.titan.build, first.placed.pose, first.placed.place).headTop;
+    const from = { yaw: Math.atan2(head[0], -head[2]), pitch: Math.atan2(head[1] - C.seat.eyeHeight, Math.hypot(head[0], head[2])), zoom: 2 };
+    LOST_AT.forEach((t, i) => {
+        const at = lostAt(t, from, LOST_N, storm, C);
+        const root = openingScene(100, sky, { crews: at.crews === 1 });
+        HAZE = hazeOf(sky, false);
+        for (const one of standingTitans()) root.add(one.group);
+        for (const group of bankOf(L.bank, 3)) {
+            if (group.after > t) continue;
+            for (const one of group.list) {
+                const now = moteAt(one, t - group.after, 0);
+                if (!now || now.size <= 0) continue;
+                const ball = new THREE.Mesh(new THREE.SphereGeometry(now.size * 0.35, 10, 8),
+                    new THREE.MeshLambertMaterial({ color: one.color, transparent: true, opacity: 0.4 }));
+                ball.position.set(now.point[0], now.point[1], now.point[2]);
+                root.add(ball);
+            }
+        }
+        for (const plane of at.convoy) {
+            const craft = new THREE.Group();
+            for (const part of C.ambient.aircraft.transport) {
+                const mesh = box(part.size[0], part.size[1], part.size[2], C.ambient.aircraft.color, part.at[0], part.at[1], part.at[2]);
+                mesh.rotation.y = part.turn || 0;
+                craft.add(mesh);
+            }
+            craft.position.set(plane.point[0], plane.point[1], plane.point[2]);
+            craft.rotation.order = 'YXZ';
+            craft.rotation.set(-plane.climb, plane.heading, 0);
+            craft.scale.setScalar(C.ambient.pieces.transport.scale);
+            root.add(craft);
+        }
+        const cam = new THREE.PerspectiveCamera(zoomedFov(fovFor(aspect, C.lens), at.zoom), aspect, at.near, at.far);
+        cam.position.set(at.eye[0], at.eye[1], at.eye[2]);
+        cam.rotation.order = 'YXZ';
+        aimCamera(cam, at.yaw, at.pitch);
+        cam.rotation.z = at.roll;
+        cam.updateProjectionMatrix();
+        root.add(cam);
+        if (at.gun > 0) {
+            const gun = createGunView(cam, C);
+            gun.group.position.y = -(1 - at.gun) * C.intro.drop;
+        }
+        const frame = washOver(render(root, cam, CELL.w, CELL.h, { bg: domeOf(cam, sky), shadows: false }), CELL.w, CELL.h, at.wash, color);
+        place(sheet, sheetW, frame, CELL.w, CELL.h, i % COLS, Math.floor(i / COLS));
+    });
+    HAZE = { color: FOG, near: C.fog.near, far: C.fog.far };
+    const file = `lost-${name}.png`;
+    const out = path.join(OUT, file);
+    await writeFile(out, png(sheetW, CELL.h * rows, sheet));
+    console.log(`${file}: ${LOST_AT.map((t) => `${t}s`).join(' | ')} (${LOST_N} felled) -> ${out}`);
+}
+
 await mkdir(OUT, { recursive: true });
 const only = process.argv.slice(2);
 const want = (name) => !only.length || only.includes(name);
@@ -1718,6 +1823,10 @@ if (want('intro')) {
 if (want('won')) {
     await drawWon('wide', 16 / 9, WON_CELL);
     await drawWon('tall', 9 / 19.5, Math.round(WON_CELL * 1.75));
+}
+if (want('lost')) {
+    await drawLost('wide', 16 / 9, LOST_CELL);
+    await drawLost('tall', 9 / 19.5, Math.round(LOST_CELL * 1.75));
 }
 if (want('map')) await drawMap();
 if (want('ambient')) await drawAmbient();

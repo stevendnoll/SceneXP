@@ -281,7 +281,7 @@ describe('STAR SHELLS FROM THE TRENCH (Steve: "If so they never exploded")', () 
     });
 
     test('IN THE FRAME AS EACH BURSTS, on any screen, for a kill straight ahead or at the end of the gun\'s swing', () => {
-        for (const aspect of [16 / 9, 4 / 3, 19.5 / 9, 9 / 16]) {
+        for (const aspect of [16 / 9, 4 / 3, 19.5 / 9, 9 / 16, 9 / 19.5]) {
             for (const yaw of [0, -CONFIG.seat.yawLimit, CONFIG.seat.yawLimit]) {
                 for (const zoom of [1, 3]) {
                     for (const burst of bursts) {
@@ -406,17 +406,8 @@ describe('THE RULES, when the line has held', () => {
         expect(sim.state.felled).toBe(1);
     });
 
-    test('a LOST run\'s fallen still go as they always did', () => {
-        const sim = createSim(CONFIG, 'easy');
-        for (let i = 0; i < 20 * CONFIG.sim.hz; i++) sim.step({});
-        const titan = sim.state.titans.find(isLiving);
-        sim.fell(titan.id, CONFIG.qa.ending.blow);
-        sim.state.health = 0;
-        sim.step({});
-        expect(sim.state.phase).toBe('lost');
-        for (let i = 0; i < 20 * CONFIG.sim.hz; i++) sim.step({});
-        expect(sim.state.titans.some((t) => t.id === titan.id)).toBe(false);
-    });
+    // (A lost run's fallen used to go as they always did. Since T9c they
+    // lie too: tests/titan-loss.test.mjs.)
 });
 
 describe('THE TRENCH CHEERS WHEN THE LINE HAS HELD', () => {
@@ -590,7 +581,7 @@ describe('the ending on the page', () => {
         await boot({ reduced: true });
         play(1 / 60);
         const before = main.getState().viewTime;
-        expect(main.getState().ending).toMatchObject({ calm: true, shells: 0 });
+        expect(main.getState().ending).toMatchObject({ calm: true, groups: 0 });
         expect(dom.el('game-hud').classList.contains('ended')).toBe(true);
         play(1);
         expect(main.getState().viewTime - before).toBeCloseTo(1, 1);

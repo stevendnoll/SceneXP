@@ -78,6 +78,11 @@
  *                               its ending shot played (T9b)
  *   ?ending=won&at=6            the same, HELD that many seconds in (to a
  *                               tenth); Skip or Escape goes on to the card
+ *   ?ending=lost                a run on its way, a few titans felled and the
+ *                               first at the line, and the line falls: the
+ *                               loss's shot played (T9c). `&at=` holds it
+ *   ?ending=lost&felled=0       the same with that many felled (up to one
+ *                               fewer than the difficulty's titans)
  *
  * THE OPENING PLAYS ON EVERY PAGE LOAD (TASKS T9a), and an address that opens
  * on something else, or holds the setting to look at it (every option here
@@ -210,13 +215,20 @@ export function qaOptions(search, config) {
     };
 }
 
-/** `?ending=won` plays a won run's ending, and `&at=6` holds it that many
- *  seconds in: `{ kind, hold }`, or null. (Only a win has its shot yet.) */
+/** `?ending=won` or `?ending=lost` plays that ending, `&at=6` holds it that
+ *  many seconds in, and a loss's `&felled=2` says how many titans it fells
+ *  first: `{ kind, hold, felled }`, or null. */
 function endingOf(params) {
-    const kind = oneOf(['won'], params.get('ending'));
+    const kind = oneOf(['won', 'lost'], params.get('ending'));
     if (!kind) return null;
     const raw = params.get('at') || '';
-    return { kind, hold: /^\d{1,2}(\.\d)?$/.test(raw) ? Number(raw) : null };
+    const felled = params.get('felled') || '';
+    return {
+        kind,
+        hold: /^\d{1,2}(\.\d)?$/.test(raw) ? Number(raw) : null,
+        // (A loss only: how many titans it fells on the way, 0 to 99.)
+        felled: kind === 'lost' && /^\d{1,2}$/.test(felled) ? Number(felled) : null
+    };
 }
 
 /** `?intro=6` holds the opening at that moment, `?intro` plays it, and

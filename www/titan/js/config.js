@@ -132,6 +132,9 @@ export const TITAN_CONFIG = Object.freeze({
     // lurches. `lift` is how high the swinging foot clears the ground at
     // mid-step, as a share of the leg's length.
     gait: {
+        // (Seconds a titan takes to ease to standing when the line falls,
+        // gait.js settlePlacement, TASKS T9c.)
+        settle: 1.6,
         ease: 0.35,
         lift: 0.11,
         armSwing: 0.55,
@@ -2588,8 +2591,10 @@ export const TITAN_CONFIG = Object.freeze({
             // `white` of them white, the rest in the shell's color, carrying
             // `carry` of its way; and a little `smoke`.
             shells: {
-                // (Close in, so a phone held upright sees them all.)
-                launches: [[2.8, -40, -8.6, 0], [3.15, 25, -8.6, 1], [3.5, -10, -8.6, 2], [3.85, 48, -8.6, 0], [4.2, -58, -8.6, 1], [4.55, 8, -8.6, 2]],
+                // (Close in, so a phone held upright sees them all: the first,
+                // bursting while the camera still turns from a kill at the
+                // right end of the gun's swing, nearest the middle.)
+                launches: [[2.8, -22, -8.6, 0], [3.15, 25, -8.6, 1], [3.5, -10, -8.6, 2], [3.85, 48, -8.6, 0], [4.2, -58, -8.6, 1], [4.55, 8, -8.6, 2]],
                 y: 11, up: [46, 52], out: [78, 92], spread: 10, gravity: 9.81, drag: 0.1, size: 3.5, wind: 3,
                 burst: [2.9, 3.2],
                 colors: [0xff4a2a, 0x5cff7a, 0xfff0c0],
@@ -2597,6 +2602,66 @@ export const TITAN_CONFIG = Object.freeze({
                 stars: { count: 32, speed: [30, 42], size: [3, 4.6], life: [1.7, 2.7], gravity: 5, drag: 1, grow: 0.35, carry: 0.4, white: 0.2, whiteColor: 0xfffbe8 },
                 trail: { every: 0.12, size: 2.4, life: 3.5, grow: 2.2, rise: 0.4, color: 0xd8d0c4 },
                 smoke: { puffs: 3, spread: 6, size: 16, life: 6, grow: 2, color: 0xcfc8bc }
+            }
+        },
+
+        // A LOSS (TASKS T9c, PRD 13.1, finale.js lostAt): about seven
+        // seconds from the blow that ends the line. Not slowed.
+        lost: {
+            // The card, and with no titan felled (nothing to turn to) sooner.
+            card: 7.6,
+            cardNone: 6.0,
+            // Under calmer effects or reduced motion: the seat as it was, the
+            // wash faded up to `thick` over `wash`, the card at the old moment.
+            calm: { card: 2.6, wash: [0.2, 2.0], thick: 0.7 },
+            hud: [0.1, 0.8],
+            // THE MOUNT GIVES WAY `at` seconds in, over `seconds`: the eye
+            // drops `drop` meters, tips `pitch` and turns `yaw` radians and
+            // rolls `roll`, past where it comes to rest by `back` (finale.js
+            // lurch). The gun goes down with it. It is level again `level`
+            // seconds after the camera begins to `rise` out.
+            tip: { at: 0.12, seconds: 0.75, back: 1.2, drop: 0.9, pitch: -0.16, yaw: 0.05, roll: 0.2 },
+            gun: [0.15, 0.75],
+            rise: 1.3,
+            level: 1.4,
+            // THE WASH: up over the frame over `rise` to `thick`, and as the
+            // camera climbs out, thinned to `left` and sunk to `sink` of the
+            // frame over `thin`. The dust's hue (`color`), as bright as
+            // `under` of the haze: a darkening, never a flash.
+            wash: { rise: [0.2, 1.4], thick: 0.92, thin: [2.7, 4.4], left: 0.2, sink: 0.45, color: 0x8f7758, under: 0.7 },
+            // The crews pull back under the dust: the trench is empty from here.
+            crews: 1.5,
+            // THROUGH THE DUST, up and back over the line to the titans at
+            // it. Turned to face the field while the dust is thickest, so a
+            // last blow taken at the end of the gun's swing is not a whip
+            // pan anybody watches, and then climbing level, to rest far
+            // enough back that an apex at the line (two hundred meters) is
+            // in the frame from its feet to its head.
+            keys: [
+                { t: 2.6, eye: [0, 20, 16], look: [0, 26, -400] },
+                { t: 3.8, eye: [0, 40, 62], look: [0, 50, -420] },
+                { t: 5.1, eye: [-4, 74, 138], look: [-10, 66, -500] }
+            ],
+            // WHAT IT WAS FOR: turned up to the convoy, aimed where its middle
+            // will be `lead` seconds on, the lens easing in to `zoom` so a
+            // transport reads as one, but never so far that the convoy is
+            // not all within `fit` of the narrowest frame (finale.js
+            // fitZoom). One long turn from the line, so it never comes
+            // faster than can be watched.
+            away: [
+                { t: 7.6, eye: [-16, 84, 160], lead: 0, zoom: 1.6, fit: 0.75, stop: true }
+            ],
+            // THE CONVOY (finale.js convoyAt): rows of `across` on the
+            // background transport's way out, `gap` meters apart, the outer
+            // ones `vee` of a gap back and `apart` meters aside; the last row
+            // `tail` meters along the way at `at` seconds.
+            convoy: { across: 3, gap: 48, vee: 0.35, apart: 34, tail: 240, at: 7.6 },
+            // THE DUST OVER THE LINE (finale.js bankOf): `count` billows along
+            // the trench, thrown from the gun outward over `at` seconds.
+            bank: {
+                count: 48, x: [-170, 170], y: [1, 7], z: [-28, 22], at: [0.15, 1.3], jitter: 0.25,
+                size: [16, 28], life: [10, 13], grow: 1.6, rise: [0.3, 1.1], drift: 2, drag: 0.6, wind: 2.5,
+                colors: [0x9c8462, 0x8f7758, 0x7a6850]
             }
         }
     },
@@ -3237,6 +3302,19 @@ export const TITAN_CONFIG = Object.freeze({
                     { tone: true, wave: 'triangle', hz: 233, to: 210, glide: 0.6, gain: 0.07, attack: 0.002, decay: 0.9 }
                 ]
             },
+            // A LOSS'S MOUNT GIVING WAY under the gun (TASKS T9c): steel
+            // shearing (a grinding band that falls), the gun's weight coming
+            // down on it a beat later (a low thud), and the earth settling.
+            mount: {
+                bus: 'world', keep: true, gap: 0, wet: 0.45, loud: true,
+                vary: { pitch: 0.04, level: 0.05 },
+                layers: [
+                    { noise: 'bandpass', hz: 900, to: 320, glide: 0.5, q: 2.5, gain: 0.32, attack: 0.01, decay: 0.55, tremolo: { hz: 23, depth: 0.7 } },
+                    { tone: true, wave: 'triangle', hz: 140, to: 90, glide: 0.4, gain: 0.12, attack: 0.02, decay: 0.5 },
+                    { tone: true, hz: 52, to: 30, glide: 0.35, gain: 0.8, at: 0.22, attack: 0.004, decay: 0.45 },
+                    { noise: 'lowpass', hz: 900, to: 160, glide: 0.8, q: -3, gain: 0.5, at: 0.22, attack: 0.003, decay: 0.9 }
+                ]
+            },
             // Brought to a knee (`stagger`): a groan, and stone grinding.
             groan: {
                 bus: 'world', gap: 0, ref: 350, wet: 0.5,
@@ -3623,7 +3701,9 @@ export const TITAN_CONFIG = Object.freeze({
         },
         // `?ending=`: how far out the titan a run is decided on stands, and
         // the blow that fells it (titans.js hurtTitan).
-        ending: { range: 420, blow: { amount: Infinity, zone: 'head', cause: 'gun', side: 'L', away: 1 } },
+        // (`felled`: how many titans `?ending=lost` fells on its way to the
+        // line falling, unless `&felled=` says, so it has a convoy.)
+        ending: { range: 420, blow: { amount: Infinity, zone: 'head', cause: 'gun', side: 'L', away: 1 }, felled: 4 },
         // `?flash` with no number: how many seconds into a stroke of
         // lightning the moment is held. The flash is at its brightest.
         flash: 0.06,
