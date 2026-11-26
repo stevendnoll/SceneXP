@@ -71,7 +71,8 @@ function walk([p0, p1, p2], W, H, at) {
 }
 
 /** Draw `object` into a `w` by `h` RGB buffer (Uint8Array) through
- *  `camera`, on `bg`, lit from `light` (a direction toward the sun), with
+ *  `camera`, on `bg` (a color, or a function of the screen's x and y),
+ *  lit from `light` (a direction toward the sun), with
  *  the sun's shadows unless `shadows` is false. */
 /** Mix two corners `t` of the way from `a` to `b`. */
 function mixCorner(a, b, t) {
@@ -112,7 +113,11 @@ export function render(object, camera, w, h, { bg = [236, 230, 220], light = nor
     const W = w * SS;
     const H = h * SS;
     const rgb = new Float32Array(W * H * 3);
-    for (let i = 0; i < W * H; i++) rgb.set(bg, i * 3);
+    // A color, or a function of where on the screen (0 to 1 across, 0 to 1
+    // down) giving one: a sky's gradient.
+    if (typeof bg === 'function') {
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) rgb.set(bg((x + 0.5) / W, (y + 0.5) / H), (y * W + x) * 3);
+    } else for (let i = 0; i < W * H; i++) rgb.set(bg, i * 3);
     const depth = new Float32Array(W * H).fill(Infinity);
     object.updateMatrixWorld(true);
     camera.updateMatrixWorld(true);
@@ -213,7 +218,7 @@ export function render(object, camera, w, h, { bg = [236, 230, 220], light = nor
             for (const piece of clipNear(corners, near)) {
                 tris.push({
                     world: piece.map((c) => c.world), screen: piece.map(toScreen), normals: piece.map((c) => c.normal),
-                    color: rgbOf(mat), alpha, side: mat ? mat.side : THREE.FrontSide, alphaTest: mat && mat.alphaTest ? mat.alphaTest : 0,
+                    color: rgbOf(mat), alpha, unlit: Boolean(mat && mat.isMeshBasicMaterial), side: mat ? mat.side : THREE.FrontSide, alphaTest: mat && mat.alphaTest ? mat.alphaTest : 0,
                     depthWrite: !mat || mat.depthWrite !== false, blend: Boolean(mat && mat.transparent),
                     shadowTest: mesh.customDepthMaterial ? mesh.customDepthMaterial.alphaTest || 0 : null,
                     sample, uvs: sample ? piece.map((c) => c.uv) : null
@@ -285,7 +290,8 @@ export function render(object, camera, w, h, { bg = [236, 230, 220], light = nor
             ]);
             const p = [w0 * p0[0] + w1 * p1[0] + w2 * p2[0], w0 * p0[1] + w1 * p1[1] + w2 * p2[1], w0 * p0[2] + w1 * p1[2] + w2 * p2[2]];
             const sun = Math.max(0, dot(n, light)) * (inShadow(p, n) ? SHADOW.dark : 1);
-            const lit = 0.45 + 0.55 * sun;
+            // (An unlit material, three's MeshBasicMaterial, is its own color.)
+            const lit = tri.unlit ? 1 : 0.45 + 0.55 * sun;
             let color = tri.color;
             let alpha = tri.alpha;
             if (tri.sample) {

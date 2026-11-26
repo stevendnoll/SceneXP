@@ -87,7 +87,7 @@ const { TITAN_CONFIG: C } = await import('../www/titan/js/config.js');
 const { visibility, fogAt, buildLanes, laneById, walkedAtRange } = await import('../www/titan/js/field.js');
 const { buildOf, jointsOf } = await import('../www/titan/js/rig.js');
 const { placeWalker, placeStanding, risePlacement } = await import('../www/titan/js/gait.js');
-const { fovFor, aimCamera, zoomedFov } = await import('../www/titan/js/stage.js');
+const { fovFor, aimCamera, zoomedFov, skyRise } = await import('../www/titan/js/stage.js');
 const BD = await import('../www/titan/js/backdrop.js');
 const LN = await import('../www/titan/js/line.js');
 const { landHalf, barSpots, stripeSpots, barricadeSpots, mastSpots, runwayMarks } = await import('../www/titan/js/world.js');
@@ -1012,7 +1012,8 @@ function farAndFlank(yaw, look, { helis = true, time = 20, all = false } = {}) {
     // With `all`, everything, for a camera away from the seat (the
     // rasterizer clips at the camera now).
     const ahead = (x, z, margin = 30) => all || x * fx + z * fz > margin;
-    const plain = (geometry, color) => new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide }));
+    // (Unlit, as the page draws the sky's own things.)
+    const plain = (geometry, color) => new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
     // The sun.
     const sun = BD.sunPlace(C);
     if (ahead(sun.point[0], sun.point[2])) {
@@ -1024,7 +1025,8 @@ function farAndFlank(yaw, look, { helis = true, time = 20, all = false } = {}) {
     const lump = lumpOf(B.clouds.lump.seed, B.clouds.lump);
     for (const cloud of BD.cloudSpots(B.clouds)) {
         const now = BD.cloudAt(cloud, 0, B.clouds);
-        const tone = hexOf3(BD.skyTone(look, B.clouds[cloud.deck].mix, B.clouds[cloud.deck].shade));
+        const white = new THREE.Color(C.weather.clear.clouds);
+        const tone = new THREE.Color(hexOf3(BD.skyTone(look, B.clouds[cloud.deck].mix, B.clouds[cloud.deck].shade))).lerp(white, look.clear || 0).getHex();
         for (const one of cloud.lumps) {
             const at = BD.lumpAt(cloud, one, now);
             if (!ahead(at.point[0], at.point[2], 400) || now.scale < 0.05) continue;
@@ -1044,7 +1046,7 @@ function farAndFlank(yaw, look, { helis = true, time = 20, all = false } = {}) {
             const now = BD.plumeLump(plume, i, time, 0.3, B.plumes);
             if (!ahead(now.point[0], now.point[2], 150) || now.strength < 0.05) continue;
             const mesh = new THREE.Mesh(new THREE.SphereGeometry(now.size * 0.3, 10, 8),
-                new THREE.MeshLambertMaterial({ color: smokeTone, transparent: true, opacity: 0.45 * now.strength }));
+                new THREE.MeshLambertMaterial({ color: smokeTone, transparent: true, opacity: 0.45 * now.strength * (1 - C.weather.clear.plumes * (look.clear || 0)) }));
             mesh.position.set(now.point[0], now.point[1], now.point[2]);
             root.add(mesh);
         }
@@ -1458,13 +1460,13 @@ const INTRO_CELL = Number(process.env.INTRO_CELL) || 300;
 /** The whole place as the opening sees it `t` seconds in: the city with
  *  its two towers coming down, the other fight, the transport, the berm
  *  whole, the bay under everything, and the far horizon all round. */
-function openingScene(t) {
+function openingScene(t, sky = lookAt(0, C)) {
     const K = C.city.collapse;
     const O = K.opening;
     const falling = new Map(openingTowers(C).map((tower, i) => [tower.index, { tower, began: O.at[i] }]));
     // The opening's towers are drawn as they fall (below), not as slabs.
     const heightOf = (tower) => (falling.has(tower.index) ? 0 : tower.stands);
-    const look = lookAt(0, C);
+    const look = sky;
     HAZE = hazeOf(look, false);
     const root = battlefield({ city: true, reach: 760, heightOf });
     // THE OPENING'S TOWERS, FALLING (skyline.js fallingBoxes), and what each
@@ -1500,7 +1502,9 @@ function openingScene(t) {
             }
         }
     }
-    root.add(box(9000, 0.2, 9000, C.sea.color, 0, C.sea.level - 0.3, -1200));
+    // The bay, bluer as a won run's day comes (sea.js).
+    const water = new THREE.Color(C.sea.color).lerp(new THREE.Color(C.weather.clear.sea.water), look.clear || 0).getHex();
+    root.add(box(9000, 0.2, 9000, water, 0, C.sea.level - 0.3, -1200));
     // The land as the page draws it, the city's hill and all (world.js).
     const land = new THREE.BufferGeometry();
     land.setAttribute('position', new THREE.BufferAttribute(landPositions(C), 3));
@@ -1564,7 +1568,7 @@ async function drawIntro(name, aspect, cellH) {
 
 // ---- won: a won run's ending (TASKS T9b) ----------------------------------------
 
-const { wonAt, flaresOf } = await import('../www/titan/js/finale.js');
+const { wonAt, shellsOf } = await import('../www/titan/js/finale.js');
 
 // WON_AT=3,6 in the environment draws just those moments.
 const WON_AT = process.env.WON_AT ? process.env.WON_AT.split(',').map(Number) : [0.6, 2.0, 3.6, 4.6, 5.4, 6.2, 7.0, 7.8, 8.6, 9.6];
@@ -1585,6 +1589,25 @@ function felledApex(after) {
 
 const WON_CELL = Number(process.env.WON_CELL) || 300;
 
+/** The dome behind everything (stage.js buildSky), as the rasterizer's
+ *  background: each pixel's elevation through `cam`, the storm's gradient
+ *  or a clear day's by the look's `clear`, mixed in linear light. */
+function domeOf(cam, look) {
+    const lin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    const out = (c) => Math.round(255 * Math.max(0, Math.min(1, c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055)));
+    const low = look.fog.map(lin);
+    const high = look.zenith.map(lin);
+    const clear = look.clear || 0;
+    const ray = new THREE.Vector3();
+    cam.updateMatrixWorld(true);
+    return (x, y) => {
+        ray.set(x * 2 - 1, 1 - y * 2, 0.5).unproject(cam).sub(cam.position).normalize();
+        const up = Math.asin(Math.max(-1, Math.min(1, ray.y))) * 180 / Math.PI;
+        const k = skyRise(up, C.sky) * (1 - clear) + skyRise(up, C.sky.clear) * clear;
+        return low.map((v, i) => out(v + (high[i] - v) * k));
+    };
+}
+
 async function drawWon(name, aspect, cellH) {
     const CELL = { w: Math.round(cellH * aspect), h: cellH };
     const COLS = aspect > 1 ? 3 : 5;
@@ -1602,16 +1625,18 @@ async function drawWon(name, aspect, cellH) {
         // The world's seconds by now, at the ending's pace.
         let world = 0;
         for (let u = 0; u < t; u += 1 / 60) world += wonAt(u, from, storm, C).pace / 60;
-        const root = openingScene(100);
-        HAZE = hazeOf(lookAt(at.weather, C, at.clearing), false);
+        const sky = lookAt(at.weather, C, at.clearing);
+        const root = openingScene(100, sky);
+        HAZE = hazeOf(sky, false);
         root.add(felledApex(world).group);
-        for (const group of flaresOf(C.finale.won.flares, 3, moteAt)) {
+        for (const group of shellsOf(C.finale.won.shells, 3, moteAt)) {
             if (group.after > t) continue;
             for (const one of group.list) {
                 const now = moteAt(one, t - group.after, 0);
                 if (!now || now.size <= 0) continue;
-                const ball = new THREE.Mesh(new THREE.SphereGeometry(now.size * (one.hot ? 0.5 : 0.3), 10, 8),
-                    new THREE.MeshLambertMaterial({ color: one.color, transparent: !one.hot, opacity: one.hot ? 1 : 0.45, emissive: one.hot ? one.color : 0x000000 }));
+                const ball = new THREE.Mesh(new THREE.SphereGeometry(now.size * (one.hot ? 0.5 : 0.3), 10, 8), one.hot
+                    ? new THREE.MeshBasicMaterial({ color: one.color })
+                    : new THREE.MeshLambertMaterial({ color: one.color, transparent: true, opacity: 0.45 }));
                 ball.position.set(now.point[0], now.point[1], now.point[2]);
                 root.add(ball);
             }
@@ -1639,7 +1664,7 @@ async function drawWon(name, aspect, cellH) {
             const gun = createGunView(cam, C);
             gun.group.position.y = -(1 - at.gun) * C.intro.drop;
         }
-        place(sheet, sheetW, render(root, cam, CELL.w, CELL.h, { bg: bgOf(HAZE.color), shadows: false }), CELL.w, CELL.h, i % COLS, Math.floor(i / COLS));
+        place(sheet, sheetW, render(root, cam, CELL.w, CELL.h, { bg: domeOf(cam, sky), shadows: false }), CELL.w, CELL.h, i % COLS, Math.floor(i / COLS));
     });
     HAZE = { color: FOG, near: C.fog.near, far: C.fog.far };
     const file = `won-${name}.png`;

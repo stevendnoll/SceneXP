@@ -96,8 +96,8 @@ const mix3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], 
  *
  * AND PAST THE DUSK, WHEN THE LINE HAS HELD (TASKS T9b): `clearing`, 0 to 1,
  * takes the look on from wherever the arc has it toward `weather.clear`, a
- * clear golden evening. Only a won run's ending ever asks for it; at 0 the
- * look is the arc's own, exactly.
+ * clear blue day, and says how far (`clear`). Only a won run's ending ever
+ * asks for it; at 0 the look is the arc's own, exactly.
  */
 export function lookAt(at, config, clearing = 0) {
     const k = weatherAt(at, config.weather).dark;
@@ -120,6 +120,9 @@ export function lookAt(at, config, clearing = 0) {
     const C = config.weather.clear;
     return {
         ...look,
+        // How far the day has come, for what takes its own colors from it:
+        // the clouds (backdropview.js) and the bay (sea.js).
+        clear: c,
         fog: mix3(look.fog, rgb(C.fog), c),
         zenith: mix3(look.zenith, rgb(C.zenith), c),
         sun: { color: mix3(look.sun.color, rgb(C.sun.color), c), intensity: lerp(look.sun.intensity, C.sun.intensity, c) },

@@ -891,11 +891,14 @@ export const TITAN_CONFIG = Object.freeze({
     // higher than the tallest titan's head while any fog is left on it (the
     // apex's is 26 degrees up at 380 meters), and only then climbs to
     // `zenith` by `zenithAt`.
+    // (`clear`: a won run's clear day, TASKS T9b, blue from just over the
+    // horizon, stage.js buildSky.)
     sky: {
         radius: 2500,
         flatTo: 28,
         zenithAt: 75,
-        zenith: 0x74605c
+        zenith: 0x74605c,
+        clear: { flatTo: 5, zenithAt: 62 }
     },
 
     // ---- The sky and the far horizon (backdrop.js) ---------------------------
@@ -1029,14 +1032,23 @@ export const TITAN_CONFIG = Object.freeze({
             sun: { color: 0xc9a48a, intensity: 0.35 },
             sky: { color: 0xb7bfc8, ground: 0x4a4138, intensity: 1.15 }
         },
-        // THE CLEAR EVENING A WON RUN ENDS IN (TASKS T9b, weather.js
-        // lookAt's `clearing`): past the opening's dusk, the haze warmer and
-        // brighter, the zenith gone to a dusky blue, the sun out and gold.
+        // THE CLEAR DAY A WON RUN ENDS IN (TASKS T9b, weather.js lookAt's
+        // `clearing`; Steve: "what if we had the sky turn blue and the
+        // clouds turn white and really make it look like a beautiful day at
+        // the end?"): past the opening's dusk to a pale blue at the horizon
+        // and a deep one overhead, the sun out and white, the light cooler,
+        // the clouds white (`clouds`, backdropview.js), the bay bluer, the
+        // sky in it (`sea`: the tint its shine takes, and its water), and
+        // the smoke over the city thinner (`plumes`).
         clear: {
-            fog: 0xddaa6c,
-            zenith: 0x5a6c92,
-            sun: { color: 0xffd08a, intensity: 2.9 },
-            sky: { color: 0xffe3bf, ground: 0x8c6c4a, intensity: 2.3 }
+            fog: 0xbcd5ee,
+            zenith: 0x2f6cc8,
+            sun: { color: 0xfff1d6, intensity: 2.9 },
+            sky: { color: 0xdde9fb, ground: 0x8c7a5c, intensity: 2.4 },
+            clouds: 0xf7f8fa,
+            sea: { tint: 0xb4d4f2, water: 0x2d6e98 },
+            // (The share of the city's smoke gone by then: its fires dying.)
+            plumes: 0.6
         },
         // A FLASH SHOWS WHAT IS STANDING IN THE FOG, for as long as it lasts
         // (stage.js setLook). The fog and the sky go `strength` of the way
@@ -2525,11 +2537,8 @@ export const TITAN_CONFIG = Object.freeze({
     // moments. The storm goes out between the two `clear` moments, run back
     // to the opening's dusk over the first `storm` of that and on to the
     // clear evening (weather.clear) from `overlap` of the way through the
-    // storm's going. Flares go up from the trench (`flares.launches`: the
-    // moment, x and z, and which of `colors`), each shot up at `speed`,
-    // leaning up to `lean`, drifting down under its parachute (`gravity`
-    // against `drag`), and trailing smoke for `trail.for` seconds of its
-    // climb. The camera holds the seat as the gun was aimed until the first
+    // storm's going. Star shells go up from the trench and burst over the
+    // airfield (`shells`, below). The camera holds the seat as the gun was aimed until the first
     // key's moment, and then pulls out through the rest (intro.js keys,
     // the same curve), the gun dropping out of the frame between the two
     // `gun` moments. The end card comes up at `card`, over the last key.
@@ -2543,9 +2552,12 @@ export const TITAN_CONFIG = Object.freeze({
             pace: [[0, 0.3], [1.3, 0.3], [2.4, 1]],
             hud: [0.2, 1.2],
             gun: [4.0, 4.9],
-            clear: [2.0, 8.0],
-            storm: 0.55,
-            overlap: 0.6,
+            // (Late and long: the shells burst against the sky as it turns,
+            // since they are light added to it and a bright sky washes
+            // light out, and the day is whole as the camera comes to rest.)
+            clear: [2.0, 9.2],
+            storm: 0.45,
+            overlap: 0.9,
             calm: { card: 2.6, clear: [0, 2.4] },
             // The camera holds the visitor's own frame until `hold`, then
             // tips down the way the gun faced to `pitch` above the horizon,
@@ -2557,16 +2569,34 @@ export const TITAN_CONFIG = Object.freeze({
                 // (Far enough out that the curve leaving the seat at rest
                 // does not first dip and drift forward: a first stretch much
                 // shorter than the next makes it overshoot backward.)
-                { t: 6.3, eye: [-2, 22, 18], look: [-10, 40, -1000], zoom: 1 },
-                { t: 7.6, eye: [-10, 34, 48], look: [-30, 45, -900], zoom: 1 },
-                { t: 8.7, eye: [-50, 82, 150], look: [-90, 55, -800], zoom: 1 },
+                // (Tipped up a little to watch the shells burst over the
+                // airfield, and down again to rest.)
+                { t: 6.3, eye: [-2, 22, 18], look: [-10, 170, -1000], zoom: 1 },
+                { t: 7.6, eye: [-10, 34, 48], look: [-30, 150, -900], zoom: 1 },
+                { t: 8.7, eye: [-50, 82, 150], look: [-90, 70, -800], zoom: 1 },
                 { t: 9.6, eye: [-80, 118, 225], look: [-110, 50, -800], zoom: 1, stop: true }
             ],
-            flares: {
-                launches: [[3.0, -62, -8.6, 0], [3.4, 24, -8.6, 1], [3.9, -18, -8.6, 2], [4.3, 66, -8.6, 0], [4.8, -100, -8.6, 1]],
-                y: 11, speed: [38, 48], lean: 0.25, size: 5, life: 8, gravity: 2.5, drag: 0.55, wind: 3,
+            // STAR SHELLS (finale.js shellsOf): each fired at its moment from
+            // its spot in the trench out over the airfield (`up` and `out`
+            // meters a second, `spread` across), trailing smoke, and at
+            // `burst` seconds bursting ~220 m out and ~95 m up (fired out at
+            // 30 to 40 degrees, which from behind is straight up: the way out
+            // is foreshortened, and a burst at 20 degrees over the seat is
+            // in the frame where one overhead is not): a `flash`, a
+            // shower of `stars` thrown out every way at `speed` that slow in
+            // the air (`drag`), sink (`gravity`) and burn out over `life`,
+            // `white` of them white, the rest in the shell's color, carrying
+            // `carry` of its way; and a little `smoke`.
+            shells: {
+                // (Close in, so a phone held upright sees them all.)
+                launches: [[2.8, -40, -8.6, 0], [3.15, 25, -8.6, 1], [3.5, -10, -8.6, 2], [3.85, 48, -8.6, 0], [4.2, -58, -8.6, 1], [4.55, 8, -8.6, 2]],
+                y: 11, up: [46, 52], out: [78, 92], spread: 10, gravity: 9.81, drag: 0.1, size: 3.5, wind: 3,
+                burst: [2.9, 3.2],
                 colors: [0xff4a2a, 0x5cff7a, 0xfff0c0],
-                trail: { every: 0.12, for: 2.4, size: 2.4, life: 4.5, grow: 2.2, rise: 0.6, color: 0xd8d0c4 }
+                flash: { size: 30, life: 0.25, grow: 1.5, color: 0xfff6e0 },
+                stars: { count: 32, speed: [30, 42], size: [3, 4.6], life: [1.7, 2.7], gravity: 5, drag: 1, grow: 0.35, carry: 0.4, white: 0.2, whiteColor: 0xfffbe8 },
+                trail: { every: 0.12, size: 2.4, life: 3.5, grow: 2.2, rise: 0.4, color: 0xd8d0c4 },
+                smoke: { puffs: 3, spread: 6, size: 16, life: 6, grow: 2, color: 0xcfc8bc }
             }
         }
     },
@@ -2667,7 +2697,9 @@ export const TITAN_CONFIG = Object.freeze({
         // `hot` is the embers' pool (added light), and the solid pool grew
         // from 150 (64 on a phone) with the rockets' slabs and the strike's
         // wreckage (Steve's QA, 2026-11-25).
-        pool: { soft: 520, solid: 240, hot: 180, mobile: { soft: 240, solid: 100, hot: 72, share: 0.5 } },
+        // (`hot` grew from 180, and 72 on a phone, with the star shells of a
+        // won run's ending: six showers of up to 32 stars, TASKS T9b.)
+        pool: { soft: 520, solid: 240, hot: 240, mobile: { soft: 240, solid: 100, hot: 110, share: 0.5 } },
         // A solid mote is one of stone.js's rocks.
         lump: { seed: 57, inset: 0.26, rough: 0.06, shade: 0.3 },
 
@@ -3464,6 +3496,17 @@ export const TITAN_CONFIG = Object.freeze({
             },
             // A rocket of a salvo leaving the rails behind the line. Its
             // landing is the rocket's blast, on this bus.
+            // A STAR SHELL BURSTING over the airfield (TASKS T9b): a crack,
+            // a boom under it, and the stars' crackle as they burn.
+            starburst: {
+                bus: 'setting', keep: true, gap: 0, ref: 200, wet: 0.5,
+                vary: { pitch: 0.08, level: 0.1 },
+                layers: [
+                    { noise: 'bandpass', hz: 2200, q: 0.9, gain: 0.35, attack: 0.001, decay: 0.06 },
+                    { tone: true, hz: 70, to: 40, glide: 0.25, gain: 0.45, attack: 0.003, decay: 0.3 },
+                    { noise: 'bandpass', hz: 3400, q: 1.2, gain: 0.12, at: 0.12, attack: 0.05, hold: 0.6, decay: 0.9, tremolo: { hz: 28, depth: 0.9 } }
+                ]
+            },
             launch: {
                 bus: 'setting', gap: 0.1, ref: 150, wet: 0.35,
                 vary: { pitch: 0.08, level: 0.1 },

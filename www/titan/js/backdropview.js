@@ -32,6 +32,9 @@ import { solidOf, lumpOf, partMaterial } from './landmarkview.min.js';
 import { glowTexture, billboardMatrix } from './effects.min.js';
 
 /** The backdrop in the scene. */
+/** A 0xrrggbb number as [r, g, b], each 0 to 1, as seen on the screen. */
+const skyToneOf = (hex) => [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255];
+
 export function createBackdropView(scene, config, { mobile = false } = {}) {
     const B = config.backdrop;
     const SRGB = THREE.SRGBColorSpace;
@@ -124,13 +127,13 @@ export function createBackdropView(scene, config, { mobile = false } = {}) {
     group.add(smoke);
     const eyeAt = [0, config.seat.eyeHeight, 0];
 
-    function placeSmoke(time, wind) {
+    function placeSmoke(time, wind, thin = 1) {
         let n = 0;
         for (const plume of plumes) {
             for (let i = 0; i < P.lumps; i++) {
                 const now = plumeLump(plume, i, time, wind, P);
                 smoke.setMatrixAt(n, matrix.fromArray(billboardMatrix(now.point, eyeAt, now.size)));
-                smoke.setColorAt(n, tint.copy(smokeColor).multiplyScalar(now.strength));
+                smoke.setColorAt(n, tint.copy(smokeColor).multiplyScalar(now.strength * thin));
                 n += 1;
             }
         }
@@ -178,12 +181,16 @@ export function createBackdropView(scene, config, { mobile = false } = {}) {
      * stage was just given (weather.js lookAt, flashed or not), and `wind`
      * and `dark` 0 to 1 from the weather.
      */
+    const white = skyToneOf(config.weather.clear.clouds);
     function sync({ time, delta = 0, look, wind = 0, dark = 0 }) {
         carried += cloudSpeed(wind, C) * delta;
         placeClouds();
-        placeSmoke(time, wind);
+        // White as the day comes, when the line has held (TASKS T9b), and
+        // the fires in the city burning down: their smoke thins.
+        const day = look.clear || 0;
+        placeSmoke(time, wind, 1 - config.weather.clear.plumes * day);
         for (const name of ['low', 'high']) {
-            const c = skyTone(look, C[name].mix, C[name].shade);
+            const c = skyTone(look, C[name].mix, C[name].shade).map((v, i) => v + (white[i] - v) * day);
             decks[name].mesh.material.color.setRGB(c[0], c[1], c[2], SRGB);
         }
         const h = skyTone(look, H.mix, 1);

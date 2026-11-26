@@ -14,8 +14,9 @@
  *                     a second and more (`pace`), easing back, while the
  *                     HUD fades away and the line cheers
  *   the storm breaks  the storm runs back to the opening's dusk, and on
- *                     past it to a clear golden evening (`clear`), the sun
- *                     out; signal flares go up from the trench
+ *                     past it to a clear blue day with white clouds
+ *                     (`clear`), the sun out; star shells go up from the
+ *                     trench and burst over the airfield
  *   the pull out      the camera follows the fall down to where it lies,
  *                     rests on it, and then runs the opening's push in
  *                     backward: up out of the seat, back over the line,
@@ -142,33 +143,40 @@ export function wonAt(t, from, at, config, { calm = false } = {}) {
 }
 
 /**
- * SIGNAL FLARES GO UP FROM THE TRENCH (config `finale.won.flares`): each
- * launched at its moment from its spot, a burning light (a hot mote) shot
- * up and drifting down slowly under its parachute, and a trail of smoke
- * left behind it as it climbs, each puff where the light was. As
- * `[{ after, list }]`, `after` seconds after the first launch's moment,
- * for main.js to throw as each comes due. `moteAt` is motes.js's, handed in
- * so this stays free of the motes' module.
+ * STAR SHELLS GO UP FROM THE TRENCH (config `finale.won.shells`; Steve's look
+ * at the first cut, whose flares climbed and drifted down and never burst:
+ * "Were the lights that shot up at the end supposed to be fireworks? If so
+ * they never exploded"). Fireworks of a military kind: each shot from its
+ * spot at its moment out over the airfield, a burning light (a hot mote)
+ * that leaves smoke behind it as it climbs, and at `burst` seconds BURSTS:
+ * a flash, a shower of stars thrown out every way (most in its own color,
+ * some white) that slow in the air, sink and burn out, and a little smoke
+ * where it was. As `[{ after, list, heard }]`, `after` seconds from the
+ * ending's start, for main.js to throw as each comes due; `heard` is the
+ * launch or the burst, for the sound. `moteAt` is motes.js's, handed in so
+ * this stays free of the motes' module, and `share` is how much of each
+ * shower there is (less on a phone).
  */
-export function flaresOf(spec, seed, moteAt) {
+export function shellsOf(spec, seed, moteAt, share = 1) {
     const groups = [];
+    const stars = Math.max(1, Math.round(spec.stars.count * Math.max(0, Math.min(1, share))));
     spec.launches.forEach(([after, x, z, colorIndex], i) => {
         const r = (k) => {
             const v = Math.sin((seed + i * 17 + k * 131) * 12.9898) * 43758.5453;
             return v - Math.floor(v);
         };
-        const lean = (r(1) - 0.5) * spec.lean;
-        const turn = r(2) * Math.PI * 2;
-        const speed = spec.speed[0] + (spec.speed[1] - spec.speed[0]) * r(3);
+        const pick = ([lo, hi], k) => lo + (hi - lo) * r(k);
+        const color = spec.colors[colorIndex % spec.colors.length];
+        const age = pick(spec.burst, 1);
         const head = {
             at: [x, spec.y, z],
-            v: [Math.cos(turn) * lean * speed, speed, Math.sin(turn) * lean * speed],
-            size: spec.size, life: spec.life, grow: 1, gravity: spec.gravity, drag: spec.drag, wind: spec.wind,
-            hot: true, color: spec.colors[colorIndex % spec.colors.length]
+            v: [(r(2) - 0.5) * spec.spread, pick(spec.up, 3), -pick(spec.out, 4)],
+            size: spec.size, life: age, grow: 1, gravity: spec.gravity, drag: spec.drag, wind: spec.wind,
+            hot: true, color
         };
-        groups.push({ after, list: [head] });
+        groups.push({ after, list: [head], heard: { kind: 'shell', point: head.at.slice() } });
         // Its smoke, left where it was, every `trail.every` seconds of its climb.
-        for (let a = spec.trail.every; a <= spec.trail.for; a += spec.trail.every) {
+        for (let a = spec.trail.every; a < age; a += spec.trail.every) {
             const now = moteAt(head, a, 0);
             if (!now) break;
             groups.push({
@@ -179,6 +187,36 @@ export function flaresOf(spec, seed, moteAt) {
                 }]
             });
         }
+        // THE BURST, where it is as it goes, carrying a share of its way.
+        const at = moteAt(head, age - 1e-3, 0).point;
+        const was = moteAt(head, age - 0.05, 0).point;
+        const carry = at.map((v, k) => (v - was[k]) / (0.05 - 1e-3) * spec.stars.carry);
+        const S = spec.stars;
+        const list = [{
+            at: at.slice(), v: [0, 0, 0], size: spec.flash.size, life: spec.flash.life, grow: spec.flash.grow,
+            gravity: 0, drag: 0, wind: 0, hot: true, color: spec.flash.color
+        }];
+        for (let n = 0; n < stars; n++) {
+            // Every way, evenly over the ball.
+            const y = r(10 + n * 3) * 2 - 1;
+            const turn = r(11 + n * 3) * Math.PI * 2;
+            const flat = Math.sqrt(1 - y * y);
+            const speed = pick(S.speed, 12 + n * 3);
+            list.push({
+                at: at.slice(),
+                v: [Math.cos(turn) * flat * speed + carry[0], y * speed + carry[1], Math.sin(turn) * flat * speed + carry[2]],
+                size: pick(S.size, 200 + n), life: pick(S.life, 400 + n), grow: S.grow, gravity: S.gravity, drag: S.drag,
+                wind: spec.wind, hot: true, color: r(600 + n) < S.white ? S.whiteColor : color
+            });
+        }
+        for (let n = 0; n < spec.smoke.puffs; n++) {
+            list.push({
+                at: at.map((v, k) => v + (r(800 + n * 3 + k) - 0.5) * spec.smoke.spread), v: [0, 0.5, 0],
+                size: spec.smoke.size, life: spec.smoke.life, grow: spec.smoke.grow, gravity: 0, drag: 0.8,
+                wind: spec.wind, color: spec.smoke.color
+            });
+        }
+        groups.push({ after: after + age, list, heard: { kind: 'starburst', point: at.slice() } });
     });
     return groups.sort((a, b) => a.after - b.after);
 }

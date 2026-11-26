@@ -700,6 +700,22 @@ describe('as it is built, on real three.js', () => {
         expect(other.uniforms.uSeaGlint.value.r).toBe(0);
         expect(other.uniforms.uSeaSky.value.r).toBeLessThan(bright);
         expect(other.uniforms.uSeaSky.value.r).toBeGreaterThan(0);
+        // A WON RUN'S CLEAR DAY (TASKS T9b): the bay takes the blue sky into
+        // its shine and its water, by as much as the day has come, and is
+        // its own again after.
+        const seen = (color) => color.getHex(THREE.SRGBColorSpace);
+        const D = CONFIG.weather.clear.sea;
+        other.update(3, 0.3, 0, 3, 1);
+        expect(seen(other.mesh.material.color)).toBe(D.water);
+        const sky = new THREE.Color(D.tint).multiplyScalar(other.uniforms.uSeaSky.value.b / new THREE.Color(D.tint).b);
+        expect(other.uniforms.uSeaSky.value.r).toBeCloseTo(sky.r, 9);
+        expect(other.uniforms.uSeaSky.value.b).toBeGreaterThan(other.uniforms.uSeaSky.value.r);
+        other.update(4, 0.3, 0, 4, 0.5);
+        expect(seen(other.mesh.material.color)).not.toBe(D.water);
+        expect(seen(other.mesh.material.color)).not.toBe(SEA.color);
+        other.update(5, 0.3, 0, 5);
+        expect(seen(other.mesh.material.color)).toBe(SEA.color);
+        expect(other.uniforms.uSeaSky.value.r).toBeCloseTo(new THREE.Color(SEA.shine.tint).r * other.uniforms.uSeaSky.value.b / new THREE.Color(SEA.shine.tint).b, 9);
     });
 
     test('update hands the clock and the sea\'s size to the shader', () => {

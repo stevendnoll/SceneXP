@@ -25,6 +25,8 @@ const {
 } = await import('../www/titan/js/sound.js');
 const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
 const { boardSequence, boardCue, AT_GUN, ON_FIELD, MOVING, distancesOf } = await import('../www/titan/js/board.js');
+const { shellsOf } = await import('../www/titan/js/finale.js');
+const { moteAt } = await import('../www/titan/js/motes.js');
 
 const S = CONFIG.sound;
 const EYE = { x: 0, y: CONFIG.seat.eyeHeight, z: 0, yaw: 0 };
@@ -754,6 +756,22 @@ describe('THE SETTING, ON ITS OWN QUIETER BUS (round 2)', () => {
         expect(cues[1].gain).toBeLessThan(near.gain * 0.3);
     });
 
+    test('A WON RUN\'S STAR SHELLS (TASKS T9b): each heard going up from the trench, and each burst a crack and a boom from over the airfield, as late as it is far', () => {
+        const shells = shellsOf(CONFIG.finale.won.shells, 3, moteAt).filter((g) => g.heard);
+        const up = shells.find((g) => g.heard.kind === 'shell').heard;
+        const burst = shells.find((g) => g.heard.kind === 'starburst').heard;
+        const cues = heard([up, burst]);
+        expect(cues.map((c) => c.voice)).toEqual(['launch', 'starburst']);
+        expect(cues[1].delay).toBeCloseTo(Math.hypot(burst.point[0], burst.point[1] - EYE.y, burst.point[2]) / 343, 2);
+        expect(cues[1].delay).toBeGreaterThan(cues[0].delay);
+        // Set apart from the battle's own: a crack, a boom under it, and the
+        // stars' crackle.
+        const layers = S.voices.starburst.layers;
+        expect(layers.some((l) => l.noise && l.hz >= 2000 && l.decay < 0.1)).toBe(true);
+        expect(layers.some((l) => l.tone && l.hz < 100)).toBe(true);
+        expect(layers.some((l) => l.tremolo && l.hz >= 3000)).toBe(true);
+    });
+
     test('THE NEIGHBORS ARE A RATTLE, NOT A WALL: four guns\' rounds in one frame are one sound, and a second of them is at most one a gap', () => {
         const hearing = createHearing();
         const guns = CONFIG.ambient.guns.spots.map((spot) => ({ kind: 'round', point: [spot.x, 13, spot.z] }));
@@ -866,6 +884,7 @@ describe('THE RECIPES', () => {
             { kind: 'piece', piece: { kind: 'salvo', at: 0, rockets: [{ at: 0, from: [0, 16, 60], to: [0, 0, -650] }] } },
             { kind: 'piece', piece: { kind: 'transport', at: 0 } },
             { kind: 'naval', point: [580, 0, -622] }, { kind: 'shellfall', point: [0, 30, -1500] },
+            { kind: 'shell', point: [0, 11, -8.6] }, { kind: 'starburst', point: [0, 100, -230] },
             { kind: 'flight', now: 0, from: 0, to: 30, positionAt: (t) => [-700 + 40 * t, 1000, 1400 - 120 * t] }
         ];
         for (const cue of hearSetting(createHearing(), happenings, EYE, S, {

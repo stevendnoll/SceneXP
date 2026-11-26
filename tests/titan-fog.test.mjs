@@ -228,9 +228,11 @@ describe('the sky', () => {
         for (let i = 0; i < position.count; i++) {
             const elevation = Math.asin(Math.max(-1, Math.min(1, position.getY(i) / CONFIG.sky.radius))) / DEG;
             const rise = color.getX(i);
-            expect(color.getY(i)).toBe(rise);
             expect(color.getZ(i)).toBe(rise);
             expect(rise).toBeCloseTo(skyRise(elevation, CONFIG.sky), 5);
+            // Green is a clear day's (a won run's ending): blue from lower.
+            expect(color.getY(i)).toBeCloseTo(skyRise(elevation, CONFIG.sky.clear), 5);
+            expect(color.getY(i)).toBeGreaterThanOrEqual(rise);
             if (elevation <= CONFIG.sky.flatTo) {
                 low += 1;
                 expect(rise).toBe(0);
@@ -261,12 +263,15 @@ describe('the sky', () => {
             vertexShader: THREE.ShaderLib.basic.vertexShader, fragmentShader: THREE.ShaderLib.basic.fragmentShader, uniforms: {}
         };
         built.sky.material.onBeforeCompile(shader);
-        expect(shader.fragmentShader).toContain('diffuseColor.rgb = mix( uSkyLow, uSkyHigh, vColor.r );');
+        expect(shader.fragmentShader).toContain('diffuseColor.rgb = mix( uSkyLow, uSkyHigh, mix( vColor.r, vColor.g, uSkyClear ) );');
         expect(shader.fragmentShader).not.toContain('#include <color_fragment>');
-        expect(shader.fragmentShader).toContain('uniform vec3 uSkyLow;\nuniform vec3 uSkyHigh;');
+        expect(shader.fragmentShader).toContain('uniform vec3 uSkyLow;\nuniform vec3 uSkyHigh;\nuniform float uSkyClear;');
         // The very uniforms the stage writes the look into.
         expect(shader.uniforms.uSkyLow).toBe(built.skyLook.uSkyLow);
         expect(shader.uniforms.uSkyHigh).toBe(built.skyLook.uSkyHigh);
+        expect(shader.uniforms.uSkyClear).toBe(built.skyLook.uSkyClear);
+        // The storm's gradient, but at a won run's clear day.
+        expect(built.skyLook.uSkyClear.value).toBe(0);
         // The fog's color goes through the output encode once and three's
         // own fog color goes through none, so the two are held as what is
         // seen on the screen.
@@ -298,6 +303,16 @@ describe('THE LOOK CHANGES, AND THE FOG, THE SKY AND THE BACKGROUND CHANGE TOGET
         expect(built.fog.color.b).toBe(fog.b);
         const sun = new THREE.Color(CONFIG.light.sun.color);
         expect(built.sun.color.b).toBe(sun.b);
+    });
+
+    test('A WON RUN\'S CLEAR DAY TURNS THE DOME TO ITS OWN GRADIENT by as much as the day has come, and the storm\'s look turns it back (TASKS T9b)', () => {
+        built.setLook(lookAt(0, CONFIG, 0.6));
+        expect(built.skyLook.uSkyClear.value).toBe(0.6);
+        expect(seen(built.skyLook.uSkyHigh.value)).toBe(hexOf(lookAt(0, CONFIG, 0.6).zenith));
+        built.setLook(lookAt(0, CONFIG, 1));
+        expect(built.skyLook.uSkyClear.value).toBe(1);
+        built.setLook(lookAt(0.5, CONFIG));
+        expect(built.skyLook.uSkyClear.value).toBe(0);
     });
 
     test('AT FIVE POINTS OF THE STORM the fog, the background and the dome\'s flat band are one color, and the fog reaches no further', () => {

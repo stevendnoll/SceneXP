@@ -7,8 +7,8 @@
  * going, a camera that starts on the visitor's own frame, follows the fall
  * down, turns no faster than can be watched and pulls out to rest, the gun
  * gone before the camera leaves the seat, the storm run back out and the
- * clear evening coming in, and the card at its moment), the calm still,
- * the flares, the clear evening's look, the rules' part (a won run's fallen
+ * clear day coming in, and the card at its moment), the calm still, the
+ * star shells, the clear day's look, the rules' part (a won run's fallen
  * lie and stay, and a screenshot address can fell a titan as a blow of the
  * rules' own), the trench's cheer when the line has held, and the page:
  * Skip and Escape go to the card, the card fades in over the last frame,
@@ -19,13 +19,13 @@ import { installThree } from './helpers/three-stub.mjs';
 import { installDom, flushAsync, fire } from './helpers/dom-stub.mjs';
 
 const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
-const { wonAt, paceAt, clearingAt, flaresOf, lookFrom } = await import('../www/titan/js/finale.js');
+const { wonAt, paceAt, clearingAt, shellsOf, lookFrom } = await import('../www/titan/js/finale.js');
 const { lookAt, rgb } = await import('../www/titan/js/weather.js');
 const { moteAt } = await import('../www/titan/js/motes.js');
 const { createSim } = await import('../www/titan/js/sim.js');
 const { isLiving } = await import('../www/titan/js/titans.js');
 const S = await import('../www/titan/js/soldiers.js');
-const { aimDirection } = await import('../www/titan/js/stage.js');
+const { aimDirection, skyRise, fovFor, acrossFor, zoomedFov } = await import('../www/titan/js/stage.js');
 
 const W = CONFIG.finale.won;
 const SEAT = [0, CONFIG.seat.eyeHeight, 0];
@@ -55,8 +55,8 @@ describe('the timeline', () => {
         expect(paceAt(W.follow.hold + 1.5, W.pace)).toBe(1);
         // Eased, never a jump from one frame to the next.
         for (const t of MOMENTS.slice(1)) expect(Math.abs(paceAt(t, W.pace) - paceAt(t - 1 / 60, W.pace))).toBeLessThan(0.03);
-        // The flares go up in real time.
-        expect(W.pace[W.pace.length - 1][0]).toBeLessThanOrEqual(W.flares.launches[0][0]);
+        // The shells go up in real time.
+        expect(W.pace[W.pace.length - 1][0]).toBeLessThanOrEqual(W.shells.launches[0][0]);
     });
 
     test('IT BEGINS ON THE VISITOR\'S OWN FRAME, exactly, and holds it through the slow motion', () => {
@@ -171,23 +171,33 @@ describe('the timeline', () => {
     });
 });
 
-describe('SIGNAL FLARES FROM THE TRENCH', () => {
-    const F = W.flares;
-    const groups = flaresOf(F, 3, moteAt);
-    const heads = groups.flatMap((g) => g.list.filter((m) => m.hot).map((m) => ({ ...m, after: g.after })));
+describe('STAR SHELLS FROM THE TRENCH (Steve: "If so they never exploded")', () => {
+    const F = W.shells;
+    const S = F.stars;
+    const groups = shellsOf(F, 3, moteAt);
+    const launched = groups.filter((g) => g.heard && g.heard.kind === 'shell');
+    const bursts = groups.filter((g) => g.heard && g.heard.kind === 'starburst');
+    const heads = launched.map((g) => ({ ...g.list[0], after: g.after }));
+    const DEG = Math.PI / 180;
 
-    test('one burning light a launch, at its moment and spot, in the palette, and in order', () => {
+    test('one shell a launch, at its moment and spot, in the palette, heard going up, and in order', () => {
         expect(heads).toHaveLength(F.launches.length);
+        expect(bursts).toHaveLength(F.launches.length);
         F.launches.forEach(([after, x, z, color], i) => {
-            expect(heads[i].after).toBe(after);
-            expect(heads[i].at).toEqual([x, F.y, z]);
-            expect(heads[i].color).toBe(F.colors[color % F.colors.length]);
-            expect(heads[i].v[1]).toBeGreaterThanOrEqual(F.speed[0] - 1e-9);
-            expect(heads[i].v[1]).toBeLessThanOrEqual(F.speed[1] + 1e-9);
-            expect(Math.hypot(heads[i].v[0], heads[i].v[2])).toBeLessThanOrEqual(F.lean / 2 * F.speed[1] + 1e-9);
+            const head = heads[i];
+            expect(head.after).toBe(after);
+            expect(head.at).toEqual([x, F.y, z]);
+            expect(launched[i].heard.point).toEqual(head.at);
+            expect(head.hot).toBe(true);
+            expect(head.color).toBe(F.colors[color % F.colors.length]);
+            expect(head.v[1]).toBeGreaterThanOrEqual(F.up[0] - 1e-9);
+            expect(head.v[1]).toBeLessThanOrEqual(F.up[1] + 1e-9);
+            expect(-head.v[2]).toBeGreaterThanOrEqual(F.out[0] - 1e-9);
+            expect(-head.v[2]).toBeLessThanOrEqual(F.out[1] + 1e-9);
+            expect(Math.abs(head.v[0])).toBeLessThanOrEqual(F.spread / 2 + 1e-9);
         });
         for (let i = 1; i < groups.length; i++) expect(groups[i].after).toBeGreaterThanOrEqual(groups[i - 1].after);
-        expect(flaresOf(F, 3, moteAt)).toEqual(groups);
+        expect(shellsOf(F, 3, moteAt)).toEqual(groups);
         // From the trench, in front of the seat.
         for (const [, x, z] of F.launches) {
             expect(Math.abs(x)).toBeLessThan(CONFIG.world.ridge.width / 2);
@@ -195,50 +205,149 @@ describe('SIGNAL FLARES FROM THE TRENCH', () => {
         }
     });
 
-    test('EACH GOES UP WELL OVER THE LINE, then drifts down slowly under its parachute, while it burns', () => {
-        for (const head of heads) {
-            let top = -Infinity;
-            let topAt = 0;
-            for (let age = 0; age < head.life; age += 0.05) {
-                const now = moteAt(head, age, 0);
-                if (now.point[1] > top) {
-                    top = now.point[1];
-                    topAt = age;
+    test('EACH CLIMBS OUT OVER THE AIRFIELD AND BURSTS near the top of its climb, never on the way down, high over the line and well short of overhead', () => {
+        heads.forEach((head, i) => {
+            const burst = bursts.find((g) => Math.abs(g.after - (head.after + head.life)) < 1e-9);
+            expect(burst).toBeDefined();
+            expect(head.life).toBeGreaterThanOrEqual(F.burst[0] - 1e-9);
+            expect(head.life).toBeLessThanOrEqual(F.burst[1] + 1e-9);
+            const at = moteAt(head, head.life - 1e-3, 0).point;
+            expect(burst.list[0].at).toEqual(at);
+            expect(burst.heard.point).toEqual(at);
+            // Still rising, a little, when it goes.
+            expect(at[1]).toBeGreaterThan(moteAt(head, head.life - 0.2, 0).point[1]);
+            expect(at[1] - F.y).toBeGreaterThan(60);
+            expect(at[1] - F.y).toBeLessThan(140);
+            expect(-at[2]).toBeGreaterThan(150);
+            expect(-at[2]).toBeLessThan(320);
+            // Seen from the seat a fifth of the way up the sky, not overhead.
+            const up = Math.atan2(at[1] - CONFIG.seat.eyeHeight, Math.hypot(at[0], at[2])) / DEG;
+            expect([i, up > 12 && up < 30]).toEqual([i, true]);
+        });
+    });
+
+    test('A SHOWER OF STARS EVERY WAY: a flash, then stars in its color or white, thrown out, slowing, sinking and burning out, wide enough to fill a part of the sky, and a little smoke', () => {
+        let white = 0;
+        let all = 0;
+        bursts.forEach((burst) => {
+            const at = burst.list[0].at;
+            const head = heads.find((one) => Math.abs(one.after + one.life - burst.after) < 1e-9);
+            const [flash, ...rest] = burst.list;
+            expect(flash).toMatchObject({ hot: true, size: F.flash.size, life: F.flash.life, color: F.flash.color });
+            const stars = rest.filter((m) => m.hot);
+            const smoke = rest.filter((m) => !m.hot);
+            expect(stars).toHaveLength(S.count);
+            expect(smoke).toHaveLength(F.smoke.puffs);
+            // Carrying a share of the shell's own way.
+            const was = moteAt(head, head.life - 0.05, 0).point;
+            const carry = at.map((v, k) => (v - was[k]) / (0.05 - 1e-3) * S.carry);
+            const ways = { up: 0, down: 0, left: 0, right: 0, near: 0, far: 0 };
+            let reach = 0;
+            let lowest = Infinity;
+            for (const star of stars) {
+                const own = star.v.map((v, k) => v - carry[k]);
+                const speed = Math.hypot(...own);
+                expect(speed).toBeGreaterThanOrEqual(S.speed[0] - 1e-6);
+                expect(speed).toBeLessThanOrEqual(S.speed[1] + 1e-6);
+                if (own[1] > 0) ways.up += 1; else ways.down += 1;
+                if (own[0] > 0) ways.right += 1; else ways.left += 1;
+                if (own[2] > 0) ways.near += 1; else ways.far += 1;
+                expect([head.color, S.whiteColor]).toContain(star.color);
+                if (star.color === S.whiteColor) white += 1;
+                all += 1;
+                expect(star.life).toBeLessThanOrEqual(S.life[1] + 1e-9);
+                expect(star.at).toEqual(at);
+                for (let a = 0; a < star.life; a += 0.05) {
+                    const p = moteAt(star, a, 0).point;
+                    reach = Math.max(reach, Math.hypot(p[0] - at[0], p[1] - at[1], p[2] - at[2]));
+                    lowest = Math.min(lowest, p[1]);
+                }
+                // It slows in the air: the last of its way is the slowest.
+                const early = Math.hypot(...moteAt(star, 0.1, 0).point.map((v, k) => v - moteAt(star, 0, 0).point[k]));
+                const late = Math.hypot(...moteAt(star, star.life - 1e-3, 0).point.map((v, k) => v - moteAt(star, star.life - 0.101, 0).point[k]));
+                expect(late).toBeLessThan(early);
+            }
+            for (const [way, n] of Object.entries(ways)) expect([way, n > S.count / 6]).toEqual([way, true]);
+            // Wide enough to see from the seat: tens of meters, a good few
+            // degrees of sky, and gone well over the ground.
+            expect(reach).toBeGreaterThan(35);
+            expect(reach).toBeLessThan(90);
+            expect(Math.atan2(reach, Math.hypot(...at)) / DEG).toBeGreaterThan(8);
+            expect(lowest).toBeGreaterThan(30);
+            for (const puff of smoke) expect(Math.hypot(...puff.at.map((v, k) => v - at[k]))).toBeLessThanOrEqual(F.smoke.spread);
+        });
+        expect(white / all).toBeGreaterThan(S.white / 2);
+        expect(white / all).toBeLessThan(S.white * 2);
+    });
+
+    test('IN THE FRAME AS EACH BURSTS, on any screen, for a kill straight ahead or at the end of the gun\'s swing', () => {
+        for (const aspect of [16 / 9, 4 / 3, 19.5 / 9, 9 / 16]) {
+            for (const yaw of [0, -CONFIG.seat.yawLimit, CONFIG.seat.yawLimit]) {
+                for (const zoom of [1, 3]) {
+                    for (const burst of bursts) {
+                        const p = burst.list[0].at;
+                        const at = wonAt(burst.after, { yaw, pitch: 0.12, zoom }, 0.5, CONFIG);
+                        const f = aimDirection(at.yaw, at.pitch);
+                        const ahead = [f.x, f.y, f.z];
+                        const right = [Math.cos(at.yaw), 0, Math.sin(at.yaw)];
+                        const up = [right[1] * ahead[2] - right[2] * ahead[1], right[2] * ahead[0] - right[0] * ahead[2], right[0] * ahead[1] - right[1] * ahead[0]];
+                        const d = p.map((v, k) => v - at.eye[k]);
+                        const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+                        const tall = zoomedFov(fovFor(aspect, CONFIG.lens), at.zoom);
+                        const wide = acrossFor(aspect, tall);
+                        const share = Math.max(
+                            Math.abs(dot(d, right) / dot(d, ahead)) / Math.tan(wide * DEG / 2),
+                            Math.abs(dot(d, up) / dot(d, ahead)) / Math.tan(tall * DEG / 2)
+                        );
+                        expect(dot(d, ahead)).toBeGreaterThan(0);
+                        // On a wide screen in the middle of it; on a phone held
+                        // upright, at least on it.
+                        expect([aspect, yaw, zoom, burst.after, share < (aspect > 1 ? 0.6 : 1)]).toEqual([aspect, yaw, zoom, burst.after, true]);
+                    }
                 }
             }
-            expect(top - F.y).toBeGreaterThan(50);
-            expect(top - F.y).toBeLessThan(150);
-            expect(topAt).toBeLessThan(head.life * 0.6);
-            // Coming down slower than a thing let go of: a parachute.
-            const a = moteAt(head, head.life - 0.6, 0).point[1];
-            const b = moteAt(head, head.life - 0.1, 0).point[1];
-            expect((a - b) / 0.5).toBeLessThan(F.gravity / F.drag + 0.5);
-            expect(a).toBeGreaterThan(b);
         }
     });
 
     test('AND LEAVES SMOKE WHERE IT WAS as it climbs', () => {
-        F.launches.forEach(([after], i) => {
-            const head = heads[i];
-            const trail = groups.filter((g) => g.after > after && g.after <= after + F.trail.for + 1e-9 && g.list.some((m) => !m.hot)
-                && g.list.some((m) => Math.abs(m.at[0] - moteAt(head, g.after - after, 0).point[0]) < 1e-9));
-            expect(trail.length).toBeGreaterThanOrEqual(Math.floor(F.trail.for / F.trail.every) - 1);
+        heads.forEach((head) => {
+            const trail = groups.filter((g) => !g.heard && g.after > head.after && g.after < head.after + head.life
+                && Math.abs(g.list[0].at[0] - moteAt(head, g.after - head.after, 0).point[0]) < 1e-9);
+            expect(trail.length).toBeGreaterThanOrEqual(Math.floor(head.life / F.trail.every) - 1);
             for (const g of trail) {
-                const where = moteAt(head, g.after - after, 0).point;
+                const where = moteAt(head, g.after - head.after, 0).point;
+                expect(g.list).toHaveLength(1);
                 expect(g.list[0].at).toEqual(where.map((v) => expect.closeTo(v, 9)));
                 expect(g.list[0].color).toBe(F.trail.color);
+                expect(g.list[0].hot).toBeFalsy();
             }
         });
     });
+
+    test('A PHONE THROWS A SMALLER SHOWER from the same shells, and every shower at once fits the burning lights\' pool', () => {
+        const share = CONFIG.motes.pool.mobile.share;
+        const small = shellsOf(F, 3, moteAt, share);
+        const smallBursts = small.filter((g) => g.heard && g.heard.kind === 'starburst');
+        smallBursts.forEach((burst, i) => {
+            expect(burst.list[0].at).toEqual(bursts[i].list[0].at);
+            expect(burst.list.filter((m) => m.hot)).toHaveLength(1 + Math.round(S.count * share));
+        });
+        const hot = (list) => list.reduce((sum, g) => sum + g.list.filter((m) => m.hot).length, 0);
+        expect(hot(groups)).toBeLessThanOrEqual(CONFIG.motes.pool.hot);
+        expect(hot(small)).toBeLessThanOrEqual(CONFIG.motes.pool.mobile.hot);
+    });
 });
 
-describe('THE CLEAR EVENING (weather.js lookAt `clearing`)', () => {
+describe('THE CLEAR DAY (weather.js lookAt `clearing`; Steve: "have the sky turn blue and the clouds turn white")', () => {
     const luminance = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 
-    test('none of it: the arc\'s own look, exactly; all of it: the config\'s clear evening', () => {
+    test('none of it: the arc\'s own look, exactly; all of it: the config\'s clear day, and how far it has come', () => {
         for (const at of [0, 0.5, 1]) expect(lookAt(at, CONFIG, 0)).toEqual(lookAt(at, CONFIG));
+        expect(lookAt(0, CONFIG).clear).toBeUndefined();
+        expect(lookAt(0, CONFIG, 0.4).clear).toBe(0.4);
         const clear = lookAt(0.7, CONFIG, 1);
         const C = CONFIG.weather.clear;
+        expect(clear.clear).toBe(1);
         expect(clear.fog).toEqual(rgb(C.fog).map((v) => expect.closeTo(v, 12)));
         expect(clear.zenith).toEqual(rgb(C.zenith).map((v) => expect.closeTo(v, 12)));
         expect(clear.sun.intensity).toBeCloseTo(C.sun.intensity, 12);
@@ -246,15 +355,28 @@ describe('THE CLEAR EVENING (weather.js lookAt `clearing`)', () => {
         expect([clear.near, clear.far]).toEqual([CONFIG.fog.near, CONFIG.fog.far]);
     });
 
-    test('brighter than the dusk the run opened on, its sun stronger, and its zenith gone blue', () => {
+    test('A BLUE SKY: pale blue at the horizon, deep blue overhead, the sun stronger and whiter than the dusk\'s, and never a white flash', () => {
         const dusk = lookAt(0, CONFIG);
         const clear = lookAt(0, CONFIG, 1);
+        expect(clear.fog[2]).toBeGreaterThan(clear.fog[0] + 0.1);
+        expect(clear.zenith[2]).toBeGreaterThan(clear.zenith[0] * 2);
+        expect(luminance(clear.zenith)).toBeLessThan(luminance(clear.fog) - 0.2);
         expect(luminance(clear.fog)).toBeGreaterThan(luminance(dusk.fog));
+        expect(luminance(clear.fog)).toBeLessThan(0.85);
         expect(clear.sun.intensity).toBeGreaterThan(dusk.sun.intensity);
-        expect(clear.zenith[2]).toBeGreaterThan(clear.zenith[0]);
-        // But never a white flash of a sky: the haze is still amber.
-        expect(clear.fog[0]).toBeGreaterThan(clear.fog[2]);
-        expect(luminance(clear.fog)).toBeLessThan(0.8);
+        expect(Math.min(...clear.sun.color)).toBeGreaterThan(Math.min(...dusk.sun.color));
+        expect(clear.fill.intensity).toBeGreaterThan(0);
+    });
+
+    test('AND BLUE FROM JUST OVER THE HORIZON (stage.js buildSky\'s second gradient), where the storm\'s keeps the fog\'s color as high as a titan\'s head', () => {
+        expect(skyRise(10, CONFIG.sky)).toBe(0);
+        // (The haze at the horizon is a pale blue already.)
+        expect(skyRise(10, CONFIG.sky.clear)).toBeGreaterThan(0);
+        // At the top of a level frame on a wide screen, a third of the way
+        // to the zenith's blue and more.
+        expect(skyRise(fovFor(16 / 9, CONFIG.lens) / 2, CONFIG.sky.clear)).toBeGreaterThan(0.33);
+        expect(skyRise(CONFIG.sky.clear.zenithAt, CONFIG.sky.clear)).toBe(1);
+        for (let up = 0; up <= 90; up += 1) expect(skyRise(up, CONFIG.sky.clear)).toBeGreaterThanOrEqual(skyRise(up, CONFIG.sky));
     });
 });
 
@@ -347,11 +469,11 @@ describe('the ending on the page', () => {
         dom = null;
     });
 
-    async function boot({ search = '?ending=won', reduced = false } = {}) {
+    async function boot({ search = '?ending=won', reduced = false, phone = false } = {}) {
         installThree();
         dom = installDom();
         Object.assign(dom.windowStub.location, { hostname: 'localhost', search });
-        dom.windowStub.matchMedia = (media) => ({ media, matches: reduced && /reduced-motion/.test(media) });
+        dom.windowStub.matchMedia = (media) => ({ media, matches: (reduced && /reduced-motion/.test(media)) || (phone && /coarse/.test(media)) });
         jest.resetModules();
         main = await import('../www/titan/js/main.js');
         await flushAsync(40);
@@ -377,19 +499,25 @@ describe('the ending on the page', () => {
         expect(cardsUp()).toEqual([]);
     });
 
-    test('THE WORLD RUNS SLOW FOR THE FALL, the storm goes out, the flares go up, and THE CARD FADES IN OVER THE LAST FRAME', async () => {
+    test('THE WORLD RUNS SLOW FOR THE FALL, the storm goes out, the shells go up and burst, and THE CARD FADES IN OVER THE LAST FRAME', async () => {
         await boot();
         play(1 / 60);
         const before = main.getState().viewTime;
         play(1);
         expect(main.getState().viewTime - before).toBeLessThan(0.5);
         const thrown = main.getState().motes.emitted;
-        play(W.flares.launches[W.flares.launches.length - 1][0]);
-        expect(main.getState().ending.launched).toBeGreaterThanOrEqual(W.flares.launches.length);
-        // Every burning light thrown, and its smoke so far: the flares are
-        // the only burning lights in the air by now.
-        expect(main.getState().motes.emitted - thrown).toBeGreaterThanOrEqual(W.flares.launches.length * 2);
-        expect(main.getState().motes.hot).toBeGreaterThanOrEqual(W.flares.launches.length);
+        const shells = W.shells.launches.length;
+        play(W.shells.launches[shells - 1][0] - 1);
+        expect(main.getState().ending.bursts).toBe(0);
+        play(1 + W.shells.burst[1] + 0.1);
+        expect(main.getState().ending.bursts).toBe(shells);
+        // Every shell and every shower thrown: by now the showers are most
+        // of the burning lights in the air.
+        expect(main.getState().motes.emitted - thrown).toBeGreaterThanOrEqual(shells * (W.shells.stars.count + 2));
+        expect(main.getState().motes.hot).toBeGreaterThanOrEqual(W.shells.stars.count * 2);
+        // Each heard once going up and once bursting, and never again.
+        expect(main.getState().ending.heard).toBe(shells * 2);
+        expect(main.getState().ending.stars).toBe(shells * (W.shells.stars.count + 2));
         play(W.card);
         const s = main.getState();
         expect(cardsUp()).toEqual(['end']);
@@ -397,6 +525,9 @@ describe('the ending on the page', () => {
         expect(dom.el('end-title').textContent).toBe('The line held');
         expect(s.ending).toMatchObject({ over: true });
         expect([s.weather, s.clearing]).toEqual([0, 1]);
+        // The bay has the day in it too.
+        expect(s.bay).toBe(1);
+        expect(s.ending.heard).toBe(shells * 2);
         expect(shown('skip-ending-btn')).toBe(false);
         // The titan it was decided on lies where it fell.
         expect(s.run.titans).toBe(1);
@@ -406,13 +537,21 @@ describe('the ending on the page', () => {
         expect(main.getState().ending.t).toBe(t);
     });
 
-    test('THE STORM THE RUN ENDED IN GOES OUT: from where it stood to the clear evening', async () => {
+    test('THE STORM THE RUN ENDED IN GOES OUT: from where it stood to the clear day', async () => {
         await boot({ search: '?ending=won&weather=0.8' });
         play(1 / 60);
         expect(main.getState().weather).toBeCloseTo(0.8, 2);
         expect(main.getState().clearing).toBe(0);
         play(W.card);
         expect([main.getState().weather, main.getState().clearing]).toEqual([0, 1]);
+    });
+
+    test('ON A PHONE, A SMALLER SHOWER from every shell', async () => {
+        await boot({ phone: true });
+        play(1 / 60);
+        expect(main.getState().ending).toMatchObject({ kind: 'won', calm: false });
+        const share = CONFIG.motes.pool.mobile.share;
+        expect(main.getState().ending.stars).toBe(W.shells.launches.length * (Math.round(W.shells.stars.count * share) + 2));
     });
 
     test('SKIP, or ESCAPE, goes straight to the card', async () => {
@@ -435,6 +574,8 @@ describe('the ending on the page', () => {
         dom.el('skip-ending-btn').click();
         dom.el('again-btn').click();
         expect(main.getState()).toMatchObject({ phase: 'playing', ending: null, clearing: 0, weather: 0 });
+        play(1 / 60);
+        expect(main.getState().bay).toBe(0);
         expect(dom.el('game-hud').classList.contains('ending')).toBe(false);
         expect(shown('skip-ending-btn')).toBe(false);
         dom.uninstall();
@@ -445,11 +586,11 @@ describe('the ending on the page', () => {
         expect(main.getState()).toMatchObject({ phase: 'briefing', ending: null, clearing: 0 });
     });
 
-    test('UNDER REDUCED MOTION, A STILL: nothing slowed, no flares, the HUD simply gone, and the card at the old moment', async () => {
+    test('UNDER REDUCED MOTION, A STILL: nothing slowed, no shells, the HUD simply gone, and the card at the old moment', async () => {
         await boot({ reduced: true });
         play(1 / 60);
         const before = main.getState().viewTime;
-        expect(main.getState().ending).toMatchObject({ calm: true, flares: 0 });
+        expect(main.getState().ending).toMatchObject({ calm: true, shells: 0 });
         expect(dom.el('game-hud').classList.contains('ended')).toBe(true);
         play(1);
         expect(main.getState().viewTime - before).toBeCloseTo(1, 1);

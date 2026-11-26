@@ -427,6 +427,10 @@ export function createSea(scene, config, { mobile = false, motes = null } = {}) 
     const shine = sea.shine;
     const skyTint = new THREE.Color(shine.tint);
     const sunTint = new THREE.Color(shine.sun);
+    const water = new THREE.Color(sea.color);
+    const dayTint = new THREE.Color(config.weather.clear.sea.tint);
+    const dayWater = new THREE.Color(config.weather.clear.sea.water);
+    let day = 0;
     const way = sunWay(config.light);
     const uniforms = {
         uSeaTime: { value: 0 },
@@ -512,13 +516,19 @@ export function createSea(scene, config, { mobile = false, motes = null } = {}) 
         stations: stations.map((one) => one.station),
         /** How many times the sea has broken on the land so far. */
         broke: () => broke,
-        update(seconds, size, dark = 0, now = seconds) {
+        /** How far a won run's clear day has come on the bay, 0 to 1. */
+        day: () => day,
+        update(seconds, size, dark = 0, now = seconds, clear = 0) {
             // A clock that has gone backward is a new run: nothing is owed.
             if (seconds < uniforms.uSeaTime.value) for (const one of stations) { one.earlier = null; one.before = null; one.last = -Infinity; }
             uniforms.uSeaTime.value = seconds;
             uniforms.uSeaSize.value = size;
             const lit = shineAt(dark, shine);
-            uniforms.uSeaSky.value.copy(skyTint).multiplyScalar(lit.sky);
+            // As the day comes, when the line has held (TASKS T9b), the bay
+            // takes the blue sky into its shine and its water (`clear`).
+            uniforms.uSeaSky.value.copy(skyTint).lerp(dayTint, clear).multiplyScalar(lit.sky);
+            material.color.copy(water).lerp(dayWater, clear);
+            day = clear;
             uniforms.uSeaGlint.value.copy(sunTint).multiplyScalar(lit.glint);
             ride(seconds, size);
             breakers(seconds, size, now);

@@ -443,6 +443,9 @@ export function hearSetting(hearing, happenings, listener, S, { time = 0, pieces
         // The other fight, a kilometer off: its blows a far crump, its
         // soldiers' guns and rockets a far boom, its fall a rumble.
         else if (one.kind === 'farblow') say('shellfall', one.point);
+        // A won run's star shells: each going up, and each bursting.
+        else if (one.kind === 'shell') say('launch', one.point);
+        else if (one.kind === 'starburst') say('starburst', one.point);
         else if (one.kind === 'farshot') say('howitzer', one.point);
         else if (one.kind === 'farfall') say('collapse', one.point);
         else if (one.kind === 'flight' && one.positionAt) {

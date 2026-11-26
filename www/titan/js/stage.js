@@ -172,12 +172,18 @@ export function skyColorAt(elevation, sky, fogColor) {
 }
 
 const SKY_COLOR = '#include <color_fragment>';
-const SKY_MIX = 'diffuseColor.rgb = mix( uSkyLow, uSkyHigh, vColor.r );';
+const SKY_MIX = 'diffuseColor.rgb = mix( uSkyLow, uSkyHigh, mix( vColor.r, vColor.g, uSkyClear ) );';
 
 /**
  * The dome: a sphere seen from inside, drawn last. Each vertex carries how
  * far up the gradient it is (`skyRise`), and `uniforms` holds the two colors
  * the shader mixes between: the fog's, and the zenith's.
+ *
+ * AND A CLEAR DAY'S GRADIENT BESIDE IT (TASKS T9b, `sky.clear`): blue from
+ * just over the horizon, where the storm's keeps the fog's color as high as
+ * a titan's head. Red and blue carry the storm's rise, green the clear
+ * day's, and `uSkyClear` (the look's `clear`, 0 but at a won run's ending)
+ * is how far from the one to the other the shader is.
  */
 function buildSky(config, uniforms) {
     const sky = config.sky;
@@ -189,6 +195,7 @@ function buildSky(config, uniforms) {
         const y = position.getY(i) / sky.radius;
         const elevation = Math.asin(Math.max(-1, Math.min(1, y))) / DEG;
         rise.fill(skyRise(elevation, sky), i * 3, i * 3 + 3);
+        rise[i * 3 + 1] = skyRise(elevation, sky.clear);
     }
     geometry.setAttribute('color', new THREE.BufferAttribute(rise, 3));
 
@@ -208,7 +215,7 @@ function buildSky(config, uniforms) {
         // from it to the zenith's.
         if (typeof shader.fragmentShader === 'string' && shader.fragmentShader.includes(SKY_COLOR)) {
             shader.fragmentShader = shader.fragmentShader
-                .replace('#include <common>', '#include <common>\nuniform vec3 uSkyLow;\nuniform vec3 uSkyHigh;')
+                .replace('#include <common>', '#include <common>\nuniform vec3 uSkyLow;\nuniform vec3 uSkyHigh;\nuniform float uSkyClear;')
                 .replace(SKY_COLOR, SKY_MIX);
             if (shader.uniforms) Object.assign(shader.uniforms, uniforms);
         }
@@ -242,7 +249,8 @@ export function buildScene(config, { aspect = 16 / 9 } = {}) {
 
     const skyLook = {
         uSkyLow: { value: new THREE.Color(config.fog.color) },
-        uSkyHigh: { value: new THREE.Color(config.sky.zenith) }
+        uSkyHigh: { value: new THREE.Color(config.sky.zenith) },
+        uSkyClear: { value: 0 }
     };
     const sky = buildSky(config, skyLook);
     sky.position.set(0, config.seat.eyeHeight, 0);
@@ -282,6 +290,7 @@ export function buildScene(config, { aspect = 16 / 9 } = {}) {
         scene.background.setRGB(look.fog[0], look.fog[1], look.fog[2], SRGB);
         skyLook.uSkyLow.value.setRGB(look.fog[0], look.fog[1], look.fog[2], SRGB);
         skyLook.uSkyHigh.value.setRGB(look.zenith[0], look.zenith[1], look.zenith[2], SRGB);
+        skyLook.uSkyClear.value = look.clear || 0;
         reach = { near: look.near, far: look.far };
         applyFog();
         sun.color.setRGB(look.sun.color[0], look.sun.color[1], look.sun.color[2], SRGB);

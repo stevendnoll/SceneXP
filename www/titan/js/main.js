@@ -124,7 +124,7 @@ import { isQaHost, qaOptions, strikeSpot, NO_QA, fpsOf, statsLines, opensElsewhe
 import { createHearing, resetHearing, hear, hearSetting } from './sound.min.js';
 import { createAudio } from './audio.min.js';
 import { introAt, tremorBetween } from './intro.min.js';
-import { wonAt, flaresOf } from './finale.min.js';
+import { wonAt, shellsOf } from './finale.min.js';
 
 const LEVELS = ['easy', 'medium', 'hard', 'chaos'];
 const CARDS = ['briefing', 'pause', 'settings', 'end'];
@@ -177,10 +177,12 @@ let stage = null;
 let opening = null;
 // The ending shot of a decided run (finale.js, TASKS T9b): its kind and
 // clock, where the gun was aimed and the storm stood when it began, the
-// flares still to go up, each fallen titan's crumble as it was at the
-// decision (held there), and whether it is over (the card is up and the
-// camera stays on its last frame) or held for a screenshot.
+// star shells still to go up or burst, each fallen titan's crumble as it
+// was at the decision (held there), and whether it is over (the card is up
+// and the camera stays on its last frame) or held for a screenshot.
 let ending = null;
+// What the ending's shells did this frame, for the sound.
+let shellsHeard = [];
 let views = [];
 let build = null;
 let lane = null;
@@ -800,8 +802,11 @@ function startEnding(kind) {
         at: state.weather,
         held: false,
         over: false,
-        flares: calm ? [] : flaresOf(F.flares, seedOf(), moteAt),
+        shells: calm ? [] : shellsOf(F.shells, seedOf(), moteAt, motes.share),
         launched: 0,
+        // How many of its shells' launches and bursts were handed to the
+        // hearing so far.
+        heard: 0,
         frozen: new Map()
     };
     for (const titan of sim.state.titans) if (titan.fall) ending.frozen.set(titan.id, crumbleOf(titan.fall, CONFIG.fall.lie));
@@ -835,8 +840,10 @@ function stepEnding(delta) {
     placeCamera(at, delta);
     state.weather = at.weather;
     state.clearing = at.clearing;
-    while (ending.launched < ending.flares.length && ending.flares[ending.launched].after <= ending.t) {
-        motes.emit(ending.flares[ending.launched].list, stormTime);
+    while (ending.launched < ending.shells.length && ending.shells[ending.launched].after <= ending.t) {
+        const group = ending.shells[ending.launched];
+        motes.emit(group.list, stormTime);
+        if (group.heard) shellsHeard.push(group.heard);
         ending.launched += 1;
     }
     if (at.done && !ending.over && !ending.held) finishEnding();
@@ -2255,7 +2262,7 @@ function frameSetting(delta) {
     // The sea keeps the setting's clock, which never starts again, so its
     // waves do not jump when a run begins. Its spray is thrown into the
     // motes' pool, which is on the storm's.
-    sea.update(sceneTime, weather.sea, weather.dark, stormTime);
+    sea.update(sceneTime, weather.sea, weather.dark, stormTime, state.clearing);
     cityView.update(sceneTime);
     // The city is drawn only while there is something to see it by.
     cityView.show(!state.foggy || state.flash > 0.02);
@@ -2270,9 +2277,11 @@ function frameSetting(delta) {
 function hearTheSetting() {
     const happenings = [
         ...ambient.takeHeard(), ...line.takeHeard(), ...storm.takeHeard(), ...navy.takeHeard(), ...bombers.takeHeard(),
-        ...farFight.takeHeard(), ...toppled
+        ...farFight.takeHeard(), ...toppled, ...shellsHeard
     ];
     toppled = [];
+    shellsHeard = [];
+    if (ending) ending.heard += happenings.filter((one) => one.kind === 'shell' || one.kind === 'starburst').length;
     if (!happenings.length || !audio.isOn()) return;
     audio.play(hearSetting(hearing, happenings, listener(), CONFIG.sound, {
         time: stormTime,
@@ -2467,8 +2476,14 @@ export function getState() {
         intro: opening ? { ...introAt(opening.t, CONFIG), held: opening.held } : null,
         ending: ending ? {
             ...wonAt(ending.t, ending.from, ending.at, CONFIG, { calm: ending.calm }),
-            kind: ending.kind, held: ending.held, over: ending.over, calm: ending.calm, launched: ending.launched, flares: ending.flares.length
+            kind: ending.kind, held: ending.held, over: ending.over, calm: ending.calm, launched: ending.launched, shells: ending.shells.length,
+            bursts: ending.shells.slice(0, ending.launched).filter((group) => group.heard && group.heard.kind === 'starburst').length,
+            heard: ending.heard,
+            // Every burning light its shells throw: a phone's showers are smaller.
+            stars: ending.shells.reduce((sum, group) => sum + group.list.filter((one) => one.hot).length, 0)
         } : null,
+        // How far a won run's clear day has come on the bay (sea.js).
+        bay: sea ? sea.day() : 0,
         death: dying ? { fall: dying.fall.kind, crumble: crumbleOf(dying.fall, CONFIG.fall.lie), gone: dying.gone } : null,
         rise: climbing ? { id: climbing.id, state: climbing.state, share: riseShare(climbing), walked: climbing.walked } : null,
         storm: storm ? storm.state() : null,

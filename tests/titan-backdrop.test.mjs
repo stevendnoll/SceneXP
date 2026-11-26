@@ -513,6 +513,27 @@ describe('the bridge and the port', () => {
         expect(view.group.visible).toBe(false);
         view.show(true);
         expect(view.group.visible).toBe(true);
+        // A WON RUN'S CLEAR DAY (TASKS T9b): the clouds go white with it,
+        // and the city's smoke thins (its fires burning down), by as much as
+        // the day has come, and the storm's look takes both back.
+        const smokeAt = () => Array.from(view.smoke.instanceColor.array);
+        view.sync({ time: 20, delta: 0, look: dusk, wind: 0.3, dark: 0 });
+        const thick = smokeAt();
+        const lowDusk = seen(view.decks.low.mesh.material.color);
+        const day = lookAt(0, CONFIG, 1);
+        view.sync({ time: 20, delta: 0, look: day, wind: 0.3, dark: 0 });
+        for (const deck of ['low', 'high']) expect(seen(view.decks[deck].mesh.material.color)).toBe(CONFIG.weather.clear.clouds);
+        const thin = smokeAt();
+        expect(thick.filter((v) => v > 1e-3).length).toBeGreaterThan(thick.length / 4);
+        thick.forEach((v, i) => expect(thin[i]).toBeCloseTo(v * (1 - CONFIG.weather.clear.plumes), 6));
+        view.sync({ time: 20, delta: 0, look: lookAt(0, CONFIG, 0.5), wind: 0.3, dark: 0 });
+        const half = seen(view.decks.low.mesh.material.color);
+        expect(half).not.toBe(lowDusk);
+        expect(half).not.toBe(CONFIG.weather.clear.clouds);
+        thick.forEach((v, i) => expect(smokeAt()[i]).toBeCloseTo(v * (1 - CONFIG.weather.clear.plumes / 2), 6));
+        view.sync({ time: 20, delta: 0, look: dusk, wind: 0.3, dark: 0 });
+        expect(seen(view.decks.low.mesh.material.color)).toBe(lowDusk);
+        expect(smokeAt()).toEqual(thick);
         // A phone draws fewer clouds and fewer columns.
         const small = createBackdropView(new THREE.Scene(), CONFIG, { mobile: true });
         expect(small.state().clouds).toBe(K.clouds.mobile);
