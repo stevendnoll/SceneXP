@@ -124,7 +124,8 @@ import { isQaHost, qaOptions, strikeSpot, NO_QA, fpsOf, statsLines, opensElsewhe
 import { createHearing, resetHearing, hear, hearSetting } from './sound.min.js';
 import { createAudio } from './audio.min.js';
 import { introAt, tremorBetween } from './intro.min.js';
-import { wonAt, shellsOf, lostAt, bankOf, groundOf, liesOver } from './finale.min.js';
+import { wonAt, shellsOf, lostAt } from './finale.min.js';
+import { chargeOf, chestAt } from './charge.min.js';
 import { createFinaleView } from './finaleview.min.js';
 
 const LEVELS = ['easy', 'medium', 'hard', 'chaos'];
@@ -799,9 +800,9 @@ function placeCamera(at, delta) {
 function startEnding(kind) {
     const calm = isCalm();
     const F = CONFIG.finale[kind];
-    // A loss's camera goes down under the nearest titan, which stamps on it
-    // (none under calm: that is a still).
-    const ground = kind === 'lost' && !calm ? groundFor() : null;
+    // A loss's nearest titan charges the gun and stamps on it (none under
+    // calm: that is a still).
+    const plan = kind === 'lost' && !calm ? chargeFor() : null;
     ending = {
         kind,
         t: 0,
@@ -810,19 +811,13 @@ function startEnding(kind) {
         at: state.weather,
         held: false,
         over: false,
-        ground,
-        // How far through its stamp the titan is, and whether the camera is
-        // on the ground yet, and where (finale.js lostAt).
-        stomp: 0,
-        grounded: false,
-        eye: null,
-        yaw: 0,
-        // The fallen titans not drawn while the camera is down among them.
-        hidden: new Set(),
+        // The titan that charges, and its plan (charge.js): the rules are
+        // handed it with the ending's clock on every step.
+        plan,
         // What it throws and is heard doing, each at its moment: a win's
-        // star shells, a loss's dust over the line, its mount giving way,
-        // and the stamp.
-        groups: kind === 'won' ? (calm ? [] : shellsOf(F.shells, seedOf(), moteAt, motes.share)) : lossGroups(F, calm, ground),
+        // star shells, a loss's mount giving way, the titan's roar as it
+        // sets off, and the stamp.
+        groups: kind === 'won' ? (calm ? [] : shellsOf(F.shells, seedOf(), moteAt, motes.share)) : lossGroups(F, plan),
         launched: 0,
         // How many of its shells' launches and bursts were handed to the
         // hearing so far.
@@ -839,45 +834,49 @@ function startEnding(kind) {
     showSkipEnding(true);
 }
 
-/** A loss's dust over the line (none under calm), its mount, heard giving
- *  way, and the stamp, heard as the dark comes down: at the eye, which is
- *  where the camera is, and so where it is heard from. */
-function lossGroups(F, calm, ground) {
-    const mount = { after: F.tip.at, list: [], heard: { kind: 'mount', point: [EYE.x, EYE.y - 3, EYE.z] } };
-    const stomp = ground ? [{ after: ground.dark, list: [], heard: { kind: 'stomp', point: [EYE.x, EYE.y, EYE.z] } }] : [];
-    return [...(calm ? [] : bankOf(F.bank, seedOf(), motes.share)), mount, ...stomp].sort((a, b) => a.after - b.after);
+/** A loss's mount, heard giving way; the charging titan's roar as it sets
+ *  off, from its head; and the stamp, heard as the dark comes down, at the
+ *  eye, under it. */
+function lossGroups(F, plan) {
+    const groups = [{ after: F.tip.at, list: [], heard: { kind: 'mount', point: [EYE.x, EYE.y - 3, EYE.z] } }];
+    if (plan) {
+        const head = chestAt(plan, plan.gather, CONFIG);
+        groups.push({ after: plan.gather, list: [], heard: { kind: 'charge', point: [head[0], head[1] + plan.build.neck + plan.build.head, head[2]] } });
+        groups.push({ after: plan.dark, list: [], heard: { kind: 'stomp', point: [EYE.x, EYE.y, EYE.z] } });
+    }
+    return groups;
 }
 
 /**
- * THE TITAN THAT STAMPS, AND WHERE THE CAMERA LIES (TASKS T9c): the nearest
- * one standing (not climbing out of the ground), as it will be once eased
- * to standing where it is, and finale.js groundOf's camera under the foot
- * it will bring down. None when nothing is left standing: the dark stays.
+ * THE TITAN THAT CHARGES THE GUN (TASKS T9c): the nearest one standing (not
+ * climbing out of the ground), from where it was as the line fell, and its
+ * plan (charge.js chargeOf) with its id. None when nothing is left
+ * standing: the frame fades to dark.
  */
-function groundFor() {
+function chargeFor() {
     const near = sim.state.titans.filter((titan) => isLiving(titan) && titan.state !== 'rising').sort((a, b) => a.range - b.range)[0];
     if (!near) return null;
-    const square = poseOf({ ...near, settle: CONFIG.gait.settle, stomp: 0 }, CONFIG);
-    return { id: near.id, ...groundOf(near.build, square, CONFIG) };
+    const start = poseOf({ ...near, settle: undefined, charge: undefined }, CONFIG);
+    return { id: near.id, ...chargeOf(near.build, start, CONFIG) };
 }
 
-/** The stamp the ending has come to, for the rules (sim.js), or none. */
-function stampOf() {
-    return ending && ending.ground ? { id: ending.ground.id, u: ending.stomp } : null;
+/** The charge the ending has come to, for the rules (sim.js), or none. */
+function chargeInput() {
+    return ending && ending.plan && !ending.calm ? { id: ending.plan.id, plan: ending.plan, t: ending.t } : null;
 }
 
 /** Where an ending is now, by its kind (finale.js). */
 function shotAt(shot) {
     return shot.kind === 'won'
         ? wonAt(shot.t, shot.from, shot.at, CONFIG, { calm: shot.calm })
-        : lostAt(shot.t, shot.from, shot.ground, shot.at, CONFIG, { calm: shot.calm });
+        : lostAt(shot.t, shot.from, shot.plan, shot.at, CONFIG, { calm: shot.calm });
 }
 
 /** The moment an ending's card comes up. */
 function cardOf(shot) {
     const F = CONFIG.finale[shot.kind];
     if (shot.calm) return F.calm.card;
-    if (shot.kind === 'lost') return shot.ground ? shot.ground.dark + F.hold : F.calm.card;
+    if (shot.kind === 'lost') return shot.plan ? shot.plan.card : F.calm.card;
     return F.card;
 }
 
@@ -902,13 +901,7 @@ function stepEnding(delta) {
     placeCamera(at, delta);
     state.weather = at.weather;
     state.clearing = at.clearing;
-    if (ending.kind === 'lost') {
-        finaleView.shadeTo(at.shade);
-        ending.stomp = at.stomp;
-        ending.grounded = at.grounded;
-        ending.eye = at.eye;
-        ending.yaw = at.yaw;
-    }
+    if (ending.kind === 'lost') finaleView.shadeTo(at.shade);
     // Each thrown as of its own moment, so one a skip passed over is as old
     // as it would have been.
     while (ending.launched < ending.groups.length && ending.groups[ending.launched].after <= ending.t) {
@@ -1042,9 +1035,9 @@ function demoWeapon(weapon, shot) {
  * frame decides the run and begins the shot. With `hold`, the shot is
  * played on to that many seconds and HELD. Never reached by a visitor.
  */
-function stageEnding({ kind, hold, felled = null }) {
+function stageEnding({ kind, hold, felled = null, range = null }) {
     if (kind === 'lost') {
-        stageLoss(felled);
+        stageLoss(felled, range);
         holdEnding(hold);
         return;
     }
@@ -1069,25 +1062,28 @@ function stageEnding({ kind, hold, felled = null }) {
  * A screenshot state for a loss (`?ending=lost`, TASKS T9c): the difficulty's
  * own run, played with nobody at the gun, `felled` titans felled as each
  * walks out (`qa.ending.felled` unless the address says), and kept standing
- * until the first of the rest reaches the line. Then that titan's blow takes
- * the last of the line (sim.js ruin), with the gun on its head, and the next
- * frame decides it. Never reached by a visitor.
+ * until the first of the rest reaches the line, or with `range`, until one
+ * walking in is that many meters out. Then that titan's blow takes the last
+ * of the line (sim.js ruin), with the gun on its head, and the next frame
+ * decides it. Never reached by a visitor.
  */
-function stageLoss(felled) {
+function stageLoss(felled, range = null) {
     const list = CONFIG.waves[state.difficulty];
     const want = Math.min(felled === null ? CONFIG.qa.ending.felled : felled, list.length - 1);
     startRun(state.difficulty);
-    const atLine = (titan) => isLiving(titan) && titan.state !== 'rising' && titan.state !== 'walking';
+    const ready = range === null
+        ? (titan) => isLiving(titan) && titan.state !== 'rising' && titan.state !== 'walking'
+        : (titan) => isLiving(titan) && titan.state === 'walking' && titan.range <= range;
     for (let i = 0; i < 600 * HZ && sim.state.phase === 'running'; i++) {
         sim.step({});
         for (const titan of sim.state.titans) {
             if (sim.state.felled < want && isLiving(titan) && titan.state === 'walking') sim.fell(titan.id, CONFIG.qa.ending.blow);
         }
-        if (sim.state.felled >= want && sim.state.titans.some(atLine)) break;
+        if (sim.state.felled >= want && sim.state.titans.some(ready)) break;
         sim.state.health = sim.state.maxHealth;
     }
     sim.drain();
-    const last = sim.state.titans.find(atLine);
+    const last = sim.state.titans.find(ready);
     if (!last || sim.state.phase !== 'running') return;
     const placed = sim.placed(last);
     const at = lookAtHead(last.build, placed.pose, placed.place, CONFIG.seat.eyeHeight);
@@ -2012,11 +2008,7 @@ function drawTitans(share, view) {
         // A plate that has just broken away comes off in pieces, and falls.
         for (const piece of target.shed) throwUp(plateOf(piece.point, piece.out, piece.size, seedOf(), CONFIG.motes.plate, shareNow()));
         const joints = jointsOf(titan.build, placed.pose, placed.place);
-        // A BODY LYING ACROSS WHERE A LOST RUN'S CAMERA IS DOWN is not drawn
-        // (TASKS T9c): it would be seen from inside.
-        const hidden = Boolean(titan.fall && ending && ending.grounded && liesOver(joints, ending.eye, CONFIG));
-        target.group.visible = !hidden;
-        if (hidden) ending.hidden.add(titan.id);
+        target.group.visible = true;
         const head = joints.headTop;
         drawn.push({
             id: titan.id, kind: titan.kind, stage: titan.stage, living: isLiving(titan),
@@ -2070,7 +2062,7 @@ function frameGame(delta, pointed) {
             if (i === earned.steps - 1) {
                 for (const titan of sim.state.titans) was.set(titan.id, sim.placed(titan));
             }
-            const input = { yaw: pointed.yaw, pitch: pointed.pitch, fire: running && pointed.fire, stomp: stampOf() };
+            const input = { yaw: pointed.yaw, pitch: pointed.pitch, fire: running && pointed.fire, charge: chargeInput() };
             // A call and a tap are handed over once, on the first step that
             // can take them, and are not lost by a frame that earned none.
             if (i === 0 && running) {
@@ -2288,9 +2280,6 @@ function frameSetting(delta) {
     state.flash = storm.sync({
         time: stormTime,
         weather,
-        // The rain is a box of air round the eye: round the camera, where a
-        // lost run has put it down on the ground.
-        around: ending && ending.grounded ? { eye: ending.eye, yaw: ending.yaw } : null,
         released: playing ? run.released : 0,
         strikeAt: playing ? strikeLands : null
     });
@@ -2400,7 +2389,7 @@ function hearTheSetting() {
     ];
     toppled = [];
     shellsHeard = [];
-    if (ending) ending.heard += happenings.filter((one) => ['shell', 'starburst', 'mount', 'stomp'].includes(one.kind)).length;
+    if (ending) ending.heard += happenings.filter((one) => ['shell', 'starburst', 'mount', 'charge', 'stomp'].includes(one.kind)).length;
     if (!happenings.length || !audio.isOn()) return;
     audio.play(hearSetting(hearing, happenings, listener(), CONFIG.sound, {
         time: stormTime,
@@ -2598,8 +2587,10 @@ export function getState() {
         ending: ending ? {
             ...shotAt(ending),
             kind: ending.kind, held: ending.held, over: ending.over, calm: ending.calm,
-            ground: ending.ground ? { ...ending.ground } : null,
-            hidden: ending.hidden.size,
+            plan: ending.plan ? {
+                id: ending.plan.id, strides: ending.plan.strides, step: ending.plan.step, pace: ending.plan.pace,
+                run: ending.plan.run, stampAt: ending.plan.stampAt, dark: ending.plan.dark, card: ending.plan.card
+            } : null,
             launched: ending.launched, groups: ending.groups.length,
             bursts: ending.groups.slice(0, ending.launched).filter((group) => group.heard && group.heard.kind === 'starburst').length,
             heard: ending.heard,

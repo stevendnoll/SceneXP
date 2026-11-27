@@ -102,6 +102,31 @@ export function plantedSpot(build, lane, step, which = step % 2 === 0 ? 'L' : 'R
 }
 
 /**
+ * How high the swinging foot is lifted `u` of the way through its swing:
+ * `lift` of the leg at the middle, none at either end. With `gait.soft` it
+ * leaves and lands on a curve that is flat at each end (sine squared): a
+ * leg that straightens as its foot comes down straightens all at once in
+ * the last frame otherwise, which at a walk is a few centimeters and at a
+ * run (charge.js) is a knee thrown meters in a frame.
+ */
+function liftAt(u, build, gait) {
+    const arch = Math.sin(Math.PI * u);
+    return gait.lift * build.leg * (gait.soft ? arch * arch : arch);
+}
+
+/**
+ * The angle the swinging leg's arm is at: its own leg's thigh (`swung`), as
+ * the walk has it, or, with `gait.counter`, the planted leg's stance turned
+ * the other way. The two agree at every footfall, but a thigh turns fastest
+ * just as its leg straightens to land, and at a run (a lost run's charge,
+ * charge.js) an arm forty meters long carried on it whips its hand several
+ * meters in a frame. The planted leg's stance turns smoothly through it.
+ */
+function armAgainst(swung, stance, gait) {
+    return gait.counter ? -stance : swung;
+}
+
+/**
  * The pose `u` of the way through a step with `planted` on the ground.
  * Angles here are FORWARD angles for the limbs, and the sign is flipped once
  * on the way into the pose (see rig.js on which way is forward).
@@ -117,7 +142,7 @@ export function walkPose(build, u, planted, gait) {
     // ahead, lifted clear of the ground in between, and the leg solved to
     // put it there. The hips are `leg * cos(stance)` above the ankles.
     const forward = (smooth(u) - 0.5) * build.step;
-    const lifted = gait.lift * build.leg * Math.sin(Math.PI * u);
+    const lifted = liftAt(u, build, gait);
     const leg = legFor(build, forward, build.leg * Math.cos(stance) - lifted);
     const swung = leg.thigh;
     const knee = leg.knee;
@@ -138,9 +163,10 @@ export function walkPose(build, u, planted, gait) {
         // Flat to the ground the whole way, so it lands on its whole sole.
         [`foot${swing}`]: { x: swung - knee },
 
-        // Each arm swings against its own leg.
+        // Each arm swings against its own leg (or, `counter`, against the
+        // other arm: see `armAgainst`).
         [`upperArm${planted}`]: { x: gait.armSwing * stance },
-        [`upperArm${swing}`]: { x: gait.armSwing * swung },
+        [`upperArm${swing}`]: { x: gait.armSwing * armAgainst(swung, stance, gait) },
         [`forearm${planted}`]: { x: -gait.elbow },
         [`forearm${swing}`]: { x: -gait.elbow }
     };
@@ -410,7 +436,7 @@ export function closePose(build, v, planted, gait) {
     const travel = 0.5 * ((t * t * t - 2 * t * t + t) * leave + (3 * t * t - 2 * t * t * t));
     const stance = Math.asin(clamp((0.5 - travel) * build.step / build.leg, -1, 1));
     const forward = -0.5 * build.step * (1 - smooth(t));
-    const lifted = gait.lift * build.leg * Math.sin(Math.PI * t);
+    const lifted = liftAt(t, build, gait);
     const leg = legFor(build, forward, build.leg * Math.cos(stance) - lifted);
     const lean = planted === 'L' ? -1 : 1;
     // The hips' roll over the planted foot leaves at the walk's own rate
@@ -429,7 +455,49 @@ export function closePose(build, v, planted, gait) {
         [`shin${swing}`]: { x: leg.knee },
         [`foot${swing}`]: { x: leg.thigh - leg.knee },
         [`upperArm${planted}`]: { x: gait.armSwing * stance },
-        [`upperArm${swing}`]: { x: gait.armSwing * leg.thigh },
+        [`upperArm${swing}`]: { x: gait.armSwing * armAgainst(leg.thigh, stance, gait) },
+        [`forearm${planted}`]: { x: -gait.elbow },
+        [`forearm${swing}`]: { x: -gait.elbow }
+    };
+}
+
+/**
+ * THE HALF STEP THAT STARTS A WALK FROM STANDING, `v` from 0 to 1: the
+ * closing half step (`closePose`) the other way round. At 0 it is exactly
+ * standing square (`stancePose` of `standStance`) on the `planted` foot,
+ * at rest; the body sets off over it, and the other foot is carried from
+ * beside it to half a step ahead of the hips and set down as `v` reaches 1,
+ * where the body is moving at the walk's own speed and the pose is exactly
+ * the end of an ordinary step (`walkPose` at 1): so it runs on into the
+ * walk without a seam. A lost run's charge begins with it (finale.js).
+ */
+export function openPose(build, v, planted, gait) {
+    const swing = other(planted);
+    const t = clamp(v, 0, 1);
+    // Leaves at rest and arrives at the walk's speed over a footfall: the
+    // closing half step's travel, run backward from its end.
+    const r = 1 - t;
+    const leave = 1 - gait.ease;
+    const travel = 0.5 - 0.5 * ((r * r * r - 2 * r * r + r) * leave + (3 * r * r - 2 * r * r * r));
+    const stance = Math.asin(clamp(-travel * build.step / build.leg, -1, 1));
+    const forward = 0.5 * build.step * smooth(t);
+    const lifted = liftAt(t, build, gait);
+    const leg = legFor(build, forward, build.leg * Math.cos(stance) - lifted);
+    const lean = planted === 'L' ? -1 : 1;
+    const roll = 0.5 * gait.roll * Math.sin(Math.PI * t) * t;
+
+    return {
+        pelvis: { z: lean * roll },
+        chest: { x: gait.lean, z: -lean * roll },
+        head: { x: -gait.lean * 0.6 },
+        [`thigh${planted}`]: { x: -stance },
+        [`shin${planted}`]: { x: 0 },
+        [`foot${planted}`]: { x: stance },
+        [`thigh${swing}`]: { x: -leg.thigh },
+        [`shin${swing}`]: { x: leg.knee },
+        [`foot${swing}`]: { x: leg.thigh - leg.knee },
+        [`upperArm${planted}`]: { x: gait.armSwing * stance },
+        [`upperArm${swing}`]: { x: gait.armSwing * armAgainst(leg.thigh, stance, gait) },
         [`forearm${planted}`]: { x: -gait.elbow },
         [`forearm${swing}`]: { x: -gait.elbow }
     };
@@ -514,30 +582,31 @@ export function settlePlacement(build, alive, u, gait) {
 /**
  * Where the stamping foot is `u` of the way through a stamp (config
  * `gait.stomp`), as shares of the leg: `forward`, how far ahead of where
- * it stood, and `lift`, how high its sole is off the ground. It rises and
- * comes forward, hangs over what it means to step on, and then COMES DOWN
- * GATHERING SPEED, as a weight dropped does, and lands at 1 with its sole
- * flat on the ground `reach` ahead.
+ * it stood, and `lift`, how high its sole is over the ground it stood on.
+ * It rises and comes forward, hangs over what it means to step on, and then
+ * COMES DOWN GATHERING SPEED, as a weight dropped does, landing at 1 with
+ * its sole flat `reach` ahead and `rise` up (on top of the berm, where the
+ * gun is: a lost run's stamp, finale.js chargeOf).
  */
-export function stompFoot(u, S) {
+export function stompFoot(u, S, rise = 0) {
     const t = clamp(u, 0, 1);
     const forward = S.reach * smooth((t - S.over[0]) / (S.over[1] - S.over[0]));
     if (t < S.down) return { forward, lift: S.lift * smooth((t - S.up[0]) / (S.up[1] - S.up[0])) };
     const v = (t - S.down) / (1 - S.down);
-    return { forward, lift: S.lift * (1 - v * v) };
+    return { forward, lift: rise + (S.lift - rise) * (1 - v * v) };
 }
 
 /**
- * The pose `u` of the way through a stamp, `planted` the foot that stays.
- * At 0 it is exactly standing square (`stancePose` of `standStance`), where
- * a titan eased to standing is left (`settlePlacement`), so it begins
- * without a jump. The head and the chest bow to look down at what is in
- * front of it, the other foot is raised, carried forward and brought down
- * (`stompFoot`), the hips follow it forward and sink, and BOTH LEGS ARE
- * SOLVED, the planted one to keep its foot where it is and the other to
- * put its foot on its path, flat to the ground the whole way.
+ * The pose `u` of the way through a stamp, `planted` the foot that stays,
+ * landing `rise` of the leg up. At 0 it is exactly standing square
+ * (`stancePose` of `standStance`), where a closing half step leaves a titan
+ * (`closePose`), so it begins without a jump. The head and the chest bow to
+ * look down at what is in front of it, the other foot is raised, carried
+ * forward and brought down (`stompFoot`), the hips follow it forward and
+ * sink, and BOTH LEGS ARE SOLVED, the planted one to keep its foot where it
+ * is and the other to put its foot on its path, flat the whole way.
  */
-export function stompPose(build, u, planted, gait) {
+export function stompPose(build, u, planted, gait, rise = 0) {
     const S = gait.stomp;
     const stamp = other(planted);
     const stand = standStance(gait);
@@ -545,7 +614,7 @@ export function stompPose(build, u, planted, gait) {
     const carry = smooth((u - S.over[0]) / (1 - S.over[0]));
     const hips = S.shift * S.reach * build.leg * carry;
     const high = build.leg * (1 - S.drop * carry);
-    const foot = stompFoot(u, S);
+    const foot = stompFoot(u, S, rise);
     const back = legFor(build, -hips, high);
     const reach = legFor(build, foot.forward * build.leg - hips, high - foot.lift * build.leg);
     // The arm on the stamping side goes back as its leg comes forward, and
@@ -569,30 +638,15 @@ export function stompPose(build, u, planted, gait) {
 }
 
 /**
- * A titan standing square (`from`, what `settlePlacement` ends on: `{ pose,
- * place, planted }`) `u` of the way through a stamp. Its planted foot never
- * moves: the body is placed from it, as every pose here is.
+ * A titan standing square (`from`: `{ pose, place, planted }`) `u` of the
+ * way through a stamp that lands `rise` of the leg up. Its planted foot
+ * never moves: the body is placed from it, as every pose here is.
  */
-export function stompPlacement(build, from, u, gait) {
+export function stompPlacement(build, from, u, gait, rise = 0) {
     const which = from.planted || 'L';
     const sole = soleOf(build, framesOf(build, from.pose, from.place), which);
-    const pose = stompPose(build, u, which, gait);
+    const pose = stompPose(build, u, which, gait, rise);
     return { pose, place: rootFor(build, pose, from.place.heading, { x: sole[0], z: sole[2] }, which), planted: which };
-}
-
-/**
- * WHERE THE STAMP COMES DOWN: the middle of the stamping foot's sole as it
- * lands, `point` (`[x, 0, z]`), and `ahead`, the way its toes point along
- * the ground (`[x, 0, z]`, a unit). The lost run's camera lies here
- * (finale.js groundOf).
- */
-export function stompSpot(build, from, gait) {
-    const end = stompPlacement(build, from, 1, gait);
-    const foot = framesOf(build, end.pose, end.place)[`foot${other(end.planted)}`];
-    const middle = pointIn(foot, [0, -build.ankle, (build.footFront - build.footBack) / 2]);
-    const toe = pointIn(foot, [0, -build.ankle, (build.footFront - build.footBack) / 2 + 1]);
-    const flat = Math.hypot(toe[0] - middle[0], toe[2] - middle[2]);
-    return { point: [middle[0], 0, middle[2]], ahead: [(toe[0] - middle[0]) / flat, 0, (toe[2] - middle[2]) / flat] };
 }
 
 // ---- Down on one knee ----------------------------------------------------------

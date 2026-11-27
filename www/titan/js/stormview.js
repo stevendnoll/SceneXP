@@ -18,9 +18,6 @@
  *
  * THE RAIN IS NEAR THE LENS AND NOWHERE ELSE (PRD 7.4.2): thin lines in a
  * box of air round the eye, one draw. It takes the fog like everything else.
- * The box is round the seat, and goes with the camera where a lost run's
- * ending puts it down on the ground (`around`), turned the way it looks,
- * since the box reaches further ahead of the eye than behind it.
  */
 
 import { initLightning, updateLightning, forceStrike, resetLightning } from '../../shared/js/lightning-1.0.0.min.js';
@@ -62,10 +59,8 @@ export function createStormView(scene, camera, config, lightning, { mobile = fal
 
     let level = 0;
     let raining = false;
-    // How much rain is drawn, 0 to 1 (of `rainfall.opacity`), and the eye
-    // its box is round when that is not the seat.
+    // How much rain is drawn, 0 to 1 (of `rainfall.opacity`).
     let falling = 0;
-    let placed = null;
     let held = null;
     let asked = 0;
     let refused = 0;
@@ -81,11 +76,10 @@ export function createStormView(scene, camera, config, lightning, { mobile = fal
         /**
          * One frame. `time` is the clock the storm runs on (the run's own),
          * `weather` what weather.js says of now, `released` how many titans
-         * have set out, `strikeAt` when an air strike lands, or null, and
-         * `around` where the eye is when it is not in the seat (`{ eye,
-         * yaw }`), or null. Returns the flash's level, 0 to 1.
+         * have set out, and `strikeAt` when an air strike lands, or null.
+         * Returns the flash's level, 0 to 1.
          */
-        sync({ time, weather, released = 0, strikeAt = null, around = null }) {
+        sync({ time, weather, released = 0, strikeAt = null }) {
             if (held !== null) {
                 level = Math.max(0, Math.min(1, updateLightning(held, lightning)));
             } else {
@@ -102,14 +96,6 @@ export function createStormView(scene, camera, config, lightning, { mobile = fal
             raining = wet > 0.01;
             falling = raining ? wet : 0;
             rain.visible = raining;
-            placed = around ? around.eye.slice() : null;
-            if (around) {
-                rain.position.set(around.eye[0], around.eye[1] - config.seat.eyeHeight, around.eye[2]);
-                rain.rotation.y = -around.yaw;
-            } else {
-                rain.position.set(0, 0, 0);
-                rain.rotation.y = 0;
-            }
             if (raining) {
                 streakPositions(streaks, time, R, config.seat.eyeHeight, positions);
                 geometry.attributes.position.needsUpdate = true;
@@ -143,6 +129,6 @@ export function createStormView(scene, camera, config, lightning, { mobile = fal
             heard = [];
             return out;
         },
-        state: () => ({ level, held, asked, refused, struck: storm.struck, raining, falling, around: placed })
+        state: () => ({ level, held, asked, refused, struck: storm.struck, raining, falling })
     };
 }

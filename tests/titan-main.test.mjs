@@ -25,10 +25,10 @@ const { ON_FIELD, distancesOf } = await import('../www/titan/js/board.js');
 const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
 // A lost run's card comes up when its shot ends (TASKS T9c): with a convoy
 // for the transports that got away, or sooner with none.
-// A loss's card comes as the stamping titan's foot has come down (the
-// dark, finale.js groundOf), which a taller titan takes longer over; with
-// none left standing, at the old moment. A little after either.
-const LOST_CARD = (shot) => (shot.ground ? shot.ground.dark + CONFIG.finale.lost.hold : CONFIG.finale.lost.calm.card) + 0.2;
+// A loss's card comes once the charging titan's foot has come down on the
+// gun (charge.js), which depends on how far it had to come and how tall it
+// is; with none left standing, at the old moment. A little after either.
+const LOST_CARD = (shot) => (shot.plan ? shot.plan.card : CONFIG.finale.lost.calm.card) + 0.2;
 const { giveWeapon } = await import('../www/titan/js/gun.js');
 const { jointsOf } = await import('../www/titan/js/rig.js');
 

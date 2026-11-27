@@ -422,8 +422,8 @@ describe('the endings\' addresses (TASKS T9b, T9c)', () => {
     test('?ending=won and ?ending=lost play that ending, &at=6 holds it (to a tenth), and nothing else is an ending', () => {
         expect(ask('?ending=won')).toMatchObject({ ending: { kind: 'won', hold: null } });
         expect(ask('?ending=won&at=6.5')).toMatchObject({ ending: { kind: 'won', hold: 6.5 } });
-        for (const raw of ['-2', '6.25', 'soon']) expect([raw, ask(`?ending=won&at=${raw}`).ending]).toEqual([raw, { kind: 'won', hold: null, felled: null }]);
-        expect(ask('?ending=lost')).toMatchObject({ ending: { kind: 'lost', hold: null, felled: null } });
+        for (const raw of ['-2', '6.25', 'soon']) expect([raw, ask(`?ending=won&at=${raw}`).ending]).toEqual([raw, { kind: 'won', hold: null, felled: null, range: null }]);
+        expect(ask('?ending=lost')).toMatchObject({ ending: { kind: 'lost', hold: null, felled: null, range: null } });
         expect(ask('?ending=lost&at=3')).toMatchObject({ ending: { kind: 'lost', hold: 3 } });
         for (const kind of ['draw', '', 'LOST']) expect([kind, ask(`?ending=${kind}`).ending]).toEqual([kind, null]);
         expect(ask('?at=6').ending).toBeNull();
@@ -438,5 +438,13 @@ describe('the endings\' addresses (TASKS T9b, T9c)', () => {
         expect(ask('?ending=lost&felled=12').ending.felled).toBe(12);
         for (const raw of ['-1', '2.5', '100', 'many', '']) expect([raw, ask(`?ending=lost&felled=${raw}`).ending.felled]).toEqual([raw, null]);
         expect(ask('?ending=won&felled=3').ending.felled).toBeNull();
+    });
+
+    test('A LOSS\'S &range=N says how far out the nearest titan is when the line falls, 100 to 699 meters; a win has none', () => {
+        expect(ask('?ending=lost&range=500').ending.range).toBe(500);
+        expect(ask('?ending=lost&range=100').ending.range).toBe(100);
+        expect(ask('?ending=lost&range=699').ending.range).toBe(699);
+        for (const raw of ['99', '700', '450.5', '-300', 'far', '']) expect([raw, ask(`?ending=lost&range=${raw}`).ending.range]).toEqual([raw, null]);
+        expect(ask('?ending=won&range=400').ending.range).toBeNull();
     });
 });

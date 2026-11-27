@@ -83,6 +83,9 @@
  *                               loss's shot played (T9c). `&at=` holds it
  *   ?ending=lost&felled=0       the same with that many felled (up to one
  *                               fewer than the difficulty's titans)
+ *   ?ending=lost&range=500      the line falls while the nearest titan is
+ *                               still that many meters out, so it has that
+ *                               far to charge
  *
  * THE OPENING PLAYS ON EVERY PAGE LOAD (TASKS T9a), and an address that opens
  * on something else, or holds the setting to look at it (every option here
@@ -216,18 +219,22 @@ export function qaOptions(search, config) {
 }
 
 /** `?ending=won` or `?ending=lost` plays that ending, `&at=6` holds it that
- *  many seconds in, and a loss's `&felled=2` says how many titans it fells
- *  first: `{ kind, hold, felled }`, or null. */
+ *  many seconds in, a loss's `&felled=2` says how many titans it fells
+ *  first, and its `&range=500` how far out the nearest is when the line
+ *  falls: `{ kind, hold, felled, range }`, or null. */
 function endingOf(params) {
     const kind = oneOf(['won', 'lost'], params.get('ending'));
     if (!kind) return null;
     const raw = params.get('at') || '';
     const felled = params.get('felled') || '';
+    const range = params.get('range') || '';
     return {
         kind,
         hold: /^\d{1,2}(\.\d)?$/.test(raw) ? Number(raw) : null,
-        // (A loss only: how many titans it fells on the way, 0 to 99.)
-        felled: kind === 'lost' && /^\d{1,2}$/.test(felled) ? Number(felled) : null
+        // (A loss only: how many titans it fells on the way, 0 to 99, and
+        // how far out the nearest is, 100 to 699 meters.)
+        felled: kind === 'lost' && /^\d{1,2}$/.test(felled) ? Number(felled) : null,
+        range: kind === 'lost' && /^[1-6]\d\d$/.test(range) ? Number(range) : null
     };
 }
 

@@ -86,7 +86,7 @@ globalThis.THREE = THREE;
 const { TITAN_CONFIG: C } = await import('../www/titan/js/config.js');
 const { visibility, fogAt, buildLanes, laneById, walkedAtRange } = await import('../www/titan/js/field.js');
 const { buildOf, jointsOf } = await import('../www/titan/js/rig.js');
-const { placeWalker, placeStanding, risePlacement, settlePlacement, walkPlacement, stompPlacement } = await import('../www/titan/js/gait.js');
+const { placeWalker, placeStanding, risePlacement, settlePlacement, walkPlacement } = await import('../www/titan/js/gait.js');
 const { fovFor, aimCamera, zoomedFov, skyRise } = await import('../www/titan/js/stage.js');
 const BD = await import('../www/titan/js/backdrop.js');
 const LN = await import('../www/titan/js/line.js');
@@ -1568,7 +1568,8 @@ async function drawIntro(name, aspect, cellH) {
 
 // ---- won: a won run's ending (TASKS T9b) ----------------------------------------
 
-const { wonAt, shellsOf, lostAt, bankOf, groundOf } = await import('../www/titan/js/finale.js');
+const { wonAt, shellsOf, lostAt } = await import('../www/titan/js/finale.js');
+const { chargeOf, chargeAt } = await import('../www/titan/js/charge.js');
 
 // WON_AT=3,6 in the environment draws just those moments.
 const WON_AT = process.env.WON_AT ? process.env.WON_AT.split(',').map(Number) : [0.6, 2.0, 3.6, 4.6, 5.4, 6.2, 7.0, 7.8, 8.6, 9.6];
@@ -1676,19 +1677,21 @@ async function drawWon(name, aspect, cellH) {
 // ---- lost: a lost run's ending (TASKS T9c) --------------------------------------
 
 // LOST_AT=1,4 draws just those moments. LOST_KIND and LOST_LANE are the
-// titan that stamps, at the line (a walker in the middle lane by default).
-const LOST_AT = process.env.LOST_AT ? process.env.LOST_AT.split(',').map(Number) : [0.3, 0.75, 1.9, 2.5, 3.2, 3.8, 4.3, 4.7, 4.95, 5.1];
+// titan that charges (a walker in the middle lane by default), and
+// LOST_RANGE how far out it is walking when the line falls (at the line if
+// not given).
+const LOST_AT = process.env.LOST_AT ? process.env.LOST_AT.split(',').map(Number) : [0.3, 0.9, 1.5, 2.1, 2.7, 3.3, 3.9, 4.4, 4.8, 4.95];
 const LOST_CELL = Number(process.env.LOST_CELL) || 300;
 const LOST_KIND = process.env.LOST_KIND || 'walker';
 const LOST_LANE = Number(process.env.LOST_LANE) || 3;
+const LOST_RANGE = process.env.LOST_RANGE ? Number(process.env.LOST_RANGE) : null;
 
-/** A titan standing square at the line of its lane, eased there from the
- *  end of its walk: `{ titan, square }`. */
-function squareAt(kind, lane) {
+/** A titan of `kind` in `lane`, at the line (or walking `range` meters
+ *  out): `{ titan, alive }`, its placement as the line falls. */
+function standingAt(kind, lane, range = null) {
     const titan = createTitan(1, { kind, lane }, C, C.difficulty.medium, { risen: true });
-    const walked = titan.lane.steps * titan.build.step + titan.build.step / 2;
-    const alive = walkPlacement(titan.build, titan.lane, walked, C.gait);
-    return { titan, square: settlePlacement(titan.build, alive, 1, C.gait) };
+    const walked = range === null ? titan.lane.steps * titan.build.step + titan.build.step / 2 : walkedAtRange(titan.lane, range);
+    return { titan, alive: walkPlacement(titan.build, titan.lane, walked, C.gait) };
 }
 
 /** A titan drawn as posed. */
@@ -1713,31 +1716,21 @@ async function drawLost(name, aspect, cellH) {
     const sheet = new Uint8Array(sheetW * CELL.h * rows * 3).fill(255);
     const storm = 0.6;
     const sky = lookAt(storm, C);
-    // The titan that stamps, and the rest of the line beside it.
-    const stamper = squareAt(LOST_KIND, LOST_LANE);
+    // The titan that charges, and the rest of the line, eased to standing.
+    const charger = standingAt(LOST_KIND, LOST_LANE, LOST_RANGE);
     const others = [['walker', 2], ['apex', 4], ['brute', 1], ['strider', 5]]
         .filter(([, lane]) => lane !== LOST_LANE)
-        .map(([kind, lane]) => squareAt(kind, lane));
-    const ground = groundOf(stamper.titan.build, stamper.square, C);
-    const head = jointsOf(stamper.titan.build, stamper.square.pose, stamper.square.place).headTop;
+        .map(([kind, lane]) => standingAt(kind, lane));
+    const plan = chargeOf(charger.titan.build, charger.alive, C);
+    // The gun on its head as the line falls.
+    const head = jointsOf(charger.titan.build, charger.alive.pose, charger.alive.place).headTop;
     const from = { yaw: Math.atan2(head[0], -head[2]), pitch: Math.atan2(head[1] - C.seat.eyeHeight, Math.hypot(head[0], head[2])), zoom: 2 };
     LOST_AT.forEach((t, i) => {
-        const at = lostAt(t, from, ground, storm, C);
+        const at = lostAt(t, from, plan, storm, C);
         const root = openingScene(100, sky);
         HAZE = hazeOf(sky, false);
-        for (const one of others) root.add(titanGroup(one.titan.build, one.square));
-        root.add(titanGroup(stamper.titan.build, stompPlacement(stamper.titan.build, stamper.square, at.stomp, C.gait)));
-        for (const group of bankOf(C.finale.lost.bank, 3)) {
-            if (group.after > t) continue;
-            for (const one of group.list) {
-                const now = moteAt(one, t - group.after, 0);
-                if (!now || now.size <= 0) continue;
-                const ball = new THREE.Mesh(new THREE.SphereGeometry(now.size * 0.35, 10, 8),
-                    new THREE.MeshLambertMaterial({ color: one.color, transparent: true, opacity: 0.4 }));
-                ball.position.set(now.point[0], now.point[1], now.point[2]);
-                root.add(ball);
-            }
-        }
+        for (const one of others) root.add(titanGroup(one.titan.build, settlePlacement(one.titan.build, one.alive, 1, C.gait)));
+        root.add(titanGroup(charger.titan.build, chargeAt(plan, t, C)));
         const cam = new THREE.PerspectiveCamera(zoomedFov(fovFor(aspect, C.lens), at.zoom), aspect, at.near, at.far);
         cam.position.set(at.eye[0], at.eye[1], at.eye[2]);
         cam.rotation.order = 'YXZ';
@@ -1756,7 +1749,7 @@ async function drawLost(name, aspect, cellH) {
     const file = `lost-${name}.png`;
     const out = path.join(OUT, file);
     await writeFile(out, png(sheetW, CELL.h * rows, sheet));
-    console.log(`${file}: ${LOST_AT.map((t) => `${t}s`).join(' | ')} (${LOST_KIND} in lane ${LOST_LANE}; dark at ${ground.dark.toFixed(2)}s, card at ${(ground.dark + C.finale.lost.hold).toFixed(2)}s) -> ${out}`);
+    console.log(`${file}: ${LOST_AT.map((t) => `${t}s`).join(' | ')} (${LOST_KIND} in lane ${LOST_LANE}${LOST_RANGE ? ` at ${LOST_RANGE} m` : ''}; ${plan.strides} strides of ${plan.pace.toFixed(2)} s, stamp at ${plan.stampAt.toFixed(2)} s, dark at ${plan.dark.toFixed(2)} s, card at ${plan.card.toFixed(2)} s) -> ${out}`);
 }
 
 await mkdir(OUT, { recursive: true });

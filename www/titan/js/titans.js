@@ -47,8 +47,9 @@ import { laneFor, lanePoint, rangeOf, stageAt } from './field.min.js';
 import { buildOf, jointsOf } from './rig.min.js';
 import {
     walkPlacement, plantedSpot, standStance, mixStance, stancePose, kneelPose,
-    blendPose, rootFor, fallPlacement, risePlacement, sinkPlacement, throwPose, smooth, settlePlacement, stompPlacement
+    blendPose, rootFor, fallPlacement, risePlacement, sinkPlacement, throwPose, smooth, settlePlacement
 } from './gait.min.js';
+import { chargeAt } from './charge.min.js';
 import { throwsOf, throwSeconds } from './rubble.min.js';
 
 const other = (which) => (which === 'L' ? 'R' : 'L');
@@ -568,13 +569,11 @@ export function fallWeight(fall) {
 export function poseOf(titan, config) {
     const alive = living(titan, config);
     if (!titan.fall) {
-        // The line has fallen: it eases to standing where it is (T9c), and
-        // the one the ending has chosen then stamps (`stomp`, 0 to 1).
+        // The line has fallen: the one the ending has chosen charges the gun
+        // (`charge`, charge.js), and the rest ease to standing where they
+        // are (T9c).
+        if (titan.charge) return chargeAt(titan.charge.plan, titan.charge.t, config);
         if (titan.settle !== undefined && titan.state !== 'rising') {
-            if (titan.stomp > 0) {
-                const square = settlePlacement(titan.build, alive, 1, config.gait);
-                return stompPlacement(titan.build, square, titan.stomp, config.gait);
-            }
             return settlePlacement(titan.build, alive, titan.settle / config.gait.settle, config.gait);
         }
         return alive;

@@ -2621,16 +2621,18 @@ export const TITAN_CONFIG = Object.freeze({
             }
         },
 
-        // A LOSS (TASKS T9c, PRD 13.1, finale.js lostAt): about six seconds
-        // from the blow that ends the line, not slowed. (Steve's look at the
-        // first two cuts, a dust wash, a climb over the line and a convoy
-        // flying out: "The animation just doesn't really make sense... How
-        // about... the camera lying on the ground looking up at the titan,
-        // and then... the titan step on the camera and end with that?")
+        // A LOSS (TASKS T9c, PRD 13.1, finale.js lostAt, charge.js): about
+        // six seconds from the blow that ends the line, eight from a titan
+        // far out, not slowed, and ALL OF IT FROM THE SEAT. (Steve's look at
+        // the first cuts: a dust wash, a climb, a convoy flying out, and then
+        // a camera put on the ground under a fade: "What if the losing
+        // animation starts with the first-person view from the live
+        // gameplay, and then we have the closest titan step over the
+        // embankment and then stomp down on the user?")
         lost: {
             // Under calmer effects or reduced motion: the seat as it was, the
-            // frame fading to dark over `shade`, the card at `card`. (And the
-            // card's moment for a loss with no titan left standing to stamp.)
+            // frame fading to dark over `shade`, the card at `card`. (And,
+            // with the mount's lurch, a loss with no titan left standing.)
             calm: { card: 2.6, shade: [0.2, 2.0] },
             hud: [0.1, 0.8],
             // THE MOUNT GIVES WAY `at` seconds in, over `seconds`: the eye
@@ -2639,41 +2641,32 @@ export const TITAN_CONFIG = Object.freeze({
             // lurch). The gun goes down with it.
             tip: { at: 0.12, seconds: 0.75, back: 1.2, drop: 0.9, pitch: -0.16, yaw: 0.05, roll: 0.2 },
             gun: [0.15, 0.75],
-            // AND OVER IT GOES: tipped `pitch` further down and rolled `roll`
-            // more over `at`, faster and faster, as the dark closes.
-            fall: { at: [0.5, 0.86], pitch: -0.5, roll: 0.35 },
-            // THE DARK closes over `close` (the camera is on the ground under
-            // it from the end of that) and opens over `open`, a fade both
-            // ways. It comes back AT ONCE as the stamp's sole comes down
-            // over the lens (`stomp.dark`), and stays for the card.
-            shade: { close: [0.5, 0.88], open: [1.45, 2.15] },
-            // ON THE GROUND (finale.js groundOf): where the stamp will come
-            // down, `height` meters up and `toward` meters back toward the
-            // titan from the middle of its sole, aimed at `look` of the
-            // titan's height over its hips, rolled `roll` as a thing dropped
-            // lies, through a lens of `zoom` (wider than the game's: it is
-            // not the gun's) and a near plane of `near` meters. Anything
-            // fallen within `clear` meters of it is not drawn, so a body
-            // lying across the spot is never seen from inside.
-            ground: { height: 0.45, toward: 1.5, look: 0.62, roll: 0.24, zoom: 1, near: 0.25, clear: 45 },
-            // THE STAMP (config `gait.stomp`): it begins at `at`, after the
-            // titan has eased to standing (`gait.settle`), and a walker's
-            // takes `seconds` (a taller titan's longer, finale.js groundOf).
-            // Dark once its sole is `dark` meters over the lens.
-            stomp: { at: 2.5, seconds: 2.9, dark: 2.2 },
-            // The card this long after the dark.
-            hold: 0.9,
-            // THE DUST OVER THE LINE (finale.js bankOf): `count` billows along
-            // the trench and the berm round the gun, thrown from the gun
-            // outward over `at` seconds, so the mount gives way into dust
-            // before the dark closes. Only that long is seen of it, so it is
-            // short-lived, and GONE BEFORE THE DARK OPENS on the ground,
-            // where an outer lane's camera lies twenty meters off the berm.
-            bank: {
-                count: 24, x: [-60, 60], y: [1, 6], z: [-8, 22], at: [0.12, 0.5], jitter: 0.15,
-                size: [12, 20], life: [1.2, 1.5], grow: 1.6, rise: [0.3, 1.1], drift: 2, drag: 0.6, wind: 2.5,
-                colors: [0x9c8462, 0x8f7758, 0x7a6850]
-            }
+            // THE EYE GOES TO THE TITAN THAT CHARGES: from `at` seconds, turned
+            // from where the gun was aimed onto the middle of its chest at no
+            // more than `rate` degrees a second on average (and in no less
+            // than `least` seconds), the lurch's roll let go to `roll`; and
+            // on it from then on, up to the foot coming down.
+            watch: { at: 0.3, rate: 60, least: 0.9, roll: 0.05 },
+            // THE CHARGE (charge.js): `gather` seconds to turn to the gun and
+            // stand square; then strides of at most `stride` of its leg, each
+            // `pace` seconds for a walker, quicker to keep the run inside
+            // `most` seconds but never quicker than `quickest` (a far titan
+            // runs, but does not stop dead and whip the eye round); then,
+            // squared up to the gun to within `square` degrees of straight
+            // down the runway, the stamp, `stamp` seconds for a walker, from
+            // standing a stamp's reach out (config `gait.stomp`), its sole
+            // coming down with its middle `toward` meters past the seat. DARK
+            // AT ONCE once the sole is `dark` meters over the eye; the card
+            // `hold` seconds after.
+            // Its own gait while it runs (`gait`, over the game's): leaning
+            // in, the knees higher, the arms pumping, each against the other
+            // (gait.js armAgainst), and each foot leaving and landing softly
+            // (gait.js liftAt).
+            charge: {
+                gather: 0.7, stride: 1.1, pace: 1.0, most: 5, quickest: 0.45, square: 20, stamp: 2.4, toward: 1.5, dark: 2.2,
+                gait: { lean: 0.2, lift: 0.2, armSwing: 0.85, ease: 0.2, roll: 0.05, counter: true, soft: true }
+            },
+            hold: 0.9
         }
     },
 
