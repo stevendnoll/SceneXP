@@ -23,7 +23,20 @@ export const TITAN_CONFIG = Object.freeze({
     proofOfWork: { prefix: '11', storageKey: 'titan-pow' },
 
     site: {
-        home: { path: '/' }
+        home: { path: '/' },
+        // Where the briefing's invitation sends a visitor with no avatar,
+        // and the way back (the avatar page offers it for a scene it lists).
+        avatar: { path: '/avatar/?return=/titan/' }
+    },
+
+    // THE USAGE PINGS (pings.js, TASKS T12). `proofOfWork` is the puzzle,
+    // prefix and sessionStorage key every other scene uses, so one visit's
+    // hash is one hash across the site. `throttle` is milliseconds between
+    // two pings of an action and kind: the two things somebody can press
+    // faster than the log's limit of two a second.
+    telemetry: {
+        proofOfWork: { prefix: '11', storageKey: 'gallery-pow' },
+        throttle: { sound: 1000, call: 1000 }
     },
 
     // ---- THE T0 NUMBERS ---------------------------------------------------
@@ -603,6 +616,46 @@ export const TITAN_CONFIG = Object.freeze({
             // A foot coming down within `range` of the gun makes them duck
             // by `sink` meters for this long.
             brace: { range: 240, seconds: 0.6, sink: 0.3 },
+            // ---- THE VISITOR'S OWN AVATAR IN THE LINE (TASKS T12, cameo.js) ----
+            //
+            // Steve, 2026-11-27: "just putting the avatar in the center of the
+            // line of NPC soldiers would be good enough for now". A visitor who
+            // has saved one on /avatar/ finds it in the trench, in place of the
+            // soldier nearest `near` meters across: one of the two either side
+            // of the barrel (dead ahead is under the crosshair), 8 meters out,
+            // where every screen shape sees it. It is shown exactly as made,
+            // as every cameo on the site is, and it is a soldier of the line
+            // like the rest: it aims and fires, ducks and reacts with them, and
+            // the line's losses never take it.
+            //
+            // From the seat it is the back of a head, so it TURNS TO THE GUN
+            // TWICE. `greet`: `at` seconds into every run it turns over `turn`,
+            // waves for `wave` (the avatar's own wave, `waveArm`), and turns
+            // back, all before the first titan is out of the ground (3.1 seconds
+            // on every difficulty: tests/titan-cameo). Not under calmer effects,
+            // as the avatar's own wave is not. And `won`: `at` seconds after the
+            // last titan falls it turns round over `turn` and pumps the rifle
+            // overhead `pump` times a second for `seconds`, then stands easy,
+            // still facing the gun, as the win's camera pulls out behind it.
+            cameo: {
+                near: -1.3,
+                // Aiming, its two fists this far apart, the arms' inward swing
+                // searched between these two for its own build (cameoview.js).
+                aimApart: 0.2,
+                aimSearch: [-0.55, 0.25],
+                greet: { at: 0.25, turn: 0.45, wave: 1.6 },
+                won: { at: 2.6, turn: 0.8, seconds: 6, pump: 1.1 },
+                // avatar-figure's REST, its arms at its sides (a contract test
+                // holds the two equal), which is how it stands at ease.
+                rest: { z: 0.15, x: 0.1, fore: 0, twist: 0 },
+                // avatar-figure's wave (poseFor 'wave'), its numbers copied
+                // so the line can play it from its own clock: the leading arm
+                // raised `z`, swinging `swing` either side `rate` times a
+                // second, forward `x`, the elbow `fore`, the hand turned
+                // `twist` (its palm to whoever is waved at), up over `up`
+                // seconds and down over the last `down`.
+                waveArm: { z: 2.55, swing: 0.22, rate: 1.6, x: -0.12, fore: -0.12, twist: Math.PI, up: 0.35, down: 0.45 }
+            },
             // A TITAN FALLING (Steve's QA, 2026-11-25: the cheer was "too
             // uniform... kind of ridiculous", every soldier jumping with arms
             // flung up together). Now each reacts on their own, after a

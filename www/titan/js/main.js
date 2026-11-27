@@ -64,8 +64,15 @@
  * camera is away from the seat the sky goes with it, the gun waits below
  * the frame, and what turns to face the eye turns to the camera (`viewer`).
  *
- * What is NOT here yet, on purpose. The proof-of-work gate and the usage
- * pings arrive together at T11. The two ending shots are T9b and T9c.
+ * THE VISITOR'S OWN AVATAR STANDS IN THE TRENCH (TASKS T12) when one is
+ * saved on /avatar/: built by the shared cameo part and drawn by
+ * cameoview.js, both loaded only then (`loadLineCameo`), and the briefing
+ * says where it is, or invites a visitor with none to make one.
+ *
+ * THE USAGE PINGS (TASKS T12, pings.js): one an action, only the field
+ * names the server's log keeps, nothing per shot, and the visit's
+ * proof-of-work hash on each once it is solved. The end card's Share hands
+ * on the result (the shared share part).
  *
  * ON A LOCAL SERVER the address can name a moment to hold for a screenshot
  * (qa.js): a posed titan, a run started part way in, a card held open.
@@ -73,7 +80,10 @@
 
 import { TITAN_CONFIG as CONFIG, TITAN_LIGHTNING } from './config.min.js';
 import { warmShaders } from '../../shared/js/warmup-1.0.0.min.js';
-import { installCardFocusTrap, installCardScrollReset } from '../../shared/js/boot-1.0.0.min.js';
+import { installCardFocusTrap, installCardScrollReset, getProofOfWork } from '../../shared/js/boot-1.0.0.min.js';
+import { setProofHash, setMobile } from '../../shared/js/telemetry-1.0.0.min.js';
+import { installShare } from '../../shared/js/share-1.0.0.min.js';
+import { loadCameo, hasSavedAvatar } from '../../shared/js/cameo-1.0.0.min.js';
 import {
     initGameState, transition, onStateChange, resetRun, disposeGameState
 } from '../../shared/js/gamestate-1.0.0.min.js';
@@ -128,6 +138,7 @@ import { introAt, tremorBetween } from './intro.min.js';
 import { wonAt, shellsOf, lostAt } from './finale.min.js';
 import { chargeOf, chestAt } from './charge.min.js';
 import { createFinaleView } from './finaleview.min.js';
+import { createPings } from './pings.min.js';
 
 const LEVELS = ['easy', 'medium', 'hard', 'chaos'];
 const CARDS = ['briefing', 'pause', 'settings', 'end'];
@@ -170,8 +181,14 @@ const state = {
     skipped: false,
     // How far past the dusk to the clear evening the look is (weather.js
     // lookAt): only a won run's ending moves it.
-    clearing: 0
+    clearing: 0,
+    // Whether the run on now was begun by the visitor (and so is told to
+    // the usage log as it ends), not by a screenshot address.
+    counted: false
 };
+
+// What a press that begins a run is called in the usage log (pings.js).
+const BEGUN = { briefing: 'begin-run', again: 'play-again', restart: 'restart' };
 
 let qa = NO_QA;
 let stage = null;
@@ -296,6 +313,8 @@ let cleanupController = null;
 // The sound (audio.js), and what each voice last said (sound.js).
 let audio = null;
 const hearing = createHearing();
+// The usage pings (pings.js, TASKS T12).
+let pings = createPings();
 // The sound board holding the bed back as if firing, until this clock,
 // holding the storm's wind up, and the bed off altogether.
 let boardFiring = 0;
@@ -413,6 +432,21 @@ export function endSummary(outcome) {
     return `${line} ${awayLine(outcome.felled)} You are welcome to try again.`;
 }
 
+/**
+ * WHAT A SHARE SAYS (TASKS T12): the run, and what the game is, since
+ * whoever receives it has never heard of it. The link rides beside it (the
+ * shared share part). Null for no run at all, which shares the page alone.
+ */
+export function shareText(outcome) {
+    if (!outcome) return 'Titan Defense, a browser game on SceneXP: hold the line against titans as tall as skyscrapers.';
+    const level = levelName(outcome.difficulty);
+    const titans = (count) => `${count} ${count === 1 ? 'titan' : 'titans'}`;
+    if (outcome.result === 'won') {
+        return `The line held! I felled all ${titans(outcome.total)} on ${level} in ${clockText(outcome.time)}. Titan Defense is a browser game on SceneXP. Can you hold it?`;
+    }
+    return `I felled ${outcome.felled} of ${titans(outcome.total)} on ${level} before the line fell. Titan Defense is a browser game on SceneXP. Can you hold it longer?`;
+}
+
 /** A phone or a tablet, asked once. */
 function detectMobile() {
     if (typeof window === 'undefined') return false;
@@ -463,15 +497,27 @@ async function init() {
         'end-weak', 'end-calls', 'end-best', 'end-best-label', 'again-btn', 'end-note', 'end-level-btn',
         'forget-best-btn', 'end-home-link', 'zoom-btn', 'sound-briefing', 'sound-pause', 'sound-btn',
         'sound-volume', 'sound-volume-value', 'skip-intro-btn', 'intro-caption', 'intro-caption-line', 'intro-announce',
-        'skip-ending-btn', 'ending-shade'
+        'skip-ending-btn', 'ending-shade', 'briefing-avatar-here', 'briefing-avatar-invite', 'make-avatar-link',
+        'end-share', 'end-share-status'
     ];
     for (const id of ids) el[id] = document.getElementById(id);
     el.canvas = el['game-canvas'];
     if (!el.canvas || typeof THREE === 'undefined') return;
 
+    // THE VISITOR'S AVATAR, if one is saved (TASKS T12): fetched now, while
+    // the rest is built, and waited for where the line is.
+    const lineCameo = loadLineCameo();
+
     state.mobile = detectMobile();
     reducedMotion = null;
     if (state.mobile) document.body.classList.add('is-touch');
+    // THE USAGE PINGS (TASKS T12): tagged now, and the visit begins once
+    // the proof-of-work hash is in hand. It is solved alongside the build
+    // (in milliseconds, or reused from earlier in the visit) and never
+    // holds the page up: a browser that cannot solve it sends untagged.
+    setMobile(state.mobile);
+    pings = createPings({ throttle: CONFIG.telemetry.throttle });
+    const proven = getProofOfWork(CONFIG.telemetry.proofOfWork);
     if (isQaHost()) qa = qaOptions(window.location.search, CONFIG);
     state.mode = qa.frozen ? 'pose' : (qa.walk || qa.rise ? 'loop' : 'game');
 
@@ -489,7 +535,8 @@ async function init() {
 
     updateLoadingStatus('Laying out the airfield…', 45);
     world = buildWorld(stage.scene, CONFIG);
-    soldiers = createSoldierView(stage.scene, CONFIG, { mobile: state.mobile });
+    soldiers = createSoldierView(stage.scene, CONFIG, { mobile: state.mobile, cameo: await lineCameo });
+    showAvatarLine(Boolean(soldiers.cameo));
     cityView = createCityView(stage.scene, CONFIG, { wheel: qa.wheel });
     motes = createMoteView(stage.scene, CONFIG, { mobile: state.mobile });
     sea = createSea(stage.scene, CONFIG, { mobile: state.mobile, motes });
@@ -611,6 +658,38 @@ async function init() {
 
     last = performance.now();
     stage.renderer.setAnimationLoop(animate);
+
+    Promise.resolve(proven)
+        .then((proof) => setProofHash(proof && proof.hash), () => {})
+        .then(() => pings.start(state.mobile ? 'touch' : 'desktop'));
+}
+
+/**
+ * THE VISITOR'S OWN AVATAR FOR THE LINE (TASKS T12): the figure the shared
+ * cameo part builds and the view that draws it in the trench, both loaded
+ * only when one is saved (import(), so no visitor without one fetches
+ * either). Null otherwise, or when either will not load, and the line is
+ * as it always was.
+ */
+async function loadLineCameo() {
+    const figure = await loadCameo();
+    if (!figure) return null;
+    try {
+        const { createCameoView } = await import('./cameoview.min.js');
+        return { figure, createCameoView };
+    } catch (e) {
+        return null;
+    }
+}
+
+/**
+ * The briefing's line about the visitor's avatar (TASKS T12): where it is
+ * when it is in the trench, an invitation to make one when none is saved,
+ * and nothing when one is saved and could not be built.
+ */
+function showAvatarLine(here) {
+    if (el['briefing-avatar-here']) el['briefing-avatar-here'].hidden = !here;
+    if (el['briefing-avatar-invite']) el['briefing-avatar-invite'].hidden = here || hasSavedAvatar();
 }
 
 /** What the page opens on: the briefing, or what the address asked for. */
@@ -950,6 +1029,7 @@ function finishEnding() {
 /** Skip, or Escape: straight to the shot's last frame and the card. */
 function skipEnding() {
     if (!ending || ending.over) return;
+    pings.ping('skip-ending', { kind: ending.kind, seconds: ending.t });
     ending.held = false;
     ending.t = cardOf(ending);
     state.stopped = false;
@@ -990,6 +1070,7 @@ function seatTheCamera() {
  */
 function endIntro({ skipped = false } = {}) {
     if (state.phase !== 'intro') return;
+    if (skipped) pings.ping('skip-intro', { seconds: opening ? opening.t : 0 });
     opening = null;
     state.stopped = false;
     cityView.settle();
@@ -1150,6 +1231,7 @@ function applySiteLinks() {
     for (const id of ['explore-link', 'pause-home-link', 'end-home-link']) {
         if (el[id]) el[id].href = CONFIG.site.home.path;
     }
+    if (el['make-avatar-link']) el['make-avatar-link'].href = CONFIG.site.avatar.path;
 }
 
 // ---- The cards ----------------------------------------------------------------
@@ -1317,6 +1399,7 @@ function reflectSound() {
 function chooseSound(on) {
     syncSound();
     audio.setOn(on);
+    pings.ping('sound', { kind: on ? 'on' : 'off' });
     reflectSound();
     if (state.mode === 'game' && gunIsLive()) hud.notice(on ? 'Sound on.' : 'Sound off.', clock);
 }
@@ -1420,7 +1503,7 @@ function onLockChange(locked) {
     }
     if (hadLock) {
         hadLock = false;
-        pause();
+        pause('mouse');
     }
 }
 
@@ -1443,9 +1526,14 @@ function lockRefused() {
 
 /** Begin a run on `difficulty`. `skip` seconds of it are played out first
  *  with nobody at the gun (a screenshot state). */
-function startRun(difficulty, { skip = 0, rules = CONFIG } = {}) {
+function startRun(difficulty, { skip = 0, rules = CONFIG, by = null } = {}) {
     state.difficulty = LEVELS.includes(difficulty) ? difficulty : 'easy';
     store.setDifficulty(state.difficulty);
+    // The usage log hears of a run the visitor began, by the press that
+    // began it, and later of how it ended. A screenshot address's runs are
+    // nobody's.
+    state.counted = Boolean(BEGUN[by]);
+    if (state.counted) pings.ping(BEGUN[by], { kind: state.difficulty });
     // Out of any ending, and back in the seat.
     leaveEnding();
     sim = createSim(rules, state.difficulty);
@@ -1518,10 +1606,13 @@ function startRun(difficulty, { skip = 0, rules = CONFIG } = {}) {
     for (const event of skipped) onResult(event);
 }
 
-/** Stop everything, and say where things stand. */
-function pause() {
+/** Stop everything, and say where things stand. `how` is the visitor's
+ *  own reason ('button', 'key', or 'mouse' for a mouse let go with
+ *  Escape), told to the usage log; a hidden tab has none. */
+function pause(how = null) {
     if (state.mode !== 'game' || state.phase !== 'playing') return;
     transition('paused');
+    if (how) pings.ping('pause', { kind: how });
     aim.reset();
     const left = sim.state.total - sim.state.felled;
     setText('pause-summary', `${levelName(state.difficulty)}. ${left} ${left === 1 ? 'titan' : 'titans'} left, and ${clockText(sim.state.time)} on the clock.`);
@@ -1535,11 +1626,14 @@ function resume() {
         transition('playing');
         showCard(null);
         last = performance.now();
+        pings.ping('resume');
     }, 'pause-note');
 }
 
-/** Leave the run for the briefing, to choose again. */
-function toBriefing() {
+/** Leave the run for the briefing, to choose again, from the card `from`. */
+function toBriefing(from = null) {
+    if (from) pings.ping('change-level', { kind: from });
+    state.counted = false;
     leaveEnding();
     sim = null;
     result = null;
@@ -1565,8 +1659,12 @@ function onResult(event) {
         difficulty: state.difficulty,
         used: { ...sim.state.radio.used },
         best: best ? best.best : store.bests()[state.difficulty],
-        isBest: Boolean(best && best.isNew)
+        isBest: Boolean(best && best.isNew),
+        // The gun's health left, as a share, for the usage log.
+        left: sim.state.maxHealth > 0 ? sim.state.health / sim.state.maxHealth : 0
     };
+    if (state.counted) pings.ended(result);
+    state.counted = false;
     transition(event.result);
     aim.reset();
     hud.prompt(null);
@@ -1616,21 +1714,21 @@ function setupEventListeners(signal) {
     on('start-btn', 'click', () => {
         const level = chosenLevel();
         audio.wake();
-        withMouse(() => startRun(level), 'briefing-note');
+        withMouse(() => startRun(level, { by: 'briefing' }), 'briefing-note');
     });
     on('briefing-settings-btn', 'click', () => openSettings('briefing'));
     on('skip-intro-btn', 'click', () => endIntro({ skipped: true }));
     on('skip-ending-btn', 'click', () => skipEnding());
-    on('pause-btn', 'click', () => pause());
+    on('pause-btn', 'click', () => pause('button'));
     on('resume-btn', 'click', () => {
         audio.wake();
         resume();
     });
     on('restart-btn', 'click', () => {
         audio.wake();
-        withMouse(() => startRun(state.difficulty), 'pause-note');
+        withMouse(() => startRun(state.difficulty, { by: 'restart' }), 'pause-note');
     });
-    on('pause-level-btn', 'click', () => toBriefing());
+    on('pause-level-btn', 'click', () => toBriefing('pause'));
     on('pause-settings-btn', 'click', () => openSettings('pause'));
     on('settings-done-btn', 'click', () => {
         readSettings();
@@ -1642,7 +1740,7 @@ function setupEventListeners(signal) {
     }
     on('again-btn', 'click', () => {
         audio.wake();
-        withMouse(() => startRun(state.difficulty), 'end-note');
+        withMouse(() => startRun(state.difficulty, { by: 'again' }), 'end-note');
     });
     // The sound, from its four places: a box on the briefing card and one
     // on the pause card, the speaker button on the HUD, and M.
@@ -1656,12 +1754,27 @@ function setupEventListeners(signal) {
         if (typesText(event.target)) return;
         chooseSound(!audio.isOn());
     }, { signal });
-    on('end-level-btn', 'click', () => toBriefing());
+    on('end-level-btn', 'click', () => toBriefing('end'));
     on('forget-best-btn', 'click', () => {
         store.forgetBests();
         setText('end-best', 'None yet');
         setText('end-note', 'Your best times are forgotten.');
+        pings.ping('forget-bests');
     });
+    // THE RESULT, HANDED ON (TASKS T12): the device's share sheet, else a
+    // copied link, else an email, all the shared part's. The words are
+    // asked for at the press, so they are this run's.
+    installShare(el['end-share'], () => ({ title: 'Titan Defense', text: shareText(result) }), {
+        status: el['end-share-status'],
+        onShare: (how) => pings.ping('share', { kind: how, outcome: result ? result.result : '' }),
+        signal
+    });
+    // Leaving for the rest of the site, from each card, and for the avatar
+    // page. sendBeacon, because a page on its way out cancels an image ping.
+    for (const [id, kind] of [['explore-link', 'briefing'], ['pause-home-link', 'pause'], ['end-home-link', 'end']]) {
+        on(id, 'click', () => pings.pingFinal('explore-site', { kind }));
+    }
+    on('make-avatar-link', 'click', () => pings.pingFinal('make-avatar'));
 
     document.addEventListener('keydown', (event) => {
         if (event.defaultPrevented || event.repeat) return;
@@ -1678,7 +1791,7 @@ function setupEventListeners(signal) {
         }
         const tag = event.target && event.target.tagName ? String(event.target.tagName).toUpperCase() : '';
         if (event.code === 'KeyP' && (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT')) return;
-        if (state.phase === 'playing' && state.card === null) pause();
+        if (state.phase === 'playing' && state.card === null) pause('key');
         else if (event.code === 'Escape' && state.card === 'pause') resume();
         else if (event.code === 'Escape' && state.card === 'settings') el['settings-done-btn'].click();
     }, { signal });
@@ -1687,15 +1800,21 @@ function setupEventListeners(signal) {
     // come back paused and never to a gun that is already live.
     // And a hidden tab is silent whatever card is up, the briefing's bed
     // included.
+    // THE VISIT ENDS when the page is hidden, the one signal a phone
+    // reliably sends, or on pagehide as the backup (`end` runs once).
     document.addEventListener('visibilitychange', () => {
         state.hidden = document.visibilityState === 'hidden';
-        if (state.hidden) pause();
+        if (state.hidden) {
+            pause();
+            pings.end();
+        }
         syncSound();
     }, { signal });
     window.addEventListener('pagehide', () => {
         state.hidden = true;
         pause();
         syncSound();
+        pings.end();
     }, { signal });
     // A page brought back from that cache runs nothing by itself. Another
     // tab may have set a best time or a setting since.
@@ -1894,6 +2013,7 @@ function handle(events, healthBefore) {
                 break;
             case 'call':
                 hud.notice(event.ok ? callText(event.call) : refusalText(event.reason), clock);
+                if (state.counted) pings.ping('call', { kind: event.call, outcome: event.ok ? 'sent' : event.reason });
                 break;
             case 'icon-shown':
                 hud.notice(shownText(event.weapon), clock);
@@ -2453,7 +2573,9 @@ function frameSetting(delta) {
         fell,
         calm: isCalm(),
         lost: soldiersLost(losses, CONFIG.ambient.losses),
-        won: Boolean(ending && ending.kind === 'won')
+        won: Boolean(ending && ending.kind === 'won'),
+        // The visitor's avatar greets the gun as a run begins (TASKS T12).
+        greet: playing
     });
     fell = false;
     footfalls = [];
@@ -2779,5 +2901,5 @@ if (typeof document !== 'undefined') {
 export { init };
 export const __test__ = {
     pause, resume, startRun, toBriefing, onLockChange, lockRefused, showEnd, hasWebGL, disposeGameState, endIntro, skipEnding,
-    sim: () => sim, aim: () => aim, audio: () => audio
+    sim: () => sim, aim: () => aim, audio: () => audio, soldiers: () => soldiers, pings: () => pings
 };

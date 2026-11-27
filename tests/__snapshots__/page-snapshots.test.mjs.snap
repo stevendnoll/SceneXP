@@ -6362,6 +6362,8 @@ html [lang="en"]
           p
             "X's and O's notes a little more, because the game is the plays. Each time you call a play, snap the ball, or throw it, and each time a play ends, it records the play and the defense, the receiver you picked, how it turned out and what it was worth, along with your running score, whether the sound was on, and whether your screen was held upright or sideways. When you share a play, it notes only that a clip or a picture was made, shared or saved, how many seconds the clip ran and which of the four views it was from. The clip itself never leaves your device. If you design a play, it notes only that one was saved, removed or restored and which formation it started from, never its name or the lines you drew. In Practice Mode, these notes also say that it was a practice game. These notes appear in the public summary along with the rest of the visit. It never records the size of your screen or anything else that could pick your device out from anyone else's."
           p
+            "Titan Defense notes when a run begins and on which difficulty, and when it ends, whether the line held, how long it lasted, how many titans fell and how much of the gun's strength was left. It also notes each radio call and whether it went through, and when you pause, skip a scene, turn the sound on or off, or share a result. It sends nothing for each shot, and nothing about your avatar, not even whether it is standing in the trench. These notes appear in the public summary along with the rest of the visit."
+          p
             "Whitestone Home Care sends a ping for each button you press, saying only which one and where, such as adding a kitchen from Maya's suggestions, along with whether a demo booking went through and whether a cleaner's PIN opened the checklist. It never sends anything you typed, a price, a date or time, or the PIN itself."
           h2
             "If you email us"
@@ -6376,7 +6378,7 @@ html [lang="en"]
             ". We are happy to explain anything in more detail."
           p
             em
-              "Last updated November 23, 2026."
+              "Last updated November 27, 2026."
     footer.site-footer
       div.container.site-footer-inner
         div.footer-brand
@@ -8054,12 +8056,15 @@ html [data-ui-theme="ember" lang="en"]
     title
       "Titan Defense | SceneXP"
     link [as="style" href="../shared/css/styles-1.0.0.min.css?v=7" rel="preload"]
-    link [as="style" href="css/experience.min.css?v=12" rel="preload"]
+    link [as="style" href="css/experience.min.css?v=13" rel="preload"]
     link [href="../lib/three/r186/three.min.js" rel="modulepreload"]
     link [href="js/main.min.js" rel="modulepreload"]
     link [href="js/config.min.js" rel="modulepreload"]
     link [href="../shared/js/warmup-1.0.0.min.js" rel="modulepreload"]
     link [href="../shared/js/boot-1.0.0.min.js" rel="modulepreload"]
+    link [href="../shared/js/telemetry-1.0.0.min.js" rel="modulepreload"]
+    link [href="../shared/js/share-1.0.0.min.js" rel="modulepreload"]
+    link [href="../shared/js/cameo-1.0.0.min.js" rel="modulepreload"]
     link [href="../shared/js/gamestate-1.0.0.min.js" rel="modulepreload"]
     link [href="js/field.min.js" rel="modulepreload"]
     link [href="js/rig.min.js" rel="modulepreload"]
@@ -8108,6 +8113,7 @@ html [data-ui-theme="ember" lang="en"]
     link [href="js/finale.min.js" rel="modulepreload"]
     link [href="js/charge.min.js" rel="modulepreload"]
     link [href="js/finaleview.min.js" rel="modulepreload"]
+    link [href="js/pings.min.js" rel="modulepreload"]
     link [href="js/zones.min.js" rel="modulepreload"]
     link [href="js/waves.min.js" rel="modulepreload"]
     link [href="js/pickups.min.js" rel="modulepreload"]
@@ -8117,6 +8123,7 @@ html [data-ui-theme="ember" lang="en"]
     link [href="js/landmarkview.min.js" rel="modulepreload"]
     link [href="../shared/js/crowd-1.0.0.min.js" rel="modulepreload"]
     link [href="js/soldiers.min.js" rel="modulepreload"]
+    link [href="js/cameo.min.js" rel="modulepreload"]
     link [href="../shared/js/lightning-1.0.0.min.js" rel="modulepreload"]
     link [href="js/backdrop.min.js" rel="modulepreload"]
     link [href="js/line.min.js" rel="modulepreload"]
@@ -8127,7 +8134,7 @@ html [data-ui-theme="ember" lang="en"]
     link [href="../shared/js/people-1.0.0.min.js" rel="modulepreload"]
     link [href="favicon.svg" rel="icon" type="image/svg+xml"]
     link [href="../shared/css/styles-1.0.0.min.css?v=7" rel="stylesheet"]
-    link [href="css/experience.min.css?v=12" rel="stylesheet"]
+    link [href="css/experience.min.css?v=13" rel="stylesheet"]
     noscript
       link [href="../shared/css/no-js-1.0.0.min.css" rel="stylesheet"]
   body
@@ -8273,6 +8280,12 @@ html [data-ui-theme="ember" lang="en"]
           li#how-1
           li#how-2
           li#how-3
+        p#briefing-avatar-here.td-avatar [hidden]
+          "Look who is holding the line. Your avatar is in the trench, just left of the gun."
+        p#briefing-avatar-invite.td-avatar [hidden]
+          a#make-avatar-link.td-avatar-link [href="/avatar/?return=/titan/"]
+            "Make your avatar"
+          "and it will stand in the trench with the soldiers."
         fieldset.td-levels
           legend
             "Difficulty"
@@ -8450,10 +8463,13 @@ html [data-ui-theme="ember" lang="en"]
           "Play again"
         p#end-note.td-note [role="status"]
         div.td-actions
+          button#end-share.td-quiet.td-share [type="button"]
+            "Share"
           button#end-level-btn.td-quiet [type="button"]
             "Change difficulty"
           button#forget-best-btn.td-quiet [type="button"]
             "Forget my best times"
+        p#end-share-status.sr-only [aria-live="polite" role="status"]
         a#end-home-link.td-link [href="/"]
           "More 3D worlds to explore at SceneXP.com"
     script [src="../lib/three/r186/three.min.js" type="module"]

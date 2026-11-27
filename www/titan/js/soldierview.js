@@ -14,10 +14,17 @@
  * A FLASH IS ADDED LIGHT that looks after its own fading, as every other
  * flash here does, and is off altogether under calmer effects. Everything
  * else takes scene fog.
+ *
+ * THE VISITOR'S OWN AVATAR, WHEN THERE IS ONE (TASKS T12). Handed `cameo`
+ * (the figure the shared cameo part built, and `createCameoView`, imported
+ * by main.js only then), the line leaves one soldier's place to it
+ * (cameo.js cameoSpot), draws no figure, rifle or flash there, and tells
+ * it the same moment it tells everybody else.
  */
 
 import { buildCrowdParts, createCrowdView, ARM_POSES } from '../../shared/js/crowd-1.0.0.min.js';
 import { soldierSpots, trenchBags, trenchStrips, momentOf, felt, stanceOf, flashing, rifleAt, muzzleOf, standing } from './soldiers.min.js';
+import { cameoSpot, sameSpot } from './cameo.min.js';
 import { glowTexture } from './effects.min.js';
 import { lumpOf, stood } from './landmarkview.min.js';
 
@@ -28,17 +35,22 @@ import { lumpOf, stood } from './landmarkview.min.js';
 const POSES = ['down', 'aim', 'hold', 'holdLow'];
 
 /**
- * The soldiers in the scene. `sync({ time, titans, steps, fell, calm, lost })`
- * is told the moment: the storm's clock, what the rules say of each titan
- * (`{ living, range }`), this frame's footfalls (`{ x, z }`), whether a
- * titan fell this frame, and the share of the line that is gone (the line
- * takes losses as the emplacement does: ambient.js soldiersLost). `reset()`
- * is a new run.
+ * The soldiers in the scene. `sync({ time, titans, steps, fell, calm, lost,
+ * won, greet })` is told the moment: the storm's clock, what the rules say
+ * of each titan (`{ living, range }`), this frame's footfalls (`{ x, z }`),
+ * whether a titan fell this frame, the share of the line that is gone (the
+ * line takes losses as the emplacement does: ambient.js soldiersLost),
+ * whether the line has held, and whether a run is on (for the avatar's
+ * greeting). `reset()` is a new run. `cameo` is `{ figure,
+ * createCameoView }`, or null for the line as it always was.
  */
-export function createSoldierView(scene, config, { mobile = false } = {}) {
+export function createSoldierView(scene, config, { mobile = false, cameo = null } = {}) {
     const S = config.world.soldiers;
     // A phone draws the nearer half: the stretches of trench by the gun.
     const spots = soldierSpots(config).filter((spot) => !mobile || (spot.group === 'trench' && Math.abs(spot.x) <= S.phoneWithin));
+    // The one place the visitor's avatar stands in, if it is here.
+    const own = cameo ? cameoSpot(spots, S) : null;
+    const skip = own ? spots.findIndex((spot) => sameSpot(spot, own.of)) : -1;
     const group = new THREE.Group();
     group.name = 'the-line';
 
@@ -55,6 +67,8 @@ export function createSoldierView(scene, config, { mobile = false } = {}) {
         look: { shirt: S.look.shirt, pants: S.look.pants, skin: spot.skin, hair: S.look.helmet, style: 'short', scale: 1 },
         at: { x: spot.x, y: spot.y, z: spot.z, ry: spot.ry }
     }));
+    // Everybody but the one whose place the avatar has.
+    const drawnHere = (i) => i !== skip;
     group.add(crowd.group);
 
     // A rifle each.
@@ -125,9 +139,9 @@ export function createSoldierView(scene, config, { mobile = false } = {}) {
     function muster(lost) {
         if (lost === gone_) return;
         gone_ = lost;
-        crowd.set(members.filter((member) => standing(member.spot, lost)), moment);
+        crowd.set(members.filter((member, i) => drawnHere(i) && standing(member.spot, lost)), moment);
         spots.forEach((spot, i) => {
-            if (standing(spot, lost)) {
+            if (drawnHere(i) && standing(spot, lost)) {
                 // Drawn afresh by the next frame.
                 drawn[i].pose = null;
                 drawn[i].hop = NaN;
@@ -146,7 +160,7 @@ export function createSoldierView(scene, config, { mobile = false } = {}) {
         let lit = false;
         firing = 0;
         spots.forEach((spot, i) => {
-            if (!standing(spot, gone_)) return;
+            if (!drawnHere(i) || !standing(spot, gone_)) return;
             const stance = stanceOf(spot, moment, S);
             const was = drawn[i];
             const flash = !calm && flashing(spot, moment, S);
@@ -183,8 +197,18 @@ export function createSoldierView(scene, config, { mobile = false } = {}) {
         crowd.pose(moment);
     }
 
-    crowd.set(members, moment);
+    // The avatar, in its place, and that place's rifle and flash put away.
+    const cameoView = own && skip >= 0 ? cameo.createCameoView(group, config, cameo.figure, own.spot) : null;
+    if (skip >= 0) {
+        rifles.setMatrixAt(skip, gone);
+        flashes.setMatrixAt(skip, gone);
+    }
+    let greet = false;
+    let calm_ = true;
+
+    crowd.set(members.filter((member, i) => drawnHere(i)), moment);
     draw(true);
+    if (cameoView) cameoView.sync({ ...moment, greet, calm: calm_ }, { calm: calm_ });
 
     return {
         group,
@@ -194,25 +218,36 @@ export function createSoldierView(scene, config, { mobile = false } = {}) {
         bags,
         trench,
         spots,
-        sync({ time, titans = [], steps = [], fell = false, calm = false, lost = 0, won = false }) {
+        cameo: cameoView,
+        sync({ time, titans = [], steps = [], fell = false, calm = false, lost = 0, won = false, greet: greeting = false }) {
             if (steps.some((step) => felt(step, S))) braceAt = time;
             if (fell) cheerAt = time;
             moment = momentOf({ time, titans, braceAt, cheerAt, won }, S);
+            greet = greeting;
+            calm_ = calm;
             muster(lost);
             draw(calm);
+            if (cameoView) cameoView.sync({ ...moment, greet, calm }, { calm });
         },
         reset() {
             braceAt = -Infinity;
             cheerAt = -Infinity;
             moment = momentOf({ time: 0 }, S);
+            greet = false;
             muster(0);
             draw(true);
+            if (cameoView) {
+                cameoView.reset();
+                cameoView.sync({ ...moment, greet, calm: true }, { calm: true });
+            }
         },
         state: () => ({
-            soldiers: spots.length, standing: spots.filter((spot) => standing(spot, gone_)).length,
+            soldiers: spots.length - (skip >= 0 ? 1 : 0),
+            standing: spots.filter((spot, i) => drawnHere(i) && standing(spot, gone_)).length,
             ready: crowd.ready, aiming: moment.aiming, firing,
             braced: moment.time - braceAt < S.brace.seconds,
-            cheering: moment.time - cheerAt < (moment.won ? S.cheer.won.seconds : S.cheer.seconds), won: moment.won
+            cheering: moment.time - cheerAt < (moment.won ? S.cheer.won.seconds : S.cheer.seconds), won: moment.won,
+            cameo: cameoView ? cameoView.state() : null
         })
     };
 }

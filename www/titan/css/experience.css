@@ -752,6 +752,35 @@
     transform: rotate(45deg);
 }
 
+/* ---- The visitor's own avatar (TASKS T12) ----
+   One line under the three: where it stands, or an invitation to make one.
+   No display rule here, so [hidden] keeps its own. */
+
+.td-avatar {
+    margin: -0.3rem auto 1.1rem;
+    max-width: 30rem;
+    padding: 0.5rem 0.8rem;
+    font-size: 0.9rem;
+    line-height: 1.4;
+    color: var(--ui-title);
+    border: 1px dashed rgba(var(--ui-accent-rgb), 0.5);
+    border-radius: 10px;
+}
+
+.td-avatar-link {
+    color: var(--ui-accent-strong);
+    font-weight: 700;
+}
+
+.td-avatar-link:visited {
+    color: var(--ui-accent-strong);
+}
+
+.td-avatar-link:focus-visible {
+    outline: 3px solid var(--ui-title);
+    outline-offset: 2px;
+}
+
 .td-levels {
     margin: 0 0 1.2rem;
     padding: 0;

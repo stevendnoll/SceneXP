@@ -98,13 +98,16 @@
     <title>Titan Defense | SceneXP</title>
 
     <link rel="preload" href="../shared/css/styles-1.0.0.min.css?v=7" as="style">
-    <link rel="preload" href="css/experience.min.css?v=12" as="style">
+    <link rel="preload" href="css/experience.min.css?v=13" as="style">
     <link rel="modulepreload" href="../lib/three/r186/three.min.js">
     <!-- BEGIN generated modulepreload (npm run build): every module this page imports, fetched at once -->
     <link rel="modulepreload" href="js/main.min.js">
     <link rel="modulepreload" href="js/config.min.js">
     <link rel="modulepreload" href="../shared/js/warmup-1.0.0.min.js">
     <link rel="modulepreload" href="../shared/js/boot-1.0.0.min.js">
+    <link rel="modulepreload" href="../shared/js/telemetry-1.0.0.min.js">
+    <link rel="modulepreload" href="../shared/js/share-1.0.0.min.js">
+    <link rel="modulepreload" href="../shared/js/cameo-1.0.0.min.js">
     <link rel="modulepreload" href="../shared/js/gamestate-1.0.0.min.js">
     <link rel="modulepreload" href="js/field.min.js">
     <link rel="modulepreload" href="js/rig.min.js">
@@ -153,6 +156,7 @@
     <link rel="modulepreload" href="js/finale.min.js">
     <link rel="modulepreload" href="js/charge.min.js">
     <link rel="modulepreload" href="js/finaleview.min.js">
+    <link rel="modulepreload" href="js/pings.min.js">
     <link rel="modulepreload" href="js/zones.min.js">
     <link rel="modulepreload" href="js/waves.min.js">
     <link rel="modulepreload" href="js/pickups.min.js">
@@ -162,6 +166,7 @@
     <link rel="modulepreload" href="js/landmarkview.min.js">
     <link rel="modulepreload" href="../shared/js/crowd-1.0.0.min.js">
     <link rel="modulepreload" href="js/soldiers.min.js">
+    <link rel="modulepreload" href="js/cameo.min.js">
     <link rel="modulepreload" href="../shared/js/lightning-1.0.0.min.js">
     <link rel="modulepreload" href="js/backdrop.min.js">
     <link rel="modulepreload" href="js/line.min.js">
@@ -175,7 +180,7 @@
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
 
     <link rel="stylesheet" href="../shared/css/styles-1.0.0.min.css?v=7">
-    <link rel="stylesheet" href="css/experience.min.css?v=12">
+    <link rel="stylesheet" href="css/experience.min.css?v=13">
 
     <!-- When JS is off, the 3D scene can't run: swap in a static fallback layout.
          A <noscript> <link> is CSP-safe (no inline styles). -->
@@ -405,6 +410,11 @@
                 <li id="how-2"></li>
                 <li id="how-3"></li>
             </ul>
+            <!-- THE VISITOR'S OWN AVATAR (TASKS T12): one of these two is shown
+                 once the line is built, the first when it stands in the trench
+                 and the second when none is saved. Neither without JavaScript. -->
+            <p id="briefing-avatar-here" class="td-avatar" hidden>Look who is holding the line. Your avatar is in the trench, just left of the gun.</p>
+            <p id="briefing-avatar-invite" class="td-avatar" hidden><a id="make-avatar-link" class="td-avatar-link" href="/avatar/?return=/titan/">Make your avatar</a> and it will stand in the trench with the soldiers.</p>
             <fieldset class="td-levels">
                 <legend>Difficulty</legend>
                 <label class="td-level" for="level-easy">
@@ -527,9 +537,13 @@
             <button id="again-btn" type="button" class="td-primary">Play again</button>
             <p id="end-note" class="td-note" role="status"></p>
             <div class="td-actions">
+                <button id="end-share" type="button" class="td-quiet td-share">Share</button>
                 <button id="end-level-btn" type="button" class="td-quiet">Change difficulty</button>
                 <button id="forget-best-btn" type="button" class="td-quiet">Forget my best times</button>
             </div>
+            <!-- Where a share that fell through to a copied link says so, inside
+                 the dialog, where a screen reader will hear it. -->
+            <p id="end-share-status" class="sr-only" role="status" aria-live="polite"></p>
             <a id="end-home-link" class="td-link" href="/">More 3D worlds to explore at SceneXP.com</a>
         </div>
     </div>

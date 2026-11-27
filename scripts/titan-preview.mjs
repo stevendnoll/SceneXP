@@ -55,6 +55,10 @@
  *                     overhead, the contrails lingering, and the storm.
  *                     Each contrail is a see-through ribbon here at one
  *                     opacity, where the page fades each point of it
+ *   cameo-wide.png    the visitor's own avatar in the trench (TASKS T12),
+ *   cameo-tall.png    from the seat with the gun: at ease, aiming with the
+ *                     line, turned round to wave, the win's pump, and two
+ *                     close views of its rifle in its fists
  *   strike-wide.png   an air strike in seven moments, from the flare going
  *   strike-tall.png   down to the dust standing. The flare, the smoke and
  *                     the blasts are soft additive squares on the page,
@@ -1752,6 +1756,85 @@ async function drawLost(name, aspect, cellH) {
     console.log(`${file}: ${LOST_AT.map((t) => `${t}s`).join(' | ')} (${LOST_KIND} in lane ${LOST_LANE}${LOST_RANGE ? ` at ${LOST_RANGE} m` : ''}; ${plan.strides} strides of ${plan.pace.toFixed(2)} s, stamp at ${plan.stampAt.toFixed(2)} s, dark at ${plan.dark.toFixed(2)} s, card at ${plan.card.toFixed(2)} s) -> ${out}`);
 }
 
+// ---- cameo: the visitor's own avatar in the trench (TASKS T12) ----------------
+
+const K = await import('../www/titan/js/cameo.js');
+const { createCameoView } = await import('../www/titan/js/cameoview.js');
+const AV = await import('../www/shared/js/avatar-1.0.0.js');
+const { createAvatar } = await import('../www/shared/js/avatar-figure-1.0.0.js');
+const { asCameo } = await import('../www/shared/js/cameo-1.0.0.js');
+
+/** A look to see it in: a yellow hoodie stands out in a row of olive drab,
+ *  as a visitor's own clothes will. `CAMEO_LOOK` (JSON) overrides. */
+const CAMEO_LOOK = { shirt: 'mustard', hat: 'beanie', hatColor: 'red', ...(process.env.CAMEO_LOOK ? JSON.parse(process.env.CAMEO_LOOK) : {}) };
+
+async function drawCameo(name, aspect, cellH) {
+    const CELL = { w: Math.round(cellH * aspect), h: cellH };
+    const S = C.world.soldiers;
+    const spots = soldierSpots(C);
+    const own = K.cameoSpot(spots, S);
+    const still = (extra = {}) => ({ time: 50, aiming: false, braceAt: -Infinity, cheerAt: -Infinity, won: false, greet: false, calm: false, ...extra });
+    const pump = (pose) => {
+        const W = S.cameo.won;
+        for (let t = W.at + W.turn; t < W.at + W.turn + W.seconds; t += 0.05) {
+            const m = still({ time: 100 + t, cheerAt: 100, won: true });
+            if (K.cameoStance(own.spot, m, S).pose === pose) return m;
+        }
+        return still();
+    };
+    const waving = still({ time: S.cameo.greet.at + S.cameo.greet.turn + 0.55, greet: true });
+    const aiming = still({ aiming: true });
+    const at = own.spot;
+    const close = (from, to, fov) => {
+        const cam = new THREE.PerspectiveCamera(fov, aspect, 0.05, 3000);
+        cam.position.set(...from);
+        cam.lookAt(new THREE.Vector3(...to));
+        return cam;
+    };
+    const frames = [
+        { label: 'at ease', moment: still(), titans: [] },
+        { label: 'aiming with the line, a titan out', moment: aiming, titans: [['walker', 3, 375]] },
+        { label: 'a run begins: turned round, waving', moment: waving, titans: [] },
+        { label: 'the line held: the rifle overhead', moment: pump('hold'), titans: [] },
+        { label: 'close: aiming, from behind and its right', moment: aiming, camera: () => close([at.x + 1.6, at.y + 2.3, at.z + 2.6], [at.x, at.y + 1.35, at.z - 0.3], 40) },
+        { label: 'close: waving, from the seat through the sight', moment: waving, camera: () => close([0, C.seat.eyeHeight, 0], [at.x, at.y + 1.5, at.z], 9) }
+    ];
+    const COLS = aspect > 1 ? 3 : 6;
+    const rows = Math.ceil(frames.length / COLS);
+    const sheetW = CELL.w * COLS;
+    const sheet = new Uint8Array(sheetW * CELL.h * rows * 3).fill(255);
+    HAZE = hazeOf(lookAt(0, C), C.fog.on !== false);
+    frames.forEach((f, i) => {
+        const root = battlefield({ city: true, reach: 760, crews: false });
+        // The line, but for the one place the avatar has.
+        for (const spot of spots) {
+            if (K.sameSpot(spot, own.of)) continue;
+            const who = createPerson({ role: 'soldier', x: spot.x, z: spot.z, rotationY: spot.ry, shirtColor: S.look.shirt, sleeveColor: S.look.shirt, pantsColor: S.look.pants, hairStyle: 'buzz' });
+            who.position.y = spot.y;
+            root.add(who);
+        }
+        const line = new THREE.Group();
+        const view = createCameoView(line, C, asCameo(createAvatar({ ...AV.DEFAULT_AVATAR, ...CAMEO_LOOK }, { role: 'customer' })), own.spot);
+        view.sync(f.moment);
+        view.flash.visible = false;
+        root.add(line);
+        for (const [kind, id, distance] of f.titans || []) root.add(titanAt(kind, id, distance));
+        let cam;
+        if (f.camera) cam = f.camera();
+        else {
+            cam = seatCamera(aspect, 0, -4 * Math.PI / 180);
+            createGunView(cam, C);
+        }
+        root.add(cam);
+        place(sheet, sheetW, render(root, cam, CELL.w, CELL.h, { bg: bgOf(HAZE.color), shadows: false }), CELL.w, CELL.h, i % COLS, Math.floor(i / COLS));
+    });
+    HAZE = { color: FOG, near: C.fog.near, far: C.fog.far };
+    const file = `cameo-${name}.png`;
+    const out = path.join(OUT, file);
+    await writeFile(out, png(sheetW, CELL.h * rows, sheet));
+    console.log(`${file}: ${frames.map((f) => f.label).join(' | ')} -> ${out}`);
+}
+
 await mkdir(OUT, { recursive: true });
 const only = process.argv.slice(2);
 const want = (name) => !only.length || only.includes(name);
@@ -1812,6 +1895,10 @@ if (want('reload')) {
 if (want('weapons')) {
     await drawWeapons('wide', 16 / 9, 420);
     await drawWeapons('tall', 9 / 19.5, 640);
+}
+if (want('cameo')) {
+    await drawCameo('wide', 16 / 9, 380);
+    await drawCameo('tall', 9 / 19.5, 620);
 }
 if (want('strike')) {
     await drawStrike('wide', 16 / 9, 400);

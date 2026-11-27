@@ -44,7 +44,9 @@ describe('they decide nothing', () => {
     test('the view imports no rule, so a soldier\'s shot can be nothing but a flash', async () => {
         const source = await readFile(new URL('../www/titan/js/soldierview.js', import.meta.url), 'utf8');
         const imports = [...source.matchAll(/from '([^']+)'/g)].map((match) => match[1]);
-        expect(imports.sort()).toEqual(['../../shared/js/crowd-1.0.0.min.js', './effects.min.js', './landmarkview.min.js', './soldiers.min.js']);
+        // (cameo.js is the visitor's avatar's place and stance, TASKS T12:
+        // as pure as soldiers.js, and no rule either.)
+        expect(imports.sort()).toEqual(['../../shared/js/crowd-1.0.0.min.js', './cameo.min.js', './effects.min.js', './landmarkview.min.js', './soldiers.min.js']);
     });
 });
 

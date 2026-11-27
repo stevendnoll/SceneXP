@@ -1048,10 +1048,13 @@ describe('the page carries what the scene and the site need', () => {
         expect(html.indexOf('src="js/main.min.js"')).toBeGreaterThan(html.indexOf('src="../lib/three/r186/three.min.js"'));
     });
 
-    test('nothing is kept in the browser yet, and nothing is sent', () => {
-        // The best times and settings arrive at T2 with their privacy line,
-        // and the usage pings at T11.
+    test('main.js keeps nothing in the browser itself, and sends no ping but through pings.js', () => {
+        // The best times and settings are store.js's (T2, with their privacy
+        // line). The usage pings (TASKS T12) are pings.js's: main.js only
+        // tags the visit with the shared part (the phone, the hash).
         expect(source).not.toMatch(/localStorage|sessionStorage/);
-        expect(source).not.toMatch(/telemetry/);
+        expect(source).not.toMatch(/\btrack(Final)?\(/);
+        expect(source).toMatch(/import \{ setProofHash, setMobile \} from '\.\.\/\.\.\/shared\/js\/telemetry-1\.0\.0\.min\.js'/);
+        expect(source).toMatch(/import \{ createPings \} from '\.\/pings\.min\.js'/);
     });
 });
