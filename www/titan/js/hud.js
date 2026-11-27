@@ -151,6 +151,12 @@ export function sideOf(bearing) {
     return 'straight ahead';
 }
 
+/** The radio as the first Apex of a run breaks ground (TASKS T9d), `side`
+ *  as `sideOf` says it. */
+export function entranceText(side) {
+    return `The Apex is coming up ${side}. Every gun on it.`;
+}
+
 /** A share as a whole percent that is never 0 while anything is left. */
 export function percentOf(share) {
     const p = clamp(Number(share) || 0, 0, 1) * 100;

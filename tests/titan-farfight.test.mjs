@@ -225,6 +225,46 @@ describe('ITS BOUTS', () => {
     });
 });
 
+describe('BROUGHT DOWN WITH A WON RUN (farfight.js fellBout, TASKS T9b)', () => {
+    const bout = bouts.at(F.first + 60);
+    const titanOf = (one, t) => FF.titanAt(one, t, CONFIG);
+
+    test('IT FALLS THERE AND THEN, from whatever it was doing: the same up to that moment, falling at it, lying after, and gone as a fall is', () => {
+        for (const at of [bout.rise + 3, bout.rise + 41.7, bout.fallAt - 5]) {
+            const felled = FF.fellBout(bout, at);
+            expect(felled.fallAt).toBe(at);
+            expect(felled.sinks).toBe(false);
+            for (const t of [0, bout.rise / 2, at - 0.5]) expect(titanOf(felled, t)).toEqual(titanOf(bout, t));
+            const was = titanOf(bout, at - 1e-6);
+            const falling = titanOf(felled, at + 1e-6);
+            expect(falling.phase).toBe('fall');
+            expect(Math.hypot(falling.place.x - was.place.x, falling.place.z - was.place.z)).toBeLessThan(0.05);
+            expect(falling.out).toBe(false);
+            expect(titanOf(felled, at + felled.fallSeconds + 0.5).phase).toBe('lie');
+            expect(titanOf(felled, at + felled.fallSeconds + felled.lie + 0.1)).toBeNull();
+            // Down, not standing: its head lower than the lowest it holds it alive.
+            const down = FF.jointsAt(felled, titanOf(felled, at + felled.fallSeconds + 0.5)).headTop[1] - bout.ground;
+            expect(down).toBeLessThan(bout.build.height * 0.35);
+            // Its soldiers fire on it no more.
+            for (const post of bout.posts) expect(FF.firing(felled, post, at + 1, titanOf(felled, at + 1), F)).toBe(false);
+        }
+    });
+
+    test('ONE STILL CLIMBING OUT SINKS BACK INTO THE GROUND, and one already falling or gone is left as it was', () => {
+        const felled = FF.fellBout(bout, bout.rise * 0.6);
+        expect(felled.sinks).toBe(true);
+        const sunk = titanOf(felled, bout.rise * 0.6 + felled.fallSeconds);
+        const top = FF.jointsAt(felled, sunk).headTop[1] - bout.ground;
+        expect(top).toBeLessThan(0);
+        expect(FF.fellBout(bout, bout.fallAt + 1)).toBe(bout);
+        expect(FF.fellBout(bout, bout.ends - 1)).toBe(bout);
+        // One not begun yet never climbs out.
+        const never = FF.fellBout(bout, -4);
+        expect(never.never).toBe(true);
+        for (let t = -4; t < bout.ends; t += 7) expect(titanOf(never, t)).toBeNull();
+    });
+});
+
 describe('ITS SOLDIERS', () => {
     const bout = BOUTS[0];
 

@@ -319,6 +319,8 @@ export function wreckageAt(piece, time, wreckage) {
  * (main.js: any of it above the ground, or with the fog on, emerged from
  * it), or null. So they open up as one starts to climb out (Steve's QA,
  * 2026-11-25), and a gun that turns never gives away one still hidden.
+ * ONE THE LINE IS TOLD TO WATCH COMES FIRST (`focus`: the Apex as it breaks
+ * ground, TASKS T9d), however near the others are.
  */
 export function gunTarget(titans) {
     let best = null;
@@ -326,7 +328,8 @@ export function gunTarget(titans) {
         // OUT of the ground (main.js says so), not merely through some fog
         // stage: the line opens up as a titan starts to climb out.
         if (!titan.living || !titan.out) continue;
-        if (!best || titan.range < best.range) best = titan;
+        const first = Boolean(titan.focus) && !(best && best.focus);
+        if (!best || first || (Boolean(titan.focus) === Boolean(best.focus) && titan.range < best.range)) best = titan;
     }
     return best;
 }
@@ -538,6 +541,25 @@ export function beamAim(index, time, lights) {
     const mid = (lights.pitch[0] + lights.pitch[1]) / 2;
     const half = (lights.pitch[1] - lights.pitch[0]) / 2;
     return { yaw, pitch: mid + half * Math.sin(time * lights.rate[1] + index * 1.3) };
+}
+
+/**
+ * Where searchlight `index` points at `time` with its sweep given up `lean`
+ * of the way (0 to 1, eased) for a point it is told to light (`target`,
+ * the Apex's pit as it breaks ground and then the Apex, TASKS T9d): turned
+ * from its own lamp (on the berm's `top`) the short way round.
+ */
+export function beamOn(index, time, lights, target, lean, top) {
+    const sweep = beamAim(index, time, lights);
+    if (!target || !(lean > 0)) return sweep;
+    const spot = lights.spots[index];
+    const on = aimTo([spot.x, top + lights.lift, spot.z], target);
+    const u = Math.min(1, lean);
+    const w = u * u * (3 - 2 * u);
+    let turn = (on.yaw - sweep.yaw) % (Math.PI * 2);
+    if (turn > Math.PI) turn -= Math.PI * 2;
+    if (turn < -Math.PI) turn += Math.PI * 2;
+    return { yaw: sweep.yaw + turn * w, pitch: sweep.pitch + (on.pitch - sweep.pitch) * w };
 }
 
 /**

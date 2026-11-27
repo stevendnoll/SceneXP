@@ -33,7 +33,7 @@
  * happen, for main.js to take.
  */
 
-import { createBouts, titanAt, jointsAt, aimOf, firing, burstsBetween, tracersOf } from './farfight.min.js';
+import { createBouts, fellBout, titanAt, jointsAt, aimOf, firing, burstsBetween, tracersOf } from './farfight.min.js';
 import { createTitanView } from './titanview.min.js';
 import { createBursts } from './effects.min.js';
 import { seeded } from './stone.min.js';
@@ -115,6 +115,10 @@ export function createFarFightView(scene, config, { motes = null } = {}) {
     const shareOf = (calm) => (motes && Number.isFinite(motes.share) ? motes.share : 1) * (calm ? config.ambient.calm : 1);
 
     let heard = [];
+    // A bout brought to an end by a won run (`fell`), shown in place of its
+    // plan while `held`, and until its plan's own bout is over after that.
+    let felled = null;
+    let held = false;
     let boutShown = first.k;
     let last = null;
     let rockets = [];
@@ -152,7 +156,8 @@ export function createFarFightView(scene, config, { motes = null } = {}) {
         // Kept in names of its own, and never read back off a three.js object.
         const visible = shown && strong;
         group.visible = visible;
-        const bout = bouts.at(clock);
+        if (felled && !held && bouts.at(clock).k !== felled.k) felled = null;
+        const bout = felled || bouts.at(clock);
         const t = clock - bout.at;
         // A new bout is a new titan, whole again, and nothing of the last
         // one's fight is still in the air.
@@ -179,7 +184,7 @@ export function createFarFightView(scene, config, { motes = null } = {}) {
         // the broken ground, and what is thrown up out of it.
         const size = bout.build.height * F.breach.ground;
         const dusty = bout.build.height * F.breach.dust;
-        if (t >= 0) {
+        if (t >= 0 && !bout.never) {
             breaches.breakGround(bout.k, spot, size, rising.dir, { groundAt });
             breaches.grow(bout.k, Math.min(1, t / bout.rise));
         }
@@ -197,7 +202,7 @@ export function createFarFightView(scene, config, { motes = null } = {}) {
         const B = config.motes.breach;
         // (A clock that has not moved, a pause or a held moment, has no
         // puff due since the last: it throws nothing.)
-        if (motes && t >= 0) {
+        if (motes && t >= 0 && !bout.never) {
             const jumped = last === null || t < last || t - last >= 1;
             const from = jumped ? Math.max(0, t - B.dust.life[1]) : last;
             const floor = groundAt(spot.x, spot.z);
@@ -219,7 +224,8 @@ export function createFarFightView(scene, config, { motes = null } = {}) {
             const floor = groundAt(spot.x, spot.z);
             config.rise.moments.forEach((moment, i) => {
                 const at = moment.at * bout.rise;
-                if (!(at > last && at <= t)) return;
+                // (Nothing of a climb it was brought down in: fellBout.)
+                if (!(at > last && at <= t) || !(at < bout.fallAt)) return;
                 const thrown = breachOf(spot, dusty, moment.kind, F.seed + bout.k * 977 + i, config.motes.breach, shareOf(calm));
                 if (motes) {
                     motes.emit(thrown.map((one) => ({
@@ -230,7 +236,7 @@ export function createFarFightView(scene, config, { motes = null } = {}) {
                 if (moment.kind === 'heave') heard.push({ kind: 'farblow', point: [spot.x, floor, spot.z] });
             });
             for (const move of bout.moves) {
-                if (move.kind !== 'strike' || !(move.lands > last && move.lands <= t)) continue;
+                if (move.kind !== 'strike' || !(move.lands > last && move.lands <= t) || !(move.lands < bout.fallAt)) continue;
                 const post = bout.posts[move.post];
                 const at = [post.x, bout.ground + 6, post.z];
                 if (!calm) bursts.burst(at, 'blow');
@@ -331,6 +337,23 @@ export function createFarFightView(scene, config, { motes = null } = {}) {
             group.visible = shown && strong;
             if (!(shown && strong)) last = null;
         },
+        /**
+         * A RUN IS WON (TASKS T9b): the titan of the bout under way at
+         * `clock` falls there and then (farfight.js fellBout), heard and in
+         * its own dust, and no next one climbs out while this is held. Once
+         * released, the fight goes on when that bout's own time is up.
+         */
+        fell(clock) {
+            const bout = bouts.at(clock);
+            // Just after the last moment drawn, so the next frame sees it
+            // fall (and hears it).
+            const t = clock - bout.at;
+            felled = fellBout(bout, last !== null && bout.k === boutShown ? Math.max(t, last + 1e-6) : t);
+            held = true;
+        },
+        release() {
+            held = false;
+        },
         /** What it did since this was last asked, for the sound. */
         takeHeard() {
             const out = heard;
@@ -339,6 +362,7 @@ export function createFarFightView(scene, config, { motes = null } = {}) {
         },
         state: () => ({
             bout: boutShown,
+            felled: Boolean(felled),
             phase: now ? now.phase : null,
             place: now ? { x: now.place.x, y: now.place.y, z: now.place.z, heading: now.place.heading } : null,
             firing: firingNow,

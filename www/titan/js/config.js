@@ -1271,7 +1271,11 @@ export const TITAN_CONFIG = Object.freeze({
         searchlights: {
             spots: [{ x: -112, z: -3, bearing: -0.35 }, { x: 116, z: -3, bearing: 0.4 }],
             length: 560, radius: [0.7, 30], fade: 0.12, sides: 14, swing: 0.55, pitch: [0.3, 0.75], rate: [0.19, 0.13],
-            color: 0xcfe0ff, dim: 0.06, bright: 0.42
+            color: 0xcfe0ff, dim: 0.06, bright: 0.42,
+            // Each lamp stands `lift` meters over the berm, and swings from
+            // its sweep on to a titan the line watches (the Apex breaking
+            // ground, config `entrance`) over `turn` seconds, and back.
+            lift: 1.4, turn: 1.2
         },
         // The radar on the control tower: one turn in this many seconds.
         radar: { size: [10, 3, 1.1], lift: 2.4, turn: 5, color: 0x9a968d },
@@ -1605,6 +1609,17 @@ export const TITAN_CONFIG = Object.freeze({
             dust: { puffs: 6, speed: [6, 14], size: [14, 26], life: [5, 8], grow: 2.6, drag: 0.7, wind: 6, color: 0x9d9284 }
         }
     },
+
+    // ---- THE APEX'S ENTRANCE (TASKS T9d, PRD 14.2) ------------------------------
+    //
+    // The first Apex of a run, as it breaks ground, is the line's to answer,
+    // and THE VISITOR KEEPS THE GUN THROUGHOUT: a moment in play, not a
+    // cutscene. The radio says it (hud.js entranceText), the line's siren
+    // wails from where it stands on the line (`siren`), the seat takes a
+    // tremor of `tremor` as it breaks the ground and each moment of its climb
+    // lands `heavier` times as hard, and every gun on the line and both
+    // searchlights are on it while it climbs and for `hold` seconds after.
+    entrance: { hold: 4, tremor: 0.4, heavier: 2, siren: [116, 14, -3] },
 
     // THE OTHER FIGHT (farfight.js, farfightview.js; Steve, 2026-11-25:
     // "another titan fighting another group of soldiers in the
@@ -2584,6 +2599,13 @@ export const TITAN_CONFIG = Object.freeze({
             // up the runway (slowly: a kill at the gun's limit is 65 degrees
             // round) and pulls out through `keys`.
             follow: { hold: 1.4, until: 3.9, pitch: 0.035 },
+            // THE OTHER FIGHT IS WON TOO (Steve's look at the win: "could we
+            // make the titan in the background also fall to the ground?"):
+            // the titan in the city falls `city` seconds in, as the camera
+            // turns up the runway and before it pulls out, so its fall is in
+            // the frame, and lies there under the card. Under calm, as the
+            // card comes up, if that is sooner.
+            city: 5,
             keys: [
                 // (Far enough out that the curve leaving the seat at rest
                 // does not first dip and drift forward: a first stretch much
@@ -3330,6 +3352,17 @@ export const TITAN_CONFIG = Object.freeze({
                     { noise: 'lowpass', hz: 700, to: 110, glide: 0.6, q: -3, gain: 0.65, attack: 0.002, decay: 1.2 },
                     { noise: 'bandpass', hz: 520, q: 0.9, gain: 0.32, attack: 0.004, decay: 0.45 },
                     { noise: 'bandpass', hz: 2400, q: 1.6, gain: 0.22, attack: 0.0005, decay: 0.07 }
+                ]
+            },
+            // THE LINE'S SIREN as the Apex breaks ground (config `entrance`):
+            // two long wails, rising and falling, from along the line.
+            siren: {
+                bus: 'world', keep: true, gap: 0, ref: 200, wet: 0.6, loud: true,
+                vary: { pitch: 0, level: 0 },
+                layers: [
+                    { tone: true, wave: 'triangle', hz: 300, to: 720, glide: 1.6, gain: 0.16, attack: 0.4, hold: 1.4, decay: 1.4 },
+                    { tone: true, wave: 'sawtooth', hz: 300, to: 720, glide: 1.6, through: { type: 'bandpass', hz: 900, q: 1.2 }, gain: 0.05, attack: 0.4, hold: 1.4, decay: 1.4 },
+                    { tone: true, wave: 'triangle', hz: 300, to: 720, glide: 1.6, gain: 0.15, at: 3.2, attack: 0.4, hold: 1.4, decay: 1.8 }
                 ]
             },
             // Brought to a knee (`stagger`): a groan, and stone grinding.

@@ -835,6 +835,31 @@ describe('the loss on the page', () => {
         expect(main.getState().ending.t).toBe(t);
     });
 
+    test('THE LINE FIGHTS TO THE LAST (TASKS T9c): while it charges, what is left of the line is on it and firing, and the trench aims at it; and all of it falls quiet once its foot is down', async () => {
+        await boot();
+        play(1 / 60);
+        const plan = main.getState().ending.plan;
+        const fired = main.getState().ambient.rounds;
+        let aimed = 0;
+        let aiming = false;
+        let frames = 0;
+        while (main.getState().ending.t < plan.dark - 0.05) {
+            main.frame(1 / 60);
+            frames += 1;
+            const s = main.getState();
+            if (s.ambient.aimedAt === plan.id) aimed += 1;
+            if (s.soldiers.aiming) aiming = true;
+        }
+        expect(aimed).toBeGreaterThan(frames * 0.8);
+        expect(main.getState().ambient.rounds).toBeGreaterThan(fired);
+        expect(aiming).toBe(true);
+        play(plan.card - main.getState().ending.t + 0.5);
+        expect(main.getState().ambient.aimedAt).toBe(null);
+        const after = main.getState().ambient.rounds;
+        play(1);
+        expect(main.getState().ambient.rounds).toBe(after);
+    });
+
     test('ONE CAUGHT FAR OUT RUNS (`&range=500`): more strides, quicker, flattening what it runs over, and the card still inside ten seconds', async () => {
         await boot({ search: '?ending=lost&range=500' });
         const flat = main.getState().flattened;

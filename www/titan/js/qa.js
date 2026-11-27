@@ -83,6 +83,8 @@
  *                               loss's shot played (T9c). `&at=` holds it
  *   ?ending=lost&felled=0       the same with that many felled (up to one
  *                               fewer than the difficulty's titans)
+ *   ?entrance                   a run of the difficulty's Apex alone, released
+ *                               at once, the gun live: its entrance (T9d)
  *   ?ending=lost&range=500      the line falls while the nearest titan is
  *                               still that many meters out, so it has that
  *                               far to charge
@@ -123,7 +125,7 @@ export const NO_QA = Object.freeze({
     start: null, difficulty: null, card: null, end: null, strike: null, weapon: null, shot: null,
     weather: null, flash: null, wheel: null, thin: false, ambient: null, fogOn: false, death: null, rise: null,
     zoom: null, yaw: null, sound: false, board: false, navy: false, bombers: false, farfight: null, intro: null,
-    ending: null
+    ending: null, entrance: null
 });
 
 const DIFFICULTIES = ['easy', 'medium', 'hard', 'chaos'];
@@ -213,6 +215,9 @@ export function qaOptions(search, config) {
         bombers: params.has('bombers'),
         // The other fight: at once, or that many seconds in.
         farfight: params.has('farfight') ? (/^\d{1,3}$/.test(params.get('farfight') || '') ? Number(params.get('farfight')) : 0) : null,
+        // The Apex's entrance (TASKS T9d): a run of the difficulty's Apex
+        // alone, released at once.
+        entrance: params.has('entrance') ? true : null,
         intro: introOf(params, config),
         ending: endingOf(params)
     };
@@ -252,7 +257,7 @@ function introOf(params, config) {
  *  to be looked at: each skips the opening. The opening's own, the
  *  readout, the sound, the board and the difficulty do not. */
 const ELSEWHERE = ['pose', 'stage', 'walk', 'start', 'card', 'end', 'strike', 'weapon', 'weather', 'flash', 'wheel',
-    'ambient', 'death', 'rise', 'zoom', 'yaw', 'farfight', 'ending'];
+    'ambient', 'death', 'rise', 'zoom', 'yaw', 'farfight', 'ending', 'entrance'];
 
 /** Whether the address opens the page on something other than the opening. */
 export function opensElsewhere(qa) {

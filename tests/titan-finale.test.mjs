@@ -559,6 +559,49 @@ describe('the ending on the page', () => {
         }
     });
 
+    test('THE OTHER FIGHT IS WON TOO (Steve: "could we make the titan in the background also fall to the ground?"): the titan in the city falls at `city` seconds, lies there under the card, and is not back up after', async () => {
+        await boot({ search: '?ending=won&farfight=60' });
+        play(1 / 60);
+        let s = main.getState();
+        expect(s.farFight.phase).toBe('fight');
+        expect(s.ending.city).toBe(false);
+        play(W.city - 0.1);
+        expect(main.getState().farFight).toMatchObject({ phase: 'fight', felled: false });
+        play(0.2);
+        s = main.getState();
+        expect(s.ending.city).toBe(true);
+        expect(s.farFight).toMatchObject({ felled: true, phase: 'fall', firing: 0 });
+        play(CONFIG.fall.seconds + 0.5);
+        expect(main.getState().farFight.phase).toBe('lie');
+        play(W.card - W.city);
+        expect(cardsUp()).toEqual(['end']);
+        expect(main.getState().farFight).toMatchObject({ felled: true, phase: 'lie' });
+        // Its fall comes before the camera pulls out, so it is seen.
+        expect(W.city + CONFIG.fall.seconds).toBeLessThan(W.card);
+        expect(W.city).toBeGreaterThan(W.follow.until);
+        // A new run lets the fight go on, but not by standing that one up.
+        dom.el('again-btn').click();
+        play(1);
+        expect(['lie', null]).toContain(main.getState().farFight.phase);
+    });
+
+    test('UNDER CALM THE OTHER FIGHT\'S TITAN FALLS AS THE CARD COMES UP, and before a fight has begun none ever climbs out', async () => {
+        await boot({ search: '?ending=won&farfight=60', reduced: true });
+        play(1 / 60);
+        play(W.calm.card + 0.05);
+        expect(main.getState().ending.city).toBe(true);
+        expect(main.getState().farFight).toMatchObject({ felled: true, phase: 'fall' });
+        dom.uninstall();
+        // (The first bout begins six seconds into the setting's clock.)
+        await boot();
+        play(1 / 60);
+        play(W.card + 0.1);
+        expect(main.getState().farFight.felled).toBe(true);
+        play(CONFIG.farfight.first + 2);
+        expect(main.getState().farFight.phase).toBeNull();
+        expect(main.getState().farFight.breaches.open).toBe(0);
+    });
+
     test('PLAY AGAIN AND CHANGE DIFFICULTY LEAVE IT BEHIND: no ending, the storm\'s own look, and the HUD whole', async () => {
         await boot();
         play(1);

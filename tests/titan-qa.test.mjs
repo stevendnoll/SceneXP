@@ -89,7 +89,8 @@ describe('what an address asks for', () => {
             pose: 'walker', distance: 200, look: 'up', stage: null, walk: null, fog: false, stats: true, frozen: true,
             start: null, difficulty: null, card: null, end: null, strike: null, weapon: null, shot: null,
             weather: null, flash: null, wheel: null, thin: false, ambient: null, fogOn: false, death: null, rise: null,
-            zoom: null, yaw: null, sound: false, board: false, navy: false, bombers: false, farfight: null, intro: null, ending: null
+            zoom: null, yaw: null, sound: false, board: false, navy: false, bombers: false, farfight: null, intro: null, ending: null,
+            entrance: null
         });
         expect(ask('?look=down').look).toBeNull();
     });
@@ -438,6 +439,13 @@ describe('the endings\' addresses (TASKS T9b, T9c)', () => {
         expect(ask('?ending=lost&felled=12').ending.felled).toBe(12);
         for (const raw of ['-1', '2.5', '100', 'many', '']) expect([raw, ask(`?ending=lost&felled=${raw}`).ending.felled]).toEqual([raw, null]);
         expect(ask('?ending=won&felled=3').ending.felled).toBeNull();
+    });
+
+    test('?entrance is a run of the Apex alone (TASKS T9d), and it opens on that, not on the opening', () => {
+        expect(ask('?entrance').entrance).toBe(true);
+        expect(ask('?entrance=1').entrance).toBe(true);
+        expect(ask('').entrance).toBeNull();
+        expect(opensElsewhere(ask('?entrance'))).toBe(true);
     });
 
     test('A LOSS\'S &range=N says how far out the nearest titan is when the line falls, 100 to 699 meters; a win has none', () => {

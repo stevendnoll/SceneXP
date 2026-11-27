@@ -450,6 +450,8 @@ export function hearSetting(hearing, happenings, listener, S, { time = 0, pieces
         // roaring as it charges, and its foot coming down on the gun.
         else if (one.kind === 'mount') say('mount', one.point);
         else if (one.kind === 'charge') say('roar', one.point);
+        // The line's siren, as the Apex breaks ground (TASKS T9d).
+        else if (one.kind === 'siren') say('siren', one.point);
         else if (one.kind === 'stomp') say('stomp', one.point);
         else if (one.kind === 'farshot') say('howitzer', one.point);
         else if (one.kind === 'farfall') say('collapse', one.point);

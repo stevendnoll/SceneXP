@@ -28,7 +28,7 @@
 
 import { buildOf, jointsOf } from './rig.min.js';
 import {
-    walkPlacement, standStance, stancePose, kneelPose, blendPose, rootFor, fallPlacement, risePlacement, smooth
+    walkPlacement, standStance, stancePose, kneelPose, blendPose, rootFor, fallPlacement, risePlacement, sinkPlacement, smooth
 } from './gait.min.js';
 import { riseSeconds, stanceOf, kneelWeight, fallWeight } from './titans.min.js';
 import { seeded } from './stone.min.js';
@@ -218,6 +218,23 @@ export function createBouts(config) {
     };
 }
 
+/**
+ * THE BOUT BROUGHT TO AN END `t` seconds into it (TASKS T9b, Steve's look at
+ * the win: "could we make the titan in the background also fall to the
+ * ground?"): its titan falls there and then, from whatever it was doing, as
+ * if its soldiers had brought it down as the visitor's last fell. One still
+ * climbing out of the ground sinks back into it. A bout whose titan is
+ * already falling or down is left as it is, and one not yet begun never
+ * climbs out at all (`never`).
+ */
+export function fellBout(bout, t) {
+    if (!(t < bout.fallAt)) return bout;
+    // One not yet begun never begins.
+    if (t < 0) return { ...bout, fallAt: -Infinity, wear: bout.fallAt, sinks: false, never: true };
+    // (Worn down as it was going to be, so its seams and plates do not jump.)
+    return { ...bout, fallAt: t, wear: bout.fallAt, sinks: t < bout.rise };
+}
+
 /** A standing pose at `at`, facing `heading`, its left foot planted. */
 function standing(build, pose, heading, at) {
     const spot = { x: at.x + Math.cos(heading) * build.hipHalf, z: at.z - Math.sin(heading) * build.hipHalf };
@@ -291,7 +308,7 @@ export function titanAt(bout, t, config) {
     const F = config.farfight;
     if (t < 0 || t >= bout.fallAt + bout.fallSeconds + bout.lie) return null;
     const lift = (placed) => ({ ...placed.place, y: placed.place.y + bout.ground });
-    const fought = clamp01((t - bout.rise) / Math.max(1e-6, bout.fallAt - bout.rise));
+    const fought = clamp01((t - bout.rise) / Math.max(1e-6, (bout.wear || bout.fallAt) - bout.rise));
     if (t < bout.fallAt) {
         const placed = alive(bout, t, config);
         const phase = t < bout.rise ? 'rise' : 'fight';
@@ -301,10 +318,13 @@ export function titanAt(bout, t, config) {
             out: phase === 'fight' || t / bout.rise >= F.outAt
         };
     }
-    // Brought down where it stood, onto its face, away from the seat.
+    // Brought down where it stood, onto its face, away from the seat (or,
+    // felled while still climbing out, back into the ground: fellBout).
     const from = alive(bout, bout.fallAt - 1e-6, config);
     const fall = { t: t - bout.fallAt, seconds: bout.fallSeconds };
-    const placed = fallPlacement(bout.build, from, 'crumple', bout.side, fallWeight(fall), config.gait);
+    const placed = bout.sinks
+        ? sinkPlacement(bout.build, from, fallWeight(fall), config.gait)
+        : fallPlacement(bout.build, from, 'crumple', bout.side, fallWeight(fall), config.gait);
     return {
         phase: fall.t < fall.seconds ? 'fall' : 'lie', pose: placed.pose, place: lift(placed), planted: null,
         share: 0, crumble: clamp01((fall.t - fall.seconds) / bout.lie), out: false

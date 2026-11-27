@@ -31,7 +31,7 @@ export const AT_GUN = Object.freeze([
 export const ON_FIELD = Object.freeze([
     'stone', 'dirt', 'blast', 'bomb', 'footfall', 'rumble', 'breach', 'roar', 'heave', 'groan',
     'death', 'fall', 'hurl', 'shatter', 'impact', 'neighbor', 'howitzer', 'naval', 'launch', 'shellfall', 'collapse', 'thunder',
-    'starburst'
+    'starburst', 'siren'
 ]);
 export const MOVING = Object.freeze(['jet', 'incoming', 'airliner', 'drone']);
 /** The three distances a field voice is played at, in meters, and the

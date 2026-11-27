@@ -30,9 +30,9 @@
  */
 
 import {
-    createAmbient, stepAmbient, hushed, rocketAt, aircraftOf, wreckageAt, gunTarget, aimTo, turnToward, roundsBy,
+    createAmbient, stepAmbient, hushed, rocketAt, aircraftOf, wreckageAt, gunTarget, aimTo, turnToward, roundsBy, beamOn,
     roundTo, gunPoint, emberSpots, emberPositions, blowOf, lightShare, recoilAt, sandbagSpots, puffsBy, arcLength,
-    puffAt, puffsOf, flameAt, beamAim, beamShare, radarTurn, windsockAt, createGulls, stepGulls, gullAt,
+    puffAt, puffsOf, flameAt, beamShare, radarTurn, windsockAt, createGulls, stepGulls, gullAt,
     gunLost, lightLost
 } from './ambient.min.js';
 import { createTracers, createBursts, glowTexture, billboardMatrix } from './effects.min.js';
@@ -173,7 +173,7 @@ export function createAmbientView(scene, config, { mobile = false, motes = null 
     const lights = L.spots.map((spot) => {
         const lamp = new THREE.Group();
         lamp.name = 'searchlight';
-        lamp.position.set(spot.x, config.world.ridge.top + 1.4, spot.z);
+        lamp.position.set(spot.x, config.world.ridge.top + L.lift, spot.z);
         lamp.rotation.order = 'YXZ';
         part(lamp, steel, [1.6, 1.6, 1.8], [0, 0, 0], 'searchlight-housing');
         const material = new THREE.MeshBasicMaterial({
@@ -357,6 +357,11 @@ export function createAmbientView(scene, config, { mobile = false, motes = null 
      */
     // Whether the transport was drawn this frame.
     let flown = false;
+    // How far the searchlights have swung from their sweep on to a titan
+    // the line watches, the point they light, and the titan the guns are on.
+    let lean = 0;
+    let watched = null;
+    let aimedAt = null;
     function sync({ time, delta, titans, steps = [], strength, wind = 0, dark = 0, calm = false, strikeAt = null, losses = 0, away = 0 }) {
         const on = strength > 0;
         quiet = hushed(titans);
@@ -368,6 +373,7 @@ export function createAmbientView(scene, config, { mobile = false, motes = null 
 
         // The neighbors: turn to the nearest emerged titan, and fire at it.
         const target = on ? gunTarget(titans) : null;
+        aimedAt = target && target.id !== undefined ? target.id : null;
         out = 0;
         for (const gun of guns) {
             if (gunLost(gun.index, losses, A.losses)) {
@@ -522,9 +528,14 @@ export function createAmbientView(scene, config, { mobile = false, motes = null 
         smoke.instanceMatrix.needsUpdate = true;
         if (smoke.instanceColor) smoke.instanceColor.needsUpdate = true;
 
-        // The searchlights, the radar and the windsock.
+        // The searchlights, the radar and the windsock. A titan the line is
+        // told to watch (the Apex breaking ground, TASKS T9d) has every lamp
+        // swung on to it over `turn` seconds, and back to sweeping after.
+        const watch = titans.find((titan) => titan.focus && titan.living) || null;
+        lean = Math.max(0, Math.min(1, lean + (watch ? 1 : -1) * delta / L.turn));
+        if (watch) watched = watch.chest;
         lights.forEach((one, i) => {
-            const aim = beamAim(i, time, L);
+            const aim = beamOn(i, time, L, watched, lean, config.world.ridge.top);
             one.lamp.rotation.set(aim.pitch, -aim.yaw, 0);
             const share = on && !lightLost(i, losses, A.losses) ? beamShare(dark, L) : 0;
             one.beam.visible = share > 0;
@@ -643,6 +654,10 @@ export function createAmbientView(scene, config, { mobile = false, motes = null 
         },
         state: () => ({
             hush: quiet,
+            // How far the lamps have swung on to a titan the line watches,
+            // and the titan the guns are on.
+            lean,
+            aimedAt,
             // Whether the transport is drawn this frame.
             transport: flown,
             begun: state.begun,

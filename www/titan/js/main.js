@@ -98,7 +98,7 @@ import { createNavyView } from './navyview.min.js';
 import { createBomberView } from './bomberview.min.js';
 import { createFarFightView } from './farfightview.min.js';
 import { createMoteView } from './moteview.min.js';
-import { footfallOf, breachOf, shatterOf, impactOf, fallOf, plateOf, chunksOf, blastOf, moteAt } from './motes.min.js';
+import { footfallOf, breachOf, climbDustOf, shatterOf, impactOf, fallOf, plateOf, chunksOf, blastOf, moteAt } from './motes.min.js';
 import { fallPlan } from './skyline.min.js';
 import { createBreachView } from './breachview.min.js';
 import { createShake, kick, stepShake, offsetOf, footJolt, breachJolt, joltAt } from './shake.min.js';
@@ -116,7 +116,8 @@ import { createGovernor, askFlash, resetGovernor } from './comfort.min.js';
 import { createAim } from './aim.min.js';
 import {
     createHud, projectToFrame, aimOfFrame, clockText, levelName, weaponName, callText, refusalText,
-    strikeText, sentencesFor, resultDetail, accuracyOf, awayText, awayLine, blastText, blastTold, hazardName, moreText, shownText
+    strikeText, sentencesFor, resultDetail, accuracyOf, awayText, awayLine, blastText, blastTold, hazardName, moreText, shownText,
+    entranceText, sideOf
 } from './hud.min.js';
 import { createTeach, stepTeach, factsOf, promptText, howToPlay } from './teach.min.js';
 import { createStore } from './store.min.js';
@@ -185,6 +186,15 @@ let opening = null;
 let ending = null;
 // What the ending's shells did this frame, for the sound.
 let shellsHeard = [];
+// THE APEX'S ENTRANCE (TASKS T9d): the first Apex of the run, from the
+// moment it is released until `until` on the rules' clock, while the line
+// is on it; null until one comes. And what the line sounds for it.
+let entrance = null;
+let sounded = [];
+// How many puffs of dust each titan climbing out of the ground has rolled
+// out of its pit so far (motes.js climbDustOf), by its id, and in all.
+const puffed = new Map();
+let climbPuffs = 0;
 let views = [];
 let build = null;
 let lane = null;
@@ -619,6 +629,14 @@ function openFirst() {
         stageEnding(qa.ending);
         return;
     }
+    if (qa.entrance) {
+        // A run of the difficulty's Apex alone, released at once, to see
+        // the line answer it (TASKS T9d). Never reached by a visitor.
+        const list = CONFIG.waves[state.difficulty];
+        const apex = { ...list[list.length - 1], gap: 0 };
+        startRun(state.difficulty, { rules: { ...CONFIG, waves: { ...CONFIG.waves, [state.difficulty]: [apex] } } });
+        return;
+    }
     if (qa.end) {
         result = sampleResult(qa.end);
         state.phase = qa.end;
@@ -902,6 +920,12 @@ function stepEnding(delta) {
     state.weather = at.weather;
     state.clearing = at.clearing;
     if (ending.kind === 'lost') finaleView.shadeTo(at.shade);
+    // A win brings the other fight's titan down too (config `finale.won.city`),
+    // or as the card comes up under calm, if that is sooner.
+    if (ending.kind === 'won' && !ending.city && ending.t >= Math.min(CONFIG.finale.won.city, cardOf(ending))) {
+        farFight.fell(sceneTime);
+        ending.city = true;
+    }
     // Each thrown as of its own moment, so one a skip passed over is as old
     // as it would have been.
     while (ending.launched < ending.groups.length && ending.groups[ending.launched].after <= ending.t) {
@@ -937,6 +961,8 @@ function skipEnding() {
 function leaveEnding() {
     if (ending) seatTheCamera();
     if (finaleView) finaleView.reset();
+    // The other fight goes on, once the titan it lost is gone.
+    if (farFight) farFight.release();
     ending = null;
     state.clearing = 0;
     showSkipEnding(false);
@@ -1430,6 +1456,8 @@ function startRun(difficulty, { skip = 0, rules = CONFIG } = {}) {
     was.clear();
     now.clear();
     assigned.clear();
+    entrance = null;
+    puffed.clear();
     for (const view of views) view.group.visible = false;
     bursts.clear();
     strikeView.clear();
@@ -1767,6 +1795,9 @@ function handle(events, healthBefore) {
                 // A rocket's blast.
                 weaponView.blast(event.point, askFlash(flashes, sim.state.time, 'visitor', CONFIG.comfort));
                 break;
+            case 'released':
+                if (!entrance && event.kind === 'apex' && state.phase === 'playing') beginEntrance(event);
+                break;
             case 'breach':
                 breakGround(event);
                 break;
@@ -1943,6 +1974,52 @@ function throwUp(list) {
 }
 
 /**
+ * THE APEX'S ENTRANCE (TASKS T9d, PRD 14.2): the first Apex of the run is
+ * released, and the line answers it while the visitor keeps the gun. The
+ * radio says where it is coming up, the siren wails, the seat shakes, and
+ * every gun on the line and both searchlights are on it (`focus`, below)
+ * until it has climbed out and `entrance.hold` seconds more.
+ */
+function beginEntrance(event) {
+    const titan = sim.state.titans.find((one) => one.id === event.id);
+    if (!titan) return;
+    const E = CONFIG.entrance;
+    // (`heard`, the sirens handed to the hearing, and `harder`, the moments
+    // of its climb that landed harder, are counted for the suite.)
+    entrance = { id: titan.id, at: sim.state.time, until: sim.state.time + titan.rise + E.hold, heard: 0, harder: 0 };
+    const from = titan.lane.from;
+    hud.notice(entranceText(sideOf(Math.atan2(from.x, -from.z))), clock);
+    sounded.push({ kind: 'siren', point: E.siren.slice() });
+    if (!isCalm()) kick(shake, E.tremor);
+}
+
+/** Whether the line is on titan `id` now: the Apex's entrance. */
+function inFocus(id) {
+    return Boolean(entrance && entrance.id === id && sim && sim.state.time < entrance.until);
+}
+
+/**
+ * DUST ROLLING OUT OF THE PIT while each titan climbs out of the ground: a
+ * puff every `motes.breach.every` seconds of its climb (motes.js
+ * climbDustOf), as the other fight's titan has had since T9a. Each puff
+ * once, counted by the titan, so a frame that brings several due throws
+ * each of them and a titan never throws one twice.
+ */
+function climbDust() {
+    const B = CONFIG.motes.breach;
+    for (const titan of sim.state.titans) {
+        if (titan.state !== 'rising' || titan.fall) continue;
+        const due = Math.floor(Math.min(titan.t, titan.rise) / B.every);
+        let done = puffed.has(titan.id) ? puffed.get(titan.id) : 0;
+        for (; done < due; done++) {
+            throwUp(climbDustOf(titan.lane.from, titan.build.height, titan.id * 6151 + done + 1, B, shareNow()));
+            climbPuffs += 1;
+        }
+        puffed.set(titan.id, done);
+    }
+}
+
+/**
  * A moment of a titan's climb out of the ground (titans.js `breach`): the
  * ground is broken there, slabs and dust go up, and a light the color of
  * its seams comes up out of the pit.
@@ -1954,7 +2031,10 @@ function breakGround(event, climber = null) {
     throwUp(breachOf(spot, event.height, event.moment, seedOf(), CONFIG.motes.breach, shareNow()));
     if (!isCalm() && (event.moment === 'crack' || event.moment === 'heave')) breaches.light(spot, event.height);
     // A tremor, even from that far: the heave most of all.
-    kick(shake, breachJolt(event.range, event.height, CONFIG.shake) * (event.moment === 'heave' ? 1 : 0.5));
+    // (The Apex's entrance lands each moment harder: config `entrance`.)
+    const heavier = entrance && entrance.id === event.id ? CONFIG.entrance.heavier : 1;
+    if (heavier !== 1) entrance.harder += 1;
+    kick(shake, breachJolt(event.range, event.height, CONFIG.shake) * (event.moment === 'heave' ? 1 : 0.5) * heavier);
     // And as it heaves itself out, the city behind it gives way: a tower
     // comes down, and for the apex several, one after another.
     if (event.moment === 'heave') {
@@ -2027,7 +2107,10 @@ function drawTitans(share, view) {
         const chest = [(joints.waist[0] + joints.neckBase[0]) / 2, (joints.waist[1] + joints.neckBase[1]) / 2, (joints.waist[2] + joints.neckBase[2]) / 2];
         const out = isLiving(titan) && (state.foggy ? titan.stage === 'emerged' : head[1] > CONFIG.line.outAbove);
         const aimed = chest[1] > CONFIG.line.chestAbove ? chest : [head[0], Math.max(1, head[1] - CONFIG.line.belowHead), head[2]];
-        watched.push({ living: isLiving(titan), out, stage: titan.stage, range: titan.range, chest: aimed });
+        // (A lost run's charging titan is no longer walking its lane, so
+        // how far out it is comes from where it is: charge.js.)
+        const range = titan.charge ? Math.hypot(joints.pelvis[0], joints.pelvis[2]) : titan.range;
+        watched.push({ id: titan.id, living: isLiving(titan), out, stage: titan.stage, range, chest: aimed, focus: inFocus(titan.id) });
     }
     // A view whose titan the rules have forgotten is free again.
     for (const [id, target] of assigned) {
@@ -2076,6 +2159,7 @@ function frameGame(delta, pointed) {
             for (const titan of sim.state.titans) now.set(titan.id, sim.placed(titan));
             const events = sim.drain();
             if (events.length) handle(events, healthBefore);
+            climbDust();
         }
         // The strike's clock: the rules' while they are counting, and the
         // frames' once the run is decided (see the head of this file).
@@ -2277,6 +2361,13 @@ function frameSetting(delta) {
     }
     const weather = weatherAt(state.weather, CONFIG.weather);
     if (playing && run.radio.strike) strikeLands = run.radio.strike.lands / HZ;
+    // THE LINE FIGHTS TO THE LAST (TASKS T9c): while a lost run's titan
+    // charges the gun, the neighboring guns, the howitzers, the warship and
+    // the soldiers are told of it alone, and fire on it until its foot
+    // comes down.
+    const charging = Boolean(ending && ending.kind === 'lost' && ending.plan && ending.t < ending.plan.dark);
+    const fought = playing ? watched : (charging ? watched.filter((one) => one.id === ending.plan.id) : []);
+    const felt = playing || charging ? footfalls : [];
     state.flash = storm.sync({
         time: stormTime,
         weather,
@@ -2305,8 +2396,8 @@ function frameSetting(delta) {
     ambient.sync({
         time: stormTime,
         delta: moved,
-        titans: playing ? watched : [],
-        steps: playing ? footfalls : [],
+        titans: fought,
+        steps: felt,
         strength: strengthOf(qa.ambient, { mobile: state.mobile, calm: isCalm() }, CONFIG.ambient),
         wind: weather.wind,
         dark: weather.dark,
@@ -2323,7 +2414,7 @@ function frameSetting(delta) {
         time: stormTime,
         clock: sceneTime,
         delta: moved,
-        titans: playing ? watched : [],
+        titans: fought,
         strength: strengthOf(qa.ambient, { mobile: state.mobile, calm: isCalm() }, CONFIG.ambient),
         calm: isCalm()
     });
@@ -2333,7 +2424,7 @@ function frameSetting(delta) {
         time: stormTime,
         clock: sceneTime,
         delta: moved,
-        titans: playing ? watched : [],
+        titans: fought,
         strength: strengthOf(qa.ambient, { mobile: state.mobile, calm: isCalm() }, CONFIG.ambient),
         calm: isCalm(),
         sea: weather.sea
@@ -2357,8 +2448,8 @@ function frameSetting(delta) {
     // a screenshot address has put in front of them.
     soldiers.sync({
         time: stormTime,
-        titans: playing ? watched : (state.mode === 'game' ? [] : [{ living: true, out: true, range: state.range }]),
-        steps: playing ? footfalls : [],
+        titans: playing || charging ? fought : (state.mode === 'game' ? [] : [{ living: true, out: true, range: state.range }]),
+        steps: felt,
         fell,
         calm: isCalm(),
         lost: soldiersLost(losses, CONFIG.ambient.losses),
@@ -2385,10 +2476,12 @@ function frameSetting(delta) {
 function hearTheSetting() {
     const happenings = [
         ...ambient.takeHeard(), ...line.takeHeard(), ...storm.takeHeard(), ...navy.takeHeard(), ...bombers.takeHeard(),
-        ...farFight.takeHeard(), ...toppled, ...shellsHeard
+        ...farFight.takeHeard(), ...toppled, ...shellsHeard, ...sounded
     ];
     toppled = [];
     shellsHeard = [];
+    sounded = [];
+    if (entrance) entrance.heard += happenings.filter((one) => one.kind === 'siren').length;
     if (ending) ending.heard += happenings.filter((one) => ['shell', 'starburst', 'mount', 'charge', 'stomp'].includes(one.kind)).length;
     if (!happenings.length || !audio.isOn()) return;
     audio.play(hearSetting(hearing, happenings, listener(), CONFIG.sound, {
@@ -2587,6 +2680,7 @@ export function getState() {
         ending: ending ? {
             ...shotAt(ending),
             kind: ending.kind, held: ending.held, over: ending.over, calm: ending.calm,
+            city: Boolean(ending.city),
             plan: ending.plan ? {
                 id: ending.plan.id, strides: ending.plan.strides, step: ending.plan.step, pace: ending.plan.pace,
                 run: ending.plan.run, stampAt: ending.plan.stampAt, dark: ending.plan.dark, card: ending.plan.card
@@ -2600,6 +2694,8 @@ export function getState() {
             dust: ending.groups.reduce((sum, group) => sum + group.list.filter((one) => !one.hot).length, 0)
         } : null,
         finale: finaleView ? finaleView.state() : null,
+        entrance: entrance ? { ...entrance, on: inFocus(entrance.id) } : null,
+        climbPuffs,
         // How far a won run's clear day has come on the bay (sea.js).
         bay: sea ? sea.day() : 0,
         death: dying ? { fall: dying.fall.kind, crumble: crumbleOf(dying.fall, CONFIG.fall.lie), gone: dying.gone } : null,
