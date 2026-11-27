@@ -135,6 +135,22 @@ export const TITAN_CONFIG = Object.freeze({
         // (Seconds a titan takes to ease to standing when the line falls,
         // gait.js settlePlacement, TASKS T9c.)
         settle: 1.6,
+        // THE STAMP THAT ENDS A LOST RUN (gait.js stompPose, TASKS T9c):
+        // from standing square, the other foot raised `lift` of the leg,
+        // carried `reach` of the leg ahead, and brought down there, the hips
+        // following it `shift` of the way and sinking `drop` of the leg. The
+        // chest and the head bow by `chest` and `head` radians to look down
+        // at what it is about to step on, and the arms swing `arm` against
+        // the legs. When, as shares of the stamp: the look down over `look`,
+        // the foot rising over `up` and coming forward over `over`, hanging
+        // there, and from `down` coming down, faster and faster, to land at
+        // the end. (When the stamp begins, and how long it takes, are the
+        // ending's: config `finale.lost.stomp`.)
+        stomp: {
+            reach: 0.72, lift: 0.46, shift: 0.5, drop: 0.07,
+            chest: 0.3, head: 0.55, arm: 0.4,
+            look: [0, 0.35], up: [0.1, 0.55], over: [0.14, 0.64], down: 0.72
+        },
         ease: 0.35,
         lift: 0.11,
         armSwing: 0.55,
@@ -2605,69 +2621,57 @@ export const TITAN_CONFIG = Object.freeze({
             }
         },
 
-        // A LOSS (TASKS T9c, PRD 13.1, finale.js lostAt): about seven
-        // seconds from the blow that ends the line. Not slowed.
+        // A LOSS (TASKS T9c, PRD 13.1, finale.js lostAt): about six seconds
+        // from the blow that ends the line, not slowed. (Steve's look at the
+        // first two cuts, a dust wash, a climb over the line and a convoy
+        // flying out: "The animation just doesn't really make sense... How
+        // about... the camera lying on the ground looking up at the titan,
+        // and then... the titan step on the camera and end with that?")
         lost: {
-            // The card, and with no titan felled (nothing to turn to) sooner.
-            card: 7.6,
-            cardNone: 6.0,
             // Under calmer effects or reduced motion: the seat as it was, the
-            // wash faded up to `thick` over `wash`, the card at the old moment.
-            // The rain lets up over `rain`, as the wash does.
-            calm: { card: 2.6, wash: [0.2, 2.0], thick: 0.7, rain: [0.2, 2.0] },
+            // frame fading to dark over `shade`, the card at `card`. (And the
+            // card's moment for a loss with no titan left standing to stamp.)
+            calm: { card: 2.6, shade: [0.2, 2.0] },
             hud: [0.1, 0.8],
             // THE MOUNT GIVES WAY `at` seconds in, over `seconds`: the eye
             // drops `drop` meters, tips `pitch` and turns `yaw` radians and
             // rolls `roll`, past where it comes to rest by `back` (finale.js
-            // lurch). The gun goes down with it. It is level again `level`
-            // seconds after the camera begins to `rise` out.
+            // lurch). The gun goes down with it.
             tip: { at: 0.12, seconds: 0.75, back: 1.2, drop: 0.9, pitch: -0.16, yaw: 0.05, roll: 0.2 },
             gun: [0.15, 0.75],
-            rise: 1.3,
-            level: 1.4,
-            // THE WASH: up over the frame over `rise` to `thick`, and as the
-            // camera climbs out, thinned to `left` and sunk to `sink` of the
-            // frame over `thin`. The dust's hue (`color`), as bright as
-            // `under` of the haze: a darkening, never a flash.
-            wash: { rise: [0.2, 1.4], thick: 0.92, thin: [2.7, 4.4], left: 0.2, sink: 0.45, color: 0x8f7758, under: 0.7 },
-            // The crews pull back under the dust: the trench is empty from here.
-            crews: 1.5,
-            // THE RAIN LETS UP UNDER THE DUST, from all of it to none over
-            // `rain`, while the wash covers the frame: the rain is a box of
-            // air round the seat (`weather.rainfall`), and the climb would
-            // see it from outside. Gone before the camera leaves the box,
-            // so the dust clears on a quiet field.
-            rain: [1.4, 2.1],
-            // THROUGH THE DUST, up and back over the line to the titans at
-            // it. Turned to face the field while the dust is thickest, so a
-            // last blow taken at the end of the gun's swing is not a whip
-            // pan anybody watches, and then climbing level, to rest far
-            // enough back that an apex at the line (two hundred meters) is
-            // in the frame from its feet to its head.
-            keys: [
-                { t: 2.6, eye: [0, 20, 16], look: [0, 26, -400] },
-                { t: 3.8, eye: [0, 40, 62], look: [0, 50, -420] },
-                { t: 5.1, eye: [-4, 74, 138], look: [-10, 66, -500] }
-            ],
-            // WHAT IT WAS FOR: turned up to the convoy, aimed where its middle
-            // will be `lead` seconds on, the lens easing in to `zoom` so a
-            // transport reads as one, but never so far that the convoy is
-            // not all within `fit` of the narrowest frame (finale.js
-            // fitZoom). One long turn from the line, so it never comes
-            // faster than can be watched.
-            away: [
-                { t: 7.6, eye: [-16, 84, 160], lead: 0, zoom: 1.6, fit: 0.75, stop: true }
-            ],
-            // THE CONVOY (finale.js convoyAt): rows of `across` on the
-            // background transport's way out, `gap` meters apart, the outer
-            // ones `vee` of a gap back and `apart` meters aside; the last row
-            // `tail` meters along the way at `at` seconds.
-            convoy: { across: 3, gap: 48, vee: 0.35, apart: 34, tail: 240, at: 7.6 },
+            // AND OVER IT GOES: tipped `pitch` further down and rolled `roll`
+            // more over `at`, faster and faster, as the dark closes.
+            fall: { at: [0.5, 0.86], pitch: -0.5, roll: 0.35 },
+            // THE DARK closes over `close` (the camera is on the ground under
+            // it from the end of that) and opens over `open`, a fade both
+            // ways. It comes back AT ONCE as the stamp's sole comes down
+            // over the lens (`stomp.dark`), and stays for the card.
+            shade: { close: [0.5, 0.88], open: [1.45, 2.15] },
+            // ON THE GROUND (finale.js groundOf): where the stamp will come
+            // down, `height` meters up and `toward` meters back toward the
+            // titan from the middle of its sole, aimed at `look` of the
+            // titan's height over its hips, rolled `roll` as a thing dropped
+            // lies, through a lens of `zoom` (wider than the game's: it is
+            // not the gun's) and a near plane of `near` meters. Anything
+            // fallen within `clear` meters of it is not drawn, so a body
+            // lying across the spot is never seen from inside.
+            ground: { height: 0.45, toward: 1.5, look: 0.62, roll: 0.24, zoom: 1, near: 0.25, clear: 45 },
+            // THE STAMP (config `gait.stomp`): it begins at `at`, after the
+            // titan has eased to standing (`gait.settle`), and a walker's
+            // takes `seconds` (a taller titan's longer, finale.js groundOf).
+            // Dark once its sole is `dark` meters over the lens.
+            stomp: { at: 2.5, seconds: 2.9, dark: 2.2 },
+            // The card this long after the dark.
+            hold: 0.9,
             // THE DUST OVER THE LINE (finale.js bankOf): `count` billows along
-            // the trench, thrown from the gun outward over `at` seconds.
+            // the trench and the berm round the gun, thrown from the gun
+            // outward over `at` seconds, so the mount gives way into dust
+            // before the dark closes. Only that long is seen of it, so it is
+            // short-lived, and GONE BEFORE THE DARK OPENS on the ground,
+            // where an outer lane's camera lies twenty meters off the berm.
             bank: {
-                count: 48, x: [-170, 170], y: [1, 7], z: [-28, 22], at: [0.15, 1.3], jitter: 0.25,
-                size: [16, 28], life: [10, 13], grow: 1.6, rise: [0.3, 1.1], drift: 2, drag: 0.6, wind: 2.5,
+                count: 24, x: [-60, 60], y: [1, 6], z: [-8, 22], at: [0.12, 0.5], jitter: 0.15,
+                size: [12, 20], life: [1.2, 1.5], grow: 1.6, rise: [0.3, 1.1], drift: 2, drag: 0.6, wind: 2.5,
                 colors: [0x9c8462, 0x8f7758, 0x7a6850]
             }
         }
@@ -3320,6 +3324,19 @@ export const TITAN_CONFIG = Object.freeze({
                     { tone: true, wave: 'triangle', hz: 140, to: 90, glide: 0.4, gain: 0.12, attack: 0.02, decay: 0.5 },
                     { tone: true, hz: 52, to: 30, glide: 0.35, gain: 0.8, at: 0.22, attack: 0.004, decay: 0.45 },
                     { noise: 'lowpass', hz: 900, to: 160, glide: 0.8, q: -3, gain: 0.5, at: 0.22, attack: 0.003, decay: 0.9 }
+                ]
+            },
+            // A LOST RUN'S LAST SOUND (TASKS T9c): a titan's foot coming down
+            // on the camera, heard from under it. The weight, very low and
+            // long; the ground giving under it; and a short crack, the lens.
+            stomp: {
+                bus: 'world', keep: true, gap: 0, wet: 0.35, loud: true,
+                vary: { pitch: 0.03, level: 0.04 },
+                layers: [
+                    { tone: true, hz: 40, to: 22, glide: 0.7, gain: 0.95, attack: 0.003, decay: 1.1 },
+                    { noise: 'lowpass', hz: 700, to: 110, glide: 0.6, q: -3, gain: 0.65, attack: 0.002, decay: 1.2 },
+                    { noise: 'bandpass', hz: 520, q: 0.9, gain: 0.32, attack: 0.004, decay: 0.45 },
+                    { noise: 'bandpass', hz: 2400, q: 1.6, gain: 0.22, attack: 0.0005, decay: 0.07 }
                 ]
             },
             // Brought to a knee (`stagger`): a groan, and stone grinding.

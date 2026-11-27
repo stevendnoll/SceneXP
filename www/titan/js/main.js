@@ -124,7 +124,7 @@ import { isQaHost, qaOptions, strikeSpot, NO_QA, fpsOf, statsLines, opensElsewhe
 import { createHearing, resetHearing, hear, hearSetting } from './sound.min.js';
 import { createAudio } from './audio.min.js';
 import { introAt, tremorBetween } from './intro.min.js';
-import { wonAt, shellsOf, lostAt, bankOf, washColor } from './finale.min.js';
+import { wonAt, shellsOf, lostAt, bankOf, groundOf, liesOver } from './finale.min.js';
 import { createFinaleView } from './finaleview.min.js';
 
 const LEVELS = ['easy', 'medium', 'hard', 'chaos'];
@@ -168,10 +168,7 @@ const state = {
     skipped: false,
     // How far past the dusk to the clear evening the look is (weather.js
     // lookAt): only a won run's ending moves it.
-    clearing: 0,
-    // How much of the storm's rain still falls, 1 to 0: a lost run's ending
-    // lets it up under the dust (finale.js lostAt).
-    rain: 1
+    clearing: 0
 };
 
 let qa = NO_QA;
@@ -223,7 +220,7 @@ let storm = null;
 // The background: the neighboring guns, the rockets, the aircraft, the
 // wreckage and the embers (ambientview.js).
 let ambient = null;
-// What only the endings draw: a loss's convoy and its dust (finaleview.js).
+// What only the endings draw: a loss's dark (finaleview.js).
 let finaleView = null;
 // The sky and the far horizon (backdropview.js), and the rest of the line:
 // the howitzers, the stores and the helicopters at its flanks (lineview.js).
@@ -455,7 +452,7 @@ async function init() {
         'end-weak', 'end-calls', 'end-best', 'end-best-label', 'again-btn', 'end-note', 'end-level-btn',
         'forget-best-btn', 'end-home-link', 'zoom-btn', 'sound-briefing', 'sound-pause', 'sound-btn',
         'sound-volume', 'sound-volume-value', 'skip-intro-btn', 'intro-caption', 'intro-caption-line', 'intro-announce',
-        'skip-ending-btn', 'dust-wash', 'dust-wash-sheet'
+        'skip-ending-btn', 'ending-shade'
     ];
     for (const id of ids) el[id] = document.getElementById(id);
     el.canvas = el['game-canvas'];
@@ -489,7 +486,7 @@ async function init() {
         mobile: state.mobile, calm: isCalm()
     });
     ambient = createAmbientView(stage.scene, CONFIG, { mobile: state.mobile, motes });
-    finaleView = createFinaleView(stage.scene, CONFIG, { template: ambient.transport, wash: el['dust-wash'], sheet: el['dust-wash-sheet'] });
+    finaleView = createFinaleView({ shade: el['ending-shade'] });
     backdrop = createBackdropView(stage.scene, CONFIG, { mobile: state.mobile });
     line = createLineView(stage.scene, CONFIG, { mobile: state.mobile, motes });
     // `?navy` has the warship fire on its own schedule whether or not a
@@ -802,21 +799,30 @@ function placeCamera(at, delta) {
 function startEnding(kind) {
     const calm = isCalm();
     const F = CONFIG.finale[kind];
+    // A loss's camera goes down under the nearest titan, which stamps on it
+    // (none under calm: that is a still).
+    const ground = kind === 'lost' && !calm ? groundFor() : null;
     ending = {
         kind,
         t: 0,
         calm,
-        // How many titans fell: a loss turns to as many transports.
-        n: sim.state.felled,
         from: { yaw: aim.state.yaw, pitch: aim.state.pitch, zoom: aim.state.zoomNow },
         at: state.weather,
         held: false,
         over: false,
+        ground,
+        // How far through its stamp the titan is, and whether the camera is
+        // on the ground yet, and where (finale.js lostAt).
+        stomp: 0,
+        grounded: false,
+        eye: null,
+        yaw: 0,
+        // The fallen titans not drawn while the camera is down among them.
+        hidden: new Set(),
         // What it throws and is heard doing, each at its moment: a win's
-        // star shells, a loss's dust over the line and its mount giving way.
-        groups: kind === 'won' ? (calm ? [] : shellsOf(F.shells, seedOf(), moteAt, motes.share)) : lossGroups(F, calm),
-        // Whether a loss's trench is empty yet (under the dust).
-        emptied: false,
+        // star shells, a loss's dust over the line, its mount giving way,
+        // and the stamp.
+        groups: kind === 'won' ? (calm ? [] : shellsOf(F.shells, seedOf(), moteAt, motes.share)) : lossGroups(F, calm, ground),
         launched: 0,
         // How many of its shells' launches and bursts were handed to the
         // hearing so far.
@@ -833,25 +839,46 @@ function startEnding(kind) {
     showSkipEnding(true);
 }
 
-/** A loss's dust over the line (none under calm) and its mount, heard
- *  giving way, each at its moment. */
-function lossGroups(F, calm) {
+/** A loss's dust over the line (none under calm), its mount, heard giving
+ *  way, and the stamp, heard as the dark comes down: at the eye, which is
+ *  where the camera is, and so where it is heard from. */
+function lossGroups(F, calm, ground) {
     const mount = { after: F.tip.at, list: [], heard: { kind: 'mount', point: [EYE.x, EYE.y - 3, EYE.z] } };
-    return [...(calm ? [] : bankOf(F.bank, seedOf(), motes.share)), mount].sort((a, b) => a.after - b.after);
+    const stomp = ground ? [{ after: ground.dark, list: [], heard: { kind: 'stomp', point: [EYE.x, EYE.y, EYE.z] } }] : [];
+    return [...(calm ? [] : bankOf(F.bank, seedOf(), motes.share)), mount, ...stomp].sort((a, b) => a.after - b.after);
+}
+
+/**
+ * THE TITAN THAT STAMPS, AND WHERE THE CAMERA LIES (TASKS T9c): the nearest
+ * one standing (not climbing out of the ground), as it will be once eased
+ * to standing where it is, and finale.js groundOf's camera under the foot
+ * it will bring down. None when nothing is left standing: the dark stays.
+ */
+function groundFor() {
+    const near = sim.state.titans.filter((titan) => isLiving(titan) && titan.state !== 'rising').sort((a, b) => a.range - b.range)[0];
+    if (!near) return null;
+    const square = poseOf({ ...near, settle: CONFIG.gait.settle, stomp: 0 }, CONFIG);
+    return { id: near.id, ...groundOf(near.build, square, CONFIG) };
+}
+
+/** The stamp the ending has come to, for the rules (sim.js), or none. */
+function stampOf() {
+    return ending && ending.ground ? { id: ending.ground.id, u: ending.stomp } : null;
 }
 
 /** Where an ending is now, by its kind (finale.js). */
 function shotAt(shot) {
     return shot.kind === 'won'
         ? wonAt(shot.t, shot.from, shot.at, CONFIG, { calm: shot.calm })
-        : lostAt(shot.t, shot.from, shot.n, shot.at, CONFIG, { calm: shot.calm });
+        : lostAt(shot.t, shot.from, shot.ground, shot.at, CONFIG, { calm: shot.calm });
 }
 
 /** The moment an ending's card comes up. */
 function cardOf(shot) {
     const F = CONFIG.finale[shot.kind];
     if (shot.calm) return F.calm.card;
-    return shot.kind === 'lost' && shot.n === 0 ? F.cardNone : F.card;
+    if (shot.kind === 'lost') return shot.ground ? shot.ground.dark + F.hold : F.calm.card;
+    return F.card;
 }
 
 /** The ending's Skip button: up for the shot and focused, and gone with it. */
@@ -876,10 +903,11 @@ function stepEnding(delta) {
     state.weather = at.weather;
     state.clearing = at.clearing;
     if (ending.kind === 'lost') {
-        finaleView.washTo(at.wash, washColor(lookAt(state.weather, CONFIG), CONFIG.finale.lost.wash));
-        finaleView.sync(at.convoy);
-        ending.emptied = at.crews === 0;
-        state.rain = at.rain;
+        finaleView.shadeTo(at.shade);
+        ending.stomp = at.stomp;
+        ending.grounded = at.grounded;
+        ending.eye = at.eye;
+        ending.yaw = at.yaw;
     }
     // Each thrown as of its own moment, so one a skip passed over is as old
     // as it would have been.
@@ -918,7 +946,6 @@ function leaveEnding() {
     if (finaleView) finaleView.reset();
     ending = null;
     state.clearing = 0;
-    state.rain = 1;
     showSkipEnding(false);
     if (el['game-hud']) el['game-hud'].classList.remove('ending', 'ended');
 }
@@ -1980,12 +2007,16 @@ function drawTitans(share, view) {
         target.apply(placed.pose, placed.place, {
             share: titan.hp / titan.maxHp, crumble, time: sim.state.time
         });
-        target.group.visible = true;
         // The ground it is climbing out of heaves up with it.
         breaches.grow(titan.id, riseShare(titan));
         // A plate that has just broken away comes off in pieces, and falls.
         for (const piece of target.shed) throwUp(plateOf(piece.point, piece.out, piece.size, seedOf(), CONFIG.motes.plate, shareNow()));
         const joints = jointsOf(titan.build, placed.pose, placed.place);
+        // A BODY LYING ACROSS WHERE A LOST RUN'S CAMERA IS DOWN is not drawn
+        // (TASKS T9c): it would be seen from inside.
+        const hidden = Boolean(titan.fall && ending && ending.grounded && liesOver(joints, ending.eye, CONFIG));
+        target.group.visible = !hidden;
+        if (hidden) ending.hidden.add(titan.id);
         const head = joints.headTop;
         drawn.push({
             id: titan.id, kind: titan.kind, stage: titan.stage, living: isLiving(titan),
@@ -2039,7 +2070,7 @@ function frameGame(delta, pointed) {
             if (i === earned.steps - 1) {
                 for (const titan of sim.state.titans) was.set(titan.id, sim.placed(titan));
             }
-            const input = { yaw: pointed.yaw, pitch: pointed.pitch, fire: running && pointed.fire };
+            const input = { yaw: pointed.yaw, pitch: pointed.pitch, fire: running && pointed.fire, stomp: stampOf() };
             // A call and a tap are handed over once, on the first step that
             // can take them, and are not lost by a frame that earned none.
             if (i === 0 && running) {
@@ -2256,7 +2287,10 @@ function frameSetting(delta) {
     if (playing && run.radio.strike) strikeLands = run.radio.strike.lands / HZ;
     state.flash = storm.sync({
         time: stormTime,
-        weather: { ...weather, rain: weather.rain * state.rain },
+        weather,
+        // The rain is a box of air round the eye: round the camera, where a
+        // lost run has put it down on the ground.
+        around: ending && ending.grounded ? { eye: ending.eye, yaw: ending.yaw } : null,
         released: playing ? run.released : 0,
         strikeAt: playing ? strikeLands : null
     });
@@ -2292,10 +2326,7 @@ function frameSetting(delta) {
         losses,
         // A transport for the start of the run, and one for every titan
         // down, the last of them as the run is decided (the ending's).
-        away: run && (playing || state.phase === 'won' || state.phase === 'lost') ? 1 + run.felled : 0,
-        // A loss's convoy is every transport that got away (TASKS T9c): the
-        // background's own is not drawn beside it once the dust is up.
-        transports: !(ending && ending.kind === 'lost' && ending.emptied)
+        away: run && (playing || state.phase === 'won' || state.phase === 'lost') ? 1 + run.felled : 0
     });
     // The rest of the line: its howitzers fire by the run's clock, and its
     // helicopters hang by the setting's.
@@ -2341,8 +2372,7 @@ function frameSetting(delta) {
         steps: playing ? footfalls : [],
         fell,
         calm: isCalm(),
-        // Under a loss's dust the crews pull back: the trench is empty after.
-        lost: ending && ending.emptied ? Infinity : soldiersLost(losses, CONFIG.ambient.losses),
+        lost: soldiersLost(losses, CONFIG.ambient.losses),
         won: Boolean(ending && ending.kind === 'won')
     });
     fell = false;
@@ -2370,7 +2400,7 @@ function hearTheSetting() {
     ];
     toppled = [];
     shellsHeard = [];
-    if (ending) ending.heard += happenings.filter((one) => one.kind === 'shell' || one.kind === 'starburst' || one.kind === 'mount').length;
+    if (ending) ending.heard += happenings.filter((one) => ['shell', 'starburst', 'mount', 'stomp'].includes(one.kind)).length;
     if (!happenings.length || !audio.isOn()) return;
     audio.play(hearSetting(hearing, happenings, listener(), CONFIG.sound, {
         time: stormTime,
@@ -2567,7 +2597,9 @@ export function getState() {
         intro: opening ? { ...introAt(opening.t, CONFIG), held: opening.held } : null,
         ending: ending ? {
             ...shotAt(ending),
-            kind: ending.kind, held: ending.held, over: ending.over, calm: ending.calm, n: ending.n, emptied: ending.emptied,
+            kind: ending.kind, held: ending.held, over: ending.over, calm: ending.calm,
+            ground: ending.ground ? { ...ending.ground } : null,
+            hidden: ending.hidden.size,
             launched: ending.launched, groups: ending.groups.length,
             bursts: ending.groups.slice(0, ending.launched).filter((group) => group.heard && group.heard.kind === 'starburst').length,
             heard: ending.heard,

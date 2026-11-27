@@ -509,6 +509,92 @@ export function settlePlacement(build, alive, u, gait) {
     return { pose, place: rootFor(build, pose, alive.place.heading, { x: sole[0], z: sole[2] }, which), planted: which };
 }
 
+// ---- The stamp that ends a lost run ----------------------------------------------
+
+/**
+ * Where the stamping foot is `u` of the way through a stamp (config
+ * `gait.stomp`), as shares of the leg: `forward`, how far ahead of where
+ * it stood, and `lift`, how high its sole is off the ground. It rises and
+ * comes forward, hangs over what it means to step on, and then COMES DOWN
+ * GATHERING SPEED, as a weight dropped does, and lands at 1 with its sole
+ * flat on the ground `reach` ahead.
+ */
+export function stompFoot(u, S) {
+    const t = clamp(u, 0, 1);
+    const forward = S.reach * smooth((t - S.over[0]) / (S.over[1] - S.over[0]));
+    if (t < S.down) return { forward, lift: S.lift * smooth((t - S.up[0]) / (S.up[1] - S.up[0])) };
+    const v = (t - S.down) / (1 - S.down);
+    return { forward, lift: S.lift * (1 - v * v) };
+}
+
+/**
+ * The pose `u` of the way through a stamp, `planted` the foot that stays.
+ * At 0 it is exactly standing square (`stancePose` of `standStance`), where
+ * a titan eased to standing is left (`settlePlacement`), so it begins
+ * without a jump. The head and the chest bow to look down at what is in
+ * front of it, the other foot is raised, carried forward and brought down
+ * (`stompFoot`), the hips follow it forward and sink, and BOTH LEGS ARE
+ * SOLVED, the planted one to keep its foot where it is and the other to
+ * put its foot on its path, flat to the ground the whole way.
+ */
+export function stompPose(build, u, planted, gait) {
+    const S = gait.stomp;
+    const stamp = other(planted);
+    const stand = standStance(gait);
+    const look = smooth((u - S.look[0]) / (S.look[1] - S.look[0]));
+    const carry = smooth((u - S.over[0]) / (1 - S.over[0]));
+    const hips = S.shift * S.reach * build.leg * carry;
+    const high = build.leg * (1 - S.drop * carry);
+    const foot = stompFoot(u, S);
+    const back = legFor(build, -hips, high);
+    const reach = legFor(build, foot.forward * build.leg - hips, high - foot.lift * build.leg);
+    // The arm on the stamping side goes back as its leg comes forward, and
+    // the other forward, for balance.
+    const swing = S.arm * smooth((u - S.up[0]) / (S.up[1] - S.up[0]));
+    const side = (which) => (which === 'L' ? 1 : -1);
+    return {
+        chest: { x: stand.chest + S.chest * look },
+        head: { x: stand.head + S.head * look },
+        [`thigh${planted}`]: { x: -back.thigh },
+        [`shin${planted}`]: { x: back.knee },
+        [`foot${planted}`]: { x: back.thigh - back.knee },
+        [`thigh${stamp}`]: { x: -reach.thigh },
+        [`shin${stamp}`]: { x: reach.knee },
+        [`foot${stamp}`]: { x: reach.thigh - reach.knee },
+        [`upperArm${planted}`]: { x: stand.arm - swing, z: side(planted) * stand.spread },
+        [`upperArm${stamp}`]: { x: stand.arm + swing, z: side(stamp) * stand.spread },
+        [`forearm${planted}`]: { x: stand.elbow },
+        [`forearm${stamp}`]: { x: stand.elbow }
+    };
+}
+
+/**
+ * A titan standing square (`from`, what `settlePlacement` ends on: `{ pose,
+ * place, planted }`) `u` of the way through a stamp. Its planted foot never
+ * moves: the body is placed from it, as every pose here is.
+ */
+export function stompPlacement(build, from, u, gait) {
+    const which = from.planted || 'L';
+    const sole = soleOf(build, framesOf(build, from.pose, from.place), which);
+    const pose = stompPose(build, u, which, gait);
+    return { pose, place: rootFor(build, pose, from.place.heading, { x: sole[0], z: sole[2] }, which), planted: which };
+}
+
+/**
+ * WHERE THE STAMP COMES DOWN: the middle of the stamping foot's sole as it
+ * lands, `point` (`[x, 0, z]`), and `ahead`, the way its toes point along
+ * the ground (`[x, 0, z]`, a unit). The lost run's camera lies here
+ * (finale.js groundOf).
+ */
+export function stompSpot(build, from, gait) {
+    const end = stompPlacement(build, from, 1, gait);
+    const foot = framesOf(build, end.pose, end.place)[`foot${other(end.planted)}`];
+    const middle = pointIn(foot, [0, -build.ankle, (build.footFront - build.footBack) / 2]);
+    const toe = pointIn(foot, [0, -build.ankle, (build.footFront - build.footBack) / 2 + 1]);
+    const flat = Math.hypot(toe[0] - middle[0], toe[2] - middle[2]);
+    return { point: [middle[0], 0, middle[2]], ahead: [(toe[0] - middle[0]) / flat, 0, (toe[2] - middle[2]) / flat] };
+}
+
 // ---- Down on one knee ----------------------------------------------------------
 
 /**

@@ -446,8 +446,10 @@ export function hearSetting(hearing, happenings, listener, S, { time = 0, pieces
         // A won run's star shells: each going up, and each bursting.
         else if (one.kind === 'shell') say('launch', one.point);
         else if (one.kind === 'starburst') say('starburst', one.point);
-        // A lost run's mount, giving way under the gun.
+        // A lost run's mount, giving way under the gun, and the titan's
+        // foot coming down on the camera.
         else if (one.kind === 'mount') say('mount', one.point);
+        else if (one.kind === 'stomp') say('stomp', one.point);
         else if (one.kind === 'farshot') say('howitzer', one.point);
         else if (one.kind === 'farfall') say('collapse', one.point);
         else if (one.kind === 'flight' && one.positionAt) {

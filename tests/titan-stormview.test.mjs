@@ -285,6 +285,43 @@ describe('the rain', () => {
         expect(position.version).toBeGreaterThan(version);
         expect(position.getY(0)).not.toBe(before);
     });
+
+    test('ROUND THE CAMERA WHERE A LOST RUN PUTS IT DOWN (TASKS T9c): the box goes with the eye, its long side the way it looks, and back to the seat after', () => {
+        const { view } = make();
+        // Every streak's top, in the world, as drawn.
+        const tops = () => {
+            view.rain.updateMatrixWorld(true);
+            const position = view.rain.geometry.getAttribute('position');
+            const out = [];
+            for (let i = 0; i < position.count; i += 2) {
+                out.push(new THREE.Vector3(position.getX(i), position.getY(i), position.getZ(i)).applyMatrix4(view.rain.matrixWorld));
+            }
+            return out;
+        };
+        const B = W.rainfall.box;
+        // Down on the plain, looking back up the runway and off to the left.
+        const eye = [40, 0.45, -80];
+        const yaw = -0.6;
+        const ahead = new THREE.Vector3(Math.sin(yaw), 0, -Math.cos(yaw));
+        view.sync({ time: 5, weather: STORM, around: { eye, yaw } });
+        expect(view.state().around).toEqual(eye);
+        let reach = 0;
+        let behind = 0;
+        for (const top of tops()) {
+            const d = top.clone().sub(new THREE.Vector3(...eye));
+            expect(d.y).toBeGreaterThanOrEqual(B.y[0] - 1e-3);
+            expect(d.y).toBeLessThanOrEqual(B.y[1] + 1e-3);
+            const along = d.x * ahead.x + d.z * ahead.z;
+            reach = Math.max(reach, along);
+            behind = Math.max(behind, -along);
+        }
+        // As far ahead of it as the box reaches ahead of the seat, and as little behind.
+        expect(reach).toBeGreaterThan(-B.z[0] * 0.95);
+        expect(behind).toBeLessThan(B.z[1] + 1e-3);
+        view.sync({ time: 5.1, weather: STORM });
+        expect(view.state().around).toBe(null);
+        for (const top of tops().slice(0, 50)) expect(top.y).toBeGreaterThanOrEqual(B.y[0] + CONFIG.seat.eyeHeight - 1e-3);
+    });
 });
 
 describe('what it puts in the scene', () => {

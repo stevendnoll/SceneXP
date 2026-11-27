@@ -24,6 +24,11 @@
  *                     transports climbing into a clear sky; the end card
  *                     comes up over that frame
  *
+ * A LOSS, about six seconds (`lostAt`): the mount gives way under the last
+ * blow and the dark closes over it; it opens on the camera lying on the
+ * ground under the nearest titan, which looks down at it, raises a foot,
+ * and brings it down on the lens. Dark, and the card.
+ *
  * IT BEGINS WHERE THE VISITOR WAS LOOKING. The first key is the seat, aimed
  * as the gun was at the kill (`from`: yaw, pitch and the sight's zoom), so
  * the shot starts on the frame they were already watching and nothing cuts.
@@ -35,6 +40,7 @@
  */
 
 import { curveAt, aimAt } from './intro.min.js';
+import { stompFoot, stompSpot } from './gait.min.js';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const smooth = (u) => {
@@ -223,9 +229,6 @@ export function shellsOf(spec, seed, moteAt, share = 1) {
 
 // ---- A loss (TASKS T9c, PRD 13.1) ----------------------------------------------
 
-const luminance = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-const hexRgb = (hex) => [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255];
-
 /**
  * THE MOUNT GIVING WAY, 0 to 1 over `u`: fast, past where it comes to rest
  * by a little (`back`), and back to it, as a thing that drops and catches.
@@ -238,222 +241,155 @@ export function lurch(u, back) {
 }
 
 /**
- * THE DUST-COLORED WASH (`finale.lost.wash`) `t` seconds in: `opacity`, how
- * much of the frame it covers, and `rise`, how far up the frame its top has
- * come (0 under the bottom edge, 1 over the top). It rises over the frame
- * as the mount gives way, holds, and as the camera climbs out of the dust
- * it thins and sinks to the bottom of the frame. A FADE, NEVER A FLASH: its
- * color is darker than the sky (`washColor`), and it only ever eases.
+ * THE CAMERA ON THE GROUND, for the titan that stamps (`build`, standing
+ * square as `square`, gait.js settlePlacement's end): lying where its foot
+ * will come down (gait.js stompSpot), `ground.height` meters up and
+ * `ground.toward` meters back toward it from the middle of the sole, aimed
+ * up at it (`ground.look` of its height over its hips), rolled as a thing
+ * dropped lies, through a lens of `ground.zoom`. Its stamp takes `seconds`
+ * (a walker's `stomp.seconds`, longer for a taller one by the square root
+ * of its height, as a pendulum's swing is), and `dark` is when, in the
+ * ending's seconds, its sole is `stomp.dark` meters over the lens.
  */
-export function washAt(t, spec) {
-    const up = smooth((t - spec.rise[0]) / (spec.rise[1] - spec.rise[0]));
-    const thin = smooth((t - spec.thin[0]) / (spec.thin[1] - spec.thin[0]));
+export function groundOf(build, square, config) {
+    const L = config.finale.lost;
+    const G = L.ground;
+    const S = config.gait.stomp;
+    const spot = stompSpot(build, square, config.gait);
+    const eye = [spot.point[0] - spot.ahead[0] * G.toward, G.height, spot.point[2] - spot.ahead[2] * G.toward];
+    const seconds = L.stomp.seconds * Math.sqrt(build.height / 100);
+    // The last moment the sole is still that high, as it comes down.
+    const over = G.height + L.stomp.dark;
+    let lo = S.down;
+    let hi = 1;
+    for (let i = 0; i < 40; i++) {
+        const mid = (lo + hi) / 2;
+        if (stompFoot(mid, S).lift * build.leg > over) lo = mid;
+        else hi = mid;
+    }
     return {
-        opacity: spec.thick * up * (1 - thin) + spec.left * thin,
-        rise: up * (1 - thin) + spec.sink * thin
+        eye,
+        look: [square.place.x, G.look * build.height, square.place.z],
+        roll: G.roll,
+        zoom: G.zoom,
+        spot: spot.point,
+        seconds,
+        dark: L.stomp.at + lo * seconds
     };
 }
 
 /**
- * The wash's color for this look (weather.js lookAt), each 0 to 1 as seen:
- * the dust's own hue (`spec.color`), as bright as `spec.under` of the haze,
- * so it takes the frame toward dust and never lightens the sky.
+ * Whether a fallen titan's body (its `joints`, rig.js jointsOf) comes within
+ * `ground.clear` meters of a lost run's camera lying at `eye`. Such a body
+ * is not drawn while the camera is down: it would be seen from inside.
  */
-export function washColor(look, spec) {
-    const dust = hexRgb(spec.color);
-    const k = luminance(look.fog) * spec.under / luminance(dust);
-    return dust.map((v) => clamp01(v * k));
-}
-
-/**
- * THE TRANSPORTS THAT GOT AWAY, `n` of them, `t` seconds into a loss: the
- * background's own transport's way out over the bay (`ambient.pieces.
- * transport`), flown in rows of `across` in a shallow V (`finale.lost.
- * convoy`), the last row `tail` meters along it at `at` seconds. Each
- * `{ point, heading, climb }` as ambient.js aircraftOf gives one, and only
- * those in the air between the two ends of the way.
- */
-export function convoyAt(n, t, config) {
-    const C = config.finale.lost.convoy;
-    const P = config.ambient.pieces.transport;
-    const d = P.to.map((v, k) => v - P.from[k]);
-    const length = Math.hypot(d[0], d[1], d[2]);
-    const flat = Math.hypot(d[0], d[2]);
-    const way = d.map((v) => v / length);
-    const aside = [d[2] / flat, 0, -d[0] / flat];
-    const heading = Math.atan2(d[0], d[2]);
-    const climb = Math.atan2(d[1], flat);
-    const rows = Math.ceil(n / C.across);
-    const tail = C.tail + (t - C.at) * P.speed;
-    const out = [];
-    for (let i = 0; i < n; i++) {
-        const row = Math.floor(i / C.across);
-        const col = i % C.across;
-        // The middle of a row first, then out to either side by turns.
-        const off = col === 0 ? 0 : (col % 2 === 1 ? -1 : 1) * Math.ceil(col / 2);
-        const s = tail + (rows - 1 - row) * C.gap - Math.abs(off) * C.gap * C.vee;
-        if (s < 0 || s > length) continue;
-        out.push({
-            point: [0, 1, 2].map((k) => P.from[k] + way[k] * s + aside[k] * off * C.apart),
-            heading,
-            climb
-        });
-    }
-    return out;
-}
-
-/** The middle of the convoy `t` seconds in: where the camera looks for it. */
-export function convoyMiddle(n, t, config) {
-    const C = config.finale.lost.convoy;
-    const P = config.ambient.pieces.transport;
-    const d = P.to.map((v, k) => v - P.from[k]);
-    const length = Math.hypot(d[0], d[1], d[2]);
-    const rows = Math.ceil(n / C.across);
-    const s = C.tail + (t - C.at) * P.speed + (rows - 1) * C.gap / 2;
-    return [0, 1, 2].map((k) => P.from[k] + d[k] / length * s);
-}
-
-/**
- * The lens for a key turned to the convoy: as close as `key.zoom`, but no
- * closer than keeps every transport (`craft`, seen from `key.eye` aimed at
- * `middle`) within `key.fit` of the narrowest half frame any screen has (a
- * wide one's height, a tall one's width: config `lens`). A long convoy is
- * seen whole; a short one, close.
- */
-export function fitZoom(key, middle, craft, config) {
-    const want = key.zoom || 1;
-    if (!key.fit || !craft.length) return want;
-    const unit = (v) => {
-        const l = Math.hypot(v[0], v[1], v[2]);
-        return v.map((x) => x / l);
-    };
-    const ahead = unit(middle.map((v, k) => v - key.eye[k]));
-    let widest = 0;
-    for (const one of craft) {
-        const d = unit(one.point.map((v, k) => v - key.eye[k]));
-        widest = Math.max(widest, Math.acos(Math.min(1, ahead[0] * d[0] + ahead[1] * d[1] + ahead[2] * d[2])));
-    }
-    const half = Math.min(config.lens.wideFov, config.lens.minAcross) / 2 * Math.PI / 180;
-    if (widest <= 0) return want;
-    return Math.max(1, Math.min(want, key.fit * Math.tan(half) / Math.tan(widest)));
+export function liesOver(joints, eye, config) {
+    const clear = config.finale.lost.ground.clear;
+    return Object.values(joints).some((p) => Math.hypot(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]) < clear);
 }
 
 /**
  * A loss `t` seconds in, the gun having been aimed `from` (`{ yaw, pitch,
- * zoom }`) at the last blow, `n` titans felled, and the storm at `at`:
+ * zoom }`) at the last blow, the storm at `at`, and `ground` the camera on
+ * the ground under the titan that stamps (`groundOf`), or null when none
+ * is left standing to:
  *
  *   eye, look, yaw, pitch, roll, zoom, near, far, away   the camera
+ *   grounded   whether it is on the ground yet
  *   pace       1: a loss is not slowed
  *   hud        how much of the HUD is left, 1 to 0
  *   gun        how far up the gun still is, 1 to 0
  *   weather    the storm, where the run left it; clearing 0
- *   wash       the dust over the frame (`washAt`)
- *   crews      1 while the trench is manned, 0 once the dust has hidden
- *              them pulling back (nobody is shown hurt)
- *   rain       how much of the storm's rain is still falling, 1 to 0: it
- *              lets up under the dust
- *   convoy     the transports in the air (`convoyAt`)
+ *   shade      how dark the frame is, 0 to 1 (finaleview.js)
+ *   stomp      how far through its stamp the titan is, 0 to 1
  *   card, done whether the end card is up, and the shot over
  *
  * THE LAST BLOW: on the visitor's own frame, the mount gives way (a lurch
- * down, tipped and rolled, the sight's zoom let go) and the wash rises.
- * THROUGH THE DUST: the camera climbs out of the emplacement, level again,
- * over the dust to the titans standing at the line (`keys`). WHAT IT WAS
- * FOR: it turns up to the transports going out over the bay, one for every
- * titan felled (`convoy`). With none felled it rests on the line and the
- * card comes sooner (`cardNone`). Under calm, a still: the seat as it was,
- * the wash faded up, the card at the old moment.
+ * down, tipped and rolled, the sight's zoom let go), and then over it goes,
+ * faster and faster, as THE DARK CLOSES. KNOCKED DOWN: under the dark the
+ * camera is on the ground, and the dark opens on the titan standing over
+ * it, looking up. THE STAMP: it looks down, raises a foot, and brings it
+ * down on the lens, and as the sole comes down over it the frame goes
+ * dark at once, and stays dark for the card. NOTHING ELSE MOVES THE CAMERA
+ * once it is down: it lies where it fell. Under calm, a still: the seat as
+ * it was, the frame fading to dark, the card at the old moment.
  */
-export function lostAt(t, from, n, at, config, { calm = false } = {}) {
+export function lostAt(t, from, ground, at, config, { calm = false } = {}) {
     const L = config.finale.lost;
     const lens = config.lens;
     const seat = [0, config.seat.eyeHeight, 0];
     const fromZoom = from.zoom || 1;
-    const cardAt = calm ? L.calm.card : (n > 0 ? L.card : L.cardNone);
+    const cardAt = calm || !ground ? L.calm.card : ground.dark + L.hold;
     const shared = { t, pace: 1, weather: at, clearing: 0, card: t >= cardAt, done: t >= cardAt };
     if (calm) {
         return {
             ...shared,
             eye: seat, look: lookFrom(seat, from.yaw, from.pitch), yaw: from.yaw, pitch: from.pitch, roll: 0, zoom: fromZoom,
-            near: lens.near, far: lens.far, away: 0, hud: 0, gun: 1,
-            wash: { opacity: L.calm.thick * smooth((t - L.calm.wash[0]) / (L.calm.wash[1] - L.calm.wash[0])), rise: 1 },
-            crews: t < L.calm.wash[1] ? 1 : 0,
-            rain: 1 - smooth((t - L.calm.rain[0]) / (L.calm.rain[1] - L.calm.rain[0])),
-            convoy: []
+            near: lens.near, far: lens.far, away: 0, grounded: false, hud: 0, gun: 1,
+            shade: smooth((t - L.calm.shade[0]) / (L.calm.shade[1] - L.calm.shade[0])),
+            stomp: 0
         };
     }
+    const D = L.shade;
+    const grounded = Boolean(ground) && t >= D.close[1];
+    const closed = smooth((t - D.close[0]) / (D.close[1] - D.close[0]));
+    const opened = ground ? smooth((t - D.open[0]) / (D.open[1] - D.open[0])) : 0;
+    const shade = ground && t >= ground.dark ? 1 : closed * (1 - opened);
+    const hud = 1 - smooth((t - L.hud[0]) / (L.hud[1] - L.hud[0]));
+    const gun = 1 - smooth((t - L.gun[0]) / (L.gun[1] - L.gun[0]));
+    if (grounded) {
+        const aim = aimAt(ground.eye, ground.look);
+        return {
+            ...shared,
+            eye: ground.eye.slice(),
+            look: lookFrom(ground.eye, aim.yaw, aim.pitch),
+            yaw: aim.yaw,
+            pitch: aim.pitch,
+            roll: ground.roll,
+            zoom: ground.zoom,
+            near: L.ground.near,
+            far: config.intro.far,
+            away: 1,
+            grounded,
+            hud,
+            gun,
+            shade,
+            stomp: clamp01((t - L.stomp.at) / ground.seconds)
+        };
+    }
+    // Still in the emplacement as it gives way, and then going over.
     const T = L.tip;
+    const F = L.fall;
     const k = lurch((t - T.at) / T.seconds, T.back);
-    const tippedYaw = from.yaw + T.yaw;
-    const tippedPitch = from.pitch + T.pitch;
-    const low = [0, seat[1] - T.drop, 0];
-    const roll = T.roll * k * (1 - smooth((t - L.rise) / L.level));
-    let eye;
-    let look;
-    let yaw;
-    let pitch;
-    let zoom = 1;
-    let away = 0;
-    if (t <= L.rise) {
-        // Still in the emplacement as it gives way, and not yet away.
-        eye = [0, seat[1] - T.drop * k, 0];
-        yaw = from.yaw + T.yaw * k;
-        pitch = from.pitch + T.pitch * k;
-        zoom = fromZoom + (1 - fromZoom) * smooth((t - T.at) / T.seconds);
-        look = lookFrom(eye, yaw, pitch);
-    } else {
-        // Every look a kilometer along its own aim, so the curve turns the
-        // aim evenly and not toward a near point faster than a far one.
-        const far = (eyeAt, point) => {
-            const aim = aimAt(eyeAt, point);
-            return lookFrom(eyeAt, aim.yaw, aim.pitch);
-        };
-        const keys = [
-            { t: L.rise, eye: low, look: lookFrom(low, tippedYaw, tippedPitch), stop: true },
-            ...L.keys.map((key) => ({ ...key, look: far(key.eye, key.look) }))
-        ];
-        if (n > 0) {
-            for (const key of L.away) {
-                const middle = convoyMiddle(n, key.t + key.lead, config);
-                keys.push({ t: key.t, eye: key.eye, look: far(key.eye, middle), zoom: fitZoom(key, middle, convoyAt(n, key.t, config), config), stop: key.stop });
-            }
-        }
-        // (With none felled the climb's own last key is the rest: a curve
-        // comes to rest on its last key, intro.js curveAt.)
-        eye = curveAt(keys, t, (key) => key.eye);
-        look = curveAt(keys, t, (key) => key.look);
-        [zoom] = curveAt(keys, t, (key) => [key.zoom || 1]);
-        const aim = aimAt(eye, look);
-        yaw = aim.yaw;
-        pitch = aim.pitch;
-        const distance = Math.hypot(eye[0] - low[0], eye[1] - low[1], eye[2] - low[2]);
-        away = smooth(distance / config.intro.away);
-    }
+    const v = clamp01((t - F.at[0]) / (F.at[1] - F.at[0]));
+    const over = v * v;
+    const eye = [0, seat[1] - T.drop * k, 0];
+    const yaw = from.yaw + T.yaw * k;
+    const pitch = from.pitch + T.pitch * k + F.pitch * over;
     return {
         ...shared,
         eye,
-        look,
+        look: lookFrom(eye, yaw, pitch),
         yaw,
         pitch,
-        roll,
-        zoom,
-        near: lens.near + (config.intro.near - lens.near) * away,
-        far: lens.far + (config.intro.far - lens.far) * away,
-        away,
-        hud: 1 - smooth((t - L.hud[0]) / (L.hud[1] - L.hud[0])),
-        gun: 1 - smooth((t - L.gun[0]) / (L.gun[1] - L.gun[0])),
-        wash: washAt(t, L.wash),
-        crews: t < L.crews ? 1 : 0,
-        rain: 1 - smooth((t - L.rain[0]) / (L.rain[1] - L.rain[0])),
-        convoy: convoyAt(n, t, config)
+        roll: T.roll * k + F.roll * over,
+        zoom: fromZoom + (1 - fromZoom) * smooth((t - T.at) / T.seconds),
+        near: lens.near,
+        far: lens.far,
+        away: 0,
+        grounded,
+        hud,
+        gun,
+        shade,
+        stomp: 0
     };
 }
 
 /**
  * THE DUST OVER THE LINE when it falls (`finale.lost.bank`): billows thrown
  * up along the trench over its first moments, rolling out from the gun,
- * that hang there and drift, so the camera climbs out of dust and looks
- * down on it. As `[{ after, list }]`, `after` seconds from the ending's
+ * that hang there and drift, so the mount gives way into dust before the
+ * dark closes. As `[{ after, list }]`, `after` seconds from the ending's
  * start. `share` is how much of it there is (less on a phone).
  */
 export function bankOf(spec, seed, share = 1) {

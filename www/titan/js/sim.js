@@ -575,10 +575,17 @@ export function createSim(config, difficulty = 'medium') {
             // last frame, and none is taken away under a loss's. ON A LOSS
             // every titan still up eases to standing where it is, and one
             // climbing out of the ground goes on climbing (titans.js
-            // settleTitan).
+            // settleTitan). AND THE ONE A LOST RUN'S ENDING HAS CHOSEN
+            // STAMPS (`input.stomp`, `{ id, u }`: how far through, by the
+            // ending's own clock, finale.js lostAt), on the camera.
+            const stomp = input.stomp || null;
             for (const titan of state.titans) {
                 if (titan.fall) stepTitan(titan, dt, lying, events);
-                else if (state.phase === 'lost') settleTitan(titan, dt);
+                else if (state.phase === 'lost') {
+                    settleTitan(titan, dt);
+                    // (Past its end it is at its end: gait.js clamps.)
+                    if (stomp && stomp.id === titan.id && titan.state !== 'rising') titan.stomp = Number(stomp.u) || 0;
+                }
             }
             state.titans = state.titans.filter((titan) => !titan.gone);
             // And what was in the air comes down, and costs nothing now.

@@ -86,7 +86,7 @@ globalThis.THREE = THREE;
 const { TITAN_CONFIG: C } = await import('../www/titan/js/config.js');
 const { visibility, fogAt, buildLanes, laneById, walkedAtRange } = await import('../www/titan/js/field.js');
 const { buildOf, jointsOf } = await import('../www/titan/js/rig.js');
-const { placeWalker, placeStanding, risePlacement, settlePlacement, walkPlacement } = await import('../www/titan/js/gait.js');
+const { placeWalker, placeStanding, risePlacement, settlePlacement, walkPlacement, stompPlacement } = await import('../www/titan/js/gait.js');
 const { fovFor, aimCamera, zoomedFov, skyRise } = await import('../www/titan/js/stage.js');
 const BD = await import('../www/titan/js/backdrop.js');
 const LN = await import('../www/titan/js/line.js');
@@ -1568,7 +1568,7 @@ async function drawIntro(name, aspect, cellH) {
 
 // ---- won: a won run's ending (TASKS T9b) ----------------------------------------
 
-const { wonAt, shellsOf, lostAt, bankOf, washColor } = await import('../www/titan/js/finale.js');
+const { wonAt, shellsOf, lostAt, bankOf, groundOf } = await import('../www/titan/js/finale.js');
 
 // WON_AT=3,6 in the environment draws just those moments.
 const WON_AT = process.env.WON_AT ? process.env.WON_AT.split(',').map(Number) : [0.6, 2.0, 3.6, 4.6, 5.4, 6.2, 7.0, 7.8, 8.6, 9.6];
@@ -1675,42 +1675,33 @@ async function drawWon(name, aspect, cellH) {
 
 // ---- lost: a lost run's ending (TASKS T9c) --------------------------------------
 
-// LOST_AT=1,4 draws just those moments; LOST_N is how many were felled.
-const LOST_AT = process.env.LOST_AT ? process.env.LOST_AT.split(',').map(Number) : [0.3, 0.9, 1.6, 2.6, 3.4, 4.2, 5.1, 6.0, 6.8, 7.6];
+// LOST_AT=1,4 draws just those moments. LOST_KIND and LOST_LANE are the
+// titan that stamps, at the line (a walker in the middle lane by default).
+const LOST_AT = process.env.LOST_AT ? process.env.LOST_AT.split(',').map(Number) : [0.3, 0.75, 1.9, 2.5, 3.2, 3.8, 4.3, 4.7, 4.95, 5.1];
 const LOST_CELL = Number(process.env.LOST_CELL) || 300;
-const LOST_N = process.env.LOST_N === undefined ? 4 : Number(process.env.LOST_N);
+const LOST_KIND = process.env.LOST_KIND || 'walker';
+const LOST_LANE = Number(process.env.LOST_LANE) || 3;
 
-/** The titans left when the line falls, eased to standing where they were:
- *  three at the line and one on its way. Each `{ group, titan, placed }`. */
-function standingTitans() {
-    return [['walker', 2, null], ['apex', 4, null], ['brute', 1, null], ['strider', 3, 300]].map(([kind, lane, range]) => {
-        const titan = createTitan(1, { kind, lane }, C, C.difficulty.medium, { risen: true });
-        const walked = range === null ? titan.lane.steps * titan.build.step + titan.build.step / 2 : walkedAtRange(titan.lane, range);
-        const alive = walkPlacement(titan.build, titan.lane, walked, C.gait);
-        const placed = settlePlacement(titan.build, alive, 1, C.gait);
-        const view = createTitanView(titan.build, C);
-        view.apply(placed.pose, placed.place, { share: 0, crumble: 0 });
-        for (const blot of Object.values(view.blots)) blot.visible = false;
-        return { group: view.group, titan, placed };
-    });
+/** A titan standing square at the line of its lane, eased there from the
+ *  end of its walk: `{ titan, square }`. */
+function squareAt(kind, lane) {
+    const titan = createTitan(1, { kind, lane }, C, C.difficulty.medium, { risen: true });
+    const walked = titan.lane.steps * titan.build.step + titan.build.step / 2;
+    const alive = walkPlacement(titan.build, titan.lane, walked, C.gait);
+    return { titan, square: settlePlacement(titan.build, alive, 1, C.gait) };
 }
 
-/** The page's dust wash (experience.css .dust-wash), laid over a rendered
- *  frame: its sheet's gradient where its top has risen to, at its opacity. */
-function washOver(rgb, w, h, wash, color) {
-    const tint = color.map((v) => v * 255);
-    for (let y = 0; y < h; y++) {
-        // Up from the frame's bottom, in frames; and up the sheet, in sheets.
-        const b = 1 - (y + 0.5) / h;
-        const f = (b + (1 - wash.rise) * 1.7) / 1.7;
-        const sheet = f < 0 || f > 1 ? 0 : (f <= 0.55 ? 1 : 1 - (f - 0.55) / 0.45);
-        const a = wash.opacity * sheet;
-        if (a <= 0) continue;
-        for (let x = 0; x < w; x++) {
-            const o = (y * w + x) * 3;
-            for (let k = 0; k < 3; k++) rgb[o + k] = Math.round(rgb[o + k] + (tint[k] - rgb[o + k]) * a);
-        }
-    }
+/** A titan drawn as posed. */
+function titanGroup(build, placed) {
+    const view = createTitanView(build, C);
+    view.apply(placed.pose, placed.place, { share: 0, crumble: 0 });
+    for (const blot of Object.values(view.blots)) blot.visible = false;
+    return view.group;
+}
+
+/** The page's shade (experience.css .ending-shade) over a rendered frame. */
+function shadeOver(rgb, shade) {
+    for (let i = 0; i < rgb.length; i++) rgb[i] = Math.round(rgb[i] * (1 - shade));
     return rgb;
 }
 
@@ -1720,20 +1711,23 @@ async function drawLost(name, aspect, cellH) {
     const rows = Math.ceil(LOST_AT.length / COLS);
     const sheetW = CELL.w * COLS;
     const sheet = new Uint8Array(sheetW * CELL.h * rows * 3).fill(255);
-    const L = C.finale.lost;
     const storm = 0.6;
     const sky = lookAt(storm, C);
-    const color = washColor(sky, L.wash);
-    // The gun on the head of the walker at the line, whose blow it was.
-    const [first] = standingTitans();
-    const head = jointsOf(first.titan.build, first.placed.pose, first.placed.place).headTop;
+    // The titan that stamps, and the rest of the line beside it.
+    const stamper = squareAt(LOST_KIND, LOST_LANE);
+    const others = [['walker', 2], ['apex', 4], ['brute', 1], ['strider', 5]]
+        .filter(([, lane]) => lane !== LOST_LANE)
+        .map(([kind, lane]) => squareAt(kind, lane));
+    const ground = groundOf(stamper.titan.build, stamper.square, C);
+    const head = jointsOf(stamper.titan.build, stamper.square.pose, stamper.square.place).headTop;
     const from = { yaw: Math.atan2(head[0], -head[2]), pitch: Math.atan2(head[1] - C.seat.eyeHeight, Math.hypot(head[0], head[2])), zoom: 2 };
     LOST_AT.forEach((t, i) => {
-        const at = lostAt(t, from, LOST_N, storm, C);
-        const root = openingScene(100, sky, { crews: at.crews === 1 });
+        const at = lostAt(t, from, ground, storm, C);
+        const root = openingScene(100, sky);
         HAZE = hazeOf(sky, false);
-        for (const one of standingTitans()) root.add(one.group);
-        for (const group of bankOf(L.bank, 3)) {
+        for (const one of others) root.add(titanGroup(one.titan.build, one.square));
+        root.add(titanGroup(stamper.titan.build, stompPlacement(stamper.titan.build, stamper.square, at.stomp, C.gait)));
+        for (const group of bankOf(C.finale.lost.bank, 3)) {
             if (group.after > t) continue;
             for (const one of group.list) {
                 const now = moteAt(one, t - group.after, 0);
@@ -1743,19 +1737,6 @@ async function drawLost(name, aspect, cellH) {
                 ball.position.set(now.point[0], now.point[1], now.point[2]);
                 root.add(ball);
             }
-        }
-        for (const plane of at.convoy) {
-            const craft = new THREE.Group();
-            for (const part of C.ambient.aircraft.transport) {
-                const mesh = box(part.size[0], part.size[1], part.size[2], C.ambient.aircraft.color, part.at[0], part.at[1], part.at[2]);
-                mesh.rotation.y = part.turn || 0;
-                craft.add(mesh);
-            }
-            craft.position.set(plane.point[0], plane.point[1], plane.point[2]);
-            craft.rotation.order = 'YXZ';
-            craft.rotation.set(-plane.climb, plane.heading, 0);
-            craft.scale.setScalar(C.ambient.pieces.transport.scale);
-            root.add(craft);
         }
         const cam = new THREE.PerspectiveCamera(zoomedFov(fovFor(aspect, C.lens), at.zoom), aspect, at.near, at.far);
         cam.position.set(at.eye[0], at.eye[1], at.eye[2]);
@@ -1768,14 +1749,14 @@ async function drawLost(name, aspect, cellH) {
             const gun = createGunView(cam, C);
             gun.group.position.y = -(1 - at.gun) * C.intro.drop;
         }
-        const frame = washOver(render(root, cam, CELL.w, CELL.h, { bg: domeOf(cam, sky), shadows: false }), CELL.w, CELL.h, at.wash, color);
+        const frame = shadeOver(render(root, cam, CELL.w, CELL.h, { bg: domeOf(cam, sky), shadows: false }), at.shade);
         place(sheet, sheetW, frame, CELL.w, CELL.h, i % COLS, Math.floor(i / COLS));
     });
     HAZE = { color: FOG, near: C.fog.near, far: C.fog.far };
     const file = `lost-${name}.png`;
     const out = path.join(OUT, file);
     await writeFile(out, png(sheetW, CELL.h * rows, sheet));
-    console.log(`${file}: ${LOST_AT.map((t) => `${t}s`).join(' | ')} (${LOST_N} felled) -> ${out}`);
+    console.log(`${file}: ${LOST_AT.map((t) => `${t}s`).join(' | ')} (${LOST_KIND} in lane ${LOST_LANE}; dark at ${ground.dark.toFixed(2)}s, card at ${(ground.dark + C.finale.lost.hold).toFixed(2)}s) -> ${out}`);
 }
 
 await mkdir(OUT, { recursive: true });

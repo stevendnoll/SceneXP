@@ -25,7 +25,10 @@ const { ON_FIELD, distancesOf } = await import('../www/titan/js/board.js');
 const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
 // A lost run's card comes up when its shot ends (TASKS T9c): with a convoy
 // for the transports that got away, or sooner with none.
-const LOST_CARD = (felled) => (felled > 0 ? CONFIG.finale.lost.card : CONFIG.finale.lost.cardNone) + 0.2;
+// A loss's card comes as the stamping titan's foot has come down (the
+// dark, finale.js groundOf), which a taller titan takes longer over; with
+// none left standing, at the old moment. A little after either.
+const LOST_CARD = (shot) => (shot.ground ? shot.ground.dark + CONFIG.finale.lost.hold : CONFIG.finale.lost.calm.card) + 0.2;
 const { giveWeapon } = await import('../www/titan/js/gun.js');
 const { jointsOf } = await import('../www/titan/js/rig.js');
 
@@ -638,7 +641,7 @@ describe('a visitor at the page', () => {
             // It hurt nothing: the rules never landed it.
             expect(run().used.air).toBe(1);
             expect(cardsUp()).toEqual([]);
-            play(LOST_CARD(run().felled) - 2.3);
+            play(LOST_CARD(main.getState().ending) - 2.3);
             expect(cardsUp()).toEqual(['end']);
         });
 
@@ -1702,7 +1705,7 @@ describe('a visitor at the page', () => {
             // Not at once: the card waits for the shot (TASKS T9c).
             expect(cardsUp()).toEqual([]);
             expect(main.getState().result).toMatchObject({ result: 'lost', felled: 0, total: 5, difficulty: 'easy', isBest: false });
-            play(LOST_CARD(0) - 0.5);
+            play(LOST_CARD(main.getState().ending) - 0.5);
             expect(cardsUp()).toEqual([]);
             play(0.5);
             expect(cardsUp()).toEqual(['end']);
@@ -1994,7 +1997,7 @@ describe('a visitor at the page', () => {
             main.frame(STEP);
             // The last fall is still heard, until the card comes up.
             expect(sound().over).toBe(false);
-            play(LOST_CARD(main.getState().run.felled));
+            play(LOST_CARD(main.getState().ending));
             expect(cardsUp()).toEqual(['end']);
             expect(sound()).toMatchObject({ over: true, level: 0 });
             dom.el('again-btn').click();

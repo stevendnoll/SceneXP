@@ -357,7 +357,7 @@ export function createAmbientView(scene, config, { mobile = false, motes = null 
      */
     // Whether the transport was drawn this frame.
     let flown = false;
-    function sync({ time, delta, titans, steps = [], strength, wind = 0, dark = 0, calm = false, strikeAt = null, losses = 0, away = 0, transports = true }) {
+    function sync({ time, delta, titans, steps = [], strength, wind = 0, dark = 0, calm = false, strikeAt = null, losses = 0, away = 0 }) {
         const on = strength > 0;
         quiet = hushed(titans);
         for (const piece of stepAmbient(state, { time, hush: quiet, strikeAt, strength, away }, config)) {
@@ -471,12 +471,8 @@ export function createAmbientView(scene, config, { mobile = false, motes = null 
                 if (craft.length) {
                     alive = true;
                     if (piece.kind === 'transport') {
-                        // (Not while a loss's convoy is up: it is every
-                        // transport that got away, this one among them.)
-                        if (transports) {
-                            place(transport, craft[0]);
-                            flown = true;
-                        }
+                        place(transport, craft[0]);
+                        flown = true;
                     } else {
                         craft.forEach((one, i) => {
                             place(fighters[i], one);
