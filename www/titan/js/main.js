@@ -168,7 +168,10 @@ const state = {
     skipped: false,
     // How far past the dusk to the clear evening the look is (weather.js
     // lookAt): only a won run's ending moves it.
-    clearing: 0
+    clearing: 0,
+    // How much of the storm's rain still falls, 1 to 0: a lost run's ending
+    // lets it up under the dust (finale.js lostAt).
+    rain: 1
 };
 
 let qa = NO_QA;
@@ -876,6 +879,7 @@ function stepEnding(delta) {
         finaleView.washTo(at.wash, washColor(lookAt(state.weather, CONFIG), CONFIG.finale.lost.wash));
         finaleView.sync(at.convoy);
         ending.emptied = at.crews === 0;
+        state.rain = at.rain;
     }
     // Each thrown as of its own moment, so one a skip passed over is as old
     // as it would have been.
@@ -914,6 +918,7 @@ function leaveEnding() {
     if (finaleView) finaleView.reset();
     ending = null;
     state.clearing = 0;
+    state.rain = 1;
     showSkipEnding(false);
     if (el['game-hud']) el['game-hud'].classList.remove('ending', 'ended');
 }
@@ -2251,7 +2256,7 @@ function frameSetting(delta) {
     if (playing && run.radio.strike) strikeLands = run.radio.strike.lands / HZ;
     state.flash = storm.sync({
         time: stormTime,
-        weather,
+        weather: { ...weather, rain: weather.rain * state.rain },
         released: playing ? run.released : 0,
         strikeAt: playing ? strikeLands : null
     });

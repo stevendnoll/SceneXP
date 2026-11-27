@@ -89,7 +89,7 @@ describe('in the dry', () => {
         const levels = play(view, 90, (time) => ({ weather: DRY, released: Math.floor(time / 15) }));
         expect(Math.max(...levels)).toBe(0);
         expect(view.rain.visible).toBe(false);
-        expect(view.state()).toMatchObject({ asked: 0, refused: 0, struck: 0, raining: false, level: 0 });
+        expect(view.state()).toMatchObject({ asked: 0, refused: 0, struck: 0, raining: false, falling: 0, level: 0 });
         expect(view.bolt.visible).toBe(false);
     });
 });
@@ -249,14 +249,22 @@ describe('the rain', () => {
         expect(view.rain.visible).toBe(true);
         expect(view.rain.material.opacity).toBeCloseTo(W.rainfall.opacity, 12);
         const light = weatherAt((W.rain[0] + W.rain[1]) / 2, W);
+        expect(view.state().falling).toBe(STORM.rain);
         view.sync({ time: 3.1, weather: light });
         expect(view.rain.material.opacity).toBeCloseTo(W.rainfall.opacity * light.rain, 12);
+        // And the state says how much of it is drawn: a trace too faint to
+        // draw is not drawn, and is not said to be.
+        expect(view.state().falling).toBe(light.rain);
+        view.sync({ time: 3.15, weather: { ...light, rain: 0.005 } });
+        expect(view.rain.visible).toBe(false);
+        expect(view.state()).toMatchObject({ raining: false, falling: 0 });
         expect(light.rain).toBeGreaterThan(0.2);
         expect(light.rain).toBeLessThan(0.8);
         // Never a veil: at its heaviest it is still mostly seen through.
         expect(W.rainfall.opacity).toBeLessThan(0.5);
         view.sync({ time: 3.2, weather: DRY });
         expect(view.rain.visible).toBe(false);
+        expect(view.state()).toMatchObject({ raining: false, falling: 0 });
     });
 
     test('its streaks are where the arithmetic puts them, round the eye, and they fall', () => {

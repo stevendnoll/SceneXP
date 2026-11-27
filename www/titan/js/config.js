@@ -2613,7 +2613,8 @@ export const TITAN_CONFIG = Object.freeze({
             cardNone: 6.0,
             // Under calmer effects or reduced motion: the seat as it was, the
             // wash faded up to `thick` over `wash`, the card at the old moment.
-            calm: { card: 2.6, wash: [0.2, 2.0], thick: 0.7 },
+            // The rain lets up over `rain`, as the wash does.
+            calm: { card: 2.6, wash: [0.2, 2.0], thick: 0.7, rain: [0.2, 2.0] },
             hud: [0.1, 0.8],
             // THE MOUNT GIVES WAY `at` seconds in, over `seconds`: the eye
             // drops `drop` meters, tips `pitch` and turns `yaw` radians and
@@ -2631,6 +2632,12 @@ export const TITAN_CONFIG = Object.freeze({
             wash: { rise: [0.2, 1.4], thick: 0.92, thin: [2.7, 4.4], left: 0.2, sink: 0.45, color: 0x8f7758, under: 0.7 },
             // The crews pull back under the dust: the trench is empty from here.
             crews: 1.5,
+            // THE RAIN LETS UP UNDER THE DUST, from all of it to none over
+            // `rain`, while the wash covers the frame: the rain is a box of
+            // air round the seat (`weather.rainfall`), and the climb would
+            // see it from outside. Gone before the camera leaves the box,
+            // so the dust clears on a quiet field.
+            rain: [1.4, 2.1],
             // THROUGH THE DUST, up and back over the line to the titans at
             // it. Turned to face the field while the dust is thickest, so a
             // last blow taken at the end of the gun's swing is not a whip

@@ -350,6 +350,8 @@ export function fitZoom(key, middle, craft, config) {
  *   wash       the dust over the frame (`washAt`)
  *   crews      1 while the trench is manned, 0 once the dust has hidden
  *              them pulling back (nobody is shown hurt)
+ *   rain       how much of the storm's rain is still falling, 1 to 0: it
+ *              lets up under the dust
  *   convoy     the transports in the air (`convoyAt`)
  *   card, done whether the end card is up, and the shot over
  *
@@ -376,6 +378,7 @@ export function lostAt(t, from, n, at, config, { calm = false } = {}) {
             near: lens.near, far: lens.far, away: 0, hud: 0, gun: 1,
             wash: { opacity: L.calm.thick * smooth((t - L.calm.wash[0]) / (L.calm.wash[1] - L.calm.wash[0])), rise: 1 },
             crews: t < L.calm.wash[1] ? 1 : 0,
+            rain: 1 - smooth((t - L.calm.rain[0]) / (L.calm.rain[1] - L.calm.rain[0])),
             convoy: []
         };
     }
@@ -441,6 +444,7 @@ export function lostAt(t, from, n, at, config, { calm = false } = {}) {
         gun: 1 - smooth((t - L.gun[0]) / (L.gun[1] - L.gun[0])),
         wash: washAt(t, L.wash),
         crews: t < L.crews ? 1 : 0,
+        rain: 1 - smooth((t - L.rain[0]) / (L.rain[1] - L.rain[0])),
         convoy: convoyAt(n, t, config)
     };
 }

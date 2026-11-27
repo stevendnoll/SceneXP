@@ -59,6 +59,8 @@ export function createStormView(scene, camera, config, lightning, { mobile = fal
 
     let level = 0;
     let raining = false;
+    // How much rain is drawn, 0 to 1 (of `rainfall.opacity`).
+    let falling = 0;
     let held = null;
     let asked = 0;
     let refused = 0;
@@ -92,6 +94,7 @@ export function createStormView(scene, camera, config, lightning, { mobile = fal
             }
             const wet = weather.rain;
             raining = wet > 0.01;
+            falling = raining ? wet : 0;
             rain.visible = raining;
             if (raining) {
                 streakPositions(streaks, time, R, config.seat.eyeHeight, positions);
@@ -126,6 +129,6 @@ export function createStormView(scene, camera, config, lightning, { mobile = fal
             heard = [];
             return out;
         },
-        state: () => ({ level, held, asked, refused, struck: storm.struck, raining })
+        state: () => ({ level, held, asked, refused, struck: storm.struck, raining, falling })
     };
 }

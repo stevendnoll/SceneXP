@@ -7,7 +7,9 @@
  * the dust-colored wash that only ever darkens toward dust, the crews gone
  * only under it, a climb out of the dust that never comes faster than can
  * be watched, the titans at the line in the frame, and the convoy of every
- * transport that got away, in the frame on any screen), the calm still,
+ * transport that got away, in the frame on any screen), the rain letting
+ * up under the dust before the camera leaves the air it falls in (it is a
+ * box round the seat, and seen from outside it is a box), the calm still,
  * the dust over the line, the rules (every titan still up eases to standing
  * on the foot it had planted, one climbing out goes on climbing, the fallen
  * stay, a win and a loss in one step is a win, and a screenshot address's
@@ -20,7 +22,7 @@ import { loadRealThree } from './helpers/real-three.mjs';
 
 const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
 const { lostAt, lurch, washAt, washColor, convoyAt, bankOf } = await import('../www/titan/js/finale.js');
-const { lookAt } = await import('../www/titan/js/weather.js');
+const { lookAt, rainStreaks, streakPositions } = await import('../www/titan/js/weather.js');
 const { createSim } = await import('../www/titan/js/sim.js');
 const { isLiving, createTitan, poseOf, settleTitan } = await import('../www/titan/js/titans.js');
 const { settlePlacement, stancePose, standStance, walkPlacement, kneelPose, blendPose, rootFor } = await import('../www/titan/js/gait.js');
@@ -238,8 +240,70 @@ describe('the timeline', () => {
         expect(lostAt(L.card, FROMS[0], 3, 0.6, CONFIG).card).toBe(true);
     });
 
-    test('THE STORM STAYS WHERE THE RUN LEFT IT: a loss never clears', () => {
+    test('THE STORM STAYS WHERE THE RUN LEFT IT: a loss never clears (only its rain lets up, below)', () => {
         for (const t of MOMENTS) expect(lostAt(t, FROMS[0], 4, 0.63, CONFIG)).toMatchObject({ weather: 0.63, clearing: 0, pace: 1 });
+    });
+
+    test('THE RAIN LETS UP UNDER THE DUST: all of it as the shot begins, none once the camera is out of the air it falls in, and it only changes while the wash is at its thickest', () => {
+        // Where the rain is drawn (stormview.js: the box lifted to the eye's
+        // height), over a fall through the whole box.
+        const R = CONFIG.weather.rainfall;
+        const streaks = rainStreaks(R, R.count);
+        const lo = [Infinity, Infinity, Infinity];
+        const hi = [-Infinity, -Infinity, -Infinity];
+        for (let s = 0; s < (R.box.y[1] - R.box.y[0]) / R.fall; s += 0.1) {
+            const ends = streakPositions(streaks, s, R, SEAT[1]);
+            for (let i = 0; i < ends.length; i++) {
+                lo[i % 3] = Math.min(lo[i % 3], ends[i]);
+                hi[i % 3] = Math.max(hi[i % 3], ends[i]);
+            }
+        }
+        const inRain = (eye) => eye.every((v, k) => v >= lo[k] && v <= hi[k]);
+        let outside = 0;
+        let falling = 0;
+        let fading = 0;
+        for (const from of FROMS) {
+            for (const n of [0, 4]) {
+                let before = lostAt(0, from, n, 0.9, CONFIG);
+                expect(before.rain).toBe(1);
+                for (const t of MOMENTS.slice(1)) {
+                    const at = lostAt(t, from, n, 0.9, CONFIG);
+                    expect(at.rain).toBeGreaterThanOrEqual(0);
+                    expect(at.rain).toBeLessThanOrEqual(before.rain);
+                    if (at.rain !== before.rain) {
+                        fading += 1;
+                        for (const one of [before, at]) {
+                            expect(one.wash.opacity).toBeGreaterThanOrEqual(L.wash.thick - 1e-9);
+                            expect(one.wash.rise).toBeGreaterThanOrEqual(1 - 1e-9);
+                        }
+                    }
+                    if (!inRain(at.eye)) {
+                        outside += 1;
+                        expect([t, at.rain]).toEqual([t, 0]);
+                    } else if (at.rain === 1) falling += 1;
+                    before = at;
+                }
+                expect(before.rain).toBe(0);
+            }
+        }
+        expect(outside).toBeGreaterThan(0);
+        expect(falling).toBeGreaterThan(0);
+        expect(fading).toBeGreaterThan(0);
+    });
+
+    test('UNDER CALM THE RAIN LETS UP TOO, a fade and never a cut: all of it at first, none by the card, and never a fiftieth of it gone in one frame', () => {
+        let before = lostAt(0, FROMS[1], 4, 0.9, CONFIG, { calm: true }).rain;
+        expect(before).toBe(1);
+        let fading = 0;
+        for (const t of MOMENTS.slice(1)) {
+            const rain = lostAt(t, FROMS[1], 4, 0.9, CONFIG, { calm: true }).rain;
+            expect(before - rain).toBeGreaterThanOrEqual(0);
+            expect(before - rain).toBeLessThan(0.02);
+            if (rain !== before) fading += 1;
+            before = rain;
+        }
+        expect(fading).toBeGreaterThan(30);
+        expect(lostAt(L.calm.card, FROMS[1], 4, 0.9, CONFIG, { calm: true }).rain).toBe(0);
     });
 
     test('UNDER CALM, A STILL: the visitor\'s frame throughout, the wash faded up and never risen, the trench empty after it, and the card at the old moment', () => {
@@ -756,6 +820,34 @@ describe('the loss on the page', () => {
         }
         expect(before).toBeGreaterThan(0);
         expect(after).toBeGreaterThan(0);
+    });
+
+    test('THE RAIN LETS UP UNDER THE DUST, as drawn: falling as the shot begins, less while the wash is thick, gone before it thins, and back for the next run', async () => {
+        const middle = (L.rain[0] + L.rain[1]) / 2;
+        await boot({ search: '?ending=lost&weather=1' });
+        play(1 / 60);
+        let s = main.getState();
+        expect(s.storm.raining).toBe(true);
+        const start = s.storm.falling;
+        expect(start).toBeGreaterThan(0.9);
+        play(middle);
+        s = main.getState();
+        expect(s.storm.falling).toBeGreaterThan(0.05);
+        expect(s.storm.falling).toBeLessThan(start - 0.05);
+        play(L.rain[1] - middle + 0.05);
+        s = main.getState();
+        expect(s.storm).toMatchObject({ raining: false, falling: 0 });
+        expect(s.ending.wash.opacity).toBeGreaterThanOrEqual(L.wash.thick - 1e-9);
+        play(L.card);
+        expect(cardsUp()).toEqual(['end']);
+        expect(main.getState().storm.raining).toBe(false);
+        // The next run's storm rains as the arc has it.
+        dom.el('again-btn').click();
+        play(1 / 60);
+        s = main.getState();
+        expect(s).toMatchObject({ phase: 'playing', ending: null });
+        expect(s.storm.raining).toBe(true);
+        expect(s.storm.falling).toBeGreaterThan(0.9);
     });
 
     test('A WIN AND A LOSS IN THE SAME STEP IS THE WIN\'S SHOT', async () => {
