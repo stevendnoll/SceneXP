@@ -223,11 +223,47 @@ function buildGround(group, config) {
     group.add(ground);
 }
 
+/**
+ * THE BERM, WITH THE TRENCH CUT INTO IT, as boxes `{ x, y, z, width,
+ * height, depth, color }` (pure). The slab's far face is at `front`, a
+ * little ahead of the gun, and it runs back out of sight behind the seat.
+ * Across the trench's width (config `soldiers.trench`) it is solid between
+ * the stretches and cut down to the trench's floor along each, so the near
+ * edge is a real edge the seat looks over, and the far wall stands behind
+ * the soldiers (Steve's QA, 2026-11-27: the trench was "basically a dark
+ * rectangle", painted on a solid top with the soldiers sunk through it).
+ */
+export function ridgeParts(world) {
+    const r = world.ridge;
+    const T = world.soldiers.trench;
+    const far = T.z - T.width / 2;
+    const near = T.z + T.width / 2;
+    const floor = r.top - T.depth;
+    const part = (x0, x1, y0, y1, z0, z1, color) => ({
+        x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (z0 + z1) / 2, width: x1 - x0, height: y1 - y0, depth: z1 - z0, color
+    });
+    const left = -r.width / 2;
+    const right = r.width / 2;
+    const out = [
+        part(left, right, 0, r.top, r.front, far, r.color),
+        part(left, right, 0, r.top, near, r.front + r.depth, r.color)
+    ];
+    let x = left;
+    for (const [from, to] of [...T.runs].sort((a, b) => a[0] - b[0])) {
+        if (from > x) out.push(part(x, from, 0, r.top, far, near, r.color));
+        out.push(part(from, to, 0, floor, far, near, T.color));
+        x = to;
+    }
+    if (x < right) out.push(part(x, right, 0, r.top, far, near, r.color));
+    return out;
+}
+
 function buildRidge(group, world) {
     const r = world.ridge;
-    // The slab's far face is at `front`, a little ahead of the gun, and it
-    // runs back out of sight behind the seat.
-    const ridge = box(r.width, r.top, r.depth, lit(r.color), 0, r.top / 2, r.front + r.depth / 2);
+    const parts = ridgeParts(world).map((one) => ({
+        shape: 'box', size: [one.width, one.height, one.depth], at: [one.x, one.y, one.z], turn: [0, 0, 0], tone: 1, color: one.color
+    }));
+    const ridge = new THREE.Mesh(solidOf(parts, r.color), partMaterial());
     ridge.name = 'ridge';
     group.add(ridge);
 

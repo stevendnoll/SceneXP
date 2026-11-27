@@ -94,11 +94,11 @@ const { placeWalker, placeStanding, risePlacement, settlePlacement, walkPlacemen
 const { fovFor, aimCamera, zoomedFov, skyRise } = await import('../www/titan/js/stage.js');
 const BD = await import('../www/titan/js/backdrop.js');
 const LN = await import('../www/titan/js/line.js');
-const { landHalf, barSpots, stripeSpots, barricadeSpots, mastSpots, runwayMarks } = await import('../www/titan/js/world.js');
+const { landHalf, barSpots, stripeSpots, barricadeSpots, mastSpots, runwayMarks, ridgeParts } = await import('../www/titan/js/world.js');
 const L = await import('../www/titan/js/landmarks.js');
 const { partGeometry, lumpOf } = await import('../www/titan/js/landmarkview.js');
 const { shipAt } = await import('../www/titan/js/sea.js');
-const { soldierSpots, trenchBags, trenchStrips } = await import('../www/titan/js/soldiers.js');
+const { soldierSpots, trenchBags, trenchParts } = await import('../www/titan/js/soldiers.js');
 const { createCityView } = await import('../www/titan/js/cityview.js');
 const { wheelSite, ruined } = await import('../www/titan/js/skyline.js');
 const { lookAt, flashed, weatherAt } = await import('../www/titan/js/weather.js');
@@ -429,8 +429,9 @@ function battlefield({ city = false, wheel = null, reach = 700, down = [], heigh
         root.add(hull);
         const S = W.soldiers;
         const T = S.trench;
-        for (const strip of trenchStrips(S)) root.add(box(strip.width, 0.04, strip.length, T.color, strip.x, W.ridge.top + 0.03, strip.z));
-        for (const bag of trenchBags(S, W.ridge.top)) {
+        // The trench's lining (the berm's cut is drawn with the berm, below).
+        for (const part of trenchParts(S, W.ridge.top)) root.add(box(part.width, part.height, part.depth, part.color, part.x, part.y, part.z));
+        for (const bag of trenchBags(S, W.ridge.top, soldierSpots(C))) {
             const mesh = box(T.bag[0], T.bag[1], T.bag[2], T.sand, bag.x, bag.y, bag.z);
             mesh.rotation.y = bag.turn;
             root.add(mesh);
@@ -467,9 +468,15 @@ function battlefield({ city = false, wheel = null, reach = 700, down = [], heigh
             }
         });
     }
-    // The berm's lip and the parapet, ahead of the seat only.
+    // The berm with the trench cut into it, and the parapet, ahead of the
+    // seat only (the rasterizer does not clip at the camera).
     const r = W.ridge;
-    root.add(box(r.width, r.top, 6, r.color, 0, r.top / 2, r.front + 3));
+    for (const part of ridgeParts(W)) {
+        const z0 = part.z - part.depth / 2;
+        const z1 = Math.min(part.z + part.depth / 2, -1);
+        if (z1 <= z0) continue;
+        root.add(box(part.width, part.height, z1 - z0, part.color, part.x, part.y, (z0 + z1) / 2));
+    }
     const wall = W.parapet;
     root.add(box(wall.half * 2 + wall.thick, wall.height, wall.thick, wall.color, 0, r.top + wall.height / 2, wall.front));
     return root;
@@ -1759,6 +1766,8 @@ async function drawLost(name, aspect, cellH) {
 // ---- cameo: the visitor's own avatar in the trench (TASKS T12) ----------------
 
 const K = await import('../www/titan/js/cameo.js');
+const SO = await import('../www/titan/js/soldiers.js');
+const { ARM_POSES } = await import('../www/shared/js/crowd-1.0.0.js');
 const { createCameoView } = await import('../www/titan/js/cameoview.js');
 const AV = await import('../www/shared/js/avatar-1.0.0.js');
 const { createAvatar } = await import('../www/shared/js/avatar-figure-1.0.0.js');
@@ -1797,7 +1806,10 @@ async function drawCameo(name, aspect, cellH) {
         { label: 'a run begins: turned round, waving', moment: waving, titans: [] },
         { label: 'the line held: the rifle overhead', moment: pump('hold'), titans: [] },
         { label: 'close: aiming, from behind and its right', moment: aiming, camera: () => close([at.x + 1.6, at.y + 2.3, at.z + 2.6], [at.x, at.y + 1.35, at.z - 0.3], 40) },
-        { label: 'close: waving, from the seat through the sight', moment: waving, camera: () => close([0, C.seat.eyeHeight, 0], [at.x, at.y + 1.5, at.z], 9) }
+        { label: 'close: waving, from the seat through the sight', moment: waving, camera: () => close([0, C.seat.eyeHeight, 0], [at.x, at.y + 1.5, at.z], 9) },
+        { label: 'the trench through the sight, aiming', moment: aiming, camera: () => close([0, C.seat.eyeHeight, 0], [-6, C.world.ridge.top, -8.2], 22) },
+        { label: 'the trench from its end, aiming', moment: aiming, camera: () => close([-24, C.world.ridge.top + 1.6, -6.5], [-12, C.world.ridge.top + 0.3, -8.6], 45) },
+        { label: 'ducking from a footfall', moment: still({ aiming: true, braceAt: 50 - 0.15 }), camera: () => close([0, C.seat.eyeHeight, 0], [-6, C.world.ridge.top, -8.2], 22) }
     ];
     const COLS = aspect > 1 ? 3 : 6;
     const rows = Math.ceil(frames.length / COLS);
@@ -1806,12 +1818,27 @@ async function drawCameo(name, aspect, cellH) {
     HAZE = hazeOf(lookAt(0, C), C.fog.on !== false);
     frames.forEach((f, i) => {
         const root = battlefield({ city: true, reach: 760, crews: false });
-        // The line, but for the one place the avatar has.
+        // The line, but for the one place the avatar has, each soldier in
+        // the stance the moment gives them, arms posed as the crowd part
+        // bakes them, and a rifle where soldiers.js lays it.
+        const arms = { aim: S.aim, hold: ARM_POSES.hold, holdLow: ARM_POSES.holdLow };
         for (const spot of spots) {
             if (K.sameSpot(spot, own.of)) continue;
+            const stance = SO.stanceOf(spot, f.moment, S);
             const who = createPerson({ role: 'soldier', x: spot.x, z: spot.z, rotationY: spot.ry, shirtColor: S.look.shirt, sleeveColor: S.look.shirt, pantsColor: S.look.pants, hairStyle: 'buzz' });
-            who.position.y = spot.y;
+            who.position.y = spot.y + stance.hop * S.brace.sink;
+            who.children.filter((c) => c.userData && c.userData.isArm).forEach((arm) => {
+                const angles = arms[stance.pose];
+                if (!angles) return;
+                arm.rotation.x = angles.x;
+                arm.rotation.z = (arm.userData.armSide || 1) * angles.z;
+                if (arm.userData.forearm) arm.userData.forearm.rotation.x = angles.fore;
+            });
             root.add(who);
+            const rifle = SO.rifleAt(spot, stance, S);
+            const gun = box(S.rifle.size[0], S.rifle.size[1], S.rifle.size[2], S.rifle.color, ...rifle.at);
+            gun.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...rifle.axis));
+            root.add(gun);
         }
         const line = new THREE.Group();
         const view = createCameoView(line, C, asCameo(createAvatar({ ...AV.DEFAULT_AVATAR, ...CAMEO_LOOK }, { role: 'customer' })), own.spot);
@@ -1897,8 +1924,10 @@ if (want('weapons')) {
     await drawWeapons('tall', 9 / 19.5, 640);
 }
 if (want('cameo')) {
-    await drawCameo('wide', 16 / 9, 380);
-    await drawCameo('tall', 9 / 19.5, 620);
+    // `CAMEO_CELL` draws each frame taller (380 by default), to look closer.
+    const cell = Number(process.env.CAMEO_CELL) || 380;
+    await drawCameo('wide', 16 / 9, cell);
+    await drawCameo('tall', 9 / 19.5, Math.round(cell * 1.63));
 }
 if (want('strike')) {
     await drawStrike('wide', 16 / 9, 400);

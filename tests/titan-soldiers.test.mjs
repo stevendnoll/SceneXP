@@ -22,7 +22,7 @@ import { loadRealThree } from './helpers/real-three.mjs';
 
 const { TITAN_CONFIG: CONFIG } = await import('../www/titan/js/config.js');
 const S = await import('../www/titan/js/soldiers.js');
-const { isLand } = await import('../www/titan/js/world.js');
+const { isLand, ridgeParts } = await import('../www/titan/js/world.js');
 const { createTitan, stepTitan, poseOf } = await import('../www/titan/js/titans.js');
 const { framesOf } = await import('../www/titan/js/rig.js');
 const { shapesOf, cornersOf } = await import('../www/titan/js/zones.js');
@@ -90,9 +90,10 @@ describe('where they stand', () => {
                 expect(Math.hypot(spots[i].x - spots[j].x, spots[i].z - spots[j].z)).toBeGreaterThan(0.9);
             }
         }
-        // Chest deep and no deeper: there is a soldier to see.
+        // Hip deep (Steve's QA, 2026-11-27): deep enough to stand in, and
+        // shallow enough that an aimed rifle rests over the bags.
         expect(T.depth).toBeGreaterThan(0.6);
-        expect(T.depth).toBeLessThan(1.2);
+        expect(T.depth).toBeLessThan(0.8);
     });
 
     test('they face the field: every soldier looks away from the seat and toward the city', () => {
@@ -104,8 +105,6 @@ describe('where they stand', () => {
     });
 
     test('THE TRENCH LEAVES ALONE WHAT IS ALREADY THERE: each neighboring gun inside its own sandbags', () => {
-        const strips = S.trenchStrips(SOLDIERS);
-        expect(strips).toHaveLength(T.runs.length);
         const G = CONFIG.ambient.guns;
         for (const [from, to] of T.runs) {
             expect(to).toBeGreaterThan(from);
@@ -113,11 +112,8 @@ describe('where they stand', () => {
             // And it is on the berm, behind its lip.
             expect(Math.max(Math.abs(from), Math.abs(to))).toBeLessThan(ridge.width / 2 - 5);
         }
-        for (const strip of strips) {
-            expect(strip.z).toBe(T.z);
-            expect(strip.length).toBe(T.width);
-            expect(strip.z - strip.length / 2 - T.bag[2]).toBeGreaterThan(ridge.front);
-        }
+        // The trench and the bags beyond it are inside the berm, behind its lip.
+        expect(T.z - T.width / 2 - T.gap - T.bag[2]).toBeGreaterThan(ridge.front);
         // No two stretches overlap.
         const sorted = [...T.runs].sort((a, b) => a[0] - b[0]);
         for (let i = 1; i < sorted.length; i++) expect(sorted[i][0]).toBeGreaterThan(sorted[i - 1][1]);
@@ -139,21 +135,159 @@ describe('where they stand', () => {
         for (const spot of ahead) expect(S.stanceOf(spot, moment, SOLDIERS).pose).toBe('aim');
     });
 
-    test('a row of sandbags lies along the trench\'s forward edge, on the berm\'s top, in front of every stretch', () => {
-        const bags = S.trenchBags(SOLDIERS, ridge.top);
-        expect(bags.length).toBeGreaterThan(50);
+    test('a row of sandbags lies along the trench\'s forward edge, `gap` beyond it on solid ground, in front of every stretch, and a second only where no rifle reaches', () => {
+        const row = S.trenchBags(SOLDIERS, ridge.top);
+        const bags = S.trenchBags(SOLDIERS, ridge.top, spots);
+        expect(row.length).toBeGreaterThan(50);
+        const far = T.z - T.width / 2;
         for (const bag of bags) {
             expect(T.runs.some(([from, to]) => bag.x > from - 0.2 && bag.x < to + 0.9)).toBe(true);
-            // Between the soldiers and the field.
-            expect(bag.z).toBeLessThan(T.z - T.width / 2);
-            expect(bag.z).toBeGreaterThan(ridge.front + T.bag[2] / 2 - 0.05);
+            // Between the trench and the field, and all of it on the berm.
+            expect(bag.z + T.bag[2] / 2).toBeLessThanOrEqual(far - T.gap + 0.05 + 1e-9);
+            expect(bag.z - T.bag[2] / 2).toBeGreaterThan(ridge.front);
             expect(bag.y).toBeGreaterThanOrEqual(ridge.top + T.bag[1] / 2 - 1e-9);
             expect(bag.y).toBeLessThanOrEqual(ridge.top + T.bag[1] * 1.5 + 1e-9);
         }
         for (const [from, to] of T.runs) {
-            const own = bags.filter((bag) => bag.x > from && bag.x < to && bag.y < ridge.top + T.bag[1]);
+            const own = row.filter((bag) => bag.x > from && bag.x < to);
             expect(own.length).toBe(Math.floor((to - from) / T.bag[0]));
         }
+        // Without the soldiers it is one row. With them, a few second bags,
+        // each clear of every soldier of the trench.
+        expect(row.every((bag) => bag.y < ridge.top + T.bag[1])).toBe(true);
+        const upper = bags.filter((bag) => bag.y > ridge.top + T.bag[1]);
+        expect(upper.length).toBeGreaterThan(0);
+        for (const bag of upper) {
+            for (const spot of spots.filter((one) => one.group === 'trench')) expect(Math.abs(bag.x - spot.x)).toBeGreaterThan(T.bag[0] / 2 + T.clear);
+        }
+    });
+
+    test('THE BERM IS CUT FOR IT (world.js ridgeParts): solid ahead of it to the lip and behind it to the seat, down to its floor along every stretch, whole between them', () => {
+        const parts = ridgeParts(CONFIG.world);
+        const far = T.z - T.width / 2;
+        const near = T.z + T.width / 2;
+        const volume = parts.reduce((sum, p) => sum + p.width * p.height * p.depth, 0);
+        const cut = T.runs.reduce((sum, [from, to]) => sum + (to - from) * T.depth * T.width, 0);
+        expect(volume).toBeCloseTo(ridge.width * ridge.top * ridge.depth - cut, 3);
+        // The lip is where it was, at full height, so it still hides the
+        // ground out to 81 meters.
+        const ahead = parts.filter((p) => p.z - p.depth / 2 === ridge.front);
+        expect(ahead).toHaveLength(1);
+        expect(ahead[0]).toMatchObject({ width: ridge.width, height: ridge.top });
+        // Along each stretch, the floor; between, the whole height.
+        const at = (x, z) => parts.filter((p) => Math.abs(x - p.x) < p.width / 2 && Math.abs(z - p.z) < p.depth / 2);
+        const highest = (x, z) => Math.max(...at(x, z).map((p) => p.y + p.height / 2));
+        for (const [from, to] of T.runs) {
+            expect(highest((from + to) / 2, T.z)).toBeCloseTo(ridge.top - T.depth, 9);
+            expect(highest(from - 0.5, T.z)).toBeCloseTo(ridge.top, 9);
+            expect(highest((from + to) / 2, far - 0.1)).toBeCloseTo(ridge.top, 9);
+            expect(highest((from + to) / 2, near + 0.1)).toBeCloseTo(ridge.top, 9);
+        }
+        // Every soldier of the trench on its floor, inside its walls with room
+        // for a body.
+        for (const spot of spots.filter((one) => one.group === 'trench')) {
+            expect(spot.y).toBeCloseTo(ridge.top - T.depth, 9);
+            expect(spot.z - 0.25).toBeGreaterThan(far);
+            expect(spot.z + 0.25).toBeLessThan(near);
+            expect(highest(spot.x, spot.z)).toBeCloseTo(spot.y, 9);
+        }
+    });
+
+    test('THE LINING: boards on the floor and the far wall, a board across each end, posts in the far wall, planks along the near edge, all inside the cut or on its edges', () => {
+        const parts = S.trenchParts(SOLDIERS, ridge.top);
+        const far = T.z - T.width / 2;
+        const near = T.z + T.width / 2;
+        for (const [from, to] of T.runs) {
+            const own = parts.filter((p) => p.x > from - 0.01 && p.x < to + 0.01);
+            const kinds = (kind) => own.filter((p) => p.kind === kind);
+            expect(kinds('floor')).toHaveLength(1);
+            expect(kinds('board')).toHaveLength(T.boards);
+            expect(kinds('end')).toHaveLength(2);
+            expect(kinds('edge')).toHaveLength(1);
+            expect(kinds('post').length).toBeGreaterThanOrEqual(Math.floor((to - from) / T.post.every));
+            for (const p of own) {
+                expect(p.x - p.width / 2).toBeGreaterThanOrEqual(from - 1e-9);
+                expect(p.x + p.width / 2).toBeLessThanOrEqual(to + 1e-9);
+                expect(p.y - p.height / 2).toBeGreaterThanOrEqual(ridge.top - T.depth - 1e-9);
+                expect(p.z - p.depth / 2).toBeGreaterThanOrEqual(far - p.depth - 1e-9);
+                expect(p.z + p.depth / 2).toBeLessThanOrEqual(near + T.edge.width);
+            }
+            // The posts stand in the far wall, proud of the boards by a few
+            // centimeters and no more, so none stands out into the trench
+            // where the soldiers are.
+            for (const post of kinds('post')) {
+                const inner = post.z + post.depth / 2;
+                expect(inner).toBeGreaterThan(far + T.board);
+                expect(inner).toBeLessThan(far + T.board + 0.04);
+                expect(post.y + post.height / 2).toBeCloseTo(ridge.top + T.post.over, 9);
+            }
+            // The boards cover the far wall from the floor to the top.
+            const boards = kinds('board');
+            expect(Math.min(...boards.map((b) => b.y - b.height / 2))).toBeLessThan(ridge.top - T.depth + 0.03);
+            expect(Math.max(...boards.map((b) => b.y + b.height / 2))).toBeGreaterThan(ridge.top - 0.03);
+        }
+    });
+
+    test('THE SEAT SEES THEM FROM THE THIGH UP: the near edge, planks and all, hides no more of any soldier of the trench than the first 0.65 meters', () => {
+        const edge = S.trenchParts(SOLDIERS, ridge.top).filter((p) => p.kind === 'edge');
+        const lip = { y: Math.max(...edge.map((p) => p.y + p.height / 2)), z: Math.max(...edge.map((p) => p.z - p.depth / 2)) };
+        for (const spot of spots.filter((one) => one.group === 'trench')) {
+            // Over the lip and on to the soldier, from the eye.
+            const along = Math.hypot(spot.x, spot.z);
+            const lipAlong = along * (lip.z / spot.z);
+            const seenFrom = EYE[1] - (EYE[1] - lip.y) * (along / lipAlong);
+            expect(seenFrom - spot.y).toBeLessThan(0.65);
+            expect(seenFrom - spot.y).toBeGreaterThan(0.3);
+        }
+    });
+
+    test('NO RIFLE GOES THROUGH ANYTHING (Steve\'s QA, 2026-11-27): every soldier\'s, at ease, aiming, ducking and through a fall\'s reactions, clear of every sandbag, the berm and the lining', () => {
+        const top = ridge.top;
+        const R = 0.06;
+        const solids = [
+            ...S.trenchBags(SOLDIERS, top, spots).map((bag) => {
+                // A turned bag, by the box round it.
+                const c = Math.abs(Math.cos(bag.turn));
+                const n = Math.abs(Math.sin(bag.turn));
+                const w = T.bag[0] * c + T.bag[2] * n;
+                const d = T.bag[0] * n + T.bag[2] * c;
+                return { name: 'a sandbag', x: bag.x, y: bag.y, z: bag.z, width: w, height: T.bag[1], depth: d };
+            }),
+            ...ridgeParts(CONFIG.world).map((p) => ({ name: 'the berm', ...p })),
+            ...S.trenchParts(SOLDIERS, top).map((p) => ({ name: `the lining (${p.kind})`, ...p }))
+        ];
+        const inside = (q, b) => Math.abs(q[0] - b.x) < b.width / 2 + R && Math.abs(q[1] - b.y) < b.height / 2 + R && Math.abs(q[2] - b.z) < b.depth / 2 + R;
+        const through = new Map();
+        let checked = 0;
+        const check = (spot, stance, label) => {
+            const rifle = S.rifleAt(spot, stance, SOLDIERS);
+            checked += 1;
+            for (let k = 0; k <= 40; k++) {
+                const q = rifle.ends[0].map((v, i) => v + (rifle.ends[1][i] - v) * (k / 40));
+                const hit = solids.find((b) => inside(q, b));
+                if (hit) {
+                    const key = `${label} ${stance.pose}${stance.hop < 0 ? ' ducked' : ''} into ${hit.name}`;
+                    through.set(key, (through.get(key) || 0) + 1);
+                    return;
+                }
+            }
+        };
+        const near = [{ living: true, out: true, range: 300 }];
+        for (const spot of spots) {
+            for (const pose of ['down', 'aim', 'hold', 'holdLow']) check(spot, { pose, hop: 0, lean: 0 }, spot.group);
+            // Through a duck, aiming and at ease, as stanceOf has it.
+            for (let t = 0; t < SOLDIERS.brace.seconds; t += 0.05) {
+                for (const aiming of [true, false]) {
+                    check(spot, S.stanceOf(spot, { time: 50 + t, aiming, braceAt: 50 - spot.phase * 0.12, cheerAt: -Infinity }, SOLDIERS), spot.group);
+                }
+            }
+            // Through a fall's reactions, and the win's.
+            for (const won of [false, true]) {
+                for (let t = 0; t < 9; t += 0.1) check(spot, S.stanceOf(spot, S.momentOf({ time: 80 + t, titans: won ? [] : near, cheerAt: 80, won }, SOLDIERS), SOLDIERS), spot.group);
+            }
+        }
+        expect([...through.entries()]).toEqual([]);
+        expect(checked).toBeGreaterThan(spots.length * 200);
     });
 });
 
@@ -240,15 +374,18 @@ describe('THEY NEVER COVER WHAT THE VISITOR SHOOTS AT', () => {
         expect(icons).toBeGreaterThan(5);
     });
 
-    test('THE TRENCH IS THE MARGIN: a soldier as tall as the old jumping cheer would cover knees standing on the berm, and does not in it', () => {
+    test('THE TRENCH IS THE MARGIN: the old jumping cheer would cover knees standing on the berm, and in it there is headroom for the tallest avatar', () => {
         // Since the jumping cheer went (Steve's QA, 2026-11-25) nobody gets
         // higher than a rifle held level overhead, and the line would clear
-        // the knees even standing on the berm. The trench is kept as the
-        // margin for any stance yet to come, up to the old cheer's own top:
-        // a rifle nearly upright overhead at the top of a jump, 2.88 meters
-        // from the soles as it was measured before it went.
+        // the knees even standing on the berm. The trench was chest deep and
+        // cleared up to the old cheer's own top, 2.88 meters from the soles.
+        // Hip deep since Steve's QA of 2026-11-27 (so an aimed rifle rests
+        // over the bags), it clears `HEADROOM`: more than any soldier, and
+        // more than the visitor's tallest avatar, in a top hat on platforms
+        // with its rifle overhead (tests/titan-cameo measures it under 2.5).
         const UPRIGHT = 2.88;
-        expect(UPRIGHT).toBeGreaterThan(TALLEST + 0.8);
+        const HEADROOM = 2.5;
+        expect(HEADROOM).toBeGreaterThan(TALLEST + 0.5);
         const titan = standing({ kind: 'walker', lane: 2 });
         const placed = poseOf(titan, CONFIG);
         const frames = framesOf(titan.build, placed.pose, placed.place);
@@ -256,7 +393,7 @@ describe('THEY NEVER COVER WHAT THE VISITOR SHOOTS AT', () => {
         const covers = (y, tall) => spots.filter((spot) => spot.group === 'trench')
             .filter((spot) => knees.some((knee) => overlap(seenAs(column(spot.x, y, spot.z, 0.75, tall)), knee))).length;
         expect(covers(top, UPRIGHT)).toBeGreaterThan(0);
-        expect(covers(top - T.depth, UPRIGHT)).toBe(0);
+        expect(covers(top - T.depth, HEADROOM)).toBe(0);
         expect(covers(top - T.depth, TALLEST)).toBe(0);
     });
 
@@ -308,10 +445,13 @@ describe('how they stand', () => {
         let lowest = 0;
         for (let seconds = 0; seconds < B; seconds += B / 40) {
             const stance = at(seconds);
-            // Ducked, they keep the stance they were in.
-            expect(stance.pose).toBe('aim');
+            // Ducked, an aimed rifle comes off the bags to the chest (Steve's
+            // QA, 2026-11-27: down through them, it went through them), and
+            // one at ease stays at ease.
+            expect(stance.pose).toBe(stance.hop < 0 ? 'holdLow' : 'aim');
             lowest = Math.min(lowest, stance.hop);
         }
+        expect(S.stanceOf(one, { ...still, braceAt: still.time - B * 0.25 - one.phase * 0.12 }, SOLDIERS).pose).toBe('down');
         expect(lowest).toBeGreaterThanOrEqual(-1);
         expect(lowest).toBeLessThan(-0.9);
         // Not everyone at the same instant.
@@ -564,8 +704,8 @@ describe('as they are drawn, on real three.js', () => {
         expect(view.state().soldiers).toBe(spots.length);
         expect(view.rifles.count).toBe(spots.length);
         expect(view.flashes.count).toBe(spots.length);
-        expect(view.bags.count).toBe(S.trenchBags(SOLDIERS, CONFIG.world.ridge.top).length);
-        expect(view.trench.count).toBe(SOLDIERS.trench.runs.length);
+        expect(view.bags.count).toBe(S.trenchBags(SOLDIERS, CONFIG.world.ridge.top, spots).length);
+        expect(view.trench.count).toBe(S.trenchParts(SOLDIERS, CONFIG.world.ridge.top).length);
         const pieces = [];
         view.crowd.group.traverse((node) => { if (node.isInstancedMesh) pieces.push(node); });
         expect(pieces.length).toBeGreaterThan(5);
@@ -654,11 +794,18 @@ describe('as they are drawn, on real three.js', () => {
         expect(view.flashes.material.userData.selfFog).toBe(true);
         expect(view.rifles.material.fog).toBe(true);
         expect(view.bags.material.fog).toBe(true);
-        // The trench is dark ground laid on the berm's top, and a hair nearer.
+        // The trench's lining, each part in its own color, from its floor to
+        // a hair over the berm's top.
         expect(view.trench.material.fog).toBe(true);
-        expect(view.trench.material.polygonOffset).toBe(true);
-        const laid = new THREE.Box3().setFromObject(view.trench);
-        expect(laid.min.y).toBeGreaterThanOrEqual(CONFIG.world.ridge.top);
+        expect(view.trench.instanceColor).not.toBeNull();
+        const color = new THREE.Color();
+        S.trenchParts(SOLDIERS, CONFIG.world.ridge.top).forEach((part, i) => {
+            view.trench.getColorAt(i, color);
+            expect(color.getHex()).toBe(new THREE.Color(part.color).getHex());
+        });
+        view.trench.computeBoundingBox();
+        const laid = view.trench.boundingBox;
+        expect(laid.min.y).toBeGreaterThanOrEqual(CONFIG.world.ridge.top - SOLDIERS.trench.depth - 1e-6);
         expect(laid.max.y).toBeLessThan(CONFIG.world.ridge.top + 0.1);
     });
 
@@ -706,9 +853,12 @@ describe('as they are drawn, on real three.js', () => {
         view.sync({ time: 51, titans: near, steps: [{ x: 20, z: -100 }] });
         expect(view.state().braced).toBe(true);
         // At the bottom of this soldier's own duck, which starts a moment
-        // after the footfall.
+        // after the footfall: the rifle off the bags, across the chest, and
+        // down with them.
         view.sync({ time: 51 + spots[0].phase * 0.12 + SOLDIERS.brace.seconds * 0.25, titans: near });
-        expect(placeOf(view.rifles, 0).y).toBeCloseTo(stood - SOLDIERS.brace.sink, 3);
+        const ducked = S.rifleAt(spots[0], { pose: 'holdLow', hop: -1, lean: 0 }, SOLDIERS);
+        expect(placeOf(view.rifles, 0).y).toBeCloseTo(ducked.at[1], 3);
+        expect(placeOf(view.rifles, 0).y).toBeLessThan(stood - SOLDIERS.brace.sink);
         view.sync({ time: 51 + SOLDIERS.brace.seconds + 0.3, titans: near });
         expect(view.state().braced).toBe(false);
         expect(placeOf(view.rifles, 0).y).toBeCloseTo(stood, 5);

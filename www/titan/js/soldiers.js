@@ -32,11 +32,21 @@
  * WHERE THEY STAND IS CHOSEN FOR THE EYE. The seat is 1.6 meters above the
  * berm's top, so the berm's own lip hides the ground out to 81 meters and
  * anything standing on the berm is in front of whatever is beyond it. So
- * the soldiers stand IN it: a firing trench along its forward edge, chest
- * deep, where the seat sees their backs, their rifles and their muzzles,
- * and where the top of a cheer is still under the knees of a titan at the
- * line. tests/titan-soldiers holds that for every soldier, as angles from
- * the eye.
+ * the soldiers stand IN it: a firing trench cut along its forward edge,
+ * hip deep, where the seat sees them from the thigh up, their rifles over
+ * the sandbags, and where the top of a cheer is still under the knees of a
+ * titan at the line. tests/titan-soldiers holds that for every soldier, as
+ * angles from the eye.
+ *
+ * AND NO RIFLE GOES THROUGH ANYTHING (Steve's QA, 2026-11-27: "some of the
+ * soldiers' guns are going through the sandbags - like directly through").
+ * The trench was chest deep and its bags began at its edge, half a meter
+ * high, so an aimed rifle ran straight through them. Now it is hip deep
+ * and the bags lie a little beyond its far edge, so an aimed rifle rests
+ * over them; a soldier ducking takes the rifle off the bags to the chest
+ * (`stanceOf`); a second bag goes on the first only where no rifle reaches
+ * (`trenchBags`); and the posts of the lining stand back in the wall.
+ * tests/titan-soldiers lays every rifle in every stance against all of it.
  */
 
 /** A small seeded source (mulberry32). */
@@ -51,20 +61,55 @@ function seeded(seed) {
     };
 }
 
-/** The trench as strips of dark ground: `{ x, z, width, length }` each. */
-export function trenchStrips(soldiers) {
+/**
+ * THE TRENCH'S LINING, as boxes `{ x, y, z, width, height, depth, color,
+ * kind }` (world.js cuts the trench itself out of the berm, ridgeParts):
+ * boards on the floor, courses of boards against the far wall with a gap
+ * between each for the earth to show, posts standing in that wall a little
+ * proud of the boards and a little over the ground, boards across each end,
+ * and planks laid along the near edge, which is the edge the seat looks
+ * over. `top` is the height of the berm's top.
+ */
+export function trenchParts(soldiers, top) {
     const T = soldiers.trench;
-    return T.runs.map(([from, to]) => ({ x: (from + to) / 2, z: T.z, width: to - from, length: T.width }));
+    const far = T.z - T.width / 2;
+    const near = T.z + T.width / 2;
+    const floor = top - T.depth;
+    const out = [];
+    const add = (kind, color, x, y, z, width, height, depth) => out.push({ kind, color, x, y, z, width, height, depth });
+    for (const [from, to] of T.runs) {
+        const middle = (from + to) / 2;
+        const long = to - from;
+        add('floor', T.floor, middle, floor + 0.02, T.z, long - T.board * 2, 0.04, T.width - T.board * 2);
+        const course = T.depth / T.boards;
+        for (let k = 0; k < T.boards; k++) {
+            add('board', T.wood[k % T.wood.length], middle, floor + course * (k + 0.5), far + T.board / 2, long, course - 0.025, T.board);
+        }
+        for (const end of [from + T.board / 2, to - T.board / 2]) {
+            add('end', T.wood[1 % T.wood.length], end, floor + T.depth / 2, T.z, T.board, T.depth, T.width);
+        }
+        const P = T.post;
+        const posts = Math.max(1, Math.round(long / P.every));
+        for (let i = 0; i < posts; i++) {
+            const x = from + (long / posts) * (i + 0.5);
+            add('post', P.color, x, floor + (T.depth + P.over) / 2, far + T.board + 0.02 - P.size / 2, P.size, T.depth + P.over, P.size);
+        }
+        add('edge', T.wood[2 % T.wood.length], middle, top + T.edge.thick / 2 - 0.01, near + T.edge.width / 2 - 0.06, long, T.edge.thick, T.edge.width);
+    }
+    return out;
 }
 
 /**
- * The sandbags along the trench's forward edge: `{ x, y, z, turn }` each, a
- * row in front of every stretch and a second course on every third bag.
- * `top` is the height of the ground they lie on.
+ * The sandbags along the trench's forward edge, `gap` beyond it: `{ x, y, z,
+ * turn }` each, a row in front of every stretch. `top` is the height of the
+ * ground they lie on. With `spots` (soldierSpots), a second bag on every
+ * other one where it is `clear` of every soldier of the trench to either
+ * side, so that no rifle reaches it; without, the one row.
  */
-export function trenchBags(soldiers, top) {
+export function trenchBags(soldiers, top, spots = null) {
     const T = soldiers.trench;
-    const z = T.z - T.width / 2 - T.bag[2] / 2;
+    const z = T.z - T.width / 2 - T.gap - T.bag[2] / 2;
+    const across = spots ? spots.filter((spot) => spot.group === 'trench').map((spot) => spot.x) : null;
     const out = [];
     for (const [from, to] of T.runs) {
         const count = Math.floor((to - from) / T.bag[0]);
@@ -72,7 +117,10 @@ export function trenchBags(soldiers, top) {
         for (let i = 0; i < count; i++) {
             const x = from + each * (i + 0.5);
             out.push({ x, y: top + T.bag[1] / 2, z, turn: i % 2 ? 0.08 : -0.06 });
-            if (i % 3 === 1) out.push({ x: x + each * 0.45, y: top + T.bag[1] * 1.5, z: z + 0.05, turn: 0.2 });
+            const up = x + each * 0.5;
+            if (across && i % 2 === 0 && up < to - T.bag[0] / 2 && across.every((sx) => Math.abs(up - sx) > T.bag[0] / 2 + T.clear)) {
+                out.push({ x: up, y: top + T.bag[1] * 1.5, z: z + 0.05, turn: 0.2 });
+            }
         }
     }
     return out;
@@ -200,7 +248,8 @@ export function reactionOf(member, moment, soldiers) {
  * How a soldier stands at a moment: `{ pose, hop, lean }` for the crowd
  * part. A titan falling has each react in their own way for a while
  * (`reactionOf`), the rifle always in both hands and their feet on the
- * ground. A foot coming down near has them duck (`hop` below zero).
+ * ground. A foot coming down near has them duck (`hop` below zero), an
+ * aimed rifle brought in to the chest.
  * Otherwise they aim if there is something to aim at, and stand easy if
  * there is not.
  */
@@ -222,10 +271,12 @@ export function stanceOf(member, moment, soldiers) {
     const pose = moment.aiming ? 'aim' : 'down';
     const braced = moment.time - moment.braceAt - member.phase * 0.12;
     if (braced >= 0 && braced < soldiers.brace.seconds) {
-        // Down fast, and up again more slowly.
+        // Down fast, and up again more slowly. An aimed rifle comes off the
+        // bags to the chest as they go (Steve's QA, 2026-11-27), or its
+        // barrel would go down through them.
         const u = braced / soldiers.brace.seconds;
         const dip = u < 0.25 ? u / 0.25 : 1 - (u - 0.25) / 0.75;
-        return { pose, hop: -dip, lean: 0 };
+        return { pose: pose === 'aim' ? 'holdLow' : pose, hop: -dip, lean: 0 };
     }
     return { pose, hop: 0, lean: 0 };
 }

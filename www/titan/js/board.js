@@ -25,11 +25,11 @@ import { arcOf } from './rubble.min.js';
 /** Voices heard at the gun, voices heard out on the field, and the ones
  *  that move (heard only in the sequences, along their way). */
 export const AT_GUN = Object.freeze([
-    'gun', 'rocket', 'reload', 'reloaded', 'empty', 'swap', 'mark',
+    'gun', 'rocket', 'reload', 'reloaded', 'empty', 'swap',
     'radio', 'refused', 'weld', 'icon', 'taken', 'alarm', 'blow', 'mount', 'stomp'
 ]);
 export const ON_FIELD = Object.freeze([
-    'stone', 'dirt', 'blast', 'bomb', 'footfall', 'rumble', 'breach', 'roar', 'heave', 'groan',
+    'stone', 'crack', 'dirt', 'blast', 'bomb', 'footfall', 'rumble', 'breach', 'roar', 'heave', 'groan',
     'death', 'fall', 'hurl', 'shatter', 'impact', 'neighbor', 'howitzer', 'naval', 'launch', 'shellfall', 'collapse', 'thunder',
     'starburst', 'siren'
 ]);

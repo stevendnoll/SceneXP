@@ -412,6 +412,46 @@ describe('AS DRAWN, on real three.js, for avatars of every kind', () => {
         expect([handMesh(lead).userData.shape, handMesh(carry).userData.shape]).toEqual(['fist', 'fist']);
     });
 
+    test.each(Object.keys(LOOKS))('NO RIFLE OF ITS GOES THROUGH ANYTHING either (Steve\'s QA, 2026-11-27): the bags, the berm, the lining, in every stance, ducking, and turned to the gun: %s', async (name) => {
+        const { ridgeParts } = await import('../www/titan/js/world.js');
+        const { view } = build(LOOKS[name]);
+        const T = SOLDIERS.trench;
+        const top = CONFIG.world.ridge.top;
+        const R = 0.06;
+        const solids = [
+            ...S.trenchBags(SOLDIERS, top, spots).map((bag) => {
+                const c = Math.abs(Math.cos(bag.turn));
+                const n = Math.abs(Math.sin(bag.turn));
+                return { name: 'a sandbag', x: bag.x, y: bag.y, z: bag.z, width: T.bag[0] * c + T.bag[2] * n, height: T.bag[1], depth: T.bag[0] * n + T.bag[2] * c };
+            }),
+            ...ridgeParts(CONFIG.world).map((p) => ({ name: 'the berm', ...p })),
+            ...S.trenchParts(SOLDIERS, top).map((p) => ({ name: `the lining (${p.kind})`, ...p }))
+        ];
+        const inside = (q, b) => Math.abs(q[0] - b.x) < b.width / 2 + R && Math.abs(q[1] - b.y) < b.height / 2 + R && Math.abs(q[2] - b.z) < b.depth / 2 + R;
+        const moments = {
+            ...POSES,
+            ducked: moment({ time: 50, aiming: true, braceAt: 50 - own.spot.phase * 0.12 - SOLDIERS.brace.seconds * 0.25 }),
+            'turning to greet': moment({ time: C.greet.at + C.greet.turn / 2, greet: true }),
+            'turned round, at ease': moment({ time: 100 + C.won.at + C.won.turn + C.won.seconds + 1, cheerAt: 100, won: true })
+        };
+        const through = [];
+        for (const [label, m] of Object.entries(moments)) {
+            view.reset();
+            view.sync(m);
+            const rifle = view.rifleNow();
+            for (let k = 0; k <= 40; k++) {
+                const q = rifle.ends[0].map((v, i) => v + (rifle.ends[1][i] - v) * (k / 40));
+                const hit = solids.find((b) => inside(q, b));
+                if (hit) {
+                    through.push(`${label} into ${hit.name}`);
+                    break;
+                }
+            }
+        }
+        expect(through).toEqual([]);
+        expect(view.state().pose).toBe('down');
+    });
+
     test('NOTHING OF IT COVERS A KNEE OR AN ICON: the tallest avatar with the rifle overhead, against every titan at the line and every icon', () => {
         // The tallest of the looks, with the rifle raised overhead in both hands.
         const { parent, view } = build(LOOKS['round, on platforms, in a top hat']);

@@ -275,9 +275,9 @@ export function hear(hearing, events, listener, S, {
                 // them), heard as a boulder coming apart, under the blast.
                 if (!BURST[event.weapon]) say('stone', event.point);
                 else if (event.id !== undefined && event.damage > 0) say('shatter', event.point);
-                // The mark on the reticle for a weak point, heard at once:
-                // it is the HUD's, not the field's.
-                if (event.weak && !event.spent) say('mark', null);
+                // A weak point cracks under it, heard from the titan (Steve's
+                // QA, 2026-11-27: the reticle's ding is gone).
+                if (event.weak && !event.spent) say('crack', event.point);
                 break;
             case 'ground':
                 say('dirt', event.point);

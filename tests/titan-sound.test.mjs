@@ -75,7 +75,7 @@ describe('SOUND ARRIVES LATE, BY ITS DISTANCE (PLANNING 10)', () => {
         expect(far.delay - near.delay).toBeGreaterThan(1.4);
     });
 
-    test('the gun, the reload and the reticle\'s mark are heard at once, at the seat', () => {
+    test('the gun and the reload are heard at once, at the seat, and a weak point cracks out on the field with the chip, as late', () => {
         const events = [
             { type: 'fired', weapon: 'mg' },
             { type: 'reload-start' },
@@ -83,11 +83,31 @@ describe('SOUND ARRIVES LATE, BY ITS DISTANCE (PLANNING 10)', () => {
         ];
         const cues = hear(createHearing(), events, EYE, S, { rng: still });
         const at = (voice) => cues.find((c) => c.voice === voice);
-        for (const voice of ['gun', 'reload', 'mark']) {
+        for (const voice of ['gun', 'reload']) {
             expect([voice, at(voice).delay, at(voice).pan, at(voice).muffle]).toEqual([voice, 0, 0, null]);
         }
-        // While the stone it struck is out on the field, and late.
+        // While the stone it struck is out on the field, and late, and the
+        // weak point's crack with it (Steve's QA, 2026-11-27: the reticle's
+        // ding at the seat is gone).
         expect(at('stone').delay).toBeGreaterThan(0.8);
+        expect(at('crack').delay).toBeCloseTo(at('stone').delay, 9);
+        expect(cues.map((c) => c.voice)).not.toContain('mark');
+    });
+
+    test('NO DING, NO BEEP: nothing heard when a round strikes a titan or the field has a tone in it, only noise (Steve\'s QA, 2026-11-27)', () => {
+        const struck = new Set();
+        for (const event of [
+            { type: 'hit', weak: true, point: spot(300), weapon: 'mg' },
+            { type: 'hit', weak: false, point: spot(300), weapon: 'mg' },
+            { type: 'hazard-hit', point: spot(300), weapon: 'mg' }
+        ]) {
+            for (const cue of hear(createHearing(), [event], EYE, S, { rng: still })) struck.add(cue.voice);
+        }
+        expect([...struck].sort()).toEqual(['crack', 'stone']);
+        for (const voice of struck) {
+            for (const layer of S.voices[voice].layers) expect([voice, Boolean(layer.tone)]).toEqual([voice, false]);
+        }
+        expect(S.voices.mark).toBeUndefined();
     });
 });
 
@@ -196,7 +216,7 @@ describe('THE GUN: EVERY ROUND HEARD, NO TWO ALIKE', () => {
     });
 });
 
-describe('A HELD SEAM IS A RATTLE AND A STEADY PING, NOT A WALL', () => {
+describe('A HELD SEAM IS A RATTLE AND A STEADY CRACK, NOT A WALL', () => {
     /** One weak hit a rule step for `seconds`, as a perfect hold on a seam. */
     function hold(seconds) {
         const hearing = createHearing();
@@ -208,20 +228,20 @@ describe('A HELD SEAM IS A RATTLE AND A STEADY PING, NOT A WALL', () => {
         return cues;
     }
 
-    test('the reticle\'s ping comes at most about eight times a second, and at least six', () => {
-        const pings = hold(5).filter((c) => c.voice === 'mark').length / 5;
-        expect(pings).toBeLessThanOrEqual(1 / S.voices.mark.gap + 0.2);
-        expect(pings).toBeGreaterThanOrEqual(6);
+    test('a weak point\'s crack comes at most about eight times a second, and at least six', () => {
+        const cracks = hold(5).filter((c) => c.voice === 'crack').length / 5;
+        expect(cracks).toBeLessThanOrEqual(1 / S.voices.crack.gap + 0.2);
+        expect(cracks).toBeGreaterThanOrEqual(6);
     });
 
     test('the stone\'s chips are kept apart too, and one voice\'s gap never silences another', () => {
         const cues = hold(2);
         const chips = cues.filter((c) => c.voice === 'stone').length / 2;
         expect(chips).toBeLessThanOrEqual(1 / S.voices.stone.gap + 0.5);
-        expect(chips).toBeGreaterThan(cues.filter((c) => c.voice === 'mark').length / 2);
+        expect(chips).toBeGreaterThan(cues.filter((c) => c.voice === 'crack').length / 2);
     });
 
-    test('a spent round on a falling titan chips the stone but rings no mark, and a new run forgets every gap', () => {
+    test('a spent round on a falling titan chips the stone but cracks nothing, and a new run forgets every gap', () => {
         const hearing = createHearing();
         const spent = hear(hearing, [{ type: 'hit', weak: true, spent: true, point: spot(300), weapon: 'mg' }], EYE, S, { time: 3 });
         expect(spent.map((c) => c.voice)).toEqual(['stone']);
@@ -948,7 +968,7 @@ describe('THE RECIPES', () => {
             shatter: CONFIG.weapons.rockets.perSecond,
             stone: 1 / S.voices.stone.gap,
             dirt: 1 / S.voices.dirt.gap,
-            mark: 1 / S.voices.mark.gap,
+            crack: 1 / S.voices.crack.gap,
             neighbor: 1 / S.voices.neighbor.gap
         };
         for (const [name, rate] of Object.entries(fastest)) {

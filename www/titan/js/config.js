@@ -532,8 +532,8 @@ export const TITAN_CONFIG = Object.freeze({
 
         // ---- THE SOLDIERS (TASKS T6, soldiers.js) ----------------------------
         //
-        // The line is held by people. They stand in a firing trench along
-        // the berm's forward edge, chest deep, with a row of sandbags in
+        // The line is held by people. They stand in a firing trench cut
+        // into the berm's forward edge, hip deep, with a row of sandbags in
         // front of them, and two crew each of the neighbors' guns. THEIR
         // ROUNDS DO NOTHING TO A TITAN: like the rest of the background
         // they are told what the rules say and decide none of it.
@@ -542,8 +542,8 @@ export const TITAN_CONFIG = Object.freeze({
         // of ground nearer than 81 meters, so soldiers out on the field in
         // front of it (the first plan) could not be seen at all. And a
         // soldier standing on the berm, arms and rifle up in a cheer, comes
-        // up in front of a titan's knee at the line. Chest deep, the top of
-        // a cheer is under every knee from anywhere along the trench
+        // up in front of a titan's knee at the line. In the trench, the top
+        // of a cheer is under every knee from anywhere along it
         // (tests/titan-soldiers measures it).
         soldiers: {
             seed: 61,
@@ -564,13 +564,39 @@ export const TITAN_CONFIG = Object.freeze({
             // fire, duck and cheer. A phone held upright sees 33 degrees
             // across, which at the trench is under five meters, so this is
             // also what keeps a person in its frame.
+            //
+            // IT IS CUT INTO THE BERM (Steve's QA, 2026-11-27: "basically a
+            // dark rectangle that cuts off the bottom half the soldiers'
+            // bodies", and "some of the soldiers' guns are going through the
+            // sandbags"). It was a dark strip painted on the berm's top with
+            // the soldiers sunk a meter through it, and every aimed rifle ran
+            // through the bags, which began where it did and stood higher
+            // than its barrel. Now the berm is cut (world.js ridgeParts):
+            // the near edge is what the seat looks over, the far wall is
+            // lined with planks and posts (soldiers.js trenchParts), and the
+            // floor is `depth` down. HIP DEEP, so an aimed rifle clears the
+            // bags (and the seat sees a soldier from the thigh up), `width`
+            // wide, so a rifle at ease clears the walls, and the bags laid
+            // `gap` beyond its far edge, so one held across the chest clears
+            // them too. A second bag is laid on the first only where no
+            // soldier's rifle can reach, `clear` past it to either side.
+            // tests/titan-soldiers lays every rifle of every soldier, in every
+            // stance and ducking, against the bags, the walls and the lining.
             trench: {
-                z: -8.2, depth: 1.0, width: 1.3, color: 0x4a4034,
+                z: -8.2, depth: 0.7, width: 1.8, color: 0x4a4034,
                 runs: [
                     [-20.5, 20.5, 16], [-48.5, -34.5, 5], [34.5, 48.5, 5],
                     [-81.5, -68.5, 4], [68.5, 81.5, 4], [-100.5, -93.5, 2], [93.5, 100.5, 2]
                 ],
-                bag: [1.3, 0.5, 0.7], sand: 0x8a7b62
+                bag: [1.3, 0.5, 0.7], sand: 0x8a7b62, gap: 0.1, clear: 0.55,
+                // The lining: boards `board` thick laid against the far wall
+                // in `boards` courses, a post every `post.every` meters
+                // standing `post.over` above the ground, planks laid along
+                // the near edge, and boards on the floor, in these colors.
+                board: 0.06, boards: 3, wood: [0x5c4a35, 0x4e3e2c, 0x66533b],
+                post: { every: 2.4, size: 0.12, over: 0.08, color: 0x3e3226 },
+                edge: { width: 0.22, thick: 0.05 },
+                floor: 0x3a3128
             },
             // Beside each neighboring gun, from the gun's own place.
             crew: [[-2.6, 2.2], [2.5, 2.6]],
@@ -3269,15 +3295,22 @@ export const TITAN_CONFIG = Object.freeze({
                     { noise: 'bandpass', hz: 520, q: 0.9, gain: 0.26, attack: 0.001, decay: 0.035 }
                 ]
             },
-            // A weak point hit: the reticle's mark, heard at once and not
-            // from the field. Two soft tones a fifth apart, and no more than
-            // about eight a second however long a seam is held.
-            mark: {
-                bus: 'hud', gap: 0.12, wet: 0,
-                vary: { pitch: 0, level: 0 },
+            // A weak point hit: THE STONE CRACKING, heard from the titan with
+            // its chip and as late (Steve's QA, 2026-11-27: "the sound of
+            // bullets hitting a titan sounds like a high-pitched ding or beep
+            // - could we either change or remove that sound?"). It was the
+            // reticle's mark, two tones a fifth apart at the seat, a ding at
+            // eight a second along a held seam. Now no tone at all: a knock
+            // under the chip, a split in the middle, a little grit over it,
+            // deeper and heavier than a round on plain stone, no more than
+            // about eight a second. The reticle still shows the mark.
+            crack: {
+                bus: 'world', gap: 0.12, ref: 140, wet: 0.3,
+                vary: { pitch: 0.1, level: 0.15 },
                 layers: [
-                    { tone: true, hz: 1046, gain: 0.08, attack: 0.002, decay: 0.07 },
-                    { tone: true, hz: 1568, gain: 0.045, attack: 0.002, decay: 0.05 }
+                    { noise: 'lowpass', hz: 240, q: -3, gain: 0.3, attack: 0.001, decay: 0.06 },
+                    { noise: 'bandpass', hz: 560, q: 0.8, gain: 0.3, attack: 0.0008, decay: 0.045 },
+                    { noise: 'bandpass', hz: 950, q: 0.9, gain: 0.1, attack: 0.0005, decay: 0.02 }
                 ]
             },
             // A round into the ground.

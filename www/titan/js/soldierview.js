@@ -7,9 +7,9 @@
  * itself. soldiers.js says where each stands and how, and this file hands
  * the crowd part those answers, lays a rifle in each pair of hands (where
  * soldiers.js `rifleAt` puts it, from the figure's own hands), lights a
- * flash at a muzzle when its soldier fires, and makes the trench they stand
- * in: a strip of dark ground and the sandbags along its forward edge. The
- * soldiers' legs are simply under the berm's top, which is what hides them.
+ * flash at a muzzle when its soldier fires, and dresses the trench they
+ * stand in (world.js cuts it out of the berm): its lining of boards and
+ * posts, and the sandbags beyond its forward edge.
  *
  * A FLASH IS ADDED LIGHT that looks after its own fading, as every other
  * flash here does, and is off altogether under calmer effects. Everything
@@ -23,7 +23,7 @@
  */
 
 import { buildCrowdParts, createCrowdView, ARM_POSES } from '../../shared/js/crowd-1.0.0.min.js';
-import { soldierSpots, trenchBags, trenchStrips, momentOf, felt, stanceOf, flashing, rifleAt, muzzleOf, standing } from './soldiers.min.js';
+import { soldierSpots, trenchBags, trenchParts, momentOf, felt, stanceOf, flashing, rifleAt, muzzleOf, standing } from './soldiers.min.js';
 import { cameoSpot, sameSpot } from './cameo.min.js';
 import { glowTexture } from './effects.min.js';
 import { lumpOf, stood } from './landmarkview.min.js';
@@ -92,24 +92,22 @@ export function createSoldierView(scene, config, { mobile = false, cameo = null 
     flashes.renderOrder = 1000;
     group.add(flashes);
 
-    // The trench: dark ground laid on the berm's top, drawn a hair nearer
-    // than what it lies on, and the sandbags along its forward edge.
+    // The trench's lining (soldiers.js trenchParts), each part in its own
+    // color, and the sandbags beyond its forward edge, a second course only
+    // where no soldier's rifle reaches (every soldier's, a phone's too, so
+    // the bags are the same on every screen).
     const T = S.trench;
     const top = config.world.ridge.top;
-    const earth = new THREE.MeshLambertMaterial({ color: T.color, flatShading: true });
-    earth.polygonOffset = true;
-    earth.polygonOffsetFactor = -2;
-    earth.polygonOffsetUnits = -2;
-    const trench = stood(
-        new THREE.BoxGeometry(1, 1, 1), earth,
-        trenchStrips(S).map((strip) => ({ x: strip.x, y: top + 0.02, z: strip.z, width: strip.width, height: 0.04, depth: strip.length })),
-        'trench'
-    );
+    const lining = trenchParts(S, top);
+    const trench = stood(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), lining, 'trench');
+    const tint = new THREE.Color();
+    lining.forEach((part, i) => trench.setColorAt(i, tint.set(part.color)));
+    if (trench.instanceColor) trench.instanceColor.needsUpdate = true;
     group.add(trench);
     const bags = stood(
         lumpOf(11, config.world.cap.lump),
         new THREE.MeshLambertMaterial({ color: T.sand, flatShading: true, vertexColors: true }),
-        trenchBags(S, top).map((bag) => ({ ...bag, width: T.bag[0], height: T.bag[1], depth: T.bag[2] })),
+        trenchBags(S, top, soldierSpots(config)).map((bag) => ({ ...bag, width: T.bag[0], height: T.bag[1], depth: T.bag[2] })),
         'trench-sandbags'
     );
     group.add(bags);
