@@ -850,7 +850,7 @@ describe('a visitor at the page', () => {
             expect(main.getState().rounds).toBe(0);
         });
 
-        test('A ROCKET ON A TITAN (Steve\'s QA, 2026-11-25: "flashier damage"): a wound burned into it, stone and embers thrown off it, fire on it, and a knock at the seat', async () => {
+        test('A ROCKET ON A TITAN (Steve\'s QA, 2026-11-25: "flashier damage"; 2026-11-27: no wound left on it): its view told of the blast to knock its armor off, stone and embers thrown off it, fire on it, and a knock at the seat', async () => {
             await boot();
             start('easy');
             // The first walker, well out on the plain.
@@ -858,20 +858,24 @@ describe('a visitor at the page', () => {
             const titan = sim().state.titans[0];
             expect(titan.state).toBe('walking');
             hand('rockets');
-            const before = { motes: { ...main.getState().motes }, wounds: main.getState().wounds, glow: weapons().bursts };
-            expect(before.wounds).toBe(0);
+            const before = { motes: { ...main.getState().motes }, blasts: main.getState().blasts, glow: weapons().bursts };
+            expect(before.blasts).toBe(0);
+            expect(main.getState().wounds).toBeUndefined();
             main.__test__.aim().set(aimAtBox(sim(), titan, 'chest', CONFIG).yaw, aimAtBox(sim(), titan, 'chest', CONFIG).pitch);
             key('Space');
             main.frame(STEP);
             keyUp('Space');
             // A walker some three hundred meters out: a couple of seconds.
             let shaken = 0;
-            for (let i = 0; i < 4 * HZ && main.getState().wounds === 0; i++) {
+            for (let i = 0; i < 4 * HZ && main.getState().blasts === 0; i++) {
                 main.frame(STEP);
                 shaken = Math.max(shaken, main.getState().shake);
             }
             const after = main.getState();
-            expect(after.wounds).toBe(1);
+            // Told once (the plate itself is chosen from where the drawn
+            // plates are, which the stand-in three has not got: titan-drawn
+            // holds that on real three).
+            expect(after.blasts).toBe(1);
             expect(titan.hp).toBeLessThan(titan.maxHp);
             // Stone and embers in the air, and the blast and what burns on.
             expect(after.motes.solid - before.motes.solid).toBeGreaterThan(0);
@@ -887,8 +891,8 @@ describe('a visitor at the page', () => {
             expect(weapons().lit).toBeGreaterThan(0);
             play(CONFIG.weaponView.glow.rocketFire.life);
             expect(weapons().lit).toBe(0);
-            // A rocket into the plain makes no wound, and nothing burns on
-            // after its blast.
+            // A rocket into the plain tells no titan of it, and nothing burns
+            // on after its blast.
             const plain = main.getState();
             aimAt([-150, 0, -250]);
             key('Space');
@@ -902,7 +906,7 @@ describe('a visitor at the page', () => {
             expect(landed).toBe(true);
             play(CONFIG.weaponView.glow.rocketBlast.life + 0.1);
             expect(weapons().lit).toBe(0);
-            expect(main.getState().wounds).toBe(plain.wounds);
+            expect(main.getState().blasts).toBe(plain.blasts);
         });
 
         test('MORE ROCKETS: an icon taken with rockets in hand adds a load, says how many, and the gun does not dip', async () => {

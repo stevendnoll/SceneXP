@@ -20,8 +20,8 @@
  * A ROCKET'S SIGNATURE (PRD 11.3): a body with a flame behind it, a glow at
  * its tail and a trail of smoke, flying slowly enough to be watched, and a
  * blast where it lands. One that lands on a titan burns on there, and smoke
- * climbs off the wound (`struck`; the wound itself is titanview.js's, and
- * the stone it breaks off is main.js's to throw).
+ * climbs off where it struck (`struck`; the armor it knocks off is
+ * titanview.js's, and the stone it breaks off is main.js's to throw).
  *
  * A ROCKET IS FOLLOWED BY ITS GLOW. From behind the gun it flies straight
  * away and is seen end on: half a meter of rocket, which two hundred meters
@@ -199,8 +199,10 @@ export function createWeaponView(scene, config) {
         rocket.name = 'rocket';
         // Nose toward +Z, which `lookAt` points down the flight.
         rocket.add(box({ size: look.rocket.body, at: [0, 0, 0] }, rocketMaterial, 'rocket-body'));
+        // Its flame sunk a little into its body, so no face of one lies on a
+        // face of the other.
         rocket.add(box({
-            size: look.rocket.flame, at: [0, 0, -(look.rocket.body[2] + look.rocket.flame[2]) / 2]
+            size: look.rocket.flame, at: [0, 0, -(look.rocket.body[2] + look.rocket.flame[2]) / 2 + look.rocket.sink]
         }, flameMaterial, 'rocket-flame'));
         rocket.visible = false;
         group.add(rocket);
@@ -289,7 +291,7 @@ export function createWeaponView(scene, config) {
             mesh.position.set(drawn.pos[0], drawn.pos[1], drawn.pos[2]);
             mesh.lookAt(drawn.pos[0] + drawn.dir[0], drawn.pos[1] + drawn.dir[1], drawn.pos[2] + drawn.dir[2]);
             // Its glow, at its tail, facing the eye.
-            const tail = look.rocket.body[2] / 2 + look.rocket.flame[2];
+            const tail = look.rocket.body[2] / 2 + look.rocket.flame[2] - look.rocket.sink;
             const at = [drawn.pos[0] - drawn.dir[0] * tail, drawn.pos[1] - drawn.dir[1] * tail, drawn.pos[2] - drawn.dir[2] * tail];
             const from = [eye.x, eye.y, eye.z];
             const far = Math.hypot(at[0] - from[0], at[1] - from[1], at[2] - from[2]);

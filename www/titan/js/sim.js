@@ -444,10 +444,11 @@ export function createSim(config, difficulty = 'medium', { helis = 'all' } = {})
      * hit, wherever, fading with distance beside one. The zone it struck
      * still counts (two rockets fold a knee).
      *
-     * EACH HIT SAYS WHERE ON THE TITAN, for the scorch it leaves
-     * (titanview.js `wound`): the box it struck (`shape`, zones.js) and the
-     * point on that box, in the bone's own frame (`local`). For a blast
-     * beside a titan that is the nearest point of the nearest box.
+     * EACH HIT SAYS WHERE ON THE TITAN: the box it struck (`shape`,
+     * zones.js) and the point on that box, in the bone's own frame
+     * (`local`). For a blast beside a titan that is the nearest point of the
+     * nearest box. (The view knocks off the armor nearest the blast's own
+     * `point`, titanview.js `knock`; a wound it once burned in there is gone.)
      */
     function burst(point, radius, damage, weapon, direct) {
         events.push({ type: 'burst', weapon, point, radius });

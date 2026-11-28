@@ -1881,8 +1881,9 @@ function fireTracer(sight, distance, yaw, pitch) {
 /**
  * A ROCKET BURST ON A TITAN (Steve's QA, 2026-11-25: "It would be cool to
  * see some flashier damage when a rocket strikes a titan"). Over and above
- * the blast every rocket makes: a wound burned into the face it struck
- * (titanview.js), slabs of its stone blown back off that face with embers
+ * the blast every rocket makes: the armor plate nearest it knocked off
+ * (titanview.js `knock`; the wound it used to burn in, a block that stayed,
+ * is gone: Steve's QA, 2026-11-27), slabs of its stone blown back off that face with embers
  * and dust (motes.js chunksOf), fire and smoke climbing off it
  * (weaponview.js `struck`), and a knock at the seat from one near the line.
  * The titan rocking with it is the rules' (titans.js `reel`). None of it is
@@ -1891,7 +1892,9 @@ function fireTracer(sight, distance, yaw, pitch) {
 function struck(event) {
     const titan = sim.state.titans.find((one) => one.id === event.id);
     const view = assigned.get(event.id);
-    if (view && event.shape) view.wound(event.shape, event.local, sim.state.time);
+    // A rocket knocks off the armor nearest it (titanview.js `knock`), which
+    // the next frame sheds in pieces.
+    if (view) view.knock(event.point);
     const far = Math.hypot(event.point[0], event.point[2]) || 1;
     // Back toward the gun, along the ground: the face a rocket struck is
     // the one facing it.
@@ -2882,8 +2885,10 @@ export function getState() {
         flattened: sim ? sim.state.marks.flattened : 0,
         hazards: hazardView ? hazardView.state() : null,
         views: { pool: views.length, assigned: assigned.size },
-        // The wounds the rockets have burned into the titans on the field.
-        wounds: [...assigned.values()].reduce((sum, view) => sum + view.wounds(), 0),
+        // The plates rockets have knocked off the titans on the field.
+        knocked: [...assigned.values()].reduce((sum, view) => sum + view.knocked().length, 0),
+        // And the rockets' blasts they have been told of.
+        blasts: [...assigned.values()].reduce((sum, view) => sum + view.blasts, 0),
         soldiers: soldiers ? soldiers.state() : null,
         gunPose: gunPose ? { ...gunPose } : null,
         run: sim ? {

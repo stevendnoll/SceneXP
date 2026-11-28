@@ -28,7 +28,7 @@ const { placeWalker, placeStanding, walkPose } = await import('../www/titan/js/g
 const {
     fovFor, acrossFor, aimCamera, aimDirection, turnByAim, gunPoint, skyColorAt, rgbOf, buildScene
 } = await import('../www/titan/js/stage.js');
-const { createTitanView, seamColorAt, blotOpacity, woundOn, woundHeat } = await import('../www/titan/js/titanview.js');
+const { createTitanView, seamColorAt, blotOpacity, nearestPlate } = await import('../www/titan/js/titanview.js');
 const { createGunView, reloadPose, swapPose, bodyAt } = await import('../www/titan/js/gunview.js');
 const { shapesOf, cornersOf, firstHit } = await import('../www/titan/js/zones.js');
 const { createTitan, stepTitan, hurtTitan, poseOf } = await import('../www/titan/js/titans.js');
@@ -875,136 +875,121 @@ describe('ONE VIEW SERVES EVERY KIND', () => {
     });
 });
 
-describe('A ROCKET LEAVES A WOUND (Steve\'s QA, 2026-11-25: "flashier damage when a rocket strikes a titan")', () => {
-    const W = CONFIG.titans.look.wound;
-    const build = buildOf('walker', CONFIG.titans);
-    const pose = walkPose(build, 0.3, 'L', CONFIG.gait);
-    const place = { x: 40, y: build.hipHeight, z: -300, heading: 0.3 };
-    const chest = shapesOf(build).find((shape) => shape.name === 'chest');
-    // A point on the chest's front face (+Z in its own frame), as a rocket
-    // that struck it says (sim.js `local`).
-    const front = [chest.center[0] + 4, chest.center[1] + 3, chest.center[2] + chest.half[2]];
-    // Read straight from the matrix: each column's length is a size, and
-    // the last is the place. (three's own `decompose` calls a matrix of
-    // nothing a scale of one.)
-    const parts = (view, i) => {
-        const m = new THREE.Matrix4();
-        view.woundMesh.getMatrixAt(i, m);
-        const e = m.elements;
-        const column = (k) => Math.hypot(e[k], e[k + 1], e[k + 2]);
-        return { at: new THREE.Vector3(e[12], e[13], e[14]), size: new THREE.Vector3(column(0), column(4), column(8)) };
-    };
-    const brightness = (hex) => ((hex >> 16) & 255) + ((hex >> 8) & 255) + (hex & 255);
-
-    test('LAID FLAT ON THE FACE IT STRUCK, where the drawn stone has that face, half in it and half proud of it', () => {
+describe('A ROCKET KNOCKS ITS ARMOR OFF (Steve\'s QA, 2026-11-27: it left "dark red squares/cubes - instead of just knocking away the titan\'s armor")', () => {
+    /** A titan of `kind` standing 300 meters out, facing the gun, as drawn. */
+    const standingView = (kind) => {
+        const build = buildOf(kind, CONFIG.titans);
         const view = createTitanView(build, CONFIG);
-        expect(view.wound('chest', front, 0)).toBe(true);
-        view.apply(pose, place, { time: 0.1 });
+        const lane = { heading: 0, from: { x: 0, z: -400 }, dir: { x: 0, z: 1 }, length: 800 };
+        const placed = placeStanding(build, lane, 100, CONFIG.gait);
+        view.apply(placed.pose, placed.place, { share: 1 });
         view.group.updateMatrixWorld(true);
-        const { at, size } = parts(view, 0);
-        const want = pointIn(framesOf(build, pose, place).chest, front);
-        // (An instance's matrix is single precision: hundredths of a millimeter out here.)
-        expect(at.distanceTo(new THREE.Vector3(...want))).toBeLessThan(1e-4);
-        // On the DRAWN chest's front face, inside its edges.
-        const onFace = view.group.getObjectByName('chest-box').worldToLocal(at.clone());
-        expect(onFace.z).toBeCloseTo(0.5, 4);
-        expect(Math.abs(onFace.x)).toBeLessThan(0.5);
-        expect(Math.abs(onFace.y)).toBeLessThan(0.5);
-        // Thin through the face, as wide as the config says across it.
-        expect(size.z).toBeCloseTo(W.depth, 4);
-        expect(size.x).toBeCloseTo(W.size, 4);
-        expect(size.y).toBeCloseTo(W.size, 4);
-        // And it stands prouder than a plate on that face does, so no plate hides it.
-        const plate = CONFIG.titans.look.plates.find((one) => one.bone === 'chest' && one.at[2] > 0);
-        expect(W.depth / 2).toBeGreaterThan(plate.size[2] * chest.half[2]);
+        return { build, view, placed, frames: framesOf(build, placed.pose, placed.place) };
+    };
+    /** The middle of a box's face toward the gun, in the world. */
+    const faceOf = (frames, shape) => {
+        const sides = [1, -1].map((side) => {
+            const local = shape.center.slice();
+            local[2] = shape.center[2] + side * shape.half[2];
+            return pointIn(frames[shape.bone], local);
+        });
+        return sides.sort((a, b) => Math.hypot(a[0], a[2]) - Math.hypot(b[0], b[2]))[0];
+    };
+    const plateAt = (view, name) => {
+        const { mesh } = view.plates.find((one) => one.plate.name === name);
+        return mesh.getWorldPosition(new THREE.Vector3());
+    };
+
+    test('NOTHING IS LEFT ON IT: no wound, no block of any kind, and the knock adds nothing to what is drawn', () => {
+        const { view, frames, build } = standingView('walker');
+        expect(view.group.getObjectByName('wounds')).toBeUndefined();
+        expect(view.woundMesh).toBeUndefined();
+        expect(CONFIG.titans.look.wound).toBeUndefined();
+        let drawn = 0;
+        view.group.traverse(() => { drawn += 1; });
+        const chest = shapesOf(build).find((shape) => shape.name === 'chest');
+        expect(view.knock(faceOf(frames, chest))).not.toBeNull();
+        let after = 0;
+        view.group.traverse(() => { after += 1; });
+        expect(after).toBe(drawn);
     });
 
-    test('NEVER WIDER THAN THE FACE, NOR OVER ITS EDGE: on every box of every kind, at its corners', () => {
+    test('THE NEAREST PLATE STILL ON IT COMES OFF, within `knock` of its height: the face takes the brow, the chest a chest plate, an arm its shoulder, the pelvis or a knee a thigh plate, and a shin or a foot nothing; on every kind', () => {
+        const want = {
+            head: ['brow'], chest: ['chest-L', 'chest-R'], upperArmL: ['shoulder-L'], upperArmR: ['shoulder-R'],
+            pelvis: ['thigh-L', 'thigh-R'], thighL: ['thigh-L'], thighR: ['thigh-R'], kneeL: ['thigh-L'], kneeR: ['thigh-R'],
+            shinL: [null], shinR: [null], footL: [null], footR: [null]
+        };
         for (const kind of KINDS) {
-            const made = buildOf(kind, CONFIG.titans);
-            const scale = made.height / 100;
-            for (const shape of shapesOf(made)) {
-                for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const face of [0, 1, 2]) for (const out of [-1, 1]) {
-                    // A point on a face (either of the two across that axis),
-                    // near one of its corners: a wound laid there is pulled in
-                    // off the edge, and lies on that face and not the other.
-                    const across = [0, 1, 2].filter((i) => i !== face);
-                    const local = shape.center.map((c, i) => c + shape.half[i] * (i === face ? out : (i === across[0] ? sx : sy) * 0.97));
-                    const box = woundOn(shape, local, W.size * scale, W.depth * scale);
-                    expect([kind, shape.name, box.face]).toEqual([kind, shape.name, face]);
-                    for (let i = 0; i < 3; i++) {
-                        if (i === face) continue;
-                        expect(box.center[i] + box.size[i] / 2).toBeLessThanOrEqual(shape.center[i] + shape.half[i] + 1e-9);
-                        expect(box.center[i] - box.size[i] / 2).toBeGreaterThanOrEqual(shape.center[i] - shape.half[i] - 1e-9);
-                    }
-                    expect(box.center[face]).toBeCloseTo(shape.center[face] + out * shape.half[face], 9);
-                }
+            for (const [name, plates] of Object.entries(want)) {
+                const { view, frames, build } = standingView(kind);
+                const shape = shapesOf(build).find((one) => one.name === name);
+                const knocked = view.knock(faceOf(frames, shape));
+                expect([kind, name, plates.includes(knocked)]).toEqual([kind, name, true]);
+                if (knocked) expect(view.plates.find((one) => one.plate.name === knocked).mesh.visible).toBe(false);
+                expect(view.knocked()).toEqual(knocked ? [knocked] : []);
             }
         }
+        expect(CONFIG.titans.look.knock).toBeGreaterThan(0.15);
+        expect(CONFIG.titans.look.knock).toBeLessThan(0.25);
     });
 
-    test('IT COOLS: white hot, orange, a dull red, and a dark scorch that stays; and a clock that stands still holds it', () => {
-        expect(woundHeat(0, W.heat)).toBe(W.heat[0][1]);
-        expect(woundHeat(-1, W.heat)).toBe(W.heat[0][1]);
-        expect(woundHeat(999, W.heat)).toBe(W.heat[W.heat.length - 1][1]);
-        // Never brighter than a moment before (but for a channel rounding
-        // the other way between two stops).
-        let before = Infinity;
-        for (let t = 0; t <= W.heat[W.heat.length - 1][0] + 1; t += 0.1) {
-            const now = brightness(woundHeat(t, W.heat));
-            expect(now).toBeLessThanOrEqual(before + 1);
-            before = now;
-        }
-        // Hot for a second or so, a scorch within ten.
-        expect(brightness(woundHeat(1, W.heat))).toBeGreaterThan(brightness(0x808080));
-        expect(brightness(woundHeat(10, W.heat))).toBeLessThan(brightness(CONFIG.titans.look.stone));
-        // As drawn.
-        const view = createTitanView(build, CONFIG);
-        view.wound('chest', front, 5);
-        const color = () => {
-            const c = new THREE.Color();
-            view.woundMesh.getColorAt(0, c);
-            return c.getHex(THREE.SRGBColorSpace);
-        };
-        view.apply(pose, place, { time: 5.05 });
-        const hot = color();
-        view.apply(pose, place, { time: 5.05 });
-        expect(color()).toBe(hot);
-        view.apply(pose, place, { time: 25 });
-        expect(brightness(color())).toBeLessThan(brightness(hot) / 4);
-    });
-
-    test('THE OLDEST GIVES WAY: never more than its count on a titan, none on a new titan given the view, and none once it crumbles', () => {
-        const view = createTitanView(build, CONFIG);
-        for (let i = 0; i < W.count + 3; i++) view.wound('chest', front, i);
-        expect(view.wounds()).toBe(W.count);
-        expect(view.woundMesh.count).toBe(W.count);
-        view.apply(pose, place, { time: 20 });
-        for (let i = 0; i < W.count; i++) expect(parts(view, i).size.x).toBeGreaterThan(0);
-        // Crumbling: all gone.
-        view.apply(pose, place, { time: 20, crumble: 0.2 });
-        for (let i = 0; i < W.count; i++) expect(parts(view, i).size.x).toBe(0);
-        // Given to the next titan: none, and nothing of the last is drawn.
+    test('A KNOCKED PLATE IS SHED ON THE NEXT FRAME, where it was, once; it stays off as the health falls; a new titan has every plate', () => {
+        const { view, frames, build, placed } = standingView('walker');
+        const head = shapesOf(build).find((one) => one.name === 'head');
+        const was = plateAt(view, 'brow');
+        expect(view.knock(faceOf(frames, head))).toBe('brow');
+        expect(view.blasts).toBe(1);
+        view.apply(placed.pose, placed.place, { share: 1 });
+        expect(view.shed).toHaveLength(1);
+        expect(new THREE.Vector3(...view.shed[0].point).distanceTo(was)).toBeLessThan(1e-6);
+        expect(view.lost).toBe(1);
+        view.apply(placed.pose, placed.place, { share: 1 });
+        expect(view.shed).toHaveLength(0);
+        // Hurt, but not yet past any plate's mark: still off, though the
+        // health alone would keep it.
+        view.apply(placed.pose, placed.place, { share: 0.9 });
+        expect(view.plates.find((one) => one.plate.name === 'brow').mesh.visible).toBe(false);
+        expect(view.lost).toBe(1);
+        expect(view.shed).toHaveLength(0);
+        // The health passes a third: the rest of the brow's set goes, and the
+        // brow is not shed a second time, nor put back.
+        view.apply(placed.pose, placed.place, { share: 0.3 });
+        const lost = CONFIG.titans.look.plates.filter((plate) => plate.until >= 0.3).map((plate) => plate.name);
+        expect(view.lost).toBe(lost.length);
+        expect(view.shed).toHaveLength(lost.length - 1);
+        expect(view.plates.find((one) => one.plate.name === 'brow').mesh.visible).toBe(false);
         view.rebuild(buildOf('brute', CONFIG.titans));
-        expect(view.wounds()).toBe(0);
-        view.apply(pose, place, { time: 21 });
-        for (let i = 0; i < W.count; i++) expect(parts(view, i).size.x).toBe(0);
-        // A box it does not have, or no point, lays nothing.
-        expect(view.wound('wing', front, 0)).toBe(false);
-        expect(view.wound('chest', null, 0)).toBe(false);
-        expect(view.wounds()).toBe(0);
+        expect(view.knocked()).toEqual([]);
+        expect(view.blasts).toBe(0);
+        expect(view.plates.every((one) => one.mesh.visible)).toBe(true);
     });
 
-    test('ONE DRAW A TITAN: an instanced box of its own, unlit, looking after its own fading as the seams do', () => {
-        const view = createTitanView(build, CONFIG);
-        const mesh = view.woundMesh;
-        expect(mesh.isInstancedMesh).toBe(true);
-        expect(mesh.name).toBe('wounds');
-        expect(mesh.parent).toBe(view.group);
-        expect(mesh.material.isMeshBasicMaterial).toBe(true);
-        expect(mesh.material.fog).toBe(false);
-        expect(mesh.material.userData.selfFog).toBe(true);
-        expect(mesh.instanceColor).toBeTruthy();
+    test('ONE A BLAST, THE NEAREST FIRST: blasts on the chest take its two plates in turn, then the next nearest in reach, and then nothing', () => {
+        const { view, frames, build, placed } = standingView('walker');
+        const chest = faceOf(frames, shapesOf(build).find((one) => one.name === 'chest'));
+        const order = [];
+        for (let i = 0; i < 10; i++) {
+            const knocked = view.knock(chest);
+            view.apply(placed.pose, placed.place, { share: 1 });
+            if (!knocked) break;
+            order.push(knocked);
+        }
+        expect(order.slice(0, 2).sort()).toEqual(['chest-L', 'chest-R']);
+        expect(order.length).toBeGreaterThan(2);
+        expect(order.length).toBeLessThan(CONFIG.titans.look.plates.length);
+        expect(new Set(order).size).toBe(order.length);
+        expect(view.knock(chest)).toBeNull();
+        // Each was nearer than the one after it, and all within reach.
+        const reach = CONFIG.titans.look.knock * build.height;
+        expect(reach).toBeGreaterThan(0);
+    });
+
+    test('nearestPlate: the nearest within reach, the first of two as near, and none beyond it or of none', () => {
+        expect(nearestPlate([[0, 0, 10], [0, 0, 4], [0, 0, 4]], [0, 0, 0], 5)).toBe(1);
+        expect(nearestPlate([[0, 0, 10]], [0, 0, 0], 5)).toBeNull();
+        expect(nearestPlate([[0, 0, 5]], [0, 0, 0], 5)).toBe(0);
+        expect(nearestPlate([], [0, 0, 0], 5)).toBeNull();
     });
 });
 

@@ -389,6 +389,39 @@ describe('the view, on real three', () => {
         expect(Object.keys(view.icons[0].emblems)).toEqual(['rockets']);
     });
 
+    test('NO TWO FACES OF A ROCKET LIE IN ONE PLANE (Steve\'s QA, 2026-11-27: z-fighting at its back): its flame is sunk into its body, its sides inside the body\'s, and its tail where the glow is', () => {
+        const mesh = view.rockets[0];
+        const boxes = mesh.children.map((part) => {
+            part.geometry.computeBoundingBox();
+            const b = part.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().compose(part.position, part.quaternion, part.scale));
+            return { name: part.name, min: b.min.toArray(), max: b.max.toArray() };
+        });
+        // Two boxes' faces lie in one plane where a face of one and a face
+        // of the other are at the same place on an axis and overlap across it.
+        const coplanar = [];
+        for (let i = 0; i < boxes.length; i++) {
+            for (let j = i + 1; j < boxes.length; j++) {
+                const a = boxes[i];
+                const b = boxes[j];
+                for (let k = 0; k < 3; k++) {
+                    const others = [0, 1, 2].filter((n) => n !== k);
+                    const overlap = others.every((n) => a.min[n] < b.max[n] && b.min[n] < a.max[n]);
+                    for (const fa of [a.min[k], a.max[k]]) {
+                        for (const fb of [b.min[k], b.max[k]]) {
+                            if (overlap && Math.abs(fa - fb) < 1e-3) coplanar.push(`${a.name}/${b.name} on ${'xyz'[k]}`);
+                        }
+                    }
+                }
+            }
+        }
+        expect(coplanar).toEqual([]);
+        const [body, flame] = boxes;
+        expect(flame.max[2]).toBeGreaterThan(body.min[2] + 0.05);
+        expect(flame.max[2]).toBeLessThan(body.min[2] + LOOK.rocket.flame[2] / 2);
+        // The flame's tail, which is where the glow hangs.
+        expect(-flame.min[2]).toBeCloseTo(LOOK.rocket.body[2] / 2 + LOOK.rocket.flame[2] - LOOK.rocket.sink, 9);
+    });
+
     test('A ROCKET IS DRAWN WHERE IT IS, pointing the way it is going, and not at all while it is in the visitor\'s face', () => {
         const dir = [0.6, 0, -0.8];
         view.sync(at([], [flying(2, dir), flying(120, dir)]), 0, EYE);
@@ -411,7 +444,7 @@ describe('the view, on real three', () => {
         expect(drawn(view.flares, 0)).toBe(true);
         expect(drawn(view.flares, 1)).toBe(false);
         const m = matrixAt(view.flares, 0).elements;
-        const tail = LOOK.rocket.body[2] / 2 + LOOK.rocket.flame[2];
+        const tail = LOOK.rocket.body[2] / 2 + LOOK.rocket.flame[2] - LOOK.rocket.sink;
         expect(m[14]).toBeCloseTo(-300 + tail, 3);
         const far = 300 - tail;
         const lit = rocketGlow(far, CONFIG);

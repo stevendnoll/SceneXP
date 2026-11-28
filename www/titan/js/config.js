@@ -336,18 +336,19 @@ export const TITAN_CONFIG = Object.freeze({
             // the foot's length, its darkness on the ground, and the height
             // at which a lifted foot's blot has faded out.
             blot: { radius: 0.7, opacity: 0.42, fadeHeight: 9 },
-            // THE WOUND A ROCKET LEAVES (titanview.js; Steve's QA,
-            // 2026-11-25: "flashier damage when a rocket strikes a titan"):
-            // a slab of light `size` meters across on a walker (larger on a
-            // taller titan, by height) and `depth` through, half of it proud
-            // of the stone, which is more than a plate stands. Its `heat`
-            // over the seconds after the blast: white hot, orange, a dull
-            // red, and a dark scorch that stays. `count` a titan, and the
-            // oldest gives way to the newest.
-            wound: {
-                count: 8, size: 7, depth: 3.2,
-                heat: [[0, 0xfff4d0], [0.3, 0xffc060], [1.6, 0xff7a2a], [4.5, 0xa8321a], [8, 0x3a1a12], [12, 0x221815]]
-            }
+            // A ROCKET KNOCKS ITS ARMOR OFF (titanview.js `knock`; Steve's QA,
+            // 2026-11-27: a rocket left "dark red squares/cubes - instead of
+            // just knocking away the titan's armor"). The plate still on it
+            // nearest the blast comes away, if one is within `knock` of the
+            // titan's height of it: measured on a standing walker, a blast on
+            // the face takes the brow (6 hundredths of its height off), the
+            // chest a chest plate (8), an arm a shoulder plate (9), the pelvis
+            // or a knee a thigh plate (13, 15), and a shin (25) or a foot
+            // nothing. (Until then a rocket laid a WOUND on the box it struck:
+            // a slab 7 meters across, half of it proud of the stone, cooling
+            // from white to a dark red block that stayed. Those were the
+            // squares.)
+            knock: 0.17
         }
     },
 
@@ -3185,9 +3186,13 @@ export const TITAN_CONFIG = Object.freeze({
         // first `join` meters. It is not drawn, and leaves no smoke, until
         // it has flown `from` meters, so nothing large is ever drawn in the
         // visitor's face.
+        // ITS FLAME IS SUNK `sink` meters into its body (Steve's QA,
+        // 2026-11-27: "the backs of the rockets ... seem to have some
+        // z-fighting"): the flame's front face lay on the body's back face,
+        // two faces in one plane at the end the visitor sees.
         rocket: {
             body: [0.5, 0.5, 3.4], color: 0xffe2b0,
-            flame: [0.34, 0.34, 1.5], flameColor: 0xff7a30,
+            flame: [0.34, 0.34, 1.5], flameColor: 0xff7a30, sink: 0.12,
             glow: { size: 2.6, minAngle: 0.009, floor: 0.35, color: 0xff9a4a },
             drop: 0.42, join: 30, from: 6, trailFrom: 24, trailEvery: 16
         },
@@ -3212,7 +3217,7 @@ export const TITAN_CONFIG = Object.freeze({
             pool: 128,
             trail: { size: 4.5, life: 1.3, swell: 0.1, rise: 1.5, color: 0x4a5258 },
             rocketSmoke: { size: 44, life: 2.6, swell: 0.15, rise: 6, color: 0x444c58 },
-            // And the smoke that climbs off the wound after it.
+            // And the smoke that climbs off where it struck, after it.
             rocketPlume: { size: 24, life: 3.8, swell: 0.2, rise: 9, color: 0x3c444e }
         },
         // THE WEAPON IN HAND IS SEEN AT THE GUN (gunview.js). The rockets

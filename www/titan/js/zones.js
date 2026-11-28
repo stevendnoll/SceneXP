@@ -192,7 +192,7 @@ export function burstOn(point, radius, shapes, frames) {
 /**
  * The point of a box nearest to `local` (both in the bone's own frame): the
  * point itself if it is inside or on the box. Where a blast beside a titan
- * reached it, for the scorch it leaves (sim.js, titanview.js `wound`).
+ * reached it (sim.js `hit`).
  */
 export function onBox(local, shape) {
     return [0, 1, 2].map((i) => Math.min(shape.center[i] + shape.half[i], Math.max(shape.center[i] - shape.half[i], local[i])));
