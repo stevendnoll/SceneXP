@@ -3190,10 +3190,18 @@ export const TITAN_CONFIG = Object.freeze({
         // 2026-11-27: "the backs of the rockets ... seem to have some
         // z-fighting"): the flame's front face lay on the body's back face,
         // two faces in one plane at the end the visitor sees.
+        //
+        // AND ITS GLOW HANGS `glow.behind` METERS BEHIND ITS TAIL, in its
+        // exhaust (Steve's QA, the same day: "still some rocket Z-fighting
+        // when the rockets are flying toward a titan"). The glow is a square
+        // that faces the eye, and it hung on the flame's very end: a rocket
+        // flying away shows the eye that end, which faces the eye too, so the
+        // two lay in one plane at one place. A meter is ten steps of the
+        // depth buffer at a rocket's farthest reach.
         rocket: {
             body: [0.5, 0.5, 3.4], color: 0xffe2b0,
             flame: [0.34, 0.34, 1.5], flameColor: 0xff7a30, sink: 0.12,
-            glow: { size: 2.6, minAngle: 0.009, floor: 0.35, color: 0xff9a4a },
+            glow: { size: 2.6, minAngle: 0.009, floor: 0.35, color: 0xff9a4a, behind: 1.2 },
             drop: 0.42, join: 30, from: 6, trailFrom: 24, trailEvery: 16
         },
         // What glows, added to the frame.

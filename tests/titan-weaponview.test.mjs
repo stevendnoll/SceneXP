@@ -418,8 +418,48 @@ describe('the view, on real three', () => {
         const [body, flame] = boxes;
         expect(flame.max[2]).toBeGreaterThan(body.min[2] + 0.05);
         expect(flame.max[2]).toBeLessThan(body.min[2] + LOOK.rocket.flame[2] / 2);
-        // The flame's tail, which is where the glow hangs.
+        // The flame's tail, which the glow hangs behind.
         expect(-flame.min[2]).toBeCloseTo(LOOK.rocket.body[2] / 2 + LOOK.rocket.flame[2] - LOOK.rocket.sink, 9);
+    });
+
+    test('NOR DOES ITS GLOW LIE ON IT (Steve\'s QA, 2026-11-27: "still some rocket Z-fighting when the rockets are flying toward a titan"): wherever the gun can send one and however far it has flown, the glow, a square facing the eye, is clear in front of every part of the rocket', () => {
+        const S = CONFIG.seat;
+        const rocketsReach = CONFIG.weapons.rockets.reach;
+        const eye = new THREE.Vector3(EYE.x, EYE.y, EYE.z);
+        const corner = new THREE.Vector3();
+        let checked = 0;
+        let tightest = Infinity;
+        for (const yaw of [-S.yawLimit, -0.5, 0, 0.3, S.yawLimit]) {
+            for (const pitch of [-S.pitchDown, 0, 0.2, 0.6, S.pitchUp]) {
+                const dir = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
+                for (const flown of [LOOK.rocket.from + 1, LOOK.rocket.join / 2, 60, 300, rocketsReach]) {
+                    view.sync(at([], [flying(flown, dir)]), 0, EYE);
+                    const mesh = view.rockets[0];
+                    if (!mesh.visible) continue;
+                    mesh.updateMatrixWorld(true);
+                    const glow = new THREE.Vector3().setFromMatrixPosition(matrixAt(view.flares, 0));
+                    // How far the glow is from the eye, and how near any
+                    // corner of the rocket's body or flame comes to it.
+                    let nearest = Infinity;
+                    for (const part of mesh.children) {
+                        part.geometry.computeBoundingBox();
+                        const b = part.geometry.boundingBox;
+                        for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) {
+                            corner.set(x, y, z).applyMatrix4(part.matrixWorld);
+                            nearest = Math.min(nearest, corner.distanceTo(eye));
+                        }
+                    }
+                    tightest = Math.min(tightest, nearest - glow.distanceTo(eye));
+                    checked += 1;
+                }
+            }
+        }
+        expect(checked).toBeGreaterThan(100);
+        // A meter clear: ten steps of the depth buffer at a rocket's reach
+        // (24 bits, the lens's near plane).
+        const step = rocketsReach ** 2 / (CONFIG.lens.near * 2 ** 24);
+        expect(tightest).toBeGreaterThan(step * 8);
+        expect(tightest).toBeGreaterThan(0.8);
     });
 
     test('A ROCKET IS DRAWN WHERE IT IS, pointing the way it is going, and not at all while it is in the visitor\'s face', () => {
@@ -439,12 +479,12 @@ describe('the view, on real three', () => {
         expect(mesh.children[0].scale.toArray()).toEqual(LOOK.rocket.body);
     });
 
-    test('ITS GLOW IS AT ITS TAIL, faces the eye, and is sized and dimmed as the arithmetic says', () => {
+    test('ITS GLOW IS JUST BEHIND ITS TAIL, faces the eye, and is sized and dimmed as the arithmetic says', () => {
         view.sync(at([], [flying(300)]), 0, EYE);
         expect(drawn(view.flares, 0)).toBe(true);
         expect(drawn(view.flares, 1)).toBe(false);
         const m = matrixAt(view.flares, 0).elements;
-        const tail = LOOK.rocket.body[2] / 2 + LOOK.rocket.flame[2] - LOOK.rocket.sink;
+        const tail = LOOK.rocket.body[2] / 2 + LOOK.rocket.flame[2] - LOOK.rocket.sink + LOOK.rocket.glow.behind;
         expect(m[14]).toBeCloseTo(-300 + tail, 3);
         const far = 300 - tail;
         const lit = rocketGlow(far, CONFIG);

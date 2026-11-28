@@ -290,8 +290,9 @@ export function createWeaponView(scene, config) {
             shownRockets += 1;
             mesh.position.set(drawn.pos[0], drawn.pos[1], drawn.pos[2]);
             mesh.lookAt(drawn.pos[0] + drawn.dir[0], drawn.pos[1] + drawn.dir[1], drawn.pos[2] + drawn.dir[2]);
-            // Its glow, at its tail, facing the eye.
-            const tail = look.rocket.body[2] / 2 + look.rocket.flame[2] - look.rocket.sink;
+            // Its glow, just behind its tail, facing the eye: on the tail's
+            // own end it lay in one plane with it (`glow.behind`).
+            const tail = look.rocket.body[2] / 2 + look.rocket.flame[2] - look.rocket.sink + glowLook.behind;
             const at = [drawn.pos[0] - drawn.dir[0] * tail, drawn.pos[1] - drawn.dir[1] * tail, drawn.pos[2] - drawn.dir[2] * tail];
             const from = [eye.x, eye.y, eye.z];
             const far = Math.hypot(at[0] - from[0], at[1] - from[1], at[2] - from[2]);
