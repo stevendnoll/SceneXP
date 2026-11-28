@@ -139,7 +139,8 @@ const FRIENDLY = {
     heli: 'Check your fire! That is one of our helicopters.',
     warship: 'Check your fire! That is our ship in the bay.',
     tower: 'Check your fire! That is the control tower.',
-    wheel: 'Check your fire! The titans are on the runway.'
+    wheel: 'Check your fire! The titans are on the runway.',
+    tank: 'Check your fire! That is one of our tanks.'
 };
 export const friendlyText = (kind) => FRIENDLY[kind] || 'Check your fire!';
 

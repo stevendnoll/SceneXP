@@ -424,7 +424,9 @@ export function hear(hearing, events, listener, S, {
  * helicopter's round, `{ kind: 'howitzer', point }`, `{ kind: 'stroke' }`
  * for lightning, `{ kind: 'topple', point, after }` for a tower in the
  * city coming down, `{ kind: 'naval', point }` and `{ kind: 'shellfall',
- * point }` for the warship's guns and its shells landing, and `{ kind:
+ * point }` for the warship's guns and its shells landing (and the
+ * bombers' bombs on the far city, raids.js), `{ kind: 'depot', point }`
+ * for a fuel depot going up there, and `{ kind:
  * 'flight', positionAt, from, to, now }` for bombers setting out. `time` is the setting's clock, `pieces` the config's
  * `ambient.pieces`, `storm` the lightning's range (`{ near, far, closing }`,
  * how far into the storm, 0 to 1).
@@ -459,6 +461,9 @@ export function hearSetting(hearing, happenings, listener, S, { time = 0, pieces
         else if (one.kind === 'siren') say('siren', one.point);
         else if (one.kind === 'stomp') say('stomp', one.point);
         else if (one.kind === 'farshot') say('howitzer', one.point);
+        // A fuel depot going up beyond the city (raids.js): the heaviest
+        // blast there is, two kilometers off. (Its bombs are `shellfall`.)
+        else if (one.kind === 'depot') say('bomb', one.point);
         else if (one.kind === 'farfall') say('collapse', one.point);
         else if (one.kind === 'flight' && one.positionAt) {
             // A flight of bombers, followed over by its leader's way, on the

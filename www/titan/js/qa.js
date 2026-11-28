@@ -64,6 +64,11 @@
  *                               salvo a second in (turn left to see it)
  *   ?bombers                    the first flight of bombers setting out a
  *                               second in (look up and behind, then ahead)
+ *   ?depot                      that first flight at once, and one that
+ *                               sets off a fuel depot beyond the city: its
+ *                               bombs land about 28 s in, the depot at 34
+ *   ?drop                       the first drop of paratroopers at once,
+ *                               over the other fight (look up and left)
  *   ?farfight                   the other fight's first titan climbing out
  *                               of the city at once, and ?farfight=60 that
  *                               many seconds into its bout as the page
@@ -124,7 +129,7 @@ export const NO_QA = Object.freeze({
     pose: null, distance: null, look: null, stage: null, walk: null, fog: true, stats: false, frozen: false,
     start: null, difficulty: null, card: null, end: null, strike: null, weapon: null, shot: null,
     weather: null, flash: null, wheel: null, thin: false, ambient: null, fogOn: false, death: null, rise: null,
-    zoom: null, yaw: null, sound: false, board: false, navy: false, bombers: false, farfight: null, intro: null,
+    zoom: null, yaw: null, sound: false, board: false, navy: false, bombers: false, depot: false, drop: false, farfight: null, intro: null,
     ending: null, entrance: null
 });
 
@@ -213,6 +218,11 @@ export function qaOptions(search, config) {
         // The warship and the bombers, at once.
         navy: params.has('navy'),
         bombers: params.has('bombers'),
+        // The first flight of bombers at once, and one that sets off a
+        // fuel depot (raids.js).
+        depot: params.has('depot'),
+        // The first drop of paratroopers at once (drops.js).
+        drop: params.has('drop'),
         // The other fight: at once, or that many seconds in.
         farfight: params.has('farfight') ? (/^\d{1,3}$/.test(params.get('farfight') || '') ? Number(params.get('farfight')) : 0) : null,
         // The Apex's entrance (TASKS T9d): a run of the difficulty's Apex
@@ -262,7 +272,7 @@ const ELSEWHERE = ['pose', 'stage', 'walk', 'start', 'card', 'end', 'strike', 'w
 /** Whether the address opens the page on something other than the opening. */
 export function opensElsewhere(qa) {
     return ELSEWHERE.some((key) => qa[key] !== null && qa[key] !== undefined)
-        || qa.navy || qa.bombers || qa.fogOn || qa.thin || qa.fog === false;
+        || qa.navy || qa.bombers || qa.depot || qa.drop || qa.fogOn || qa.thin || qa.fog === false;
 }
 
 /** `?flash` holds a stroke at the config's moment, and `?flash=0.15` that

@@ -106,6 +106,9 @@ import { createBackdropView } from './backdropview.min.js';
 import { createLineView } from './lineview.min.js';
 import { createNavyView } from './navyview.min.js';
 import { createBomberView } from './bomberview.min.js';
+import { createRaidView } from './raidview.min.js';
+import { createDropView } from './dropview.min.js';
+import { createArmorView } from './armorview.min.js';
 import { createFarFightView } from './farfightview.min.js';
 import { createMoteView } from './moteview.min.js';
 import { footfallOf, breachOf, climbDustOf, shatterOf, impactOf, fallOf, plateOf, chunksOf, blastOf, moteAt } from './motes.min.js';
@@ -263,6 +266,13 @@ let line = null;
 // The warship in the bay, and the bombers high over (Steve, 2026-11-25).
 let navy = null;
 let bombers = null;
+// Their raids on the far city (Steve, 2026-11-27: "occasional large
+// mushroom clouds"): each flight's stick of bombs, and now and then a depot.
+let raids = null;
+// Paratroopers over the other fight (Steve, 2026-11-27).
+let drops = null;
+// The tanks on the flanks (2026-11-27).
+let armor = null;
 // The other fight, in the city (Steve, 2026-11-25): a titan of its own and
 // its own soldiers, on the setting's clock (farfightview.js).
 let farFight = null;
@@ -553,15 +563,25 @@ async function init() {
     finaleView = createFinaleView({ shade: el['ending-shade'] });
     backdrop = createBackdropView(stage.scene, CONFIG, { mobile: state.mobile });
     line = createLineView(stage.scene, CONFIG, { mobile: state.mobile, motes });
+    armor = createArmorView(stage.scene, CONFIG);
     // `?navy` has the warship fire on its own schedule whether or not a
     // titan is out, its first salvo at once, and `?bombers` sends the first
     // flight over at once: both to be looked at.
     navy = createNavyView(stage.scene, qa.navy ? { ...CONFIG, navy: { ...CONFIG.navy, fire: { ...CONFIG.navy.fire, first: 1 } } } : CONFIG,
         { motes, always: qa.navy });
-    bombers = createBomberView(stage.scene, qa.bombers ? { ...CONFIG, bombers: { ...CONFIG.bombers, first: 1 } } : CONFIG);
+    // `?depot` sends that first flight at once too, and makes it one that
+    // sets off a depot, to be looked at: the raids and the bombers keep one
+    // config between them, or the bombs would fall from a flight not drawn.
+    const skies = qa.bombers || qa.depot ? { ...CONFIG, bombers: { ...CONFIG.bombers, first: 1 } } : CONFIG;
+    bombers = createBomberView(stage.scene, skies);
+    raids = createRaidView(stage.scene, qa.depot ? { ...skies, raids: { ...CONFIG.raids, depot: { ...CONFIG.raids.depot, on: 0 } } } : skies, { mobile: state.mobile });
     // `?farfight` has the other fight's first titan climb out at once, and
     // `?farfight=60` opens the page that many seconds into its bout.
-    farFight = createFarFightView(stage.scene, qa.farfight === null ? CONFIG : { ...CONFIG, farfight: { ...CONFIG.farfight, first: -qa.farfight } }, { motes });
+    const fights = qa.farfight === null ? CONFIG : { ...CONFIG, farfight: { ...CONFIG.farfight, first: -qa.farfight } };
+    farFight = createFarFightView(stage.scene, fights, { motes });
+    // The paratroopers come down to its bouts, so they keep its config, and
+    // `?drop` sends the first in at once.
+    drops = createDropView(stage.scene, qa.drop ? { ...fights, drops: { ...CONFIG.drops, first: 1 } } : fights, { mobile: state.mobile });
     breaches = createBreachView(stage.scene, CONFIG);
     rubbleView = createRubbleView(stage.scene, CONFIG, { motes });
     if (qa.weather !== null) state.weather = qa.weather;
@@ -587,7 +607,8 @@ async function init() {
     friendView = createFriendView(stage.scene, CONFIG, {
         targets: {
             wheel: cityView.wheel, ring: cityView.ring, lamps: cityView.lamps,
-            tower: world.group.getObjectByName('control-tower'), warship: navy.ship
+            tower: world.group.getObjectByName('control-tower'), warship: navy.ship,
+            tanks: armor.tanks.map((one) => one.body)
         },
         throwUp, eye: EYE, mobile: state.mobile
     });
@@ -1587,6 +1608,7 @@ function startRun(difficulty, { skip = 0, rules = CONFIG, by = null } = {}) {
     storm.reset();
     ambient.reset();
     line.reset();
+    armor.reset();
     navy.reset();
     motes.clear();
     breaches.clear();
@@ -2583,6 +2605,16 @@ function frameSetting(delta) {
         // A helicopter the visitor's gun struck breaks off (friends.js).
         broke: run ? brokeOff(run.friends, run.time) : []
     });
+    // The tanks fire by the run's clock as the howitzers do, and are where
+    // they are by the setting's (they roll up once, and stay).
+    armor.sync({
+        time: stormTime,
+        clock: sceneTime,
+        delta: moved,
+        titans: fought,
+        strength: strengthOf(qa.ambient, { mobile: state.mobile, calm: isCalm() }, CONFIG.ambient),
+        calm: isCalm()
+    });
     // The warship fires by the run's clock, as the howitzers do, and rides
     // the swell by the setting's, as the freighter does.
     navy.sync({
@@ -2598,6 +2630,12 @@ function frameSetting(delta) {
     // are the sky's, put away with it while the fog is on.
     bombers.sync({ time: sceneTime, look: seen, wind: weather.wind });
     bombers.show(!state.foggy);
+    // Their raids keep it too, and are the sky's as they are.
+    raids.sync({ time: sceneTime, wind: weather.wind, calm: isCalm() });
+    raids.show(!state.foggy);
+    // The paratroopers keep it too, and are the sky's.
+    drops.sync({ time: sceneTime, wind: weather.wind });
+    drops.show(!state.foggy);
     // The other fight keeps the setting's clock too, and goes on whatever
     // the visitor's run is doing. It is the background's, so it goes with
     // it, and the fog's far side, so it is put away with the sky's things.
@@ -2642,7 +2680,7 @@ function frameSetting(delta) {
  */
 function hearTheSetting() {
     const happenings = [
-        ...ambient.takeHeard(), ...line.takeHeard(), ...storm.takeHeard(), ...navy.takeHeard(), ...bombers.takeHeard(),
+        ...ambient.takeHeard(), ...line.takeHeard(), ...storm.takeHeard(), ...navy.takeHeard(), ...bombers.takeHeard(), ...raids.takeHeard(), ...drops.takeHeard(), ...armor.takeHeard(),
         ...farFight.takeHeard(), ...toppled, ...shellsHeard, ...sounded
     ];
     toppled = [];
@@ -2875,6 +2913,9 @@ export function getState() {
         line: line ? line.state() : null,
         navy: navy ? navy.state() : null,
         bombers: bombers ? bombers.state() : null,
+        raids: raids ? raids.state() : null,
+        drops: drops ? drops.state() : null,
+        armor: armor ? armor.state() : null,
         farFight: farFight ? farFight.state() : null,
         motes: motes ? motes.state() : null,
         breaches: breaches ? breaches.state() : null,

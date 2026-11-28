@@ -1867,6 +1867,141 @@ export const TITAN_CONFIG = Object.freeze({
         }
     },
 
+    // ---- THE BOMBERS' RAIDS ON THE FAR CITY (raids.js, raidview.js) -------------
+    //
+    // Steve, 2026-11-27: "Some occasional large mushroom clouds in the
+    // distant background behind the city". Taken as CONVENTIONAL, and tied
+    // to the bombers, which crossed the city and simply left: a real one
+    // that near would flatten the airfield, and its white flash is the
+    // large flash the comfort rules forbid. So each flight lays a STICK of
+    // bombs across the far city, and every `depot.every`th (the `depot.on`th
+    // of each so many) sets off a FUEL DEPOT at the end of its leader's run:
+    // a fireball that swells (never flashes) and climbs into a mushroom of
+    // black smoke, which hangs and drifts and thins away.
+    //
+    // THE STICK: each plane's `bombs`, `spacing` meters apart along the
+    // ground under its way, the first where its way crosses `start` (z), each
+    // landing `fall` seconds after the plane is over it, a bloom `lift`
+    // meters over the ground there (over the rooftops) and a column of smoke
+    // (`smoke`: `puffs` puffs, each climbing `rise` meters and swelling from
+    // `size[0]` to `size[1]` over `life` seconds, thinning out over its last
+    // `fade` of that). None under calmer effects is a bloom: they still
+    // smoke and are heard.
+    //
+    // THE DEPOT: `after` seconds after the leader's last bomb, `beyond`
+    // meters further along its way. Its cloud (`cloud`): the column shoots
+    // up to `height` over `rise` seconds, a cap `cap` meters across at its
+    // top (`ring` puffs round it, `crown` over it, `inner` inside), a stem of
+    // `stem` puffs, a skirt of `skirt` puffs spreading over the ground; all
+    // of it `strength` dark, holding for `hold` seconds and thinning to
+    // nothing over `fade`, leaning downwind (`lean` meters a second at the
+    // top in a full wind). Its fireball (`glow`): `size` across inside the
+    // cap, swelling in over `swell` seconds and cooling away by `cool`, and
+    // a fire at its foot (`fire`) that burns down over `burn`; half as
+    // strong under calmer effects. `thin` is the share of puffs a phone
+    // draws.
+    raids: {
+        seed: 7027,
+        bombs: 6, spacing: 95, start: -1650, fall: 2.2, lift: 26,
+        bloom: { size: 64, life: 1.5, swell: 0.16, rise: 10, color: 0xffb060 },
+        smoke: { puffs: 3, rise: 120, size: [40, 110], life: 26, fade: 0.55, strength: 0.7, color: 0x262b30 },
+        depot: { every: 3, on: 1, after: 1.8, beyond: 120 },
+        cloud: {
+            height: 540, rise: 13, cap: 300, ring: 14, crown: 5, inner: 6, stem: 10, skirt: 6,
+            strength: 0.95, hold: 45, fade: 55, lean: 3.2, color: 0x20252a,
+            glow: { size: 170, swell: 1.6, cool: 11, color: 0xff9440, fire: 90, burn: 34 },
+            thin: 0.6
+        }
+    },
+
+    // ---- PARATROOPERS OVER THE OTHER FIGHT (drops.js, dropview.js) ---------------
+    //
+    // Steve, 2026-11-27: "Paratroopers that parachute down into the city".
+    // Dropped where they have a job: over the other fight (farfight.js), on
+    // the far side of whichever arena has a bout on as they come down, to
+    // reinforce the soldiers there. (Into the city at large they would land
+    // among the titans, and at two kilometers a person is under a pixel.)
+    //
+    // A DROP: on the setting's clock, the first at `first`, then every
+    // `every[0]` to `every[1]` seconds. `planes` transports, each `trail`
+    // meters behind the one ahead and `aside` to one side, fly a straight
+    // pass `across` meters long at `height`, at `speed`, across the line of
+    // sight (the side they come from taken by turns), over a ZONE `zone.out`
+    // meters beyond the arena's middle. Each puts out `jumpers`, `gap`
+    // seconds apart, the middle one where he will land in the zone.
+    //
+    // A JUMPER: falls free for `freefall` seconds, carried on by the plane's
+    // speed and slowed by the air (`carry`, per second); his canopy opens
+    // over `open` seconds, and he comes down at `sink` meters a second,
+    // drifting downwind `drift` meters a second at full wind and swaying
+    // `sway` radians; on the ground his canopy collapses over `land` seconds
+    // and he is gone `linger` after. Drawn `scale` times life, as the
+    // helicopters are, or a canopy a kilometer off is a speck. A phone puts
+    // out `thin` of them.
+    drops: {
+        first: 70, every: [150, 230], seed: 8831,
+        planes: 2, trail: 140, aside: 45, across: 1500, height: 380, speed: 85,
+        zone: { out: 70 },
+        jumpers: 9, gap: 0.65, thin: 0.6,
+        freefall: 2.2, carry: 1.2, open: 1.4, sink: 5.5, drift: 1.2, sway: 0.12, land: 2.5, linger: 4,
+        scale: 2.2,
+        plane: { length: 30, span: 40, body: 4.4, chord: 4.6, tail: 15, fin: 7, scale: 1.3, color: 0x4f5446 },
+        canopy: { radius: 3.6, height: 2.1, color: 0xd9d2bd },
+        jumper: { size: [0.55, 1.8, 0.4], color: 0x4a4f3c }
+    },
+
+    // ---- TANKS ON THE FLANKS (armor.js, armorview.js) ------------------------------
+    //
+    // Claude's own, taken with the two above (Steve, 2026-11-27: "Yes please
+    // build all three"): everything that fired on the titans was on the
+    // berm or far off, so tanks roll up along the edges of the field and
+    // fire on them from the middle distance, in the frame with them.
+    //
+    // WHERE: the airfield's edge is only 60 meters past the outermost lane
+    // at any depth, so a tank cannot stand clear of a titan's arms. It
+    // stands at least `clear` meters outside every lane's way (a titan's
+    // feet land close to its way, so none is ever stepped on), on the land,
+    // clear of the airliners, masts, trucks, fuel tanks, the tower and the
+    // hangars; and from the seat it is always under the horizon, where no
+    // titan's knee ever is, so it never covers one. Each rolls a short
+    // straight way `from` -> `to` along a stretch of the edge that is clear
+    // (round three hundred meters out the parked airliners fill it), at no
+    // more than `speed`, starting `delay` seconds after the setting's clock
+    // reaches `start` (after the opening), and stays: it keeps the setting's
+    // clock, so a new run does not send it back.
+    //
+    // FIRING: on the run's clock, each at a pace of its own within `every`
+    // (line.js firePlan), only while a titan is out and within `reach` of
+    // it and its gun is on it (within `settle` radians). Its turret turns to
+    // the titan nearest it (one the line is told to watch first) at `turn`
+    // radians a second, its gun elevated to its chest within `elevation`. A
+    // shot: a muzzle flash (`flash`, never within `flash.gap` of another,
+    // none under calmer effects), a shell's tracer (`tracer`), a spark where
+    // it strikes (`hit`) and dust kicked up at the muzzle (`dust`); the gun
+    // kicks back `kick` meters and runs out over `settle`, the hull rocks
+    // back `rock` radians. IT DECIDES NOTHING: no titan is hurt by one.
+    //
+    // DRAWN `scale` times life, as the helicopters are: a tank is seven
+    // meters long and three hundred off.
+    armor: {
+        tanks: [
+            { from: [-166, -150], to: [-192, -222], delay: 6 },
+            { from: [162, -165], to: [200, -226], delay: 10 },
+            { from: [-262, -350], to: [-290, -425], delay: 2 },
+            { from: [262, -350], to: [290, -425], delay: 13 }
+        ],
+        start: 21, speed: 5, clear: 30, reach: 900,
+        turn: 0.45, elevation: [0, 0.42],
+        every: [3.6, 6.4], seed: 9411, settle: 0.04,
+        gun: { kick: 0.8, settle: 1.2 }, rock: 0.035,
+        hull: [3.6, 1.2, 7], track: [0.95, 1.15, 7.6], turret: [2.7, 0.95, 3.4], barrel: [0.28, 5.4],
+        scale: 1.3, color: 0x55593f, dark: 0x34372a,
+        flash: { size: 11, life: 0.12, swell: 0.1, color: 0xffd9a0, gap: 0.25 },
+        hit: { size: 12, life: 0.35, swell: 0.1, color: 0xffb468 },
+        dust: { size: 16, life: 1.3, swell: 0.2, rise: 2, color: 0x8a7b62 },
+        tracer: { pool: 8, speed: 900, length: 30, width: 0.12, minAngle: 0.0012, halo: 3, dot: 3, reach: 900, core: 0xffe2a8, glow: 0x7a4a1a }
+    },
+
     // ---- The rules (TASKS T1) -------------------------------------------------
 
     // One step of the rules is a sixtieth of a second, whatever the screen
@@ -2107,6 +2242,8 @@ export const TITAN_CONFIG = Object.freeze({
         tower: { tough: 2600, shaft: 6.2, cab: 9.6 },
         warship: { tough: 6000, pad: 0.8 },
         heli: { radius: 4.6 },
+        // A tank on the flanks (armor.js): its boxes `pad` larger.
+        tank: { tough: 1600, pad: 0.4 },
         stages: [0.25, 0.6],
         fires: 3,
         tell: 10

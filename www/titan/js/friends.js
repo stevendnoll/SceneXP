@@ -25,7 +25,9 @@
  * The wheel is its ring (rims and gondolas, the spokes' gaps let a round
  * through), its hub and its legs; the tower its shaft and its glass cab;
  * the warship its parts and turrets as boxes in its own frame, a little
- * larger, since it rides the swell and the rules do not follow it; and a
+ * larger, since it rides the swell and the rules do not follow it; a tank
+ * its hull, tracks and the turn of its turret, where the setting's clock
+ * has rolled it (armor.js); and a
  * helicopter a ball round its middle, wherever the setting's clock and its
  * own breaking off have it (line.js heliAt, evadeOf).
  *
@@ -43,12 +45,13 @@ import { isLand } from './world.min.js';
 import { heliAt, evadeOf, evadeLength } from './line.min.js';
 import { warshipParts, turretLocal } from './navy.min.js';
 import { shipAt } from './sea.min.js';
+import { tankAt, hullParts, turretParts, ringHeight } from './armor.min.js';
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const along = (o, d, t) => [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t];
 
 /** The kinds of friend there are. */
-export const KINDS = Object.freeze(['wheel', 'tower', 'warship', 'heli']);
+export const KINDS = Object.freeze(['wheel', 'tower', 'warship', 'heli', 'tank']);
 
 /** Turn [x, y, z] about the up axis by `a`, as three.js's rotation.y does. */
 export function turnY(v, a) {
@@ -208,6 +211,18 @@ export function createFriends(config, { helis = 'all' } = {}) {
     const H = config.line.helis;
     const drawn = helis === 'none' ? [] : H.spots.filter((spot) => helis === 'all' || spot.phone);
     drawn.forEach((spot, index) => list.push({ id: `heli-${index}`, kind: 'heli', spot, index }));
+    // The tanks on the flanks (armor.js): each as boxes in its own frame,
+    // its hull and tracks and, since it turns, its turret as the square it
+    // sweeps, all `scale` times life as they are drawn.
+    const A = config.armor;
+    if (A) {
+        const scaled = (part) => ({ ...part, size: part.size.map((v) => v * A.scale), at: part.at.map((v) => v * A.scale) });
+        const hull = hullParts(A).map((part) => boundsOf(scaled(part), F.tank.pad));
+        const sweep = Math.hypot(A.turret[0] / 2, A.turret[2] * 0.62) * A.scale + F.tank.pad;
+        const ring = ringHeight(A) * A.scale;
+        hull.push({ min: [-sweep, ring, -sweep], max: [sweep, ring + A.turret[1] * A.scale + F.tank.pad, sweep] });
+        A.tanks.forEach((tank, index) => list.push({ id: `tank-${index}`, kind: 'tank', tank, index, boxes: hull }));
+    }
     return {
         list,
         wear: Object.fromEntries(list.filter((one) => one.kind !== 'heli').map((one) => [one.id, 0])),
@@ -268,6 +283,13 @@ export function firstFriend(origin, dir, friends, when, config, reach = Infinity
             // The low building at its foot.
             const foot = [T.shaft * 1.3, 6, T.shaft * 1.05];
             consider(rayBox(origin, dir, [T.x - foot[0], 0, T.z - foot[2]], [T.x + foot[0], foot[1], T.z + foot[2]]), friend, 'shaft');
+        } else if (friend.kind === 'tank') {
+            // Where it is on the setting's clock, turned as it is drawn
+            // (its rotation.y is its heading).
+            const at = tankAt(friend.tank, when.clock || 0, config.armor);
+            const o = turnY([origin[0] - at.x, origin[1], origin[2] - at.z], -at.heading);
+            const d = turnY(dir, -at.heading);
+            for (const box of friend.boxes) consider(rayBox(o, d, box.min, box.max), friend, 'tank');
         } else if (friend.kind === 'warship') {
             const at = friend.place;
             const o = turnY([origin[0] - at.x, origin[1] - at.y, origin[2] - at.z], at.heading);

@@ -51,6 +51,10 @@ const { createLineView } = await import('../www/titan/js/lineview.js');
 const { createNavyView } = await import('../www/titan/js/navyview.js');
 const { createBomberView } = await import('../www/titan/js/bomberview.js');
 const { createFarFightView } = await import('../www/titan/js/farfightview.js');
+const { createRaidView } = await import('../www/titan/js/raidview.js');
+const { createDropView } = await import('../www/titan/js/dropview.js');
+const { createArmorView } = await import('../www/titan/js/armorview.js');
+const { createFriendView } = await import('../www/titan/js/friendview.js');
 
 const DEG = Math.PI / 180;
 
@@ -83,6 +87,10 @@ beforeAll(async () => {
     createNavyView(built.scene, CONFIG);
     createBomberView(built.scene, CONFIG);
     createFarFightView(built.scene, CONFIG);
+    createRaidView(built.scene, CONFIG);
+    createDropView(built.scene, CONFIG);
+    createArmorView(built.scene, CONFIG);
+    createFriendView(built.scene, CONFIG);
     built.scene.updateMatrixWorld(true);
 });
 afterAll(() => { delete globalThis.THREE; });
@@ -182,7 +190,11 @@ describe('everything in the scene', () => {
         // or a strike throws, and the wounds a rocket burned into a titan.
         // (The wounds went on Steve's QA of 2026-11-27: a rocket knocks the
         // titan's armor off and leaves nothing on it.)
-        expect([...exempt].sort()).toEqual(['ambient-embers', 'ambient-glows', 'ambient-smoke', 'ambient-sparks', 'ambient-tracers', 'boulder-glow', 'breach-glow', 'bursts', 'city-glows', 'city-plumes', 'clouds-high', 'clouds-low', 'contrails', 'far-flashes', 'far-hills', 'far-tracers', 'lightning', 'line-flashes', 'line-tracers', 'mote-embers', 'navy-flashes', 'rocket-glow', 'seam', 'searchlight-beam', 'sky', 'soldier-flashes', 'strike-flare', 'strike-glow', 'strike-smoke', 'sun-disc', 'sun-halo', 'tracers', 'weapon-glow', 'weapon-smoke', 'wheel-lamps']);
+        // Friendly fire's marks and fires (2026-11-27, friendview.js), the
+        // bombers' raids on the far city (its blooms and fireball added
+        // light, and its smoke the city's own smoke: raidview.js), and the
+        // tanks' flashes, tracers and dust (armorview.js).
+        expect([...exempt].sort()).toEqual(['ambient-embers', 'ambient-glows', 'ambient-smoke', 'ambient-sparks', 'ambient-tracers', 'armor-dust', 'armor-flashes', 'armor-tracers', 'boulder-glow', 'breach-glow', 'bursts', 'city-glows', 'city-plumes', 'clouds-high', 'clouds-low', 'contrails', 'far-flashes', 'far-hills', 'far-tracers', 'friend-glow', 'friend-scorches', 'friend-smoke', 'lightning', 'line-flashes', 'line-tracers', 'mote-embers', 'navy-flashes', 'raid-glow', 'raid-smoke', 'rocket-glow', 'seam', 'searchlight-beam', 'sky', 'soldier-flashes', 'strike-flare', 'strike-glow', 'strike-smoke', 'sun-disc', 'sun-halo', 'tracers', 'weapon-glow', 'weapon-smoke', 'wheel-lamps']);
     });
 
     test('nobody stands idle beside the gun: the two gray-box figures are gone from the airfield', () => {

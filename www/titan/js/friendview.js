@@ -31,7 +31,8 @@ import { flaresOf, glassOf } from './motes.min.js';
 
 /**
  * The view. `targets` is what is drawn of each friend that can be marked:
- * `{ wheel, ring, lamps, tower, warship }` (Object3Ds, any of them null),
+ * `{ wheel, ring, lamps, tower, warship, tanks }` (Object3Ds, any of them
+ * null, and `tanks` a list, by each tank's number),
  * the wheel's `ring` being what turns and `lamps` its lit lamps (a Points).
  * `throwUp(list)` hands motes to the page's pool. `eye` is where every
  * round's line starts, `[x, y, z]` or `{ x, y, z }`. `mobile` thins the
@@ -97,6 +98,7 @@ export function createFriendView(scene, config, { targets = {}, throwUp = () => 
         if (id === 'wheel') return targets.wheel || null;
         if (id === 'tower') return targets.tower || null;
         if (id === 'warship') return targets.warship || null;
+        if (id.startsWith('tank-')) return (targets.tanks || [])[Number(id.slice(5))] || null;
         return null;
     }
 

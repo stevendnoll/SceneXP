@@ -1320,7 +1320,7 @@ describe('a visitor at the page', () => {
             expect(run()).toEqual({
                 time: 0, step: 0, health: 100, felled: 0, total: CONFIG.waves.medium.length, released: 0, belt: CONFIG.gun.belt,
                 weapon: 'mg', fired: 0, titans: 0, rocks: 0, shotDown: 0, landed: 0, used: { ammo: 0, repair: 0, air: 0 },
-                struck: 0, wear: { wheel: 0, tower: 0, warship: 0 }
+                struck: 0, wear: { wheel: 0, tower: 0, warship: 0, ...Object.fromEntries(CONFIG.armor.tanks.map((_, i) => [`tank-${i}`, 0])) }
             });
             expect(main.getState().yaw).toBe(0);
             expect(main.getState().pitch).toBe(0);

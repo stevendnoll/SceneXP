@@ -26,6 +26,7 @@ const { wheelSite } = await import('../www/titan/js/skyline.js');
 const { isLand } = await import('../www/titan/js/world.js');
 const { shipAt } = await import('../www/titan/js/sea.js');
 const { friendlyText } = await import('../www/titan/js/hud.js');
+const AR_MOD = await import('../www/titan/js/armor.js');
 
 const F = CONFIG.friendly;
 const H = CONFIG.line.helis;
@@ -75,8 +76,8 @@ describe('WHAT IS IN REACH (the gun turns 65 degrees, a round carries 760 meters
         expect(Math.abs(bearingOf([freighter.x, 0, freighter.z]))).toBeGreaterThan(limit);
         expect(Math.hypot(freighter.x, freighter.z)).toBeGreaterThan(CONFIG.weapons.rockets.reach);
         const friends = FR.createFriends(CONFIG);
-        expect(friends.list.map((one) => one.kind).sort()).toEqual(['heli', 'heli', 'heli', 'heli', 'tower', 'warship', 'wheel']);
-        expect(FR.KINDS).toEqual(['wheel', 'tower', 'warship', 'heli']);
+        expect(friends.list.map((one) => one.kind).sort()).toEqual(['heli', 'heli', 'heli', 'heli', 'tank', 'tank', 'tank', 'tank', 'tower', 'warship', 'wheel']);
+        expect(FR.KINDS).toEqual(['wheel', 'tower', 'warship', 'heli', 'tank']);
     });
 
     test('ONE HELICOPTER A FLANK IS IN REACH all the way round its wander, and those are the two a phone draws; the near pair are out past the gun\'s turn', () => {
@@ -158,6 +159,24 @@ describe('WHERE A ROUND MEETS THEM', () => {
         }
         expect(meets(shipPoint([0, above + 13, N.ship.length * 0.035]), friends)).toMatchObject({ kind: 'friend', part: 'ship' });
         for (const turret of N.turrets) expect(meets(shipPoint([0, above + 2.5, -turret.along]), friends)).toMatchObject({ kind: 'friend', part: 'ship' });
+    });
+
+    test('A TANK ON THE FLANKS (2026-11-27): where the setting\'s clock has rolled it, its hull, tracks and turret; where it started, before it set off', () => {
+        const AR = CONFIG.armor;
+        const { tankAt, ringHeight } = AR_MOD;
+        AR.tanks.forEach((tank, i) => {
+            for (const clock of [0, AR.start + tank.delay + 2, 600]) {
+                const at = tankAt(tank, clock, AR);
+                const when = { clock, time: 0 };
+                // Its hull's middle, and its turret.
+                for (const y of [1.6 * AR.scale, (ringHeight(AR) + AR.turret[1] / 2) * AR.scale]) {
+                    const met = meets([at.x, y, at.z], friends, when);
+                    expect([i, clock, met.kind, met.friend && met.friend.id]).toEqual([i, clock, 'friend', `tank-${i}`]);
+                }
+                // And beside it, the field.
+                expect(meets([at.x + 30, 1, at.z], friends, when).kind).not.toBe('friend');
+            }
+        });
     });
 
     test('WITHOUT FRIENDS a round meets what it always met: the same point, the same kind', () => {
@@ -478,6 +497,30 @@ describe('as it is drawn, on real three.js', () => {
         const gap = wheelPoint([Math.cos(7.5 * DEG) * W.radius / 2, W.hub + Math.sin(7.5 * DEG) * W.radius / 2, 0]);
         view.struck(struckAt('wheel', 'ring', gap), { time: 2 });
         expect(view.state()).toMatchObject({ scorches: 1, missed: 1 });
+    });
+
+    test('A TANK: a round on it marks its drawn hull where it rolled to, and the mark goes with it', async () => {
+        const { createArmorView } = await import('../www/titan/js/armorview.js');
+        const scene = new THREE.Scene();
+        const armor = createArmorView(scene, CONFIG);
+        const view = createFriendView(scene, CONFIG, { targets: { tanks: armor.tanks.map((one) => one.body) }, eye: SEAT });
+        const clock = 600;
+        armor.sync({ time: 0, clock, delta: 0, titans: [], strength: 0.65 });
+        scene.updateMatrixWorld(true);
+        const at = AR_MOD.tankAt(CONFIG.armor.tanks[2], clock, CONFIG.armor);
+        const p = [at.x, 1.6 * CONFIG.armor.scale, at.z];
+        view.struck({ type: 'friendly', id: 'tank-2', kind: 'tank', part: 'tank', point: p, dir: toward(p), weapon: 'mg', stages: 0 }, { time: 1 });
+        expect(view.state()).toMatchObject({ scorches: 1, missed: 0 });
+        view.update(0.016, SEAT);
+        const mark = markAt(view, 0).p;
+        const box = new THREE.Box3().setFromObject(armor.tanks[2].body);
+        expect(box.distanceToPoint(mark)).toBeLessThan(0.5);
+        // It moves on (a later clock would roll it no further: it is home),
+        // so move the drawn tank and see the mark go with it.
+        armor.tanks[2].body.position.x += 3;
+        armor.tanks[2].body.updateMatrixWorld(true);
+        view.update(0.016, SEAT);
+        expect(markAt(view, 0).p.x - mark.x).toBeCloseTo(3, 3);
     });
 
     test('A HELICOPTER that breaks off puts out its flares, thinned with everything thrown, and one already breaking off puts out none', async () => {
