@@ -114,7 +114,7 @@ import { createBreachView } from './breachview.min.js';
 import { createShake, kick, stepShake, offsetOf, footJolt, breachJolt, joltAt } from './shake.min.js';
 import { createRubbleView } from './rubbleview.min.js';
 import { rockAt, timeLeft } from './rubble.min.js';
-import { strengthOf, lossesOf, soldiersLost } from './ambient.min.js';
+import { strengthOf, lossesOf, soldiersLost, lightPoint } from './ambient.min.js';
 import { createTitanView } from './titanview.min.js';
 import { crumbleOf } from './stone.min.js';
 import { createGunView } from './gunview.min.js';
@@ -2132,8 +2132,10 @@ function throwUp(list) {
  * THE APEX'S ENTRANCE (TASKS T9d, PRD 14.2): the first Apex of the run is
  * released, and the line answers it while the visitor keeps the gun. The
  * radio says where it is coming up, the siren wails, the seat shakes, and
- * every gun on the line and both searchlights are on it (`focus`, below)
- * until it has climbed out and `entrance.hold` seconds more.
+ * every gun on the line is on it (`focus`, below) until it has climbed out
+ * and `entrance.hold` seconds more. Both searchlights are on it (`lit`) for
+ * the first `entrance.lights` seconds only (Steve's QA, 2026-11-27: for the
+ * whole climb they stayed on it "for too long").
  */
 function beginEntrance(event) {
     const titan = sim.state.titans.find((one) => one.id === event.id);
@@ -2141,7 +2143,10 @@ function beginEntrance(event) {
     const E = CONFIG.entrance;
     // (`heard`, the sirens handed to the hearing, and `harder`, the moments
     // of its climb that landed harder, are counted for the suite.)
-    entrance = { id: titan.id, at: sim.state.time, until: sim.state.time + titan.rise + E.hold, heard: 0, harder: 0 };
+    entrance = {
+        id: titan.id, at: sim.state.time, until: sim.state.time + titan.rise + E.hold, lights: sim.state.time + E.lights,
+        heard: 0, harder: 0
+    };
     const from = titan.lane.from;
     hud.notice(entranceText(sideOf(Math.atan2(from.x, -from.z))), clock);
     sounded.push({ kind: 'siren', point: E.siren.slice() });
@@ -2151,6 +2156,12 @@ function beginEntrance(event) {
 /** Whether the line is on titan `id` now: the Apex's entrance. */
 function inFocus(id) {
     return Boolean(entrance && entrance.id === id && sim && sim.state.time < entrance.until);
+}
+
+/** Whether the searchlights are on titan `id` now: the first seconds of
+ *  the Apex's entrance. */
+function inLight(id) {
+    return Boolean(entrance && entrance.id === id && sim && sim.state.time < entrance.lights);
 }
 
 /**
@@ -2265,7 +2276,13 @@ function drawTitans(share, view) {
         // (A lost run's charging titan is no longer walking its lane, so
         // how far out it is comes from where it is: charge.js.)
         const range = titan.charge ? Math.hypot(joints.pelvis[0], joints.pelvis[2]) : titan.range;
-        watched.push({ id: titan.id, living: isLiving(titan), out, stage: titan.stage, range, chest: aimed, focus: inFocus(titan.id) });
+        // And where a searchlight lights it (ambient.js lightPoint): its
+        // face, never under the lamps' floor, rising with it without the
+        // jump the guns' aim makes from the head to the chest.
+        watched.push({
+            id: titan.id, living: isLiving(titan), out, stage: titan.stage, range, chest: aimed, focus: inFocus(titan.id),
+            lit: inLight(titan.id), light: lightPoint(head, CONFIG.ambient.searchlights)
+        });
     }
     // A view whose titan the rules have forgotten is free again.
     for (const [id, target] of assigned) {
@@ -2859,7 +2876,7 @@ export function getState() {
             dust: ending.groups.reduce((sum, group) => sum + group.list.filter((one) => !one.hot).length, 0)
         } : null,
         finale: finaleView ? finaleView.state() : null,
-        entrance: entrance ? { ...entrance, on: inFocus(entrance.id) } : null,
+        entrance: entrance ? { ...entrance, on: inFocus(entrance.id), lit: inLight(entrance.id) } : null,
         climbPuffs,
         // How far a won run's clear day has come on the bay (sea.js).
         bay: sea ? sea.day() : 0,

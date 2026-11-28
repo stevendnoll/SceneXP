@@ -33,7 +33,7 @@ import {
     createAmbient, stepAmbient, hushed, rocketAt, aircraftOf, wreckageAt, gunTarget, aimTo, turnToward, roundsBy, beamOn,
     roundTo, gunPoint, emberSpots, emberPositions, blowOf, lightShare, recoilAt, sandbagSpots, puffsBy, arcLength,
     puffAt, puffsOf, flameAt, beamShare, radarTurn, windsockAt, createGulls, stepGulls, gullAt,
-    gunLost, lightLost
+    gunLost, lightLost, beamReach
 } from './ambient.min.js';
 import { createTracers, createBursts, glowTexture, billboardMatrix } from './effects.min.js';
 import { fogAt } from './field.min.js';
@@ -358,10 +358,12 @@ export function createAmbientView(scene, config, { mobile = false, motes = null 
     // Whether the transport was drawn this frame.
     let flown = false;
     // How far the searchlights have swung from their sweep on to a titan
-    // the line watches, the point they light, and the titan the guns are on.
+    // the line lights, the point they light, and the titan the guns are on.
     let lean = 0;
     let watched = null;
     let aimedAt = null;
+    // Each lamp's beam as last drawn: `{ yaw, pitch, length, far }`.
+    let beams = [];
     function sync({ time, delta, titans, steps = [], strength, wind = 0, dark = 0, calm = false, strikeAt = null, losses = 0, away = 0 }) {
         const on = strength > 0;
         quiet = hushed(titans);
@@ -529,17 +531,26 @@ export function createAmbientView(scene, config, { mobile = false, motes = null 
         if (smoke.instanceColor) smoke.instanceColor.needsUpdate = true;
 
         // The searchlights, the radar and the windsock. A titan the line is
-        // told to watch (the Apex breaking ground, TASKS T9d) has every lamp
-        // swung on to it over `turn` seconds, and back to sweeping after.
-        const watch = titans.find((titan) => titan.focus && titan.living) || null;
+        // told to light (`lit`: the Apex breaking ground, for the first
+        // `entrance.lights` seconds, TASKS T9d) has every lamp swung on to
+        // its `light` point over `turn` seconds, its beam drawn out to end
+        // there and tightened (ambient.js beamReach), and back to sweeping
+        // after.
+        const watch = titans.find((titan) => titan.lit && titan.living) || null;
         lean = Math.max(0, Math.min(1, lean + (watch ? 1 : -1) * delta / L.turn));
-        if (watch) watched = watch.chest;
-        lights.forEach((one, i) => {
+        if (watch) watched = watch.light || watch.chest;
+        const u = Math.min(1, lean);
+        const glare = 1 + (L.glare - 1) * u * u * (3 - 2 * u);
+        beams = lights.map((one, i) => {
             const aim = beamOn(i, time, L, watched, lean, config.world.ridge.top);
+            const reach = beamReach(i, watched, lean, L, config.world.ridge.top);
             one.lamp.rotation.set(aim.pitch, -aim.yaw, 0);
+            const across = reach.far / L.radius[1];
+            one.beam.scale.set(across, across, reach.length / L.length);
             const share = on && !lightLost(i, losses, A.losses) ? beamShare(dark, L) : 0;
             one.beam.visible = share > 0;
-            one.beam.material.color.copy(beamColor).multiplyScalar(share);
+            one.beam.material.color.copy(beamColor).multiplyScalar(share * glare);
+            return { yaw: aim.yaw, pitch: aim.pitch, length: reach.length, far: reach.far };
         });
         radar.rotation.y = radarTurn(time, A.radar);
         const hang = windsockAt(time, wind, S);
@@ -654,9 +665,12 @@ export function createAmbientView(scene, config, { mobile = false, motes = null 
         },
         state: () => ({
             hush: quiet,
-            // How far the lamps have swung on to a titan the line watches,
-            // and the titan the guns are on.
+            // How far the lamps have swung on to a titan the line lights,
+            // each beam as drawn (`{ yaw, pitch, length, far }`), the point
+            // they light, and the titan the guns are on.
             lean,
+            beams: beams.map((beam) => ({ ...beam })),
+            lit: watched ? watched.slice() : null,
             aimedAt,
             // Whether the transport is drawn this frame.
             transport: flown,

@@ -24,7 +24,7 @@ const {
     strengthOf, hushed, createAmbient, lengthOf, drawPiece, stepAmbient, arcAt, rocketAt, aircraftOf, wreckageAt,
     gunTarget, aimTo, turnToward, roundsBy, roundTo, gunPoint, emberSpots, emberPositions, blowOf, lightShare,
     recoilAt, sandbagSpots, puffsBy, arcLength, puffAt, puffsOf, flameAt, beamAim, beamShare, radarTurn, windsockAt,
-    createGulls, stepGulls, gullAt, beamWidth, beamOn
+    createGulls, stepGulls, gullAt, beamWidth, beamOn, beamReach, lightPoint
 } = await import('../www/titan/js/ambient.js');
 const { onSpit, laneAside } = await import('../www/titan/js/world.js');
 const { createAmbientView } = await import('../www/titan/js/ambientview.js');
@@ -593,7 +593,11 @@ describe('IT DECIDES NOTHING, BY CONSTRUCTION', () => {
 
     test('what it is told of a titan is a copy: it is handed no titan it could hurt', async () => {
         const source = await readFile(new URL('../www/titan/js/main.js', import.meta.url), 'utf8');
-        expect(source).toContain('watched.push({ id: titan.id, living: isLiving(titan), out, stage: titan.stage, range, chest: aimed, focus: inFocus(titan.id) });');
+        // Plain values and fresh arrays (`light` is lightPoint's own).
+        expect(source).toContain(`watched.push({
+            id: titan.id, living: isLiving(titan), out, stage: titan.stage, range, chest: aimed, focus: inFocus(titan.id),
+            lit: inLight(titan.id), light: lightPoint(head, CONFIG.ambient.searchlights)
+        });`);
         // In a run, every titan; while a lost run's titan charges, that one
         // alone (TASKS T9c); otherwise none.
         expect(source).toContain("const fought = playing ? watched : (charging ? watched.filter((one) => one.id === ending.plan.id) : []);");
@@ -1008,6 +1012,33 @@ describe('DRESSED (TASKS E3): the arithmetic of the new pieces', () => {
         expect(columns).toBeLessThan(A.smoke.pool * 0.4);
     });
 
+    test('ON A POINT IT LIGHTS, A BEAM ENDS THERE AND TIGHTENS (Steve\'s QA, 2026-11-27: they stopped short in the air, and ran wide into the field): eased as its aim is, and sweeping, its own', () => {
+        const L = A.searchlights;
+        const top = CONFIG.world.ridge.top;
+        const point = [0, 60, -715];
+        L.spots.forEach((spot, index) => {
+            const own = { length: L.length, far: L.radius[1] };
+            expect(beamReach(index, null, 1, L, top)).toEqual(own);
+            expect(beamReach(index, point, 0, L, top)).toEqual(own);
+            const to = Math.hypot(point[0] - spot.x, point[1] - (top + L.lift), point[2] - spot.z);
+            expect(to).toBeGreaterThan(L.length + 100);
+            expect(beamReach(index, point, 1, L, top)).toEqual({ length: to, far: L.focus });
+            const half = beamReach(index, point, 0.5, L, top);
+            expect(half.length).toBeCloseTo((L.length + to) / 2, 9);
+            expect(half.far).toBeCloseTo((L.radius[1] + L.focus) / 2, 9);
+            // Eased: hardly changed at first.
+            expect(beamReach(index, point, 0.1, L, top).length - L.length).toBeLessThan((to - L.length) * 0.05);
+        });
+        expect(L.focus).toBeLessThan(L.radius[1] / 2);
+        expect(L.glare).toBeGreaterThan(1);
+        // The point a lamp lights: the face, and never under the floor.
+        expect(lightPoint([3, -40, -700], L)).toEqual([3, L.floor, -700]);
+        expect(lightPoint([3, L.floor + L.face - 1, -700], L)).toEqual([3, L.floor, -700]);
+        expect(lightPoint([3, 196, -700], L)).toEqual([3, 196 - L.face, -700]);
+        // The floor keeps a tightened beam's whole cone out of the field.
+        expect(L.floor - L.focus).toBeGreaterThan(10);
+    });
+
     test('THE SEARCHLIGHTS SWEEP THE SKY AND NEVER THE FIELD: always well above level, inside their swing, and never together', () => {
         const L = A.searchlights;
         const seen = L.spots.map(() => ({ yaw: new Set(), low: Infinity, high: -Infinity }));
@@ -1388,11 +1419,11 @@ describe('DRESSED (TASKS E3): as it is drawn, on real three.js', () => {
         for (const one of view.lights) expect(one.beam.visible).toBe(false);
     });
 
-    test('THE LAMPS SWING ON TO A TITAN THE LINE WATCHES (the Apex breaking ground, TASKS T9d) over `turn` seconds, the guns turn to it, and both go back after', () => {
+    test('THE LAMPS SWING ON TO A TITAN THE LINE LIGHTS (the Apex breaking ground, TASKS T9d) over `turn` seconds, the guns turn to it, and both go back after', () => {
         const { view } = make();
         const L = CONFIG.ambient.searchlights;
         const near = { ...emerged(40, 150), id: 1 };
-        const apex = { living: true, out: true, stage: 'hidden', range: 690, chest: [0, 40, -690], id: 7, focus: true };
+        const apex = { living: true, out: true, stage: 'hidden', range: 690, chest: [0, 20, -690], id: 7, focus: true, lit: true, light: [0, 40, -690] };
         let time = 20;
         const sync = (titans, seconds) => {
             for (let i = 0; i < seconds * HZ; i++) {
@@ -1406,16 +1437,32 @@ describe('DRESSED (TASKS E3): as it is drawn, on real three.js', () => {
         expect(view.state().lean).toBeCloseTo(0.5, 1);
         sync([near, apex], L.turn);
         expect(view.state()).toMatchObject({ lean: 1, aimedAt: 7 });
-        // Every lamp's beam runs straight at it.
+        // Every lamp's beam runs straight at the point it lights, AND ENDS
+        // THERE (Steve's QA, 2026-11-27: they stopped short in the air),
+        // tightened to `focus` across its far end.
         view.lights.forEach((one) => {
             one.lamp.updateMatrixWorld(true);
             const lamp = new THREE.Vector3().setFromMatrixPosition(one.lamp.matrixWorld);
             const along = new THREE.Vector3(0, 0, -1).applyMatrix4(one.beam.matrixWorld).sub(lamp).normalize();
-            const toward = new THREE.Vector3(...apex.chest).sub(lamp).normalize();
+            const toward = new THREE.Vector3(...apex.light).sub(lamp).normalize();
             expect(along.dot(toward)).toBeGreaterThan(0.9999);
+            const end = new THREE.Vector3(0, 0, -L.length).applyMatrix4(one.beam.matrixWorld);
+            expect(end.distanceTo(new THREE.Vector3(...apex.light))).toBeLessThan(0.01);
+            const rim = new THREE.Vector3(L.radius[1], 0, -L.length).applyMatrix4(one.beam.matrixWorld);
+            expect(rim.distanceTo(end)).toBeCloseTo(L.focus, 6);
         });
+        expect(view.state().lit).toEqual(apex.light);
+        // Focused, a beam is `glare` times as bright as sweeping (dark: 1).
+        const swept = new THREE.Color(L.color).multiplyScalar(A.searchlights.bright);
+        view.lights.forEach((one) => expect(one.beam.material.color.r).toBeCloseTo(swept.r * L.glare, 6));
+        // A titan the guns are on but the lamps are not (the rest of the
+        // Apex's climb) has the lamps back on their sweep.
+        sync([near, { ...apex, lit: false }], L.turn + 0.2);
+        expect(view.state()).toMatchObject({ lean: 0, aimedAt: 7 });
+        view.state().beams.forEach((beam) => expect(beam).toMatchObject({ length: L.length, far: L.radius[1] }));
+        view.lights.forEach((one) => expect(one.beam.material.color.r).toBeCloseTo(swept.r, 6));
         // Back to sweeping, and the guns back on the nearest, once it is not watched.
-        sync([near, { ...apex, focus: false }], L.turn + 0.2);
+        sync([near, { ...apex, focus: false, lit: false }], L.turn + 0.2);
         expect(view.state()).toMatchObject({ lean: 0, aimedAt: 1 });
         view.lights.forEach((one, i) => {
             const aim = beamAim(i, time, L);

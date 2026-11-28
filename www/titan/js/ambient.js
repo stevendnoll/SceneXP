@@ -563,6 +563,37 @@ export function beamOn(index, time, lights, target, lean, top) {
 }
 
 /**
+ * How long searchlight `index`'s beam is drawn, and how wide across its far
+ * end, as it swings `lean` of the way (0 to 1, eased as `beamOn` eases)
+ * on to a point it lights (`target`): `{ length, far }`. Sweeping, its own
+ * `length` and `radius[1]`; on the point, drawn out (or in) to END THERE and
+ * tightened to `focus`, as a searchlight is focused on what it has found
+ * (Steve's QA, 2026-11-27: the beams stopped 110 to 165 meters short of the
+ * Apex in the air, and their wide far ends ran into the field).
+ */
+export function beamReach(index, target, lean, lights, top) {
+    if (!target || !(lean > 0)) return { length: lights.length, far: lights.radius[1] };
+    const spot = lights.spots[index];
+    const u = Math.min(1, lean);
+    const w = u * u * (3 - 2 * u);
+    const to = Math.hypot(target[0] - spot.x, target[1] - (top + lights.lift), target[2] - spot.z);
+    return { length: lerp(lights.length, to, w), far: lerp(lights.radius[1], lights.focus, w) };
+}
+
+/**
+ * The point a lamp lights on a titan: its face, `face` meters under the top
+ * of its head, never lower than `floor` meters over the plain. While the
+ * titan climbs out, its head is under that height, so the lamps light the
+ * air over its pit for it to come up into, and then rise with its face as
+ * it climbs: one point all the way, which never jumps (the line's own aim
+ * point moves from the head to the chest as the chest comes out, which is
+ * what the guns want, and which dropped the lamps forty meters at once).
+ */
+export function lightPoint(head, lights) {
+    return [head[0], Math.max(lights.floor, head[1] - lights.face), head[2]];
+}
+
+/**
  * How wide a searchlight's beam is `along` meters from its lamp, in meters
  * across: narrow at the lamp, and spreading all the way out.
  */
