@@ -251,6 +251,68 @@ describe('as it is drawn, on real three.js', () => {
         for (let t = from; t <= to; t += 1 / 30) view.sync({ time: t, clock: t, delta: 1 / 30, titans, strength: 0.65, ...more });
     };
 
+    /** Each part's box in the ship's own frame, from the geometry drawn. */
+    const boundsOf = async (parts) => {
+        const { partGeometry } = await import('../www/titan/js/landmarkview.js');
+        return parts.map((part) => {
+            const geometry = partGeometry(part);
+            geometry.applyMatrix4(new THREE.Matrix4().compose(
+                new THREE.Vector3(...part.at),
+                new THREE.Quaternion().setFromEuler(new THREE.Euler(...part.turn)),
+                new THREE.Vector3(...part.size)
+            ));
+            geometry.computeBoundingBox();
+            return { part, box: geometry.boundingBox };
+        });
+    };
+    /** Whether something in `all` but `self` holds up the point (x, y, z). */
+    const held = (all, self, x, y, z) => all.some(({ box }) => box !== self
+        && x >= box.min.x && x <= box.max.x && z >= box.min.z && z <= box.max.z
+        && y >= box.min.y - 0.05 && y <= box.max.y + 0.05);
+
+    test('EVERYTHING ON IT STANDS ON SOMETHING (Steve\'s QA, 2026-11-27: "the turrets and smokestacks are floating above the hull"): every part out of the water rests on another at its middle, and a funnel, the mast or a barbette across the whole of its foot', async () => {
+        const all = await boundsOf(NV.warshipParts(N));
+        const above = S.hull - S.draft;
+        let tubes = 0;
+        for (const { part, box } of all) {
+            if (box.min.y <= 0) continue;
+            const y = box.min.y;
+            const mx = (box.min.x + box.max.x) / 2;
+            const mz = (box.min.z + box.max.z) / 2;
+            expect({ part: part.at, held: held(all, box, mx, y, mz) }).toEqual({ part: part.at, held: true });
+            if (part.shape !== 'tube') continue;
+            tubes += 1;
+            for (const u of [0.1, 0.5, 0.9]) {
+                for (const v of [0.1, 0.5, 0.9]) {
+                    const x = box.min.x + (box.max.x - box.min.x) * u;
+                    const z = box.min.z + (box.max.z - box.min.z) * v;
+                    expect({ part: part.at, u, v, held: held(all, box, x, y, z) }).toEqual({ part: part.at, u, v, held: true });
+                }
+            }
+        }
+        // Two funnels, the mast, and a barbette a turret.
+        expect(tubes).toBe(3 + N.turrets.length);
+        // The funnels lean aft: their tops toward the stern, +z.
+        const funnels = all.filter(({ part }) => part.shape === 'tube' && part.color === S.dark && part.size[0] > 2);
+        expect(funnels).toHaveLength(2);
+        for (const { part } of funnels) expect(part.turn[0]).toBeGreaterThan(0);
+        expect(above).toBeGreaterThan(0);
+    });
+
+    test('EVERY TURRET STANDS ON ITS BARBETTE, the raised one too: a part of the hull under its middle from below the deck up into its floor', async () => {
+        const all = await boundsOf(NV.warshipParts(N));
+        const deck = S.hull - S.draft + 0.5;
+        for (const turret of N.turrets) {
+            const [x, floor, z] = NV.turretLocal(turret, N);
+            const under = all.filter(({ box }) => x >= box.min.x && x <= box.max.x && z >= box.min.z && z <= box.max.z
+                && box.min.y <= deck && box.max.y >= floor && box.max.y <= floor + N.turret.size[1] / 2);
+            expect({ turret, borne: under.length > 0 }).toEqual({ turret, borne: true });
+            expect(floor).toBeGreaterThanOrEqual(deck - 1e-9);
+        }
+        // And the turret itself turns: no barbette in what turns.
+        expect(NV.turretParts(N.turret).some((part) => part.shape === 'tube')).toBe(false);
+    });
+
     test('A HULL, THREE TURRETS AND THEIR BARRELS, riding where the swell has it, and every solid thing takes the fog', async () => {
         const module = await import('../www/titan/js/navyview.js');
         const { scene, view } = make({ module });

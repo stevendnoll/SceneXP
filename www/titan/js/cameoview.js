@@ -35,8 +35,11 @@ const SIDES = ['right', 'left'];
 /**
  * The avatar `figure` (the shared cameo part's: `{ group, arms, setPose,
  * avatar }`) standing at `spot` (cameo.js cameoSpot) under `parent`.
- * `sync(moment, { calm })` is told the line's moment (soldiers.js momentOf,
- * with `greet` while a run is on and `calm`); `reset()` is a new run.
+ * `sync(moment, { calm, turn })` is told the line's moment (soldiers.js
+ * momentOf, with `greet` while a run is on and `calm`), and how far it has
+ * turned toward a titan as the soldiers do (`turn`, radians from square to
+ * the field: soldiers.js turnFor), from which its greeting and its win turn
+ * to the gun; `reset()` is a new run.
  */
 export function createCameoView(parent, config, figure, spot) {
     const S = config.world.soldiers;
@@ -161,14 +164,15 @@ export function createCameoView(parent, config, figure, spot) {
     const way = new THREE.Vector3();
     // What was last drawn, so a frame in which it does not move writes
     // nothing, and what it is doing, for the suite.
-    const drawn = { pose: null, hop: NaN, face: NaN, wave: null };
+    const drawn = { pose: null, hop: NaN, face: NaN, wave: null, turn: NaN };
     let laid = null;
     let firing = false;
     let turn = spot.ry;
 
-    /** Pose the figure, turn it, and lay its rifle in its fists. */
-    function draw(stance) {
-        turn = turnAt(spot, stance.face);
+    /** Pose the figure, turn it, and lay its rifle in its fists. `by` is
+     *  how far the line has turned it toward a titan. */
+    function draw(stance, by) {
+        turn = turnAt(by ? { ...spot, ry: spot.ry + by } : spot, stance.face);
         holder.rotation.y = turn;
         holder.position.y = spot.y + stance.hop * S.brace.sink;
         figure.setPose(armsFor(stance));
@@ -184,14 +188,16 @@ export function createCameoView(parent, config, figure, spot) {
         rifle.quaternion.setFromUnitVectors(along, way.set(laid.axis[0], laid.axis[1], laid.axis[2]));
     }
 
-    function sync(moment, { calm = false } = {}) {
+    function sync(moment, { calm = false, turn: by = 0 } = {}) {
         const stance = cameoStance(spot, moment, S);
-        if (stance.pose !== drawn.pose || stance.hop !== drawn.hop || stance.face !== drawn.face || stance.wave !== drawn.wave) {
+        if (stance.pose !== drawn.pose || stance.hop !== drawn.hop || stance.face !== drawn.face || stance.wave !== drawn.wave
+            || !(Math.abs(by - drawn.turn) <= 0.002)) {
             drawn.pose = stance.pose;
             drawn.hop = stance.hop;
             drawn.face = stance.face;
             drawn.wave = stance.wave;
-            draw(stance);
+            drawn.turn = by;
+            draw(stance, by);
         }
         firing = !calm && cameoFlashing(spot, stance, moment, S) && laid !== null;
         flash.visible = firing;
@@ -219,7 +225,7 @@ export function createCameoView(parent, config, figure, spot) {
         rifleNow: () => laid,
         grips,
         state: () => ({
-            pose: drawn.pose, face: drawn.face, waving: drawn.wave !== null, firing, lead, carry,
+            pose: drawn.pose, face: drawn.face, waving: drawn.wave !== null, firing, lead, carry, turn,
             hands: Boolean(hands.right && hands.left)
         })
     };

@@ -2,8 +2,8 @@
 /**
  * sim.js - one run of the game, as rules and nothing else.
  *
- *     const sim = createSim(config, 'medium');
- *     sim.step({ yaw, pitch, fire, callAmmo, callRepair, callAir, taps });
+ *     const sim = createSim(config, 'medium', { helis: 'all' });
+ *     sim.step({ yaw, pitch, fire, callAmmo, callRepair, callAir, taps, clock });
  *     sim.state;      // numbers the view reads
  *     sim.drain();    // what happened since the last drain
  *
@@ -28,6 +28,13 @@
  * what the visitor calls for, and only then whether the run is over. A WIN IS DECIDED BEFORE
  * A LOSS, so the last titan falling in the same step as the last blow is a
  * win (PRD 13.3).
+ *
+ * WHAT IS ON OUR SIDE CAN BE STRUCK (friends.js, Steve, 2026-11-27): the
+ * wheel, the control tower, the warship and the helicopters stop a round
+ * or a rocket that meets them, wear for it, and a helicopter breaks off.
+ * None of it decides anything of the fight. The helicopters hang by the
+ * setting's clock, which never starts again, so the page hands it in
+ * (`clock`, like the aim), and `helis` says which of them the page draws.
  *
  * A ROUND IS DECIDED WHEN IT IS FIRED AND LANDS WHEN IT ARRIVES. Firing
  * remembers which bone the reticle was on and where on it. The round lands
@@ -71,6 +78,7 @@ import { createLandmarks, flattenSpots, stepOn } from './landmarks.min.js';
 import {
     createHazards, isLive, hurtHazard, blowUp, scorchNear, lightFuses, stepFuses, crush, centerOf, distanceToHazard, isLeg
 } from './hazards.min.js';
+import { createFriends, strikeFriend, heliPoint } from './friends.min.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -87,8 +95,9 @@ export function takeSteps(accumulator, delta, config) {
     return { steps: earned.rounds, accumulator: earned.accumulator };
 }
 
-/** A run of the game on `difficulty` ('easy', 'medium', 'hard' or 'chaos'). */
-export function createSim(config, difficulty = 'medium') {
+/** A run of the game on `difficulty` ('easy', 'medium', 'hard' or 'chaos').
+ *  `helis` is which helicopters the page draws (friends.js createFriends). */
+export function createSim(config, difficulty = 'medium', { helis = 'all' } = {}) {
     const name = DIFFICULTIES.includes(difficulty) ? difficulty : 'medium';
     const level = config.difficulty[name];
     const hz = config.sim.hz;
@@ -123,7 +132,11 @@ export function createSim(config, difficulty = 'medium') {
         aim: { yaw: 0, pitch: 0 },
         // `rocks` is boulders shot down, and `landed` those let land.
         // `blown` is hazards set off, by any means.
-        stats: { fired: 0, hits: 0, weak: 0, damage: 0, taken: 0, icons: 0, rocks: 0, landed: 0, thrown: 0, blown: 0 }
+        stats: { fired: 0, hits: 0, weak: 0, damage: 0, taken: 0, icons: 0, rocks: 0, landed: 0, thrown: 0, blown: 0 },
+        // What is on our side and in reach (friends.js), and the setting's
+        // clock, handed in each step, which the helicopters hang by.
+        friends: createFriends(config, { helis }),
+        clock: 0
     };
     state.marks = createLandmarks(flattenSpots(config));
     const hazards = createHazards(flattenSpots(config), config);
@@ -165,7 +178,9 @@ export function createSim(config, difficulty = 'medium') {
         titans: living().map((titan) => ({ titan, shapes: shapesFor(titan), frames: framesFor(titan) })),
         icons: pickups,
         rocks: state.rocks,
-        hazards
+        hazards,
+        friends: state.friends,
+        when: { clock: state.clock, time: state.time }
     });
 
     /** TWO TO A LANE (Chaos, waves.js): a titan with another living one
@@ -474,6 +489,17 @@ export function createSim(config, difficulty = 'medium') {
             round.rock = meets.rock.id;
         } else if (meets.kind === 'hazard') {
             round.hazard = meets.hazard.id;
+        } else if (meets.kind === 'friend') {
+            round.friend = meets.friend.id;
+            round.part = meets.part;
+            round.dir = dir;
+            // A helicopter moves: where on it the round was, from its middle.
+            if (meets.friend.kind === 'heli') {
+                const at = heliPoint(state.friends, meets.friend, { clock: state.clock, time: state.time }, config);
+                round.off = [meets.point[0] - at[0], meets.point[1] - at[1], meets.point[2] - at[2]];
+            }
+        } else if (meets.kind === 'ground') {
+            round.water = Boolean(meets.water);
         }
         pending.push(round);
         events.push({
@@ -511,7 +537,16 @@ export function createSim(config, difficulty = 'medium') {
             return;
         }
         if (round.kind === 'ground') {
-            events.push({ type: 'ground', point: round.point, weapon: round.weapon });
+            events.push({ type: 'ground', point: round.point, weapon: round.weapon, ...(round.water ? { water: true } : {}) });
+            return;
+        }
+        if (round.kind === 'friend') {
+            const friend = state.friends.list.find((one) => one.id === round.friend);
+            // A helicopter is met where that spot on it is now.
+            const point = round.off
+                ? heliPoint(state.friends, friend, { clock: state.clock, time: state.time }, config).map((v, k) => v + round.off[k])
+                : round.point;
+            befriend(friend, round.part, point, round.dir, round.weapon, config.gun.damage);
             return;
         }
         const titan = byId(round.id);
@@ -530,6 +565,17 @@ export function createSim(config, difficulty = 'medium') {
         const dealt = hurt(titan, { amount, zone: round.zone, side: round.side, cause: 'mg' });
         tally(true, weak);
         events.push({ type: 'hit', id: titan.id, zone: round.zone, weak, damage: dealt, point, weapon: round.weapon });
+    }
+
+    /** A friend struck (friends.js strikeFriend), and told. Nothing of the
+     *  fight is changed by it, and it is no hit in the count. */
+    function befriend(friend, part, point, dir, weapon, damage) {
+        const struck = strikeFriend(state.friends, friend, damage, state.time, config);
+        events.push({
+            type: 'friendly', id: friend.id, kind: friend.kind, part, point, dir, weapon,
+            wear: struck.wear, stages: struck.stages, evade: struck.evade,
+            ...(friend.kind === 'heli' ? { index: friend.index } : {})
+        });
     }
 
     function flyRockets() {
@@ -553,6 +599,7 @@ export function createSim(config, difficulty = 'medium') {
             }
             burst(meets.point, spec.blast, spec.damage, 'rockets', meets.kind === 'titan' ? meets : null);
             if (meets.kind === 'rock') hurtRock(meets.rock, spec.damage, meets.point, 'rockets');
+            if (meets.kind === 'friend') befriend(meets.friend, meets.part, meets.point, rocket.dir, 'rockets', spec.damage);
         }
     }
 
@@ -636,6 +683,8 @@ export function createSim(config, difficulty = 'medium') {
             state.titans = state.titans.filter((titan) => !titan.gone);
         }
 
+        // The setting's clock, if the page handed it in.
+        if (Number.isFinite(input.clock)) state.clock = input.clock;
         state.aim.yaw = clamp(Number(input.yaw) || 0, -config.seat.yawLimit, config.seat.yawLimit);
         state.aim.pitch = clamp(Number(input.pitch) || 0, -config.seat.pitchDown, config.seat.pitchUp);
         const dir = aimRay(state.aim.yaw, state.aim.pitch);

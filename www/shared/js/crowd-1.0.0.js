@@ -589,10 +589,13 @@ export function clapAt(t, { phase = 0, rate = 15, still = false } = {}) {
  * way and is not on it.
  *
  * THE SCENE SAYS HOW EACH STANDS: `poseOf(member, moment, index)` returns
- * { pose, hop, lean, pitch } for whatever `moment` the scene passes to
- * `pose` (pitch tips a held prop toward the front, heldCheerAt); a member
- * is redrawn only when that changes. `hop` is a share of `hopHeight`
- * meters, `lean` a sway from the feet. A member is { look: { shirt, pants,
+ * { pose, hop, lean, pitch, turn } for whatever `moment` the scene passes
+ * to `pose` (pitch tips a held prop toward the front, heldCheerAt); a
+ * member is redrawn only when that changes. `hop` is a share of
+ * `hopHeight` meters, `lean` a sway from the feet, and `turn` (optional,
+ * none if left out) radians more about the up axis than the member's own
+ * `at.ry`, for a member who turns to watch something (www/titan's
+ * soldiers, 2026-11-27). A member is { look: { shirt, pants,
  * skin, hair, style (or null), scale, hands }, at: { x, y, z, ry }, ... }
  * with anything else the scene's own. A look's `hands: 'real'` draws the
  * rig's fingered hands in place of the box, where the parts were baked
@@ -659,8 +662,8 @@ export function createCrowdView({ parts, poses, poseOf, propFor = () => null, ho
     const sc = new THREE.Vector3();
     const colour = (h) => new THREE.Color(h);
 
-    function matrixOf(m, hop, lean) {
-        q.setFromAxisAngle(up, m.at.ry || 0);
+    function matrixOf(m, hop, lean, turn = 0) {
+        q.setFromAxisAngle(up, (m.at.ry || 0) + turn);
         // A sway side to side, from the feet.
         if (lean) q.multiply(qLean.setFromAxisAngle(side, lean));
         v.set(m.at.x, m.at.y + hop * hopHeight, m.at.z);
@@ -687,7 +690,7 @@ export function createCrowdView({ parts, poses, poseOf, propFor = () => null, ho
         /** These members, dressed, and posed for `moment` at once: a member
          *  left unposed until the next frame would stand at the origin. */
         set(list, moment = {}) {
-            members = list.slice(0, capacity).map((m) => ({ ...m, _pose: null, _hop: -1, _lean: 0, _pitch: 0, _away: false, _dropped: false }));
+            members = list.slice(0, capacity).map((m) => ({ ...m, _pose: null, _hop: -1, _lean: 0, _pitch: 0, _turn: 0, _away: false, _dropped: false }));
             aside = new Set();
             dropped = new Set();
             for (const mesh of pieces) mesh.count = members.length;
@@ -719,17 +722,20 @@ export function createCrowdView({ parts, poses, poseOf, propFor = () => null, ho
                 const p = poseOf(m, moment, i);
                 const lean = p.lean || 0;
                 const pitch = p.pitch || 0;
+                const turn = p.turn || 0;
                 const away = aside.has(i);
                 const left = dropped.has(i);
-                if (p.pose === m._pose && Math.abs(p.hop - m._hop) < 0.01 && Math.abs(lean - m._lean) < 0.002 && Math.abs(pitch - m._pitch) < 0.002 && away === m._away && left === m._dropped) return;
+                if (p.pose === m._pose && Math.abs(p.hop - m._hop) < 0.01 && Math.abs(lean - m._lean) < 0.002 && Math.abs(pitch - m._pitch) < 0.002
+                    && Math.abs(turn - m._turn) < 0.002 && away === m._away && left === m._dropped) return;
                 m._pose = p.pose;
                 m._hop = p.hop;
                 m._lean = lean;
                 m._pitch = pitch;
+                m._turn = turn;
                 m._away = away;
                 m._dropped = left;
                 dirty = true;
-                const mat = away ? zero : matrixOf(m, p.hop, lean);
+                const mat = away ? zero : matrixOf(m, p.hop, lean, turn);
                 for (const k of Object.keys(body)) body[k].setMatrixAt(i, mat);
                 for (const s of Object.keys(hair)) hair[s].setMatrixAt(i, m.look.style === s ? mat : zero);
                 // The hands: the box, or the fingered pair where the look
@@ -754,10 +760,10 @@ export function createCrowdView({ parts, poses, poseOf, propFor = () => null, ho
                 // tipped about the line between the hands.
                 v.set(at[0], at[1], at[2]).multiplyScalar(m.look.scale || 1);
                 if (lean) v.applyAxisAngle(side, lean);
-                v.applyAxisAngle(up, m.at.ry || 0);
+                v.applyAxisAngle(up, (m.at.ry || 0) + turn);
                 prop.mesh.position.set(m.at.x + v.x, m.at.y + v.y + p.hop * hopHeight, m.at.z + v.z);
                 prop.mesh.rotation.order = 'YZX';
-                prop.mesh.rotation.set(pitch, m.at.ry || 0, lean);
+                prop.mesh.rotation.set(pitch, (m.at.ry || 0) + turn, lean);
                 prop.mesh.scale.setScalar(m.look.scale || 1);
             });
             if (!dirty) return;

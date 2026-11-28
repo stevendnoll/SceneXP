@@ -108,6 +108,7 @@ const CALLS = {
 const REFUSALS = {
     'belt-full': 'Your belt is already full.',
     unlimited: 'Your rockets never run out. No ammunition is needed.',
+    'no-repairs': 'There are no repairs in Chaos. Every hit counts.',
     reloading: 'A new belt is already on its way.',
     whole: 'The emplacement is not damaged.',
     repairing: 'Repairs are already under way.',
@@ -116,9 +117,31 @@ const REFUSALS = {
     'no-calls': 'The radio is busy. Calls come back one at a time.'
 };
 
+/**
+ * THE REASONS THAT HOLD FOR THE WHOLE RUN. On Chaos the rockets never run
+ * out and there are no repairs, so those two chips could never be pressed
+ * to any end: they are not shown at all, and the air strike's stands
+ * alone. The keys still answer, in words, so a visitor who presses F from
+ * habit is told why nothing came.
+ */
+export const FOR_THE_RUN = Object.freeze(['unlimited', 'no-repairs']);
+
 /** What the HUD says when a call is made, and when one is refused. */
 export const callText = (call) => CALLS[call] || '';
 export const refusalText = (reason) => REFUSALS[reason] || REFUSALS['no-calls'];
+
+/**
+ * WHAT THE RADIO SAYS OF FRIENDLY FIRE (Steve, 2026-11-27), by what was
+ * struck (friends.js KINDS): the line a real net would put out, once in a
+ * while (main.js, config `friendly.tell`).
+ */
+const FRIENDLY = {
+    heli: 'Check your fire! That is one of our helicopters.',
+    warship: 'Check your fire! That is our ship in the bay.',
+    tower: 'Check your fire! That is the control tower.',
+    wheel: 'Check your fire! The titans are on the runway.'
+};
+export const friendlyText = (kind) => FRIENDLY[kind] || 'Check your fire!';
 
 /** What is said when a strike lands, by whether it hurt anything. */
 export const strikeText = (hurt) => (hurt > 0 ? 'The air strike landed on target.' : 'The air strike landed wide.');
@@ -492,15 +515,21 @@ export function createHud({ doc, config, touch = false, foggy = config.fog.on !=
     }
 
     /** Show each call's chip as available, or not (`off[call]` is the reason
-     *  the rules would refuse it, or null). */
+     *  the rules would refuse it, or null), or not at all where the reason
+     *  holds for the whole run (`FOR_THE_RUN`). With no answer from the
+     *  rules (no run on), every chip is shown. */
     function chipsShow(off) {
         for (const call of Object.keys(chips)) {
             const chip = chips[call];
-            const refused = Boolean(off && off[call]);
-            if (!chip || written.get(chip) === refused) continue;
-            written.set(chip, refused);
-            chip.classList.toggle('unavailable', refused);
-            chip.setAttribute('aria-disabled', refused ? 'true' : 'false');
+            if (!chip) continue;
+            const why = off ? off[call] : null;
+            const gone = Boolean(why) && FOR_THE_RUN.includes(why);
+            const state = gone ? 'gone' : why ? 'refused' : 'ready';
+            if (written.get(chip) === state) continue;
+            written.set(chip, state);
+            chip.classList.toggle('hidden', gone);
+            chip.classList.toggle('unavailable', Boolean(why) && !gone);
+            chip.setAttribute('aria-disabled', why ? 'true' : 'false');
         }
     }
 

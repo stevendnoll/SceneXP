@@ -22,7 +22,7 @@ const CONFIG = { ...SHIPPED, fog: { ...SHIPPED.fog, on: true } };
 const {
     clockText, kindName, weaponName, levelName, callText, refusalText, strikeText, sideOf, percentOf,
     projectToFrame, aimOfFrame, toPixels, placeBar, edgeMarker, placeIcon, iconText, shownTitans, fromStage, healthQuarter,
-    createAnnouncer, sentencesFor, resultLine, resultDetail, accuracyOf, createHud, shownText, moreText
+    createAnnouncer, sentencesFor, resultLine, resultDetail, accuracyOf, createHud, shownText, moreText, FOR_THE_RUN
 } = await import('../www/titan/js/hud.js');
 const { REFUSALS, createRadio, spend, heldAt, nextReturn, sharesAt } = await import('../www/titan/js/radio.js');
 const { createSim } = await import('../www/titan/js/sim.js');
@@ -764,17 +764,37 @@ describe('the HUD on the page', () => {
             expect(['ammo', 'repair', 'air'].map((call) => chip(call).getAttribute('aria-disabled'))).toEqual(['false', 'true', 'false']);
         });
 
-        test('EVERY REFUSAL THE RULES CAN GIVE SHOWS ITS CHIP AS UNAVAILABLE, and none of them switches the button off', () => {
+        const gone = (call) => chip(call).classList.contains('hidden');
+
+        test('EVERY REFUSAL THE RULES CAN GIVE SHOWS ITS CHIP AS UNAVAILABLE (or not at all, where it holds for the whole run), and none of them switches the button off', () => {
             for (const reason of REFUSALS) {
                 for (const call of ['ammo', 'repair', 'air']) {
                     hud.update(snap({ calls: { ammo: null, repair: null, air: null, [call]: reason } }), WIDE, 0);
-                    expect([reason, call, off(call)]).toEqual([reason, call, true]);
+                    const forTheRun = FOR_THE_RUN.includes(reason);
+                    expect([reason, call, off(call), gone(call)]).toEqual([reason, call, !forTheRun, forTheRun]);
+                    expect(chip(call).getAttribute('aria-disabled')).toBe('true');
                     // It can still be pressed, and the press says why (aim.js
                     // hands it over, and the rules answer with the reason).
                     expect(chip(call).disabled).not.toBe(true);
                     expect(chip(call).getAttribute('disabled')).toBeNull();
                 }
             }
+        });
+
+        test('ON CHAOS (Steve, 2026-11-27: no repairs there) THE TWO CALLS THAT CAN NEVER BE MADE ARE NOT SHOWN, the air strike\'s chip stands alone, and a new run shows all three again', () => {
+            // What the rules answer on Chaos with the belt and the health
+            // as they may be: the rockets never run out, there are no
+            // repairs, and the air strike waits on the reticle.
+            expect(FOR_THE_RUN).toEqual(['unlimited', 'no-repairs']);
+            hud.update(snap({ calls: { ammo: 'unlimited', repair: 'no-repairs', air: null } }), WIDE, 0);
+            expect(['ammo', 'repair', 'air'].map(gone)).toEqual([true, true, false]);
+            expect(['ammo', 'repair', 'air'].map(off)).toEqual([false, false, false]);
+            hud.update(snap({ calls: { ammo: 'unlimited', repair: 'no-repairs', air: 'no-target' } }), WIDE, 0);
+            expect(['ammo', 'repair', 'air'].map(gone)).toEqual([true, true, false]);
+            expect(off('air')).toBe(true);
+            hud.reset({ difficulty: 'medium', calls: 3 });
+            expect(['ammo', 'repair', 'air'].map(gone)).toEqual([false, false, false]);
+            expect(['ammo', 'repair', 'air'].map((call) => chip(call).getAttribute('aria-disabled'))).toEqual(['false', 'false', 'false']);
         });
 
         test('with nothing said about the calls the chips are left as they are, and a new run opens them all', () => {

@@ -27,6 +27,7 @@ const { createTitan, stepTitan, poseOf } = await import('../www/titan/js/titans.
 const { framesOf } = await import('../www/titan/js/rig.js');
 const { shapesOf, cornersOf } = await import('../www/titan/js/zones.js');
 const { iconPoint } = await import('../www/titan/js/pickups.js');
+const { sandbagSpots, gunPoint, gunTarget } = await import('../www/titan/js/ambient.js');
 
 const SOLDIERS = CONFIG.world.soldiers;
 const EYE = [0, CONFIG.seat.eyeHeight, 0];
@@ -289,6 +290,66 @@ describe('where they stand', () => {
         expect([...through.entries()]).toEqual([]);
         expect(checked).toBeGreaterThan(spots.length * 200);
     });
+
+    test('AND NONE WHEN THEY TURN (Steve, 2026-11-27): every soldier\'s rifle, in every pose, standing or ducked, at every turn they can take to `turn.most` either way, clear of every sandbag, the berm, the lining, and a crew\'s gun', () => {
+        const top = ridge.top;
+        const R = 0.06;
+        const G = CONFIG.ambient.guns;
+        const box = (name, b) => ({ name, ...b });
+        const turnedBag = (name, bag, size) => {
+            const c = Math.abs(Math.cos(bag.turn));
+            const n = Math.abs(Math.sin(bag.turn));
+            return box(name, { x: bag.x, y: bag.y, z: bag.z, width: size[0] * c + size[2] * n, height: size[1], depth: size[0] * n + size[2] * c });
+        };
+        const solids = [
+            ...S.trenchBags(SOLDIERS, top, spots).map((bag) => turnedBag('a sandbag', bag, T.bag)),
+            ...ridgeParts(CONFIG.world).map((p) => box('the berm', p)),
+            ...S.trenchParts(SOLDIERS, top).map((p) => box(`the lining (${p.kind})`, p)),
+            // A neighboring gun's own sandbags, and its mount (as wide as
+            // its shield, turned whichever way).
+            ...G.spots.flatMap((_, index) => sandbagSpots(index, CONFIG)).map((bag) => turnedBag('a gun\'s sandbag', { ...bag, y: top + G.bag[1] / 2 }, G.bag)),
+            ...G.spots.map((spot, index) => {
+                const at = gunPoint(index, CONFIG);
+                const wide = Math.max(G.base[0], G.shield[0]);
+                return box('a neighboring gun', { x: at[0], y: (top + at[1] + G.shield[1]) / 2, z: at[2], width: wide, height: at[1] + G.shield[1] - top, depth: wide });
+            })
+        ];
+        const inside = (q, b) => Math.abs(q[0] - b.x) < b.width / 2 + R && Math.abs(q[1] - b.y) < b.height / 2 + R && Math.abs(q[2] - b.z) < b.depth / 2 + R;
+        const most = SOLDIERS.turn.most;
+        const turns = [];
+        for (let k = -22; k <= 22; k++) turns.push((most * k) / 22);
+        const through = new Map();
+        let checked = 0;
+        for (const spot of spots) {
+            // Only what is within a rifle's reach and more of this soldier.
+            const near = solids.filter((b) => Math.abs(b.x - spot.x) < b.width / 2 + 2.5 && Math.abs(b.z - spot.z) < b.depth / 2 + 2.5);
+            for (const by of turns) {
+                const turned = { ...spot, ry: spot.ry + by };
+                // Every pose a stance can be in, and a duck in the two it
+                // ducks in (stanceOf: an aimed rifle comes to the chest).
+                for (const pose of ['down', 'aim', 'hold', 'holdLow']) {
+                    for (const hop of pose === 'down' || pose === 'holdLow' ? [0, -0.5, -1] : [0]) {
+                        const rifle = S.rifleAt(turned, { pose, hop, lean: 0 }, SOLDIERS);
+                        checked += 1;
+                        for (let k = 0; k <= 40; k++) {
+                            const q = rifle.ends[0].map((v, i) => v + (rifle.ends[1][i] - v) * (k / 40));
+                            const hit = near.find((b) => inside(q, b));
+                            if (hit) {
+                                const key = `${spot.group} ${pose}${hop < 0 ? ' ducked' : ''} turned ${(by * 180 / Math.PI).toFixed(0)} into ${hit.name}`;
+                                through.set(key, (through.get(key) || 0) + 1);
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        expect([...through.entries()]).toEqual([]);
+        expect(checked).toBe(spots.length * turns.length * 8);
+        // And the turn is a real one: as far round as an outer lane's
+        // titan at the line is from a soldier at the far end.
+        expect(most).toBeGreaterThan(50 * Math.PI / 180);
+    });
 });
 
 describe('THEY NEVER COVER WHAT THE VISITOR SHOOTS AT', () => {
@@ -309,6 +370,13 @@ describe('THEY NEVER COVER WHAT THE VISITOR SHOOTS AT', () => {
         return Math.max(rifle.ends[0][1], rifle.ends[1][1]) + SOLDIERS.rifle.size[1] / 2;
     }));
     const TALLEST = Math.max(rifleTop, 1.75) + 0.05;
+    // And the furthest a rifle reaches from a soldier's feet across the
+    // ground, in any stance: a soldier turns (2026-11-27), so a rifle may
+    // be out to that distance on any side.
+    const REACH = Math.max(0.75, ...['down', 'aim', 'hold', 'holdLow'].flatMap((pose) => {
+        const rifle = S.rifleAt({ x: 0, y: 0, z: 0, ry: 0 }, { pose, hop: 0, lean: 0 }, SOLDIERS);
+        return rifle.ends.map((end) => Math.hypot(end[0], end[2]) + SOLDIERS.rifle.size[0]);
+    }));
     const column = (x, y, z, half, tall) => {
         const out = [];
         for (const dx of [-half, half]) for (const dz of [-half, half]) for (const dy of [0, tall]) out.push([x + dx, y + dy, z + dz]);
@@ -317,7 +385,7 @@ describe('THEY NEVER COVER WHAT THE VISITOR SHOOTS AT', () => {
     const top = CONFIG.world.ridge.top;
     const T = SOLDIERS.trench;
     const cover = [
-        ...spots.map((spot) => ({ name: `a soldier (${spot.group}) at x ${spot.x.toFixed(0)}`, seen: seenAs(column(spot.x, spot.y, spot.z, 0.75, TALLEST)) })),
+        ...spots.map((spot) => ({ name: `a soldier (${spot.group}) at x ${spot.x.toFixed(0)}`, seen: seenAs(column(spot.x, spot.y, spot.z, REACH, TALLEST)) })),
         ...S.trenchBags(SOLDIERS, top).map((bag) => ({ name: 'a sandbag of the trench', seen: seenAs(column(bag.x, bag.y - T.bag[1] / 2, bag.z, 0.8, T.bag[1])) })),
         ...CONFIG.world.trucks.filter((truck) => truck.y).map((truck) => ({ name: 'a truck on the berm', seen: seenAs(column(truck.x, truck.y, truck.z, CONFIG.world.truck.length / 2, CONFIG.world.truck.height + 1)) }))
     ];
@@ -328,6 +396,11 @@ describe('THEY NEVER COVER WHAT THE VISITOR SHOOTS AT', () => {
         for (let step = 0; step < 6000 && titan.state === 'walking'; step++) stepTitan(titan, 1 / 8, CONFIG, []);
         return titan;
     }
+
+    test('the furthest a rifle reaches across the ground is an aimed one, a little over a meter from the feet, and that is the width each soldier is held to here, on any side', () => {
+        expect(REACH).toBeGreaterThan(1.0);
+        expect(REACH).toBeLessThan(1.4);
+    });
 
     test('the highest a soldier reaches is a rifle raised overhead in both hands: under two meters from the soles (the old jumping cheer was nearly three)', () => {
         expect(rifleTop).toBeGreaterThan(SOLDIERS.grips.hold[0][1]);
@@ -567,6 +640,147 @@ describe('how they stand', () => {
         // And afterward each is back to what they were doing.
         expect(at(raise, 5).pose).toBe('down');
         expect(at(raise, 5, { aiming: true }).pose).toBe('aim');
+    });
+});
+
+describe('THEY TURN TO WHAT THEY FIGHT (Steve, 2026-11-27: titans only on the flanks, and the line still faced straight ahead)', () => {
+    const DEG = Math.PI / 180;
+    const TURN = SOLDIERS.turn;
+    /** A titan out of the ground on a bearing, `far` meters from the gun. */
+    const titanAt = (bearing, far, more = {}) => ({
+        living: true, out: true, range: far, chest: [Math.sin(bearing) * far, 45, -Math.cos(bearing) * far], ...more
+    });
+    /** The bearing a soldier faces, turned `by` from where they stand easy. */
+    const facing = (spot, by = 0) => Math.atan2(Math.sin(spot.ry + by), -Math.cos(spot.ry + by));
+    const bearingFrom = (spot, titan) => Math.atan2(titan.chest[0] - spot.x, -(titan.chest[2] - spot.z));
+    const trench = spots.filter((spot) => spot.group === 'trench');
+    const left = trench.filter((spot) => spot.x < -30);
+    const right = trench.filter((spot) => spot.x > 30);
+
+    test('EACH TO THE TITAN NEAREST THEM: with one on each flank the line splits, each end to its own; and one the line is told to watch comes first', () => {
+        const west = titanAt(-48 * DEG, 160);
+        const east = titanAt(46 * DEG, 170);
+        for (const spot of left) expect(S.targetOf(spot, [east, west], SOLDIERS)).toBe(west);
+        for (const spot of right) expect(S.targetOf(spot, [west, east], SOLDIERS)).toBe(east);
+        // The Apex as it breaks ground (ambient.js gunTarget's `focus`).
+        const apex = { ...titanAt(0, 600), focus: true };
+        for (const spot of spots) expect(S.targetOf(spot, [west, apex, east], SOLDIERS)).toBe(apex);
+        expect(gunTarget([west, apex, east])).toBe(apex);
+    });
+
+    test('NOTHING TO TURN TO is nothing: a titan still in the ground, fallen, out of reach, or not placed; and none at all', () => {
+        const spot = trench[0];
+        for (const titan of [
+            titanAt(-40 * DEG, 200, { out: false }), titanAt(-40 * DEG, 200, { living: false }),
+            titanAt(-40 * DEG, SOLDIERS.aimFrom + 1), { living: true, out: true, range: 300 }
+        ]) {
+            expect(S.targetOf(spot, [titan], SOLDIERS)).toBeNull();
+            expect(S.turnFor(spot, [titan], SOLDIERS)).toBe(0);
+        }
+        expect(S.turnFor(spot, [], SOLDIERS)).toBe(0);
+    });
+
+    test('SQUARELY AT IT, but for a little of their own stance, and never further round than `turn.most`', () => {
+        let squared = 0;
+        let held = 0;
+        for (const bearing of [-55, -40, -25, -10, 0, 10, 25, 40, 55]) {
+            const titan = titanAt(bearing * DEG, 140);
+            for (const spot of spots) {
+                const by = S.turnFor(spot, [titan], SOLDIERS);
+                expect(Math.abs(by)).toBeLessThanOrEqual(TURN.most + 1e-12);
+                const off = Math.atan2(Math.sin(facing(spot, by) - bearingFrom(spot, titan)), Math.cos(facing(spot, by) - bearingFrom(spot, titan)));
+                if (Math.abs(by) < TURN.most - 1e-9) {
+                    // Facing it, give or take their own share of `spread`.
+                    expect(Math.abs(off + spot.spread * TURN.keep)).toBeLessThan(1e-9);
+                    squared += 1;
+                } else {
+                    // Held at the most, and short of where they would face
+                    // on that side (a turn that is positive brings the
+                    // facing round to the left, and they would go further).
+                    expect(Math.sign(off + spot.spread * TURN.keep)).toBe(Math.sign(by));
+                    held += 1;
+                }
+            }
+        }
+        expect(squared).toBeGreaterThan(held * 2);
+        expect(held).toBeGreaterThan(0);
+        // Their own stances are kept in part, so the rifles do not all meet.
+        expect(new Set(spots.map((spot) => spot.spread.toFixed(3))).size).toBeGreaterThan(spots.length * 0.8);
+        expect(TURN.keep).toBeGreaterThan(0);
+        expect(TURN.keep).toBeLessThan(1);
+    });
+
+    test('ONE BY ONE, NOT AS ONE: each eases round at a pace of their own, never faster than it, and every one arrives', () => {
+        const titan = titanAt(-50 * DEG, 150);
+        const dt = 1 / 60;
+        const turned = left.map(() => 0);
+        const wants = left.map((spot) => S.turnFor(spot, [titan], SOLDIERS));
+        const shares = [];
+        for (let step = 1; step <= 8 * 60; step++) {
+            left.forEach((spot, i) => {
+                const was = turned[i];
+                turned[i] = S.turnStep(was, wants[i], dt, spot, SOLDIERS);
+                expect(Math.abs(turned[i] - was)).toBeLessThanOrEqual(S.turnRate(spot, SOLDIERS) * dt + 1e-12);
+                // Toward it, and never past it.
+                expect(Math.abs(wants[i] - turned[i])).toBeLessThanOrEqual(Math.abs(wants[i] - was) + 1e-12);
+            });
+            if (step === 45) left.forEach((spot, i) => shares.push(turned[i] / wants[i]));
+        }
+        // Three quarters of a second in, some are much further round than
+        // others.
+        expect(Math.max(...shares) - Math.min(...shares)).toBeGreaterThan(0.2);
+        // Eight seconds in, everyone is there.
+        left.forEach((spot, i) => expect(turned[i]).toBeCloseTo(wants[i], 3));
+        // Paces of their own, within the config's.
+        const rates = spots.map((spot) => S.turnRate(spot, SOLDIERS));
+        for (const rate of rates) {
+            expect(rate).toBeGreaterThanOrEqual(TURN.rate[0]);
+            expect(rate).toBeLessThanOrEqual(TURN.rate[1]);
+        }
+        expect(Math.max(...rates) - Math.min(...rates)).toBeGreaterThan((TURN.rate[1] - TURN.rate[0]) * 0.7);
+        // No time, no turn.
+        expect(S.turnStep(0.2, 0.6, 0, left[0], SOLDIERS)).toBe(0.2);
+    });
+
+    test('A SMALL TURN RIPPLES TOO: seven degrees, too little for anyone to reach their top pace, still has some there long before others', () => {
+        const want = 7 * DEG;
+        const dt = 1 / 60;
+        const shares = trench.map((spot) => {
+            let now = 0;
+            for (let step = 0; step < 24; step++) now = S.turnStep(now, want, dt, spot, SOLDIERS);
+            // Nobody was held to their top pace on the way.
+            expect(want * Math.max(...TURN.ease)).toBeLessThan(S.turnRate(spot, SOLDIERS));
+            return now / want;
+        });
+        expect(Math.max(...shares) - Math.min(...shares)).toBeGreaterThan(0.2);
+    });
+
+    test('A FAR TITAN STRAIGHT DOWN THE FIELD barely turns the middle of the line, and brings its ends in a little toward it (standing easy, the line fans out)', () => {
+        const titan = titanAt(0, 600);
+        for (const spot of trench) {
+            const by = S.turnFor(spot, [titan], SOLDIERS);
+            if (Math.abs(spot.x) < 21) expect(Math.abs(by)).toBeLessThan(15 * DEG);
+            // Well short of the most they can turn, and nearer it (but for
+            // the little of their own stance they keep).
+            expect(Math.abs(by)).toBeLessThan(TURN.most * 0.7);
+            const before = Math.abs(facing(spot) - bearingFrom(spot, titan));
+            const after = Math.abs(facing(spot, by) - bearingFrom(spot, titan));
+            expect(after).toBeLessThanOrEqual(Math.max(before, Math.abs(spot.spread) * TURN.keep) + 1e-9);
+        }
+    });
+
+    test('A TITAN ON A FLANK TURNS THE LINE ROUND: everybody comes nearer to facing it, and the middle comes round furthest, since the end of the line already faces it', () => {
+        const titan = titanAt(-50 * DEG, 160);
+        const middle = [];
+        for (const spot of trench) {
+            const by = S.turnFor(spot, [titan], SOLDIERS);
+            const before = Math.abs(facing(spot) - bearingFrom(spot, titan));
+            const after = Math.abs(facing(spot, by) - bearingFrom(spot, titan));
+            expect(after).toBeLessThanOrEqual(Math.max(before, Math.abs(spot.spread) * TURN.keep) + 1e-9);
+            if (Math.abs(spot.x) < 21) middle.push(by);
+        }
+        expect(middle.length).toBeGreaterThan(10);
+        for (const by of middle) expect(by).toBeGreaterThan(35 * DEG);
     });
 });
 
@@ -881,5 +1095,64 @@ describe('as they are drawn, on real three.js', () => {
         view.sync({ time: 70, titans: near, fell: true, steps: [{ x: 0, z: -50 }] });
         view.reset();
         expect(view.state()).toMatchObject({ aiming: false, firing: 0, braced: false, cheering: false });
+    });
+
+    test('THEY TURN AS DRAWN (2026-11-27): a titan on the left flank brings the line round over a few seconds, each figure, rifle and flash with it; the field clear brings them back; a new run starts square', () => {
+        const DEG = Math.PI / 180;
+        const flank = [{ living: true, out: true, range: 160, chest: [Math.sin(-50 * DEG) * 160, 45, -Math.cos(50 * DEG) * 160] }];
+        view.reset();
+        view.sync({ time: 200, titans: flank });
+        // The first frame of a run moves nobody: there was no time before it.
+        expect(view.state().turned.every((by) => by === 0)).toBe(true);
+        for (let t = 200; t <= 206; t += 1 / 30) view.sync({ time: t, titans: flank });
+        const turned = view.state().turned;
+        spots.forEach((spot, i) => expect(turned[i]).toBeCloseTo(S.turnFor(spot, flank, SOLDIERS), 2));
+        // The middle of the line has come round to its left (a turn that
+        // is negative in bearing is a positive turn of the figure).
+        const lefts = spots.map((spot, i) => [spot, i]).filter(([spot]) => spot.group === 'trench' && Math.abs(spot.x) < 21);
+        expect(lefts.length).toBeGreaterThan(10);
+        for (const [, i] of lefts) expect(turned[i]).toBeGreaterThan(35 * DEG);
+        // The figure turned as far: its shirt's yaw is its own plus the turn
+        // (to within what the crowd part redraws for, 0.002 radians).
+        const shirt = view.crowd.group.children.find((o) => o.isInstancedMesh && o.geometry === view.crowd.parts.body.shirt);
+        const yawOf = (i) => {
+            const m = matrix();
+            shirt.getMatrixAt(i, m);
+            const q = new THREE.Quaternion().setFromRotationMatrix(m.extractRotation(m));
+            return new THREE.Euler().setFromQuaternion(q, 'YXZ').y;
+        };
+        const [spot0, i0] = lefts[0];
+        const wrapped = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+        expect(Math.abs(wrapped(yawOf(i0) - (spot0.ry + turned[i0])))).toBeLessThan(0.0021);
+        expect(Math.abs(wrapped(yawOf(i0) - spot0.ry))).toBeGreaterThan(35 * DEG);
+        // And the rifle in its hands, the way it now faces.
+        const stance = S.stanceOf(spot0, S.momentOf({ time: 206, titans: flank }, SOLDIERS), SOLDIERS);
+        const rifle = S.rifleAt({ ...spot0, ry: spot0.ry + turned[i0] }, stance, SOLDIERS);
+        expect(placeOf(view.rifles, i0).distanceTo(new THREE.Vector3(...rifle.at))).toBeLessThan(0.004);
+        // A flash, when one is lit, is at the turned muzzle.
+        let seen = 0;
+        for (let t = 206; t <= 210 && seen < 3; t += 1 / 60) {
+            view.sync({ time: t, titans: flank });
+            spots.forEach((spot, i) => {
+                if (!drawn(view.flashes, i)) return;
+                const now = S.stanceOf(spot, S.momentOf({ time: t, titans: flank }, SOLDIERS), SOLDIERS);
+                const muzzle = S.muzzleOf(S.rifleAt({ ...spot, ry: spot.ry + view.state().turned[i] }, now, SOLDIERS));
+                expect(placeOf(view.flashes, i).distanceTo(new THREE.Vector3(...muzzle))).toBeLessThan(0.005);
+                seen += 1;
+            });
+        }
+        expect(seen).toBeGreaterThan(0);
+        // The field clear: back to where they stand easy.
+        for (let t = 211; t <= 219; t += 1 / 30) view.sync({ time: t, titans: [] });
+        expect(Math.max(...view.state().turned.map(Math.abs))).toBeLessThan(1e-3);
+        // A new run starts square, turned or not.
+        for (let t = 220; t <= 222; t += 1 / 30) view.sync({ time: t, titans: flank });
+        expect(Math.max(...view.state().turned.map(Math.abs))).toBeGreaterThan(0.1);
+        view.reset();
+        expect(view.state().turned.every((by) => by === 0)).toBe(true);
+        // A clock that stands still (a pause) turns nobody.
+        view.sync({ time: 300, titans: flank });
+        view.sync({ time: 300, titans: flank });
+        expect(view.state().turned.every((by) => by === 0)).toBe(true);
     });
 });

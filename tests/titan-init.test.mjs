@@ -903,7 +903,7 @@ describe('the page carries what the scene and the site need', () => {
         }
         // The shared focus trap finds the open card by whether it is laid
         // out. A card that only faded would hold Tab for the whole of play.
-        expect(css).toMatch(/\.td-dialog\.hidden,\s*\.game-hud \.hidden\s*\{\s*display: none;/);
+        expect(css).toMatch(/\.td-dialog\.hidden,\s*\.game-hud \.hidden,\s*\.call-buttons \.hidden\s*\{\s*display: none;/);
         expect(source).toMatch(/installCardFocusTrap\(\{ signal \}\)/);
         // A hidden thing is compiled when it is first drawn. The strike's
         // marker and aircraft are shown for the one frame the shaders are

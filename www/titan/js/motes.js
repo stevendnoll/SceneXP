@@ -551,6 +551,53 @@ function embersOf(point, out, lean, scale, random, spec, share) {
 }
 
 /**
+ * A HELICOPTER'S FLARES (config `motes.flares`; friendly fire, 2026-11-27):
+ * as it breaks off, hot points thrown out to either side of it and down,
+ * slowed by the air and falling slowly, each gone in a couple of seconds.
+ * `side` is which way it is breaking (+1 to the right), and they go out
+ * from both sides, more of them behind its turn.
+ */
+export function flaresOf(point, side, seed, spec, share = 1) {
+    const random = seeded(seed);
+    const list = [];
+    const count = shareOf(spec.count, share);
+    for (let i = 0; i < count; i++) {
+        // Alternately to each side, out and a little down.
+        const out = (i % 2 === 0 ? -side : side) * (0.6 + random() * 0.4);
+        const speed = pick(spec.speed, random());
+        const v = [out * speed, -0.2 * speed + random() * 3, (random() - 0.5) * speed * 0.8];
+        list.push({
+            at: point.slice(), v, size: pick(spec.size, random()), life: pick(spec.life, random()),
+            grow: 0.6, gravity: spec.gravity, drag: spec.drag, wind: 3, hot: true,
+            color: spec.colors[Math.floor(random() * spec.colors.length)]
+        });
+    }
+    return list;
+}
+
+/**
+ * GLASS FROM THE TOWER'S CAB (config `friendView.glass`; friendly fire,
+ * 2026-11-27): small pale pieces knocked out of it at `point`, out along
+ * `out` (the way back toward the gun, a unit vector) and falling the long
+ * way to the ground.
+ */
+export function glassOf(point, out, seed, spec, share = 1) {
+    const random = seeded(seed);
+    const list = [];
+    for (let i = 0; i < shareOf(spec.pieces, share); i++) {
+        const push = pick(spec.push, random());
+        const side = (random() - 0.5) * push;
+        list.push({
+            at: [point[0] + (random() - 0.5), point[1] + (random() - 0.5), point[2] + (random() - 0.5)],
+            v: [out[0] * push - out[2] * side, pick(spec.lift, random()), out[2] * push + out[0] * side],
+            size: pick(spec.size, random()), life: spec.life, floor: 0,
+            solid: true, spin: 3 + random() * 4, shape: [1, 0.15, 0.8], color: spec.color
+        });
+    }
+    return list;
+}
+
+/**
  * A ROCKET BREAKS PIECES OFF A TITAN (config `motes.chunks`; Steve's QA,
  * 2026-11-25: "flashier damage when a rocket strikes a titan"). Slabs of
  * its stone blown off at `point`, back the way the rocket came (`out`, a

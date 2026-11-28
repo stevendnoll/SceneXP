@@ -293,6 +293,77 @@ describe('a visitor at the page', () => {
             expect(main.getState().bursts).toBe(0);
         });
 
+        test('FRIENDLY FIRE (2026-11-27): the rules are told the setting\'s clock and which helicopters are drawn, and a round into the control tower strikes metal, is handed to its view, and the radio says so', async () => {
+            await boot();
+            start('easy');
+            // Desktop draws all four helicopters, and the rules know of all four.
+            expect(main.getState().friends.helis).toEqual(CONFIG.line.helis.spots);
+            play(0.5);
+            const clock = main.getState().friends.clock;
+            expect(clock).toBeGreaterThan(0);
+            play(0.5);
+            expect(main.getState().friends.clock).toBeGreaterThan(clock);
+            // Round and up onto the tower's cab, with the arrow keys: 63
+            // degrees round, about 10.6 up. The cab is 1.6 degrees either
+            // side of its middle from here.
+            const T = CONFIG.world.tower;
+            const bearing = Math.atan2(T.x, -T.z);
+            const want = Math.atan2(T.height - T.cabHeight / 2 - CONFIG.seat.eyeHeight, Math.hypot(T.x, T.z));
+            key('ArrowRight');
+            for (let i = 0; i < 1200 && main.getState().yaw < bearing; i++) main.frame(STEP);
+            keyUp('ArrowRight');
+            key('ArrowUp');
+            for (let i = 0; i < 1200 && main.getState().pitch < want; i++) main.frame(STEP);
+            keyUp('ArrowUp');
+            play(0.3);
+            const across = Math.atan2(CONFIG.friendly.tower.cab, Math.hypot(T.x, T.z));
+            expect(Math.abs(main.getState().yaw - bearing)).toBeLessThan(across);
+            expect(Math.abs(main.getState().pitch - want)).toBeLessThan(across);
+            key('Space');
+            play(1);
+            keyUp('Space');
+            play(0.5);
+            expect(run().wear.tower).toBeGreaterThan(0);
+            expect(run().struck).toBeGreaterThan(5);
+            // Handed to the view (under the stand-in three there is nothing
+            // drawn to lay a mark on, so each is counted as gone by).
+            const seen = main.getState().friendly;
+            expect(seen.marks + seen.missed).toBe(run().struck);
+            expect(text('hud-notice')).toBe('Check your fire! That is the control tower.');
+            // ONCE IN A WHILE, NOT EVERY ROUND: something else said, and more
+            // rounds into the tower inside the config's `tell` say nothing
+            // over it; after it, they say it again.
+            key('KeyF');
+            keyUp('KeyF');
+            play(0.1);
+            const other = text('hud-notice');
+            expect(other).toBe('The emplacement is not damaged.');
+            expect(other).not.toBe('Check your fire! That is the control tower.');
+            const struck = run().struck;
+            key('Space');
+            play(0.5);
+            keyUp('Space');
+            play(0.5);
+            expect(run().struck).toBeGreaterThan(struck);
+            expect(text('hud-notice')).toBe(other);
+            play(CONFIG.friendly.tell);
+            key('Space');
+            play(0.5);
+            keyUp('Space');
+            play(0.5);
+            expect(text('hud-notice')).toBe('Check your fire! That is the control tower.');
+            // A new run forgets it.
+            start('easy');
+            expect(main.getState().friendly).toMatchObject({ scorches: 0, fires: 0, missed: 0, marks: 0 });
+        });
+
+        test('A PHONE\'S RULES KNOW THE TWO HELICOPTERS A PHONE DRAWS, and none else', async () => {
+            await boot({ touch: true });
+            start('easy');
+            expect(main.getState().friends.helis).toEqual(CONFIG.line.helis.spots.filter((spot) => spot.phone));
+            expect(main.getState().breaking).toEqual([false, false]);
+        });
+
         test('an air strike is counted down on the HUD, and lands', async () => {
             await boot();
             start();
@@ -1244,7 +1315,8 @@ describe('a visitor at the page', () => {
             expect(main.getState()).toMatchObject({ phase: 'playing', card: null, difficulty: 'medium', result: null });
             expect(run()).toEqual({
                 time: 0, step: 0, health: 100, felled: 0, total: CONFIG.waves.medium.length, released: 0, belt: CONFIG.gun.belt,
-                weapon: 'mg', fired: 0, titans: 0, rocks: 0, shotDown: 0, landed: 0, used: { ammo: 0, repair: 0, air: 0 }
+                weapon: 'mg', fired: 0, titans: 0, rocks: 0, shotDown: 0, landed: 0, used: { ammo: 0, repair: 0, air: 0 },
+                struck: 0, wear: { wheel: 0, tower: 0, warship: 0 }
             });
             expect(main.getState().yaw).toBe(0);
             expect(main.getState().pitch).toBe(0);

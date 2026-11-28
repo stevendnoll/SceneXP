@@ -68,7 +68,7 @@ export const SOUNDING = Object.freeze([
     'fired', 'hit', 'ground', 'burst', 'footfall', 'reload-start', 'reload-end',
     'released', 'breach', 'risen', 'windup', 'strike', 'stagger', 'death', 'throw', 'rock', 'rock-shattered',
     'rock-landed', 'call', 'repair-start', 'strike-marked', 'icon-shown', 'icon-taken', 'weapon',
-    'belt-empty', 'damaged', 'hazard-hit', 'hazard-blown'
+    'belt-empty', 'damaged', 'hazard-hit', 'hazard-blown', 'friendly'
 ]);
 
 /** The voice each weapon's shot is. */
@@ -289,6 +289,11 @@ export function hear(hearing, events, listener, S, {
                 break;
             case 'hazard-blown':
                 say('bomb', event.point);
+                break;
+            // Friendly fire (friends.js): a round striking steel or glass,
+            // heard as one striking anything hard. A rocket's is its blast.
+            case 'friendly':
+                if (!BURST[event.weapon]) say('stone', event.point);
                 break;
             case 'burst':
                 say(BURST[event.weapon] || 'blast', event.point);

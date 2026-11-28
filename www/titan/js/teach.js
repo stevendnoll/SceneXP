@@ -63,6 +63,8 @@ export function createTeach() {
  *              lights stage or nearer
  *   out        how many living titans have emerged
  *   called     `{ ammo, repair, air }`, calls made so far
+ *   repairs    whether this difficulty has repairs at all (Chaos has
+ *              none, so the repair tip never comes there)
  *   taken      icons taken so far
  */
 export function factsOf(state) {
@@ -80,6 +82,7 @@ export function factsOf(state) {
         out: living.filter((titan) => titan.stage === 'emerged').length,
         icons: state.icons.length,
         called: state.radio.used,
+        repairs: state.radio.repairs !== false,
         taken: state.stats.icons,
         rocks: state.rocks ? state.rocks.length : 0,
         shotDown: state.stats.rocks || 0,
@@ -93,7 +96,7 @@ const WHEN = {
     rubble: (f) => f.rocks > 0,
     aim: (f) => f.hits > 0,
     ammo: (f, cfg) => f.beltShare < cfg.lowBelt,
-    repair: (f) => f.struck,
+    repair: (f) => f.struck && f.repairs !== false,
     air: (f) => f.out >= 2,
     pickup: (f) => f.icons > 0,
     fuel: (f) => f.nearFuel

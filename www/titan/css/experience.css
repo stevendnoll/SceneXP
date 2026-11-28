@@ -18,7 +18,8 @@
    Each of these sets a display of its own, which outranks the browser's
    rule for [hidden], so each needs its own way of being gone. */
 .td-dialog.hidden,
-.game-hud .hidden {
+.game-hud .hidden,
+.call-buttons .hidden {
     display: none;
 }
 

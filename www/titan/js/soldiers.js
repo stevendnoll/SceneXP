@@ -38,6 +38,18 @@
  * titan at the line. tests/titan-soldiers holds that for every soldier, as
  * angles from the eye.
  *
+ * THE LINE TURNS TO WHAT IT FIGHTS (Steve, 2026-11-27: "when titans only
+ * exist on the sides of the field, then it would be cool if the line of
+ * soldiers would turn to face the titan(s) instead of just always
+ * facing/shooting directly forward"). The neighboring guns and the
+ * helicopters already turned to the nearest titan, and the soldiers were
+ * the one part of the line that did not. Now each turns toward the titan
+ * nearest to them (the one the line is told to watch first, as the guns
+ * do: ambient.js gunTarget), as far as `turn.most` from where they stand
+ * easy, and back again when the field is clear (`turnFor`). Each turns at
+ * a pace of their own, easing in (`turnStep`), so the line ripples round
+ * and does not swing as one. The view keeps how far each has turned.
+ *
  * AND NO RIFLE GOES THROUGH ANYTHING (Steve's QA, 2026-11-27: "some of the
  * soldiers' guns are going through the sandbags - like directly through").
  * The trench was chest deep and its bags began at its edge, half a meter
@@ -48,6 +60,11 @@
  * (`trenchBags`); and the posts of the lining stand back in the wall.
  * tests/titan-soldiers lays every rifle in every stance against all of it.
  */
+
+/** Wrap an angle into -pi..pi. */
+function wrap(angle) {
+    return Math.atan2(Math.sin(angle), Math.cos(angle));
+}
 
 /** A small seeded source (mulberry32). */
 function seeded(seed) {
@@ -127,7 +144,9 @@ export function trenchBags(soldiers, top, spots = null) {
 }
 
 /**
- * Every soldier: `{ x, y, z, ry, group, phase, pace, skin, rank }`. `y` is
+ * Every soldier: `{ x, y, z, ry, spread, group, phase, pace, skin, rank }`.
+ * `spread` is the soldier's own share of `ry`, the little that makes each
+ * stand their own way (kept, in part, when they turn: `turnFor`). `y` is
  * where their soles are, which in the trench is under the ground. `ry` turns
  * a figure that faces +z to face the field. `phase` (0 to 1) is what keeps
  * any two from moving together, and `pace` is the seconds between their
@@ -140,13 +159,16 @@ export function soldierSpots(config) {
     const random = seeded(S.seed);
     const out = [];
     const add = (x, y, z, group) => {
+        // Drawn first, as it always was, so everybody is who they were.
+        const spread = (random() - 0.5) * 0.5;
         out.push({
             x, y, z, group,
             // A golden-ratio step from one soldier to the next, so those
             // lost first are scattered along the line and not side by side.
             rank: (out.length * 0.6180339887498949 + 0.31) % 1,
             // Facing down the field, each a little their own way.
-            ry: Math.PI + (random() - 0.5) * 0.5 - Math.atan2(x, 260) * 0.6,
+            ry: Math.PI + spread - Math.atan2(x, 260) * 0.6,
+            spread,
             phase: random(),
             pace: S.fire.every[0] + (S.fire.every[1] - S.fire.every[0]) * random(),
             skin: S.look.skins[Math.floor(random() * S.look.skins.length)]
@@ -188,6 +210,77 @@ export function momentOf({ time, titans = [], braceAt = -Infinity, cheerAt = -In
         cheerAt,
         won
     };
+}
+
+/**
+ * The titan a soldier turns to, of those they are told of (main.js: `{
+ * living, out, range, chest, focus }`), or null: one the line is told to
+ * watch first (`focus`, the Apex as it breaks ground), however near the
+ * others are, and otherwise the nearest to the soldier, of those out of
+ * the ground and in reach of a rifle. So with a titan on each flank the
+ * line splits, each end to its own.
+ */
+export function targetOf(member, titans, soldiers) {
+    let best = null;
+    let nearest = Infinity;
+    for (const titan of titans) {
+        if (!titan.living || !titan.out || !titan.chest || !(titan.range <= soldiers.aimFrom)) continue;
+        const far = Math.hypot(titan.chest[0] - member.x, titan.chest[2] - member.z);
+        const first = Boolean(titan.focus) && !(best && best.focus);
+        if (!best || first || (Boolean(titan.focus) === Boolean(best.focus) && far < nearest)) {
+            best = titan;
+            nearest = far;
+        }
+    }
+    return best;
+}
+
+/**
+ * How far a soldier would be turned from where they stand easy (`ry`),
+ * radians, toward the titan they turn to (`targetOf`): squarely at it, but
+ * for `turn.keep` of their own `spread`, so the rifles do not all meet in
+ * one point, and never more than `turn.most` either way. None with nothing
+ * to turn to.
+ */
+export function turnFor(member, titans, soldiers) {
+    const target = targetOf(member, titans, soldiers);
+    if (!target) return 0;
+    const T = soldiers.turn;
+    // A figure faces +z until it is turned: to face a bearing (from -z
+    // round toward +x) it is turned by a half turn less that bearing.
+    const bearing = Math.atan2(target.chest[0] - member.x, -(target.chest[2] - member.z));
+    const by = wrap(Math.PI - bearing + (member.spread || 0) * T.keep - member.ry);
+    return Math.max(-T.most, Math.min(T.most, by));
+}
+
+/** How quick a soldier is to turn, 0 to 1: their own, from their `phase`
+ *  and `rank`, and unrelated to anything else about them. */
+function quicknessOf(member) {
+    return (member.phase * 7.31 + member.rank * 3.7) % 1;
+}
+
+const within = ([lo, hi], u) => lo + (hi - lo) * u;
+
+/** How fast a soldier turns at most, radians a second: a pace of their
+ *  own within `turn.rate`. */
+export function turnRate(member, soldiers) {
+    return within(soldiers.turn.rate, quicknessOf(member));
+}
+
+/**
+ * A soldier's turn `dt` seconds on, from `now` toward `want` (both from
+ * where they stand easy): easing in, a share of the way a second of their
+ * own within `turn.ease` (the quicker of them both turn faster and settle
+ * sooner, so even a small turn ripples along the line), and never faster
+ * than their own `turnRate`.
+ */
+export function turnStep(now, want, dt, member, soldiers) {
+    if (!(dt > 0)) return now;
+    const gap = want - now;
+    if (Math.abs(gap) < 1e-4) return want;
+    const most = turnRate(member, soldiers) * dt;
+    const eased = gap * (1 - Math.exp(-within(soldiers.turn.ease, quicknessOf(member)) * dt));
+    return now + Math.max(-most, Math.min(most, eased));
 }
 
 /** Whether a footfall at `step` is near enough the gun to be felt. */

@@ -47,7 +47,7 @@
 
 import { firstHit } from './zones.min.js';
 import { iconHit } from './pickups.min.js';
-import { groundAt } from './field.min.js';
+import { firstFriend, groundOrSea } from './friends.min.js';
 import { firstRock } from './rubble.min.js';
 import { firstHazard } from './hazards.min.js';
 
@@ -193,15 +193,18 @@ export function stepTrigger(gun, dt, firing, config, events) {
 
 /**
  * What a ray from `origin` along `dir` meets first. `targets` is
- * `{ titans: [{ titan, shapes, frames }], icons, rocks, hazards }`, the
- * living titans, the live icons, the boulders in the air (rubble.js) and
- * the jets and trucks that can still go up (hazards.js), if any.
+ * `{ titans: [{ titan, shapes, frames }], icons, rocks, hazards, friends,
+ * when }`, the living titans, the live icons, the boulders in the air
+ * (rubble.js), the jets and trucks that can still go up (hazards.js), and
+ * what is on our side and in reach (friends.js, with `when`, `{ clock,
+ * time }`, to place what moves), if any.
  *
  *   { kind: 'titan', t, point, titan, shape, local }
  *   { kind: 'rock', t, point, rock }
  *   { kind: 'hazard', t, point, hazard }
+ *   { kind: 'friend', t, point, friend, part }
  *   { kind: 'icon', t, point, icon }
- *   { kind: 'ground', t, point }
+ *   { kind: 'ground', t, point, water }   the plain, or the bay's surface
  *   { kind: 'sky', t, point }      nothing within `reach`
  */
 export function sight(origin, dir, targets, config, reach = config.gun.reach) {
@@ -220,14 +223,21 @@ export function sight(origin, dir, targets, config, reach = config.gun.reach) {
     if (hazard && hazard.t <= reach && (!best || hazard.t < best.t)) {
         best = { kind: 'hazard', t: hazard.t, point: hazard.point, hazard: hazard.hazard };
     }
+    const friend = targets.friends ? firstFriend(origin, dir, targets.friends, targets.when || {}, config, reach) : null;
+    if (friend && (!best || friend.t < best.t)) {
+        best = { kind: 'friend', t: friend.t, point: friend.point, friend: friend.friend, part: friend.part };
+    }
     const at = (t) => [origin[0] + dir[0] * t, origin[1] + dir[1] * t, origin[2] + dir[2] * t];
     const icon = targets.icons ? iconHit(origin, dir, targets.icons, config.pickups) : null;
     if (icon && icon.t <= reach && (!best || icon.t < best.t)) {
         best = { kind: 'icon', t: icon.t, point: at(icon.t), icon: icon.icon };
     }
-    const ground = groundAt(origin, dir);
+    // The plain, or over the water the bay's surface, 8.6 meters under it
+    // (friends.js groundOrSea): a round coming down over the bay is not
+    // stopped in the air over it.
+    const ground = groundOrSea(origin, dir, config);
     if (ground && ground.t <= reach && (!best || ground.t < best.t)) {
-        best = { kind: 'ground', t: ground.t, point: ground.point };
+        best = { kind: 'ground', t: ground.t, point: ground.point, water: ground.water };
     }
     return best || { kind: 'sky', t: reach, point: at(reach) };
 }

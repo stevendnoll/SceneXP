@@ -276,6 +276,44 @@ export function heliAt(spot, index, time, helis) {
     };
 }
 
+/** How long a helicopter takes to break off and come back (`evadeOf`). */
+export function evadeLength(evade) {
+    return evade.go + evade.hold + evade.home;
+}
+
+/**
+ * A HELICOPTER BREAKING OFF, struck by the visitor's own gun (friendly fire,
+ * Steve, 2026-11-27): how far it is from where it would hang, `since`
+ * seconds after the round found it, and how it is banked: `{ offset: [x,
+ * y, z], roll }`, nothing at all before or after. It runs straight out from
+ * the gun and climbs, banked hard into the break, holds off, and comes back
+ * to its station, banked a little the other way, easing in and out of each.
+ * Pure, so the rules (friends.js) and the view put it in one place.
+ */
+export function evadeOf(spot, since, evade) {
+    if (!(since >= 0) || since >= evadeLength(evade)) return { offset: [0, 0, 0], roll: 0 };
+    const far = Math.hypot(spot.x, spot.z) || 1;
+    const side = Math.sign(spot.x) || 1;
+    let share;
+    let roll;
+    if (since < evade.go) {
+        const u = since / evade.go;
+        share = 1 - (1 - u) * (1 - u);
+        roll = side * evade.bank * Math.sin(Math.PI * u);
+    } else if (since < evade.go + evade.hold) {
+        share = 1;
+        roll = 0;
+    } else {
+        const u = (since - evade.go - evade.hold) / evade.home;
+        share = 1 - u * u * (3 - 2 * u);
+        roll = -side * evade.bank * 0.4 * Math.sin(Math.PI * u);
+    }
+    return {
+        offset: [(spot.x / far) * evade.out * share, evade.up * share, (spot.z / far) * evade.out * share],
+        roll
+    };
+}
+
 /** How far a helicopter's station is out to the side of the runway's line,
  *  at its nearest: its place less its wander. */
 export function heliAside(spot, helis) {

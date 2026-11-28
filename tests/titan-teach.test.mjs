@@ -17,7 +17,7 @@ const T = CONFIG.teach;
 /** Facts of a run in which nothing has happened yet. */
 const facts = (over = {}) => ({
     time: 0, seen: false, fired: 0, hits: 0, weak: 0, beltShare: 1, struck: false, out: 0, icons: 0,
-    called: { ammo: 0, repair: 0, air: 0 }, taken: 0, rocks: 0, shotDown: 0, nearFuel: false, blown: 0, ...over
+    called: { ammo: 0, repair: 0, air: 0 }, repairs: true, taken: 0, rocks: 0, shotDown: 0, nearFuel: false, blown: 0, ...over
 });
 
 describe('the eight prompts', () => {
@@ -180,6 +180,49 @@ describe('what a run says about itself', () => {
         // Nothing was fired, so aiming and ammunition never mattered.
         expect(first.aim).toBeUndefined();
         expect(first.ammo).toBeUndefined();
+    });
+});
+
+describe('ON CHAOS, NO REPAIRS (Steve, 2026-11-27)', () => {
+    test('the repair tip is never due where there are none, however hard the emplacement is hit, and the next lesson is not held up for it', () => {
+        const teach = createTeach();
+        expect(stepTeach(teach, facts({ struck: true, repairs: false }), T)).toBeNull();
+        expect(stepTeach(teach, facts({ struck: true, repairs: false, out: 2 }), T)).toBe('air');
+        // Where there are repairs, the same blow is the tip's moment.
+        expect(stepTeach(createTeach(), facts({ struck: true }), T)).toBe('repair');
+    });
+
+    test('through a real Chaos run with nobody at the gun: the emplacement is struck, F is refused in words, and the repair tip never shows', () => {
+        const sim = createSim(CONFIG, 'chaos');
+        expect(factsOf(sim.state).repairs).toBe(false);
+        expect(factsOf(createSim(CONFIG, 'hard').state).repairs).toBe(true);
+        const teach = createTeach();
+        const shown = new Set();
+        let struckAt = null;
+        let said = null;
+        // To the end of the run: nobody defends it, so it is lost.
+        while (sim.state.phase === 'running' && sim.state.step < 300 * 60) {
+            // F, on the step after the first blow, while the run is on.
+            const press = struckAt !== null && said === null;
+            sim.step({ callRepair: press });
+            const events = sim.drain();
+            if (press) {
+                said = events.filter((e) => e.type === 'call' && e.call === 'repair');
+                expect(sim.refusals().repair).toBe('no-repairs');
+            }
+            const f = factsOf(sim.state);
+            if (f.struck && struckAt === null) struckAt = f.time;
+            const showing = stepTeach(teach, f, T);
+            if (showing) shown.add(showing);
+        }
+        expect(sim.state.phase).toBe('lost');
+        expect(struckAt).not.toBeNull();
+        expect(sim.state.time - struckAt).toBeGreaterThan(T.giveUp);
+        expect(said).toEqual([{ type: 'call', call: 'repair', ok: false, reason: 'no-repairs' }]);
+        expect(sim.state.radio.used.repair).toBe(0);
+        expect(shown.has('repair')).toBe(false);
+        // Tips did show on that run: it is the repair tip that is missing.
+        expect(shown.has('fire')).toBe(true);
     });
 });
 

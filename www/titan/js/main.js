@@ -122,12 +122,14 @@ import { createTracers, createBursts, createWelder } from './effects.min.js';
 import { createStrikeView, blastsOf, aircraftAt } from './airstrike.min.js';
 import { createWeaponView } from './weaponview.min.js';
 import { createHazardView } from './hazardview.min.js';
+import { createFriendView } from './friendview.min.js';
+import { brokeOff } from './friends.min.js';
 import { createGovernor, askFlash, resetGovernor } from './comfort.min.js';
 import { createAim } from './aim.min.js';
 import {
     createHud, projectToFrame, aimOfFrame, clockText, levelName, weaponName, callText, refusalText,
     strikeText, sentencesFor, resultDetail, accuracyOf, awayText, awayLine, blastText, blastTold, hazardName, moreText, shownText,
-    entranceText, sideOf
+    entranceText, sideOf, friendlyText
 } from './hud.min.js';
 import { createTeach, stepTeach, factsOf, promptText, howToPlay } from './teach.min.js';
 import { createStore } from './store.min.js';
@@ -229,6 +231,10 @@ let welder = null;
 let world = null;
 // The jets and trucks alight, going up, and burning out (hazardview.js).
 let hazardView = null;
+// Friendly fire, as it is seen (friendview.js), and when the radio last
+// said so of each kind of thing.
+let friendView = null;
+const toldFriendly = {};
 // Whether this run has said yet that something on the field is alight.
 let toldAlight = false;
 // THE FLASH GOVERNOR FOR THE VISITOR'S OWN BLASTS (comfort.js, PRD 16.1):
@@ -578,6 +584,13 @@ async function init() {
     bursts = createBursts(stage.scene, CONFIG);
     weaponView = createWeaponView(stage.scene, CONFIG);
     hazardView = createHazardView(stage.scene, CONFIG, { mobile: state.mobile });
+    friendView = createFriendView(stage.scene, CONFIG, {
+        targets: {
+            wheel: cityView.wheel, ring: cityView.ring, lamps: cityView.lamps,
+            tower: world.group.getObjectByName('control-tower'), warship: navy.ship
+        },
+        throwUp, eye: EYE, mobile: state.mobile
+    });
     strikeView = createStrikeView(stage.scene, CONFIG, { onBlast: strikeBlast });
     welder = createWelder(bursts, CONFIG);
     hud = createHud({ doc: document, config: CONFIG, touch: state.mobile, foggy: state.foggy });
@@ -1346,6 +1359,13 @@ let reducedMotion = null;
  * breach is not shown, every splash and cloud of dust is thinned, a muzzle
  * does not flash, and the background as a whole is a fraction of itself.
  */
+/** Which helicopters this page draws (lineview.js), so the rules can strike
+ *  only those: a phone's two, every one, or none with the background off. */
+function helisDrawn() {
+    if (qa.ambient === 'off') return 'none';
+    return state.mobile ? 'phone' : 'all';
+}
+
 function isCalm() {
     if (reducedMotion === null && typeof window !== 'undefined' && window.matchMedia) {
         reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -1536,7 +1556,7 @@ function startRun(difficulty, { skip = 0, rules = CONFIG, by = null } = {}) {
     if (state.counted) pings.ping(BEGUN[by], { kind: state.difficulty });
     // Out of any ending, and back in the seat.
     leaveEnding();
-    sim = createSim(rules, state.difficulty);
+    sim = createSim(rules, state.difficulty, { helis: helisDrawn() });
     teach = createTeach();
     result = null;
     accumulator = 0;
@@ -1552,6 +1572,8 @@ function startRun(difficulty, { skip = 0, rules = CONFIG, by = null } = {}) {
     weaponView.clear();
     hazardView.clear();
     toldAlight = false;
+    friendView.clear();
+    for (const kind of Object.keys(toldFriendly)) delete toldFriendly[kind];
     resetGovernor(flashes);
     // Up on the gun at once: on Chaos, the rockets.
     gunPose = gunView.reset(sim.state.gun.weapon);
@@ -1643,6 +1665,7 @@ function toBriefing(from = null) {
     strikeView.clear();
     weaponView.clear();
     hazardView.clear();
+    friendView.clear();
     gunPose = gunView.reset();
     resetRun();
     fillBriefing();
@@ -1908,7 +1931,19 @@ function handle(events, healthBefore) {
                 if (event.weapon === 'rockets' && event.id !== undefined && !event.spent && event.damage > 0) struck(event);
                 break;
             case 'ground':
-                bursts.burst(event.point, 'puff');
+                // Over the bay a round comes down in the water (friends.js
+                // groundOrSea), and throws up spray, not dust.
+                bursts.burst(event.point, event.water ? 'spray' : 'puff');
+                break;
+            case 'friendly':
+                // FRIENDLY FIRE (Steve, 2026-11-27): a round strikes metal,
+                // its mark is laid where it struck, and the radio says so.
+                if (event.weapon !== 'rockets') bursts.burst(event.point, 'spark');
+                friendView.struck(event, { time: sim.state.time, share: shareNow(), seed: seedOf() });
+                if (!(sim.state.time - (toldFriendly[event.kind] ?? -Infinity) < CONFIG.friendly.tell)) {
+                    toldFriendly[event.kind] = sim.state.time;
+                    hud.notice(friendlyText(event.kind), clock);
+                }
                 break;
             case 'burst':
                 // A rocket's blast.
@@ -2265,7 +2300,9 @@ function frameGame(delta, pointed) {
             if (i === earned.steps - 1) {
                 for (const titan of sim.state.titans) was.set(titan.id, sim.placed(titan));
             }
-            const input = { yaw: pointed.yaw, pitch: pointed.pitch, fire: running && pointed.fire, charge: chargeInput() };
+            // The setting's clock goes in too: the helicopters hang by it,
+            // and the rules must know where one is to meet it (friends.js).
+            const input = { yaw: pointed.yaw, pitch: pointed.pitch, fire: running && pointed.fire, charge: chargeInput(), clock: sceneTime };
             // A call and a tap are handed over once, on the first step that
             // can take them, and are not lost by a frame that earned none.
             if (i === 0 && running) {
@@ -2294,6 +2331,8 @@ function frameGame(delta, pointed) {
         weaponView.update(delta, EYE);
         hazardView.sync(sim.state.time);
         hazardView.update(delta, EYE);
+        friendView.sync(sim.state.time, { calm: isCalm() });
+        friendView.update(delta, EYE);
 
         if (state.phase === 'playing') {
             const prompt = stepTeach(teach, factsOf(sim.state), CONFIG.teach, settings.prompts);
@@ -2536,7 +2575,9 @@ function frameSetting(delta) {
         delta: moved,
         titans: fought,
         strength: strengthOf(qa.ambient, { mobile: state.mobile, calm: isCalm() }, CONFIG.ambient),
-        calm: isCalm()
+        calm: isCalm(),
+        // A helicopter the visitor's gun struck breaks off (friends.js).
+        broke: run ? brokeOff(run.friends, run.time) : []
     });
     // The warship fires by the run's clock, as the howitzers do, and rides
     // the swell by the setting's, as the freighter does.
@@ -2797,6 +2838,8 @@ export function getState() {
         viewTime,
         strike: strikeView ? strikeView.state() : null,
         weapons: weaponView ? weaponView.state() : null,
+        friendly: friendView ? friendView.state() : null,
+        breaking: line ? line.state().breaking : [],
         sceneTime,
         intro: opening ? { ...introAt(opening.t, CONFIG), held: opening.held } : null,
         ending: ending ? {
@@ -2847,8 +2890,14 @@ export function getState() {
             total: sim.state.total, released: sim.state.released, belt: sim.state.gun.belt,
             weapon: sim.state.gun.weapon, fired: sim.state.stats.fired, titans: sim.state.titans.length,
             rocks: sim.state.rocks.length, shotDown: sim.state.stats.rocks, landed: sim.state.stats.landed,
-            used: { ...sim.state.radio.used }
+            used: { ...sim.state.radio.used },
+            // Friendly fire (friends.js): how often a friend was struck and
+            // how worn each is.
+            struck: sim.state.friends.struck, wear: { ...sim.state.friends.wear }
         } : null,
+        // What the rules hold of the friends, and the setting's clock they
+        // were last handed (which helicopters are there is the page's).
+        friends: sim ? { helis: sim.state.friends.list.filter((one) => one.kind === 'heli').map((one) => one.spot), clock: sim.state.clock } : null,
         result: result ? { ...result } : null
     };
 }

@@ -98,7 +98,7 @@
     <title>Titan Defense | SceneXP</title>
 
     <link rel="preload" href="../shared/css/styles-1.0.0.min.css?v=7" as="style">
-    <link rel="preload" href="css/experience.min.css?v=13" as="style">
+    <link rel="preload" href="css/experience.min.css?v=14" as="style">
     <link rel="modulepreload" href="../lib/three/r186/three.min.js">
     <!-- BEGIN generated modulepreload (npm run build): every module this page imports, fetched at once -->
     <link rel="modulepreload" href="js/main.min.js">
@@ -144,6 +144,8 @@
     <link rel="modulepreload" href="js/airstrike.min.js">
     <link rel="modulepreload" href="js/weaponview.min.js">
     <link rel="modulepreload" href="js/hazardview.min.js">
+    <link rel="modulepreload" href="js/friendview.min.js">
+    <link rel="modulepreload" href="js/friends.min.js">
     <link rel="modulepreload" href="js/comfort.min.js">
     <link rel="modulepreload" href="js/aim.min.js">
     <link rel="modulepreload" href="js/hud.min.js">
@@ -180,7 +182,7 @@
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
 
     <link rel="stylesheet" href="../shared/css/styles-1.0.0.min.css?v=7">
-    <link rel="stylesheet" href="css/experience.min.css?v=13">
+    <link rel="stylesheet" href="css/experience.min.css?v=14">
 
     <!-- When JS is off, the 3D scene can't run: swap in a static fallback layout.
          A <noscript> <link> is CSP-safe (no inline styles). -->
@@ -332,7 +334,9 @@
          mouse the pointer is locked to the view and cannot click anything,
          so they are keys, and each chip shows its key. A call that would do
          nothing just now is drawn hollow with a broken edge (hud.js sets
-         .unavailable and aria-disabled), and pressing it still says why. -->
+         .unavailable and aria-disabled), and pressing it still says why.
+         One that can do nothing all run (on Chaos, AMMO and REPAIR) is not
+         shown at all (.hidden), and its key still says why. -->
     <div id="call-buttons" class="call-buttons">
         <button id="call-ammo" class="call-btn" type="button" aria-label="Request ammunition">
             <span class="call-key" aria-hidden="true">R</span><span class="call-name" aria-hidden="true">AMMO</span>
@@ -438,7 +442,7 @@
                 <label class="td-level" for="level-chaos">
                     <input type="radio" name="level" id="level-chaos" value="chaos">
                     <span class="td-level-name">Chaos</span>
-                    <span class="td-level-note">Twenty-seven titans, eight at a time, and a rocket launcher that never runs out.</span>
+                    <span class="td-level-note">Twenty-seven titans, eight at a time, a rocket launcher that never runs out, and no repairs.</span>
                     <span id="best-chaos" class="td-level-best"></span>
                 </label>
             </fieldset>

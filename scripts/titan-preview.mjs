@@ -492,6 +492,19 @@ function hazeOf(look, on = true) {
 }
 
 /** A titan of `kind` walked down lane `id` to `distance` meters, tinted. */
+/** What the line is told of that titan (main.js `watched`): out of the
+ *  ground, how far, and its chest, to turn toward (soldiers.js turnFor). */
+function toldOf(kind, id, distance) {
+    const build = buildOf(kind, C.titans);
+    const own = laneOf(kind, id, C);
+    const walked = walkedAtRange(own, distance);
+    const steps = Math.floor(walked / build.step);
+    const placed = placeWalker(build, own, (steps + C.qa.stride) * build.step, C.gait);
+    const j = jointsOf(build, placed.pose, placed.place);
+    const chest = [0, 1, 2].map((k) => (j.waist[k] + j.neckBase[k]) / 2);
+    return { living: true, out: true, range: distance, chest };
+}
+
 function titanAt(kind, id, distance) {
     const build = buildOf(kind, C.titans);
     const own = laneOf(kind, id, C);
@@ -1809,7 +1822,12 @@ async function drawCameo(name, aspect, cellH) {
         { label: 'close: waving, from the seat through the sight', moment: waving, camera: () => close([0, C.seat.eyeHeight, 0], [at.x, at.y + 1.5, at.z], 9) },
         { label: 'the trench through the sight, aiming', moment: aiming, camera: () => close([0, C.seat.eyeHeight, 0], [-6, C.world.ridge.top, -8.2], 22) },
         { label: 'the trench from its end, aiming', moment: aiming, camera: () => close([-24, C.world.ridge.top + 1.6, -6.5], [-12, C.world.ridge.top + 0.3, -8.6], 45) },
-        { label: 'ducking from a footfall', moment: still({ aiming: true, braceAt: 50 - 0.15 }), camera: () => close([0, C.seat.eyeHeight, 0], [-6, C.world.ridge.top, -8.2], 22) }
+        { label: 'ducking from a footfall', moment: still({ aiming: true, braceAt: 50 - 0.15 }), camera: () => close([0, C.seat.eyeHeight, 0], [-6, C.world.ridge.top, -8.2], 22) },
+        // THE LINE TURNED (2026-11-27): a titan on the left flank, every
+        // soldier as far round as soldiers.js turnFor brings them.
+        { label: 'a titan on the left flank: the line turned to it', moment: aiming, titans: [['walker', 1, 200]], flank: true, yaw: -24 },
+        { label: 'turned: the trench through the sight', moment: aiming, titans: [['walker', 1, 200]], flank: true, camera: () => close([0, C.seat.eyeHeight, 0], [-6, C.world.ridge.top, -8.2], 22) },
+        { label: 'turned: from the trench\'s end', moment: aiming, titans: [['walker', 1, 200]], flank: true, camera: () => close([-24, C.world.ridge.top + 1.6, -6.5], [-12, C.world.ridge.top + 0.3, -8.6], 45) }
     ];
     const COLS = aspect > 1 ? 3 : 6;
     const rows = Math.ceil(frames.length / COLS);
@@ -1822,8 +1840,10 @@ async function drawCameo(name, aspect, cellH) {
         // the stance the moment gives them, arms posed as the crowd part
         // bakes them, and a rifle where soldiers.js lays it.
         const arms = { aim: S.aim, hold: ARM_POSES.hold, holdLow: ARM_POSES.holdLow };
-        for (const spot of spots) {
-            if (K.sameSpot(spot, own.of)) continue;
+        const told = f.flank ? (f.titans || []).map(([kind, id, distance]) => toldOf(kind, id, distance)) : [];
+        for (const easy of spots) {
+            if (K.sameSpot(easy, own.of)) continue;
+            const spot = { ...easy, ry: easy.ry + SO.turnFor(easy, told, S) };
             const stance = SO.stanceOf(spot, f.moment, S);
             const who = createPerson({ role: 'soldier', x: spot.x, z: spot.z, rotationY: spot.ry, shirtColor: S.look.shirt, sleeveColor: S.look.shirt, pantsColor: S.look.pants, hairStyle: 'buzz' });
             who.position.y = spot.y + stance.hop * S.brace.sink;
@@ -1842,14 +1862,14 @@ async function drawCameo(name, aspect, cellH) {
         }
         const line = new THREE.Group();
         const view = createCameoView(line, C, asCameo(createAvatar({ ...AV.DEFAULT_AVATAR, ...CAMEO_LOOK }, { role: 'customer' })), own.spot);
-        view.sync(f.moment);
+        view.sync(f.moment, { turn: SO.turnFor(own.spot, told, S) });
         view.flash.visible = false;
         root.add(line);
         for (const [kind, id, distance] of f.titans || []) root.add(titanAt(kind, id, distance));
         let cam;
         if (f.camera) cam = f.camera();
         else {
-            cam = seatCamera(aspect, 0, -4 * Math.PI / 180);
+            cam = seatCamera(aspect, (f.yaw || 0) * Math.PI / 180, -4 * Math.PI / 180);
             createGunView(cam, C);
         }
         root.add(cam);

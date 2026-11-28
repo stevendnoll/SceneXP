@@ -579,7 +579,10 @@ export const TITAN_CONFIG = Object.freeze({
             // wide, so a rifle at ease clears the walls, and the bags laid
             // `gap` beyond its far edge, so one held across the chest clears
             // them too. A second bag is laid on the first only where no
-            // soldier's rifle can reach, `clear` past it to either side.
+            // soldier's rifle can reach, `clear` past it to either side,
+            // TURNED AS FAR AS THEY TURN (`turn`, 2026-11-27: at 0.55 an
+            // aimed rifle swung 20 degrees or more went through one; five
+            // second bags were two).
             // tests/titan-soldiers lays every rifle of every soldier, in every
             // stance and ducking, against the bags, the walls and the lining.
             trench: {
@@ -588,7 +591,7 @@ export const TITAN_CONFIG = Object.freeze({
                     [-20.5, 20.5, 16], [-48.5, -34.5, 5], [34.5, 48.5, 5],
                     [-81.5, -68.5, 4], [68.5, 81.5, 4], [-100.5, -93.5, 2], [93.5, 100.5, 2]
                 ],
-                bag: [1.3, 0.5, 0.7], sand: 0x8a7b62, gap: 0.1, clear: 0.55,
+                bag: [1.3, 0.5, 0.7], sand: 0x8a7b62, gap: 0.1, clear: 0.85,
                 // The lining: boards `board` thick laid against the far wall
                 // in `boards` courses, a post every `post.every` meters
                 // standing `post.over` above the ground, planks laid along
@@ -636,6 +639,21 @@ export const TITAN_CONFIG = Object.freeze({
             // `line.outAbove`) and nearer than this: as far as any titan
             // climbs out (the release is 700 meters).
             aimFrom: 760,
+            // THEY TURN TO WHAT THEY FIGHT (Steve, 2026-11-27: titans only
+            // on the flanks, and the line still faced straight ahead). Each
+            // turns toward the titan nearest them (soldiers.js turnFor),
+            // never more than `most` either way from where they stand easy
+            // (an outer lane's titan at the line is 66 degrees round from a
+            // soldier at the far end of the trench: they come round most of
+            // the way), keeping `keep` of their own little difference of
+            // stance, easing in at a share of the way a second of their own
+            // within `ease`, and no faster than a pace of their own within
+            // `rate` radians a second, so the line ripples round and does
+            // not swing as one. (Standing easy the line fans out a little,
+            // so a titan far down the middle brings its ends in by about
+            // twenty degrees, and one on a flank turns the middle most: the
+            // ends already face it.)
+            turn: { most: 55 * DEG, keep: 0.35, ease: [1.4, 3.6], rate: [0.55, 1.15] },
             // A shot every so many seconds, each soldier at a pace of their
             // own, with a flash at the muzzle this long and this wide.
             fire: { every: [0.55, 1.7], flash: 0.06, size: 1.0, color: 0xffd9a0 },
@@ -1477,12 +1495,25 @@ export const TITAN_CONFIG = Object.freeze({
         // cold tracers that score nothing. EVERY STATION IS FURTHER OUT TO
         // THE SIDE THAN ANY LANE RUNS, so none is ever between the gun and
         // a titan (tests/titan-line).
+        //
+        // TWO ARE IN THE GUN'S REACH, one a flank (friendly fire, Steve,
+        // 2026-11-27): the far left at 55 degrees, and the far right,
+        // moved from 74 degrees (past the gun's 65) to 58, clear of the
+        // control tower's bearing and over the wheel's rim. A phone draws
+        // those two: the near pair stand at 92 and 94 degrees, outside a
+        // phone's frame even at the gun's limit, so a phone never saw them.
+        // Struck, one breaks off (`evade`, line.js evadeOf): it banks hard
+        // (`bank` radians), runs `out` meters further out from the gun and
+        // `up` higher over `go` seconds, holds there `hold`, and comes back
+        // to its station over `home`. A round that finds it breaking off
+        // sends it no further.
         helis: {
             color: 0x50553f, glass: 0x1f2a30, scale: 1.45,
             spots: [
-                { x: -300, y: 62, z: 10, phone: true }, { x: -470, y: 96, z: -330 },
-                { x: 310, y: 76, z: 24, phone: true }, { x: 430, y: 118, z: -120 }
+                { x: -300, y: 62, z: 10 }, { x: -470, y: 96, z: -330, phone: true },
+                { x: 310, y: 76, z: 24 }, { x: 424, y: 118, z: -265, phone: true }
             ],
+            evade: { out: 150, up: 40, go: 3.2, hold: 3, home: 7, bank: 0.55 },
             drift: [24, 5, 16], rate: [0.11, 0.37, 0.083], bank: 0.1, nose: 0.07, turn: 0.5,
             rotor: { span: 14.5, chord: 0.55, lift: 2.75, spin: 17 },
             tail: { span: 2.7, chord: 0.3, at: [0.45, 1.9, 9.3], spin: 29 },
@@ -1662,8 +1693,11 @@ export const TITAN_CONFIG = Object.freeze({
         // a housing `size` wide, tall and long, with `barrels` barrels
         // `barrel` long, `apart` apart, raised `elevation`. A turret turns
         // `turn` radians a second toward where the next salvo is aimed.
+        // Each stands on a barbette that is part of the hull (navy.js
+        // warshipParts), from `sink` meters under the hull's top to `into`
+        // meters up inside the turret, however high the turret is raised.
         turrets: [{ along: 52, lift: 0 }, { along: 36, lift: 3.4 }, { along: -56, lift: 0 }],
-        turret: { size: [9, 3.6, 11], barrels: 3, barrel: 15, bore: 0.8, apart: 2.2, elevation: 0.14, turn: 0.35 },
+        turret: { size: [9, 3.6, 11], barrels: 3, barrel: 15, bore: 0.8, apart: 2.2, elevation: 0.14, turn: 0.35, sink: 0.9, into: 0.2 },
         // A SALVO every `every[0]` to `every[1]` seconds while a titan is
         // out (line.js busy), the first `first` seconds in: the turrets
         // one after another, `ripple` apart, each firing all its barrels
@@ -2030,6 +2064,62 @@ export const TITAN_CONFIG = Object.freeze({
         tank: { health: 120, radius: 55, damage: 1400, spread: 50 }
     },
 
+    // ---- FRIENDLY FIRE (friends.js, friendview.js) ---------------------------
+    //
+    // Steve, 2026-11-27: "It would be cool if the user could shoot down the
+    // helicopters and do damage to things like the warship, ferris wheel,
+    // control tower ... Even though it represents friendly fire it would
+    // make the scene seem more realistic and interactive." He took the
+    // recommendation that EVERYTHING REACTS AND NOTHING DIES: what is in
+    // reach of the gun (65 degrees either way, 760 meters for a round and
+    // 800 for a rocket) takes the visitor's fire, and none of it is ever
+    // brought down. The freighter is not in reach (900 meters, 68 degrees).
+    //
+    // WHAT A ROUND MEETS (the rules' shapes, near enough what is drawn: the
+    // view finds the exact surface for its marks). The wheel: its ring of
+    // rims and gondolas, `band` meters either side of its radius, its hub
+    // (`hub` meters round) and its four legs (`leg`). The tower: its shaft
+    // (`shaft` meters round) and its glass cab (`cab`). The warship: its
+    // parts and turrets, `pad` meters larger every way (it rides the swell
+    // a meter or two the rules do not follow). A helicopter: a ball
+    // `radius` meters round its middle.
+    //
+    // WEAR: each takes `tough` of damage (a round is `gun.damage`, a
+    // rocket `weapons.rockets.damage`) to be as worn as it gets. A fire
+    // starts where it was hit as its wear passes each of `stages` (and
+    // wherever a rocket lands on it), up to `fires` on each. Nothing of it
+    // ever falls.
+    //
+    // THE RADIO SAYS SO, once in `tell` seconds for each kind of thing.
+    friendly: {
+        wheel: { tough: 2600, band: 2.6, hub: 3.2, leg: 1.6 },
+        tower: { tough: 2600, shaft: 6.2, cab: 9.6 },
+        warship: { tough: 6000, pad: 0.8 },
+        heli: { radius: 4.6 },
+        stages: [0.25, 0.6],
+        fires: 3,
+        tell: 10
+    },
+
+    // FRIENDLY FIRE AS IT IS SEEN (friendview.js). None of this decides
+    // anything. Every round that strikes leaves a SCORCH (a dark mark laid
+    // on the very surface it struck: the view casts the round's own line
+    // at what is drawn), `round` meters across, a rocket's `rocket`, up to
+    // `pool` of them, the oldest going first, each taking `take` of the
+    // light at its heart, laid `lift` off the surface. A FIRE burns where the rules
+    // say one starts, flames and smoke as a burning jet's (hazardView's
+    // look), for as long as the run lasts. THE WHEEL'S LAMPS go dark within
+    // `lamps.reach` meters of a strike on its ring. THE TOWER'S GLASS
+    // falls when its cab is struck (`glass`, motes). A HELICOPTER that is
+    // struck breaks off (config `line.helis.evade`) and puts out FLARES
+    // (`motes.flares`).
+    friendView: {
+        scorch: { pool: 160, round: 1.4, rocket: 6.5, take: 0.7, lift: 0.12 },
+        fire: { flicker: 0.16, smoke: 0.55, spread: 3 },
+        lamps: { reach: 7 },
+        glass: { pieces: 7, push: [3, 9], lift: [1, 5], size: [0.5, 1.1], life: 5, color: 0x9fb4bf }
+    },
+
     // A HAZARD AS IT IS SEEN (hazardview.js). None of this decides anything.
     //
     // ONCE HIT, IT BURNS until it goes up: a flame that flickers (`flame`,
@@ -2340,9 +2430,17 @@ export const TITAN_CONFIG = Object.freeze({
         // quickly was waiting on the clock. Health is as it was: the next
         // thing to raise if it is still easy. (1.2 until Medium and Hard
         // were made faster, the same day: 1.3 keeps it the fastest.)
+        //
+        // NO REPAIRS (Steve, 2026-11-27: "Could we try disabling the
+        // F/Repair option in chaos mode?"). Every hit the emplacement takes
+        // is kept, so the radio's calls are all air strikes (the ammunition
+        // call has nothing to bring here either). Pressing F still answers,
+        // in words (radio.js `no-repairs`); the REPAIR chip and the AMMO
+        // chip are not shown at all, since neither can do anything all run
+        // (hud.js `FOR_THE_RUN`); and the repair tip never comes (teach.js).
         chaos: {
             titanHealth: 0.6, titanSpeed: 1.3, limit: 8, perLane: 2, titanDamage: 1, calls: 3, callSeconds: 40,
-            volley: 1, home: 'rockets'
+            volley: 1, home: 'rockets', repairs: false
         }
     },
 
@@ -2844,6 +2942,8 @@ export const TITAN_CONFIG = Object.freeze({
         weak: { size: 11, life: 0.34, color: 0xfff0c8 },
         spent: { size: 3, life: 0.16, color: 0x8a6a4a },
         puff: { size: 9, life: 0.9, color: 0xb8956a },
+        // A round into the bay (friends.js groundOrSea): pale spray.
+        spray: { size: 8, life: 0.8, color: 0x8fa3a8 },
         footfall: { size: 34, life: 1.6, color: 0xb8956a },
         // The dust of something flattened under a foot (TASKS T6).
         collapse: { size: 58, life: 2.3, color: 0xa88a66 },
@@ -2977,6 +3077,10 @@ export const TITAN_CONFIG = Object.freeze({
         // are the size of a car: three meters is about nine pixels on a
         // desktop at three hundred. EMBERS from the seams behind the stone,
         // leaning `lean` toward the gun, and stone dust pushed `puff`.
+        // A HELICOPTER'S FLARES (friendly fire, 2026-11-27): hot points
+        // thrown out to either side and down as it breaks off, falling
+        // slowly, each `life` seconds.
+        flares: { count: 8, speed: [12, 24], size: [2.4, 3.6], life: [1.8, 2.8], drag: 1.1, gravity: 7, colors: [0xfff3cf, 0xffd88a, 0xffb25a] },
         chunks: {
             pieces: 9, push: [8, 20], lift: [3, 13], scatter: 14, size: [1.6, 3.8], life: 6.5, spin: [1.2, 4.5], color: 0x4a403c,
             embers: 16, lean: 0.7, burst: [9, 24], emberSize: [1.6, 3.2], emberLife: [0.9, 1.9], drag: 0.7,

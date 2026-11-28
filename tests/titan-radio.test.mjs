@@ -178,12 +178,30 @@ describe('A CALL THAT WOULD DO NOTHING CANNOT BE MADE, and says why (PRD 10.1.1)
         spend(spent, 0);
         for (const call of ['ammo', 'repair', 'air']) expect(refusal(spent, call, now({ time: 10 }))).toBe('no-calls');
         // And every reason given is one the HUD has a sentence for.
-        for (const reason of ['belt-full', 'reloading', 'whole', 'repairing', 'strike-inbound', 'no-target', 'no-calls', 'unlimited']) {
+        for (const reason of ['belt-full', 'reloading', 'whole', 'repairing', 'strike-inbound', 'no-target', 'no-calls', 'unlimited', 'no-repairs']) {
             expect(REFUSALS).toContain(reason);
         }
-        expect(REFUSALS).toHaveLength(8);
+        expect(REFUSALS).toHaveLength(9);
         // On Chaos the rockets never run out: the ammunition call has nothing to bring.
         expect(refusal(createRadio({ calls: 3, callSeconds: 40 }), 'ammo', now({ unlimited: true, belt: 0 }))).toBe('unlimited');
+    });
+
+    test('ON CHAOS THERE ARE NO REPAIRS (Steve, 2026-11-27): the call is refused however damaged the emplacement is, before the empty pool or a repair under way, and the other calls are as ever', () => {
+        const chaos = createRadio(CONFIG.difficulty.chaos);
+        expect(chaos.repairs).toBe(false);
+        for (const health of [1, 30, 60, 99]) expect(refusal(chaos, 'repair', now({ health }))).toBe('no-repairs');
+        expect(refusal(chaos, 'repair', now({ health: 100 }))).toBe('no-repairs');
+        expect(refusal(chaos, 'air', now())).toBeNull();
+        const spent = createRadio(CONFIG.difficulty.chaos);
+        for (let i = 0; i < CONFIG.difficulty.chaos.calls; i++) spend(spent, 0);
+        expect(refusal(spent, 'repair', now({ time: 1 }))).toBe('no-repairs');
+        // Every other difficulty has its repairs, and says nothing of it in
+        // its table: only Chaos opts out.
+        for (const name of ['easy', 'medium', 'hard']) {
+            expect(CONFIG.difficulty[name].repairs).toBeUndefined();
+            expect(createRadio(CONFIG.difficulty[name]).repairs).toBe(true);
+            expect(refusal(createRadio(CONFIG.difficulty[name]), 'repair', now())).toBeNull();
+        }
     });
 
     test('the useless reason is given before the empty pool, since it is the more useful thing to be told', () => {

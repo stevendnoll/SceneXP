@@ -99,7 +99,8 @@ describe('SOUND ARRIVES LATE, BY ITS DISTANCE (PLANNING 10)', () => {
         for (const event of [
             { type: 'hit', weak: true, point: spot(300), weapon: 'mg' },
             { type: 'hit', weak: false, point: spot(300), weapon: 'mg' },
-            { type: 'hazard-hit', point: spot(300), weapon: 'mg' }
+            { type: 'hazard-hit', point: spot(300), weapon: 'mg' },
+            { type: 'friendly', kind: 'warship', point: spot(300), weapon: 'mg' }
         ]) {
             for (const cue of hear(createHearing(), [event], EYE, S, { rng: still })) struck.add(cue.voice);
         }
@@ -891,7 +892,8 @@ describe('THE RECIPES', () => {
             { type: 'call', ok: true }, { type: 'call', ok: false }, { type: 'repair-start', seconds: 5 },
             { type: 'strike-marked', x: 0, z: -300 }, { type: 'icon-shown' }, { type: 'icon-taken' },
             { type: 'weapon', weapon: 'mg' }, { type: 'belt-empty' }, { type: 'damaged', health: 10, amount: 30 },
-            { type: 'hazard-hit', point: spot(250), weapon: 'mg' }, { type: 'hazard-blown', point: spot(300) }
+            { type: 'hazard-hit', point: spot(250), weapon: 'mg' }, { type: 'hazard-blown', point: spot(300) },
+            { type: 'friendly', kind: 'wheel', point: spot(440), weapon: 'mg' }
         ];
         for (const event of events) {
             for (const cue of hear(createHearing(), [event], EYE, S, extra)) named.add(cue.voice);

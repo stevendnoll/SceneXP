@@ -36,9 +36,20 @@ export function wrap(angle) {
 /**
  * THE WARSHIP, IN PARTS (landmarks.js shapes), everything fixed on it: the
  * hull with a fine bow and a squared stern, the deck, the superstructure
- * amidships with its bridge, a mast and two raked funnels, and an after
- * house. Its bow is toward -z, its waterline at 0. The turrets are not
+ * amidships with its bridge, a mast, the casing the two funnels stand on
+ * and the funnels raked aft, an after house, and a barbette under every
+ * turret. Its bow is toward -z, its waterline at 0. The turrets are not
  * here: they turn (`turretParts`).
+ *
+ * EVERYTHING STANDS ON SOMETHING (Steve's QA, 2026-11-27: "it looks like
+ * the turrets and smokestacks are floating above the hull"). They were:
+ * the after funnel's foot was six and a half meters over open deck, the
+ * forward one ran past the end of the superstructure, and the raised
+ * turret stood 3.4 meters up on a barbette 1.6 tall. Now the funnels stand
+ * in a casing that runs from the superstructure to the after house, and
+ * each barbette is part of the hull, as a real one is, from under the
+ * deck up into its turret, however high that turret is raised.
+ * tests/titan-navy holds every part to resting on another.
  */
 export function warshipParts(N) {
     const S = N.ship;
@@ -47,6 +58,21 @@ export function warshipParts(N) {
     // The deck's height over the water, and the middle of the hull.
     const above = S.hull - S.draft;
     const mid = above - S.hull / 2;
+    const T = N.turret;
+    const barbettes = N.turrets.map((turret) => {
+        const [, floor, z] = turretLocal(turret, N);
+        // From under the deck to a little into the turret's floor.
+        const foot = above - T.sink;
+        const head = floor + T.into;
+        return tube([T.size[0] * 0.9, head - foot, T.size[0] * 0.9], [0, (foot + head) / 2, z], [0, 0, 0], 0.8, { sides: 10 });
+    });
+    // The casing: from the superstructure's after end to the after house's
+    // forward end, the funnels' feet sunk into its roof.
+    const casing = { from: -L * 0.07 + L * 0.1 - 1, to: L * 0.2 - L * 0.05 + 1, height: 6 };
+    const funnel = (height, z) => {
+        const foot = above + casing.height - 1;
+        return tube([5, height, 6.5], [0, foot + height / 2, z], [0.1, 0, 0], 0.85, { sides: 8, color: S.dark });
+    };
     return [
         box([B, S.hull, L * 0.78], [0, mid, L * 0.03]),
         // The bow, a block turned corner-on, and its stem.
@@ -62,23 +88,25 @@ export function warshipParts(N) {
         // The mast and its yard.
         tube([0.9, 24, 0.9], [0, above + 19, -L * 0.1], [0, 0, 0], 0.6, { sides: 6, color: S.dark }),
         box([8, 0.6, 0.6], [0, above + 25, -L * 0.1], [0, 0, 0], 0.6, S.dark),
-        // Two funnels, raked aft.
-        tube([5, 9, 6.5], [0, above + 11, L * 0.02], [-0.1, 0, 0], 0.85, { sides: 8, color: S.dark }),
-        tube([5, 8, 6.5], [0, above + 10.5, L * 0.12], [-0.1, 0, 0], 0.85, { sides: 8, color: S.dark }),
+        // The casing, and two funnels standing in it, raked aft (a turn
+        // about x that is positive tips the top toward +z, the stern).
+        box([B * 0.46, casing.height, casing.to - casing.from], [0, above + casing.height / 2, (casing.from + casing.to) / 2], [0, 0, 0], 0.97, S.house),
+        funnel(10, L * 0.035),
+        funnel(9, L * 0.125),
         // The after house.
-        box([B * 0.5, 4, L * 0.1], [0, above + 2, L * 0.2], [0, 0, 0], 1, S.house)
+        box([B * 0.5, 4, L * 0.1], [0, above + 2, L * 0.2], [0, 0, 0], 1, S.house),
+        ...barbettes
     ];
 }
 
-/** A turret's housing, in parts, its guns toward -z and its floor at 0. */
+/** A turret's housing, in parts, its guns toward -z and its floor at 0.
+ *  Its barbette is the hull's (`warshipParts`), since it does not turn. */
 export function turretParts(T) {
     const [w, h, l] = T.size;
     return [
         box([w, h, l], [0, h / 2, 0]),
         // The face, sloped back.
-        box([w * 0.94, h * 0.8, 1.6], [0, h * 0.45, -l / 2 - 0.3], [0.35, 0, 0], 0.92),
-        // The barbette under it.
-        tube([w * 0.9, 1.6, w * 0.9], [0, -0.6, 0], [0, 0, 0], 0.8, { sides: 10 })
+        box([w * 0.94, h * 0.8, 1.6], [0, h * 0.45, -l / 2 - 0.3], [0.35, 0, 0], 0.92)
     ];
 }
 

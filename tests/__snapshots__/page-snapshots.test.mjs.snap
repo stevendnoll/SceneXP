@@ -8056,7 +8056,7 @@ html [data-ui-theme="ember" lang="en"]
     title
       "Titan Defense | SceneXP"
     link [as="style" href="../shared/css/styles-1.0.0.min.css?v=7" rel="preload"]
-    link [as="style" href="css/experience.min.css?v=13" rel="preload"]
+    link [as="style" href="css/experience.min.css?v=14" rel="preload"]
     link [href="../lib/three/r186/three.min.js" rel="modulepreload"]
     link [href="js/main.min.js" rel="modulepreload"]
     link [href="js/config.min.js" rel="modulepreload"]
@@ -8101,6 +8101,8 @@ html [data-ui-theme="ember" lang="en"]
     link [href="js/airstrike.min.js" rel="modulepreload"]
     link [href="js/weaponview.min.js" rel="modulepreload"]
     link [href="js/hazardview.min.js" rel="modulepreload"]
+    link [href="js/friendview.min.js" rel="modulepreload"]
+    link [href="js/friends.min.js" rel="modulepreload"]
     link [href="js/comfort.min.js" rel="modulepreload"]
     link [href="js/aim.min.js" rel="modulepreload"]
     link [href="js/hud.min.js" rel="modulepreload"]
@@ -8134,7 +8136,7 @@ html [data-ui-theme="ember" lang="en"]
     link [href="../shared/js/people-1.0.0.min.js" rel="modulepreload"]
     link [href="favicon.svg" rel="icon" type="image/svg+xml"]
     link [href="../shared/css/styles-1.0.0.min.css?v=7" rel="stylesheet"]
-    link [href="css/experience.min.css?v=13" rel="stylesheet"]
+    link [href="css/experience.min.css?v=14" rel="stylesheet"]
     noscript
       link [href="../shared/css/no-js-1.0.0.min.css" rel="stylesheet"]
   body
@@ -8315,7 +8317,7 @@ html [data-ui-theme="ember" lang="en"]
             span.td-level-name
               "Chaos"
             span.td-level-note
-              "Twenty-seven titans, eight at a time, and a rocket launcher that never runs out."
+              "Twenty-seven titans, eight at a time, a rocket launcher that never runs out, and no repairs."
             span#best-chaos.td-level-best
         label.td-check.td-sound [for="sound-briefing"]
           input#sound-briefing [type="checkbox"]

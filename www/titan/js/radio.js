@@ -24,7 +24,7 @@
 
 /** Why a call was refused. */
 export const REFUSALS = Object.freeze([
-    'belt-full', 'reloading', 'whole', 'repairing', 'strike-inbound', 'no-target', 'no-calls', 'unlimited'
+    'belt-full', 'reloading', 'whole', 'repairing', 'strike-inbound', 'no-target', 'no-calls', 'unlimited', 'no-repairs'
 ]);
 
 /** A radio for a difficulty: `calls` held, each back `callSeconds` after use. */
@@ -34,6 +34,8 @@ export function createRadio(level) {
         wait: level.callSeconds,
         // When each call is back. All held at the start.
         returns: new Array(level.calls).fill(0),
+        // Whether this difficulty has repairs at all (Chaos has none).
+        repairs: level.repairs !== false,
         // Health still to be handed over by a repair under way.
         repair: 0,
         // The strike on its way: where, and the step it lands on.
@@ -107,6 +109,8 @@ export function refusal(radio, call, now) {
         if (now.reloading) return 'reloading';
         if (now.belt >= now.beltMax) return 'belt-full';
     } else if (call === 'repair') {
+        // On Chaos there are no repairs, whatever the emplacement's state.
+        if (radio.repairs === false) return 'no-repairs';
         if (radio.repair > 0) return 'repairing';
         if (now.health >= now.maxHealth) return 'whole';
     } else if (call === 'air') {

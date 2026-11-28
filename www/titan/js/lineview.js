@@ -16,7 +16,7 @@
 
 import {
     howitzerParts, barrelPieces, firePlan, shotsBy, recoilOf, flashDue, boreOf, muzzleOf, muzzleSmoke, crateSpots, tentParts,
-    radioParts, lampOn, heliParts, rotorParts, heliAt, busy
+    radioParts, lampOn, heliParts, rotorParts, heliAt, busy, evadeOf, evadeLength
 } from './line.min.js';
 import { gunTarget, aimTo, turnToward, roundsBy, roundTo } from './ambient.min.js';
 import { solidOf, partMaterial, stood } from './landmarkview.min.js';
@@ -166,9 +166,12 @@ export function createLineView(scene, config, { mobile = false, motes = null } =
      * is the seconds since the last frame (none while paused), `titans`
      * what the rules say of each one out (`{ living, stage, range, chest }`),
      * `strength` the background's, 0 to 1, and `calm` whether calmer
-     * effects are on.
+     * effects are on. `broke` is how long ago each helicopter (by its
+     * number here) broke off, struck by the visitor's own gun, on the run's
+     * clock (friends.js brokeOff), or null: one breaking off runs out and
+     * comes back (line.js evadeOf), and holds its fire till it is home.
      */
-    function sync({ time, clock = time, delta = 0, titans = [], strength = 0, calm = false }) {
+    function sync({ time, clock = time, delta = 0, titans = [], strength = 0, calm = false, broke = [] }) {
         const firing = busy(titans, strength) > 0;
         let moved = false;
         for (const gun of guns) {
@@ -198,7 +201,12 @@ export function createLineView(scene, config, { mobile = false, motes = null } =
         const target = strength > 0 ? gunTarget(titans) : null;
         for (const heli of helis) {
             heli.craft.visible = strength > 0;
-            const now = heliAt(heli.spot, heli.index, clock, H);
+            const hung = heliAt(heli.spot, heli.index, clock, H);
+            const since = broke[heli.index];
+            const breaking = since !== null && since !== undefined && since >= 0 && since < evadeLength(H.evade);
+            const off = evadeOf(heli.spot, breaking ? since : -1, H.evade);
+            const now = { point: [hung.point[0] + off.offset[0], hung.point[1] + off.offset[1], hung.point[2] + off.offset[2]], roll: hung.roll + off.roll };
+            heli.breaking = breaking;
             const want = aimTo(now.point, target ? target.chest : H.watch);
             heli.yaw = turnToward(heli.yaw, want.yaw, H.turn * delta);
             heli.craft.position.set(now.point[0], now.point[1], now.point[2]);
@@ -206,7 +214,7 @@ export function createLineView(scene, config, { mobile = false, motes = null } =
             heli.rotor.rotation.y = clock * H.rotor.spin + heli.index;
             heli.tail.rotation.x = clock * H.tail.spin + heli.index;
             const due = roundsBy(heli.index, time, strength, H.gun);
-            if (target && due > heli.fired && Math.abs(heli.yaw - want.yaw) < 0.08) {
+            if (target && !breaking && due > heli.fired && Math.abs(heli.yaw - want.yaw) < 0.08) {
                 // From under its nose, which is ahead of it the way it faces.
                 const reach = -H.gun.at[2] * H.scale;
                 const from = [now.point[0] + Math.sin(heli.yaw) * reach, now.point[1] + H.gun.at[1] * H.scale, now.point[2] - Math.cos(heli.yaw) * reach];
@@ -247,6 +255,9 @@ export function createLineView(scene, config, { mobile = false, motes = null } =
             heard = [];
             return out;
         },
-        state: () => ({ shells, flashed, rounds, helis: helis.length, tracers: tracers.active(), yaw: helis.map((heli) => heli.yaw) })
+        state: () => ({
+            shells, flashed, rounds, helis: helis.length, tracers: tracers.active(), yaw: helis.map((heli) => heli.yaw),
+            breaking: helis.map((heli) => Boolean(heli.breaking))
+        })
     };
 }

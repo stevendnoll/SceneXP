@@ -11,6 +11,11 @@
  * stand in (world.js cuts it out of the berm): its lining of boards and
  * posts, and the sandbags beyond its forward edge.
  *
+ * THEY TURN TO WHAT THEY FIGHT (Steve, 2026-11-27). soldiers.js says how far
+ * each would turn (`turnFor`) and how far a moment brings them
+ * (`turnStep`); this file keeps how far each has come, and the figure, its
+ * rifle and its flash all turn with it (the crowd part's `turn`).
+ *
  * A FLASH IS ADDED LIGHT that looks after its own fading, as every other
  * flash here does, and is off altogether under calmer effects. Everything
  * else takes scene fog.
@@ -23,7 +28,9 @@
  */
 
 import { buildCrowdParts, createCrowdView, ARM_POSES } from '../../shared/js/crowd-1.0.0.min.js';
-import { soldierSpots, trenchBags, trenchParts, momentOf, felt, stanceOf, flashing, rifleAt, muzzleOf, standing } from './soldiers.min.js';
+import {
+    soldierSpots, trenchBags, trenchParts, momentOf, felt, stanceOf, flashing, rifleAt, muzzleOf, standing, turnFor, turnStep
+} from './soldiers.min.js';
 import { cameoSpot, sameSpot } from './cameo.min.js';
 import { glowTexture } from './effects.min.js';
 import { lumpOf, stood } from './landmarkview.min.js';
@@ -58,12 +65,19 @@ export function createSoldierView(scene, config, { mobile = false, cameo = null 
         scale: 1, poses: POSES, armPoses: { ...ARM_POSES, aim: S.aim }, hair: ['short'],
         figure: { role: 'soldier', handScale: 1.3 }
     });
+    // How far each has turned from where they stand easy, radians, and the
+    // storm's clock when that was last moved on (null: not yet this run).
+    const turned = spots.map(() => 0);
+    let movedAt = null;
     const crowd = createCrowdView({
         parts, poses: POSES, hopHeight: S.brace.sink, capacity: spots.length, name: 'soldiers',
-        poseOf: (member, moment) => stanceOf(member.spot, moment, S)
+        poseOf: (member, moment) => ({ ...stanceOf(member.spot, moment, S), turn: turned[member.index] })
     });
-    const members = spots.map((spot) => ({
+    /** A soldier as they face now: their spot, turned. */
+    const facing = (i) => (turned[i] ? { ...spots[i], ry: spots[i].ry + turned[i] } : spots[i]);
+    const members = spots.map((spot, index) => ({
         spot,
+        index,
         look: { shirt: S.look.shirt, pants: S.look.pants, skin: spot.skin, hair: S.look.helmet, style: 'short', scale: 1 },
         at: { x: spot.x, y: spot.y, z: spot.z, ry: spot.ry }
     }));
@@ -125,7 +139,7 @@ export function createSoldierView(scene, config, { mobile = false, cameo = null 
     const gone = new THREE.Matrix4().makeScale(0, 0, 0);
     // What each soldier was last drawn as, so a frame in which nobody moves
     // writes nothing.
-    const drawn = spots.map(() => ({ pose: null, hop: NaN, lean: NaN, lit: null }));
+    const drawn = spots.map(() => ({ pose: null, hop: NaN, lean: NaN, turn: NaN, lit: null }));
     let braceAt = -Infinity;
     let cheerAt = -Infinity;
     let firing = 0;
@@ -164,25 +178,30 @@ export function createSoldierView(scene, config, { mobile = false, cameo = null 
             const flash = !calm && flashing(spot, moment, S);
             if (flash) firing += 1;
             const lean = stance.lean || 0;
+            const now = facing(i);
             if (stance.pose !== was.pose || Math.abs(stance.hop - was.hop) > 0.01 || Number.isNaN(was.hop)
-                || !(Math.abs(lean - was.lean) <= 0.002)) {
+                || !(Math.abs(lean - was.lean) <= 0.002) || !(Math.abs(turned[i] - was.turn) <= 0.002)) {
                 was.pose = stance.pose;
                 was.hop = stance.hop;
                 was.lean = lean;
-                const rifle = rifleAt(spot, stance, S);
+                was.turn = turned[i];
+                const rifle = rifleAt(now, stance, S);
                 position.set(rifle.at[0], rifle.at[1], rifle.at[2]);
                 turn.setFromUnitVectors(along, way.set(rifle.axis[0], rifle.axis[1], rifle.axis[2]));
                 rifles.setMatrixAt(i, matrix.compose(position, turn, one));
                 moved = true;
             }
-            if (flash !== was.lit) {
+            // A flash turns with its soldier (and is laid afresh when they
+            // have turned since it was lit).
+            if (flash !== was.lit || (flash && was.turn !== was.litTurn)) {
                 was.lit = flash;
+                was.litTurn = was.turn;
                 if (flash) {
-                    const muzzle = muzzleOf(rifleAt(spot, stance, S));
+                    const muzzle = muzzleOf(rifleAt(now, stance, S));
                     position.set(muzzle[0], muzzle[1], muzzle[2]);
                     // Square to the soldier's own way, which from the seat
                     // is near enough face on.
-                    turn.setFromEuler(euler.set(0, spot.ry, 0));
+                    turn.setFromEuler(euler.set(0, now.ry, 0));
                     flashes.setMatrixAt(i, matrix.compose(position, turn, size.setScalar(S.fire.size)));
                 } else {
                     flashes.setMatrixAt(i, gone);
@@ -203,6 +222,9 @@ export function createSoldierView(scene, config, { mobile = false, cameo = null 
     }
     let greet = false;
     let calm_ = true;
+    // How far the avatar has turned, as the soldiers have (its own spot is
+    // square to the field, so its turn is its own).
+    let cameoTurned = 0;
 
     crowd.set(members.filter((member, i) => drawnHere(i)), moment);
     draw(true);
@@ -218,6 +240,13 @@ export function createSoldierView(scene, config, { mobile = false, cameo = null 
         spots,
         cameo: cameoView,
         sync({ time, titans = [], steps = [], fell = false, calm = false, lost = 0, won = false, greet: greeting = false }) {
+            // Each turns toward their titan by as much as the time since
+            // the last frame allows (none on the first of a run, or on a
+            // clock that has stood still or gone back).
+            const dt = movedAt === null ? 0 : Math.min(0.25, Math.max(0, time - movedAt));
+            movedAt = time;
+            for (let i = 0; i < spots.length; i++) turned[i] = turnStep(turned[i], turnFor(spots[i], titans, S), dt, spots[i], S);
+            if (own) cameoTurned = turnStep(cameoTurned, turnFor(own.spot, titans, S), dt, own.spot, S);
             if (steps.some((step) => felt(step, S))) braceAt = time;
             if (fell) cheerAt = time;
             moment = momentOf({ time, titans, braceAt, cheerAt, won }, S);
@@ -225,13 +254,16 @@ export function createSoldierView(scene, config, { mobile = false, cameo = null 
             calm_ = calm;
             muster(lost);
             draw(calm);
-            if (cameoView) cameoView.sync({ ...moment, greet, calm }, { calm });
+            if (cameoView) cameoView.sync({ ...moment, greet, calm }, { calm, turn: cameoTurned });
         },
         reset() {
             braceAt = -Infinity;
             cheerAt = -Infinity;
             moment = momentOf({ time: 0 }, S);
             greet = false;
+            turned.fill(0);
+            cameoTurned = 0;
+            movedAt = null;
             muster(0);
             draw(true);
             if (cameoView) {
@@ -245,6 +277,9 @@ export function createSoldierView(scene, config, { mobile = false, cameo = null 
             ready: crowd.ready, aiming: moment.aiming, firing,
             braced: moment.time - braceAt < S.brace.seconds,
             cheering: moment.time - cheerAt < (moment.won ? S.cheer.won.seconds : S.cheer.seconds), won: moment.won,
+            // How far each has turned from where they stand easy, radians
+            // (the avatar's place too, though the avatar is drawn apart).
+            turned: turned.slice(), cameoTurned,
             cameo: cameoView ? cameoView.state() : null
         })
     };

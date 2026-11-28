@@ -563,4 +563,31 @@ describe('AS DRAWN, on real three.js, for avatars of every kind', () => {
         const phone = createSoldierView(new THREE.Scene(), CONFIG, { mobile: true, cameo: { figure: figureOf({}), createCameoView } });
         expect(phone.cameo).not.toBeNull();
     });
+
+    test('IT TURNS WITH THE LINE (2026-11-27): toward a titan on a flank as its soldiers do, its rifle with it, and its greeting still turns all the way to the gun', () => {
+        const line = createSoldierView(new THREE.Scene(), CONFIG, { cameo: { figure: figureOf({}), createCameoView } });
+        const flank = [{ living: true, out: true, range: 160, chest: [Math.sin(-50 * DEG) * 160, 45, -Math.cos(50 * DEG) * 160] }];
+        line.reset();
+        for (let t = 40; t <= 46; t += 1 / 30) line.sync({ time: t, titans: flank });
+        const by = line.state().cameoTurned;
+        expect(by).toBeCloseTo(S.turnFor(own.spot, flank, SOLDIERS), 2);
+        expect(by).toBeGreaterThan(30 * DEG);
+        // The figure faces that way, aiming, its rifle laid from its fists
+        // the way it faces (to within what is redrawn for).
+        expect(line.state().cameo.pose).toBe('aim');
+        expect(Math.abs(line.cameo.group.rotation.y - (own.spot.ry + by))).toBeLessThan(0.0021);
+        const rifle = line.cameo.rifleNow();
+        const bearing = Math.atan2(rifle.axis[0], -rifle.axis[2]);
+        const facing = Math.atan2(Math.sin(own.spot.ry + by), -Math.cos(own.spot.ry + by));
+        expect(Math.abs(bearing - facing)).toBeLessThan(0.05);
+        // Its greeting from there still ends square to the gun.
+        const view = createCameoView(new THREE.Group(), CONFIG, figureOf({}), own.spot);
+        view.sync(moment({ time: C.greet.at + C.greet.turn + 0.4, greet: true }), { turn: by });
+        expect(view.state().face).toBe(1);
+        const gap = view.state().turn - K.facingGun(own.spot);
+        expect(Math.abs(Math.atan2(Math.sin(gap), Math.cos(gap)))).toBeLessThan(1e-9);
+        // And a new run is square to the field again.
+        line.reset();
+        expect(line.state().cameoTurned).toBe(0);
+    });
 });
