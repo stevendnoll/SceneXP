@@ -30,10 +30,10 @@
  */
 
 import {
-    createAmbient, stepAmbient, hushed, rocketAt, aircraftOf, wreckageAt, gunTarget, aimTo, turnToward, roundsBy, beamOn,
+    createAmbient, stepAmbient, hushed, rocketAt, aircraftOf, wreckageAt, gunTarget, aimTo, turnToward, roundsBy, beamAim,
     roundTo, gunPoint, emberSpots, emberPositions, blowOf, lightShare, recoilAt, sandbagSpots, puffsBy, arcLength,
     puffAt, puffsOf, flameAt, beamShare, radarTurn, windsockAt, createGulls, stepGulls, gullAt,
-    gunLost, lightLost, beamReach
+    gunLost, lightLost
 } from './ambient.min.js';
 import { createTracers, createBursts, glowTexture, billboardMatrix } from './effects.min.js';
 import { fogAt } from './field.min.js';
@@ -357,12 +357,9 @@ export function createAmbientView(scene, config, { mobile = false, motes = null 
      */
     // Whether the transport was drawn this frame.
     let flown = false;
-    // How far the searchlights have swung from their sweep on to a titan
-    // the line lights, the point they light, and the titan the guns are on.
-    let lean = 0;
-    let watched = null;
+    // The titan the guns are on, and where each lamp's beam points, as last
+    // drawn: `{ yaw, pitch }`.
     let aimedAt = null;
-    // Each lamp's beam as last drawn: `{ yaw, pitch, length, far }`.
     let beams = [];
     function sync({ time, delta, titans, steps = [], strength, wind = 0, dark = 0, calm = false, strikeAt = null, losses = 0, away = 0 }) {
         const on = strength > 0;
@@ -530,27 +527,16 @@ export function createAmbientView(scene, config, { mobile = false, motes = null 
         smoke.instanceMatrix.needsUpdate = true;
         if (smoke.instanceColor) smoke.instanceColor.needsUpdate = true;
 
-        // The searchlights, the radar and the windsock. A titan the line is
-        // told to light (`lit`: the Apex breaking ground, for the first
-        // `entrance.lights` seconds, TASKS T9d) has every lamp swung on to
-        // its `light` point over `turn` seconds, its beam drawn out to end
-        // there and tightened (ambient.js beamReach), and back to sweeping
-        // after.
-        const watch = titans.find((titan) => titan.lit && titan.living) || null;
-        lean = Math.max(0, Math.min(1, lean + (watch ? 1 : -1) * delta / L.turn));
-        if (watch) watched = watch.light || watch.chest;
-        const u = Math.min(1, lean);
-        const glare = 1 + (L.glare - 1) * u * u * (3 - 2 * u);
+        // The searchlights, the radar and the windsock. The lamps sweep the
+        // sky whatever the line is doing (config `searchlights`: their lock
+        // on to the Apex is gone, Steve, 2026-11-27).
         beams = lights.map((one, i) => {
-            const aim = beamOn(i, time, L, watched, lean, config.world.ridge.top);
-            const reach = beamReach(i, watched, lean, L, config.world.ridge.top);
+            const aim = beamAim(i, time, L);
             one.lamp.rotation.set(aim.pitch, -aim.yaw, 0);
-            const across = reach.far / L.radius[1];
-            one.beam.scale.set(across, across, reach.length / L.length);
             const share = on && !lightLost(i, losses, A.losses) ? beamShare(dark, L) : 0;
             one.beam.visible = share > 0;
-            one.beam.material.color.copy(beamColor).multiplyScalar(share * glare);
-            return { yaw: aim.yaw, pitch: aim.pitch, length: reach.length, far: reach.far };
+            one.beam.material.color.copy(beamColor).multiplyScalar(share);
+            return { yaw: aim.yaw, pitch: aim.pitch };
         });
         radar.rotation.y = radarTurn(time, A.radar);
         const hang = windsockAt(time, wind, S);
@@ -665,12 +651,8 @@ export function createAmbientView(scene, config, { mobile = false, motes = null 
         },
         state: () => ({
             hush: quiet,
-            // How far the lamps have swung on to a titan the line lights,
-            // each beam as drawn (`{ yaw, pitch, length, far }`), the point
-            // they light, and the titan the guns are on.
-            lean,
+            // Where each lamp's beam points, and the titan the guns are on.
             beams: beams.map((beam) => ({ ...beam })),
-            lit: watched ? watched.slice() : null,
             aimedAt,
             // Whether the transport is drawn this frame.
             transport: flown,

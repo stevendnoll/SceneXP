@@ -1369,24 +1369,18 @@ export const TITAN_CONFIG = Object.freeze({
             spots: [{ x: -112, z: -3, bearing: -0.35 }, { x: 116, z: -3, bearing: 0.4 }],
             length: 560, radius: [0.7, 30], fade: 0.12, sides: 14, swing: 0.55, pitch: [0.3, 0.75], rate: [0.19, 0.13],
             color: 0xcfe0ff, dim: 0.06, bright: 0.42,
-            // Each lamp stands `lift` meters over the berm, and swings from
-            // its sweep on to a titan the line lights (the Apex breaking
-            // ground, config `entrance.lights`) over `turn` seconds, and back.
+            // Each lamp stands `lift` meters over the berm.
             //
-            // ON A TITAN THE BEAM REACHES IT (Steve's QA, 2026-11-27: the
-            // lights "stay on the final titan for too long and they don't
-            // look quite right"). Measured: the beams were 560 meters and the
-            // Apex 715 off, so each stopped 110 to 165 meters short in the
-            // air; aimed at its pit, each beam's far end (60 meters across)
-            // ran into the field 175 to 250 meters out; and the aim dropped 40
-            // meters and came back as the line's point moved from the head to
-            // the chest. Now a lamp lights its face (`face` meters under the
-            // top of its head), never lower than `floor` meters over the
-            // plain (so it waits over the pit, then rises with the face,
-            // without a jump), and its beam is drawn out to END AT THAT POINT and
-            // tightened to `focus` meters across its far end, `glare` times
-            // as bright, as it swings on (ambient.js beamReach).
-            lift: 1.4, turn: 1.2, floor: 40, face: 8, focus: 12, glare: 1.5
+            // THEY NEVER LEAVE THE SKY. Through T9d both lamps swung down on
+            // to the Apex as it broke ground, and on Steve's QA (2026-11-27:
+            // "too long", "they don't look quite right") they were shortened,
+            // drawn out to end on its face and tightened. That looked "almost
+            // worse", and the reason is where they stand: a lamp on the berm
+            // is at the seat's own height, so any beam on a titan 700 meters
+            // off is all but level from the seat, a bar across the picture
+            // and not a cone. Steve: "Maybe we just skip having the
+            // spotlights lock in". They sweep, whatever the line is doing.
+            lift: 1.4
         },
         // The radar on the control tower: one turn in this many seconds.
         radar: { size: [10, 3, 1.1], lift: 2.4, turn: 5, color: 0x9a968d },
@@ -1745,16 +1739,10 @@ export const TITAN_CONFIG = Object.freeze({
     // wails from where it stands on the line (`siren`), the seat takes a
     // tremor of `tremor` as it breaks the ground and each moment of its climb
     // lands `heavier` times as hard, and every gun on the line is on it
-    // while it climbs and for `hold` seconds after. THE SEARCHLIGHTS ARE ON
-    // IT FOR `lights` SECONDS from its release (Steve's QA, 2026-11-27: they
-    // stayed "on the final titan for too long"; they were on it for its
-    // whole climb and the hold, 14.6 seconds, and off their sweep for
-    // about 17): they pick it up as it breaks ground and follow its face
-    // up out of the pit, then go back to sweeping (config `searchlights`).
-    // EIGHT, NOT SIX: the Apex's surge out of the pit is between six and
-    // eight seconds (its head from about 66 meters to 152), and lamps that
-    // let go at six left it just as it rose.
-    entrance: { hold: 4, tremor: 0.4, heavier: 2, siren: [116, 14, -3], lights: 8 },
+    // while it climbs and for `hold` seconds after. The searchlights keep
+    // their sweep (Steve, 2026-11-27: their lock on to it is gone, config
+    // `searchlights`).
+    entrance: { hold: 4, tremor: 0.4, heavier: 2, siren: [116, 14, -3] },
 
     // THE OTHER FIGHT (farfight.js, farfightview.js; Steve, 2026-11-25:
     // "another titan fighting another group of soldiers in the
