@@ -1928,26 +1928,55 @@ export const TITAN_CONFIG = Object.freeze({
     // pass `across` meters long at `height`, at `speed`, across the line of
     // sight (the side they come from taken by turns), over a ZONE `zone.out`
     // meters beyond the arena's middle. Each puts out `jumpers`, `gap`
-    // seconds apart, the middle one where he will land in the zone.
+    // seconds apart give or take `late`, the middle of the stick where it
+    // will land in the zone. A phone puts out `thin` of them (at least 3).
     //
-    // A JUMPER: falls free for `freefall` seconds, carried on by the plane's
-    // speed and slowed by the air (`carry`, per second); his canopy opens
-    // over `open` seconds, and he comes down at `sink` meters a second,
-    // drifting downwind `drift` meters a second at full wind and swaying
-    // `sway` radians; on the ground his canopy collapses over `land` seconds
-    // and he is gone `linger` after. Drawn `scale` times life, as the
-    // helicopters are, or a canopy a kilometer off is a speck. A phone puts
-    // out `thin` of them.
+    // FEWER, AND NO TWO ALIKE (Steve's QA, 2026-11-29: "There are too many
+    // paratroopers", and "Their descents seem too uniform"): 9 a stick, 18
+    // a drop, became 4 and 8, and each man draws his own from every range
+    // here (drops.js traitsOf), so a stick spreads out top to bottom and
+    // lands over twenty seconds or so instead of in one rigid line.
+    //
+    // A JUMPER: falls free for his `freefall` seconds, carried on by the
+    // plane's speed and slowed by the air (`carry`, per second); his canopy
+    // fills over his `open` seconds and brakes him to his `sink` (meters a
+    // second, a heavier man faster), and he comes down drifting downwind
+    // `drift` meters a second at full wind, gliding off the line at up to
+    // `glide`, his canopy turning at up to `spin` radians a second, and
+    // swinging under it as far as his `sway` (radians) at `swing` radians a
+    // second round an ellipse `cone` as wide as it is long, still by the
+    // last `settle` seconds. On the ground his canopy collapses over `land`
+    // seconds and he is gone `linger` after.
+    //
+    // HOW FAR APART: a man's place in the stick is `gap` x `speed` meters
+    // from the next (85), and `late`, `glide` and `aside` are kept small
+    // enough that no two canopies, drawn at `scale`, ever pass through each
+    // other (tests/titan-drops holds it over many drops).
+    //
+    // DRAWN LARGER THAN LIFE, `scale` times (2.2, then 2.5 at Steve's word
+    // on 2026-11-29: "let's go ahead and make the paratroopers a little
+    // larger than life"), as the helicopters are, or a canopy a kilometer
+    // off is a speck; the man `jumper.big` times more again, as at the zone
+    // even at full zoom he is only a dozen pixels tall. His CANOPY is
+    // `radius` meters at its widest, `height` from skirt to crown (rounder
+    // than the flattened half ball it was), its skirt `lift` meters over his
+    // feet, in `gores` panels; each man's is his own `size` of it. His LINES
+    // (`lines.count`) run from his hands to the skirt, drawn a pixel wide at
+    // any distance, so man and canopy always read as one thing.
     drops: {
         first: 70, every: [150, 230], seed: 8831,
         planes: 2, trail: 140, aside: 45, across: 1500, height: 380, speed: 85,
         zone: { out: 70 },
-        jumpers: 9, gap: 0.65, thin: 0.6,
-        freefall: 2.2, carry: 1.2, open: 1.4, sink: 5.5, drift: 1.2, sway: 0.12, land: 2.5, linger: 4,
-        scale: 2.2,
+        jumpers: 4, gap: 1.0, late: 0.15, thin: 0.75,
+        freefall: [1.7, 2.8], carry: 1.2, open: [1.0, 1.8], sink: [4.6, 6.4],
+        drift: 1.2, glide: 0.1, spin: 0.12,
+        sway: [0.06, 0.18], swing: [0.8, 1.2], cone: [0.15, 0.6], settle: 3,
+        land: 2.5, linger: 4,
+        scale: 2.5,
         plane: { length: 30, span: 40, body: 4.4, chord: 4.6, tail: 15, fin: 7, scale: 1.3, color: 0x4f5446 },
-        canopy: { radius: 3.6, height: 2.1, color: 0xd9d2bd },
-        jumper: { size: [0.55, 1.8, 0.4], color: 0x4a4f3c }
+        canopy: { radius: 3.9, height: 3.2, lift: 8.5, gores: 16, size: [0.95, 1.05], color: 0xd9d2bd },
+        lines: { count: 8, color: 0x8f8a7a, opacity: 0.6 },
+        jumper: { big: 1.2, color: 0x5f6648, boot: 0x2b2a27, face: 0xa8846a, hand: 0x3a3a32 }
     },
 
     // ---- TANKS ON THE FLANKS (armor.js, armorview.js) ------------------------------
