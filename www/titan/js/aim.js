@@ -158,6 +158,13 @@ export function isTap(milliseconds, travel, tap) {
     return milliseconds >= 0 && milliseconds <= tap.seconds * 1000 && travel <= tap.travel;
 }
 
+/** Whether Space presses `target`: a button, a link, or a box to tick. */
+export function pressable(target) {
+    const tag = target && target.tagName ? String(target.tagName).toUpperCase() : '';
+    if (tag === 'BUTTON' || tag === 'A' || tag === 'SUMMARY') return true;
+    return tag === 'INPUT' && ['button', 'submit', 'reset', 'checkbox', 'radio'].includes(String(target.type || '').toLowerCase());
+}
+
 /**
  * Whether a key press belongs to its target and not to the gun: a form
  * control, something editable, or anything inside an open modal card. A
@@ -251,6 +258,16 @@ export function createAim({
             return;
         }
         const key = keyOf(event.code);
+        // A HELD TRIGGER NEVER PRESSES A BUTTON (the accessibility sweep,
+        // 2026-11-29). Firing with Space, a visitor is often holding it as
+        // the last titan falls, and the ending's Skip takes the focus. A
+        // browser presses a focused button on the key's release if its
+        // repeats reached it, so letting go of the trigger skipped the
+        // ending. A repeat is never a press begun on the button itself.
+        if (key === 'fire' && event.repeat && pressable(event.target)) {
+            event.preventDefault();
+            return;
+        }
         if (!key || event.defaultPrevented || !isActive()) return;
         if (keyBelongsElsewhere(event.target, key)) return;
         // Space would otherwise scroll, or press whatever had focus last.

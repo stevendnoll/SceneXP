@@ -365,14 +365,24 @@ export function createAnnouncer(gap, keep = 3) {
 
 /**
  * The sentences a batch of the rules' events is worth (PRD 18.5): a titan
- * breaking out of the ground and then emerging, and from which side, the emplacement's health at each quarter, a
- * call made or why it was refused, a strike landing, an icon appearing, and
- * the result.
- * `context` is `{ titans, maxHealth, healthBefore, total }`.
+ * breaking out of the ground and then emerging, and from which side, the
+ * emplacement's health at each quarter, a call made or why it was refused,
+ * a strike landing, an icon appearing, a titan down and the transport it
+ * let away, and the result.
+ * `context` is `{ titans, maxHealth, healthBefore, total, felled }`, with
+ * `felled` how many are down once the batch is over (without it, a titan
+ * down is said without its count).
+ *
+ * A TITAN DOWN IS SAID (the accessibility sweep, 2026-11-29). It was only
+ * shown, in the notice under the reticle, so somebody listening heard every
+ * titan arrive and never one fall. Said as the notice says it, under one
+ * topic, so two falls close together are told as the later.
  */
 export function sentencesFor(events, context) {
     const out = [];
     let health = context.healthBefore;
+    const deaths = events.filter((event) => event.type === 'death').length;
+    let fallen = 0;
     for (const event of events) {
         if (event.type === 'breach' && event.moment === 'crack') {
             // Told as it breaks the ground, which is when it can be seen.
@@ -404,6 +414,10 @@ export function sentencesFor(events, context) {
             out.push({ text: blastText(event.kind, event.hurt.length), topic: 'hazard' });
         } else if (event.type === 'icon-shown') {
             out.push({ text: shownText(event.weapon, sideOf(Math.atan2(event.point[0], -event.point[2]))) });
+        } else if (event.type === 'death') {
+            fallen += 1;
+            const felled = Number.isFinite(context.felled) ? context.felled - (deaths - fallen) : null;
+            out.push({ text: felled === null ? 'Titan down.' : awayText(felled, context.total), topic: 'down' });
         } else if (event.type === 'result') {
             out.push({ text: resultLine(event), urgent: true });
         }
@@ -807,10 +821,13 @@ export function createHud({ doc, config, touch = false, foggy = config.fog.on !=
         for (const one of sentences) announcer.say(one.text, one);
     }
 
-    /** Let the live region say its next sentence, if it is time. */
+    /** Let the live region say its next sentence, if it is time. A sentence
+     *  the same as the last ("Rubble shot down.") is changed by a space a
+     *  screen reader does not say, or it would not be said again: a live
+     *  region speaks when its words change. */
     function tick(now) {
         const words = announcer.next(now);
-        if (words && el.live) el.live.textContent = words;
+        if (words && el.live) el.live.textContent = words === el.live.textContent ? `${words}\u00a0` : words;
     }
 
     return { show, reset, update, mark, notice, prompt, zoom, speak, tick, touch, pool: POOL };

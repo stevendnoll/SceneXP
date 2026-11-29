@@ -896,7 +896,7 @@ describe('the page carries what the scene and the site need', () => {
     });
 
     test('FOUR REAL DIALOGS, each named by its own title, and hidden by a rule that takes them out of the layout', () => {
-        const dialogs = [...visible.matchAll(/<div id="([a-z]+)-card" class="td-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="([a-z-]+)">/g)];
+        const dialogs = [...visible.matchAll(/<div id="([a-z]+)-card" class="td-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="([a-z-]+)"(?: aria-describedby="[a-z-]+")?>/g)];
         expect(dialogs.map((m) => m[1])).toEqual(CARDS);
         for (const [, card, title] of dialogs) {
             expect([card, new RegExp(`<h2 id="${title}" class="td-title">`).test(visible)]).toEqual([card, true]);
@@ -949,7 +949,7 @@ describe('the page carries what the scene and the site need', () => {
         expect(visible).toMatch(/<button id="fire-btn" class="fire-btn" type="button" aria-label="Fire">/);
         expect(visible).toMatch(/<button id="pause-btn" class="ui-float menu-btn" type="button" title="Pause \(Esc\)" aria-label="Pause">/);
         expect(visible).toMatch(/<canvas id="game-canvas" role="img" aria-label="[^"]{20,}">/);
-        for (const [call, key, label] of [['ammo', 'R', 'Request ammunition'], ['repair', 'F', 'Call for repairs'], ['air', 'G', 'Call air support on the reticle']]) {
+        for (const [call, key, label] of [['ammo', 'R', 'Ammo: request ammunition'], ['repair', 'F', 'Repair: call for repairs'], ['air', 'G', 'Air: call air support on the reticle']]) {
             const button = visible.match(new RegExp(`<button id="call-${call}" class="call-btn" type="button" aria-label="${label}">([\\s\\S]*?)</button>`));
             expect([call, Boolean(button)]).toEqual([call, true]);
             expect(button[1]).toContain(`<span class="call-key" aria-hidden="true">${key}</span>`);

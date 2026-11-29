@@ -1290,8 +1290,9 @@ function setChromeVisible(on) {
     if (el['sound-btn']) el['sound-btn'].classList.toggle('visible', on && run);
 }
 
-/** Put one card up (or none), and focus its primary action. */
-function showCard(name) {
+/** Put one card up (or none), and focus its primary action, or `focus` (an
+ *  id) when a card is come back to from another. */
+function showCard(name, { focus = null } = {}) {
     state.card = name;
     // The briefing fades in only as the opening hands over to it, and the
     // end card only as an ending does.
@@ -1304,7 +1305,7 @@ function showCard(name) {
     if (name) {
         // The cursor is not held captive behind a card.
         releaseMouse();
-        const first = el[FIRST[name]];
+        const first = el[focus || FIRST[name]] || el[FIRST[name]];
         if (first && first.focus) first.focus();
     } else if (document.activeElement && document.activeElement.blur) {
         // Space is the trigger. It must not press whatever was focused last.
@@ -1338,11 +1339,18 @@ function chosenLevel() {
 /** The volume as the settings card says it. */
 const volumeText = (volume) => `${Math.round(volume * 100)}%`;
 
+/** The volume slider says its value as the card shows it ("55%"), not as
+ *  the fraction it holds ("0.55"). */
+function sayVolume() {
+    if (el['sound-volume'] && el['sound-volume'].setAttribute) el['sound-volume'].setAttribute('aria-valuetext', volumeText(settings.volume));
+}
+
 function fillSettings() {
     if (el['look-speed']) el['look-speed'].value = String(settings.lookSpeed);
     setText('look-speed-value', settings.lookSpeed.toFixed(1));
     if (el['sound-volume']) el['sound-volume'].value = String(settings.volume);
     setText('sound-volume-value', volumeText(settings.volume));
+    sayVolume();
     if (el['invert-look']) el['invert-look'].checked = settings.invert;
     if (el['calm-effects']) el['calm-effects'].checked = settings.calm;
     if (el['show-prompts']) el['show-prompts'].checked = settings.prompts;
@@ -1362,6 +1370,7 @@ function readSettings() {
     settings = store.settings();
     setText('look-speed-value', settings.lookSpeed.toFixed(1));
     setText('sound-volume-value', volumeText(settings.volume));
+    sayVolume();
     applySettings();
 }
 
@@ -1374,12 +1383,6 @@ function applySettings() {
 // The device's own wish for less motion, asked for once and then read.
 let reducedMotion = null;
 
-/**
- * Whether effects are to be calm: the visitor's setting, or the device's.
- * WHAT IT CALMS: the seat does not shake, the light that comes up out of a
- * breach is not shown, every splash and cloud of dust is thinned, a muzzle
- * does not flash, and the background as a whole is a fraction of itself.
- */
 /** Which helicopters this page draws (lineview.js), so the rules can strike
  *  only those: a phone's two, every one, or none with the background off. */
 function helisDrawn() {
@@ -1387,6 +1390,12 @@ function helisDrawn() {
     return state.mobile ? 'phone' : 'all';
 }
 
+/**
+ * Whether effects are to be calm: the visitor's setting, or the device's.
+ * WHAT IT CALMS: the seat does not shake, the light that comes up out of a
+ * breach is not shown, every splash and cloud of dust is thinned, a muzzle
+ * does not flash, and the background as a whole is a fraction of itself.
+ */
 function isCalm() {
     if (reducedMotion === null && typeof window !== 'undefined' && window.matchMedia) {
         reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -1401,6 +1410,14 @@ function openSettings(from) {
 }
 
 // ---- The sound ------------------------------------------------------------------
+
+/** Whether `target` is on one of the cards (`.td-dialog`). */
+export function onCard(target) {
+    for (let node = target; node; node = node.parentElement) {
+        if (node.classList && node.classList.contains && node.classList.contains('td-dialog')) return true;
+    }
+    return false;
+}
 
 /**
  * Whether a key pressed here belongs to a box being typed into, and not to
@@ -1749,9 +1766,14 @@ function setupEventListeners(signal) {
     installCardScrollReset({ signal });
 
     // Keep the view from being pinch-zoomed by iOS Safari, which ignores
-    // user-scalable=no. Safari-only gesture events, this page only.
+    // user-scalable=no (Safari-only gesture events). NOT ON A CARD (the
+    // accessibility sweep, 2026-11-29): its words are for reading, and a
+    // visitor who needs them larger pinches them larger (WCAG 1.4.4). The
+    // game's own pinch, the sight's zoom, is on the view (aim.js).
     ['gesturestart', 'gesturechange', 'gestureend'].forEach((type) =>
-        document.addEventListener(type, (e) => e.preventDefault(), { passive: false, signal }));
+        document.addEventListener(type, (e) => {
+            if (!onCard(e.target)) e.preventDefault();
+        }, { passive: false, signal }));
 
     // A press that begins or resumes a run is also the moment a browser
     // will let the sound start or wake (audio.js `wake`), so each of them
@@ -1777,7 +1799,9 @@ function setupEventListeners(signal) {
     on('pause-settings-btn', 'click', () => openSettings('pause'));
     on('settings-done-btn', 'click', () => {
         readSettings();
-        showCard(settingsFrom === 'pause' ? 'pause' : 'briefing');
+        // Back to the card it came from, and to the button that opened it.
+        const back = settingsFrom === 'pause' ? 'pause' : 'briefing';
+        showCard(back, { focus: `${back}-settings-btn` });
     });
     for (const id of ['look-speed', 'invert-look', 'calm-effects', 'show-prompts', 'sound-volume']) {
         on(id, 'input', () => readSettings());
@@ -2104,7 +2128,7 @@ function handle(events, healthBefore) {
         }));
     }
     hud.speak(sentencesFor(events, {
-        titans: sim.state.titans, maxHealth: sim.state.maxHealth, healthBefore, total: sim.state.total
+        titans: sim.state.titans, maxHealth: sim.state.maxHealth, healthBefore, total: sim.state.total, felled: sim.state.felled
     }));
 }
 

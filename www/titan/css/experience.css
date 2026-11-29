@@ -14,6 +14,17 @@
    own hidden rule.
    ============================================================ */
 
+/* ---- The chip ----------------------------------------------------------------
+   WORDS OVER THE VIEW SIT ON THIS (the accessibility sweep, 2026-11-29). The
+   view behind a word can be anything from the night bay to the sun's glare,
+   so the chip is dark enough that the HUD's lightest and dimmest text both
+   read against it at 4.5 to 1 with PURE WHITE behind it: the brightest any
+   frame can be. At 0.62 the dim labels fell to 3.2 to 1 over a pale sky
+   (tests/titan-a11y reads this and measures it). */
+:root {
+    --td-chip: rgba(28, 18, 10, 0.75);
+}
+
 /* ---- What hides -------------------------------------------------------------
    Each of these sets a display of its own, which outranks the browser's
    rule for [hidden], so each needs its own way of being gone. */
@@ -155,7 +166,7 @@
 .hud-notice,
 .hud-strike,
 .focus-bar {
-    background: rgba(28, 18, 10, 0.62);
+    background: var(--td-chip);
     border: 1px solid rgba(var(--ui-accent-rgb), 0.38);
     border-radius: 8px;
 }
@@ -190,6 +201,16 @@
     margin-left: 5px;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
+}
+
+/* A titan's number and an edge marker's name sit straight on the view, so
+   each has a chip of its own. They were light words with a soft shadow, and
+   over a pale sky they could not be read. */
+.titan-bar .bar-number,
+.edge-label {
+    padding: 0 4px;
+    background: var(--td-chip);
+    border-radius: 4px;
 }
 
 /* A titan's bar. Placed by hud.js with a transform, from the top left
@@ -273,7 +294,7 @@
     font-weight: 700;
     letter-spacing: 0.05em;
     text-transform: uppercase;
-    background: rgba(28, 18, 10, 0.62);
+    background: var(--td-chip);
     border: 1px solid rgba(var(--ui-accent-rgb), 0.38);
     border-radius: 8px;
 }
@@ -482,7 +503,7 @@
     font-weight: 600;
     letter-spacing: 0.12em;
     color: var(--ui-title);
-    background: rgba(var(--ui-accent-rgb), 0.28);
+    background: linear-gradient(rgba(var(--ui-accent-rgb), 0.22), rgba(var(--ui-accent-rgb), 0.22)), var(--td-chip);
     border: 2px solid rgba(var(--ui-accent-rgb), 0.85);
     border-radius: 50%;
     align-items: center;
@@ -495,7 +516,12 @@
 }
 
 .fire-btn:active {
-    background: rgba(var(--ui-accent-rgb), 0.5);
+    background: linear-gradient(rgba(var(--ui-accent-rgb), 0.5), rgba(var(--ui-accent-rgb), 0.5)), var(--td-chip);
+}
+
+.fire-btn:focus-visible {
+    outline: 3px solid var(--ui-title);
+    outline-offset: 2px;
 }
 
 .is-touch .fire-btn.visible {
@@ -521,7 +547,7 @@
     font-weight: 600;
     letter-spacing: 0.08em;
     color: var(--ui-title);
-    background: rgba(var(--ui-accent-rgb), 0.24);
+    background: linear-gradient(rgba(var(--ui-accent-rgb), 0.16), rgba(var(--ui-accent-rgb), 0.16)), var(--td-chip);
     border: 2px solid rgba(var(--ui-accent-rgb), 0.55);
     border-radius: 12px;
     z-index: 110;
@@ -532,7 +558,7 @@
 }
 
 .zoom-btn:active {
-    background: rgba(var(--ui-accent-rgb), 0.5);
+    background: linear-gradient(rgba(var(--ui-accent-rgb), 0.5), rgba(var(--ui-accent-rgb), 0.5)), var(--td-chip);
 }
 
 .zoom-btn:focus-visible {
@@ -543,7 +569,6 @@
 .zoom-btn-value {
     font-variant-numeric: tabular-nums;
     letter-spacing: 0;
-    color: var(--ui-subtitle);
 }
 
 .is-touch .zoom-btn.visible {
@@ -578,7 +603,7 @@
     font-weight: 600;
     letter-spacing: 0.08em;
     color: var(--ui-title);
-    background: rgba(28, 18, 10, 0.62);
+    background: var(--td-chip);
     border: 1px solid rgba(var(--ui-accent-rgb), 0.55);
     border-radius: 8px;
     cursor: pointer;
@@ -634,13 +659,13 @@
     height: 54px;
     padding: 0;
     font-size: 0.7rem;
-    background: rgba(var(--ui-accent-rgb), 0.24);
+    background: linear-gradient(rgba(var(--ui-accent-rgb), 0.16), rgba(var(--ui-accent-rgb), 0.16)), var(--td-chip);
     border-width: 2px;
     border-radius: 12px;
 }
 
 .is-touch .call-btn:active {
-    background: rgba(var(--ui-accent-rgb), 0.5);
+    background: linear-gradient(rgba(var(--ui-accent-rgb), 0.5), rgba(var(--ui-accent-rgb), 0.5)), var(--td-chip);
 }
 
 .is-touch .call-btn.unavailable {

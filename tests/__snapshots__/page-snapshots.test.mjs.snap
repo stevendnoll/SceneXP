@@ -8142,7 +8142,7 @@ html [data-ui-theme="ember" lang="en"]
     link [href="../shared/js/people-1.0.0.min.js" rel="modulepreload"]
     link [href="favicon.svg?v=2" rel="icon" type="image/svg+xml"]
     link [href="../shared/css/styles-1.0.0.min.css?v=7" rel="stylesheet"]
-    link [href="css/experience.min.css?v=14" rel="stylesheet"]
+    link [href="css/experience.min.css?v=15" rel="stylesheet"]
     noscript
       link [href="../shared/css/no-js-1.0.0.min.css" rel="stylesheet"]
   body
@@ -8153,7 +8153,7 @@ html [data-ui-theme="ember" lang="en"]
         p
           "This is a 3D game, and it needs JavaScript to run. You man a heavy gun at the end of a runway, across the water from a fallen city. Everyone got out of the city in time, and the last of them are flying out from the field behind you. Titans as tall as skyscrapers climb out of the ground and come down the runway, one at a time at first, throwing rubble that you can shoot out of the air. Every titan you bring down lets another transport away, and your job is to hold the line."
         p
-          "You aim with the mouse, the arrow keys or a thumb, and hold the trigger to fire. A radio brings ammunition, repairs and air support, a few calls at a time. There are three difficulties, and a Chaos mode with three times the titans and a rocket launcher that never runs out. The game is still being built, and this page is an early look at it. SceneXP is a home for 3D experiences that run right in your browser."
+          "You aim with the mouse, the arrow keys or a thumb, and hold the trigger to fire. A radio brings ammunition, repairs and air support, a few calls at a time. There are three difficulties, and a Chaos mode with twenty-seven titans, eight at a time, and a rocket launcher that never runs out. The game is still being built, and this page is an early look at it. SceneXP is a home for 3D experiences that run right in your browser."
         nav [aria-label="Site sections"]
           ul
             li
@@ -8244,17 +8244,17 @@ html [data-ui-theme="ember" lang="en"]
       span#zoom-value-btn.zoom-btn-value [aria-hidden="true"]
         "1.0&times;"
     div#call-buttons.call-buttons
-      button#call-ammo.call-btn [aria-label="Request ammunition" type="button"]
+      button#call-ammo.call-btn [aria-label="Ammo: request ammunition" type="button"]
         span.call-key [aria-hidden="true"]
           "R"
         span.call-name [aria-hidden="true"]
           "AMMO"
-      button#call-repair.call-btn [aria-label="Call for repairs" type="button"]
+      button#call-repair.call-btn [aria-label="Repair: call for repairs" type="button"]
         span.call-key [aria-hidden="true"]
           "F"
         span.call-name [aria-hidden="true"]
           "REPAIR"
-      button#call-air.call-btn [aria-label="Call air support on the reticle" type="button"]
+      button#call-air.call-btn [aria-label="Air: call air support on the reticle" type="button"]
         span.call-key [aria-hidden="true"]
           "G"
         span.call-name [aria-hidden="true"]
@@ -8278,11 +8278,11 @@ html [data-ui-theme="ember" lang="en"]
     div#intro-caption.intro-caption [aria-hidden="true"]
       p.intro-caption-line#intro-caption-line
     p#intro-announce.sr-only [aria-live="polite" role="status"]
-    div#briefing-card.td-dialog.hidden [aria-labelledby="briefing-title" aria-modal="true" role="dialog"]
+    div#briefing-card.td-dialog.hidden [aria-describedby="briefing-premise" aria-labelledby="briefing-title" aria-modal="true" role="dialog"]
       div.td-card
         h2#briefing-title.td-title
           "TITAN DEFENSE"
-        p.td-premise
+        p#briefing-premise.td-premise
           "Titans as tall as skyscrapers are breaking out of the ground and coming down the runway. The last transports are still getting people out, and you are on the gun that covers them."
         ul.td-how
           li#how-1
@@ -8338,7 +8338,7 @@ html [data-ui-theme="ember" lang="en"]
           "Controls and settings"
         a#explore-link.td-link [href="/"]
           "More 3D worlds to explore at SceneXP.com"
-    div#pause-card.td-dialog.hidden [aria-labelledby="pause-title" aria-modal="true" role="dialog"]
+    div#pause-card.td-dialog.hidden [aria-describedby="pause-summary" aria-labelledby="pause-title" aria-modal="true" role="dialog"]
       div.td-card
         h2#pause-title.td-title
           "Holding fire"
@@ -8431,7 +8431,7 @@ html [data-ui-theme="ember" lang="en"]
               "Show tips while playing"
         button#settings-done-btn.td-primary [type="button"]
           "Done"
-    div#end-card.td-dialog.hidden [aria-labelledby="end-title" aria-modal="true" role="dialog"]
+    div#end-card.td-dialog.hidden [aria-describedby="end-summary" aria-labelledby="end-title" aria-modal="true" role="dialog"]
       div.td-card
         h2#end-title.td-title
           "The line held"

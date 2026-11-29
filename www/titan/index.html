@@ -188,7 +188,7 @@
     <link rel="icon" type="image/svg+xml" href="favicon.svg?v=2">
 
     <link rel="stylesheet" href="../shared/css/styles-1.0.0.min.css?v=7">
-    <link rel="stylesheet" href="css/experience.min.css?v=14">
+    <link rel="stylesheet" href="css/experience.min.css?v=15">
 
     <!-- When JS is off, the 3D scene can't run: swap in a static fallback layout.
          A <noscript> <link> is CSP-safe (no inline styles). -->
@@ -214,8 +214,8 @@
             <p>You aim with the mouse, the arrow keys or a thumb, and hold the
                 trigger to fire. A radio brings ammunition, repairs and air
                 support, a few calls at a time. There are three difficulties,
-                and a Chaos mode with three times the titans and a rocket
-                launcher that never runs out. The game is still being built, and this page is an early look
+                and a Chaos mode with twenty-seven titans, eight at a time,
+                and a rocket launcher that never runs out. The game is still being built, and this page is an early look
                 at it. SceneXP is a home for 3D experiences that run right in
                 your browser.</p>
             <nav aria-label="Site sections">
@@ -342,15 +342,17 @@
          nothing just now is drawn hollow with a broken edge (hud.js sets
          .unavailable and aria-disabled), and pressing it still says why.
          One that can do nothing all run (on Chaos, AMMO and REPAIR) is not
-         shown at all (.hidden), and its key still says why. -->
+         shown at all (.hidden), and its key still says why. Each name
+         begins with the word on the button, so a visitor using voice
+         control can say "Ammo" and be heard (WCAG 2.5.3). -->
     <div id="call-buttons" class="call-buttons">
-        <button id="call-ammo" class="call-btn" type="button" aria-label="Request ammunition">
+        <button id="call-ammo" class="call-btn" type="button" aria-label="Ammo: request ammunition">
             <span class="call-key" aria-hidden="true">R</span><span class="call-name" aria-hidden="true">AMMO</span>
         </button>
-        <button id="call-repair" class="call-btn" type="button" aria-label="Call for repairs">
+        <button id="call-repair" class="call-btn" type="button" aria-label="Repair: call for repairs">
             <span class="call-key" aria-hidden="true">F</span><span class="call-name" aria-hidden="true">REPAIR</span>
         </button>
-        <button id="call-air" class="call-btn" type="button" aria-label="Call air support on the reticle">
+        <button id="call-air" class="call-btn" type="button" aria-label="Air: call air support on the reticle">
             <span class="call-key" aria-hidden="true">G</span><span class="call-name" aria-hidden="true">AIR</span>
         </button>
     </div>
@@ -407,14 +409,17 @@
     <!-- THE FOUR CARDS. Each is a real dialog, hidden with display:none
          (.td-dialog.hidden), so the shared focus trap, which finds the open
          card by whether it is laid out, holds Tab inside the one that is up
-         and lets go when none is. Only one is ever up. -->
+         and lets go when none is. Only one is ever up. Focus goes to its
+         primary action, so a screen reader hears the card's title and that
+         button: aria-describedby gives it the card's own words as well, so
+         the premise, the paused run and the result are heard, not skipped. -->
 
     <!-- The briefing: what this is, what to do, and how hard. Its button is
          the gesture a browser needs before it will hand over the mouse. -->
-    <div id="briefing-card" class="td-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="briefing-title">
+    <div id="briefing-card" class="td-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="briefing-title" aria-describedby="briefing-premise">
         <div class="td-card">
             <h2 id="briefing-title" class="td-title">TITAN DEFENSE</h2>
-            <p class="td-premise">Titans as tall as skyscrapers are breaking out of the ground and coming down the runway. The last transports are still getting people out, and you are on the gun that covers them.</p>
+            <p id="briefing-premise" class="td-premise">Titans as tall as skyscrapers are breaking out of the ground and coming down the runway. The last transports are still getting people out, and you are on the gun that covers them.</p>
             <ul class="td-how">
                 <li id="how-1"></li>
                 <li id="how-2"></li>
@@ -467,7 +472,7 @@
 
     <!-- Paused: by Escape, P, the button, a lost mouse, or a hidden tab.
          Everything stops, the run clock included. -->
-    <div id="pause-card" class="td-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+    <div id="pause-card" class="td-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title" aria-describedby="pause-summary">
         <div class="td-card">
             <h2 id="pause-title" class="td-title">Holding fire</h2>
             <p id="pause-summary" class="td-premise"></p>
@@ -532,7 +537,7 @@
     </div>
 
     <!-- The end: what happened, in plain words, and a few honest numbers. -->
-    <div id="end-card" class="td-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="end-title">
+    <div id="end-card" class="td-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="end-title" aria-describedby="end-summary">
         <div class="td-card">
             <h2 id="end-title" class="td-title">The line held</h2>
             <p id="end-summary" class="td-premise"></p>
