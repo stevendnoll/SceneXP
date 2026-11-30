@@ -2,7 +2,7 @@
 /**
  * config.js - the game's one plain settings object.
  *
- * Working title Titan Defense (specs/titan). The visitor mans a gun on a
+ * Ember Titans (specs/titan). The visitor mans a gun on a
  * berm across the end of a runway, and titans the size of skyscrapers walk
  * out of the fog and down it. Units are meters. The gun's pivot is the
  * origin, the visitor looks down the negative Z axis, +X is to their right,
@@ -2825,9 +2825,15 @@ export const TITAN_CONFIG = Object.freeze({
     // ---- Input ----------------------------------------------------------------
 
     aim: {
-        // Radians per pixel of mouse or finger travel.
+        // Radians per pixel of mouse or finger travel. A FINGER IS FOUR
+        // FIFTHS OF WHAT IT WAS (Steve's phone pass, 2026-11-29: "The
+        // default look sensitivity is a little too sensitive", on an iPhone
+        // and an Android phone). It was 0.0042, which swung the gun about 96
+        // degrees for a thumb across half a phone held sideways, and is now
+        // about 77. Only the finger: the mouse was not too fast, and the
+        // settings card's look speed still reads 1.0 on every device.
         mouse: 0.0016,
-        touch: 0.0042,
+        touch: 0.00336,
         // Keys: radians per second at full rate, and the seconds it takes a
         // held key to reach it, so a tap is a nudge and a hold is a sweep.
         keyRate: 1.05,

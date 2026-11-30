@@ -296,6 +296,41 @@ describe('the wiring', () => {
         expect(fire(button, 'contextmenu').defaultPrevented).toBe(true);
     });
 
+    test('A FINGER HELD ON THE VIEW OR THE TRIGGER STARTS NOTHING OF THE BROWSER\'S OWN (the iPhone\'s magnifier, Steve\'s phone pass 2026-11-29): the touch\'s start is canceled, live or not, and the drag still turns the gun', () => {
+        for (const isLive of [true, false]) {
+            live = isLive;
+            expect(['view', isLive, fire(canvas, 'touchstart', { cancelable: true }).defaultPrevented]).toEqual(['view', isLive, true]);
+            expect(['trigger', isLive, fire(button, 'touchstart', { cancelable: true }).defaultPrevented]).toEqual(['trigger', isLive, true]);
+        }
+        // The calls are clicked, and a canceled start would lose the click.
+        for (const call of CALLS) expect([call, fire(calls[call], 'touchstart', { cancelable: true }).defaultPrevented]).toEqual([call, false]);
+        // A start the browser will not let go of is left alone.
+        expect(fire(canvas, 'touchstart', { cancelable: false }).defaultPrevented).toBe(false);
+        // The canceled start takes nothing from the finger that follows it.
+        live = true;
+        fire(canvas, 'touchstart', { cancelable: true });
+        touch(canvas, 'pointerdown', 3, 0, 0);
+        touch(canvas, 'pointermove', 3, 25, -10);
+        expect(aim.state.yaw).toBeCloseTo(25 * AIM.touch, 12);
+        expect(aim.state.pitch).toBeCloseTo(10 * AIM.touch, 12);
+        fire(button, 'touchstart', { cancelable: true });
+        touch(button, 'pointerdown', 4);
+        expect(aim.update(0.016).fire).toBe(true);
+    });
+
+    test('THE CANCEL IS NOT PASSIVE, which a browser would ignore without a word (the stub does not care, so the options are read here)', () => {
+        const seen = [];
+        const probe = (name) => ({
+            addEventListener: (type, fn, opts) => { if (type === 'touchstart') seen.push([name, opts && opts.passive]); }
+        });
+        createAim({
+            canvas: probe('view'), fireButton: probe('trigger'), zoomButton: probe('sight'),
+            callButtons: { ammo: probe('ammo'), repair: probe('repair'), air: probe('air') },
+            sight: CONFIG.lens.zoom, seat: SEAT, aim: AIM, signal: controller.signal
+        });
+        expect(seen).toEqual([['view', false], ['trigger', false]]);
+    });
+
     test('a pause, and a window that loses focus, let go of everything', () => {
         key('keydown', 'ArrowRight');
         key('keydown', 'Space');

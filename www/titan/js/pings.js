@@ -1,6 +1,6 @@
 // © 2026 Continuum Commerce LLC. MIT licensed.
 /**
- * pings.js - what Titan Defense tells the site's usage log (TASKS T12,
+ * pings.js - what Ember Titans tells the site's usage log (TASKS T12,
  * PLANNING 14.4).
  *
  * THE SHARED PART SENDS THE PING, THIS FILE DECIDES WHAT IS IN IT, the way

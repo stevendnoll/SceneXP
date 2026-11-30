@@ -50,7 +50,9 @@
  *
  * Written to the shared library's rules (settings passed in, nothing
  * imported from the game's other modules), because the next game with a
- * fixed gun will want it. It moves to www/shared/js at release (TASKS T11).
+ * fixed gun will want it. It moves to www/shared/js in a pull request of
+ * its own, after the release (TASKS T11, left out of it on 2026-11-29 so
+ * the release changed nothing a visitor could not see).
  */
 
 /** Hold an aim inside the seat's limits. */
@@ -319,6 +321,25 @@ export function createAim({
     }, { passive: false });
 
     // ---- Touch --------------------------------------------------------------
+
+    // A FINGER HELD ON THE VIEW OR THE TRIGGER STARTS NOTHING OF THE
+    // BROWSER'S OWN (Steve's phone pass, 2026-11-29: a touch held on an
+    // iPhone sometimes brought up a magnifier). The page turns selection off
+    // and the canvas takes every touch (touch-action: none), but not every
+    // iOS version honors those at the start of a long press, so the start is
+    // canceled outright, as the site's other touch views do (the shared pan
+    // part). Pointer events come before the touch events they spawn, so the
+    // drag, the pinch and the tap below are untouched. What is lost is the
+    // click a touch would make, and nothing here listens for one: the
+    // trigger is held by its pointer, and the calls and the sight's button,
+    // which are clicked, are left alone. Not passive, or the cancel is
+    // ignored. Canceled whether or not the gun is live, since a long press
+    // during the opening is as unwanted as one during a run.
+    const keepTouch = (event) => {
+        if (event.cancelable !== false) event.preventDefault();
+    };
+    on(canvas, 'touchstart', keepTouch, { passive: false });
+    on(fireButton, 'touchstart', keepTouch, { passive: false });
 
     on(canvas, 'pointerdown', (event) => {
         if (event.pointerType === 'mouse' || !isActive()) return;

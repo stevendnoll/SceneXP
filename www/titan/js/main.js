@@ -1,6 +1,6 @@
 // © 2026 Continuum Commerce LLC. MIT licensed.
 /**
- * main.js - the orchestrator. Working title Titan Defense (specs/titan).
+ * main.js - the orchestrator. Ember Titans (specs/titan).
  *
  * MILESTONE T4: THE GAME IS COMPLETE IN BOXES. T2 made a complete run: a
  * briefing card, a difficulty, a run that can be won and lost, a pause, an
@@ -83,6 +83,7 @@ import { warmShaders } from '../../shared/js/warmup-1.0.0.min.js';
 import { installCardFocusTrap, installCardScrollReset, getProofOfWork } from '../../shared/js/boot-1.0.0.min.js';
 import { setProofHash, setMobile } from '../../shared/js/telemetry-1.0.0.min.js';
 import { installShare } from '../../shared/js/share-1.0.0.min.js';
+import { createPromoCard } from '../../shared/js/promo-1.0.0.min.js';
 import { loadCameo, hasSavedAvatar } from '../../shared/js/cameo-1.0.0.min.js';
 import {
     initGameState, transition, onStateChange, resetRun, disposeGameState
@@ -454,13 +455,32 @@ export function endSummary(outcome) {
  * shared share part). Null for no run at all, which shares the page alone.
  */
 export function shareText(outcome) {
-    if (!outcome) return 'Titan Defense, a browser game on SceneXP: hold the line against titans as tall as skyscrapers.';
+    if (!outcome) return 'Ember Titans, a browser game on SceneXP: hold the line against titans as tall as skyscrapers.';
     const level = levelName(outcome.difficulty);
     const titans = (count) => `${count} ${count === 1 ? 'titan' : 'titans'}`;
     if (outcome.result === 'won') {
-        return `The line held! I felled all ${titans(outcome.total)} on ${level} in ${clockText(outcome.time)}. Titan Defense is a browser game on SceneXP. Can you hold it?`;
+        return `The line held! I felled all ${titans(outcome.total)} on ${level} in ${clockText(outcome.time)}. Ember Titans is a browser game on SceneXP. Can you hold it?`;
     }
-    return `I felled ${outcome.felled} of ${titans(outcome.total)} on ${level} before the line fell. Titan Defense is a browser game on SceneXP. Can you hold it longer?`;
+    return `I felled ${outcome.felled} of ${titans(outcome.total)} on ${level} before the line fell. Ember Titans is a browser game on SceneXP. Can you hold it longer?`;
+}
+
+/**
+ * NEXT ON SCENEXP (TASKS T11): one named recommendation on the end card,
+ * over its link to the whole directory, the shared card every finished game
+ * on the site shows (shared/js/promo-1.0.0.js says why a name beats a
+ * directory). Which one is the promo part's to say. Built ONCE, at boot: it
+ * does not depend on how the run went, and its picture is lazy inside a card
+ * that is not laid out, so nothing is fetched before the end card is up.
+ * Returns the card's link, for its ping, or null when there is no host or
+ * nothing to recommend, and then the end card simply has no card.
+ */
+export function fillEndPromo(host) {
+    if (!host || (host.children && host.children.length)) return null;
+    const card = createPromoCard('titan');
+    if (!card) return null;
+    card.id = 'end-next-link';
+    host.appendChild(card);
+    return card;
 }
 
 /** A phone or a tablet, asked once. */
@@ -514,11 +534,12 @@ async function init() {
         'forget-best-btn', 'end-home-link', 'zoom-btn', 'sound-briefing', 'sound-pause', 'sound-btn',
         'sound-volume', 'sound-volume-value', 'skip-intro-btn', 'intro-caption', 'intro-caption-line', 'intro-announce',
         'skip-ending-btn', 'ending-shade', 'briefing-avatar-here', 'briefing-avatar-invite', 'make-avatar-link',
-        'end-share', 'end-share-status'
+        'end-share', 'end-share-status', 'end-promo'
     ];
     for (const id of ids) el[id] = document.getElementById(id);
     el.canvas = el['game-canvas'];
     if (!el.canvas || typeof THREE === 'undefined') return;
+    fillEndPromo(el['end-promo']);
 
     // THE VISITOR'S AVATAR, if one is saved (TASKS T12): fetched now, while
     // the rest is built, and waited for where the line is.
@@ -1833,16 +1854,20 @@ function setupEventListeners(signal) {
     // THE RESULT, HANDED ON (TASKS T12): the device's share sheet, else a
     // copied link, else an email, all the shared part's. The words are
     // asked for at the press, so they are this run's.
-    installShare(el['end-share'], () => ({ title: 'Titan Defense', text: shareText(result) }), {
+    installShare(el['end-share'], () => ({ title: 'Ember Titans', text: shareText(result) }), {
         status: el['end-share-status'],
         onShare: (how) => pings.ping('share', { kind: how, outcome: result ? result.result : '' }),
         signal
     });
-    // Leaving for the rest of the site, from each card, and for the avatar
-    // page. sendBeacon, because a page on its way out cancels an image ping.
+    // Leaving for the rest of the site, from each card, from the end card's
+    // recommendation, and for the avatar page. sendBeacon, because a page on
+    // its way out cancels an image ping.
     for (const [id, kind] of [['explore-link', 'briefing'], ['pause-home-link', 'pause'], ['end-home-link', 'end']]) {
         on(id, 'click', () => pings.pingFinal('explore-site', { kind }));
     }
+    // The recommendation is built at boot (fillEndPromo), not found by id.
+    const next = el['end-promo'] && el['end-promo'].children ? el['end-promo'].children[0] : null;
+    if (next) next.addEventListener('click', () => pings.pingFinal('explore-site', { kind: 'next' }), { signal });
     on('make-avatar-link', 'click', () => pings.pingFinal('make-avatar'));
 
     document.addEventListener('keydown', (event) => {

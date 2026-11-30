@@ -1,6 +1,6 @@
 // © 2026 Continuum Commerce LLC. MIT licensed.
 /**
- * What Titan Defense tells the usage log (www/titan/js/pings.js, TASKS T12,
+ * What Ember Titans tells the usage log (www/titan/js/pings.js, TASKS T12,
  * PLANNING 14.4).
  *
  * WHAT IS HELD, as the T11 plan wrote it down and T12 built it:
@@ -290,21 +290,21 @@ describe('a visitor at the page, as the log sees it', () => {
         dom.el('skip-ending-btn').click();
         dom.el('end-share').click();
         await flushAsync(10);
-        expect(shared.title).toBe('Titan Defense');
-        expect(shared.text).toMatch(/^I felled 0 of 5 titans on Easy before the line fell\. Titan Defense is a browser game on SceneXP\./);
+        expect(shared.title).toBe('Ember Titans');
+        expect(shared.text).toMatch(/^I felled 0 of 5 titans on Easy before the line fell\. Ember Titans is a browser game on SceneXP\./);
         expect(shared.url).toBe('https://www.scenexp.com/titan/');
         expect(params(of('share')[0])).toMatchObject({ kind: 'native', outcome: 'lost' });
         // The words follow the run.
         expect(main.shareText({ result: 'won', difficulty: 'medium', total: 13, felled: 13, time: 252 }))
-            .toBe('The line held! I felled all 13 titans on Medium in 4:12. Titan Defense is a browser game on SceneXP. Can you hold it?');
-        expect(main.shareText(null)).toMatch(/^Titan Defense, a browser game on SceneXP/);
+            .toBe('The line held! I felled all 13 titans on Medium in 4:12. Ember Titans is a browser game on SceneXP. Can you hold it?');
+        expect(main.shareText(null)).toMatch(/^Ember Titans, a browser game on SceneXP/);
         for (const words of [main.shareText({ result: 'lost', difficulty: 'chaos', total: 27, felled: 1, time: 30 }), main.shareText(null)]) {
             expect(words).not.toMatch(/[—;]/);
         }
         onlyLogged();
     });
 
-    test('leaving: for the site from each card, and for the avatar page, each by beacon, and the forgotten best times', async () => {
+    test('leaving: for the site from each card and from the end card\'s recommendation, and for the avatar page, each by beacon, and the forgotten best times', async () => {
         await boot();
         await flushAsync(10);
         dom.el('explore-link').click();
@@ -314,7 +314,8 @@ describe('a visitor at the page, as the log sees it', () => {
         dom.el('skip-ending-btn').click();
         dom.el('forget-best-btn').click();
         dom.el('end-home-link').click();
-        expect(of('explore-site').map((one) => [one.how, params(one).kind])).toEqual([['beacon', 'briefing'], ['beacon', 'end']]);
+        dom.el('end-promo').children[0].click();
+        expect(of('explore-site').map((one) => [one.how, params(one).kind])).toEqual([['beacon', 'briefing'], ['beacon', 'end'], ['beacon', 'next']]);
         expect(of('make-avatar').map((one) => one.how)).toEqual(['beacon']);
         expect(of('forget-bests')).toHaveLength(1);
         onlyLogged();

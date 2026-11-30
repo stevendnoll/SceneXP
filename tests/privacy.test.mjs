@@ -78,10 +78,10 @@ const PERSISTENT = {
     // Meme Studio's last meme (specs/meme M3, released 2026-10-28): the
     // template, captions, faces, and a friend's avatar when one is in it.
     'www/meme/js/state.js': 'the last meme made in Meme Studio, with a friend’s avatar if one is in it',
-    // Titan Defense (working title, specs/titan T2, 2026-11-23, unlisted):
+    // Ember Titans (specs/titan T2, 2026-11-23, released 2026-11-29):
     // the best winning time on each difficulty, the difficulty chosen last,
     // and the control settings, under three scenexp.titan keys.
-    'www/titan/js/store.js': 'the best times, the last difficulty and the control settings in Titan Defense'
+    'www/titan/js/store.js': 'the best times, the last difficulty and the control settings in Ember Titans'
 };
 
 /**
@@ -208,9 +208,9 @@ test('and the policy actually describes them, in words a visitor would use', () 
     expect(text).toMatch(/Whitestone Home Care sends a ping for each button you press/i);
     expect(text).toMatch(/never sends anything you typed, a price, a date or time, or the PIN itself/i);
 
-    // Titan Defense (specs/titan T2, 2026-11-23): only the seconds of a best
+    // Ember Titans (specs/titan T2, 2026-11-23): only the seconds of a best
     // time, the difficulty and the control settings, and how to clear the times.
-    expect(text).toMatch(/Titan Defense, a game that is still being built, keeps your fastest winning time on each difficulty, just the number of seconds/i);
+    expect(text).toMatch(/Ember Titans keeps your fastest winning time on each difficulty, just the number of seconds/i);
     expect(text).toMatch(/the difficulty you chose last and your control settings/i);
     expect(text).toMatch(/Forget my best times button on its end card/i);
 
@@ -279,7 +279,7 @@ const NAMED_IN_POLICY = {
     whitestone: 'Whitestone Home Care',
     derby: 'Derby Day',
     meme: 'Meme Studio',
-    titan: 'Titan Defense',
+    titan: 'Ember Titans',
 };
 
 test('every experience that keeps something is named in the policy', () => {

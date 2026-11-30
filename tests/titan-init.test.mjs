@@ -728,6 +728,29 @@ describe('main.js, booted without a browser', () => {
             expect(dom.el('end-summary').textContent).toMatch(/^It fell at titan 4 of 5\./);
             expect(dom.el('end-best').textContent).toBe('None yet');
         });
+
+        test('NEXT ON SCENEXP: the end card names one experience, Earth Defense, in the shared promo card, built once at boot with a lazy picture, ahead of the link to all of them', async () => {
+            const main = await boot({ hostname: 'localhost', search: '?end=won' });
+            expect(cardsUp()).toEqual(['end']);
+            const host = dom.el('end-promo');
+            expect(host.children).toHaveLength(1);
+            const card = host.children[0];
+            expect([card.tagName, card.className, card.id, card.href]).toEqual(['A', 'promo-card', 'end-next-link', '/earthdefense/']);
+            const art = card.children[0];
+            expect([art.loading, art.alt]).toEqual(['lazy', '']);
+            expect(card.textContent).toContain('Next on SceneXP');
+            expect(card.textContent).toContain('Earth Defense');
+            // Once: a host that has its card is left alone, and no host is no card.
+            expect(main.fillEndPromo(host)).toBeNull();
+            expect(host.children).toHaveLength(1);
+            expect(main.fillEndPromo(null)).toBeNull();
+            // On the page: inside the end card, after the share, before the link to all of them.
+            const page = await readFile(PAGE, 'utf8');
+            const end = page.slice(page.indexOf('id="end-card"'));
+            expect(end.indexOf('id="end-share"')).toBeLessThan(end.indexOf('id="end-promo"'));
+            expect(end.indexOf('id="end-promo"')).toBeLessThan(end.indexOf('id="end-home-link"'));
+            expect(end.indexOf('id="end-home-link"')).toBeLessThan(end.indexOf('</div>\n    </div>'));
+        });
     });
 });
 
@@ -856,8 +879,20 @@ describe('the page carries what the scene and the site need', () => {
         return m ? m[1] : null;
     };
 
-    test('UNLISTED: noindex, and its card is still to come', () => {
-        expect(html).toMatch(/<meta name="robots" content="noindex, nofollow">/);
+    test('RELEASED (2026-11-29, as Ember Titans): open to search engines, a game to them, and its social card on disk in both forms', async () => {
+        expect(html).not.toMatch(/name="robots"/);
+        const game = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+        expect(game).toMatchObject({ '@type': 'VideoGame', name: 'Ember Titans', datePublished: '2026-11-29', image: meta('og:image') });
+        expect(meta('og:title')).toBe('Ember Titans');
+        expect(meta('twitter:title')).toBe('Ember Titans');
+        expect(html).toContain('<title>Ember Titans | SceneXP</title>');
+        // The JPEG for link previews, the WebP for the home page and the
+        // end cards that recommend this game.
+        for (const file of ['og-titan.jpg', 'og-titan.webp']) {
+            const bytes = await readFile(new URL(`../www/titan/assets/${file}`, import.meta.url));
+            expect([file, bytes.length > 10000]).toEqual([file, true]);
+        }
+        expect(visible).not.toMatch(/Titan Defense|still being built|early look/i);
     });
 
     test('the identity block points at this folder', () => {
@@ -920,7 +955,7 @@ describe('the page carries what the scene and the site need', () => {
 
     test('one heading for the page, and the HUD is not the shared stylesheet\'s #hud', () => {
         expect(visible.replace(/<noscript>[\s\S]*?<\/noscript>/g, '').match(/<h1/g)).toHaveLength(1);
-        expect(visible).toMatch(/<h1 class="sr-only">Titan Defense<\/h1>/);
+        expect(visible).toMatch(/<h1 class="sr-only">Ember Titans<\/h1>/);
         expect(visible).toMatch(/<div id="game-hud" class="game-hud" aria-hidden="true">/);
         expect(visible).not.toMatch(/id="hud"/);
         // What the HUD shows is said, for a screen reader, by one polite region.

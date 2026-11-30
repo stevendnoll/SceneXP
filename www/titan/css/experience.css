@@ -1,7 +1,7 @@
 /* © 2026 Continuum Commerce LLC. MIT licensed. */
 
 /* ============================================================
-   Titan Defense, working title (www/titan) experience styles
+   Ember Titans (www/titan) experience styles
    Loaded after the shared stylesheet, so these rules layer on
    top of ../shared/css/styles-1.0.0.css.
 
@@ -610,6 +610,9 @@
     touch-action: manipulation;
     -webkit-user-select: none;
     user-select: none;
+    /* A long press on a call is not a callout (Steve's phone pass,
+       2026-11-29), as on the trigger and the sight's button. */
+    -webkit-touch-callout: none;
 }
 
 .call-key {
@@ -943,6 +946,14 @@
     padding: 0.4rem;
     font-size: 0.86rem;
     color: var(--ui-subtitle);
+}
+
+/* Next on SceneXP, on the end card: the shared promo card (.promo-card in
+   the shared sheet), with this card's focus ring, the one every control on
+   these cards carries (the accessibility sweep, T10). */
+.td-end-promo .promo-card:focus-visible {
+    outline: 3px solid var(--ui-title);
+    outline-offset: 3px;
 }
 
 /* The controls and the end card's numbers: a term and its value a row. */

@@ -67,7 +67,7 @@ function blockOf(html, open) {
 
 describe('THE PAGE, as a screen reader and a keyboard find it', () => {
     test('ONE HEADING ON THE LIVE PAGE, a named view, and the HUD left to the live regions, which sit outside it (a live region in a hidden subtree says nothing)', () => {
-        expect(LIVE.match(/<h1[^>]*>([^<]*)<\/h1>/g)).toEqual(['<h1 class="sr-only">Titan Defense</h1>']);
+        expect(LIVE.match(/<h1[^>]*>([^<]*)<\/h1>/g)).toEqual(['<h1 class="sr-only">Ember Titans</h1>']);
         const canvas = LIVE.match(/<canvas id="game-canvas"[^>]*>/)[0];
         expect(attr(canvas, 'role')).toBe('img');
         expect(attr(canvas, 'aria-label').length).toBeGreaterThan(20);
@@ -132,7 +132,7 @@ describe('THE PAGE, as a screen reader and a keyboard find it', () => {
     });
 
     test('THE FALLBACK WITHOUT JAVASCRIPT IS TRUE TO THE GAME: a heading, and Chaos as the briefing has it (it said "three times the titans", from before Medium grew)', () => {
-        expect(FALLBACK).toMatch(/<h1>Titan Defense<\/h1>/);
+        expect(FALLBACK).toMatch(/<h1>Ember Titans<\/h1>/);
         const WORDS = { 8: 'eight', 27: 'twenty-seven' };
         const count = CONFIG.waves.chaos.length;
         const limit = CONFIG.difficulty.chaos.limit;
@@ -478,6 +478,14 @@ describe('CONTRAST, read out of the stylesheets: 4.5 to 1 against pure white and
         for (const selector of ['.hud-chip', '.titan-bar .bar-number', '.edge-label', '.icon-label', '.call-btn']) {
             const value = RULES.filter((r) => r.selectors.includes(selector) && r.decls.background).map((r) => r.decls.background).pop();
             expect([selector, value]).toEqual([selector, 'var(--td-chip)']);
+        }
+    });
+});
+
+describe('A LONG PRESS ON A TOUCH CONTROL (Steve\'s phone pass, 2026-11-29: a touch held on an iPhone sometimes brought up a magnifier)', () => {
+    test.each(['.fire-btn', '.zoom-btn', '.call-btn'])('%s selects nothing and opens no callout', (selector) => {
+        for (const prop of ['-webkit-touch-callout', '-webkit-user-select', 'user-select']) {
+            expect([selector, prop, declOf(selector, prop)]).toEqual([selector, prop, 'none']);
         }
     });
 });

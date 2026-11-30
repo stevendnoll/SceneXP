@@ -13,14 +13,8 @@
     <meta http-equiv="Content-Security-Policy"
         content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
     <meta name="referrer" content="strict-origin-when-cross-origin">
-    <!-- A SCENE STILL BEING BUILT (specs/titan, started 2026-11-23). It is
-         kept out of the directory, the sitemap, llms.txt and search until it
-         is released, which means a social card, a directory card, and taking
-         this tag off (see tests/directory UNRELEASED). The name is a working
-         title until a name check has been done. -->
-    <meta name="robots" content="noindex, nofollow">
 
-    <meta name="description" content="Man a gun on a ridge at the edge of a fallen city and hold the line as titans the size of skyscrapers walk out of the fog. A 3D game that runs right in your browser.">
+    <meta name="description" content="Titans of living stone as tall as skyscrapers are coming down the runway. Man the gun, aim for the glowing seams, and hold the line. A free 3D game in your browser.">
     <meta name="theme-color" content="#2a1f17">
     <meta name="author" content="Steve Noll">
 
@@ -31,44 +25,61 @@
     <link rel="canonical" href="https://www.scenexp.com/titan/">
 
     <!-- Open Graph -->
-    <meta property="og:title" content="Titan Defense">
-    <meta property="og:description" content="Hold the line against titans the size of skyscrapers as they walk out of the fog.">
+    <meta property="og:title" content="Ember Titans">
+    <meta property="og:description" content="Titans of living stone as tall as skyscrapers are coming down the runway. Man the gun and hold the line.">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="SceneXP">
     <meta property="og:url" content="https://www.scenexp.com/titan/">
     <meta property="og:locale" content="en_US">
-    <!-- THE SOCIAL CARD IS STILL TO COME. og-titan.jpg will be Steve's
-         capture of a titan coming out of the fog over the gun (1200 by 630,
-         sRGB baked in, see CONTRIBUTING), made once the look is approved.
-         Exactly one og:image, as on every page, since Apple's link preview
-         draws every one it finds. -->
+    <!-- THE CARD IS A GAMEPLAY FRAME (Steve's capture, 2026-11-29, 1200 by
+         630 with sRGB baked in, see CONTRIBUTING): the gun's sight on a
+         titan's chest seam. It carries no title of its own, so og:title and
+         og:description do that work. Exactly one og:image, and the JPEG, as
+         on every page: Apple's link preview draws every one it finds, and
+         LinkedIn draws no WebP. The WebP beside it is the home page's. -->
     <meta property="og:image" content="https://www.scenexp.com/titan/assets/og-titan.jpg?v=1">
     <meta property="og:image:type" content="image/jpeg">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
-    <meta property="og:image:alt" content="The view over a heavy gun on a ridge at dusk. A titan as tall as a skyscraper walks out of amber fog toward the gun, with glowing seams at its head, chest and knees, past a raised highway and a row of power pylons that reach only to its waist.">
+    <meta property="og:image:alt" content="The view over a heavy gun at the end of a runway. A titan of dark stone as tall as a skyscraper stands on the airfield with the gun's sight on the glowing seam in its chest. Behind it a ruined city smokes under a hazy sun, a helicopter passes a giant Ferris wheel, and soldiers in the trench below fire their rifles.">
 
     <!-- Twitter / X -->
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Titan Defense">
-    <meta name="twitter:description" content="Hold the line against titans the size of skyscrapers as they walk out of the fog.">
+    <meta name="twitter:title" content="Ember Titans">
+    <meta name="twitter:description" content="Titans of living stone as tall as skyscrapers are coming down the runway. Man the gun and hold the line.">
     <meta name="twitter:image" content="https://www.scenexp.com/titan/assets/og-titan.jpg?v=1">
-    <meta name="twitter:image:alt" content="The view over a heavy gun on a ridge at dusk. A titan as tall as a skyscraper walks out of amber fog toward the gun, with glowing seams at its head, chest and knees, past a raised highway and a row of power pylons that reach only to its waist.">
+    <meta name="twitter:image:alt" content="The view over a heavy gun at the end of a runway. A titan of dark stone as tall as a skyscraper stands on the airfield with the gun's sight on the glowing seam in its chest. Behind it a ruined city smokes under a hazy sun, a helicopter passes a giant Ferris wheel, and soldiers in the trench below fire their rifles.">
 
     <!-- Structured data: site identity for search engines.
          JSON-LD is a data block (not executed), so it is allowed under the CSP. -->
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
-      "@type": "WebPage",
-      "@id": "https://www.scenexp.com/titan/#webpage",
+      "@type": "VideoGame",
+      "@id": "https://www.scenexp.com/titan/#game",
       "url": "https://www.scenexp.com/titan/",
-      "name": "Titan Defense",
-      "description": "A first-person 3D defense game in the browser. The visitor mans a gun on a ridge at the edge of a fallen city and holds the line as titans the size of skyscrapers walk out of the fog.",
+      "name": "Ember Titans",
+      "description": "A first-person 3D defense game in the browser. The visitor mans a heavy gun at the end of a runway, across the water from a fallen city, and holds the line while the last transports fly out. Titans of living stone as tall as skyscrapers climb out of the ground and come down the runway, and their glowing seams are the weak points. A radio brings ammunition, repairs and air support, and there are three difficulties and a Chaos mode.",
+      "genre": ["Action", "Shooter"],
+      "gamePlatform": "Web browser",
+      "applicationCategory": "Game",
+      "operatingSystem": "Any",
+      "datePublished": "2026-11-29",
       "inLanguage": "en-US",
       "isPartOf": {
         "@type": "WebSite",
         "@id": "https://www.scenexp.com/#website"
+      },
+      "isAccessibleForFree": true,
+      "playMode": "SinglePlayer",
+      "image": "https://www.scenexp.com/titan/assets/og-titan.jpg?v=1",
+      "author": {
+        "@type": "Person",
+        "name": "Steve Noll"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Continuum Commerce LLC"
       }
     }
     </script>
@@ -88,17 +99,17 @@
         {
           "@type": "ListItem",
           "position": 2,
-          "name": "Titan Defense",
+          "name": "Ember Titans",
           "item": "https://www.scenexp.com/titan/"
         }
       ]
     }
     </script>
 
-    <title>Titan Defense | SceneXP</title>
+    <title>Ember Titans | SceneXP</title>
 
     <link rel="preload" href="../shared/css/styles-1.0.0.min.css?v=7" as="style">
-    <link rel="preload" href="css/experience.min.css?v=14" as="style">
+    <link rel="preload" href="css/experience.min.css?v=16" as="style">
     <link rel="modulepreload" href="../lib/three/r186/three.min.js">
     <!-- BEGIN generated modulepreload (npm run build): every module this page imports, fetched at once -->
     <link rel="modulepreload" href="js/main.min.js">
@@ -107,6 +118,7 @@
     <link rel="modulepreload" href="../shared/js/boot-1.0.0.min.js">
     <link rel="modulepreload" href="../shared/js/telemetry-1.0.0.min.js">
     <link rel="modulepreload" href="../shared/js/share-1.0.0.min.js">
+    <link rel="modulepreload" href="../shared/js/promo-1.0.0.min.js">
     <link rel="modulepreload" href="../shared/js/cameo-1.0.0.min.js">
     <link rel="modulepreload" href="../shared/js/gamestate-1.0.0.min.js">
     <link rel="modulepreload" href="js/field.min.js">
@@ -188,7 +200,7 @@
     <link rel="icon" type="image/svg+xml" href="favicon.svg?v=2">
 
     <link rel="stylesheet" href="../shared/css/styles-1.0.0.min.css?v=7">
-    <link rel="stylesheet" href="css/experience.min.css?v=15">
+    <link rel="stylesheet" href="css/experience.min.css?v=16">
 
     <!-- When JS is off, the 3D scene can't run: swap in a static fallback layout.
          A <noscript> <link> is CSP-safe (no inline styles). -->
@@ -201,7 +213,7 @@
     <!-- Shown when JavaScript is disabled (and read by non-rendering crawlers). -->
     <noscript>
         <div class="noscript-fallback">
-            <h1>Titan Defense</h1>
+            <h1>Ember Titans</h1>
             <p>This is a 3D game, and it needs JavaScript to run. You man a
                 heavy gun at the end of a runway, across the water from a
                 fallen city. Everyone got out of the city in time, and the
@@ -215,9 +227,8 @@
                 trigger to fire. A radio brings ammunition, repairs and air
                 support, a few calls at a time. There are three difficulties,
                 and a Chaos mode with twenty-seven titans, eight at a time,
-                and a rocket launcher that never runs out. The game is still being built, and this page is an early look
-                at it. SceneXP is a home for 3D experiences that run right in
-                your browser.</p>
+                and a rocket launcher that never runs out. SceneXP is a home
+                for 3D experiences that run right in your browser.</p>
             <nav aria-label="Site sections">
                 <ul>
                     <li><a href="/contact.html">Contact the developer</a></li>
@@ -229,7 +240,7 @@
 
     <div id="loading-screen">
         <div class="loader-content">
-            <div class="loader-title">TITAN DEFENSE</div>
+            <div class="loader-title">EMBER TITANS</div>
             <div class="loader-bar" aria-hidden="true">
                 <div class="loader-progress" id="load-progress"></div>
             </div>
@@ -241,7 +252,7 @@
          the visible titles, and each is hidden while another is up or the
          run is on, so without this one a visitor navigating by heading
          would find nothing during play. -->
-    <h1 class="sr-only">Titan Defense</h1>
+    <h1 class="sr-only">Ember Titans</h1>
 
     <canvas id="game-canvas" role="img" aria-label="The view over a heavy gun at the end of a runway, across an airfield toward a fallen city"></canvas>
 
@@ -418,7 +429,7 @@
          the gesture a browser needs before it will hand over the mouse. -->
     <div id="briefing-card" class="td-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="briefing-title" aria-describedby="briefing-premise">
         <div class="td-card">
-            <h2 id="briefing-title" class="td-title">TITAN DEFENSE</h2>
+            <h2 id="briefing-title" class="td-title">EMBER TITANS</h2>
             <p id="briefing-premise" class="td-premise">Titans as tall as skyscrapers are breaking out of the ground and coming down the runway. The last transports are still getting people out, and you are on the gun that covers them.</p>
             <ul class="td-how">
                 <li id="how-1"></li>
@@ -559,6 +570,9 @@
             <!-- Where a share that fell through to a copied link says so, inside
                  the dialog, where a screen reader will hear it. -->
             <p id="end-share-status" class="sr-only" role="status" aria-live="polite"></p>
+            <!-- Next on SceneXP: one named recommendation, the shared promo
+                 card (main.js fillEndPromo), over the link to all of them. -->
+            <div id="end-promo" class="td-end-promo"></div>
             <a id="end-home-link" class="td-link" href="/">More 3D worlds to explore at SceneXP.com</a>
         </div>
     </div>

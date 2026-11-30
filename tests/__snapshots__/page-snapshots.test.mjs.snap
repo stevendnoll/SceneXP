@@ -1185,7 +1185,7 @@ html [lang="en"]
           h2
             "Pick an interaction model"
           p
-            "Every experience so far follows one of four interaction models, and choosing one up front is the biggest design decision you will make. All four are assembled from the same shared parts, so the existing experiences double as working references. A new model is welcome too, if none of these fits what you have in mind."
+            "Every experience so far follows one of five interaction models, and choosing one up front is the biggest design decision you will make. All five are assembled from the same shared parts, so the existing experiences double as working references. A new model is welcome too, if none of these fits what you have in mind."
           ul
             li
               strong
@@ -1203,6 +1203,10 @@ html [lang="en"]
               strong
                 "Piloted flight."
               "The visitor drives a vehicle through open space rather than walking or watching, so the world moves around a camera that never stops. Earth Defense is the reference: keyboard and mouse on desktop, a throttle on the left thumb and a look joystick on the right on phones. Reach for this when the subject is the movement itself rather than the place."
+            li
+              strong
+                "Fixed emplacements."
+              "The visitor stays put on a gun that turns but never moves, and the world comes to them. Ember Titans is the reference: the mouse turns the gun on desktop, the arrow keys and Space do everything the mouse does, and on phones one thumb drags to aim while the other holds a fire button. A pinch, the wheel or a button zooms the sight. Reach for this when the subject is what is coming toward the visitor rather than where they go."
           h2
             "Layer on the delight"
           p
@@ -3429,66 +3433,72 @@ html [lang="en"]
               {
                 "@type": "ListItem",
                 "position": 1,
+                "url": "https://www.scenexp.com/titan/",
+                "name": "Ember Titans"
+              },
+              {
+                "@type": "ListItem",
+                "position": 2,
                 "url": "https://www.scenexp.com/meme/",
                 "name": "Meme Studio"
               },
               {
                 "@type": "ListItem",
-                "position": 2,
+                "position": 3,
                 "url": "https://www.scenexp.com/derby/",
                 "name": "Derby Day"
               },
               {
                 "@type": "ListItem",
-                "position": 3,
+                "position": 4,
                 "url": "https://www.scenexp.com/leaves/",
                 "name": "Leaf Blower"
               },
               {
                 "@type": "ListItem",
-                "position": 4,
+                "position": 5,
                 "url": "https://www.scenexp.com/office/",
                 "name": "Corner Office"
               },
               {
                 "@type": "ListItem",
-                "position": 5,
+                "position": 6,
                 "url": "https://www.scenexp.com/tornado/",
                 "name": "Tornado Alley"
               },
               {
                 "@type": "ListItem",
-                "position": 6,
+                "position": 7,
                 "url": "https://www.scenexp.com/xo/",
                 "name": "X's and O's"
               },
               {
                 "@type": "ListItem",
-                "position": 7,
+                "position": 8,
                 "url": "https://www.scenexp.com/garden/",
                 "name": "Fractal Garden"
               },
               {
                 "@type": "ListItem",
-                "position": 8,
+                "position": 9,
                 "url": "https://www.scenexp.com/highwater/",
                 "name": "High Water"
               },
               {
                 "@type": "ListItem",
-                "position": 9,
+                "position": 10,
                 "url": "https://www.scenexp.com/earthdefense/",
                 "name": "Earth Defense"
               },
               {
                 "@type": "ListItem",
-                "position": 10,
+                "position": 11,
                 "url": "https://www.scenexp.com/mandelbrot/",
                 "name": "The Mandelbrot Set"
               },
               {
                 "@type": "ListItem",
-                "position": 11,
+                "position": 12,
                 "url": "https://www.scenexp.com/steve/",
                 "name": "Steve's Home Office"
               }
@@ -3637,23 +3647,23 @@ html [lang="en"]
             h2#spotlight-heading
               "Featured"
             ul.spotlight-slides
-              li.spotlight-slide.is-active [aria-label="1 of 4" aria-roledescription="slide" data-slug="meme"]
-                a [href="/meme/"]
+              li.spotlight-slide.is-active [aria-label="1 of 4" aria-roledescription="slide" data-slug="titan"]
+                a [href="/titan/"]
                   div.spotlight-media
-                    img [alt="A 3D meme on a painted city street: three figures walk toward the camera on a sidewalk, each labeled in white meme letters. MEMES, on the left, has a purple bob, a lilac top, a black mini skirt and fishnet tights. ME, in the middle, has a beard and a navy sweater and glances toward MEMES with an open mouth. WORK, on the right, frowns in a yellow beanie and a teal T-shirt." decoding="async" fetchpriority="high" height="630" loading="eager" src="/meme/assets/og-meme.webp?v=3" width="1200"]
+                    img [alt="The view over a heavy gun at the end of a runway. A titan of dark stone as tall as a skyscraper stands on the airfield with the gun's sight on the glowing seam in its chest. Behind it a ruined city smokes under a hazy sun, a helicopter passes a giant Ferris wheel, and soldiers in the trench below fire their rifles." decoding="async" fetchpriority="high" height="630" loading="eager" src="/titan/assets/og-titan.webp?v=1" width="1200"]
                   div.spotlight-body
                     p.spotlight-date
                       "Released"
-                      time [datetime="2026-10-28"]
-                        "October 28, 2026"
+                      time [datetime="2026-11-29"]
+                        "November 29, 2026"
                     p.experience-eyebrow
-                      "Put yourself in the meme"
+                      "Hold the line against titans of stone"
                     h3
-                      "Meme Studio"
+                      "Ember Titans"
                     p.spotlight-text
-                      "Your avatar stars in a 3D meme you caption yourself. Share it as a picture, or send a link a friend can remix with their own avatar."
+                      "Titans as tall as skyscrapers are coming down the runway. Man the gun, aim for their glowing seams, and cover the last transports out."
                     span.experience-cta
-                      "Make your meme →"
+                      "Take your post →"
               li.spotlight-slide [aria-label="2 of 4" aria-roledescription="slide" data-slug="derby"]
                 a [href="/derby/"]
                   div.spotlight-media
@@ -3709,6 +3719,22 @@ html [lang="en"]
             h2#worlds-and-games
               "Worlds and games"
             ul.experience-grid
+              li.experience-card [data-slug="titan"]
+                a [href="/titan/"]
+                  img [alt="The view over a heavy gun at the end of a runway. A titan of dark stone as tall as a skyscraper stands on the airfield with the gun's sight on the glowing seam in its chest. Behind it a ruined city smokes under a hazy sun, a helicopter passes a giant Ferris wheel, and soldiers in the trench below fire their rifles." decoding="async" height="630" loading="lazy" src="/titan/assets/og-titan.webp?v=1" width="1200"]
+                  div.experience-card-body
+                    p.experience-eyebrow
+                      "Hold the line against titans of stone"
+                    h3
+                      "Ember Titans"
+                    p
+                      "Titans of living stone, as tall as skyscrapers, climb out of the ground and come down the runway. Man the heavy gun at the end of it, aim for their glowing seams, and radio for ammunition, repairs and air support while the last transports fly out. Three difficulties, a Chaos mode, and your avatar in the trench."
+                    p.experience-date
+                      "Released"
+                      time [datetime="2026-11-29"]
+                        "November 29, 2026"
+                    span.experience-cta
+                      "Take your post →"
               li.experience-card [data-slug="meme"]
                 a [href="/meme/"]
                   img [alt="A 3D meme on a painted city street: three figures walk toward the camera on a sidewalk, each labeled in white meme letters. MEMES, on the left, has a purple bob, a lilac top, a black mini skirt and fishnet tights. ME, in the middle, has a beard and a navy sweater and glances toward MEMES with an open mouth. WORK, on the right, frowns in a yellow beanie and a teal T-shirt." decoding="async" height="630" loading="lazy" src="/meme/assets/og-meme.webp?v=3" width="1200"]
@@ -6327,8 +6353,8 @@ html [lang="en"]
               "When you clear the whole lawn before the clock runs out, the leaf blower game keeps your fastest time, just the number of seconds, in your browser's local storage, so you have a time to beat. The Forget my best time button on the welcome card clears it on the spot. The person on leaf duty is your avatar, described below. A character chosen on the game's own card before October 26, 2026 is moved into your avatar the next time the game opens, and the old record is removed."
             li
               strong
-                "Your best times in Titan Defense."
-              "Titan Defense, a game that is still being built, keeps your fastest winning time on each difficulty, just the number of seconds, along with the difficulty you chose last and your control settings and sound volume, in your browser's local storage. Whether the sound is on is never kept: it starts off on every visit. The Forget my best times button on its end card clears the times on the spot."
+                "Your best times in Ember Titans."
+              "Ember Titans keeps your fastest winning time on each difficulty, just the number of seconds, along with the difficulty you chose last and your control settings and sound volume, in your browser's local storage. Whether the sound is on is never kept: it starts off on every visit. The Forget my best times button on its end card clears the times on the spot."
             li
               strong
                 "Your avatar."
@@ -6362,7 +6388,7 @@ html [lang="en"]
           p
             "X's and O's notes a little more, because the game is the plays. Each time you call a play, snap the ball, or throw it, and each time a play ends, it records the play and the defense, the receiver you picked, how it turned out and what it was worth, along with your running score, whether the sound was on, and whether your screen was held upright or sideways. When you share a play, it notes only that a clip or a picture was made, shared or saved, how many seconds the clip ran and which of the four views it was from. The clip itself never leaves your device. If you design a play, it notes only that one was saved, removed or restored and which formation it started from, never its name or the lines you drew. In Practice Mode, these notes also say that it was a practice game. These notes appear in the public summary along with the rest of the visit. It never records the size of your screen or anything else that could pick your device out from anyone else's."
           p
-            "Titan Defense notes when a run begins and on which difficulty, and when it ends, whether the line held, how long it lasted, how many titans fell and how much of the gun's strength was left. It also notes each radio call and whether it went through, and when you pause, skip a scene, turn the sound on or off, or share a result. It sends nothing for each shot, and nothing about your avatar, not even whether it is standing in the trench. These notes appear in the public summary along with the rest of the visit."
+            "Ember Titans notes when a run begins and on which difficulty, and when it ends, whether the line held, how long it lasted, how many titans fell and how much of the gun's strength was left. It also notes each radio call and whether it went through, and when you pause, skip a scene, turn the sound on or off, or share a result. It sends nothing for each shot, and nothing about your avatar, not even whether it is standing in the trench. These notes appear in the public summary along with the rest of the visit."
           p
             "Whitestone Home Care sends a ping for each button you press, saying only which one and where, such as adding a kitchen from Maya's suggestions, along with whether a demo booking went through and whether a cleaner's PIN opened the checklist. It never sends anything you typed, a price, a date or time, or the PIN itself."
           h2
@@ -6378,7 +6404,7 @@ html [lang="en"]
             ". We are happy to explain anything in more detail."
           p
             em
-              "Last updated November 27, 2026."
+              "Last updated November 29, 2026."
     footer.site-footer
       div.container.site-footer-inner
         div.footer-brand
@@ -7999,13 +8025,12 @@ html [data-ui-theme="ember" lang="en"]
     meta [content="width=device-width, initial-scale=1.0" name="viewport"]
     meta [content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'" http-equiv="Content-Security-Policy"]
     meta [content="strict-origin-when-cross-origin" name="referrer"]
-    meta [content="noindex, nofollow" name="robots"]
-    meta [content="Man a gun on a ridge at the edge of a fallen city and hold the line as titans the size of skyscrapers walk out of the fog. A 3D game that runs right in your browser." name="description"]
+    meta [content="Titans of living stone as tall as skyscrapers are coming down the runway. Man the gun, aim for the glowing seams, and hold the line. A free 3D game in your browser." name="description"]
     meta [content="#2a1f17" name="theme-color"]
     meta [content="Steve Noll" name="author"]
     link [href="https://www.scenexp.com/titan/" rel="canonical"]
-    meta [content="Titan Defense" property="og:title"]
-    meta [content="Hold the line against titans the size of skyscrapers as they walk out of the fog." property="og:description"]
+    meta [content="Ember Titans" property="og:title"]
+    meta [content="Titans of living stone as tall as skyscrapers are coming down the runway. Man the gun and hold the line." property="og:description"]
     meta [content="website" property="og:type"]
     meta [content="SceneXP" property="og:site_name"]
     meta [content="https://www.scenexp.com/titan/" property="og:url"]
@@ -8014,24 +8039,43 @@ html [data-ui-theme="ember" lang="en"]
     meta [content="image/jpeg" property="og:image:type"]
     meta [content="1200" property="og:image:width"]
     meta [content="630" property="og:image:height"]
-    meta [content="The view over a heavy gun on a ridge at dusk. A titan as tall as a skyscraper walks out of amber fog toward the gun, with glowing seams at its head, chest and knees, past a raised highway and a row of power pylons that reach only to its waist." property="og:image:alt"]
+    meta [content="The view over a heavy gun at the end of a runway. A titan of dark stone as tall as a skyscraper stands on the airfield with the gun's sight on the glowing seam in its chest. Behind it a ruined city smokes under a hazy sun, a helicopter passes a giant Ferris wheel, and soldiers in the trench below fire their rifles." property="og:image:alt"]
     meta [content="summary_large_image" name="twitter:card"]
-    meta [content="Titan Defense" name="twitter:title"]
-    meta [content="Hold the line against titans the size of skyscrapers as they walk out of the fog." name="twitter:description"]
+    meta [content="Ember Titans" name="twitter:title"]
+    meta [content="Titans of living stone as tall as skyscrapers are coming down the runway. Man the gun and hold the line." name="twitter:description"]
     meta [content="https://www.scenexp.com/titan/assets/og-titan.jpg?v=1" name="twitter:image"]
-    meta [content="The view over a heavy gun on a ridge at dusk. A titan as tall as a skyscraper walks out of amber fog toward the gun, with glowing seams at its head, chest and knees, past a raised highway and a row of power pylons that reach only to its waist." name="twitter:image:alt"]
+    meta [content="The view over a heavy gun at the end of a runway. A titan of dark stone as tall as a skyscraper stands on the airfield with the gun's sight on the glowing seam in its chest. Behind it a ruined city smokes under a hazy sun, a helicopter passes a giant Ferris wheel, and soldiers in the trench below fire their rifles." name="twitter:image:alt"]
     script [type="application/ld+json"]
       {
         "@context": "https://schema.org",
-        "@type": "WebPage",
-        "@id": "https://www.scenexp.com/titan/#webpage",
+        "@type": "VideoGame",
+        "@id": "https://www.scenexp.com/titan/#game",
         "url": "https://www.scenexp.com/titan/",
-        "name": "Titan Defense",
-        "description": "A first-person 3D defense game in the browser. The visitor mans a gun on a ridge at the edge of a fallen city and holds the line as titans the size of skyscrapers walk out of the fog.",
+        "name": "Ember Titans",
+        "description": "A first-person 3D defense game in the browser. The visitor mans a heavy gun at the end of a runway, across the water from a fallen city, and holds the line while the last transports fly out. Titans of living stone as tall as skyscrapers climb out of the ground and come down the runway, and their glowing seams are the weak points. A radio brings ammunition, repairs and air support, and there are three difficulties and a Chaos mode.",
+        "genre": [
+          "Action",
+          "Shooter"
+        ],
+        "gamePlatform": "Web browser",
+        "applicationCategory": "Game",
+        "operatingSystem": "Any",
+        "datePublished": "2026-11-29",
         "inLanguage": "en-US",
         "isPartOf": {
           "@type": "WebSite",
           "@id": "https://www.scenexp.com/#website"
+        },
+        "isAccessibleForFree": true,
+        "playMode": "SinglePlayer",
+        "image": "https://www.scenexp.com/titan/assets/og-titan.jpg?v=1",
+        "author": {
+          "@type": "Person",
+          "name": "Steve Noll"
+        },
+        "publisher": {
+          "@type": "Organization",
+          "name": "Continuum Commerce LLC"
         }
       }
     script [type="application/ld+json"]
@@ -8048,15 +8092,15 @@ html [data-ui-theme="ember" lang="en"]
           {
             "@type": "ListItem",
             "position": 2,
-            "name": "Titan Defense",
+            "name": "Ember Titans",
             "item": "https://www.scenexp.com/titan/"
           }
         ]
       }
     title
-      "Titan Defense | SceneXP"
+      "Ember Titans | SceneXP"
     link [as="style" href="../shared/css/styles-1.0.0.min.css?v=7" rel="preload"]
-    link [as="style" href="css/experience.min.css?v=14" rel="preload"]
+    link [as="style" href="css/experience.min.css?v=16" rel="preload"]
     link [href="../lib/three/r186/three.min.js" rel="modulepreload"]
     link [href="js/main.min.js" rel="modulepreload"]
     link [href="js/config.min.js" rel="modulepreload"]
@@ -8064,6 +8108,7 @@ html [data-ui-theme="ember" lang="en"]
     link [href="../shared/js/boot-1.0.0.min.js" rel="modulepreload"]
     link [href="../shared/js/telemetry-1.0.0.min.js" rel="modulepreload"]
     link [href="../shared/js/share-1.0.0.min.js" rel="modulepreload"]
+    link [href="../shared/js/promo-1.0.0.min.js" rel="modulepreload"]
     link [href="../shared/js/cameo-1.0.0.min.js" rel="modulepreload"]
     link [href="../shared/js/gamestate-1.0.0.min.js" rel="modulepreload"]
     link [href="js/field.min.js" rel="modulepreload"]
@@ -8142,18 +8187,18 @@ html [data-ui-theme="ember" lang="en"]
     link [href="../shared/js/people-1.0.0.min.js" rel="modulepreload"]
     link [href="favicon.svg?v=2" rel="icon" type="image/svg+xml"]
     link [href="../shared/css/styles-1.0.0.min.css?v=7" rel="stylesheet"]
-    link [href="css/experience.min.css?v=15" rel="stylesheet"]
+    link [href="css/experience.min.css?v=16" rel="stylesheet"]
     noscript
       link [href="../shared/css/no-js-1.0.0.min.css" rel="stylesheet"]
   body
     noscript
       div.noscript-fallback
         h1
-          "Titan Defense"
+          "Ember Titans"
         p
           "This is a 3D game, and it needs JavaScript to run. You man a heavy gun at the end of a runway, across the water from a fallen city. Everyone got out of the city in time, and the last of them are flying out from the field behind you. Titans as tall as skyscrapers climb out of the ground and come down the runway, one at a time at first, throwing rubble that you can shoot out of the air. Every titan you bring down lets another transport away, and your job is to hold the line."
         p
-          "You aim with the mouse, the arrow keys or a thumb, and hold the trigger to fire. A radio brings ammunition, repairs and air support, a few calls at a time. There are three difficulties, and a Chaos mode with twenty-seven titans, eight at a time, and a rocket launcher that never runs out. The game is still being built, and this page is an early look at it. SceneXP is a home for 3D experiences that run right in your browser."
+          "You aim with the mouse, the arrow keys or a thumb, and hold the trigger to fire. A radio brings ammunition, repairs and air support, a few calls at a time. There are three difficulties, and a Chaos mode with twenty-seven titans, eight at a time, and a rocket launcher that never runs out. SceneXP is a home for 3D experiences that run right in your browser."
         nav [aria-label="Site sections"]
           ul
             li
@@ -8165,13 +8210,13 @@ html [data-ui-theme="ember" lang="en"]
     div#loading-screen
       div.loader-content
         div.loader-title
-          "TITAN DEFENSE"
+          "EMBER TITANS"
         div.loader-bar [aria-hidden="true"]
           div.loader-progress#load-progress
         div.loader-status#load-status [aria-live="polite" role="status"]
           "Loading…"
     h1.sr-only
-      "Titan Defense"
+      "Ember Titans"
     canvas#game-canvas [aria-label="The view over a heavy gun at the end of a runway, across an airfield toward a fallen city" role="img"]
     div#ending-shade.ending-shade [aria-hidden="true"]
     div#game-hud.game-hud [aria-hidden="true"]
@@ -8281,7 +8326,7 @@ html [data-ui-theme="ember" lang="en"]
     div#briefing-card.td-dialog.hidden [aria-describedby="briefing-premise" aria-labelledby="briefing-title" aria-modal="true" role="dialog"]
       div.td-card
         h2#briefing-title.td-title
-          "TITAN DEFENSE"
+          "EMBER TITANS"
         p#briefing-premise.td-premise
           "Titans as tall as skyscrapers are breaking out of the ground and coming down the runway. The last transports are still getting people out, and you are on the gun that covers them."
         ul.td-how
@@ -8478,6 +8523,7 @@ html [data-ui-theme="ember" lang="en"]
           button#forget-best-btn.td-quiet [type="button"]
             "Forget my best times"
         p#end-share-status.sr-only [aria-live="polite" role="status"]
+        div#end-promo.td-end-promo
         a#end-home-link.td-link [href="/"]
           "More 3D worlds to explore at SceneXP.com"
     script [src="../lib/three/r186/three.min.js" type="module"]
