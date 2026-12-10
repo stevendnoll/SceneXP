@@ -31,7 +31,7 @@ const CATEGORY_OF = {
     whitestone: 'business', automan: 'business', interstate: 'business', seedtoseed: 'business', sunnyvalejenn: 'business',
     steve: 'worlds', mandelbrot: 'worlds', earthdefense: 'worlds', highwater: 'worlds', garden: 'worlds',
     xo: 'worlds', tornado: 'worlds', office: 'worlds', leaves: 'worlds', derby: 'worlds',
-    meme: 'worlds',
+    meme: 'worlds', titan: 'worlds',
 };
 
 // THE MARKUP IS THE SOURCE OF TRUTH now that the catalog array is gone. Each
@@ -115,6 +115,9 @@ const IGNORED_DIRS = ['js', 'css', 'assets', 'shared', 'lib', 'snaps'];
 // everywhere.
 // Meme Studio (www/meme) joined at M0 on 2026-10-27, on the meme-1 branch,
 // and left at its M7 release on 2026-10-28, into the directory.
+// Ember Titans (www/titan, Titan Defense while it was a working title)
+// joined at T0 on 2026-11-23, on the titan-1 branch, and left at its T11
+// release on 2026-11-29, into the directory.
 const UNRELEASED = ['starfall'];
 
 // SITE PAGES IN FOLDERS. Your Avatar draws a figure on a canvas, so the scan

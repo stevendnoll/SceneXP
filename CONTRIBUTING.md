@@ -56,8 +56,8 @@ Three.js.
 
 ## Pick an interaction model
 
-Every experience so far follows one of four interaction models, and choosing
-one up front is the biggest design decision you will make. All four are
+Every experience so far follows one of five interaction models, and choosing
+one up front is the biggest design decision you will make. All five are
 assembled from the same shared parts, so the existing experiences double as
 working references. A new model is welcome too, if none of these fits what you
 have in mind.
@@ -93,6 +93,18 @@ have in mind.
   a throttle on the left thumb and a look joystick on the right on phones,
   with a HUD carrying live ranges and target lock. Reach for this when the
   subject is the movement itself rather than the place.
+- **Fixed emplacements.** The visitor stays put on a gun that turns but
+  never moves, and the world comes to them. Ember Titans (`www/titan`) is
+  the reference: on desktop the pointer is locked to the view and the mouse
+  turns the gun, the arrow keys and Space do everything the mouse does, and
+  on phones one thumb drags to aim while the other holds a fire button, each
+  followed by its own pointer so the two never borrow each other's
+  movement. A pinch, the wheel or a button zooms the sight, and the gun
+  turns more slowly by exactly the zoom. The input lives in
+  `www/titan/js/aim.js`, written to the shared library's rules (settings
+  passed in, nothing imported from the game) so the next game with a fixed
+  gun can take it as it is. Reach for this when the subject is what is
+  coming toward the visitor rather than where they go.
 
 ## Layer on the delight
 

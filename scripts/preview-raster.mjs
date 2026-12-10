@@ -71,14 +71,53 @@ function walk([p0, p1, p2], W, H, at) {
 }
 
 /** Draw `object` into a `w` by `h` RGB buffer (Uint8Array) through
- *  `camera`, on `bg`, lit from `light` (a direction toward the sun), with
+ *  `camera`, on `bg` (a color, or a function of the screen's x and y),
+ *  lit from `light` (a direction toward the sun), with
  *  the sun's shadows unless `shadows` is false. */
+/** Mix two corners `t` of the way from `a` to `b`. */
+function mixCorner(a, b, t) {
+    const lerp3 = (x, y) => x.map((value, i) => value + (y[i] - value) * t);
+    return {
+        world: lerp3(a.world, b.world), eye: lerp3(a.eye, b.eye), normal: norm(lerp3(a.normal, b.normal)),
+        uv: a.uv && b.uv ? [a.uv[0] + (b.uv[0] - a.uv[0]) * t, a.uv[1] + (b.uv[1] - a.uv[1]) * t] : null
+    };
+}
+
+/**
+ * A triangle of corners (each `{ world, eye, normal, uv }`, `eye` in the
+ * camera's frame, looking down -z) cut at the near plane: none, one or two
+ * triangles, each wound as the original was.
+ */
+export function clipNear(corners, near) {
+    const inside = (c) => -c.eye[2] >= near;
+    if (corners.every(inside)) return [corners];
+    if (!corners.some(inside)) return [];
+    const kept = [];
+    for (let i = 0; i < 3; i++) {
+        const a = corners[i];
+        const b = corners[(i + 1) % 3];
+        if (inside(a)) kept.push(a);
+        if (inside(a) !== inside(b)) {
+            const da = -a.eye[2] - near;
+            const db = -b.eye[2] - near;
+            kept.push(mixCorner(a, b, da / (da - db)));
+        }
+    }
+    const out = [];
+    for (let i = 1; i + 1 < kept.length; i++) out.push([kept[0], kept[i], kept[i + 1]]);
+    return out;
+}
+
 export function render(object, camera, w, h, { bg = [236, 230, 220], light = norm([0.4, 0.8, 0.6]), shadows = true } = {}) {
     const THREE = globalThis.THREE;
     const W = w * SS;
     const H = h * SS;
     const rgb = new Float32Array(W * H * 3);
-    for (let i = 0; i < W * H; i++) rgb.set(bg, i * 3);
+    // A color, or a function of where on the screen (0 to 1 across, 0 to 1
+    // down) giving one: a sky's gradient.
+    if (typeof bg === 'function') {
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) rgb.set(bg((x + 0.5) / W, (y + 0.5) / H), (y * W + x) * 3);
+    } else for (let i = 0; i < W * H; i++) rgb.set(bg, i * 3);
     const depth = new Float32Array(W * H).fill(Infinity);
     object.updateMatrixWorld(true);
     camera.updateMatrixWorld(true);
@@ -86,6 +125,13 @@ export function render(object, camera, w, h, { bg = [236, 230, 220], light = nor
     const proj = camera.projectionMatrix;
     const v = new THREE.Vector3();
     const n3 = new THREE.Matrix3();
+    const near = camera.near > 0 ? camera.near : 1e-3;
+    const clip = new THREE.Vector3();
+    /** A corner in the camera's frame, on the screen: [x, y, depth]. */
+    const toScreen = (c) => {
+        clip.set(c.eye[0], c.eye[1], c.eye[2]).applyMatrix4(proj);
+        return [(clip.x * 0.5 + 0.5) * W, (1 - (clip.y * 0.5 + 0.5)) * H, -c.eye[2]];
+    };
     const shown = (o) => {
         for (let p = o; p; p = p.parent) if (!p.visible) return false;
         return true;
@@ -144,16 +190,14 @@ export function render(object, camera, w, h, { bg = [236, 230, 220], light = nor
         const alpha = alphaOf(mesh);
         n3.getNormalMatrix(mesh.matrixWorld);
         const world = [];
-        const screen = [];
+        const eyed = [];
         const normals = [];
         for (let k = 0; k < pos.count; k++) {
             v.fromBufferAttribute(pos, k).applyMatrix4(mesh.matrixWorld);
             world.push([v.x, v.y, v.z]);
             worldAll.push(world[k]);
             const c = v.clone().applyMatrix4(view);
-            const z = -c.z;
-            c.applyMatrix4(proj);
-            screen.push([(c.x * 0.5 + 0.5) * W, (1 - (c.y * 0.5 + 0.5)) * H, z]);
+            eyed.push([c.x, c.y, c.z]);
             normals.push(nrm ? norm(v.fromBufferAttribute(nrm, k).applyMatrix3(n3).toArray()) : null);
         }
         const count = index ? index.count : pos.count;
@@ -163,13 +207,23 @@ export function render(object, camera, w, h, { bg = [236, 230, 220], light = nor
             const p = ids.map((i) => world[i]);
             const face = norm(cross(sub(p[1], p[0]), sub(p[2], p[0])));
             const sample = uv ? samplerOf(mat) : null;
-            tris.push({
-                world: p, screen: ids.map((i) => screen[i]), normals: ids.map((i) => normals[i] || face),
-                color: rgbOf(mat), alpha, side: mat ? mat.side : THREE.FrontSide, alphaTest: mat && mat.alphaTest ? mat.alphaTest : 0,
-                depthWrite: !mat || mat.depthWrite !== false, blend: Boolean(mat && mat.transparent),
-                shadowTest: mesh.customDepthMaterial ? mesh.customDepthMaterial.alphaTest || 0 : null,
-                sample, uvs: sample ? ids.map((i) => [uv.getX(i), uv.getY(i)]) : null
-            });
+            const corners = ids.map((i) => ({
+                world: world[i], eye: eyed[i], normal: normals[i] || face, uv: sample ? [uv.getX(i), uv.getY(i)] : null
+            }));
+            // CLIPPED AT THE NEAR PLANE (2026-11-26, for a camera that
+            // leaves the titan's seat): a triangle that crosses it is cut
+            // there and drawn as the one or two triangles in front, where it
+            // used to be dropped whole, which took the ground away from any
+            // camera standing on it.
+            for (const piece of clipNear(corners, near)) {
+                tris.push({
+                    world: piece.map((c) => c.world), screen: piece.map(toScreen), normals: piece.map((c) => c.normal),
+                    color: rgbOf(mat), alpha, unlit: Boolean(mat && mat.isMeshBasicMaterial), side: mat ? mat.side : THREE.FrontSide, alphaTest: mat && mat.alphaTest ? mat.alphaTest : 0,
+                    depthWrite: !mat || mat.depthWrite !== false, blend: Boolean(mat && mat.transparent),
+                    shadowTest: mesh.customDepthMaterial ? mesh.customDepthMaterial.alphaTest || 0 : null,
+                    sample, uvs: sample ? piece.map((c) => c.uv) : null
+                });
+            }
         }
     }
 
@@ -236,7 +290,8 @@ export function render(object, camera, w, h, { bg = [236, 230, 220], light = nor
             ]);
             const p = [w0 * p0[0] + w1 * p1[0] + w2 * p2[0], w0 * p0[1] + w1 * p1[1] + w2 * p2[1], w0 * p0[2] + w1 * p1[2] + w2 * p2[2]];
             const sun = Math.max(0, dot(n, light)) * (inShadow(p, n) ? SHADOW.dark : 1);
-            const lit = 0.45 + 0.55 * sun;
+            // (An unlit material, three's MeshBasicMaterial, is its own color.)
+            const lit = tri.unlit ? 1 : 0.45 + 0.55 * sun;
             let color = tri.color;
             let alpha = tri.alpha;
             if (tri.sample) {

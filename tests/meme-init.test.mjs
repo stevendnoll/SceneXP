@@ -1127,11 +1127,16 @@ describe('the page', () => {
         expect(HTML).not.toContain('recorder-1.0.0');
         expect(MAIN).not.toMatch(/makeClip|mm-clip/);
         expect(HTML.replace(/<!--[\s\S]*?-->/g, '')).not.toMatch(/video/i);
-        // What the rest of the site says about this page.
+        // What the rest of the site says about this page. The grid card is
+        // always there. A Featured slide comes and goes with each release
+        // (Ember Titans took this one on 2026-11-29), so every place the home
+        // page shows this scene is checked, whichever ones there are.
         const home = readFileSync('www/index.html', 'utf8');
-        const cards = [...home.matchAll(/data-slug="meme"[\s\S]*?<\/li>/g)].map((m) => m[0]);
-        expect(cards).toHaveLength(2);     // the Featured slide and the card
-        for (const card of cards) expect(card).not.toMatch(/video/i);
+        const shown = [...home.matchAll(/<li class="([^"]*)" data-slug="meme"[\s\S]*?<\/li>/g)];
+        const kinds = shown.map((m) => m[1].split(' ')[0]);
+        expect(kinds.filter((k) => k === 'experience-card')).toHaveLength(1);
+        expect(kinds.filter((k) => k !== 'experience-card').every((k) => k === 'spotlight-slide')).toBe(true);
+        for (const [card] of shown) expect(card).not.toMatch(/video/i);
         const bullet = readFileSync('www/llms.txt', 'utf8').split('\n').find((l) => l.includes('(https://www.scenexp.com/meme/)'));
         expect(bullet).toBeTruthy();
         expect(bullet).not.toMatch(/video/i);

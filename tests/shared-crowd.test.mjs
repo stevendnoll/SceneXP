@@ -294,6 +294,48 @@ describe('the crowd on screen (createCrowdView)', () => {
         view.dispose();
     });
 
+    test('A MEMBER MAY TURN (www/titan, 2026-11-27): `turn` from poseOf is added to its own facing, redraws it, carries its prop round, and left out turns nothing', () => {
+        const parts = Crowd.buildCrowdParts({ poses });
+        let turn;
+        const view = Crowd.createCrowdView({
+            parts, poses,
+            poseOf: (m, moment, i) => (i === 0 ? { pose: 'hold', hop: 0, turn } : { pose: 'hold', hop: 0 }),
+            propFor: () => {
+                const geo = new THREE.BoxGeometry(0.6, 0.3, 0.01);
+                return { mesh: new THREE.Mesh(geo), pose: 'hold', hand: 'both', made: [geo] };
+            }
+        });
+        const shirt = view.group.children.find((o) => o.isInstancedMesh && o.geometry === parts.body.shirt);
+        const yawOf = (i) => {
+            const m = new THREE.Matrix4();
+            shirt.getMatrixAt(i, m);
+            return new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromRotationMatrix(m), 'YXZ').y;
+        };
+        turn = undefined;
+        view.set([{ look, at: { x: 0, y: 0, z: 0, ry: 0.4 } }, { look, at: { x: 3, y: 0, z: 0, ry: -0.2 } }]);
+        expect(yawOf(0)).toBeCloseTo(0.4, 6);
+        const sign = view.propOf(0);
+        const [a, b] = parts.hands.hold;
+        const middle = new THREE.Vector3((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+        const held = (ry) => middle.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), ry);
+        expect(sign.position.distanceTo(held(0.4))).toBeLessThan(1e-6);
+        // Turned: the figure and what it holds, and no one else.
+        turn = 0.5;
+        shirt.instanceMatrix.needsUpdate = false;
+        const v = shirt.instanceMatrix.version;
+        view.pose({});
+        expect(shirt.instanceMatrix.version).toBeGreaterThan(v);
+        expect(yawOf(0)).toBeCloseTo(0.9, 6);
+        expect(yawOf(1)).toBeCloseTo(-0.2, 6);
+        expect(sign.position.distanceTo(held(0.9))).toBeLessThan(1e-6);
+        expect(sign.rotation.y).toBeCloseTo(0.9, 6);
+        // The same turn again redraws nothing.
+        const w = shirt.instanceMatrix.version;
+        view.pose({});
+        expect(shirt.instanceMatrix.version).toBe(w);
+        view.dispose();
+    });
+
     test('props in hand, stepping aside for a dancer, a prop left behind for the scene to move', () => {
         const parts = Crowd.buildCrowdParts({ poses });
         const made = [];

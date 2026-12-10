@@ -50,6 +50,7 @@
  *  `art` carries the home page's own cache-busting query string verbatim, so a
  *  visitor who has seen the directory already has the file. */
 export const EXPERIENCES = Object.freeze([
+    { slug: 'titan', category: 'worlds', title: 'Ember Titans', line: 'Hold the line against titans of stone', art: '/titan/assets/og-titan.webp?v=1' },
     { slug: 'meme', category: 'worlds', title: 'Meme Studio', line: 'Put yourself in the meme', art: '/meme/assets/og-meme.webp?v=3' },
     { slug: 'derby', category: 'worlds', title: 'Derby Day', line: 'A wooden derby car race', art: '/derby/assets/og-derby.webp?v=1' },
     { slug: 'leaves', category: 'worlds', title: 'Leaf Blower', line: 'A leaf blower game in an autumn front yard', art: '/leaves/assets/og-leaves.webp?v=1' },
@@ -91,6 +92,10 @@ export const PAIRS = Object.freeze({
     // sitting (2026-10-09). The category's next would have been the job
     // tracker. One way only: X's and O's keeps Earth Defense.
     leaves: 'xo',
+    // Hold the line on the ground, then hold it in orbit: two defense games
+    // played in one sitting (2026-11-29). The category's next would have
+    // been Meme Studio. One way only: Earth Defense keeps X's and O's.
+    titan: 'earthdefense',
     // A meme starring your avatar, then a game it plays in: X's and O's
     // puts the avatar at quarterback (Steve, 2026-10-28). The category's
     // next would have been Derby Day. A visitor with no avatar is shown the

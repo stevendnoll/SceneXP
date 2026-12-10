@@ -76,6 +76,9 @@ const WITHHELD_CARDS = ['www/interstate/index.html', 'www/seedtoseed/index.html'
 // Meme Studio (2026-10-27, M0) waited for its card until the boxes and the
 // figures were built and the look approved, and left with its release on
 // 2026-10-28.
+// Ember Titans (2026-11-23, T0 gray-box, then a working title) waited for
+// its card until the titans, the world and the look were approved, and left
+// with its release on 2026-11-29.
 const PENDING_CARDS = ['www/starfall/index.html'];
 
 /** Pages reached only through a link somebody shares, never by browsing.
