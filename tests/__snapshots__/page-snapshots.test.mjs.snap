@@ -5539,7 +5539,7 @@ html [lang="en"]
     title
       "The Tree Line | SceneXP"
     link [as="style" href="../shared/css/styles-1.0.0.min.css?v=7" rel="preload"]
-    link [as="style" href="css/experience.min.css?v=1" rel="preload"]
+    link [as="style" href="css/experience.min.css?v=2" rel="preload"]
     link [href="../lib/three/r186/three.min.js" rel="modulepreload"]
     link [href="js/main.min.js" rel="modulepreload"]
     link [href="js/config.min.js" rel="modulepreload"]
@@ -5550,13 +5550,16 @@ html [lang="en"]
     link [href="js/woodsview.min.js" rel="modulepreload"]
     link [href="js/watcherview.min.js" rel="modulepreload"]
     link [href="js/fireview.min.js" rel="modulepreload"]
+    link [href="js/airview.min.js" rel="modulepreload"]
+    link [href="js/look.min.js" rel="modulepreload"]
     link [href="js/qa.min.js" rel="modulepreload"]
     link [href="../shared/js/resolution-1.0.0.min.js" rel="modulepreload"]
     link [href="js/light.min.js" rel="modulepreload"]
     link [href="js/carving.min.js" rel="modulepreload"]
+    link [href="js/air.min.js" rel="modulepreload"]
     link [href="favicon.svg?v=1" rel="icon" type="image/svg+xml"]
     link [href="../shared/css/styles-1.0.0.min.css?v=7" rel="stylesheet"]
-    link [href="css/experience.min.css?v=1" rel="stylesheet"]
+    link [href="css/experience.min.css?v=2" rel="stylesheet"]
     noscript
       link [href="../shared/css/no-js-1.0.0.min.css" rel="stylesheet"]
   body
@@ -5590,6 +5593,7 @@ html [lang="en"]
     h1.sr-only
       "The Tree Line"
     canvas#game-canvas [aria-label="A small campfire in a clearing at night, with bare trees all around it" role="img"]
+    p#look-hint.nm-hint.hidden [aria-live="polite" role="status"]
     div#notice-card.nm-dialog.hidden [aria-describedby="notice-premise" aria-labelledby="notice-title" aria-modal="true" role="dialog"]
       div.nm-card
         p.nm-eyebrow
@@ -5597,7 +5601,7 @@ html [lang="en"]
         h2#notice-title.nm-title
           "The Tree Line"
         p#notice-premise.nm-premise
-          "You have found this one early. The fire is lit and the woods are standing, and the rest of the night is still being built. Please come back soon."
+          "You have found this one early. The fire is lit and the woods are standing, and the rest of the night is still being built. You are welcome to sit and look around, and please come back soon."
         div.nm-actions
           button#notice-look-btn.nm-primary [type="button"]
             "Look at the camp"

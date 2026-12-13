@@ -120,6 +120,50 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     },
     lens: { wideFov: 60, tallFov: 70, minAcross: 36, near: 0.05, far: 160 },
 
+    // LOOKING ROUND (look.js, TASKS N1). The view turns all the way round
+    // and never moves.
+    //   mouse, touch  radians per pixel of travel. The finger's is what
+    //                 Ember Titans came to after Steve's phone pass.
+    //   keyRate       radians a second with a key held, reached over
+    //                 `keyRamp` seconds from `keyFloor` of it, so a tap is
+    //                 a nudge and a hold is a sweep. Nearly twice the
+    //                 Titans': their gun covers a quarter turn, and this
+    //                 view has the whole circle to cover.
+    //   behind        looking behind: half a turn, eased over this long.
+    aim: {
+        mouse: 0.0016,
+        touch: 0.00336,
+        keyRate: 1.9,
+        keyRamp: 0.45,
+        keyFloor: 0.12,
+        behind: { seconds: 0.33 }
+    },
+
+    // WHAT HANGS IN THE AIR (air.js, airview.js): dust that is only seen
+    // in the beam, and a few moths that come to the light. Each is a point
+    // whose brightness is the rule's own light at the place it is, and
+    // whose color is that light's.
+    //   dust     how many, on a desktop and on a phone, in a shell round the
+    //            seat from `from` to `to` meters out and up to `height`,
+    //            each drifting `drift` meters about its own spot.
+    //   moths    how many keep to the beam, between `near` and `far` meters
+    //            down it, and how many circle the fire. `flutter` is how
+    //            far one darts, `rate` how fast, in turns a second, and
+    //            `glow` the most of its light one shows: a moth is paler
+    //            than the dust, or it is a white blot (the first sheet).
+    //   glow     the light a point first shows at, and the light at which
+    //            it is as bright as it gets. DUST ONLY SHOWS IN STRONG
+    //            LIGHT, as it does: the first few meters of the beam and
+    //            the air close round the fire. From zero, nearly every
+    //            mote in the camp glowed faintly in the firelight, which
+    //            is snow, not dust.
+    air: {
+        seed: 8128,
+        dust: { count: 600, mobile: 300, from: 1.2, to: 9.5, height: 3.2, drift: 0.16, rate: 0.08, size: 0.008 },
+        moths: { beam: 6, fire: 3, near: 1.4, far: 5, flutter: 0.2, rate: 2.6, size: 0.013, glow: 0.7, orbit: [0.5, 1.1], lift: [0.6, 1.5] },
+        glow: { from: 1, full: 4 }
+    },
+
     // ---- The place ----------------------------------------------------------
 
     // THE WOODS (woods.js). Bare trees in late autumn, so the leaves are on

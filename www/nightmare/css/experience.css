@@ -5,9 +5,9 @@
    Loaded after the shared stylesheet, so these rules layer on
    top of ../shared/css/styles-1.0.0.css.
 
-   AT N0 THIS IS A FEW COLORS AND ONE CARD. The HUD, the other cards
-   and the controls for a thumb come with the milestones that
-   need them (specs/nightmare TASKS).
+   SO FAR THIS IS A FEW COLORS, ONE CARD AND ONE LINE OF WORDS. The
+   HUD, the other cards and the controls for a thumb come with the
+   milestones that need them (specs/nightmare TASKS).
 
    EVERYTHING HERE HAS ITS OWN NAME. The shared stylesheet selects
    mostly by id, so an id it already owns would bring its styling
@@ -35,10 +35,35 @@
 }
 
 /* ---- What hides -------------------------------------------------------------
-   A card sets a display of its own, which outranks the browser's rule for
-   [hidden], so it needs its own way of being gone. */
-.nm-dialog.hidden {
+   Each of these sets a display of its own, which outranks the browser's
+   rule for [hidden], so each needs its own way of being gone. */
+.nm-dialog.hidden,
+.nm-hint.hidden {
     display: none;
+}
+
+/* ---- The hint ----------------------------------------------------------------
+   One line at the foot of the view, never in the way of a touch (the
+   canvas takes those). WORDS OVER THE VIEW SIT ON A CHIP dark enough that
+   they read at more than 4.5 to 1 with pure white behind it, the brightest
+   any frame can be: a flare, a flash of lightning, the morning. */
+.nm-hint {
+    position: fixed;
+    left: 50%;
+    bottom: max(22px, env(safe-area-inset-bottom));
+    z-index: 90;
+    transform: translateX(-50%);
+    max-width: min(92vw, 34rem);
+    margin: 0;
+    padding: 0.55rem 1rem;
+    font-size: 0.9rem;
+    line-height: 1.4;
+    text-align: center;
+    color: var(--ui-title);
+    background: rgba(4, 6, 10, 0.78);
+    border: 1px solid var(--nm-hairline);
+    border-radius: 3px;
+    pointer-events: none;
 }
 
 /* ---- The card ----------------------------------------------------------------

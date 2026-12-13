@@ -97,7 +97,7 @@
     <title>The Tree Line | SceneXP</title>
 
     <link rel="preload" href="../shared/css/styles-1.0.0.min.css?v=7" as="style">
-    <link rel="preload" href="css/experience.min.css?v=1" as="style">
+    <link rel="preload" href="css/experience.min.css?v=2" as="style">
     <link rel="modulepreload" href="../lib/three/r186/three.min.js">
     <!-- BEGIN generated modulepreload (npm run build): every module this page imports, fetched at once -->
     <link rel="modulepreload" href="js/main.min.js">
@@ -109,16 +109,19 @@
     <link rel="modulepreload" href="js/woodsview.min.js">
     <link rel="modulepreload" href="js/watcherview.min.js">
     <link rel="modulepreload" href="js/fireview.min.js">
+    <link rel="modulepreload" href="js/airview.min.js">
+    <link rel="modulepreload" href="js/look.min.js">
     <link rel="modulepreload" href="js/qa.min.js">
     <link rel="modulepreload" href="../shared/js/resolution-1.0.0.min.js">
     <link rel="modulepreload" href="js/light.min.js">
     <link rel="modulepreload" href="js/carving.min.js">
+    <link rel="modulepreload" href="js/air.min.js">
     <!-- END generated modulepreload -->
 
     <link rel="icon" type="image/svg+xml" href="favicon.svg?v=1">
 
     <link rel="stylesheet" href="../shared/css/styles-1.0.0.min.css?v=7">
-    <link rel="stylesheet" href="css/experience.min.css?v=1">
+    <link rel="stylesheet" href="css/experience.min.css?v=2">
 
     <!-- When JS is off, the 3D scene can't run: swap in a static fallback layout.
          A <noscript> <link> is CSP-safe (no inline styles). -->
@@ -168,7 +171,12 @@
 
     <canvas id="game-canvas" role="img" aria-label="A small campfire in a clearing at night, with bare trees all around it"></canvas>
 
-    <!-- THE ONE CARD, AT N0: what this is, and that it is not finished. A
+    <!-- HOW TO LOOK ROUND, in one line, for as long as a visitor has not
+         (js/main.js hintFor). Empty and hidden until the card is put away,
+         and said politely to a screen reader when it changes. -->
+    <p id="look-hint" class="nm-hint hidden" role="status" aria-live="polite"></p>
+
+    <!-- THE ONE CARD, FOR NOW: what this is, and that it is not finished. A
          real dialog, hidden with display:none until the scene is built
          (css/experience.css), and not shown at all over a frame held for a
          capture on a local address (js/qa.js). -->
@@ -176,7 +184,7 @@
         <div class="nm-card">
             <p class="nm-eyebrow">A night in the woods</p>
             <h2 id="notice-title" class="nm-title">The Tree Line</h2>
-            <p id="notice-premise" class="nm-premise">You have found this one early. The fire is lit and the woods are standing, and the rest of the night is still being built. Please come back soon.</p>
+            <p id="notice-premise" class="nm-premise">You have found this one early. The fire is lit and the woods are standing, and the rest of the night is still being built. You are welcome to sit and look around, and please come back soon.</p>
             <div class="nm-actions">
                 <button id="notice-look-btn" class="nm-primary" type="button">Look at the camp</button>
             </div>

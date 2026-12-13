@@ -6,15 +6,23 @@
  * and does none of it unless `isQaHost()` says so: a visitor is not meant
  * to find an address that shows the figures standing in the open.
  *
- * AT N0 THESE ARE THE LOOK PROOF'S (TASKS N0, PRD 18):
+ * THESE ARE THE LOOK PROOF'S (TASKS N0 and N1, PRD 18):
  *
- *   ?proof=1..6       hold one of the proof's frames (config `qa.proof`)
- *   &figure=mannequin the runner-up figure (drawn from N1)
- *   ?yaw= &pitch=     turn the view, in degrees
+ *   ?proof=1..6       stage one of the proof's frames (config `qa.proof`).
+ *                     From N1 the view is free to turn from there.
+ *   ?yaw= &pitch=     where the view starts, in degrees
  *   ?fuel=            the fire, 0 to 1
  *   ?torch=off        the flashlight off
  *   ?fill=off         no night fill and no fade: pure black past the lights
  *   ?shadows=off      the beam casts none, and no trunk gives cover
+ *   ?brightness=      the visitor's brightness setting, before there is a
+ *                     card to set it on
+ *   ?stats            a readout of the frame rate and what is drawn, for
+ *                     the first reading on a phone
+ *
+ * (The runner-up figure, a mannequin, was drawn beside the carving in N0's
+ * stills, and Steve approved the look with the carving in it. It has no
+ * address.)
  *
  * A PHONE IS NOT LOCALHOST. A phone opening Steve's Mac over the house
  * network sees an address like 192.168.1.20, so the private network ranges
@@ -50,11 +58,9 @@ export function isQaHost(location = (typeof window !== 'undefined' ? window.loca
 /** Nothing asked for: the page as a visitor gets it. `proof` is an index
  *  into the config's frames, or null. Angles are degrees, or null. */
 export const NO_QA = Object.freeze({
-    proof: null, figure: 'carved', yaw: null, pitch: null, fuel: null,
-    torch: true, fill: true, shadows: true
+    proof: null, yaw: null, pitch: null, fuel: null, brightness: null,
+    torch: true, fill: true, shadows: true, stats: false
 });
-
-const FIGURES = ['carved', 'mannequin'];
 
 /** A number from a query value, or null if it is not one. */
 function numberOf(value) {
@@ -72,7 +78,6 @@ export function qaOptions(search, config) {
     const out = { ...NO_QA };
     const proof = numberOf(params.get('proof'));
     if (proof !== null && Number.isInteger(proof) && proof >= 1 && proof <= config.qa.proof.length) out.proof = proof - 1;
-    if (FIGURES.includes(params.get('figure'))) out.figure = params.get('figure');
     const yaw = numberOf(params.get('yaw'));
     if (yaw !== null) out.yaw = Math.max(-360, Math.min(360, yaw));
     const pitch = numberOf(params.get('pitch'));
@@ -82,7 +87,32 @@ export function qaOptions(search, config) {
     if (params.get('torch') === 'off') out.torch = false;
     if (params.get('fill') === 'off') out.fill = false;
     if (params.get('shadows') === 'off') out.shadows = false;
+    const brightness = numberOf(params.get('brightness'));
+    const B = config.night.brightness;
+    if (brightness !== null) out.brightness = Math.max(B.least, Math.min(B.most, brightness));
+    if (params.has('stats')) out.stats = true;
     return out;
+}
+
+/** Frames per second over a window of `frames` frames taking `seconds`. */
+export function fpsOf(frames, seconds) {
+    return seconds > 0 ? frames / seconds : 0;
+}
+
+/**
+ * The readout's lines, from what main.js measured: the frame rate and the
+ * slowest frame in the window, the resolution in use against the most the
+ * device allows, what was drawn, and how it was drawn. `readout` is the
+ * shared resolution part's.
+ */
+export function statsLines({ fps, worstMs, readout, calls, triangles, width, height, shadows, mobile, motes }) {
+    const px = `${Math.round(width * readout.ratio)} x ${Math.round(height * readout.ratio)}`;
+    return [
+        `${fps.toFixed(1)} fps · worst ${worstMs.toFixed(1)} ms`,
+        `ratio ${readout.ratio.toFixed(2)} of ${readout.ceiling.toFixed(2)} · ${px} px`,
+        `${calls} draws · ${Math.round(triangles / 1000)}k tris · ${motes} motes lit`,
+        `shadows ${shadows ? 'on' : 'off'} · ${mobile ? 'phone' : 'desktop'}`
+    ];
 }
 
 /** How far a figure may be moved off the bearing a frame names, and by

@@ -36,7 +36,7 @@ describe('what an address asks for', () => {
     test('nothing asked for is the page as a visitor gets it', () => {
         expect(Q.qaOptions('', C)).toEqual(Q.NO_QA);
         expect(Q.qaOptions('?utm_source=x&proof=&yaw=abc&fuel=lots', C)).toEqual(Q.NO_QA);
-        expect(Q.NO_QA).toEqual({ proof: null, figure: 'carved', yaw: null, pitch: null, fuel: null, torch: true, fill: true, shadows: true });
+        expect(Q.NO_QA).toEqual({ proof: null, yaw: null, pitch: null, fuel: null, brightness: null, torch: true, fill: true, shadows: true, stats: false });
         expect(Object.isFrozen(Q.NO_QA)).toBe(true);
     });
 
@@ -49,10 +49,12 @@ describe('what an address asks for', () => {
     });
 
     test('the view, the fire and the switches', () => {
-        const asked = Q.qaOptions('?proof=2&yaw=-75&pitch=12&fuel=0.3&torch=off&fill=off&shadows=off&figure=mannequin', C);
-        expect(asked).toEqual({ proof: 1, figure: 'mannequin', yaw: -75, pitch: 12, fuel: 0.3, torch: false, fill: false, shadows: false });
-        // Only "off" turns a thing off.
-        expect(Q.qaOptions('?torch=on&fill=1&shadows=yes&figure=robot', C)).toEqual(Q.NO_QA);
+        const asked = Q.qaOptions('?proof=2&yaw=-75&pitch=12&fuel=0.3&torch=off&fill=off&shadows=off&brightness=1.5&stats', C);
+        expect(asked).toEqual({ proof: 1, yaw: -75, pitch: 12, fuel: 0.3, brightness: 1.5, torch: false, fill: false, shadows: false, stats: true });
+        // Only "off" turns a thing off, and the runner-up figure has no
+        // address: the look was approved with the carving in it.
+        expect(Q.qaOptions('?torch=on&fill=1&shadows=yes&figure=mannequin', C)).toEqual(Q.NO_QA);
+        expect(Q.qaOptions('?stats=1', C).stats).toBe(true);
     });
 
     test('a view or a fire past its limits is held to them', () => {
@@ -62,6 +64,28 @@ describe('what an address asks for', () => {
         expect(Q.qaOptions('?fuel=7', C).fuel).toBe(1);
         expect(Q.qaOptions('?fuel=-1', C).fuel).toBe(0);
         expect(Q.qaOptions('?fuel=0', C).fuel).toBe(0);
+        expect(Q.qaOptions('?brightness=99', C).brightness).toBe(C.night.brightness.most);
+        expect(Q.qaOptions('?brightness=0', C).brightness).toBe(C.night.brightness.least);
+        expect(Q.qaOptions('?brightness=bright', C).brightness).toBe(null);
+    });
+
+    test('the readout: the frame rate and the slowest frame, the resolution, what was drawn and how', () => {
+        expect(Q.fpsOf(30, 0.5)).toBe(60);
+        expect(Q.fpsOf(30, 0)).toBe(0);
+        const lines = Q.statsLines({
+            fps: 58.84, worstMs: 31.26, readout: { ratio: 1.5, ceiling: 2 }, calls: 41, triangles: 38600,
+            width: 390, height: 844, shadows: true, mobile: true, motes: 17
+        });
+        expect(lines).toEqual([
+            '58.8 fps · worst 31.3 ms',
+            'ratio 1.50 of 2.00 · 585 x 1266 px',
+            '41 draws · 39k tris · 17 motes lit',
+            'shadows on · phone'
+        ]);
+        expect(Q.statsLines({
+            fps: 60, worstMs: 16.7, readout: { ratio: 2, ceiling: 2 }, calls: 30, triangles: 400,
+            width: 1280, height: 720, shadows: false, mobile: false, motes: 0
+        })[3]).toBe('shadows off · desktop');
     });
 });
 

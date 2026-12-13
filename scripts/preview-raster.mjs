@@ -131,6 +131,9 @@ export function clipNear(corners, near) {
  *   instances  true draws every instance of an InstancedMesh where it
  *              stands, in place of the one un-placed copy drawn otherwise.
  *
+ * It also draws a THREE.Points whose points are colored by their vertices,
+ * each as a small square added to the frame (see below).
+ *
  * On this path a material's color is its albedo (taken to linear), a lit
  * surface is `albedo * light / PI` as three's Lambert is, an unlit one is
  * its own color, the result is encoded to sRGB with no tone mapping, and a
@@ -507,6 +510,48 @@ export function render(object, camera, w, h, {
             }
         });
     }
+    // POINTS, on the lights' path only (2026-12-12, for the campfire's dust
+    // and moths): each point of a THREE.Points colored by its vertices is a
+    // small square, its side the material's size seen from that far, ADDED
+    // to what is behind it (three blends an additive point into the frame
+    // as it is encoded, which is what this buffer holds), tested against
+    // the depth already drawn and writing none. A point the page would
+    // draw smaller than a pixel is drawn as one pixel, dimmer by its share.
+    if (lights) {
+        const tall = H / (2 * Math.tan((camera.fov * Math.PI / 180) / 2));
+        const at = new THREE.Vector3();
+        object.traverse((cloud) => {
+            if (!cloud.isPoints || !shown(cloud) || !cloud.material.vertexColors) return;
+            const pos = cloud.geometry.attributes.position;
+            const col = cloud.geometry.attributes.color;
+            for (let k = 0; k < pos.count; k++) {
+                const glow = [col.getX(k), col.getY(k), col.getZ(k)];
+                if (glow[0] + glow[1] + glow[2] <= 0) continue;
+                at.fromBufferAttribute(pos, k).applyMatrix4(cloud.matrixWorld);
+                const world = [at.x, at.y, at.z];
+                at.applyMatrix4(view);
+                const deep = -at.z;
+                if (deep <= near) continue;
+                const [sx, sy] = toScreen({ eye: [at.x, at.y, at.z] });
+                const side = cloud.material.size * tall / deep;
+                const share = Math.min(1, side * side);
+                const half = Math.max(0.5, side / 2);
+                let k2 = share;
+                if (fade && cloud.material.fog !== false) {
+                    k2 *= 1 - smoothstep(fade.near, fade.far, Math.hypot(world[0] - fade.eye[0], world[1] - fade.eye[1], world[2] - fade.eye[2]));
+                }
+                for (let py = Math.floor(sy - half); py <= Math.floor(sy + half - 1e-6); py++) {
+                    for (let px = Math.floor(sx - half); px <= Math.floor(sx + half - 1e-6); px++) {
+                        if (px < 0 || py < 0 || px >= W || py >= H) continue;
+                        const i = py * W + px;
+                        if (deep >= depth[i]) continue;
+                        for (let ch = 0; ch < 3; ch++) rgb[i * 3 + ch] += toScreen8(glow[ch]) * k2;
+                    }
+                }
+            }
+        });
+    }
+
     const out = new Uint8Array(w * h * 3);
     for (let y = 0; y < h; y++) {
         for (let x = 0; x < w; x++) {

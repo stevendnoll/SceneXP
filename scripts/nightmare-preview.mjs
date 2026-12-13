@@ -24,6 +24,9 @@
  *                    looking down at the fire, and looking behind
  *   night.png        three frames with the night's fill and fade, and the
  *                    same three with pure black beyond the lights
+ *   air.png          the dust and the moths (TASKS N1): down the beam at
+ *                    home, the beam swung a quarter turn, across the fire,
+ *                    and up into the branches
  *   map.png          the place from above: every trunk, the tent, the
  *                    fire's full circle, the clearing, how far the beam
  *                    holds, and the band the figures start in
@@ -54,6 +57,7 @@ const { buildScene, aimCamera, fovFor, skyRise } = await import('../www/nightmar
 const { createWoodsView } = await import('../www/nightmare/js/woodsview.js');
 const { createWatcherView, figureGeometry } = await import('../www/nightmare/js/watcherview.js');
 const { createFireView } = await import('../www/nightmare/js/fireview.js');
+const { createAirView } = await import('../www/nightmare/js/airview.js');
 const { poseOf, POSES } = await import('../www/nightmare/js/carving.js');
 const { stageProof, NO_QA } = await import('../www/nightmare/js/qa.js');
 const { createPerson } = await import('../www/shared/js/people-1.0.0.js');
@@ -78,7 +82,8 @@ function buildWorld() {
     const woodsView = createWoodsView(built.scene, C, woods);
     const watchers = createWatcherView(built.scene, C);
     const fire = createFireView(built.scene, C);
-    return { built, woods, woodsView, watchers, fire };
+    const air = createAirView(built.scene, C, { woods });
+    return { built, woods, woodsView, watchers, fire, air };
 }
 
 /** The lights in the scene, as the rasterizer takes them. */
@@ -148,6 +153,12 @@ function shoot(world, staged, w, h, { fill = true } = {}) {
     built.setFlash(staged.flash ? 1 : 0);
     world.watchers.place(staged.figures);
     world.fire.update(0, staged.fuel, { still: true });
+    // The dust and the moths, a few seconds into their drift, lit by the
+    // rule as the page lights them.
+    world.air.update(3.7, {
+        yaw: staged.yaw, pitch: staged.pitch, torch: staged.torch, fuel: staged.fuel,
+        flare: staged.flare, sky: staged.flash ? C.flash.level : 0
+    });
     built.scene.updateMatrixWorld(true);
     return render(built.scene, camera, w, h, {
         bg: skyOf(built, camera),
@@ -317,6 +328,23 @@ async function drawNight(world) {
     console.log(`night: 30 m, the fire's edge and home, with the fill and fade (top) and with pure black (bottom) -> ${file}`);
 }
 
+// ---- air.png --------------------------------------------------------------------
+
+async function drawAir(world) {
+    const h = 400;
+    const w = Math.round(h * WIDE);
+    const home = frameOf(world, 'home');
+    const views = [
+        { ...home, pitch: 2 * DEG },
+        { ...home, yaw: 90 * DEG, pitch: 4 * DEG },
+        { ...home, yaw: 0, pitch: -14 * DEG, fuel: 1 },
+        { ...home, yaw: -60 * DEG, pitch: 28 * DEG }
+    ];
+    const cells = views.map((one) => shoot(world, one, w, h));
+    const file = await writeSheet('air.png', cells, w, h, 2);
+    console.log(`air: down the beam at home, the beam swung to the right, across the fire with it full, and up into the branches -> ${file}`);
+}
+
 // ---- map.png ---------------------------------------------------------------------
 
 async function drawMap(world) {
@@ -401,5 +429,6 @@ if (want('proof')) {
 }
 if (want('camp')) await drawCamp(world);
 if (want('night')) await drawNight(world);
+if (want('air')) await drawAir(world);
 if (want('full')) await drawFull(world);
 console.log(`done in ${((Date.now() - started) / 1000).toFixed(1)} s`);
