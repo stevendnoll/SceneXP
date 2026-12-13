@@ -2,7 +2,7 @@
 /**
  * main.js - the page's orchestrator.
  *
- * AT N1 THERE IS STILL NOTHING TO PLAY (TASKS N1), BUT THE VIEW TURNS. This
+ * THERE IS STILL NOTHING TO PLAY (TASKS N1 and N2), BUT THE VIEW TURNS. This
  * builds the place, the lights, the figures and the air, and lets the
  * visitor look round the camp from the seat: with a locked mouse, the keys,
  * or a finger (look.js). A visitor opens on a card saying the experience is
@@ -21,6 +21,14 @@
  * visitor is told how to look round, for as long as they have not, and
  * told again how to get the mouse back if they let it go.
  *
+ * THE SOUND IS BUILT AND SILENT (TASKS N2). A visitor has no way to turn it
+ * on yet: that is the welcome card's, at N3, and until a way to listen is
+ * chosen no audio context exists. On a local address `?board` brings the
+ * sound board (board.js, fetched only then), which is the listen proof:
+ * each voice from any side of the camp, with the view free to turn toward
+ * it. Each frame the listener is turned to the view and the fire's roar
+ * follows the fire, so what is heard is where it is seen.
+ *
  * THE USAGE PINGS AND THEIR PROOF OF WORK COME WITH THE RELEASE (N11), as
  * they did for Ember Titans: an unlisted page that nobody plays has nothing
  * to report.
@@ -37,6 +45,8 @@ import { createFireView } from './fireview.min.js';
 import { createAirView } from './airview.min.js';
 import { createLook, wrapYaw } from './look.min.js';
 import { isQaHost, qaOptions, stageProof, NO_QA, fpsOf, statsLines } from './qa.min.js';
+import { createAudio } from './audio.min.js';
+import { cueOf, nextPop } from './sound.min.js';
 
 const el = {};
 const state = {
@@ -66,6 +76,12 @@ let air = null;
 let look = null;
 let staged = null;
 let stats = null;
+let audio = null;
+// What the sound board has asked for: the bed's state, and voices waiting
+// for their moment, each `{ at, voice, spot }` on the page's own clock.
+const board = { off: false, wind: 0, pending: [] };
+// When the fire next cracks, on the page's own clock.
+let popAt = 0;
 let last = 0;
 let cleanupController = null;
 
@@ -162,11 +178,88 @@ function lightNow() {
     };
 }
 
+/** The ear: where the listener is, and where the view points. */
+function listenerNow() {
+    return { x: 0, y: rules.seat.eyeHeight, z: 0, yaw: look.state.yaw };
+}
+
+/** Where the fire is heard from. */
+function fireSpot() {
+    return [rules.fire.at.x, rules.fire.at.y, rules.fire.at.z];
+}
+
+/**
+ * The frame's sound: the listener turned to the view, the bed following
+ * the fire, the fire's own cracks, and whatever the sound board has asked
+ * for as each comes due. Each cue is made at the moment it sounds, so on
+ * speakers it is panned for where the view points then.
+ */
+function frameSound() {
+    audio.listen(look.state.yaw, look.state.pitch);
+    audio.bed({ fuel: staged.fuel, wind: board.wind, off: board.off });
+    if (!audio.isOn()) {
+        // Nothing asked for in silence is kept to sound later, all at once,
+        // when the sound comes on.
+        if (board.pending.length) board.pending = [];
+        return;
+    }
+    const S = rules.sound;
+    // A fire that was out and has been fed cracks again.
+    if (!Number.isFinite(popAt) && staged.fuel > 0) popAt = state.seconds;
+    if (state.seconds >= popAt) {
+        // A crack that was coming when the fire went out never comes.
+        if (popAt > 0 && !board.off && staged.fuel > 0) audio.play([cueOf('pop', fireSpot(), listenerNow(), S)]);
+        popAt = nextPop(state.seconds, staged.fuel, Math.random, S.bed.fire.pops);
+    }
+    if (board.pending.length) {
+        const due = board.pending.filter((one) => one.at <= state.seconds);
+        if (due.length) {
+            board.pending = board.pending.filter((one) => one.at > state.seconds);
+            audio.play(due.map((one) => cueOf(one.voice, one.spot, listenerNow(), S)));
+        }
+    }
+}
+
+/**
+ * The sound board (`?board`, board.js): each voice alone, from any side,
+ * and a few pieces to judge with eyes shut. Fetched only when asked for,
+ * so no visitor ever downloads it. Every press on it is a gesture, which
+ * is what lets a browser start the sound.
+ */
+async function installSoundBoard() {
+    const { installBoard, boardSpot, boardSequence } = await import('./board.min.js');
+    installBoard({
+        doc: document,
+        mode: audio.mode(),
+        onMode(mode) {
+            audio.setMode(mode);
+        },
+        onVoice(voice, degrees, range) {
+            audio.wake();
+            board.pending.push({ at: state.seconds, voice, spot: boardSpot(voice, degrees, range) });
+        },
+        onSequence(name) {
+            audio.wake();
+            for (const one of boardSequence(name, rules.sound)) {
+                board.pending.push({ at: state.seconds + one.after, voice: one.voice, spot: one.at });
+            }
+        },
+        onBed(bed) {
+            audio.wake();
+            board.off = bed.off;
+            board.wind = bed.wind;
+            // The fire that is heard is the fire that is drawn.
+            staged.fuel = bed.fuel;
+        }
+    });
+}
+
 /** Say the hint, when it changes. */
 function refreshHint() {
     const words = hintFor({
-        // A frame staged for a capture has nothing written over it.
-        looking: viewIsLive() && qa.proof === null,
+        // A frame staged for a capture has nothing written over it, and
+        // neither has the view behind the sound board.
+        looking: viewIsLive() && qa.proof === null && !qa.board,
         mobile: state.mobile,
         canLock: look.canLock(),
         locked: look.state.locked,
@@ -195,6 +288,7 @@ export function frame(delta) {
     const shimmer = fireView.update(state.seconds, staged.fuel, { still: state.still });
     stage.setFire(staged.fuel, { shimmer });
     state.motes = air.update(state.seconds, lightNow(), { still: state.still });
+    frameSound();
     refreshHint();
     stage.draw(delta);
     if (stats) updateStats(delta);
@@ -293,6 +387,20 @@ async function init() {
     staged = stageProof(which, woods, rules, qa);
     applyFrame(staged);
 
+    // The sound, silent: nothing is built until a way to listen is chosen.
+    // A local address may choose one ahead of the first press, which is
+    // still what starts it.
+    audio = createAudio(rules.sound, {
+        mobile: state.mobile,
+        ear: { x: 0, y: rules.seat.eyeHeight, z: 0 },
+        fire: fireSpot()
+    });
+    if (qa.listen) audio.setMode(qa.listen, { chosen: false });
+    // A tab nobody is looking at makes no sound.
+    document.addEventListener('visibilitychange', () => {
+        audio.silence({ held: document.hidden === true || document.visibilityState === 'hidden', over: false });
+    }, { signal });
+
     installCardFocusTrap({ signal });
     installCardScrollReset({ signal });
     window.addEventListener('resize', () => stage.resize(), { signal });
@@ -316,8 +424,10 @@ async function init() {
     if (loading) loading.classList.add('hidden');
 
     if (qa.stats) installStats();
-    // A frame staged for a capture has nothing over it.
-    showNotice(qa.proof === null);
+    if (qa.board) await installSoundBoard();
+    // A frame staged for a capture has nothing over it, and neither has
+    // the view behind the sound board.
+    showNotice(qa.proof === null && !qa.board);
 
     last = performance.now();
     stage.renderer.setAnimationLoop(animate);
@@ -338,6 +448,8 @@ export function getState() {
         hint: state.hint,
         motes: state.motes,
         stats: stats ? [...stats.lines] : null,
+        sound: audio ? audio.state() : null,
+        board: { on: qa.board, off: board.off, wind: board.wind, pending: board.pending.length },
         frame: staged ? { ...staged, figures: staged.figures.map((figure) => ({ ...figure })) } : null,
         trunks: woods ? woods.trunks.length : 0,
         treeTriangles: woodsView ? woodsView.triangles : 0,
@@ -351,6 +463,12 @@ function dispose() {
     if (cleanupController) cleanupController.abort();
     cleanupController = null;
     stats = null;
+    if (audio) audio.dispose();
+    audio = null;
+    board.off = false;
+    board.wind = 0;
+    board.pending = [];
+    popAt = 0;
 }
 
 // ---- Boot -------------------------------------------------------------------
@@ -399,4 +517,4 @@ if (typeof document !== 'undefined') {
 }
 
 export { init };
-export const __test__ = { hasWebGL, dispose, showNotice, stage: () => stage, woods: () => woods, look: () => look };
+export const __test__ = { hasWebGL, dispose, showNotice, stage: () => stage, woods: () => woods, look: () => look, audio: () => audio };

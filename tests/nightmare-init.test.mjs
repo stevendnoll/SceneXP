@@ -22,6 +22,7 @@ import { jest } from '@jest/globals';
 import { readFile } from 'node:fs/promises';
 import { installThree } from './helpers/three-stub.mjs';
 import { installDom, flushAsync, fire } from './helpers/dom-stub.mjs';
+import { installFakeAudio } from './helpers/fake-audio.mjs';
 
 const PAGE = new URL('../www/nightmare/index.html', import.meta.url);
 const BASE = 'https://www.scenexp.com/nightmare/';
@@ -51,6 +52,8 @@ describe('main.js, booted without a browser', () => {
     async function boot({ hostname = 'www.scenexp.com', search = '', touch = false, webgl = true, still = false, lockable = false } = {}) {
         installThree();
         dom = installDom();
+        // A recording AudioContext, so a test can say none was ever made.
+        dom.audio = installFakeAudio(dom.windowStub);
         Object.assign(dom.windowStub.location, { hostname, search });
         dom.windowStub.matchMedia = (media) => ({
             media,
@@ -69,8 +72,31 @@ describe('main.js, booted without a browser', () => {
         dom.documentStub.pointerLockElement = on ? dom.el('game-canvas') : null;
         fire(dom.documentStub, 'pointerlockchange');
     };
-    const tick = (frames = 1) => {
-        for (let i = 0; i < frames; i++) main.frame(1 / 60);
+    const tick = (frames = 1, delta = 1 / 60) => {
+        for (let i = 0; i < frames; i++) main.frame(delta);
+    };
+    /** Let `seconds` go by, in tenths: time, without sixty frames to each. */
+    const wait = (seconds) => tick(Math.round(seconds * 10), 0.1);
+    /** The sound board's panel, or nothing. */
+    const boardPanel = () => dom.documentStub.body.children.find((node) => node.id === 'qa-board') || null;
+    /** Press the board's button that says `words`, or is named so. */
+    const pressBoard = (words) => {
+        const found = [];
+        const walk = (node) => {
+            for (const child of node.children || []) {
+                if (child.tagName === 'BUTTON' && (child.getAttribute('aria-label') || child.textContent) === words) found.push(child);
+                walk(child);
+            }
+        };
+        walk(boardPanel());
+        expect(`the board has one button saying "${words}": ${found.length === 1}`).toBe(`the board has one button saying "${words}": true`);
+        found[0].click();
+    };
+    /** Tell the page its tab is hidden, or back. */
+    const hideTab = (hidden) => {
+        dom.documentStub.hidden = hidden;
+        dom.documentStub.visibilityState = hidden ? 'hidden' : 'visible';
+        fire(dom.documentStub, 'visibilitychange');
     };
 
     test('it loads, puts the loading screen away, and opens on its one card', async () => {
@@ -304,6 +330,181 @@ describe('main.js, booted without a browser', () => {
         expect(CONFIG.torch.cover).toBe(true);
     });
 
+    // ---- The sound (N2) -----------------------------------------------------
+
+    test('A VISITOR HEARS NOTHING: no audio context is ever made, whatever they press and however long they stay', async () => {
+        await boot({ search: '?board&listen=headphones' });
+        dom.el('notice-look-btn').click();
+        key('keydown', 'ArrowRight');
+        tick(240);
+        expect(dom.audio.contexts).toHaveLength(0);
+        expect(main.getState().sound).toMatchObject({ mode: 'none', on: false, built: false, level: 0 });
+        // And the board is not theirs to ask for: no panel, and the card
+        // they came for is still what they met.
+        expect(boardPanel()).toBe(null);
+        expect(main.getState().board.on).toBe(false);
+    });
+
+    test('a visitor is never sent the sound board: the page and the scene name it nowhere but the one import', async () => {
+        const html = await readFile(PAGE, 'utf8');
+        expect(html).not.toMatch(/board/);
+        const source = await readFile(new URL('../www/nightmare/js/main.js', import.meta.url), 'utf8');
+        const named = source.split('\n').filter((line) => /board\.(min\.)?js/.test(line) && !/^\s*(\/\/|\*|\/\*)/.test(line));
+        expect(named).toHaveLength(1);
+        expect(named[0]).toMatch(/await import\('\.\/board\.min\.js'\)/);
+        // And that one import is behind the address's asking.
+        expect(source).toMatch(/if \(qa\.board\) await installSoundBoard\(\)/);
+    });
+
+    test('a local address that asks gets the board in place of the card, with the view free behind it', async () => {
+        await boot({ hostname: 'localhost', search: '?board' });
+        const panel = boardPanel();
+        expect(panel).not.toBe(null);
+        expect(panel.getAttribute('aria-label')).toBe('Sound board');
+        expect(main.getState().phase).toBe('looking');
+        expect(main.getState().board).toEqual({ on: true, off: false, wind: 0, pending: 0 });
+        expect(dom.el('notice-card').classList.contains('hidden')).toBe(true);
+        // Nothing is written over it, and the arrow keys turn the view.
+        const before = main.getState().view.yaw;
+        key('keydown', 'ArrowRight');
+        tick(20);
+        expect(main.getState().view.yaw).toBeGreaterThan(before);
+        expect(main.getState().hint).toBe('');
+        // Still silent: opening the board chooses nothing.
+        expect(dom.audio.contexts).toHaveLength(0);
+    });
+
+    test('on the board, choosing how to listen is what starts the sound, and a voice is heard a frame later', async () => {
+        await boot({ hostname: 'localhost', search: '?board' });
+        pressBoard('step, 12 m');
+        pressBoard('A step from each of eight sides');
+        tick(2);
+        // Pressed before a way to listen was chosen: nothing, and nothing
+        // kept to sound all at once when one is.
+        expect(dom.audio.contexts).toHaveLength(0);
+        expect(main.getState().board.pending).toBe(0);
+        pressBoard('Headphones');
+        expect(dom.audio.contexts).toHaveLength(1);
+        expect(main.getState().sound).toMatchObject({ mode: 'headphones', on: true, built: true, fire: 'placed' });
+        tick(2);
+        const before = main.getState().sound.played;
+        expect(before).toBe(0);
+        pressBoard('step, 12 m');
+        expect(main.getState().board.pending).toBe(1);
+        tick(1);
+        expect(main.getState().board.pending).toBe(0);
+        expect(main.getState().sound.played).toBe(before + 1);
+        expect(main.getState().sound.placed).toBeGreaterThanOrEqual(1);
+        // It was made behind the seat, where the board says behind is.
+        const panners = dom.audio.nodes.filter((node) => node.kind === 'panner3d');
+        const last = panners[panners.length - 1];
+        expect(last.positionX.value).toBeCloseTo(0, 9);
+        expect(last.positionZ.value).toBeCloseTo(12, 9);
+        expect(last.panningModel).toBe('HRTF');
+    });
+
+    test('a piece is played out over its seconds, each sound as it comes due', async () => {
+        await boot({ hostname: 'localhost', search: '?board&listen=speakers' });
+        // The address chose the way to listen. The first press starts it.
+        expect(dom.audio.contexts).toHaveLength(0);
+        expect(main.getState().sound.mode).toBe('speakers');
+        pressBoard('Bed off');
+        expect(dom.audio.contexts).toHaveLength(1);
+        expect(main.getState().board.off).toBe(true);
+        tick(1);
+        const before = main.getState().sound.played;
+        pressBoard('A knock, and two answers');
+        expect(main.getState().board.pending).toBe(3);
+        tick(1);
+        expect(main.getState().board.pending).toBe(2);
+        expect(main.getState().sound.played).toBe(before + 1);
+        wait(3);
+        expect(main.getState().board.pending).toBe(1);
+        wait(3);
+        expect(main.getState().board.pending).toBe(0);
+        // With the bed off the fire's own cracks are off too: only the
+        // three knocks were played.
+        expect(main.getState().sound.played).toBe(before + 3);
+        // A piece stops when the sound is turned off, and does not pick up
+        // where it was when the sound comes back.
+        pressBoard('Steps coming, from behind');
+        tick(1);
+        expect(main.getState().board.pending).toBeGreaterThan(5);
+        pressBoard('Off');
+        tick(1);
+        expect(main.getState().board.pending).toBe(0);
+        pressBoard('Speakers');
+        const back = main.getState().sound.played;
+        wait(4);
+        expect(main.getState().sound.played).toBe(back);
+    });
+
+    test('the fire that is heard is the fire that is drawn, and it cracks while it burns', async () => {
+        await boot({ hostname: 'localhost', search: '?board&listen=headphones' });
+        pressBoard('Fire low');
+        expect(main.getState().frame.fuel).toBe(0.2);
+        tick(1);
+        expect(main.getState().sound.bed.fire).toBeGreaterThan(0);
+        expect(main.getState().sound.bed.fire).toBeLessThan(CONFIG.sound.bed.fire.full);
+        const before = main.getState().sound.played;
+        wait(30);
+        const cracks = main.getState().sound.played - before;
+        expect(cracks).toBeGreaterThan(2);
+        // Out, it is silent and cracks no more: not even the crack that
+        // was already on its way.
+        pressBoard('Fire out');
+        tick(1);
+        expect(main.getState().sound.bed.fire).toBe(0);
+        const out = main.getState().sound.played;
+        wait(20);
+        expect(main.getState().sound.played).toBe(out);
+        // Fed again, it cracks again.
+        pressBoard('Fire full');
+        wait(20);
+        expect(main.getState().sound.played).toBeGreaterThan(out + 4);
+    });
+
+    test('the listener turns with the view, every frame', async () => {
+        await boot({ hostname: 'localhost', search: '?board' });
+        pressBoard('Headphones');
+        const listener = dom.audio.contexts[0].listener;
+        key('keydown', 'ArrowRight');
+        tick(30);
+        const view = main.getState().view;
+        expect(view.yaw).toBeGreaterThan(0.2);
+        expect(listener.forwardX.value).toBeCloseTo(Math.sin(view.yaw) * Math.cos(view.pitch), 2);
+        expect(listener.forwardZ.value).toBeCloseTo(-Math.cos(view.yaw) * Math.cos(view.pitch), 2);
+    });
+
+    test('A TAB NOBODY IS LOOKING AT MAKES NO SOUND, and coming back to it brings the sound back', async () => {
+        await boot({ hostname: 'localhost', search: '?board' });
+        pressBoard('Speakers');
+        expect(main.getState().sound.level).toBe(CONFIG.sound.master);
+        hideTab(true);
+        expect(main.getState().sound.level).toBe(0);
+        hideTab(false);
+        expect(main.getState().sound.level).toBe(CONFIG.sound.master);
+        // Coming back never turns on what was chosen off.
+        pressBoard('Off');
+        hideTab(true);
+        hideTab(false);
+        expect(main.getState().sound.level).toBe(0);
+        // And a visitor's hidden tab, with no sound at all, does not throw.
+        await boot();
+        expect(() => hideTab(true)).not.toThrow();
+        expect(dom.audio.contexts).toHaveLength(0);
+    });
+
+    test('leaving closes the sound', async () => {
+        await boot({ hostname: 'localhost', search: '?board' });
+        pressBoard('Headphones');
+        main.__test__.dispose();
+        await flushAsync(4);
+        expect(dom.audio.closed).toBe(1);
+        expect(main.getState().sound).toBe(null);
+        expect(main.getState().board.pending).toBe(0);
+    });
+
     test('a window that changes shape does not throw', async () => {
         await boot();
         dom.windowStub.innerWidth = 390;
@@ -357,9 +558,12 @@ describe('the page', () => {
 
     test('the build\'s list of modules names everything main.js imports', () => {
         const block = html.slice(html.indexOf('BEGIN generated modulepreload'), html.indexOf('END generated modulepreload'));
-        for (const name of ['main', 'config', 'woods', 'light', 'stage', 'woodsview', 'watcherview', 'fireview', 'carving', 'qa', 'look', 'air', 'airview']) {
+        for (const name of ['main', 'config', 'woods', 'light', 'stage', 'woodsview', 'watcherview', 'fireview', 'carving', 'qa', 'look', 'air', 'airview', 'audio', 'sound']) {
             expect(block).toContain(`js/${name}.min.js`);
         }
+        // The sound board is fetched only when a local address asks for it,
+        // so no visitor's page preloads it.
+        expect(block).not.toMatch(/board/);
         // Nothing of another scene's, and none of the shared tree part's
         // forty kilobytes: the bare trees are this scene's own.
         expect(block).not.toMatch(/titan|fractaltree|treespecies/);

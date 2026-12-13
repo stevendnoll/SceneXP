@@ -36,7 +36,10 @@ describe('what an address asks for', () => {
     test('nothing asked for is the page as a visitor gets it', () => {
         expect(Q.qaOptions('', C)).toEqual(Q.NO_QA);
         expect(Q.qaOptions('?utm_source=x&proof=&yaw=abc&fuel=lots', C)).toEqual(Q.NO_QA);
-        expect(Q.NO_QA).toEqual({ proof: null, yaw: null, pitch: null, fuel: null, brightness: null, torch: true, fill: true, shadows: true, stats: false });
+        expect(Q.NO_QA).toEqual({
+            proof: null, yaw: null, pitch: null, fuel: null, brightness: null,
+            torch: true, fill: true, shadows: true, stats: false, board: false, listen: null
+        });
         expect(Object.isFrozen(Q.NO_QA)).toBe(true);
     });
 
@@ -49,8 +52,16 @@ describe('what an address asks for', () => {
     });
 
     test('the view, the fire and the switches', () => {
-        const asked = Q.qaOptions('?proof=2&yaw=-75&pitch=12&fuel=0.3&torch=off&fill=off&shadows=off&brightness=1.5&stats', C);
-        expect(asked).toEqual({ proof: 1, yaw: -75, pitch: 12, fuel: 0.3, brightness: 1.5, torch: false, fill: false, shadows: false, stats: true });
+        const asked = Q.qaOptions('?proof=2&yaw=-75&pitch=12&fuel=0.3&torch=off&fill=off&shadows=off&brightness=1.5&stats&board&listen=headphones', C);
+        expect(asked).toEqual({
+            proof: 1, yaw: -75, pitch: 12, fuel: 0.3, brightness: 1.5, torch: false, fill: false, shadows: false,
+            stats: true, board: true, listen: 'headphones'
+        });
+        // A way to listen is headphones or speakers. Anything else is no
+        // choice at all, and no sound.
+        expect(Q.qaOptions('?listen=speakers', C).listen).toBe('speakers');
+        expect(Q.qaOptions('?listen=loud', C).listen).toBe(null);
+        expect(Q.qaOptions('?listen=none', C).listen).toBe(null);
         // Only "off" turns a thing off, and the runner-up figure has no
         // address: the look was approved with the carving in it.
         expect(Q.qaOptions('?torch=on&fill=1&shadows=yes&figure=mannequin', C)).toEqual(Q.NO_QA);

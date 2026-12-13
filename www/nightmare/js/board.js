@@ -1,0 +1,214 @@
+// © 2026 Continuum Commerce LLC. MIT licensed.
+/**
+ * board.js - the sound board (`?board` on a local address, TASKS N2). THE
+ * LISTEN PROOF: every voice on its own, from any side and at three
+ * distances, and a few short pieces to judge with eyes shut.
+ *
+ * NEVER FETCHED BY A VISITOR. main.js loads this with import(), and only on
+ * a local address that asks for it, so the build leaves it out of the
+ * page's preload list and nobody downloads it by visiting.
+ *
+ * A SIDE IS A SIDE OF THE CAMP, NOT OF THE VIEW. "Behind" is behind the
+ * seat as it faces the fire. So with the view free (look.js), a sound
+ * played from behind can be turned toward, and with headphones it should
+ * come round to the front as the view does. That is the thing being proved.
+ *
+ * What is played is decided here as plain records (`boardSpot`,
+ * `boardSequence`), which are tested, and turned into cues by main.js at
+ * the moment each is due, so on speakers each is panned for where the view
+ * points when it sounds and not for where it pointed when the piece began.
+ */
+
+import { pointAt } from './woods.min.js';
+
+const DEG = Math.PI / 180;
+
+/** The eight sides, as bearings from home in degrees, to the right. */
+export const SIDES = Object.freeze([
+    { name: 'ahead', degrees: 0 },
+    { name: 'ahead right', degrees: 45 },
+    { name: 'right', degrees: 90 },
+    { name: 'behind right', degrees: 135 },
+    { name: 'behind', degrees: 180 },
+    { name: 'behind left', degrees: -135 },
+    { name: 'left', degrees: -90 },
+    { name: 'ahead left', degrees: -45 }
+]);
+
+/** The voices that have a place, each with the three distances it is
+ *  tried at, in meters, and the height it is made at. */
+export const PLACED = Object.freeze([
+    { voice: 'step', ranges: [25, 12, 5], height: 0.05 },
+    { voice: 'stepNear', ranges: [3.5, 2.5, 1.5], height: 0.05 },
+    { voice: 'snap', ranges: [25, 12, 5], height: 0.1 },
+    { voice: 'knock', ranges: [40, 20, 8], height: 1.4 },
+    { voice: 'tick', ranges: [25, 12, 5], height: 1.6 },
+    { voice: 'breath', ranges: [3, 2, 1.2], height: 1.7 }
+]);
+
+/** The pieces to listen to. */
+export const SEQUENCES = Object.freeze([
+    { name: 'ring', label: 'A step from each of eight sides' },
+    { name: 'approach', label: 'Steps coming, from behind' },
+    { name: 'stop', label: 'Steps, then the light lands' },
+    { name: 'knocks', label: 'A knock, and two answers' }
+]);
+
+/** How high a voice is made, in meters. */
+export function heightOf(voice) {
+    const row = PLACED.find((one) => one.voice === voice);
+    return row ? row.height : 1;
+}
+
+/** Where a voice is made: `degrees` round from home and `range` meters
+ *  out, as [x, y, z]. */
+export function boardSpot(voice, degrees, range) {
+    const ground = pointAt(degrees * DEG, range);
+    return [ground.x, heightOf(voice), ground.z];
+}
+
+/** The voice a step is at a distance: the heavier one inside `near`. */
+function stepAt(range, S) {
+    return range < S.near ? 'stepNear' : 'step';
+}
+
+/**
+ * A piece, as what is made and when: `[{ after, voice, at }]`, `after` in
+ * seconds from its start and `at` a place in the world. `S` is the config's
+ * `sound`.
+ */
+export function boardSequence(name, S) {
+    const out = [];
+    const add = (after, voice, degrees, range) => out.push({ after, voice, at: boardSpot(voice, degrees, range) });
+    if (name === 'ring') {
+        // Two steps from each side in turn, clockwise from ahead, with a
+        // pause between sides long enough to point.
+        SIDES.forEach((side, i) => {
+            add(i * 1.6, 'step', side.degrees, 12);
+            add(i * 1.6 + 0.5, 'step', side.degrees, 11.3);
+        });
+    } else if (name === 'approach') {
+        // From the tree line to the seat, straight behind, a step a beat.
+        for (let i = 0, range = 25; range >= 2; i++, range -= 2.1) {
+            add(i * 0.85, stepAt(range, S), 180, range);
+        }
+    } else if (name === 'stop') {
+        // Behind and to the left, coming. Then the light finds it: a tick,
+        // and nothing.
+        const steps = 6;
+        for (let i = 0; i < steps; i++) add(i * 0.75, 'step', -135, 14 - i * 0.75);
+        add((steps - 1) * 0.75 + 0.5, 'tick', -135, 14 - (steps - 1) * 0.75);
+    } else if (name === 'knocks') {
+        add(0, 'knock', -45, 40);
+        add(2.6, 'knock', 135, 30);
+        add(5.6, 'knock', 180, 8);
+    }
+    return out;
+}
+
+/** How long a piece lasts, to its last sound's start. */
+export function sequenceLength(name, S) {
+    return boardSequence(name, S).reduce((most, one) => Math.max(most, one.after), 0);
+}
+
+/** The fire's three states on the board, as fuel. */
+export const FIRES = Object.freeze([{ name: 'full', fuel: 1 }, { name: 'low', fuel: 0.2 }, { name: 'out', fuel: 0 }]);
+
+/**
+ * Put the board on the page. Every press is a gesture, so the first one may
+ * start the sound.
+ *   onMode(mode)                   how to listen: headphones, speakers, none
+ *   onVoice(voice, degrees, range) one voice, from the chosen side
+ *   onSequence(name)               a piece
+ *   onBed({ off, fuel, wind })     the bed's state
+ * `mode` is how the visitor is listening as the board opens. Returns the
+ * panel.
+ */
+export function installBoard({ doc, mode = 'none', onMode, onVoice, onSequence, onBed }) {
+    const panel = doc.createElement('div');
+    panel.id = 'qa-board';
+    panel.setAttribute('role', 'region');
+    panel.setAttribute('aria-label', 'Sound board');
+    Object.assign(panel.style, {
+        position: 'fixed', left: '8px', bottom: '8px', zIndex: '130', maxHeight: '62vh', overflowY: 'auto',
+        width: 'min(400px, calc(100vw - 16px))', padding: '8px', font: '12px/1.3 ui-monospace, Menlo, monospace',
+        color: '#eef1f6', background: 'rgba(0, 0, 0, 0.82)', borderRadius: '3px'
+    });
+    const row = (title) => {
+        const line = doc.createElement('div');
+        Object.assign(line.style, { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px', margin: '4px 0' });
+        const name = doc.createElement('span');
+        name.textContent = title;
+        Object.assign(name.style, { minWidth: '76px' });
+        line.appendChild(name);
+        panel.appendChild(line);
+        return line;
+    };
+    const paint = (b, chosen) => {
+        b.setAttribute('aria-pressed', chosen ? 'true' : 'false');
+        b.style.background = chosen ? 'rgba(232, 163, 92, 0.85)' : 'rgba(255, 255, 255, 0.12)';
+        b.style.color = chosen ? '#1b1006' : 'inherit';
+    };
+    const button = (line, words, go) => {
+        const b = doc.createElement('button');
+        b.type = 'button';
+        b.textContent = words;
+        Object.assign(b.style, {
+            font: 'inherit', color: 'inherit', background: 'rgba(255, 255, 255, 0.12)',
+            border: '1px solid rgba(255, 255, 255, 0.3)', borderRadius: '3px', padding: '5px 7px', cursor: 'pointer'
+        });
+        b.addEventListener('click', go);
+        line.appendChild(b);
+        return b;
+    };
+    /** A row where one button of several is the chosen one. */
+    const choice = (line, options, first, go) => {
+        const made = options.map((option) => button(line, option.label, () => {
+            made.forEach((b, i) => paint(b, options[i] === option));
+            go(option.value);
+        }));
+        made.forEach((b, i) => paint(b, options[i].value === first));
+        return made;
+    };
+
+    const head = doc.createElement('div');
+    head.textContent = 'Sound board. Choose how to listen, then press anything. The arrow keys turn the view, and B looks behind.';
+    panel.appendChild(head);
+
+    choice(row('Listen with'), [
+        { label: 'Headphones', value: 'headphones' }, { label: 'Speakers', value: 'speakers' }, { label: 'Off', value: 'none' }
+    ], mode, (value) => onMode(value));
+
+    const bed = { off: false, fuel: 1, wind: 0 };
+    const bedRow = row('The bed');
+    const offButton = button(bedRow, 'Bed off', () => {
+        bed.off = !bed.off;
+        offButton.textContent = bed.off ? 'Bed on' : 'Bed off';
+        onBed({ ...bed });
+    });
+    choice(bedRow, FIRES.map((fire) => ({ label: `Fire ${fire.name}`, value: fire.fuel })), 1, (value) => {
+        bed.fuel = value;
+        onBed({ ...bed });
+    });
+    const windButton = button(bedRow, 'Wind up', () => {
+        bed.wind = bed.wind ? 0 : 1;
+        windButton.textContent = bed.wind ? 'Wind down' : 'Wind up';
+        onBed({ ...bed });
+    });
+
+    const pieces = row('Pieces');
+    for (const one of SEQUENCES) button(pieces, one.label, () => onSequence(one.name));
+
+    let side = 180;
+    choice(row('From'), SIDES.map((one) => ({ label: one.name, value: one.degrees })), side, (value) => { side = value; });
+
+    for (const one of PLACED) {
+        const line = row(one.voice);
+        for (const range of one.ranges) {
+            // Three rows have a "12 m": each button also says whose it is.
+            button(line, `${range} m`, () => onVoice(one.voice, side, range)).setAttribute('aria-label', `${one.voice}, ${range} m`);
+        }
+    }
+    doc.body.appendChild(panel);
+    return panel;
+}

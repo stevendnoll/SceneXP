@@ -246,6 +246,193 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     flare: { height: 25, color: 0xff4630, cutoff: 80, decay: 2, reach: 45 },
     flash: { color: 0xc8d4ff, bearing: -40 * DEG, elevation: 55 * DEG, level: 1.6, skyGain: 22 },
 
+    // ---- The sound (TASKS N2) ---------------------------------------------------
+
+    // EVERYTHING HEARD IS MADE IN CODE (sound.js decides, audio.js plays):
+    // oscillators and one buffer of noise, shaped by the layer lists under
+    // `voices`. No audio files, so nothing is downloaded and the page's
+    // security policy needs no media-src.
+    //
+    // A layer is noise through a filter (`noise` is the filter's kind) or a
+    // tone. Its `gain` IS ITS LOUDNESS: audio.js divides each layer by how
+    // much its filter passes, so a narrow band at 0.05 is as loud as a wide
+    // one at 0.05. Every lowpass and highpass `q` is in DECIBELS, as the
+    // browser has it (-3 is flat), and a bandpass's is a plain ratio.
+    //
+    // NOTHING IS LOUD (PRD 8.4). A visitor listening for a step thirty
+    // meters off will turn the volume up, and may be wearing headphones. So
+    // the loudest thing is the fire, and no voice is more than `ceiling`
+    // decibels over it as the ear hears it (tests/nightmare-sound measures
+    // every voice, A-weighted, at its onset). The scare is never the volume.
+    sound: {
+        // How loud it all is, and the moment ahead of the audio clock a cue
+        // is scheduled at (a change at currentTime is already in the past).
+        master: 0.7,
+        ahead: 0.02,
+        // How fast the master follows a silence (seconds, a time constant),
+        // and how long after it has gone quiet the audio is put to sleep.
+        fade: 0.04,
+        overFade: 0.9,
+        sleepAfter: 0.6,
+        // At most this many voices sound at once, and at most `placed` of
+        // them are placed in three dimensions for headphones (each is a
+        // convolution). Past that a voice is placed left and right only,
+        // which is still heard.
+        cap: 32,
+        mobileCap: 20,
+        placed: 12,
+        mobilePlaced: 6,
+        // No voice more than this many decibels over the fire at full burn.
+        ceiling: 10,
+        // Meters a second.
+        speed: 343,
+        // The distance a voice is at its full level unless it says, and how
+        // its level falls past that. Under 1, so a step at the tree line is
+        // faint and still there: at the inverse distance law's 1 it was
+        // twenty decibels down at thirty meters, under the fire.
+        ref: 3,
+        rolloff: 0.8,
+        // On speakers a sound is to the left or the right of the view and
+        // never all the way to one ear.
+        pan: { width: 0.85 },
+        // The air's lowpass: `near` hertz at `at` meters, falling with the
+        // distance to the power `power`, and never under `floor`. A crunch
+        // of leaves is all top, so the floor is high: muffled under it, a
+        // far step would be silence.
+        air: { near: 9000, at: 5, power: 0.5, floor: 1500, q: -3 },
+        // The share sent to the echo grows from a voice's own `wet` toward
+        // `far`, reached at `at` meters. A forest scatters sound and does
+        // not ring, so the echo is short and thin.
+        wet: { far: 0.45, at: 40 },
+        reverb: { seconds: 0.9, mobileSeconds: 0.6, predelay: 0.012, bright: 0.5, dark: 0.08, level: 0.4 },
+        // A limiter on the way out. Nothing here should ever reach it.
+        limiter: { threshold: -8, knee: 6, ratio: 12, attack: 0.003, release: 0.25 },
+        // How far the view must turn before the listener is turned to it
+        // again, in radians: the audio thread is not told every frame.
+        listen: { turn: 0.004 },
+        // Inside this many meters a figure's step is the heavier voice.
+        near: 4,
+
+        // THE BED, under everything.
+        //   fire     where the fire is heard is where it is: it is placed,
+        //            like any voice, so with headphones it is behind the
+        //            visitor when they look behind. Its level follows the
+        //            fuel from `low` to `full`. `pops` are single cracks on
+        //            a random schedule, `every` seconds apart.
+        //   insects  two pulsed tones, one to each ear, thinner as the fire
+        //            is louder or a figure is nearer (`hush`).
+        //   wind     two bands that gust and lull, as the Titans' wind was
+        //            taught to (Steve: "too loud and constant").
+        bed: {
+            fire: {
+                low: 0.012,
+                full: 0.045,
+                bands: [{ type: 'lowpass', hz: 520, q: -3, gain: 1 }, { type: 'bandpass', hz: 1400, q: 0.7, gain: 0.45 }],
+                pops: { every: [0.35, 2.4], least: 0.15 }
+            },
+            insects: {
+                level: 0.006,
+                voices: [{ hz: 4150, pulse: 27, group: 0.61, pan: -0.7 }, { hz: 3820, pulse: 31, group: 0.47, pan: 0.7 }]
+            },
+            wind: {
+                calm: 0.008,
+                storm: 0.03,
+                bands: [{ hz: 420, q: 0.6, gain: 1 }, { hz: 950, q: 0.8, gain: 0.45 }],
+                gusts: { floor: 0.3, peak: [0.7, 1], lull: [4, 12], rise: [1.5, 3], hold: [0.5, 2.5], fall: [3, 6], ahead: 30 }
+            },
+            // How slowly the bed follows the fire and the weather, and a
+            // change smaller than `still` is not sent at all.
+            swell: 0.6,
+            still: 0.0015
+        },
+
+        // THE VOICES, round one (TASKS N2). `bus` is which part of the mix,
+        // `ref` the distance a voice is at its full level, `wet` its own
+        // share of echo, `gap` the least time between two of it, and `vary`
+        // how much each one differs from the last, so no two steps are the
+        // same step. NONE OF THEM HAS A TONE IN IT: a pitch that rings is a
+        // ding, and nothing in these woods dings.
+        voices: {
+            // A STEP IN DRY LEAVES, the sound the whole night is listened
+            // for: three grains of crunch, a body in the middle a phone can
+            // play, and a soft weight under them.
+            step: {
+                bus: 'figures', ref: 3, wet: 0.08, gap: 0.12,
+                vary: { pitch: 0.14, level: 0.22 },
+                layers: [
+                    { noise: 'bandpass', hz: 2600, q: 0.9, gain: 0.052, attack: 0.004, decay: 0.032 },
+                    { noise: 'bandpass', hz: 3500, q: 1.1, gain: 0.036, at: 0.055, attack: 0.003, decay: 0.028 },
+                    { noise: 'bandpass', hz: 2000, q: 0.8, gain: 0.03, at: 0.12, attack: 0.005, decay: 0.05 },
+                    { noise: 'bandpass', hz: 720, q: 0.8, gain: 0.03, attack: 0.006, decay: 0.04 },
+                    { noise: 'lowpass', hz: 240, q: -3, gain: 0.045, attack: 0.008, decay: 0.05 }
+                ]
+            },
+            // THE SAME STEP, CLOSE: heavier in the middle, a longer rustle
+            // after it, and the weight of something as tall as a doorway.
+            stepNear: {
+                bus: 'figures', ref: 2, wet: 0.04, gap: 0.12,
+                vary: { pitch: 0.12, level: 0.18 },
+                layers: [
+                    { noise: 'bandpass', hz: 2400, q: 0.8, gain: 0.06, attack: 0.004, decay: 0.04 },
+                    { noise: 'bandpass', hz: 3300, q: 1.0, gain: 0.04, at: 0.06, attack: 0.003, decay: 0.035 },
+                    { noise: 'bandpass', hz: 1800, q: 0.7, gain: 0.04, at: 0.13, attack: 0.006, decay: 0.08 },
+                    { noise: 'bandpass', hz: 620, q: 0.8, gain: 0.055, attack: 0.006, decay: 0.06 },
+                    { noise: 'lowpass', hz: 200, q: -3, gain: 0.08, attack: 0.008, decay: 0.07 }
+                ]
+            },
+            // A TWIG GOING: one dry crack and its body.
+            snap: {
+                bus: 'figures', ref: 5, wet: 0.12, gap: 0.4,
+                vary: { pitch: 0.1, level: 0.15 },
+                layers: [
+                    { noise: 'bandpass', hz: 3200, q: 2.5, gain: 0.06, attack: 0.0005, decay: 0.008 },
+                    { noise: 'bandpass', hz: 1400, q: 1.4, gain: 0.044, attack: 0.001, decay: 0.022 }
+                ]
+            },
+            // THEIR VOICE: wood on wood, twice, a little over half a second
+            // apart. A knock and not a note: narrow bands that are over in
+            // a thirtieth of a second.
+            knock: {
+                bus: 'figures', ref: 6, wet: 0.3, gap: 1.5,
+                vary: { pitch: 0.05, level: 0.1 },
+                layers: [
+                    { noise: 'bandpass', hz: 540, q: 5, gain: 0.07, attack: 0.001, decay: 0.03 },
+                    { noise: 'bandpass', hz: 1150, q: 4, gain: 0.04, attack: 0.0008, decay: 0.018 },
+                    { noise: 'bandpass', hz: 2500, q: 1, gain: 0.025, attack: 0.0005, decay: 0.005 },
+                    { noise: 'bandpass', hz: 520, q: 5, gain: 0.062, at: 0.58, attack: 0.001, decay: 0.03 },
+                    { noise: 'bandpass', hz: 1100, q: 4, gain: 0.036, at: 0.58, attack: 0.0008, decay: 0.018 },
+                    { noise: 'bandpass', hz: 2400, q: 1, gain: 0.022, at: 0.58, attack: 0.0005, decay: 0.005 }
+                ]
+            },
+            // A FIGURE CAUGHT BY THE LIGHT: one small tick of wood settling.
+            tick: {
+                bus: 'figures', ref: 4, wet: 0.06, gap: 0.2,
+                vary: { pitch: 0.12, level: 0.2 },
+                layers: [
+                    { noise: 'bandpass', hz: 1800, q: 3.5, gain: 0.022, attack: 0.0005, decay: 0.007 }
+                ]
+            },
+            // BREATH, heard only when one is very near: in, and out.
+            breath: {
+                bus: 'figures', ref: 1.5, wet: 0, gap: 2.4,
+                vary: { pitch: 0.06, level: 0.12 },
+                layers: [
+                    { noise: 'bandpass', hz: 880, q: 0.7, gain: 0.03, attack: 0.45, hold: 0.15, decay: 0.2 },
+                    { noise: 'bandpass', hz: 620, q: 0.7, gain: 0.026, at: 1.2, attack: 0.3, hold: 0.1, decay: 0.3 }
+                ]
+            },
+            // THE FIRE CRACKING, from where the fire is.
+            pop: {
+                bus: 'world', ref: 2, wet: 0.03, gap: 0.1,
+                vary: { pitch: 0.3, level: 0.35 },
+                layers: [
+                    { noise: 'bandpass', hz: 2600, q: 1.2, gain: 0.05, attack: 0.0005, decay: 0.01 },
+                    { noise: 'bandpass', hz: 900, q: 0.9, gain: 0.03, attack: 0.001, decay: 0.03 }
+                ]
+            }
+        }
+    },
+
     // ---- The page -------------------------------------------------------------
 
     render: { maxPixelRatio: 2, mobilePixelRatio: 2 },

@@ -1,0 +1,770 @@
+// © 2026 Continuum Commerce LLC. MIT licensed.
+/**
+ * The sound, played (www/nightmare/js/audio.js, TASKS N2), against a
+ * recording AudioContext (tests/helpers/fake-audio.mjs).
+ *
+ * FIRST ABOUT SILENCE, as the PRD is (8.2): no AudioContext until the
+ * visitor chooses a way to listen, a browser without Web Audio or one that
+ * refuses left quiet and unbroken, each of the three silences holding the
+ * master at nothing, and a silent night put to sleep.
+ *
+ * THEN ABOUT PLACE, which is what this engine adds to the Titans'. With
+ * headphones a voice that has a place goes through a panner set to HRTF, at
+ * that place, with the panner's own falloff switched off, and the listener
+ * is turned to the view. On speakers the same voice is panned left or
+ * right. The fire is placed like any voice. All of it read back from the
+ * graph the code built.
+ *
+ * THEN THE SOUND ITSELF: every filter's Q chosen, a layer's gain made its
+ * loudness whatever its filter's width (measured with this file's OWN copy
+ * of the Web Audio spec's filter, not sound.js's), and nothing piling up.
+ */
+import { installFakeAudio, endAll, reaches } from './helpers/fake-audio.mjs';
+
+const { createAudio, fillReverb } = await import('../www/nightmare/js/audio.js');
+const K = await import('../www/nightmare/js/sound.js');
+const { NIGHTMARE_CONFIG: CONFIG } = await import('../www/nightmare/js/config.js');
+
+const S = CONFIG.sound;
+const DEG = Math.PI / 180;
+const EAR = { x: 0, y: CONFIG.seat.eyeHeight, z: 0 };
+const FIRE = [CONFIG.fire.at.x, CONFIG.fire.at.y, CONFIG.fire.at.z];
+const LISTENER = { ...EAR, yaw: 0 };
+const spot = (range, degrees = 180, height = 0.05) => [Math.sin(degrees * DEG) * range, height, -Math.cos(degrees * DEG) * range];
+const still = () => 0.5;
+
+let win;
+let nav;
+let record;
+let timers;
+
+/** Timers the test runs by hand. */
+function handTimers() {
+    const list = [];
+    return {
+        list,
+        set(fn, ms) { list.push({ fn, ms, done: false }); return list.length - 1; },
+        clear(id) { if (list[id]) list[id].done = true; },
+        runAll() { for (const t of list) if (!t.done) { t.done = true; t.fn(); } }
+    };
+}
+
+function make(options = {}) {
+    timers = handTimers();
+    return createAudio(S, { ear: EAR, fire: FIRE, win: () => win, nav: () => nav, rng: still, timers, ...options });
+}
+
+beforeEach(() => {
+    win = {};
+    nav = { audioSession: { type: 'auto' } };
+    record = installFakeAudio(win);
+});
+
+const ctx = () => record.contexts[0];
+/** The master: the gain that feeds the destination. */
+const masterOf = () => record.nodes.find((n) => n.kind === 'gain' && n.to.includes(ctx().destination));
+const lastTarget = (param) => param.calls.filter((c) => c[0] === 'target').pop();
+/** Let the fake context's promised state changes land. */
+const settle = async () => { for (let i = 0; i < 4; i++) await Promise.resolve(); };
+const kinds = (nodes, kind) => nodes.filter((n) => n.kind === kind);
+const place = (panner) => [panner.positionX.value, panner.positionY.value, panner.positionZ.value];
+
+/** Play one cue and give back the nodes made for it. */
+function played(audio, cue) {
+    const before = record.nodes.length;
+    expect(audio.play([cue])).toBe(1);
+    return record.nodes.slice(before);
+}
+
+// ---- This file's own Web Audio filter (the spec's RBJ cookbook) -----------
+
+function response(type, hz, q, f, rate) {
+    const w0 = 2 * Math.PI * hz / rate;
+    const alpha = type === 'bandpass' ? Math.sin(w0) / (2 * q) : Math.sin(w0) / (2 * Math.pow(10, q / 20));
+    const c = Math.cos(w0);
+    const b = type === 'bandpass' ? [alpha, 0, -alpha]
+        : type === 'highpass' ? [(1 + c) / 2, -(1 + c), (1 + c) / 2]
+            : [(1 - c) / 2, 1 - c, (1 - c) / 2];
+    const a = [1 + alpha, -2 * c, 1 - alpha];
+    const w = 2 * Math.PI * f / rate;
+    const re = (k) => k[0] + k[1] * Math.cos(w) + k[2] * Math.cos(2 * w);
+    const im = (k) => -(k[1] * Math.sin(w) + k[2] * Math.sin(2 * w));
+    return (re(b) ** 2 + im(b) ** 2) / (re(a) ** 2 + im(a) ** 2);
+}
+
+/** The share of white noise's power a filter node passes. */
+function passed(filter, rate) {
+    const n = 4000;
+    let sum = 0;
+    for (let i = 0; i < n; i++) sum += response(filter.type, filter.frequency.value, filter.Q.value, (i + 0.5) / n * rate / 2, rate);
+    return sum / n;
+}
+
+// ---- Silence ----------------------------------------------------------------------
+
+describe('silent until the visitor chooses', () => {
+    test('nothing is built, and nothing is held, until a way to listen is chosen', () => {
+        const audio = make();
+        expect(record.contexts).toHaveLength(0);
+        expect(audio.mode()).toBe('none');
+        expect(audio.isOn()).toBe(false);
+        // Everything is safe to call on a night nobody is listening to.
+        expect(audio.play([K.cueOf('step', spot(5), LISTENER, S)])).toBe(0);
+        expect(audio.listen(0.4, 0.1)).toBe(false);
+        expect(audio.wake()).toBe(false);
+        expect(audio.cut()).toBe(0);
+        audio.bed({ fuel: 1 });
+        audio.silence({ held: true, over: false });
+        audio.setVolume(0.5);
+        expect(record.contexts).toHaveLength(0);
+        expect(audio.state()).toMatchObject({ mode: 'none', on: false, built: false, level: 0, live: 0, fire: null });
+    });
+
+    test('choosing no sound builds nothing either', () => {
+        const audio = make();
+        audio.setMode('none');
+        audio.setMode('very loud');
+        expect(record.contexts).toHaveLength(0);
+        expect(audio.mode()).toBe('none');
+    });
+
+    test('choosing headphones or speakers builds it once, and brings the master up', () => {
+        for (const mode of ['headphones', 'speakers']) {
+            win = {};
+            record = installFakeAudio(win);
+            const audio = make();
+            expect(audio.setMode(mode)).toBe(mode);
+            expect(record.contexts).toHaveLength(1);
+            expect(audio.state()).toMatchObject({ mode, on: true, built: true, level: S.master });
+            // From nothing, so it never starts with a bang.
+            expect(masterOf().gain.values[0]).toBe(0);
+            expect(lastTarget(masterOf().gain)[1]).toBe(S.master);
+            // Choosing again builds no second one.
+            audio.setMode(mode);
+            expect(record.contexts).toHaveLength(1);
+            expect(record.resumed).toBeGreaterThan(0);
+        }
+    });
+
+    test('a way to listen chosen FOR the visitor waits for their first press', () => {
+        const audio = make();
+        audio.setMode('headphones', { chosen: false });
+        expect(audio.mode()).toBe('headphones');
+        expect(record.contexts).toHaveLength(0);
+        expect(nav.audioSession.type).toBe('auto');
+        expect(audio.wake()).toBe(true);
+        expect(record.contexts).toHaveLength(1);
+        expect(nav.audioSession.type).toBe('playback');
+    });
+
+    test('an iPhone is asked to play through its ring switch while the sound is on, and not after', () => {
+        const audio = make();
+        audio.setMode('speakers');
+        expect(nav.audioSession.type).toBe('playback');
+        audio.setMode('none');
+        expect(nav.audioSession.type).toBe('auto');
+        // A browser with no such thing is simply left alone.
+        nav = {};
+        expect(() => make().setMode('headphones')).not.toThrow();
+        nav = null;
+        expect(() => make().setMode('headphones')).not.toThrow();
+    });
+
+    test('a browser with no Web Audio, or one that refuses, is a quiet night and not a broken one', () => {
+        win = {};
+        const none = make();
+        expect(none.setMode('headphones')).toBe('headphones');
+        expect(none.state()).toMatchObject({ built: false, failed: true });
+        expect(none.play([K.cueOf('step', spot(5), LISTENER, S)])).toBe(0);
+        expect(none.wake()).toBe(false);
+
+        win = {};
+        installFakeAudio(win, { throws: true });
+        const refused = make();
+        expect(() => refused.setMode('speakers')).not.toThrow();
+        expect(refused.state()).toMatchObject({ built: false, failed: true });
+        // Asked once, and not again on every press.
+        refused.wake();
+        expect(refused.state().failed).toBe(true);
+    });
+});
+
+describe('the three silences', () => {
+    test('held is silence, and coming back from it is sound again', () => {
+        const audio = make();
+        audio.setMode('headphones');
+        audio.silence({ held: true, over: false });
+        expect(audio.state().level).toBe(0);
+        expect(lastTarget(masterOf().gain)[1]).toBe(0);
+        expect(audio.play([K.cueOf('step', spot(5), LISTENER, S)])).toBe(0);
+        audio.silence({ held: false, over: false });
+        expect(lastTarget(masterOf().gain)[1]).toBe(S.master);
+        expect(audio.play([K.cueOf('step', spot(5), LISTENER, S)])).toBe(1);
+    });
+
+    test('COMING BACK FROM A PAUSE NEVER UN-MUTES SOMEONE WHO CHOSE SILENCE', () => {
+        const audio = make();
+        audio.setMode('speakers');
+        audio.silence({ held: true, over: false });
+        audio.setMode('none');
+        audio.silence({ held: false, over: false });
+        expect(audio.state().level).toBe(0);
+        expect(lastTarget(masterOf().gain)[1]).toBe(0);
+        // And choosing sound while it is held does not sound until it is let go.
+        audio.silence({ held: true, over: false });
+        audio.setMode('headphones');
+        expect(audio.state().level).toBe(0);
+        audio.silence({ held: false, over: false });
+        expect(audio.state().level).toBe(S.master);
+    });
+
+    test('a night that is over fades out slowly, and a pause quickly', () => {
+        const audio = make();
+        audio.setMode('headphones');
+        audio.silence({ held: false, over: true });
+        expect(lastTarget(masterOf().gain)).toEqual(['target', 0, ctx().currentTime + S.ahead, S.overFade]);
+        audio.silence({ held: false, over: false });
+        audio.silence({ held: true, over: false });
+        expect(lastTarget(masterOf().gain)[3]).toBe(S.fade);
+        expect(S.overFade).toBeGreaterThan(S.fade * 5);
+    });
+
+    test('a silent night is put to sleep, and a press wakes it', async () => {
+        const audio = make();
+        audio.setMode('headphones');
+        await settle();
+        expect(ctx().state).toBe('running');
+        audio.silence({ held: true, over: false });
+        expect(record.suspended).toBe(0);
+        expect(timers.list.filter((t) => !t.done)).toHaveLength(1);
+        expect(timers.list[timers.list.length - 1].ms).toBe(S.sleepAfter * 1000);
+        timers.runAll();
+        await settle();
+        expect(record.suspended).toBe(1);
+        expect(ctx().state).toBe('suspended');
+        // Let go before it slept: it never does.
+        audio.silence({ held: false, over: false });
+        await settle();
+        audio.silence({ held: true, over: false });
+        audio.silence({ held: false, over: false });
+        timers.runAll();
+        expect(record.suspended).toBe(1);
+        expect(audio.wake()).toBe(true);
+    });
+
+    test('the visitor\'s volume scales it, is held to its range, and nothing at all is silence', () => {
+        const audio = make();
+        audio.setMode('speakers');
+        expect(audio.setVolume(0.5)).toBe(0.5);
+        expect(lastTarget(masterOf().gain)[1]).toBeCloseTo(S.master * 0.5, 12);
+        expect(audio.setVolume(7)).toBe(1);
+        expect(audio.setVolume(-1)).toBe(0);
+        expect(audio.state().level).toBe(0);
+        expect(audio.setVolume('loud')).toBe(0);
+    });
+});
+
+// ---- Place ------------------------------------------------------------------------
+
+describe('WITH HEADPHONES A SOUND IS WHERE IT IS', () => {
+    test('a voice with a place goes through a panner set to HRTF, at that place', () => {
+        const audio = make();
+        audio.setMode('headphones');
+        for (const at of [spot(12, 180), spot(30, -90), spot(2, 45, 1.6)]) {
+            const nodes = played(audio, K.cueOf('step', at, LISTENER, S, { rng: still }));
+            const panners = kinds(nodes, 'panner3d');
+            expect(panners).toHaveLength(1);
+            expect(panners[0].panningModel).toBe('HRTF');
+            expect(place(panners[0])).toEqual(at);
+            // And is not also panned left and right.
+            expect(kinds(nodes, 'panner')).toHaveLength(0);
+        }
+        expect(audio.state().placed).toBe(3);
+    });
+
+    test('THE PANNER\'S OWN FALLOFF IS OFF: the ear has already done the distance', () => {
+        const audio = make();
+        audio.setMode('headphones');
+        played(audio, K.cueOf('knock', spot(40, -45, 1.4), LISTENER, S, { rng: still }));
+        played(audio, K.cueOf('stepNear', spot(2), LISTENER, S, { rng: still }));
+        const panners = kinds(record.nodes, 'panner3d');
+        expect(panners.length).toBeGreaterThanOrEqual(3);
+        for (const panner of panners) expect(panner.rolloffFactor).toBe(0);
+        // The distance is in the cue: the far knock is made quieter by it.
+        const far = K.cueOf('knock', spot(40, -45, 1.4), LISTENER, S, { rng: still });
+        expect(far.gain).toBeLessThan(0.3);
+    });
+
+    test('it reaches the figures\' part of the mix through its panner, and the echo before it', () => {
+        const audio = make();
+        audio.setMode('headphones');
+        const nodes = played(audio, K.cueOf('step', spot(20), LISTENER, S, { rng: still }));
+        const panner = kinds(nodes, 'panner3d')[0];
+        const out = nodes[0];
+        expect(reaches(out, panner)).toBe(true);
+        expect(reaches(panner, masterOf())).toBe(true);
+        // The echo's share leaves before the panner, so the echo is all round.
+        const convolver = record.nodes.find((n) => n.kind === 'convolver');
+        const send = nodes.find((n) => n.kind === 'gain' && n !== out && reaches(n, convolver));
+        expect(send).toBeDefined();
+        expect(send.gain.value).toBeCloseTo(K.cueOf('step', spot(20), LISTENER, S, { rng: still }).wet, 12);
+        expect(reaches(panner, convolver)).toBe(false);
+    });
+
+    test('a voice with no place is not placed at all', () => {
+        const audio = make();
+        audio.setMode('headphones');
+        const nodes = played(audio, K.cueOf('tick', null, LISTENER, S, { rng: still }));
+        expect(kinds(nodes, 'panner3d')).toHaveLength(0);
+        expect(kinds(nodes, 'panner')).toHaveLength(0);
+    });
+
+    test('the listener sits at the ear and is turned to the view', () => {
+        const audio = make();
+        audio.setMode('headphones');
+        const L = ctx().listener;
+        expect([L.positionX.value, L.positionY.value, L.positionZ.value]).toEqual([EAR.x, EAR.y, EAR.z]);
+        for (const [yaw, pitch] of [[90, 0], [-135, 20], [180, -30]]) {
+            expect(audio.listen(yaw * DEG, pitch * DEG)).toBe(true);
+            const axes = K.listenerAxes(yaw * DEG, pitch * DEG);
+            expect([L.forwardX.value, L.forwardY.value, L.forwardZ.value]).toEqual(axes.forward);
+            expect([L.upX.value, L.upY.value, L.upZ.value]).toEqual(axes.up);
+        }
+        // Looking behind, ahead is +z.
+        audio.listen(Math.PI, 0);
+        expect(L.forwardZ.value).toBeCloseTo(1, 12);
+    });
+
+    test('the audio thread is told only when the view has turned enough to hear', () => {
+        const audio = make();
+        audio.setMode('headphones');
+        const L = ctx().listener;
+        expect(audio.listen(0.5, 0)).toBe(true);
+        const sent = L.forwardX.values.length;
+        expect(audio.listen(0.5 + S.listen.turn / 2, 0)).toBe(false);
+        expect(audio.listen(0.5, S.listen.turn / 2)).toBe(false);
+        expect(L.forwardX.values.length).toBe(sent);
+        expect(audio.listen(0.5 + S.listen.turn * 2, 0)).toBe(true);
+        expect(L.forwardX.values.length).toBe(sent + 1);
+        // Well under a degree: a slow turn is still followed.
+        expect(S.listen.turn).toBeLessThan(0.5 * DEG);
+    });
+
+    test('an older browser, with a listener and a panner that take methods and not parameters, is turned and placed all the same', () => {
+        const audio = make();
+        const calls = [];
+        const Ctx = win.AudioContext;
+        win.AudioContext = class extends Ctx {
+            constructor() {
+                super();
+                this.listener = {
+                    setPosition: (...v) => calls.push(['position', ...v]),
+                    setOrientation: (...v) => calls.push(['orientation', ...v])
+                };
+            }
+
+            createPanner() {
+                const panner = super.createPanner();
+                delete panner.positionX;
+                delete panner.positionY;
+                delete panner.positionZ;
+                panner.setPosition = (...v) => { panner.at = v; };
+                return panner;
+            }
+        };
+        audio.setMode('headphones');
+        expect(calls[0]).toEqual(['position', EAR.x, EAR.y, EAR.z]);
+        audio.listen(90 * DEG, 0);
+        const axes = K.listenerAxes(90 * DEG, 0);
+        expect(calls[calls.length - 1]).toEqual(['orientation', ...axes.forward, ...axes.up]);
+        const at = spot(9, 135);
+        const nodes = played(audio, K.cueOf('step', at, LISTENER, S, { rng: still }));
+        expect(kinds(nodes, 'panner3d')[0].at).toEqual(at);
+    });
+
+    test('only so many voices are placed at once, and the rest are still heard, left and right', () => {
+        const audio = make();
+        audio.setMode('headphones');
+        const cues = Array.from({ length: S.placed + 3 }, (_, i) => K.cueOf('snap', spot(10 + i, 90), LISTENER, S, { rng: still }));
+        expect(audio.play(cues)).toBe(cues.length);
+        const state = audio.state();
+        expect(state.placed).toBe(S.placed);
+        expect(state.live).toBe(cues.length);
+        // The fire's own panner, and one for each placed voice.
+        expect(kinds(record.nodes, 'panner3d')).toHaveLength(S.placed + 1);
+        // A phone places fewer.
+        expect(S.mobilePlaced).toBeLessThan(S.placed);
+    });
+});
+
+describe('ON SPEAKERS A SOUND IS TO ONE SIDE', () => {
+    test('a voice with a place is panned left or right of the view, and nothing is placed', () => {
+        const audio = make();
+        audio.setMode('speakers');
+        const right = K.cueOf('step', spot(12, 90), LISTENER, S, { rng: still });
+        const nodes = played(audio, right);
+        expect(kinds(nodes, 'panner3d')).toHaveLength(0);
+        expect(kinds(nodes, 'panner')).toHaveLength(1);
+        expect(kinds(nodes, 'panner')[0].pan.value).toBeCloseTo(S.pan.width, 9);
+        const left = played(audio, K.cueOf('step', spot(12, -90), LISTENER, S, { rng: still }));
+        expect(kinds(left, 'panner')[0].pan.value).toBeCloseTo(-S.pan.width, 9);
+        expect(kinds(record.nodes, 'panner3d')).toHaveLength(0);
+        expect(audio.state().placed).toBe(0);
+    });
+
+    test('a voice dead ahead or dead behind needs no panner', () => {
+        const audio = make();
+        audio.setMode('speakers');
+        const nodes = played(audio, K.cueOf('step', spot(12, 0), LISTENER, S, { rng: still }));
+        expect(kinds(nodes, 'panner')).toHaveLength(0);
+    });
+});
+
+describe('THE FIRE IS PLACED TOO', () => {
+    /** The fire's level: the gain every fire band feeds. */
+    const fireNodes = () => {
+        const filters = kinds(record.nodes, 'filter').filter((f) => S.bed.fire.bands.some((band) => band.hz === f.frequency.value && band.type === f.type));
+        const level = record.nodes.find((n) => n.kind === 'gain' && filters.every((f) => f.to[0].to.includes(n)));
+        return { filters, level };
+    };
+
+    test('with headphones its roar comes from where the fire is', () => {
+        const audio = make();
+        audio.setMode('headphones');
+        const { filters, level } = fireNodes();
+        expect(filters).toHaveLength(S.bed.fire.bands.length);
+        const panner = level.to.find((n) => n.kind === 'panner3d');
+        expect(panner).toBeDefined();
+        expect(panner.panningModel).toBe('HRTF');
+        expect(panner.rolloffFactor).toBe(0);
+        expect(place(panner)).toEqual(FIRE);
+        expect(audio.state().fire).toBe('placed');
+    });
+
+    test('on speakers it moves to the side the fire is on as the view turns', () => {
+        const audio = make();
+        audio.setMode('speakers');
+        const { level } = fireNodes();
+        const pan = level.to.find((n) => n.kind === 'panner');
+        expect(pan).toBeDefined();
+        expect(audio.state().fire).toBe('stereo');
+        // At home the fire is dead ahead.
+        expect(pan.pan.value).toBeCloseTo(0, 9);
+        // Turned a quarter to the right, it is on the left.
+        audio.listen(90 * DEG, 0);
+        expect(lastTarget(pan.pan)[1]).toBeCloseTo(-S.pan.width, 9);
+        audio.listen(-90 * DEG, 0);
+        expect(lastTarget(pan.pan)[1]).toBeCloseTo(S.pan.width, 9);
+    });
+
+    test('changing the way of listening moves the fire from one to the other', () => {
+        const audio = make();
+        audio.setMode('headphones');
+        const { level } = fireNodes();
+        const placed = level.to.find((n) => n.kind === 'panner3d');
+        audio.setMode('speakers');
+        expect(placed.disconnected).toBe(true);
+        expect(audio.state().fire).toBe('stereo');
+        expect(record.contexts).toHaveLength(1);
+        audio.setMode('headphones');
+        expect(audio.state().fire).toBe('placed');
+        // Silence and back does not lose it.
+        audio.setMode('none');
+        audio.setMode('headphones');
+        expect(audio.state().fire).toBe('placed');
+        expect(record.contexts).toHaveLength(1);
+    });
+});
+
+// ---- The sound itself ---------------------------------------------------------------
+
+describe('the graph', () => {
+    test('it is four parts of a mix, through a limiter, to the master', () => {
+        const audio = make();
+        audio.setMode('headphones');
+        const limiter = record.nodes.find((n) => n.kind === 'compressor');
+        expect(limiter.threshold.value).toBe(S.limiter.threshold);
+        expect(limiter.ratio.value).toBe(S.limiter.ratio);
+        expect(limiter.to).toContain(masterOf());
+        const mix = record.nodes.find((n) => n.kind === 'gain' && n.to.includes(limiter));
+        const buses = record.nodes.filter((n) => n.kind === 'gain' && n.to.includes(mix) && n.to.length === 1);
+        // The four buses, and the echo's way back.
+        expect(buses.length).toBe(5);
+        expect(audio.state().running).toBe('suspended');
+    });
+
+    test('the noise is made here, two seconds of it, and the echo is a short one', () => {
+        const audio = make();
+        audio.setMode('speakers');
+        const [noise, room] = record.buffers;
+        expect(noise.numberOfChannels).toBe(1);
+        expect(noise.length).toBe(48000 * 2);
+        expect(room.numberOfChannels).toBe(2);
+        expect(room.length).toBe(Math.floor(48000 * S.reverb.seconds));
+        // A forest does not ring.
+        expect(S.reverb.seconds).toBeLessThan(1.2);
+        // A phone's is shorter still.
+        win = {};
+        record = installFakeAudio(win);
+        make({ mobile: true }).setMode('speakers');
+        expect(record.buffers[1].length).toBe(Math.floor(48000 * S.reverb.mobileSeconds));
+        expect(audio.state().built).toBe(true);
+    });
+
+    test('the echo\'s room begins with a moment of nothing and then only ever dies away', () => {
+        const data = new Float32Array(48000);
+        let seed = 5;
+        const rng = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+        fillReverb([data], 48000, S.reverb, 1, rng);
+        const pre = Math.floor(S.reverb.predelay * 48000);
+        for (let i = 0; i < pre; i++) expect(data[i]).toBe(0);
+        const rms = (from, to) => Math.sqrt(data.slice(from, to).reduce((sum, v) => sum + v * v, 0) / (to - from));
+        expect(rms(pre, pre + 4800)).toBeGreaterThan(rms(19200, 24000) * 3);
+        expect(rms(19200, 24000)).toBeGreaterThan(rms(43200, 48000) * 3);
+    });
+
+    test('EVERY FILTER\'S Q IS CHOSEN, never left to the browser\'s default, which rings', () => {
+        const audio = make();
+        audio.setMode('headphones');
+        for (const voice of Object.keys(S.voices)) audio.play([K.cueOf(voice, spot(9), LISTENER, S, { rng: still })]);
+        const filters = kinds(record.nodes, 'filter');
+        expect(filters.length).toBeGreaterThan(20);
+        for (const f of filters) {
+            expect(f.Q.assigned).toBe(true);
+            if (f.type === 'lowpass' || f.type === 'highpass') expect(f.Q.value).toBeLessThanOrEqual(-3);
+        }
+    });
+
+    test('a far voice goes through the air\'s lowpass, at the pitch the ear worked out', () => {
+        const audio = make();
+        audio.setMode('speakers');
+        const cue = K.cueOf('step', spot(30), LISTENER, S, { rng: still });
+        const nodes = played(audio, cue);
+        const air = kinds(nodes, 'filter').find((f) => f.type === 'lowpass' && f.frequency.value === cue.muffle);
+        expect(air).toBeDefined();
+        expect(air.Q.value).toBe(S.air.q);
+        expect(nodes[0].to).toContain(air);
+    });
+
+    test('A LAYER\'S GAIN IS ITS LOUDNESS, whatever its filter\'s width', () => {
+        // Each layer's envelope peak, times the root of what its filter
+        // passes, times the noise's own level, is its gain in the config.
+        const audio = make();
+        audio.setMode('speakers');
+        const cue = { ...K.cueOf('knock', null, LISTENER, S, { rng: still }), gain: 1 };
+        const nodes = played(audio, cue);
+        const spec = S.voices.knock;
+        const sources = kinds(nodes, 'source');
+        expect(sources).toHaveLength(spec.layers.length);
+        sources.forEach((source, i) => {
+            const layer = spec.layers[i];
+            const filter = source.to[0];
+            const env = filter.to[0];
+            expect(filter.type).toBe(layer.noise);
+            expect(filter.frequency.calls[0]).toEqual(['set', layer.hz, source.started]);
+            const peak = env.gain.calls.find((c) => c[0] === 'linear')[1];
+            const loudness = peak * Math.sqrt(passed(filter, 48000)) / Math.sqrt(3);
+            expect(loudness).toBeCloseTo(layer.gain, 3);
+        });
+        // The narrow first band needs far more gain than the wide click to
+        // be as loud as its number says.
+        const peaks = sources.map((source) => source.to[0].to[0].gain.calls.find((c) => c[0] === 'linear')[1] / spec.layers[sources.indexOf(source)].gain);
+        expect(peaks[0]).toBeGreaterThan(peaks[2] * 2);
+    });
+
+    test('each layer rises, falls and stops on the cue\'s own clock, late by its distance', () => {
+        const audio = make();
+        audio.setMode('speakers');
+        const cue = K.cueOf('knock', spot(34.3, 0, CONFIG.seat.eyeHeight), LISTENER, S, { rng: still });
+        const nodes = played(audio, cue);
+        const t0 = ctx().currentTime + S.ahead + cue.delay;
+        expect(cue.delay).toBeCloseTo(0.1, 6);
+        const sources = kinds(nodes, 'source');
+        sources.forEach((source, i) => {
+            const layer = S.voices.knock.layers[i];
+            const start = t0 + (layer.at || 0);
+            expect(source.started).toBeCloseTo(start, 9);
+            expect(source.stopped).toBeCloseTo(t0 + K.layerEnd(layer), 9);
+            const env = source.to[0].to[0];
+            expect(env.gain.calls[0]).toEqual(['set', 0, start]);
+            expect(env.gain.calls[1][2]).toBeCloseTo(start + layer.attack, 9);
+            expect(env.gain.calls[2]).toEqual(['target', 0, start + layer.attack + (layer.hold || 0), layer.decay]);
+        });
+        // The second knock is the second knock.
+        expect(sources[3].started - sources[0].started).toBeCloseTo(S.voices.knock.layers[3].at, 9);
+    });
+
+    test('a step\'s pitch moves with the cue, so no two are the same step', () => {
+        const audio = make();
+        audio.setMode('speakers');
+        const cue = { ...K.cueOf('step', null, LISTENER, S, { rng: still }), rate: 1.1 };
+        const nodes = played(audio, cue);
+        const first = kinds(nodes, 'source')[0].to[0];
+        expect(first.frequency.calls[0][1]).toBeCloseTo(S.voices.step.layers[0].hz * 1.1, 9);
+    });
+
+    test('when a voice has finished, everything made for it is let go', () => {
+        const audio = make();
+        audio.setMode('headphones');
+        const nodes = played(audio, K.cueOf('step', spot(9), LISTENER, S, { rng: still }));
+        expect(nodes.every((n) => !n.disconnected)).toBe(true);
+        endAll(record);
+        expect(nodes.every((n) => n.disconnected)).toBe(true);
+        // The bed is not.
+        expect(masterOf().disconnected).toBe(false);
+    });
+
+    test('nothing piles up: past the cap a voice is dropped, and room comes back as voices end', () => {
+        const audio = make();
+        audio.setMode('speakers');
+        const cues = Array.from({ length: S.cap + 5 }, () => K.cueOf('tick', null, LISTENER, S, { rng: still }));
+        expect(audio.play(cues)).toBe(S.cap);
+        expect(audio.state()).toMatchObject({ live: S.cap, played: S.cap, dropped: 5 });
+        ctx().currentTime += 5;
+        expect(audio.state().live).toBe(0);
+        expect(audio.play(cues.slice(0, 3))).toBe(3);
+        // A phone's cap is lower.
+        expect(S.mobileCap).toBeLessThan(S.cap);
+    });
+
+    test('a cut stops everything still sounding, softly, and the bed plays on', () => {
+        const audio = make();
+        audio.setMode('speakers');
+        const nodes = played(audio, K.cueOf('breath', null, LISTENER, S, { rng: still }));
+        expect(audio.cut()).toBe(1);
+        expect(lastTarget(nodes[0].gain)).toEqual(['target', 0, ctx().currentTime, 0.02]);
+        for (const source of kinds(nodes, 'source')) expect(source.stopped).toBeCloseTo(ctx().currentTime + 0.15, 9);
+        expect(audio.state().live).toBe(0);
+        expect(audio.cut()).toBe(0);
+    });
+
+    test('a cue for no voice, or no cue at all, is passed over', () => {
+        const audio = make();
+        audio.setMode('speakers');
+        expect(audio.play([null, { voice: 'scream', gain: 1 }, K.cueOf('tick', null, LISTENER, S)])).toBe(1);
+        expect(audio.play([])).toBe(0);
+        expect(audio.play(null)).toBe(0);
+    });
+});
+
+describe('the bed', () => {
+    /** The gain a set of filters feeds through their own gains. */
+    const fedBy = (filters) => record.nodes.find((n) => n.kind === 'gain' && filters.length && filters.every((f) => f.to[0].to.includes(n)));
+
+    test('the fire follows the fuel, the wind the weather, and what has not changed is not sent again', () => {
+        const audio = make();
+        audio.setMode('headphones');
+        const fireFilters = kinds(record.nodes, 'filter').filter((f) => S.bed.fire.bands.some((band) => band.hz === f.frequency.value && band.type === f.type));
+        const windFilters = kinds(record.nodes, 'filter').filter((f) => S.bed.wind.bands.some((band) => band.hz === f.frequency.value) && f.type === 'bandpass');
+        const fire = fedBy(fireFilters);
+        const wind = fedBy(windFilters);
+        // Silent until told how the fire is.
+        expect(fire.gain.values[0]).toBe(0);
+        audio.bed({ fuel: 1, wind: 0 });
+        expect(lastTarget(fire.gain)[1]).toBeCloseTo(S.bed.fire.full, 12);
+        expect(lastTarget(wind.gain)[1]).toBeCloseTo(S.bed.wind.calm, 12);
+        const sent = fire.gain.calls.length;
+        audio.bed({ fuel: 1, wind: 0 });
+        audio.bed({ fuel: 1 - S.bed.still / 10, wind: 0 });
+        expect(fire.gain.calls.length).toBe(sent);
+        audio.bed({ fuel: 0.3, wind: 1 });
+        expect(lastTarget(fire.gain)[1]).toBeCloseTo(K.bedOf({ fuel: 0.3 }, S.bed).fire, 12);
+        expect(lastTarget(wind.gain)[1]).toBeCloseTo(S.bed.wind.storm, 12);
+        expect(audio.state().bed.fire).toBeCloseTo(K.bedOf({ fuel: 0.3 }, S.bed).fire, 12);
+        // The board can take it all away.
+        audio.bed({ fuel: 1, wind: 1, off: true });
+        expect(lastTarget(fire.gain)[1]).toBe(0);
+        expect(lastTarget(wind.gain)[1]).toBe(0);
+    });
+
+    test('A LEVEL THAT CREEPS DOWN TO NOTHING ENDS AT NOTHING, not a step too small to send short of it', () => {
+        const audio = make();
+        audio.setMode('speakers');
+        const one = S.bed.insects.voices[0];
+        const osc = kinds(record.nodes, 'oscillator').find((o) => o.frequency.value === one.hz);
+        const insects = osc.to[0].to[0].to[0].to[0];
+        // The insects thin as something comes near, a little at a time.
+        for (let hush = 0; hush < 1; hush += 0.02) audio.bed({ fuel: 1, hush });
+        const nearly = audio.state().bed.insects;
+        expect(nearly).toBeGreaterThan(0);
+        expect(nearly).toBeLessThan(S.bed.still);
+        audio.bed({ fuel: 1, hush: 1 });
+        expect(audio.state().bed.insects).toBe(0);
+        expect(lastTarget(insects.gain)[1]).toBe(0);
+        // And silence already sent is not sent again.
+        const sent = insects.gain.calls.length;
+        audio.bed({ fuel: 1, hush: 1 });
+        expect(insects.gain.calls.length).toBe(sent);
+    });
+
+    test('each fire band is as loud as its number says, by this file\'s own measure', () => {
+        const audio = make();
+        audio.setMode('speakers');
+        for (const band of S.bed.fire.bands) {
+            const filter = kinds(record.nodes, 'filter').find((f) => f.frequency.value === band.hz && f.type === band.type);
+            const gain = filter.to[0];
+            expect(gain.gain.value * Math.sqrt(passed(filter, 48000)) / Math.sqrt(3)).toBeCloseTo(band.gain, 3);
+        }
+        expect(audio.isOn()).toBe(true);
+    });
+
+    test('the wind\'s gusts are scheduled ahead on the audio clock, and topped up as they are used', () => {
+        const audio = make();
+        audio.setMode('speakers');
+        const G = S.bed.wind.gusts;
+        const gust = record.nodes.find((n) => n.kind === 'gain' && n.gain.values[0] === G.floor);
+        const first = gust.gain.calls.filter((c) => c[0] === 'target');
+        expect(first.length).toBeGreaterThanOrEqual(2);
+        const until = Math.max(...first.map((c) => c[2]));
+        expect(until).toBeGreaterThan(ctx().currentTime + G.ahead / 2);
+        // Each gust rises toward a peak and falls back to the floor.
+        expect(first[0][1]).toBeGreaterThanOrEqual(G.peak[0]);
+        expect(first[1][1]).toBe(G.floor);
+        // Nothing more until half of it has gone by.
+        audio.bed({ fuel: 1 });
+        expect(gust.gain.calls.length).toBe(first.length);
+        ctx().currentTime += G.ahead;
+        audio.bed({ fuel: 0.9 });
+        expect(gust.gain.calls.length).toBeGreaterThan(first.length);
+    });
+
+    test('the insects are two tones, one toward each ear, pulsed and never steady', () => {
+        const audio = make();
+        audio.setMode('speakers');
+        const voices = S.bed.insects.voices;
+        for (const one of voices) {
+            const osc = kinds(record.nodes, 'oscillator').find((o) => o.frequency.value === one.hz);
+            expect(osc).toBeDefined();
+            expect(osc.started).toBe(ctx().currentTime);
+            // Through two gains, each swung by a slow wave of its own.
+            const pulsed = osc.to[0];
+            const grouped = pulsed.to[0];
+            for (const [gain, hz] of [[pulsed, one.pulse], [grouped, one.group]]) {
+                expect(gain.gain.value).toBe(0.5);
+                const lfo = kinds(record.nodes, 'oscillator').find((o) => o.frequency.value === hz);
+                expect(lfo.to[0].gain.value).toBe(0.5);
+                expect(lfo.to[0].to).toContain(gain.gain);
+            }
+            expect(grouped.to[0].kind).toBe('panner');
+            expect(grouped.to[0].pan.value).toBe(one.pan);
+        }
+        expect(Math.sign(voices[0].pan)).toBe(-Math.sign(voices[1].pan));
+        expect(audio.state().bed.insects).toBeCloseTo(S.bed.insects.level, 12);
+    });
+});
+
+describe('putting it away', () => {
+    test('dispose closes the context and leaves every call safe', async () => {
+        const audio = make();
+        audio.setMode('headphones');
+        audio.silence({ held: true, over: false });
+        audio.dispose();
+        await settle();
+        expect(record.closed).toBe(1);
+        expect(timers.list.every((t) => t.done)).toBe(true);
+        expect(audio.play([K.cueOf('tick', null, LISTENER, S)])).toBe(0);
+        expect(audio.listen(1, 0)).toBe(false);
+        expect(audio.state().built).toBe(false);
+        expect(() => audio.dispose()).not.toThrow();
+    });
+});

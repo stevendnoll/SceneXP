@@ -20,6 +20,12 @@
  *   ?stats            a readout of the frame rate and what is drawn, for
  *                     the first reading on a phone
  *
+ * AND THE LISTEN PROOF'S (TASKS N2):
+ *
+ *   ?board            the sound board (board.js), fetched only when asked
+ *   ?listen=          headphones or speakers, chosen ahead of the first
+ *                     press, which is still what starts the sound
+ *
  * (The runner-up figure, a mannequin, was drawn beside the carving in N0's
  * stills, and Steve approved the look with the carving in it. It has no
  * address.)
@@ -59,8 +65,10 @@ export function isQaHost(location = (typeof window !== 'undefined' ? window.loca
  *  into the config's frames, or null. Angles are degrees, or null. */
 export const NO_QA = Object.freeze({
     proof: null, yaw: null, pitch: null, fuel: null, brightness: null,
-    torch: true, fill: true, shadows: true, stats: false
+    torch: true, fill: true, shadows: true, stats: false, board: false, listen: null
 });
+
+const LISTEN = ['headphones', 'speakers'];
 
 /** A number from a query value, or null if it is not one. */
 function numberOf(value) {
@@ -91,6 +99,8 @@ export function qaOptions(search, config) {
     const B = config.night.brightness;
     if (brightness !== null) out.brightness = Math.max(B.least, Math.min(B.most, brightness));
     if (params.has('stats')) out.stats = true;
+    if (params.has('board')) out.board = true;
+    if (LISTEN.includes(params.get('listen'))) out.listen = params.get('listen');
     return out;
 }
 

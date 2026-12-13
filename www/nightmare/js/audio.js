@@ -1,0 +1,723 @@
+// © 2026 Continuum Commerce LLC. MIT licensed.
+/**
+ * audio.js - the sound, played (TASKS N2). sound.js decides what is heard,
+ * and this builds it out of Web Audio and nothing else.
+ *
+ * ADAPTED FROM EMBER TITANS' audio.js. What is kept is most of it: voices
+ * made of layers, a layer's gain made its loudness, every filter's Q set,
+ * one echo for everything, a limiter, and a context that sleeps when
+ * silent. What is new is where a sound is.
+ *
+ * NO AUDIO FILES, EVER (PRD 8.1). Every voice is noise through filters (or
+ * a tone), shaped by the layer lists in config `sound.voices`. So nothing
+ * is downloaded, nothing can fail to load half way through a night, and
+ * the page's security policy needs no media-src.
+ *
+ * SILENT UNTIL THE VISITOR CHOOSES (PRD 8.2). No AudioContext exists until
+ * a way to listen is chosen, which is also the gesture a browser needs
+ * before it will play anything. A page that is never asked makes no sound
+ * and holds no audio hardware. The choice is not remembered.
+ *
+ * THREE WAYS TO LISTEN (`setMode`).
+ *
+ *   HEADPHONES  A voice with a place goes through a PannerNode set to HRTF,
+ *               at that place in the world, and the context's listener is
+ *               turned to the view (`listen`). So a step behind the visitor
+ *               is behind them, and it stays where it is as they turn
+ *               toward it: turning the head is how a listener tells front
+ *               from back, and turning the view is the whole of this game.
+ *               THE PANNER'S OWN DISTANCE MODEL IS SWITCHED OFF
+ *               (`rolloffFactor` 0): sound.js's ear has already made the
+ *               sound quieter, duller and later for its distance, and a
+ *               second falloff on top would make a far step inaudible.
+ *   SPEAKERS    The same voice goes through a StereoPanner, left or right
+ *               of the view, as the Titans' does.
+ *   NONE        No context is made.
+ *
+ * THE FIRE IS PLACED TOO. Its roar is not in the visitor's head but a
+ * meter and a half in front of the seat, so with headphones it is behind
+ * them when they look behind. It is the one sound that is always there,
+ * and it tells the visitor which way they are facing with their eyes shut.
+ *
+ * ON AN iPHONE plain Web Audio is muted by the ring switch. A visitor who
+ * has chosen to listen has asked for it, so where Safari offers
+ * navigator.audioSession it is set to playback, through the switch.
+ *
+ * ASLEEP WHEN SILENT. A muted, paused or finished night fades out and then
+ * suspends the context, so it costs no battery.
+ *
+ * Every call is safe before the context exists, after it has gone, and in
+ * a browser with no Web Audio at all, which is simply a quiet night.
+ */
+
+import { levelOf, bedOf, noiseShare, toneShare, layerEnd, holdOf, nextGust, gustEvents, cleanMode, listenerAxes, earOf } from './sound.min.js';
+
+// White noise drawn evenly from -1 to 1 has this RMS level.
+const NOISE_RMS = 1 / Math.sqrt(3);
+
+/** The browser's AudioContext, or null. */
+function contextClass(win) {
+    if (!win) return null;
+    return win.AudioContext || win.webkitAudioContext || null;
+}
+
+/** Ask an iPhone to play through the ring switch while the sound is on. */
+function audioSession(nav, on) {
+    try {
+        if (nav && nav.audioSession) nav.audioSession.type = on ? 'playback' : 'auto';
+    } catch (e) { /* not settable */ }
+}
+
+/** Let a promise from the audio API fail quietly (some return none). */
+function quietly(p) {
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+}
+
+/**
+ * Fill each channel (Float32Arrays) with the echo's room: `predelay`
+ * seconds of nothing, then noise falling sixty decibels over `seconds`,
+ * darkening as it goes (a one-pole lowpass whose coefficient slides from
+ * `bright` to `dark`).
+ */
+export function fillReverb(channels, rate, R, seconds, rng = Math.random) {
+    const tau = seconds / 6.9;
+    const pre = Math.floor(R.predelay * rate);
+    for (const data of channels) {
+        let low = 0;
+        for (let i = 0; i < data.length; i++) {
+            if (i < pre) {
+                data[i] = 0;
+                continue;
+            }
+            const t = (i - pre) / rate;
+            const share = Math.min(1, t / seconds);
+            const k = R.bright + (R.dark - R.bright) * share;
+            low += k * ((rng() * 2 - 1) - low);
+            data[i] = low * Math.exp(-t / tau);
+        }
+    }
+}
+
+/**
+ * The sound, silent. `S` is config.sound. `ear` is where the listener is
+ * ({ x, y, z }) and `fire` where the fire is ([x, y, z]). `mobile` takes
+ * the smaller caps and the shorter echo. `win` and `nav` are the window
+ * and navigator, read when a way to listen is first chosen.
+ *
+ * Returns { mode, isOn, setMode, wake, play, bed, listen, setVolume,
+ * silence, cut, state, dispose }.
+ */
+export function createAudio(S, {
+    mobile = false,
+    ear = { x: 0, y: 0, z: 0 },
+    fire = [0, 0, 0],
+    win = () => (typeof window === 'undefined' ? null : window),
+    nav = () => (typeof navigator === 'undefined' ? null : navigator),
+    rng = Math.random,
+    timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTimeout(id) }
+} = {}) {
+    let ctx = null;
+    let failed = false;
+    let mode = 'none';
+    // A gesture has happened, so a context may be made.
+    let unlocked = false;
+    let held = false;
+    let over = false;
+    // The visitor's volume, a share of the mix's own level (settings).
+    let volume = 1;
+    let master = null;
+    let mix = null;
+    let send = null;
+    let noise = null;
+    const buses = {};
+    let bedParts = null;
+    let bedWant = { fuel: 0, wind: 0, hush: 0, off: false };
+    let bedSent = null;
+    let sleepTimer = null;
+    // Where the view points, as the listener was last told.
+    let facing = null;
+    // Every voice still sounding or still to sound:
+    // `{ end, placed, sources, out }`.
+    let live = [];
+    let played = 0;
+    let dropped = 0;
+    const shares = new Map();
+    const cap = mobile ? S.mobileCap : S.cap;
+    const placedCap = mobile ? S.mobilePlaced : S.placed;
+
+    const level = () => levelOf({ on: mode !== 'none', held, over }, S.master * volume);
+
+    /** How much of white noise's power this filter passes, remembered. */
+    function shareOf(type, hz, q) {
+        const key = `${type}|${hz}|${q}`;
+        if (!shares.has(key)) shares.set(key, noiseShare(type, hz, q, ctx.sampleRate));
+        return shares.get(key);
+    }
+
+    /** The gain that makes noise through this filter come out at `rms`. */
+    function noiseGain(type, hz, q, rms) {
+        return rms / (NOISE_RMS * Math.sqrt(Math.max(1e-9, shareOf(type, hz, q))));
+    }
+
+    /** The gain that makes a tone of this wave, through this filter, come
+     *  out at `rms`. A sine alone is its RMS times the root of two. */
+    function toneGain(layer, rms) {
+        const wave = layer.wave || 'sine';
+        const key = `tone|${wave}|${layer.hz}|${layer.through ? `${layer.through.type}|${layer.through.hz}|${layer.through.q}` : ''}`;
+        if (!shares.has(key)) shares.set(key, toneShare(wave, layer.hz, layer.through || null, ctx.sampleRate));
+        return rms / Math.sqrt(Math.max(1e-9, shares.get(key)));
+    }
+
+    function filter(type, hz, q) {
+        const f = ctx.createBiquadFilter();
+        f.type = type;
+        f.frequency.value = hz;
+        // Always set: an unset Q is the browser's default, which rings.
+        f.Q.value = q;
+        return f;
+    }
+
+    function noiseSource() {
+        const source = ctx.createBufferSource();
+        source.buffer = noise;
+        source.loop = true;
+        return source;
+    }
+
+    /** Set three of an object's AudioParams by name, or call the older
+     *  method where a browser has only that. */
+    function setThree(target, names, values, method) {
+        if (target[names[0]] && typeof target[names[0]] === 'object') {
+            names.forEach((name, i) => { target[name].value = values[i]; });
+        } else if (typeof target[method] === 'function') {
+            target[method](...values);
+        }
+    }
+
+    /** A placed voice's panner, at a point in the world. Null where the
+     *  browser has none. */
+    function placedAt(at) {
+        if (!ctx.createPanner) return null;
+        const panner = ctx.createPanner();
+        panner.panningModel = 'HRTF';
+        // The ear in sound.js has already done the distance.
+        panner.distanceModel = 'inverse';
+        panner.refDistance = 1;
+        panner.rolloffFactor = 0;
+        setThree(panner, ['positionX', 'positionY', 'positionZ'], at, 'setPosition');
+        return panner;
+    }
+
+    /** Turn the browser's listener to the view. */
+    function turnListener(yaw, pitch) {
+        const L = ctx.listener;
+        if (!L) return;
+        const axes = listenerAxes(yaw, pitch);
+        if (L.forwardX && typeof L.forwardX === 'object') {
+            setThree(L, ['forwardX', 'forwardY', 'forwardZ'], axes.forward, '');
+            setThree(L, ['upX', 'upY', 'upZ'], axes.up, '');
+        } else if (typeof L.setOrientation === 'function') {
+            L.setOrientation(...axes.forward, ...axes.up);
+        }
+    }
+
+    function build() {
+        const Ctor = contextClass(win());
+        if (!Ctor) {
+            failed = true;
+            return false;
+        }
+        try {
+            ctx = new Ctor();
+            master = ctx.createGain();
+            master.gain.value = 0;
+            master.connect(ctx.destination);
+            mix = ctx.createGain();
+            const L = S.limiter;
+            if (L && ctx.createDynamicsCompressor) {
+                const limiter = ctx.createDynamicsCompressor();
+                limiter.threshold.value = L.threshold;
+                limiter.knee.value = L.knee;
+                limiter.ratio.value = L.ratio;
+                limiter.attack.value = L.attack;
+                limiter.release.value = L.release;
+                mix.connect(limiter);
+                limiter.connect(master);
+            } else {
+                mix.connect(master);
+            }
+            for (const name of ['visitor', 'figures', 'world', 'bed']) {
+                buses[name] = ctx.createGain();
+                buses[name].connect(mix);
+            }
+            // The listener sits at the ear, facing home until told.
+            if (ctx.listener) setThree(ctx.listener, ['positionX', 'positionY', 'positionZ'], [ear.x, ear.y, ear.z], 'setPosition');
+            facing = null;
+
+            // Two seconds of white noise, made here, not loaded.
+            const frames = Math.floor(ctx.sampleRate * 2);
+            noise = ctx.createBuffer(1, frames, ctx.sampleRate);
+            const data = noise.getChannelData(0);
+            for (let i = 0; i < frames; i++) data[i] = rng() * 2 - 1;
+
+            // The echo, where the browser has one.
+            if (ctx.createConvolver) {
+                const R = S.reverb;
+                const seconds = mobile ? R.mobileSeconds : R.seconds;
+                const length = Math.floor(ctx.sampleRate * seconds);
+                const room = ctx.createBuffer(2, length, ctx.sampleRate);
+                fillReverb([room.getChannelData(0), room.getChannelData(1)], ctx.sampleRate, R, seconds, rng);
+                const convolver = ctx.createConvolver();
+                convolver.buffer = room;
+                send = ctx.createGain();
+                const back = ctx.createGain();
+                back.gain.value = R.level;
+                send.connect(convolver);
+                convolver.connect(back);
+                back.connect(mix);
+            }
+            buildBed();
+            return true;
+        } catch (e) {
+            ctx = null;
+            failed = true;
+            return false;
+        }
+    }
+
+    // ---- The bed ------------------------------------------------------------
+
+    /** Put the fire where it is, for the way the visitor is listening:
+     *  placed in the world for headphones, left or right for speakers. */
+    function placeFire() {
+        if (!bedParts) return;
+        const F = bedParts.fire;
+        if (F.place) F.place.disconnect();
+        if (F.level.disconnect) F.level.disconnect();
+        F.place = null;
+        F.kind = 'plain';
+        if (mode === 'headphones') {
+            F.place = placedAt(fire);
+            if (F.place) F.kind = 'placed';
+        }
+        if (!F.place && ctx.createStereoPanner) {
+            F.place = ctx.createStereoPanner();
+            F.place.pan.value = earOf(fire, { ...ear, yaw: facing ? facing.yaw : 0 }, S).pan;
+            F.kind = 'stereo';
+        }
+        if (F.place) {
+            F.level.connect(F.place);
+            F.place.connect(buses.bed);
+        } else {
+            F.level.connect(buses.bed);
+        }
+    }
+
+    /** The fire, the insects and the wind: always running while the sound
+     *  is on. */
+    function buildBed() {
+        const B = S.bed;
+        const now = ctx.currentTime;
+        const sources = [];
+
+        // The fire's roar.
+        const fireLevel = ctx.createGain();
+        fireLevel.gain.value = 0;
+        for (const band of B.fire.bands) {
+            const source = noiseSource();
+            const f = filter(band.type, band.hz, band.q);
+            const g = ctx.createGain();
+            g.gain.value = noiseGain(band.type, band.hz, band.q, band.gain);
+            source.connect(f);
+            f.connect(g);
+            g.connect(fireLevel);
+            source.start(now, rng() * 1.9);
+            sources.push(source);
+        }
+
+        // The insects: each a tone pulsed fast, in groups that come and go,
+        // one toward each ear.
+        const insects = ctx.createGain();
+        insects.gain.value = 0;
+        insects.connect(buses.bed);
+        for (const one of B.insects.voices) {
+            const osc = ctx.createOscillator();
+            osc.type = 'sine';
+            osc.frequency.value = one.hz;
+            let head = osc;
+            for (const hz of [one.pulse, one.group]) {
+                // A gain that swings from nothing to one at `hz`.
+                const g = ctx.createGain();
+                g.gain.value = 0.5;
+                const lfo = ctx.createOscillator();
+                lfo.type = 'sine';
+                lfo.frequency.value = hz;
+                const depth = ctx.createGain();
+                depth.gain.value = 0.5;
+                lfo.connect(depth);
+                depth.connect(g.gain);
+                lfo.start(now);
+                sources.push(lfo);
+                head.connect(g);
+                head = g;
+            }
+            if (ctx.createStereoPanner) {
+                const pan = ctx.createStereoPanner();
+                pan.pan.value = one.pan;
+                head.connect(pan);
+                head = pan;
+            }
+            head.connect(insects);
+            osc.start(now);
+            sources.push(osc);
+        }
+
+        // The wind, and in series with it a gain that carries the gusts,
+        // scheduled ahead on the audio clock.
+        const G = B.wind.gusts;
+        const wind = ctx.createGain();
+        wind.gain.value = 0;
+        const gust = ctx.createGain();
+        gust.gain.value = G.floor;
+        wind.connect(gust);
+        gust.connect(buses.bed);
+        for (const band of B.wind.bands) {
+            const source = noiseSource();
+            const f = filter('bandpass', band.hz, band.q);
+            const g = ctx.createGain();
+            g.gain.value = noiseGain('bandpass', band.hz, band.q, band.gain);
+            source.connect(f);
+            f.connect(g);
+            g.connect(wind);
+            source.start(now, rng() * 1.9);
+            sources.push(source);
+        }
+
+        bedParts = { fire: { level: fireLevel, place: null, kind: 'plain' }, insects, wind, gust, sources, gustsUntil: now };
+        bedSent = null;
+        placeFire();
+        moreGusts();
+        applyBed();
+    }
+
+    /** Keep the gusts scheduled `ahead` seconds past the audio clock. Only
+     *  does anything once half of what was scheduled has been used. */
+    function moreGusts() {
+        if (!ctx || !bedParts) return;
+        const G = S.bed.wind.gusts;
+        const now = ctx.currentTime;
+        if (bedParts.gustsUntil > now + G.ahead / 2) return;
+        const gusts = [];
+        let until = Math.max(bedParts.gustsUntil, now);
+        while (until < now + G.ahead) {
+            const next = nextGust(until, rng, G);
+            gusts.push(next);
+            until = next.ends;
+        }
+        for (const e of gustEvents(gusts, G)) bedParts.gust.gain.setTargetAtTime(e.target, e.at, e.tau);
+        bedParts.gustsUntil = until;
+    }
+
+    /** Move a param toward `value` with time constant `tau`, from a moment
+     *  just ahead of the audio clock. */
+    function glide(param, value, tau) {
+        param.setTargetAtTime(value, ctx.currentTime + S.ahead, tau);
+    }
+
+    /** Send the bed's levels, but only those that have moved enough to
+     *  hear, so a steady fire is not an event a frame. */
+    function applyBed() {
+        if (!ctx || !bedParts) return;
+        const B = S.bed;
+        const want = bedOf(bedWant, B);
+        if (!bedSent) bedSent = { fire: NaN, insects: NaN, wind: NaN };
+        // NaN has never been sent, so it always counts as moved. AND
+        // SILENCE IS ALWAYS SENT: a level creeping down in steps too small
+        // to hear must still end at nothing, not a step short of it.
+        const moved = (key) => !(Math.abs(want[key] - bedSent[key]) <= B.still) || (want[key] === 0 && bedSent[key] !== 0);
+        if (moved('fire')) glide(bedParts.fire.level.gain, want.fire, B.swell);
+        if (moved('insects')) glide(bedParts.insects.gain, want.insects, B.swell);
+        if (moved('wind')) glide(bedParts.wind.gain, want.wind, B.swell);
+        for (const key of ['fire', 'insects', 'wind']) if (moved(key)) bedSent[key] = want[key];
+        moreGusts();
+    }
+
+    // ---- The silences -------------------------------------------------------
+
+    function clearSleep() {
+        if (sleepTimer !== null) {
+            timers.clear(sleepTimer);
+            sleepTimer = null;
+        }
+    }
+
+    /** Bring the master to where the three silences say, and put the audio
+     *  to sleep once it has gone quiet, or wake it. */
+    function apply(tau = S.fade) {
+        if (!ctx) return;
+        const target = level();
+        clearSleep();
+        if (target > 0) {
+            if (ctx.state !== 'running' && ctx.resume) quietly(ctx.resume());
+            glide(master.gain, target, tau);
+            return;
+        }
+        glide(master.gain, 0, tau);
+        sleepTimer = timers.set(() => {
+            sleepTimer = null;
+            if (ctx && level() === 0 && ctx.suspend) quietly(ctx.suspend());
+        }, S.sleepAfter * 1000);
+    }
+
+    // ---- A cue ----------------------------------------------------------------
+
+    /** Glide a frequency from `hz` to `to` over `seconds`, from `at`. */
+    function sweep(param, hz, to, seconds, at) {
+        param.setValueAtTime(hz, at);
+        if (to && seconds > 0) param.exponentialRampToValueAtTime(to, at + seconds);
+    }
+
+    /** Build one voice for `cue`, starting at `t0`. `place3d` is whether it
+     *  may be placed in three dimensions. Returns its record. */
+    function voice(spec, cue, t0, place3d) {
+        const nodes = [];
+        const sources = [];
+        const out = ctx.createGain();
+        nodes.push(out);
+        let head = out;
+        if (cue.muffle) {
+            const air = filter('lowpass', cue.muffle, S.air.q);
+            head.connect(air);
+            nodes.push(air);
+            head = air;
+        }
+        if (cue.wet > 0 && send) {
+            const wet = ctx.createGain();
+            wet.gain.value = cue.wet;
+            head.connect(wet);
+            wet.connect(send);
+            nodes.push(wet);
+        }
+        let placed = false;
+        if (cue.at && place3d) {
+            const panner = placedAt(cue.at);
+            if (panner) {
+                head.connect(panner);
+                nodes.push(panner);
+                head = panner;
+                placed = true;
+            }
+        }
+        if (!placed && cue.pan && ctx.createStereoPanner) {
+            const pan = ctx.createStereoPanner();
+            pan.pan.value = cue.pan;
+            head.connect(pan);
+            nodes.push(pan);
+            head = pan;
+        }
+        head.connect(buses[cue.bus || spec.bus] || buses.world);
+
+        const rate = cue.rate || 1;
+        let end = t0;
+        let last = null;
+        for (const layer of spec.layers) {
+            const start = t0 + (layer.at || 0);
+            const stop = t0 + layerEnd(layer);
+            const env = ctx.createGain();
+            env.gain.value = 0;
+            nodes.push(env);
+            let source;
+            let peak;
+            if (layer.tone) {
+                source = ctx.createOscillator();
+                source.type = layer.wave || 'sine';
+                sweep(source.frequency, layer.hz * rate, layer.to ? layer.to * rate : 0, layer.glide || 0, start);
+                if (layer.through) {
+                    const T = layer.through;
+                    const f = filter(T.type, T.hz * rate, T.q);
+                    source.connect(f);
+                    f.connect(env);
+                    nodes.push(f);
+                } else {
+                    source.connect(env);
+                }
+                peak = toneGain(layer, layer.gain);
+                source.start(start);
+            } else {
+                source = noiseSource();
+                const f = filter(layer.noise, layer.hz * rate, layer.q);
+                sweep(f.frequency, layer.hz * rate, layer.to ? layer.to * rate : 0, layer.glide || 0, start);
+                source.connect(f);
+                f.connect(env);
+                nodes.push(f);
+                peak = noiseGain(layer.noise, layer.hz, layer.q, layer.gain);
+                // From somewhere in the noise, so no two steps are the
+                // same stretch of it.
+                source.start(start, rng() * 1.5);
+            }
+            nodes.push(source);
+            sources.push(source);
+            env.gain.setValueAtTime(0, start);
+            env.gain.linearRampToValueAtTime(peak * cue.gain, start + layer.attack);
+            env.gain.setTargetAtTime(0, start + layer.attack + holdOf(layer), layer.decay);
+            env.connect(out);
+            source.stop(stop);
+            if (stop >= end) {
+                end = stop;
+                last = source;
+            }
+        }
+        if (last) {
+            const letGo = () => { for (const n of nodes) n.disconnect(); };
+            if (last.addEventListener) last.addEventListener('ended', letGo);
+            else last.onended = letGo;
+        }
+        return { end, placed, sources, out };
+    }
+
+    // ---- What main.js calls -----------------------------------------------------
+
+    /** How the visitor listens: 'headphones', 'speakers' or 'none'. From a
+     *  control (a gesture), or chosen for them (`chosen: false`, a QA
+     *  address), which waits for a gesture to be heard. */
+    function setMode(next, { chosen = true } = {}) {
+        const was = mode;
+        mode = cleanMode(next);
+        const on = mode !== 'none';
+        if (chosen) {
+            unlocked = true;
+            audioSession(nav(), on);
+        }
+        if (on && unlocked && !ctx && !failed) build();
+        else if (ctx && was !== mode && on) placeFire();
+        apply();
+        return mode;
+    }
+
+    return {
+        mode: () => mode,
+        isOn: () => mode !== 'none',
+        setMode,
+
+        /** A gesture: the moment a browser will let audio start or resume.
+         *  Builds the context if a way to listen was chosen without one,
+         *  and wakes it if a phone put it to sleep. */
+        wake() {
+            if (mode === 'none') return false;
+            if (!unlocked) {
+                unlocked = true;
+                audioSession(nav(), true);
+            }
+            if (!ctx && !failed) build();
+            if (ctx && ctx.state !== 'running' && ctx.resume) quietly(ctx.resume());
+            apply();
+            return Boolean(ctx);
+        },
+
+        /** Play sound.js's cues. Nothing while silent: a cue in a muted
+         *  night is not saved for later. Returns how many were played. */
+        play(cues) {
+            if (!ctx || level() === 0 || !cues || !cues.length) return 0;
+            const now = ctx.currentTime;
+            live = live.filter((one) => one.end > now);
+            let count = 0;
+            for (const cue of cues) {
+                if (!cue) continue;
+                const spec = S.voices[cue.voice];
+                if (!spec) continue;
+                if (live.length >= cap) {
+                    dropped += 1;
+                    continue;
+                }
+                const room = live.filter((one) => one.placed).length < placedCap;
+                live.push(voice(spec, cue, now + S.ahead + Math.max(0, cue.delay || 0), mode === 'headphones' && room));
+                count += 1;
+            }
+            played += count;
+            return count;
+        },
+
+        /** Stop everything still sounding or still to sound, at once and
+         *  without a click. The bed plays on. */
+        cut() {
+            if (!ctx) return 0;
+            const now = ctx.currentTime;
+            const count = live.length;
+            for (const one of live) {
+                if (one.out.gain.cancelScheduledValues) one.out.gain.cancelScheduledValues(now);
+                one.out.gain.setTargetAtTime(0, now, 0.02);
+                for (const source of one.sources) {
+                    try { source.stop(now + 0.15); } catch (e) { /* already stopped */ }
+                }
+            }
+            live = [];
+            return count;
+        },
+
+        /** The bed's moment: how well the fire is fed, how hard the wind
+         *  blows, how near something is, and whether the sound board has
+         *  it off. Cheap to call every frame. */
+        bed(want) {
+            bedWant = { fuel: want.fuel || 0, wind: want.wind || 0, hush: want.hush || 0, off: Boolean(want.off) };
+            applyBed();
+        },
+
+        /** Where the view points. The listener is turned to it, so a placed
+         *  sound stays where it is, and on speakers the fire is moved to
+         *  the side it is now on. Cheap to call every frame: the audio
+         *  thread is only told when the view has turned enough to hear. */
+        listen(yaw, pitch) {
+            if (!ctx) return false;
+            if (facing && Math.abs(yaw - facing.yaw) < S.listen.turn && Math.abs(pitch - facing.pitch) < S.listen.turn) return false;
+            facing = { yaw, pitch };
+            turnListener(yaw, pitch);
+            if (bedParts && bedParts.fire.kind === 'stereo') {
+                glide(bedParts.fire.place.pan, earOf(fire, { ...ear, yaw }, S).pan, 0.03);
+            }
+            return true;
+        },
+
+        /** The visitor's volume, 0 to 1 of the mix's own level. */
+        setVolume(next) {
+            const v = Math.max(0, Math.min(1, Number(next)));
+            if (!Number.isFinite(v) || v === volume) return volume;
+            volume = v;
+            apply();
+            return volume;
+        },
+
+        /** The night's two silences: `held` (paused, or the tab hidden) and
+         *  `over` (the night has ended). Only acts on a change. */
+        silence(next) {
+            const nextHeld = Boolean(next.held);
+            const nextOver = Boolean(next.over);
+            if (nextHeld === held && nextOver === over) return;
+            const fading = nextOver && !over && !nextHeld;
+            held = nextHeld;
+            over = nextOver;
+            apply(fading ? S.overFade : S.fade);
+        },
+
+        state() {
+            const now = ctx ? ctx.currentTime : 0;
+            const sounding = ctx ? live.filter((one) => one.end > now) : [];
+            return {
+                mode, on: mode !== 'none', built: Boolean(ctx), failed, held, over, level: level(), volume,
+                bed: bedSent ? { ...bedSent } : null,
+                fire: bedParts ? bedParts.fire.kind : null,
+                running: ctx ? ctx.state : null,
+                live: sounding.length,
+                placed: sounding.filter((one) => one.placed).length,
+                played, dropped
+            };
+        },
+
+        dispose() {
+            clearSleep();
+            if (ctx && ctx.close) quietly(ctx.close());
+            ctx = null;
+            bedParts = null;
+            live = [];
+        }
+    };
+}
