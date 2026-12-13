@@ -1,0 +1,397 @@
+// © 2026 Continuum Commerce LLC. MIT licensed.
+/**
+ * The rule of light (www/nightmare/js/light.js, specs/nightmare PLANNING 4).
+ *
+ * A figure cannot move while there is light on it, and a visitor has to be
+ * able to see which figures those are. So the rule is only right if it is
+ * the picture: the light at a point worked out here must be the light
+ * three.js shades that point with. This suite holds the rule's two formulas
+ * to three.js's own shader text, and then holds what follows from them:
+ * where the fire's circle is, where the beam reaches and from where, what
+ * gives cover, and what a number draws on the screen.
+ *
+ * Whether the real lights in the scene agree with this rule is
+ * tests/nightmare-stage, which builds them and reads them back.
+ */
+import { readFile } from 'node:fs/promises';
+
+const { NIGHTMARE_CONFIG: C } = await import('../www/nightmare/js/config.js');
+const L = await import('../www/nightmare/js/light.js');
+const { buildWoods, tentOf, pointAt } = await import('../www/nightmare/js/woods.js');
+
+const DEG = Math.PI / 180;
+const THREE_SOURCE = new URL('../www/lib/three/r186/three.module.js', import.meta.url);
+
+/** No trees, no tent: nothing in the way. */
+const OPEN = { trunks: [], tent: null };
+const view = (yaw = 0, pitch = 0) => ({ yaw: yaw * DEG, pitch: pitch * DEG });
+/** A point `d` meters from the fire, in a direction given as [x, y, z]. */
+const fromFire = (d, dir) => {
+    const n = Math.hypot(...dir);
+    return { x: C.fire.at.x + dir[0] / n * d, y: C.fire.at.y + dir[1] / n * d, z: C.fire.at.z + dir[2] / n * d };
+};
+/** A point `d` meters down the beam's axis, and `off` degrees to its side. */
+const downBeam = (d, v, off = 0) => {
+    const from = L.torchPlace(v.yaw, v.pitch, C);
+    const axis = L.aimDirection(v.yaw + off * DEG, v.pitch);
+    return { x: from.x + axis.x * d, y: from.y + axis.y * d, z: from.z + axis.z * d };
+};
+
+describe('the two formulas are three.js\'s own', () => {
+    let source;
+    beforeAll(async () => {
+        source = await readFile(THREE_SOURCE, 'utf8');
+    });
+
+    test('three.js still falls off with distance the way the rule does', () => {
+        // If an upgrade rewords either line, the rule and the picture may
+        // have parted, and this is where to find out.
+        expect(source).toContain('float distanceFalloff = 1.0 / max( pow( lightDistance, decayExponent ), 0.01 );');
+        expect(source).toContain('distanceFalloff *= pow2( saturate( 1.0 - pow4( lightDistance / cutoffDistance ) ) );');
+    });
+
+    test('three.js still shapes a cone the way the rule does', () => {
+        expect(source).toContain('return smoothstep( coneCosine, penumbraCosine, angleCosine );');
+    });
+
+    test('distance: one over the distance to the decay, windowed to nothing at the cutoff', () => {
+        // Written out from the shader text above, not from light.js.
+        const glsl = (d, cutoff, decay) => {
+            let f = 1.0 / Math.max(Math.pow(d, decay), 0.01);
+            if (cutoff > 0.0) {
+                const s = Math.min(1, Math.max(0, 1.0 - Math.pow(d / cutoff, 4)));
+                f *= s * s;
+            }
+            return f;
+        };
+        for (const decay of [1, 2, 1.6]) {
+            for (const cutoff of [0, 14, 60]) {
+                for (const d of [0.05, 0.5, 1.8, 7, 13.9, 30, 59, 80]) {
+                    expect(L.distanceAttenuation(d, cutoff, decay)).toBeCloseTo(glsl(d, cutoff, decay), 12);
+                }
+            }
+        }
+        expect(L.distanceAttenuation(14, 14, 2)).toBe(0);
+        expect(L.distanceAttenuation(20, 14, 2)).toBe(0);
+        // Very near, the floor under the distance stops it running away.
+        expect(L.distanceAttenuation(0.001, 0, 2)).toBe(100);
+    });
+
+    test('cone: full inside the soft edge, nothing outside, a smoothstep between', () => {
+        const cone = Math.cos(13 * DEG);
+        const soft = Math.cos(13 * 0.65 * DEG);
+        expect(L.spotAttenuation(cone, soft, 1)).toBe(1);
+        expect(L.spotAttenuation(cone, soft, soft)).toBe(1);
+        expect(L.spotAttenuation(cone, soft, cone)).toBe(0);
+        expect(L.spotAttenuation(cone, soft, Math.cos(20 * DEG))).toBe(0);
+        const half = (cone + soft) / 2;
+        expect(L.spotAttenuation(cone, soft, half)).toBeCloseTo(0.5, 12);
+    });
+});
+
+describe('the fire', () => {
+    test('the light at the edge of the circle is exactly the holding level, whatever the fuel', () => {
+        for (const fuel of [1, 0.7, 0.4, 0.15, 0.03]) {
+            const radius = L.circleOf(fuel, C);
+            for (const dir of [[1, 0, 0], [0, 0, 1], [-1, 0, -1], [0.3, 0.6, -0.4]]) {
+                expect(L.fireAt(fromFire(radius, dir), fuel, C)).toBeCloseTo(C.light.hold, 9);
+                expect(L.held(L.fireAt(fromFire(radius * 0.97, dir), fuel, C), C)).toBe(true);
+                expect(L.held(L.fireAt(fromFire(radius * 1.03, dir), fuel, C), C)).toBe(false);
+            }
+        }
+    });
+
+    test('a full fire holds the config\'s circle, and a dead one holds nothing', () => {
+        expect(L.circleOf(1, C)).toBeCloseTo(C.fire.circle.most, 12);
+        expect(L.circleOf(0, C)).toBe(0);
+        expect(L.fireIntensity(0, C)).toBe(0);
+        expect(L.fireAt({ x: 0, y: 0.4, z: -1.7 }, 0, C)).toBe(0);
+    });
+
+    test('more fuel is a wider circle and more light everywhere', () => {
+        const spot = { x: 3, y: 1.6, z: 2 };
+        let lastRadius = 0;
+        let lastLight = 0;
+        for (let fuel = 0.05; fuel <= 1.0001; fuel += 0.05) {
+            const radius = L.circleOf(fuel, C);
+            const light = L.fireAt(spot, fuel, C);
+            expect(radius).toBeGreaterThan(lastRadius);
+            expect(light).toBeGreaterThan(lastLight);
+            lastRadius = radius;
+            lastLight = light;
+        }
+    });
+
+    test('a half-fed fire still holds most of its ground', () => {
+        // The curve is under one, so the circle is slow to shrink at first
+        // and quick at the end.
+        expect(L.circleOf(0.5, C)).toBeGreaterThan(C.fire.circle.most * 0.6);
+        expect(L.circleOf(0.1, C)).toBeLessThan(C.fire.circle.most * 0.35);
+    });
+
+    test('a gust\'s dip draws the circle in, and the light with it', () => {
+        expect(L.circleOf(0.8, C, 0.15)).toBeCloseTo(L.circleOf(0.8, C) * 0.85, 12);
+        // A figure standing just inside the circle is let go by the gust.
+        const edge = fromFire(L.circleOf(0.8, C) * 0.97, [1, 0, 0]);
+        expect(L.held(L.fireAt(edge, 0.8, C, 0), C)).toBe(true);
+        expect(L.held(L.fireAt(edge, 0.8, C, 0.15), C)).toBe(false);
+    });
+
+    test('the circle is centered on the fire, so behind the seat is the darker side', () => {
+        // How far from the seat a figure is still held by the fire alone,
+        // straight ahead and straight behind.
+        const farthest = (bearing, fuel) => {
+            let held = 0;
+            for (let range = 0.5; range < 20; range += 0.01) {
+                const spot = pointAt(bearing, range);
+                if (L.held(L.figureLight(spot, { yaw: 0, pitch: 0, torch: false, fuel }, C), C)) held = range;
+            }
+            return held;
+        };
+        const ahead = farthest(0, 1);
+        const behind = farthest(Math.PI, 1);
+        const offset = Math.abs(C.fire.at.z);
+        expect(ahead - behind).toBeCloseTo(offset * 2, 1);
+        // With the fire low, what is behind the seat goes dark first.
+        expect(farthest(Math.PI, 0.12)).toBeLessThan(farthest(0, 0.12) - offset);
+    });
+});
+
+describe('the flashlight', () => {
+    test('it is held in the hand, off the eye, and its beam runs beside the line of sight', () => {
+        const from = L.torchPlace(0, 0, C);
+        expect(from).toEqual({ x: C.torch.hand.x, y: C.seat.eyeHeight + C.torch.hand.y, z: C.torch.hand.z });
+        expect(Math.hypot(from.x, from.y - C.seat.eyeHeight, from.z)).toBeGreaterThan(0.25);
+        // Turned to the right by a quarter turn, the hand goes round with it.
+        const turned = L.torchPlace(90 * DEG, 0, C);
+        expect(turned.x).toBeCloseTo(-C.torch.hand.z, 9);
+        expect(turned.z).toBeCloseTo(C.torch.hand.x, 9);
+    });
+
+    test('ahead is down the negative Z axis, a yaw turns right and a pitch looks up', () => {
+        expect(L.aimDirection(0, 0)).toEqual({ x: 0, y: 0, z: -1 });
+        expect(L.aimDirection(90 * DEG, 0).x).toBeCloseTo(1, 12);
+        expect(L.aimDirection(0, 30 * DEG).y).toBeCloseTo(0.5, 12);
+    });
+
+    test('down its axis it only ever falls off, and is gone at its reach', () => {
+        const v = view(25, 3);
+        let last = Infinity;
+        for (let d = 1; d < C.torch.reach; d += 1) {
+            const light = L.beamAt(downBeam(d, v), v, C);
+            expect(light).toBeLessThan(last);
+            expect(light).toBeGreaterThan(0);
+            last = light;
+        }
+        expect(L.beamAt(downBeam(C.torch.reach, v), v, C)).toBe(0);
+        expect(L.beamAt(downBeam(C.torch.reach + 5, v), v, C)).toBe(0);
+    });
+
+    test('it is full across the middle of the cone, fades through the soft edge, and is nothing outside', () => {
+        const v = view(-40, 0);
+        const middle = L.beamAt(downBeam(12, v), v, C);
+        const soft = C.torch.angle / DEG * (1 - C.torch.penumbra);
+        expect(L.beamAt(downBeam(12, v, soft * 0.9), v, C)).toBeCloseTo(middle, 9);
+        const edge = L.beamAt(downBeam(12, v, (soft + C.torch.angle / DEG) / 2), v, C);
+        expect(edge).toBeGreaterThan(0);
+        expect(edge).toBeLessThan(middle);
+        expect(L.beamAt(downBeam(12, v, C.torch.angle / DEG + 0.5), v, C)).toBe(0);
+        expect(L.beamAt(downBeam(12, v, 90), v, C)).toBe(0);
+        // And nothing behind the hand.
+        expect(L.beamAt(downBeam(-6, v), v, C)).toBe(0);
+    });
+
+    test('it holds a figure out to its holding range, and no farther', () => {
+        const range = L.holdRange(C);
+        const v = view(0, 0);
+        expect(L.held(L.beamAt(downBeam(range - 0.2, v), v, C), C)).toBe(true);
+        expect(L.held(L.beamAt(downBeam(range + 0.2, v), v, C), C)).toBe(false);
+        // Figures begin 28 to 36 meters out (PRD 5.2): the beam has to be
+        // able to hold one there, and it must not hold to its whole reach.
+        expect(range).toBeGreaterThan(36);
+        expect(range).toBeLessThan(C.torch.reach - 5);
+    });
+
+    test('a figure three meters off is lit, not burned out to white', () => {
+        // The first stills had the beam four times this strong up close,
+        // and a near figure drew as a flat white shape.
+        const wood = L.toLinear((C.figure.wood >> 8) & 255);
+        const v = view(0, 0);
+        expect(L.drawnLevel(wood, L.beamAt(downBeam(3, v), v, C))).toBeLessThan(200);
+        expect(L.drawnLevel(wood, L.beamAt(downBeam(3, v), v, C))).toBeGreaterThan(110);
+    });
+});
+
+describe('cover', () => {
+    const v = view(0, 0);
+    const target = { x: 0, y: 1.5, z: -10 };
+    const hand = L.torchPlace(0, 0, C);
+    /** Where the line from the hand to the target is, at a depth. */
+    const onHandLine = (z) => hand.x + (target.x - hand.x) * ((z - hand.z) / (target.z - hand.z));
+
+    test('a trunk between the hand and a point shelters it', () => {
+        const woods = { trunks: [{ x: onHandLine(-5), z: -5, radius: 0.05 }], tent: null };
+        expect(L.beamAt(target, v, C, OPEN)).toBeGreaterThan(0);
+        expect(L.beamAt(target, v, C, woods)).toBe(0);
+    });
+
+    test('a trunk between the EYE and the point, but not the hand and the point, does not', () => {
+        // On the line of sight (x = 0), which the hand's line passes a
+        // hand's width beside.
+        expect(Math.abs(onHandLine(-5))).toBeGreaterThan(0.08);
+        const woods = { trunks: [{ x: 0, z: -5, radius: 0.05 }], tent: null };
+        expect(L.beamAt(target, v, C, woods)).toBe(L.beamAt(target, v, C, OPEN));
+    });
+
+    test('with the beam\'s cover off, nothing shelters anything', () => {
+        const woods = { trunks: [{ x: onHandLine(-5), z: -5, radius: 0.3 }], tent: null };
+        const bare = { ...C, torch: { ...C.torch, cover: false } };
+        expect(L.beamAt(target, v, C, woods)).toBe(0);
+        expect(L.beamAt(target, v, bare, woods)).toBe(L.beamAt(target, v, C, OPEN));
+    });
+
+    test('nothing shelters a figure from the fire: the page draws the fire no shadows', () => {
+        const woods = buildWoods(C.woods, C.camp);
+        // Straight behind the tent, where the beam cannot reach.
+        const spot = { x: woods.tent.x, y: 1.0, z: woods.tent.z + woods.tent.halfLength + 0.5 };
+        const state = { yaw: Math.PI, pitch: 0, fuel: 1 };
+        expect(L.beamAt(spot, state, C, woods)).toBe(0);
+        expect(L.fireAt(spot, 1, C)).toBeGreaterThan(0);
+        expect(L.lightAt(spot, state, C, woods)).toBe(L.fireAt(spot, 1, C));
+    });
+
+    test('the tent hides what is low behind it and not what stands over its ridge', () => {
+        const woods = { trunks: [], tent: tentOf(C.camp.tent) };
+        const back = woods.tent.z + woods.tent.halfLength + 0.6;
+        const behind = view(180, 4);
+        const low = { x: 0.02, y: 0.9, z: back };
+        const high = { x: 0.02, y: 3.4, z: back };
+        expect(L.beamAt(low, behind, C, OPEN)).toBeGreaterThan(0);
+        expect(L.beamAt(low, behind, C, woods)).toBe(0);
+        const up = view(180, 30);
+        expect(L.beamAt(high, up, C, woods)).toBe(L.beamAt(high, up, C, OPEN));
+        expect(L.beamAt(high, up, C, woods)).toBeGreaterThan(0);
+    });
+
+    test('a figure with only one shoulder showing round a trunk is still caught by it', () => {
+        const figure = pointAt(0, 14);
+        const [head, left, right] = L.figurePoints(figure, C);
+        const v0 = view(0, 3);
+        const from = L.torchPlace(v0.yaw, v0.pitch, C);
+        // Thin trunks on the lines to its head and to one shoulder, so the
+        // other shoulder is the only thing the beam reaches.
+        const on = (point, t) => ({ x: from.x + (point.x - from.x) * t, z: from.z + (point.z - from.z) * t, radius: 0.05 });
+        const woods = { trunks: [on(head, 0.6), on(right, 0.75)], tent: null };
+        expect(L.beamAt(head, v0, C, woods)).toBe(0);
+        expect(L.beamAt(right, v0, C, woods)).toBe(0);
+        expect(L.beamAt(left, v0, C, woods)).toBeGreaterThan(C.light.hold);
+        expect(L.held(L.figureLight(figure, { ...v0, fuel: 0 }, C, woods), C)).toBe(true);
+        // And with the other shoulder hidden as well, it is free.
+        const all = { trunks: [...woods.trunks, on(left, 0.9)], tent: null };
+        expect(L.held(L.figureLight(figure, { ...v0, fuel: 0 }, C, all), C)).toBe(false);
+    });
+});
+
+describe('all of it together', () => {
+    test('a figure\'s light is measured at its head and at each shoulder, across the line from the seat', () => {
+        const figure = pointAt(40 * DEG, 9);
+        const [head, left, right] = L.figurePoints(figure, C);
+        expect(head).toEqual({ x: figure.x, y: C.figure.points.head, z: figure.z });
+        expect(left.y).toBe(C.figure.points.shoulder);
+        // The shoulders are a shoulder's width apart, the figure between them.
+        expect(Math.hypot(left.x - right.x, left.z - right.z)).toBeCloseTo(C.figure.points.half * 2, 12);
+        expect((left.x + right.x) / 2).toBeCloseTo(figure.x, 12);
+        // And square to the line from the seat.
+        expect((left.x - right.x) * figure.x + (left.z - right.z) * figure.z).toBeCloseTo(0, 12);
+    });
+
+    test('the fire, the beam and the sky add into one number', () => {
+        const spot = { x: 1, y: 1.6, z: -6 };
+        const state = { yaw: 0.16, pitch: 0.05, fuel: 0.6, dip: 0.05, sky: 0.02 };
+        const fire = L.fireAt(spot, 0.6, C, 0.05);
+        const beam = L.beamAt(spot, state, C);
+        expect(fire).toBeGreaterThan(0);
+        expect(beam).toBeGreaterThan(0);
+        expect(L.lightAt(spot, state, C)).toBeCloseTo(fire + beam + 0.02, 12);
+        expect(L.lightAt(spot, { ...state, torch: false }, C)).toBeCloseTo(fire + 0.02, 12);
+    });
+
+    test('held is at or above the threshold, and nothing is held by being looked at', () => {
+        expect(L.held(C.light.hold, C)).toBe(true);
+        expect(L.held(C.light.hold * 0.999, C)).toBe(false);
+        // Dead ahead and in plain view, 20 m out, with the fire dead and
+        // the flashlight off: free.
+        const figure = pointAt(0, 20);
+        expect(L.held(L.figureLight(figure, { yaw: 0, pitch: 0, torch: false, fuel: 0 }, C), C)).toBe(false);
+        expect(L.held(L.figureLight(figure, { yaw: 0, pitch: 0, fuel: 0 }, C), C)).toBe(true);
+    });
+
+    test('light from the sky holds everything, wherever it stands', () => {
+        const state = { yaw: 0, pitch: 0, torch: false, fuel: 0, sky: C.flash.level };
+        for (const [bearing, range] of [[0, 3], [2, 30], [-3, 55]]) {
+            expect(L.held(L.figureLight(pointAt(bearing, range), state, C), C)).toBe(true);
+        }
+    });
+
+    test('a flare holds a figure exactly out to its reach', () => {
+        const state = { yaw: 0, pitch: 0, torch: false, fuel: 0, flare: true };
+        const shoulder = C.figure.points.shoulder;
+        expect(L.flareAt({ x: C.flare.reach, y: shoulder, z: 0 }, C)).toBeCloseTo(C.light.hold, 9);
+        for (const bearing of [0, 1.3, 2.9, -2]) {
+            expect(L.held(L.figureLight(pointAt(bearing, C.flare.reach - 1), state, C), C)).toBe(true);
+            expect(L.held(L.figureLight(pointAt(bearing, C.flare.reach + 2), state, C), C)).toBe(false);
+        }
+        expect(L.flareAt({ x: 4, y: 1, z: 4 }, C)).toBeGreaterThan(L.flareAt({ x: 30, y: 1, z: 4 }, C));
+    });
+});
+
+describe('what a number draws', () => {
+    const channel = (hex, shift) => L.toLinear((hex >> shift) & 255);
+    const woodGreen = channel(C.figure.wood, 8);
+
+    test('the screen\'s curve, both ways', () => {
+        expect(L.toSrgb(0)).toBe(0);
+        expect(L.toSrgb(1)).toBeCloseTo(1, 12);
+        expect(L.toSrgb(2)).toBeCloseTo(1, 12);
+        expect(L.toSrgb(0.5) * 255).toBeCloseTo(187.5, 0);
+        for (const level of [0, 3, 10, 40, 128, 200, 255]) expect(L.toSrgb(L.toLinear(level)) * 255).toBeCloseTo(level, 9);
+    });
+
+    test('a white wall under a light of PI is full white, and no light is black', () => {
+        expect(L.drawnLevel(1, Math.PI)).toBeCloseTo(255, 9);
+        expect(L.drawnLevel(0.5, 0)).toBe(0);
+    });
+
+    test('a held figure is plainly lit, even at the very edge of being held', () => {
+        // PLANNING 4.6. At 24 of 255, where the first stills had it, the
+        // beam lit nothing a visitor would notice.
+        const level = L.drawnLevel(woodGreen, C.light.hold);
+        expect(level).toBeGreaterThan(36);
+        expect(level).toBeLessThan(60);
+    });
+
+    test('the same figure by the night\'s fill alone is barely there', () => {
+        // A hemisphere lights an upright face with the mean of its two colors.
+        const fill = C.night.fill;
+        const blue = (channel(fill.sky, 0) + channel(fill.ground, 0)) / 2 * fill.intensity;
+        const red = (channel(fill.sky, 16) + channel(fill.ground, 16)) / 2 * fill.intensity;
+        const unlitBlue = L.drawnLevel(channel(C.figure.wood, 0), blue);
+        const unlitRed = L.drawnLevel(channel(C.figure.wood, 16), red);
+        expect(unlitBlue).toBeGreaterThan(2);
+        expect(unlitBlue).toBeLessThan(10);
+        expect(unlitRed).toBeLessThan(unlitBlue);
+        // And far under a figure that is held.
+        expect(L.drawnLevel(woodGreen, C.light.hold)).toBeGreaterThan(unlitBlue * 4);
+    });
+
+    test('the night leaves everything near alone and takes everything far', () => {
+        const fade = C.night.fade;
+        expect(L.fadeAt(0, fade)).toBe(1);
+        expect(L.fadeAt(fade.near, fade)).toBe(1);
+        expect(L.fadeAt(fade.far, fade)).toBe(0);
+        expect(L.fadeAt(fade.far + 30, fade)).toBe(0);
+        expect(L.fadeAt((fade.near + fade.far) / 2, fade)).toBeCloseTo(0.5, 12);
+        // A figure held at the far end of the beam is still most of itself.
+        expect(L.fadeAt(L.holdRange(C), fade)).toBeGreaterThan(0.75);
+    });
+});

@@ -1,0 +1,297 @@
+// © 2026 Continuum Commerce LLC. MIT licensed.
+/**
+ * stage.js - the renderer, the lens, the lights and the night.
+ *
+ * THE LIGHTS HERE ARE THE RULE'S LIGHTS (PLANNING 4). light.js works out
+ * how much light reaches a point with three.js's own arithmetic, and this
+ * file builds the real lights from the same config numbers and the same
+ * solved intensities, so a figure that looks lit is a figure that is held.
+ * tests/nightmare-stage reads these lights back and holds them to the rule.
+ *
+ * THREE LIGHTS, ALWAYS:
+ *
+ *   THE FLASHLIGHT  A spotlight carried by the camera, in the hand and not
+ *                   at the eye (a light at the eye hides every shadow it
+ *                   casts behind the thing that casts it). Its target is
+ *                   one meter ahead of the hand, so the beam runs beside
+ *                   the line of sight, not across it. It is the one light
+ *                   that casts shadows.
+ *   THE FIRE        A point light a little above the stones. Its intensity
+ *                   follows the fuel through light.js `fireIntensity`,
+ *                   times a small fast shimmer that is picture only.
+ *   THE NIGHT       A hemisphere fill so low an unlit figure is barely
+ *                   there. The visitor's brightness setting scales it and
+ *                   the sky, and nothing else.
+ *
+ * and two that are dark until asked for: a flare high over the clearing,
+ * and a flash of lightning. Both are stand-ins at N0, for the look proof.
+ *
+ * THE NIGHT FADES TO BLACK WITH DISTANCE. That is three.js's fog, set to
+ * pure black, and it reads as night, not as weather. Two facts about it,
+ * both found by Ember Titans and both true here:
+ *
+ *   IT IS MEASURED ALONG THE CAMERA'S AXIS (`vFogDepth = - mvPosition.z`),
+ *   so a trunk at the edge of the frame is less faded than the same trunk
+ *   dead ahead, and would darken and lighten as the view swings. This view
+ *   turns all the way round. `patchFade` swaps that line for the true
+ *   distance from the eye, once, before any material compiles.
+ *
+ *   IT IS APPLIED AFTER THE OUTPUT ENCODE, so its color is a screen color.
+ *   Black is black either way, and a glowing thing faded toward black is
+ *   simply dimmer, so nothing here needs to fade itself.
+ *
+ * NO TONE MAPPING (PLANNING 4.6). A dark scene lives in the toe of a filmic
+ * curve, where what a number draws cannot be predicted. Without one, a
+ * surface draws at exactly sRGB( albedo * light / PI ), and every lit
+ * material sets three's `dithering` flag so the dark gradients do not band.
+ */
+
+import { createResolution } from '../../shared/js/resolution-1.0.0.min.js';
+import { fireIntensity, flareIntensity } from './light.min.js';
+
+const DEG = Math.PI / 180;
+
+/**
+ * The vertical field of view, in degrees, for a frame of this shape. Wide
+ * screens get `wideFov`. A tall one opens up, to at most `tallFov`, so the
+ * view is still `minAcross` degrees from side to side.
+ */
+export function fovFor(aspect, lens) {
+    const safe = aspect > 0 ? aspect : 1;
+    const need = 2 * Math.atan(Math.tan(lens.minAcross * DEG / 2) / safe) / DEG;
+    return Math.min(lens.tallFov, Math.max(lens.wideFov, need));
+}
+
+/** The horizontal field of view, in degrees, that goes with a vertical one. */
+export function acrossFor(aspect, fov) {
+    return 2 * Math.atan(Math.tan(fov * DEG / 2) * aspect) / DEG;
+}
+
+export const FADE_AXIS = 'vFogDepth = - mvPosition.z;';
+export const FADE_DISTANCE = 'vFogDepth = length( mvPosition.xyz );';
+
+/**
+ * Measure three's fog from the eye rather than along the camera's axis.
+ * Edits three's own shader chunk, once, before any material compiles.
+ * Returns false, having changed nothing, if the line it replaces is not
+ * there, which is what a three.js upgrade that reworded it would look like,
+ * and a test holds that it is.
+ */
+export function patchFade(three) {
+    const chunks = three && three.ShaderChunk;
+    if (!chunks || typeof chunks.fog_vertex !== 'string') return false;
+    if (chunks.fog_vertex.includes(FADE_DISTANCE)) return true;
+    if (!chunks.fog_vertex.includes(FADE_AXIS)) return false;
+    chunks.fog_vertex = chunks.fog_vertex.replace(FADE_AXIS, FADE_DISTANCE);
+    return true;
+}
+
+/** Point the camera: `yaw` to the right and `pitch` up, both radians. */
+export function aimCamera(camera, yaw, pitch) {
+    camera.rotation.set(pitch, -yaw, 0);
+}
+
+/** How far up the sky a direction is, 0 at and under the horizon band and
+ *  1 at the zenith: where the dome's color is on its way from one to the
+ *  other. `y` is the direction's height, -1 to 1. */
+export function skyRise(y) {
+    const t = Math.max(0, Math.min(1, (y - 0.08) / 0.72));
+    return t * t * (3 - 2 * t);
+}
+
+/** The sky: a dome behind everything, darker at the horizon, where the
+ *  trunks are, than overhead, where the bare branches cross it. */
+function buildSky(config) {
+    const S = config.night.sky;
+    const geometry = new THREE.SphereGeometry(S.radius, 24, 14);
+    const position = geometry.attributes.position;
+    const colors = new Float32Array(position.count * 3);
+    const low = new THREE.Color(S.horizon);
+    const high = new THREE.Color(S.zenith);
+    const mixed = new THREE.Color();
+    for (let i = 0; i < position.count; i++) {
+        mixed.copy(low).lerp(high, skyRise(position.getY(i) / S.radius));
+        colors[i * 3] = mixed.r;
+        colors[i * 3 + 1] = mixed.g;
+        colors[i * 3 + 2] = mixed.b;
+    }
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    const material = new THREE.MeshBasicMaterial({
+        vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false
+    });
+    // Pinned to the far plane: drawn last, it loses the depth test to
+    // anything already drawn at any distance and wins only where nothing was.
+    material.onBeforeCompile = (shader) => {
+        if (typeof shader.vertexShader !== 'string') return;
+        shader.vertexShader = shader.vertexShader.replace(
+            '#include <project_vertex>',
+            '#include <project_vertex>\n\tgl_Position.z = gl_Position.w;'
+        );
+    };
+    const dome = new THREE.Mesh(geometry, material);
+    dome.name = 'sky';
+    dome.renderOrder = 1000;
+    dome.frustumCulled = false;
+    return dome;
+}
+
+/**
+ * The scene, the camera, the lights and the night, with no renderer, so a
+ * test can build all of it on real three.js and read it back.
+ *
+ * `shadows` is whether the beam casts them. Where it does not, the rule
+ * gives up the cover of a trunk with it (config `torch.cover`, which the
+ * caller sets the same way: main.js `coverFor`).
+ */
+export function buildScene(config, { aspect = 16 / 9, mobile = false, shadows = true } = {}) {
+    patchFade(THREE);
+    const scene = new THREE.Scene();
+    const lens = config.lens;
+    const N = config.night;
+
+    const camera = new THREE.PerspectiveCamera(fovFor(aspect, lens), aspect, lens.near, lens.far);
+    camera.position.set(0, config.seat.eyeHeight, 0);
+    camera.rotation.order = 'YXZ';
+    // In the scene, so what is parented to it (the flashlight) is drawn.
+    scene.add(camera);
+
+    scene.background = new THREE.Color(N.fade.color);
+    const fade = new THREE.Fog(N.fade.color, N.fade.near, N.fade.far);
+    scene.fog = fade;
+
+    const sky = buildSky(config);
+    sky.position.set(0, config.seat.eyeHeight, 0);
+    scene.add(sky);
+
+    // The flashlight, in the hand.
+    const T = config.torch;
+    const torch = new THREE.SpotLight(T.color, T.intensity, T.reach, T.angle, T.penumbra, T.decay);
+    torch.name = 'torch';
+    torch.position.set(T.hand.x, T.hand.y, T.hand.z);
+    torch.target.position.set(T.hand.x, T.hand.y, T.hand.z - 1);
+    camera.add(torch);
+    camera.add(torch.target);
+    torch.castShadow = Boolean(shadows);
+    const size = mobile ? T.shadow.mobile : T.shadow.size;
+    torch.shadow.mapSize.set(size, size);
+    torch.shadow.camera.near = T.shadow.near;
+    torch.shadow.camera.far = T.reach;
+    torch.shadow.bias = T.shadow.bias;
+    torch.shadow.normalBias = T.shadow.normalBias;
+
+    // The fire.
+    const F = config.fire;
+    const fire = new THREE.PointLight(F.color, fireIntensity(1, config), F.cutoff, F.decay);
+    fire.name = 'fire';
+    fire.position.set(F.at.x, F.at.y, F.at.z);
+    scene.add(fire);
+
+    // The night's own light.
+    const fill = new THREE.HemisphereLight(N.fill.sky, N.fill.ground, N.fill.intensity);
+    fill.name = 'night-fill';
+    scene.add(fill);
+
+    // Dark until asked for.
+    const L = config.flare;
+    const flare = new THREE.PointLight(L.color, 0, L.cutoff, L.decay);
+    flare.name = 'flare';
+    flare.position.set(0, L.height, 0);
+    scene.add(flare);
+
+    const B = config.flash;
+    const flash = new THREE.DirectionalLight(B.color, 0);
+    flash.name = 'flash';
+    const flat = Math.cos(B.elevation);
+    flash.position.set(Math.sin(B.bearing) * flat * 100, Math.sin(B.elevation) * 100, -Math.cos(B.bearing) * flat * 100);
+    scene.add(flash);
+
+    let brightness = N.brightness.start;
+    let filled = true;
+    let flashing = 0;
+
+    function applyNight() {
+        const lit = filled ? brightness : 0;
+        fill.intensity = N.fill.intensity * lit;
+        // A flash shows the sky, and lets what stands far off show too.
+        const far = filled ? N.fade.far : lens.far * 4;
+        fade.near = filled ? N.fade.near : lens.far * 2;
+        fade.far = far + (lens.far - far) * Math.min(1, flashing);
+        sky.material.color.setScalar(brightness * (1 + B.skyGain * Math.min(1, flashing)));
+    }
+
+    /** The fire for a fuel level: the rule's intensity, times `shimmer`
+     *  (1 is still), with a gust's `dip` drawing the circle in. */
+    function setFire(fuel, { shimmer = 1, dip = 0 } = {}) {
+        fire.intensity = fireIntensity(fuel, config, dip) * shimmer;
+    }
+
+    /** The flashlight, on or off, at a `share` of its strength. */
+    function setTorch(on, share = 1) {
+        torch.intensity = on ? T.intensity * Math.max(0, share) : 0;
+    }
+
+    /** The visitor's brightness: the night's fill and the sky. */
+    function setBrightness(value) {
+        brightness = Math.max(N.brightness.least, Math.min(N.brightness.most, value));
+        applyNight();
+    }
+
+    /** The night's fill and its fade to black, or neither: pure black
+     *  beyond the lights (the look proof compares the two). */
+    function setFill(on) {
+        filled = Boolean(on);
+        applyNight();
+    }
+
+    /** A flare over the clearing, lit or not. */
+    function setFlare(on) {
+        flare.intensity = on ? flareIntensity(config) : 0;
+    }
+
+    /** A flash of lightning, from 0 (none) to 1. */
+    function setFlash(level) {
+        flashing = Math.max(0, level);
+        flash.intensity = B.level * flashing;
+        applyNight();
+    }
+
+    applyNight();
+    return { scene, camera, fade, sky, torch, fire, fill, flare, flash, setFire, setTorch, setBrightness, setFill, setFlare, setFlash };
+}
+
+/**
+ * The stage on a canvas: `buildScene` plus the renderer and the shared
+ * adaptive resolution part. `resize()` on every change of window shape and
+ * `draw(delta)` once a frame.
+ */
+export function createStage(canvas, config, { mobile = false, shadows = true } = {}) {
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: !mobile, powerPreference: 'high-performance' });
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.shadowMap.enabled = Boolean(shadows);
+    // (The soft kind was retired in r186: PCF is the soft one now, as the
+    // shared scene part has it.)
+    renderer.shadowMap.type = mobile ? THREE.BasicShadowMap : THREE.PCFShadowMap;
+
+    const ceiling = () => Math.min(window.devicePixelRatio || 1,
+        mobile ? config.render.mobilePixelRatio : config.render.maxPixelRatio);
+    const resolution = createResolution({ renderer, ceiling, quality: config.quality });
+
+    const built = buildScene(config, { aspect: window.innerWidth / window.innerHeight, mobile, shadows });
+
+    function resize() {
+        const aspect = window.innerWidth / window.innerHeight;
+        built.camera.aspect = aspect;
+        built.camera.fov = fovFor(aspect, config.lens);
+        built.camera.updateProjectionMatrix();
+        resolution.apply();
+    }
+
+    function draw(delta) {
+        resolution.sample(delta);
+        renderer.render(built.scene, built.camera);
+    }
+
+    resize();
+    return { ...built, renderer, resolution, resize, draw };
+}

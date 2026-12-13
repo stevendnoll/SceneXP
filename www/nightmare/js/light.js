@@ -1,0 +1,272 @@
+// © 2026 Continuum Commerce LLC. MIT licensed.
+/**
+ * light.js - the rule of light (PLANNING 4): how much light reaches a
+ * point, and whether a figure standing there can move.
+ *
+ * PURE. No three.js here, so the rule is tested without a browser.
+ *
+ * THE RULE AND THE PICTURE ARE ONE THING (PRD 5.1). A figure cannot move
+ * while there is light on it, and a visitor has to be able to see, at a
+ * glance, which figures those are. So this file computes the light at a
+ * point with the SAME arithmetic the vendored three.js r186 uses to shade
+ * it. Two functions are copied out of its shader (`lights_pars_begin` in
+ * www/lib/three/r186/three.module.js):
+ *
+ *   getDistanceAttenuation( d, cutoff, decay ) =
+ *       1 / max( d^decay, 0.01 ) * saturate( 1 - ( d / cutoff )^4 )^2
+ *   getSpotAttenuation( coneCos, penumbraCos, angleCos ) =
+ *       smoothstep( coneCos, penumbraCos, angleCos )
+ *
+ * and tests/nightmare-light holds these copies against that text, so an
+ * upgrade of three.js that reworded either would fail the suite rather than
+ * quietly part the rule from the picture.
+ *
+ * ONE THRESHOLD FOR EVERY SOURCE (`light.hold`). The fire, the flashlight,
+ * a flare, lightning and the dawn all add into one number, and a figure is
+ * held when that number is at or above the threshold. Nothing is held by
+ * being looked at: a figure in plain view and in the dark is free.
+ *
+ * THE FIRE'S CIRCLE IS WHAT IS DESIGNED, and the fire's intensity is solved
+ * from it (`fireIntensity`), since "how far does the fire hold them" is the
+ * number a night is tuned by. The circle is centered ON THE FIRE, which is
+ * in front of the seat, so the ground behind the visitor is always the
+ * darker side. Nothing else makes "behind you" dangerous. No rule says so.
+ *
+ * THE BEAM COMES FROM THE HAND (`torchPlace`), not the eye, as it is drawn,
+ * and where its shadows are drawn a trunk or the tent between the hand and
+ * a figure shelters it (`torch.cover`). The fire casts no shadows on the
+ * page, so nothing shelters a figure from the fire here either.
+ *
+ * WHAT A NUMBER DRAWS (`drawnLevel`). The page uses no tone mapping, so a
+ * matte surface of a given color under a given light draws at exactly
+ * `sRGB( albedo * light / PI )`. Looks are stated, tested and previewed as
+ * those levels, out of 255.
+ */
+
+import { blocked } from './woods.min.js';
+
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+
+/** GLSL's smoothstep. */
+export function smoothstep(low, high, x) {
+    const t = clamp01((x - low) / (high - low));
+    return t * t * (3 - 2 * t);
+}
+
+/** three.js's `getDistanceAttenuation`: how a point light or a spotlight
+ *  falls off `distance` meters away. A `cutoff` of zero is no cutoff. */
+export function distanceAttenuation(distance, cutoff, decay) {
+    let falloff = 1 / Math.max(distance ** decay, 0.01);
+    if (cutoff > 0) falloff *= clamp01(1 - (distance / cutoff) ** 4) ** 2;
+    return falloff;
+}
+
+/** three.js's `getSpotAttenuation`: full inside the soft edge, nothing
+ *  outside the cone, each given as the cosine of its angle from the axis. */
+export function spotAttenuation(coneCos, penumbraCos, angleCos) {
+    return smoothstep(coneCos, penumbraCos, angleCos);
+}
+
+/**
+ * The unit direction the view points for a yaw (to the right) and a pitch
+ * (up), both radians: ahead is down the negative Z axis.
+ */
+export function aimDirection(yaw, pitch) {
+    const flat = Math.cos(pitch);
+    return { x: Math.sin(yaw) * flat, y: Math.sin(pitch), z: -Math.cos(yaw) * flat };
+}
+
+/**
+ * A vector given in the view's own frame (x right, y up, -z ahead), in the
+ * world's, for a yaw and a pitch: the same turn the camera makes.
+ */
+export function turnByAim(local, yaw, pitch) {
+    const cp = Math.cos(pitch);
+    const sp = Math.sin(pitch);
+    const cy = Math.cos(yaw);
+    const sy = Math.sin(yaw);
+    const y = local.y * cp - local.z * sp;
+    const z = local.y * sp + local.z * cp;
+    return { x: cy * local.x - sy * z, y, z: sy * local.x + cy * z };
+}
+
+/** Where the flashlight is in the world, held in the hand, for a view. */
+export function torchPlace(yaw, pitch, C) {
+    const hand = turnByAim(C.torch.hand, yaw, pitch);
+    return { x: hand.x, y: hand.y + C.seat.eyeHeight, z: hand.z };
+}
+
+const distance3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+
+// ---- The fire -----------------------------------------------------------------
+
+/**
+ * The fire's circle for a fuel level from 0 to 1: the distance from the
+ * fire inside which the fire alone holds a figure. A gust's `dip` (a share,
+ * 0 to 1) draws it in for as long as the gust blows.
+ */
+export function circleOf(fuel, C, dip = 0) {
+    const F = C.fire;
+    return F.circle.most * clamp01(fuel) ** F.circle.curve * (1 - clamp01(dip));
+}
+
+/**
+ * The fire's intensity, as three.js's PointLight takes it, for a fuel
+ * level: whatever makes the light at the circle's edge exactly the holding
+ * level. Nothing at all with no fuel.
+ */
+export function fireIntensity(fuel, C, dip = 0) {
+    const radius = circleOf(fuel, C, dip);
+    if (radius <= 0) return 0;
+    return C.light.hold / distanceAttenuation(radius, C.fire.cutoff, C.fire.decay);
+}
+
+/** The fire's light arriving at a point ({ x, y, z }). */
+export function fireAt(point, fuel, C, dip = 0) {
+    const intensity = fireIntensity(fuel, C, dip);
+    if (intensity <= 0) return 0;
+    return intensity * distanceAttenuation(distance3(point, C.fire.at), C.fire.cutoff, C.fire.decay);
+}
+
+// ---- The flashlight -------------------------------------------------------------
+
+/**
+ * The beam's light arriving at a point, for a view `{ yaw, pitch }`.
+ * `woods` (woods.js buildWoods) is what may stand in the way. Leave it out,
+ * or turn `torch.cover` off, and nothing does.
+ */
+export function beamAt(point, view, C, woods = null) {
+    const T = C.torch;
+    const from = torchPlace(view.yaw, view.pitch, C);
+    const dx = point.x - from.x;
+    const dy = point.y - from.y;
+    const dz = point.z - from.z;
+    const distance = Math.hypot(dx, dy, dz);
+    if (distance <= 0 || distance >= T.reach) return 0;
+    const axis = aimDirection(view.yaw, view.pitch);
+    const angleCos = (dx * axis.x + dy * axis.y + dz * axis.z) / distance;
+    const spot = spotAttenuation(Math.cos(T.angle), Math.cos(T.angle * (1 - T.penumbra)), angleCos);
+    if (spot <= 0) return 0;
+    if (T.cover && woods && blocked(from, point, woods)) return 0;
+    return T.intensity * spot * distanceAttenuation(distance, T.reach, T.decay);
+}
+
+/**
+ * How far along its own axis the beam holds a figure: where its light
+ * falls to the holding level. Found by halving, since the falloff only
+ * ever goes down.
+ */
+export function holdRange(C) {
+    const T = C.torch;
+    const at = (d) => T.intensity * distanceAttenuation(d, T.reach, T.decay);
+    if (at(T.reach * 0.999) >= C.light.hold) return T.reach;
+    let near = 0.2;
+    let far = T.reach;
+    for (let i = 0; i < 40; i++) {
+        const middle = (near + far) / 2;
+        if (at(middle) >= C.light.hold) near = middle; else far = middle;
+    }
+    return near;
+}
+
+// ---- A flare -----------------------------------------------------------------------
+
+/** Where a flare hangs: over the seat. */
+export function flarePlace(C) {
+    return { x: 0, y: C.flare.height, z: 0 };
+}
+
+/**
+ * A flare's intensity, as three.js's PointLight takes it: whatever makes
+ * its light on a figure's shoulder exactly the holding level `flare.reach`
+ * meters from under it. Solved from its reach, as the fire's is from its
+ * circle, so "a flare holds everything inside 45 meters" is one number.
+ */
+export function flareIntensity(C) {
+    const L = C.flare;
+    const far = Math.hypot(L.reach, L.height - C.figure.points.shoulder);
+    return C.light.hold / distanceAttenuation(far, L.cutoff, L.decay);
+}
+
+/** A burning flare's light arriving at a point. */
+export function flareAt(point, C) {
+    return flareIntensity(C) * distanceAttenuation(distance3(point, flarePlace(C)), C.flare.cutoff, C.flare.decay);
+}
+
+// ---- All of it -------------------------------------------------------------------
+
+/**
+ * The light arriving at a point. `state` is
+ * `{ yaw, pitch, torch, fuel, dip, flare, sky }`: where the view points,
+ * whether the flashlight is on (it is unless `torch` is false), the fire's
+ * fuel and any gust's dip, whether a flare is burning, and `sky`, the light
+ * that falls everywhere alike (lightning, the dawn).
+ */
+export function lightAt(point, state, C, woods = null) {
+    const beam = state.torch === false ? 0 : beamAt(point, state, C, woods);
+    const flare = state.flare ? flareAt(point, C) : 0;
+    return fireAt(point, state.fuel || 0, C, state.dip || 0) + beam + flare + (state.sky || 0);
+}
+
+/** Whether this much light holds a figure. */
+export function held(level, C) {
+    return level >= C.light.hold;
+}
+
+/**
+ * The three places the light on a figure is measured: its head and each
+ * shoulder ({ x, y, z } each). `figure` is `{ x, z }`, where it stands. The
+ * shoulders lie across the line from the seat, since a figure faces the
+ * seat. A figure is held if any one of them is lit: half hidden behind a
+ * trunk, it is still caught by its other shoulder.
+ */
+export function figurePoints(figure, C) {
+    const P = C.figure.points;
+    const range = Math.hypot(figure.x, figure.z) || 1;
+    // Across the line from the seat to the figure.
+    const ax = -figure.z / range;
+    const az = figure.x / range;
+    return [
+        { x: figure.x, y: P.head, z: figure.z },
+        { x: figure.x + ax * P.half, y: P.shoulder, z: figure.z + az * P.half },
+        { x: figure.x - ax * P.half, y: P.shoulder, z: figure.z - az * P.half }
+    ];
+}
+
+/** The most light on any of a figure's three points. */
+export function figureLight(figure, state, C, woods = null) {
+    let most = 0;
+    for (const point of figurePoints(figure, C)) most = Math.max(most, lightAt(point, state, C, woods));
+    return most;
+}
+
+// ---- What a number draws ---------------------------------------------------------
+
+/** A linear level, 0 to 1, as the screen's sRGB, 0 to 1. */
+export function toSrgb(linear) {
+    const v = clamp01(linear);
+    return v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055;
+}
+
+/** One sRGB channel, 0 to 255, as a linear level, 0 to 1. */
+export function toLinear(channel) {
+    const v = clamp01(channel / 255);
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+}
+
+/**
+ * The level, 0 to 255, a matte surface facing the light draws at: `albedo`
+ * is its color as a linear share (0 to 1), `light` what arrives. With no
+ * tone mapping this is three.js's Lambert sum and its output encode, and
+ * nothing else.
+ */
+export function drawnLevel(albedo, light) {
+    return toSrgb(albedo * light / Math.PI) * 255;
+}
+
+/** The share of a thing's drawn color the night leaves at `distance`
+ *  meters from the eye: three.js's fog, which is a smoothstep, set to
+ *  black. `fade` is the config's `night.fade`. */
+export function fadeAt(distance, fade) {
+    return 1 - smoothstep(fade.near, fade.far, distance);
+}

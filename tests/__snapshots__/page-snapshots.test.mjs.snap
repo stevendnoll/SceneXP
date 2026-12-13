@@ -5474,6 +5474,139 @@ html [lang="en"]
     script [src="js/main.min.js" type="module"]"
 `;
 
+exports[`www/nightmare/index.html 1`] = `
+"<!doctype html>
+html [lang="en"]
+  head
+    meta [charset="UTF-8"]
+    meta [content="width=device-width, initial-scale=1.0" name="viewport"]
+    meta [content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'" http-equiv="Content-Security-Policy"]
+    meta [content="strict-origin-when-cross-origin" name="referrer"]
+    meta [content="noindex, nofollow" name="robots"]
+    meta [content="A night alone at a campfire in deep woods, with a flashlight, a little firewood, and something standing among the trees. A 3D experience in your browser, still being built." name="description"]
+    meta [content="#05070c" name="theme-color"]
+    meta [content="Steve Noll" name="author"]
+    link [href="https://www.scenexp.com/nightmare/" rel="canonical"]
+    meta [content="The Tree Line" property="og:title"]
+    meta [content="A night alone at a campfire in deep woods, with a flashlight and something standing among the trees." property="og:description"]
+    meta [content="website" property="og:type"]
+    meta [content="SceneXP" property="og:site_name"]
+    meta [content="https://www.scenexp.com/nightmare/" property="og:url"]
+    meta [content="en_US" property="og:locale"]
+    meta [content="https://www.scenexp.com/nightmare/assets/og-nightmare.jpg?v=1" property="og:image"]
+    meta [content="image/jpeg" property="og:image:type"]
+    meta [content="1200" property="og:image:width"]
+    meta [content="630" property="og:image:height"]
+    meta [content="A small campfire in a clearing at night, ringed by bare trees. A flashlight beam reaches out between the trunks, where a pale carved figure stands very still." property="og:image:alt"]
+    meta [content="summary_large_image" name="twitter:card"]
+    meta [content="The Tree Line" name="twitter:title"]
+    meta [content="A night alone at a campfire in deep woods, with a flashlight and something standing among the trees." name="twitter:description"]
+    meta [content="https://www.scenexp.com/nightmare/assets/og-nightmare.jpg?v=1" name="twitter:image"]
+    meta [content="A small campfire in a clearing at night, ringed by bare trees. A flashlight beam reaches out between the trunks, where a pale carved figure stands very still." name="twitter:image:alt"]
+    script [type="application/ld+json"]
+      {
+        "@context": "https://schema.org",
+        "@type": "WebPage",
+        "@id": "https://www.scenexp.com/nightmare/#webpage",
+        "url": "https://www.scenexp.com/nightmare/",
+        "name": "The Tree Line",
+        "description": "A 3D experience in the browser, still being built. The visitor sits at a campfire in deep woods at night with a flashlight and a little firewood, and carved figures stand among the trees.",
+        "inLanguage": "en-US",
+        "isPartOf": {
+          "@type": "WebSite",
+          "@id": "https://www.scenexp.com/#website"
+        }
+      }
+    script [type="application/ld+json"]
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "SceneXP",
+            "item": "https://www.scenexp.com/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "The Tree Line",
+            "item": "https://www.scenexp.com/nightmare/"
+          }
+        ]
+      }
+    title
+      "The Tree Line | SceneXP"
+    link [as="style" href="../shared/css/styles-1.0.0.min.css?v=7" rel="preload"]
+    link [as="style" href="css/experience.min.css?v=1" rel="preload"]
+    link [href="../lib/three/r186/three.min.js" rel="modulepreload"]
+    link [href="js/main.min.js" rel="modulepreload"]
+    link [href="js/config.min.js" rel="modulepreload"]
+    link [href="../shared/js/warmup-1.0.0.min.js" rel="modulepreload"]
+    link [href="../shared/js/boot-1.0.0.min.js" rel="modulepreload"]
+    link [href="js/woods.min.js" rel="modulepreload"]
+    link [href="js/stage.min.js" rel="modulepreload"]
+    link [href="js/woodsview.min.js" rel="modulepreload"]
+    link [href="js/watcherview.min.js" rel="modulepreload"]
+    link [href="js/fireview.min.js" rel="modulepreload"]
+    link [href="js/qa.min.js" rel="modulepreload"]
+    link [href="../shared/js/resolution-1.0.0.min.js" rel="modulepreload"]
+    link [href="js/light.min.js" rel="modulepreload"]
+    link [href="js/carving.min.js" rel="modulepreload"]
+    link [href="favicon.svg?v=1" rel="icon" type="image/svg+xml"]
+    link [href="../shared/css/styles-1.0.0.min.css?v=7" rel="stylesheet"]
+    link [href="css/experience.min.css?v=1" rel="stylesheet"]
+    noscript
+      link [href="../shared/css/no-js-1.0.0.min.css" rel="stylesheet"]
+  body
+    noscript
+      div.noscript-fallback
+        h1
+          "The Tree Line"
+        p
+          "This is a 3D experience, and it needs JavaScript to run. You sit at a small campfire in deep woods at night, with a flashlight, a little firewood, and bare trees all around you. It is still being built, and it is meant to be frightening when it is done."
+        p
+          "SceneXP is a home for 3D experiences that run right in your browser, and there are plenty of finished ones to visit in the meantime."
+        nav [aria-label="Site sections"]
+          ul
+            li
+              a [href="/"]
+                "Back to SceneXP"
+            li
+              a [href="/contact.html"]
+                "Contact the developer"
+            li
+              a [href="/privacy.html"]
+                "Privacy"
+    div#loading-screen
+      div.loader-content
+        div.loader-title
+          "THE TREE LINE"
+        div.loader-bar [aria-hidden="true"]
+          div.loader-progress#load-progress
+        div.loader-status#load-status [aria-live="polite" role="status"]
+          "Loading…"
+    h1.sr-only
+      "The Tree Line"
+    canvas#game-canvas [aria-label="A small campfire in a clearing at night, with bare trees all around it" role="img"]
+    div#notice-card.nm-dialog.hidden [aria-describedby="notice-premise" aria-labelledby="notice-title" aria-modal="true" role="dialog"]
+      div.nm-card
+        p.nm-eyebrow
+          "A night in the woods"
+        h2#notice-title.nm-title
+          "The Tree Line"
+        p#notice-premise.nm-premise
+          "You have found this one early. The fire is lit and the woods are standing, and the rest of the night is still being built. Please come back soon."
+        div.nm-actions
+          button#notice-look-btn.nm-primary [type="button"]
+            "Look at the camp"
+        a#notice-home-link.nm-link [href="/"]
+          "Back to SceneXP"
+    script [src="../lib/three/r186/three.min.js" type="module"]
+    script [src="js/main.min.js" type="module"]"
+`;
+
 exports[`www/office/index.html 1`] = `
 "<!doctype html>
 html [lang="en"]

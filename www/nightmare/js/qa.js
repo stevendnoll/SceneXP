@@ -1,0 +1,162 @@
+// © 2026 Continuum Commerce LLC. MIT licensed.
+/**
+ * qa.js - the addresses a look is checked at, and how a frame is staged.
+ *
+ * PURE, so all of it is tested without a browser. main.js does the wiring,
+ * and does none of it unless `isQaHost()` says so: a visitor is not meant
+ * to find an address that shows the figures standing in the open.
+ *
+ * AT N0 THESE ARE THE LOOK PROOF'S (TASKS N0, PRD 18):
+ *
+ *   ?proof=1..6       hold one of the proof's frames (config `qa.proof`)
+ *   &figure=mannequin the runner-up figure (drawn from N1)
+ *   ?yaw= &pitch=     turn the view, in degrees
+ *   ?fuel=            the fire, 0 to 1
+ *   ?torch=off        the flashlight off
+ *   ?fill=off         no night fill and no fade: pure black past the lights
+ *   ?shadows=off      the beam casts none, and no trunk gives cover
+ *
+ * A PHONE IS NOT LOCALHOST. A phone opening Steve's Mac over the house
+ * network sees an address like 192.168.1.20, so the private network ranges
+ * (and a .local name) count as local here. They are reachable only from
+ * inside that network, never from the public site. This is Tornado Alley's
+ * rule, by way of Ember Titans.
+ *
+ * A FRAME FINDS ITS OWN CLEAR LINE (`stageProof`). The woods are seeded, so
+ * a trunk may stand on any bearing a frame names, and a still of a figure
+ * hidden behind a tree proves nothing. Each figure is moved the least it
+ * takes, a half degree at a time, to a spot it can stand on and be seen
+ * from, and the view follows it where the frame says so.
+ */
+
+import { pointAt, standable, blocked } from './woods.min.js';
+import { torchPlace, figurePoints } from './light.min.js';
+
+const DEG = Math.PI / 180;
+
+/** Whether the page is served from this machine or the house network. */
+export function isQaHost(location = (typeof window !== 'undefined' ? window.location : null)) {
+    if (!location) return false;
+    const host = String(location.hostname || '');
+    if (host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '') return true;
+    if (/\.local$/i.test(host)) return true;
+    const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+    if (!m) return false;
+    const a = Number(m[1]);
+    const b = Number(m[2]);
+    return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
+}
+
+/** Nothing asked for: the page as a visitor gets it. `proof` is an index
+ *  into the config's frames, or null. Angles are degrees, or null. */
+export const NO_QA = Object.freeze({
+    proof: null, figure: 'carved', yaw: null, pitch: null, fuel: null,
+    torch: true, fill: true, shadows: true
+});
+
+const FIGURES = ['carved', 'mannequin'];
+
+/** A number from a query value, or null if it is not one. */
+function numberOf(value) {
+    if (value === null || value === '') return null;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * What a local address asks for, from its query string. Anything it does
+ * not understand is left as a visitor would have it.
+ */
+export function qaOptions(search, config) {
+    const params = new URLSearchParams(search || '');
+    const out = { ...NO_QA };
+    const proof = numberOf(params.get('proof'));
+    if (proof !== null && Number.isInteger(proof) && proof >= 1 && proof <= config.qa.proof.length) out.proof = proof - 1;
+    if (FIGURES.includes(params.get('figure'))) out.figure = params.get('figure');
+    const yaw = numberOf(params.get('yaw'));
+    if (yaw !== null) out.yaw = Math.max(-360, Math.min(360, yaw));
+    const pitch = numberOf(params.get('pitch'));
+    if (pitch !== null) out.pitch = Math.max(-config.seat.pitchDown / DEG, Math.min(config.seat.pitchUp / DEG, pitch));
+    const fuel = numberOf(params.get('fuel'));
+    if (fuel !== null) out.fuel = Math.max(0, Math.min(1, fuel));
+    if (params.get('torch') === 'off') out.torch = false;
+    if (params.get('fill') === 'off') out.fill = false;
+    if (params.get('shadows') === 'off') out.shadows = false;
+    return out;
+}
+
+/** How far a figure may be moved off the bearing a frame names, and by
+ *  what step, in degrees. */
+export const SEARCH = Object.freeze({ most: 14, step: 0.5 });
+
+/**
+ * Whether a figure at a bearing and a range, in radians and meters, stands
+ * in the open and can be seen: on ground free of trunks and the tent, with
+ * nothing between the eye and its head, and, when `view` is given, nothing
+ * between the flashlight and any of the three places its light is measured.
+ */
+export function inTheOpen(bearing, range, woods, C, view = null) {
+    const spot = pointAt(bearing, range);
+    if (!standable(spot.x, spot.z, woods)) return false;
+    const points = figurePoints(spot, C);
+    const eye = { x: 0, y: C.seat.eyeHeight, z: 0 };
+    if (blocked(eye, points[0], woods)) return false;
+    if (view) {
+        const from = torchPlace(view.yaw, view.pitch, C);
+        for (const point of points) if (blocked(from, point, woods)) return false;
+    }
+    return true;
+}
+
+/**
+ * The nearest turn off `bearing`, in radians, at which a figure `range`
+ * meters out stands in the open: 0 if it already does, else the smallest
+ * step either way that works, or 0 again if none within `SEARCH.most` does.
+ * With `view` the view is taken to turn by the same amount.
+ */
+export function clearTurn(bearing, range, woods, C, view = null) {
+    const steps = Math.round(SEARCH.most / SEARCH.step);
+    for (let i = 0; i <= steps; i++) {
+        for (const side of i === 0 ? [1] : [1, -1]) {
+            const turn = side * i * SEARCH.step * DEG;
+            const seen = view ? { yaw: view.yaw + turn, pitch: view.pitch } : null;
+            if (inTheOpen(bearing + turn, range, woods, C, seen)) return turn;
+        }
+    }
+    return 0;
+}
+
+/**
+ * A frame of the config's, staged in these woods:
+ * `{ name, yaw, pitch, fuel, torch, dim, flare, flash, figures }`, angles
+ * in radians now, `dim` the share of its strength the flashlight is at, and
+ * each figure `{ x, z, bearing, range, pose, leg, seed }`.
+ * `overrides` is `qaOptions`'s: a yaw, a pitch, a fuel or a flashlight
+ * asked for by the address win over the frame's own.
+ */
+export function stageProof(frame, woods, C, overrides = NO_QA) {
+    let yaw = frame.yaw * DEG;
+    const pitch = frame.pitch * DEG;
+    const figures = frame.figures.map((figure, i) => {
+        const follows = frame.follow && i === 0;
+        const bearing = figure.bearing * DEG;
+        const turn = clearTurn(bearing, figure.range, woods, C, follows ? { yaw, pitch } : null);
+        if (follows) yaw += turn;
+        const spot = pointAt(bearing + turn, figure.range);
+        return {
+            x: spot.x, z: spot.z, bearing: bearing + turn, range: figure.range,
+            pose: figure.pose, leg: figure.leg || null, seed: 1009 + i * 7919
+        };
+    });
+    return {
+        name: frame.name,
+        yaw: overrides.yaw !== null ? overrides.yaw * DEG : yaw,
+        pitch: overrides.pitch !== null ? overrides.pitch * DEG : pitch,
+        fuel: overrides.fuel !== null ? overrides.fuel : frame.fuel,
+        torch: overrides.torch !== false,
+        dim: frame.dim === undefined ? 1 : frame.dim,
+        flare: Boolean(frame.flare),
+        flash: Boolean(frame.flash),
+        figures
+    };
+}

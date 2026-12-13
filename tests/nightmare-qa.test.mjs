@@ -1,0 +1,245 @@
+// © 2026 Continuum Commerce LLC. MIT licensed.
+/**
+ * The addresses a look is checked at, and how a frame is staged
+ * (www/nightmare/js/qa.js).
+ *
+ * Two promises. A visitor never finds an address that shows the figures
+ * standing in the open: only a page served from this machine or the house
+ * network listens. And a proof frame proves what it is named for, in the
+ * woods as they are seeded today: the figure at 30 meters really is held by
+ * the beam, the one at the fire's edge really is at the edge, and nobody is
+ * standing inside a tree.
+ */
+const { NIGHTMARE_CONFIG: C } = await import('../www/nightmare/js/config.js');
+const Q = await import('../www/nightmare/js/qa.js');
+const L = await import('../www/nightmare/js/light.js');
+const W = await import('../www/nightmare/js/woods.js');
+
+const DEG = Math.PI / 180;
+const woods = W.buildWoods(C.woods, C.camp);
+const frameOf = (name) => C.qa.proof.find((frame) => frame.name === name);
+const staged = (name, overrides) => Q.stageProof(frameOf(name), woods, C, overrides);
+
+describe('who may ask', () => {
+    test('this machine and the house network, and nobody else', () => {
+        for (const hostname of ['localhost', '127.0.0.1', '[::1]', '', 'steves-mac.local', '192.168.1.20', '10.0.0.7', '172.16.4.4', '172.31.255.1']) {
+            expect(Q.isQaHost({ hostname })).toBe(true);
+        }
+        for (const hostname of ['www.scenexp.com', 'scenexp.com', '172.32.0.1', '172.15.0.1', '11.0.0.1', '192.169.1.1', '8.8.8.8', 'localhost.evil.com', 'local']) {
+            expect(Q.isQaHost({ hostname })).toBe(false);
+        }
+        expect(Q.isQaHost(null)).toBe(false);
+    });
+});
+
+describe('what an address asks for', () => {
+    test('nothing asked for is the page as a visitor gets it', () => {
+        expect(Q.qaOptions('', C)).toEqual(Q.NO_QA);
+        expect(Q.qaOptions('?utm_source=x&proof=&yaw=abc&fuel=lots', C)).toEqual(Q.NO_QA);
+        expect(Q.NO_QA).toEqual({ proof: null, figure: 'carved', yaw: null, pitch: null, fuel: null, torch: true, fill: true, shadows: true });
+        expect(Object.isFrozen(Q.NO_QA)).toBe(true);
+    });
+
+    test('a proof frame by its number, and only a number there is a frame for', () => {
+        expect(Q.qaOptions('?proof=1', C).proof).toBe(0);
+        expect(Q.qaOptions(`?proof=${C.qa.proof.length}`, C).proof).toBe(C.qa.proof.length - 1);
+        for (const bad of ['0', '-1', '2.5', String(C.qa.proof.length + 1), 'two']) {
+            expect(Q.qaOptions(`?proof=${bad}`, C).proof).toBe(null);
+        }
+    });
+
+    test('the view, the fire and the switches', () => {
+        const asked = Q.qaOptions('?proof=2&yaw=-75&pitch=12&fuel=0.3&torch=off&fill=off&shadows=off&figure=mannequin', C);
+        expect(asked).toEqual({ proof: 1, figure: 'mannequin', yaw: -75, pitch: 12, fuel: 0.3, torch: false, fill: false, shadows: false });
+        // Only "off" turns a thing off.
+        expect(Q.qaOptions('?torch=on&fill=1&shadows=yes&figure=robot', C)).toEqual(Q.NO_QA);
+    });
+
+    test('a view or a fire past its limits is held to them', () => {
+        expect(Q.qaOptions('?pitch=89', C).pitch).toBeCloseTo(C.seat.pitchUp / DEG, 9);
+        expect(Q.qaOptions('?pitch=-89', C).pitch).toBeCloseTo(-C.seat.pitchDown / DEG, 9);
+        expect(Q.qaOptions('?yaw=9999', C).yaw).toBe(360);
+        expect(Q.qaOptions('?fuel=7', C).fuel).toBe(1);
+        expect(Q.qaOptions('?fuel=-1', C).fuel).toBe(0);
+        expect(Q.qaOptions('?fuel=0', C).fuel).toBe(0);
+    });
+});
+
+describe('standing in the open', () => {
+    const bare = { clearing: 11, trunks: [], tent: null };
+
+    test('with nothing about, anywhere is in the open and no turn is needed', () => {
+        expect(Q.inTheOpen(0.3, 20, bare, C)).toBe(true);
+        expect(Q.clearTurn(0.3, 20, bare, C)).toBe(0);
+        expect(Q.clearTurn(0.3, 20, bare, C, { yaw: 0.3, pitch: 0 })).toBe(0);
+    });
+
+    test('a trunk on the spot, or on the line to it, moves the figure the least it takes', () => {
+        const onIt = { ...bare, trunks: [{ ...W.pointAt(0, 20), radius: 0.3 }] };
+        expect(Q.inTheOpen(0, 20, onIt, C)).toBe(false);
+        const turn = Q.clearTurn(0, 20, onIt, C);
+        expect(turn).not.toBe(0);
+        expect(Math.abs(turn)).toBeLessThanOrEqual(3 * DEG);
+        expect(Q.inTheOpen(turn, 20, onIt, C)).toBe(true);
+        // A trunk half way along the line of sight hides it as well.
+        const between = { ...bare, trunks: [{ ...W.pointAt(0, 10), radius: 0.3 }] };
+        expect(Q.inTheOpen(0, 20, between, C)).toBe(false);
+        expect(Q.inTheOpen(Q.clearTurn(0, 20, between, C), 20, between, C)).toBe(true);
+    });
+
+    test('with a view, the flashlight has to see all of it too', () => {
+        // A thin trunk on the hand's line to one shoulder: the eye sees the
+        // head, and the beam does not reach the whole figure.
+        const view = { yaw: 0, pitch: 0 };
+        const spot = W.pointAt(0, 14);
+        const shoulder = L.figurePoints(spot, C)[1];
+        const hand = L.torchPlace(0, 0, C);
+        const trunk = { x: hand.x + (shoulder.x - hand.x) * 0.5, z: hand.z + (shoulder.z - hand.z) * 0.5, radius: 0.04 };
+        const one = { ...bare, trunks: [trunk] };
+        expect(Q.inTheOpen(0, 14, one, C)).toBe(true);
+        expect(Q.inTheOpen(0, 14, one, C, view)).toBe(false);
+    });
+
+    test('a spot with no way out within the search is left where it was', () => {
+        // A wall of trunks right across the front.
+        const trunks = [];
+        for (let b = -30; b <= 30; b += 0.5) trunks.push({ ...W.pointAt(b * DEG, 12), radius: 0.4 });
+        expect(Q.clearTurn(0, 20, { ...bare, trunks }, C)).toBe(0);
+        expect(Q.SEARCH.most).toBeLessThan(30);
+    });
+});
+
+describe('the proof\'s frames, in the woods as they are', () => {
+    test('there is a frame for each thing the look proof asks (PRD 18)', () => {
+        expect(C.qa.proof.map((frame) => frame.name)).toEqual(['thirty', 'edge', 'near', 'glimpse', 'ring', 'flash']);
+        expect(C.qa.home.figures).toEqual([]);
+    });
+
+    test('nobody stands in a tree or under the tent, and everybody can be seen', () => {
+        const eye = { x: 0, y: C.seat.eyeHeight, z: 0 };
+        for (const frame of [...C.qa.proof, C.qa.home]) {
+            const shot = Q.stageProof(frame, woods, C);
+            expect(shot.figures).toHaveLength(frame.figures.length);
+            shot.figures.forEach((figure, i) => {
+                expect(W.standable(figure.x, figure.z, woods)).toBe(true);
+                expect(W.blocked(eye, L.figurePoints(figure, C)[0], woods)).toBe(false);
+                // Where the frame put it, within the search.
+                expect(figure.range).toBe(frame.figures[i].range);
+                expect(Math.hypot(figure.x, figure.z)).toBeCloseTo(figure.range, 9);
+                expect(Math.abs(figure.bearing - frame.figures[i].bearing * DEG)).toBeLessThanOrEqual(Q.SEARCH.most * DEG + 1e-9);
+                expect(figure.pose).toBe(frame.figures[i].pose);
+            });
+            // Each is cut its own way.
+            expect(new Set(shot.figures.map((figure) => figure.seed)).size).toBe(shot.figures.length);
+        }
+    });
+
+    test('a frame that follows its figure turns by as much as the figure was moved', () => {
+        for (const frame of C.qa.proof.filter((one) => one.follow)) {
+            const shot = Q.stageProof(frame, woods, C);
+            const moved = shot.figures[0].bearing - frame.figures[0].bearing * DEG;
+            expect(shot.yaw - frame.yaw * DEG).toBeCloseTo(moved, 12);
+            expect(shot.pitch).toBeCloseTo(frame.pitch * DEG, 12);
+        }
+        // And one that does not, does not.
+        expect(staged('ring').yaw).toBe(frameOf('ring').yaw * DEG);
+    });
+
+    test('with a trunk planted on a frame\'s bearing, the figure moves and the view goes with it', () => {
+        // The real woods may leave every frame's bearing clear, and then a
+        // view that never followed anything would look the same.
+        const planted = { clearing: 11, trunks: [{ ...W.pointAt(25 * DEG, 20), radius: 0.3 }], tent: null };
+        const frame = { name: 'made', follow: true, yaw: 25, pitch: 2, fuel: 0.5, figures: [{ bearing: 25, range: 20, pose: 'stand' }] };
+        const shot = Q.stageProof(frame, planted, C);
+        const moved = shot.figures[0].bearing - 25 * DEG;
+        expect(moved).not.toBe(0);
+        expect(shot.yaw - 25 * DEG).toBeCloseTo(moved, 12);
+        expect(Q.inTheOpen(shot.figures[0].bearing, 20, planted, C, shot)).toBe(true);
+        // The same frame without `follow` moves the figure and leaves the view.
+        const fixed = Q.stageProof({ ...frame, follow: false }, planted, C);
+        expect(fixed.figures[0].bearing).not.toBe(25 * DEG);
+        expect(fixed.yaw).toBe(25 * DEG);
+    });
+
+    test('at thirty meters the figure is held by the beam, and by nothing else', () => {
+        const shot = staged('thirty');
+        const figure = shot.figures[0];
+        expect(figure.range).toBe(30);
+        expect(L.held(L.figureLight(figure, shot, C, woods), C)).toBe(true);
+        expect(L.held(L.figureLight(figure, { ...shot, torch: false }, C, woods), C)).toBe(false);
+        // All of it, not one shoulder round a trunk.
+        for (const point of L.figurePoints(figure, C)) expect(L.beamAt(point, shot, C, woods)).toBeGreaterThan(C.light.hold);
+    });
+
+    test('at the fire\'s edge the figure is lit by the fire and not quite held by it', () => {
+        const shot = staged('edge');
+        const figure = shot.figures[0];
+        const byFire = L.figureLight(figure, { ...shot, torch: false }, C, woods);
+        expect(byFire).toBeLessThan(C.light.hold);
+        expect(byFire).toBeGreaterThan(C.light.hold * 0.7);
+        // The beam is on the ground in front of it, not on it.
+        for (const point of L.figurePoints(figure, C)) expect(L.beamAt(point, shot, C, woods)).toBe(0);
+    });
+
+    test('at three meters the figure stands inside the circle, in the camp', () => {
+        const shot = staged('near');
+        const figure = shot.figures[0];
+        expect(figure.range).toBe(3);
+        expect(figure.range).toBeLessThan(woods.clearing);
+        expect(L.held(L.figureLight(figure, { ...shot, torch: false }, C, woods), C)).toBe(true);
+        // And with the view on it, the beam is on its head too.
+        expect(L.beamAt(L.figurePoints(figure, C)[0], shot, C, woods)).toBeGreaterThan(0);
+    });
+
+    test('the glimpse is the beam alone, weak, on its face, from just out of reach', () => {
+        const shot = staged('glimpse');
+        const figure = shot.figures[0];
+        expect(shot.fuel).toBe(0);
+        expect(shot.dim).toBeLessThan(1);
+        expect(shot.dim).toBeGreaterThan(0.2);
+        expect(figure.pose).toBe('reach');
+        expect(figure.range).toBeGreaterThan(C.figure.reach);
+        expect(figure.range).toBeLessThan(C.figure.reach + 0.5);
+        expect(L.beamAt(L.figurePoints(figure, C)[0], shot, C, woods)).toBeGreaterThan(C.light.hold);
+    });
+
+    test('under the flare the whole ring is held, all round the seat', () => {
+        const shot = staged('ring');
+        expect(shot.flare).toBe(true);
+        expect(shot.figures.length).toBeGreaterThanOrEqual(9);
+        for (const figure of shot.figures) {
+            expect(L.held(L.figureLight(figure, { ...shot, torch: false, fuel: 0 }, C, woods), C)).toBe(true);
+        }
+        // In front, to each side, and behind.
+        const bearings = shot.figures.map((figure) => figure.bearing / DEG);
+        expect(bearings.some((b) => Math.abs(b) < 45)).toBe(true);
+        expect(bearings.some((b) => b > 60 && b < 135)).toBe(true);
+        expect(bearings.some((b) => b < -60 && b > -135)).toBe(true);
+        expect(bearings.some((b) => Math.abs(b) > 150)).toBe(true);
+    });
+
+    test('the lightning frame has its figures out among the trees, past the fire\'s reach', () => {
+        const shot = staged('flash');
+        expect(shot.flash).toBe(true);
+        expect(shot.figures.length).toBeGreaterThanOrEqual(5);
+        for (const figure of shot.figures) {
+            expect(figure.range).toBeGreaterThan(woods.clearing);
+            expect(L.held(L.figureLight(figure, { yaw: 0, pitch: 0, torch: false, fuel: shot.fuel }, C, woods), C)).toBe(false);
+        }
+    });
+
+    test('what the address asks for wins over the frame\'s own', () => {
+        const asked = { ...Q.NO_QA, yaw: 90, pitch: -10, fuel: 0.25, torch: false };
+        const shot = staged('thirty', asked);
+        expect(shot.yaw).toBeCloseTo(90 * DEG, 12);
+        expect(shot.pitch).toBeCloseTo(-10 * DEG, 12);
+        expect(shot.fuel).toBe(0.25);
+        expect(shot.torch).toBe(false);
+        // A fuel of nothing is an answer, not a blank.
+        expect(staged('near', { ...Q.NO_QA, fuel: 0 }).fuel).toBe(0);
+        const plain = staged('thirty');
+        expect(plain.torch).toBe(true);
+        expect(plain.dim).toBe(1);
+        expect(plain.fuel).toBe(frameOf('thirty').fuel);
+    });
+});

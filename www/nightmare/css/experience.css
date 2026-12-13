@@ -1,0 +1,146 @@
+/* © 2026 Continuum Commerce LLC. MIT licensed. */
+
+/* ============================================================
+   The campfire (www/nightmare) experience styles
+   Loaded after the shared stylesheet, so these rules layer on
+   top of ../shared/css/styles-1.0.0.css.
+
+   AT N0 THIS IS A FEW COLORS AND ONE CARD. The HUD, the other cards
+   and the controls for a thumb come with the milestones that
+   need them (specs/nightmare TASKS).
+
+   EVERYTHING HERE HAS ITS OWN NAME. The shared stylesheet selects
+   mostly by id, so an id it already owns would bring its styling
+   along, and a new one gets nothing: no hiding, no layout. So the
+   cards are .nm-dialog, and each brings its own hidden rule.
+   ============================================================ */
+
+/* ---- The colors -------------------------------------------------------------
+   THE SHARED CHROME STAYS ON ITS DEFAULT THEME, the cold near-white frost,
+   which is right for a night under bare trees. A page may only name a theme
+   the shared stylesheet defines (tests/ui-theme), and adding one there
+   would move every page's version string, so this page names none.
+
+   What is this scene's own is one ember, for the one filled button and the
+   line over the title: the only warm thing on the page is the fire. These
+   are this stylesheet's own tokens and touch nothing shared. The ember is
+   9 to 1 against the card, and the button's dark words 9 to 1 against it. */
+:root {
+    --nm-ember: #e8a35c;
+    --nm-ember-strong: #f6c48e;
+    --nm-on-ember: #1b1006;
+    --nm-card: rgba(9, 11, 16, 0.94);
+    --nm-veil: rgba(2, 3, 6, 0.62);
+    --nm-hairline: rgba(185, 194, 208, 0.28);
+}
+
+/* ---- What hides -------------------------------------------------------------
+   A card sets a display of its own, which outranks the browser's rule for
+   [hidden], so it needs its own way of being gone. */
+.nm-dialog.hidden {
+    display: none;
+}
+
+/* ---- The card ----------------------------------------------------------------
+   Quiet, in the site's manner: hairlines, air, and exactly one filled
+   control, so the one thing to do next is the first thing read. */
+.nm-dialog {
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    background: var(--nm-veil);
+    /* The page turns text selection off for the scene. A card is for reading. */
+    -webkit-user-select: text;
+    user-select: text;
+}
+
+.nm-card {
+    width: min(100%, 30rem);
+    max-height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    padding: 2rem 1.6rem 1.5rem;
+    text-align: center;
+    color: var(--ui-title);
+    background: var(--nm-card);
+    border: 1px solid var(--nm-hairline);
+    border-radius: 3px;
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.nm-eyebrow {
+    margin: 0 0 0.9rem;
+    font-size: 0.66rem;
+    letter-spacing: 0.26em;
+    text-transform: uppercase;
+    color: var(--nm-ember);
+}
+
+.nm-title {
+    margin: 0 0 1rem;
+    font-family: "Hoefler Text", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+    font-size: clamp(1.9rem, 7vw, 2.7rem);
+    font-weight: 400;
+    letter-spacing: 0.02em;
+    line-height: 1.1;
+    color: var(--ui-title);
+}
+
+.nm-premise {
+    margin: 0 auto 1.5rem;
+    max-width: 26rem;
+    font-size: 1rem;
+    line-height: 1.7;
+    color: var(--ui-subtitle);
+}
+
+.nm-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+}
+
+.nm-primary {
+    display: inline-block;
+    min-height: 44px;
+    padding: 0.8rem 2rem;
+    font: inherit;
+    font-size: 0.82rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--nm-on-ember);
+    background: var(--nm-ember);
+    border: 1px solid var(--nm-ember-strong);
+    border-radius: 3px;
+    cursor: pointer;
+    transition: background 0.2s ease;
+}
+
+.nm-primary:hover {
+    background: var(--nm-ember-strong);
+}
+
+.nm-link {
+    display: inline-block;
+    margin: 1.2rem auto 0;
+    padding: 0.5rem;
+    font-size: 0.86rem;
+    color: var(--ui-subtitle);
+}
+
+.nm-primary:focus-visible,
+.nm-link:focus-visible {
+    outline: 3px solid var(--ui-title);
+    outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .nm-primary {
+        transition: none;
+    }
+}

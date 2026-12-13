@@ -1,0 +1,405 @@
+// © 2026 Continuum Commerce LLC. MIT licensed.
+/**
+ * nightmare-preview.mjs - the campfire's look, drawn for checking by eye
+ * without a browser (the "a preview renderer beats guessing" lesson). Run it
+ * after changing the figure, the lights, the woods or the lens, before
+ * anyone sees it in a browser.
+ *
+ *   npm run build && node --experimental-vm-modules scripts/nightmare-preview.mjs
+ *
+ * Name sheets to draw only those: `... nightmare-preview.mjs figure proof`.
+ * Writes to specs/nightmare/previews/ (git-ignored):
+ *
+ *   figure.png       the carved figure alone in every pose, from in front
+ *                    and from three quarters, then beside a person and the
+ *                    runner-up (a pale mannequin from the shared rig), all
+ *                    in plain daylight so the cut can be judged
+ *   proof-wide.png   the look proof's frames (PRD 18) from the seat, on a
+ *   proof-tall.png   wide screen and on a phone held upright: at 30 m in
+ *                    the beam, at the fire's edge, at 3 m with the
+ *                    flashlight on it and with it off, at arm's length,
+ *                    the ring under a flare, a flash of lightning, and the
+ *                    camp with nobody in it
+ *   camp.png         the seat's view at home with the fire full and low,
+ *                    looking down at the fire, and looking behind
+ *   night.png        three frames with the night's fill and fade, and the
+ *                    same three with pure black beyond the lights
+ *   map.png          the place from above: every trunk, the tent, the
+ *                    fire's full circle, the clearing, how far the beam
+ *                    holds, and the band the figures start in
+ *   full/            (only when asked: `full`) each proof frame on its own
+ *                    at full size, wide and tall. `FULL=thirty,flash` draws
+ *                    only those, and `FULL_SHAPE=wide` only that shape
+ *
+ * EVERYTHING IS BUILT AS THE PAGE BUILDS IT: stage.js's own scene and
+ * lights, the real views, the frames staged by qa.js. The rasterizer is
+ * then handed the lights it finds in that scene (`lightsOf`), so a still is
+ * lit by the numbers the page is lit by. What it cannot show: the fire's
+ * shimmer, a turning beam, soft shadow edges, and the dome's own gradient
+ * (drawn here as the background).
+ */
+
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadRealThree } from '../tests/helpers/real-three.mjs';
+import { render, png, place } from './preview-raster.mjs';
+
+const THREE = await loadRealThree();
+globalThis.THREE = THREE;
+const { NIGHTMARE_CONFIG: C } = await import('../www/nightmare/js/config.js');
+const W = await import('../www/nightmare/js/woods.js');
+const LT = await import('../www/nightmare/js/light.js');
+const { buildScene, aimCamera, fovFor, skyRise } = await import('../www/nightmare/js/stage.js');
+const { createWoodsView } = await import('../www/nightmare/js/woodsview.js');
+const { createWatcherView, figureGeometry } = await import('../www/nightmare/js/watcherview.js');
+const { createFireView } = await import('../www/nightmare/js/fireview.js');
+const { poseOf, POSES } = await import('../www/nightmare/js/carving.js');
+const { stageProof, NO_QA } = await import('../www/nightmare/js/qa.js');
+const { createPerson } = await import('../www/shared/js/people-1.0.0.js');
+
+const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const OUT = path.join(ROOT, 'specs', 'nightmare', 'previews');
+const DEG = Math.PI / 180;
+const WIDE = 16 / 9;
+const TALL = 9 / 19.5;
+
+const asked = process.argv.slice(2);
+const want = (name) => (asked.length ? asked.includes(name) : name !== 'full');
+
+// ---- The world, as the page builds it ------------------------------------------
+
+function buildWorld() {
+    const built = buildScene(C, { aspect: WIDE });
+    // The dome is colored by its vertices, which this rasterizer does not
+    // read, so the sky is drawn as the background instead.
+    built.sky.visible = false;
+    const woods = W.buildWoods(C.woods, C.camp);
+    const woodsView = createWoodsView(built.scene, C, woods);
+    const watchers = createWatcherView(built.scene, C);
+    const fire = createFireView(built.scene, C);
+    return { built, woods, woodsView, watchers, fire };
+}
+
+/** The lights in the scene, as the rasterizer takes them. */
+function lightsOf(built) {
+    built.scene.updateMatrixWorld(true);
+    const strength = (light) => [light.color.r * light.intensity, light.color.g * light.intensity, light.color.b * light.intensity];
+    const lights = [];
+    const { torch, fire, flare, flash } = built;
+    if (torch.intensity > 0) {
+        const at = torch.getWorldPosition(new THREE.Vector3());
+        const toward = torch.target.getWorldPosition(new THREE.Vector3()).sub(at).normalize();
+        lights.push({
+            type: 'spot', position: at.toArray(), direction: toward.toArray(), color: strength(torch),
+            cutoff: torch.distance, decay: torch.decay, coneCos: Math.cos(torch.angle),
+            penumbraCos: Math.cos(torch.angle * (1 - torch.penumbra)), shadow: torch.castShadow, near: C.torch.shadow.near
+        });
+    }
+    for (const point of [fire, flare]) {
+        if (point.intensity <= 0) continue;
+        lights.push({ type: 'point', position: point.getWorldPosition(new THREE.Vector3()).toArray(), color: strength(point), cutoff: point.distance, decay: point.decay });
+    }
+    if (flash.intensity > 0) {
+        lights.push({ type: 'sun', direction: flash.position.clone().normalize().toArray(), color: strength(flash) });
+    }
+    return lights;
+}
+
+/** The night's fill, as the rasterizer takes it. */
+function ambientOf(built) {
+    const k = built.fill.intensity;
+    return {
+        sky: [built.fill.color.r * k, built.fill.color.g * k, built.fill.color.b * k],
+        ground: [built.fill.groundColor.r * k, built.fill.groundColor.g * k, built.fill.groundColor.b * k]
+    };
+}
+
+/** The sky behind everything, for a camera: the dome's own gradient. */
+function skyOf(built, camera) {
+    const low = new THREE.Color(C.night.sky.horizon);
+    const high = new THREE.Color(C.night.sky.zenith);
+    const gain = built.sky.material.color.r;
+    const ray = new THREE.Vector3();
+    const mixed = new THREE.Color();
+    const srgb = (v) => Math.round(LT.toSrgb(v) * 255);
+    return (x, y) => {
+        ray.set(x * 2 - 1, 1 - y * 2, 0.5).unproject(camera).sub(camera.position).normalize();
+        mixed.copy(low).lerp(high, skyRise(ray.y)).multiplyScalar(gain);
+        return [srgb(mixed.r), srgb(mixed.g), srgb(mixed.b)];
+    };
+}
+
+/**
+ * One frame from the seat, `w` by `h`: `staged` is qa.js stageProof's.
+ * `fill` false is pure black beyond the lights.
+ */
+function shoot(world, staged, w, h, { fill = true } = {}) {
+    const { built } = world;
+    const camera = built.camera;
+    camera.aspect = w / h;
+    camera.fov = fovFor(w / h, C.lens);
+    camera.updateProjectionMatrix();
+    aimCamera(camera, staged.yaw, staged.pitch);
+    built.setFire(staged.fuel);
+    built.setTorch(staged.torch, staged.dim === undefined ? 1 : staged.dim);
+    built.setFlare(staged.flare);
+    built.setFill(fill);
+    built.setFlash(staged.flash ? 1 : 0);
+    world.watchers.place(staged.figures);
+    world.fire.update(0, staged.fuel, { still: true });
+    built.scene.updateMatrixWorld(true);
+    return render(built.scene, camera, w, h, {
+        bg: skyOf(built, camera),
+        lights: lightsOf(built),
+        ambient: ambientOf(built),
+        fade: { near: built.fade.near, far: built.fade.far, eye: camera.position.toArray() },
+        instances: true
+    });
+}
+
+/** Lay cells out in a grid and write the sheet. */
+async function writeSheet(name, cells, w, h, columns) {
+    const rows = Math.ceil(cells.length / columns);
+    const sheet = new Uint8Array(w * columns * h * rows * 3);
+    cells.forEach((cell, i) => place(sheet, w * columns, cell, w, h, i % columns, Math.floor(i / columns)));
+    const file = path.join(OUT, name);
+    await writeFile(file, png(w * columns, h * rows, sheet));
+    return file;
+}
+
+const frameOf = (world, name, overrides = NO_QA) => stageProof(
+    name === 'home' ? C.qa.home : C.qa.proof.find((frame) => frame.name === name), world.woods, C, overrides
+);
+
+// ---- figure.png -----------------------------------------------------------------
+
+async function drawFigure() {
+    const F = C.figure;
+    const CELL = { w: 250, h: 380 };
+    const names = Object.keys(POSES);
+    const wood = new THREE.MeshLambertMaterial({ color: F.wood });
+    const dark = new THREE.MeshLambertMaterial({ color: F.dark });
+    // The glint is not drawn until the beam's edge finds it, so it is off
+    // here but for the one cell that shows it.
+    const eye = new THREE.MeshBasicMaterial({ color: F.eye });
+    eye.visible = false;
+    const glint = new THREE.MeshBasicMaterial({ color: F.eye });
+    const day = {
+        bg: [62, 64, 70],
+        lights: [{ type: 'sun', direction: [0.45, 0.72, 0.53], color: [2.3, 2.2, 2.1] }],
+        ambient: { sky: [0.55, 0.58, 0.66], ground: [0.2, 0.19, 0.18] }
+    };
+    const ground = () => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(8, 0.1, 8), new THREE.MeshLambertMaterial({ color: 0x4a4a4a }));
+        mesh.position.y = -0.05;
+        return mesh;
+    };
+    const cells = [];
+    for (const turn of [0, 0.7]) {
+        for (const name of names) {
+            const root = new THREE.Group();
+            root.add(ground());
+            const mesh = new THREE.Mesh(figureGeometry(1009, poseOf(name), F), [wood, dark, eye]);
+            mesh.rotation.y = turn;
+            root.add(mesh);
+            const cam = new THREE.PerspectiveCamera(30, CELL.w / CELL.h, 0.1, 100);
+            cam.position.set(0, 1.25, 5.2);
+            cam.lookAt(0, 1.08, 0);
+            cells.push(render(root, cam, CELL.w, CELL.h, day));
+        }
+    }
+    // The last row: a walking leg, three other cuts, and the two for scale.
+    const extras = [
+        () => new THREE.Mesh(figureGeometry(1009, poseOf('stand', 'left'), F), [wood, dark, eye]),
+        () => new THREE.Mesh(figureGeometry(8928, poseOf('stand'), F), [wood, dark, glint]),
+        () => new THREE.Mesh(figureGeometry(16847, poseOf('tilt'), F), [wood, dark, eye]),
+        () => new THREE.Mesh(figureGeometry(24766, poseOf('lift'), F), [wood, dark, eye])
+    ];
+    for (const make of extras) {
+        const root = new THREE.Group();
+        root.add(ground());
+        const mesh = make();
+        mesh.rotation.y = 0.35;
+        root.add(mesh);
+        const cam = new THREE.PerspectiveCamera(30, CELL.w / CELL.h, 0.1, 100);
+        cam.position.set(0, 1.25, 5.2);
+        cam.lookAt(0, 1.08, 0);
+        cells.push(render(root, cam, CELL.w, CELL.h, day));
+    }
+    const pale = F.wood;
+    const beside = [
+        () => createPerson({ x: 0.55, z: 0, rotationY: 0 }),
+        () => createPerson({
+            x: 0.55, z: 0, rotationY: 0, shirtColor: pale, pantsColor: pale, skinTone: pale, hairColor: pale,
+            eyeColor: F.dark, bald: true, hasBelt: false, shoeColor: pale, sleeveColor: pale
+        })
+    ];
+    for (const make of beside) {
+        const root = new THREE.Group();
+        root.add(ground());
+        const mesh = new THREE.Mesh(figureGeometry(1009, poseOf('stand'), F), [wood, dark, eye]);
+        mesh.position.x = -0.55;
+        root.add(mesh);
+        root.add(make());
+        const cam = new THREE.PerspectiveCamera(30, CELL.w / CELL.h, 0.1, 100);
+        cam.position.set(0, 1.25, 5.6);
+        cam.lookAt(0, 1.08, 0);
+        cells.push(render(root, cam, CELL.w, CELL.h, day));
+    }
+    const file = await writeSheet('figure.png', cells, CELL.w, CELL.h, names.length);
+    console.log(`figure: rows 1 and 2 are ${names.join(', ')} from in front and from three quarters. Row 3: a step, another cut with its eyes glinting, two more cuts, then beside a person and beside the mannequin -> ${file}`);
+}
+
+// ---- proof-wide.png, proof-tall.png -----------------------------------------------
+
+const PROOF_ORDER = ['thirty', 'edge', 'near', 'near-dark', 'glimpse', 'ring', 'flash', 'home'];
+
+function proofFrame(world, name) {
+    if (name === 'near-dark') return frameOf(world, 'near', { ...NO_QA, torch: false });
+    return frameOf(world, name);
+}
+
+async function drawProof(world, label, aspect, height, columns) {
+    const w = Math.round(height * aspect);
+    const cells = PROOF_ORDER.map((name) => shoot(world, proofFrame(world, name), w, height));
+    const file = await writeSheet(`proof-${label}.png`, cells, w, height, columns);
+    console.log(`proof ${label}: ${PROOF_ORDER.join(', ')} -> ${file}`);
+}
+
+async function drawFull(world) {
+    await mkdir(path.join(OUT, 'full'), { recursive: true });
+    // `FULL=thirty,flash` draws only those frames, and `FULL_SHAPE=wide`
+    // only that shape.
+    const only = process.env.FULL ? process.env.FULL.split(',') : PROOF_ORDER;
+    const shapes = [['wide', WIDE, 720], ['tall', TALL, 1040]].filter(([label]) => !process.env.FULL_SHAPE || process.env.FULL_SHAPE === label);
+    for (const [label, aspect, height] of shapes) {
+        const w = Math.round(height * aspect);
+        for (const name of PROOF_ORDER.filter((frame) => only.includes(frame))) {
+            const cell = shoot(world, proofFrame(world, name), w, height);
+            const file = path.join(OUT, 'full', `${name}-${label}.png`);
+            await writeFile(file, png(w, height, cell));
+            console.log(`full: ${name} ${label} -> ${file}`);
+        }
+    }
+}
+
+// ---- camp.png --------------------------------------------------------------------
+
+async function drawCamp(world) {
+    const h = 300;
+    const w = Math.round(h * WIDE);
+    const home = frameOf(world, 'home');
+    const views = [
+        home,
+        { ...home, fuel: 0.2 },
+        { ...home, pitch: -34 * DEG },
+        { ...home, yaw: 180 * DEG, pitch: -6 * DEG },
+        { ...home, yaw: 40 * DEG, pitch: -30 * DEG },
+        { ...home, yaw: -90 * DEG, pitch: 4 * DEG }
+    ];
+    const cells = views.map((view) => shoot(world, view, w, h));
+    const file = await writeSheet('camp.png', cells, w, h, 3);
+    console.log(`camp: home with the fire full, home with it low, down at the fire, behind at the tent, the woodpile, to the left -> ${file}`);
+}
+
+// ---- night.png -------------------------------------------------------------------
+
+async function drawNight(world) {
+    const h = 300;
+    const w = Math.round(h * WIDE);
+    const frames = ['thirty', 'edge', 'home'].map((name) => frameOf(world, name));
+    const cells = [
+        ...frames.map((frame) => shoot(world, frame, w, h, { fill: true })),
+        ...frames.map((frame) => shoot(world, frame, w, h, { fill: false }))
+    ];
+    const file = await writeSheet('night.png', cells, w, h, 3);
+    console.log(`night: 30 m, the fire's edge and home, with the fill and fade (top) and with pure black (bottom) -> ${file}`);
+}
+
+// ---- map.png ---------------------------------------------------------------------
+
+async function drawMap(world) {
+    const SIDE = 900;
+    const SPAN = 66;                         // meters from the seat to an edge
+    const scale = SIDE / (SPAN * 2);
+    const rgb = new Uint8Array(SIDE * SIDE * 3).fill(18);
+    const dot = (px, py, color) => {
+        const x = Math.round(px);
+        const y = Math.round(py);
+        if (x < 0 || y < 0 || x >= SIDE || y >= SIDE) return;
+        rgb.set(color, (y * SIDE + x) * 3);
+    };
+    // The seat is the middle, and ahead (the fire) is up.
+    const sx = (x) => SIDE / 2 + x * scale;
+    const sy = (z) => SIDE / 2 + z * scale;
+    const disc = (x, z, r, color) => {
+        const pr = Math.max(1.5, r * scale);
+        for (let dy = -Math.ceil(pr); dy <= Math.ceil(pr); dy++) {
+            for (let dx = -Math.ceil(pr); dx <= Math.ceil(pr); dx++) if (dx * dx + dy * dy <= pr * pr) dot(sx(x) + dx, sy(z) + dy, color);
+        }
+    };
+    const ring = (x, z, r, color) => {
+        const steps = Math.ceil(r * scale * 7);
+        for (let i = 0; i < steps; i++) {
+            const a = (i / steps) * Math.PI * 2;
+            dot(sx(x + Math.cos(a) * r), sy(z + Math.sin(a) * r), color);
+        }
+    };
+    const line = (a, b, color) => {
+        const steps = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) * scale * 1.5);
+        for (let i = 0; i <= steps; i++) dot(sx(a.x + (b.x - a.x) * i / steps), sy(a.z + (b.z - a.z) * i / steps), color);
+    };
+    // Where the fire holds a figure, at full and at a quarter: every ground
+    // spot where the most-lit of a figure's three points is held.
+    for (const [fuel, color] of [[1, [70, 44, 20]], [0.25, [110, 66, 26]]]) {
+        for (let py = 0; py < SIDE; py += 2) {
+            for (let px = 0; px < SIDE; px += 2) {
+                const spot = { x: (px - SIDE / 2) / scale, z: (py - SIDE / 2) / scale };
+                if (LT.held(LT.figureLight(spot, { yaw: 0, pitch: 0, torch: false, fuel }, C), C)) dot(px, py, color);
+            }
+        }
+    }
+    // Where the beam holds a figure, pointing ahead-right, with the cover
+    // of the trunks.
+    const view = { yaw: 50 * DEG, pitch: 2 * DEG, fuel: 0 };
+    for (let py = 0; py < SIDE; py += 2) {
+        for (let px = 0; px < SIDE; px += 2) {
+            const spot = { x: (px - SIDE / 2) / scale, z: (py - SIDE / 2) / scale };
+            if (LT.held(LT.figureLight(spot, view, C, world.woods), C)) dot(px, py, [74, 92, 132]);
+        }
+    }
+    ring(0, 0, C.woods.clearing, [70, 70, 70]);
+    ring(0, 0, 28, [60, 40, 40]);
+    ring(0, 0, 36, [60, 40, 40]);
+    for (const trunk of world.woods.trunks) disc(trunk.x, trunk.z, trunk.radius, trunk.near ? [196, 176, 140] : [112, 100, 82]);
+    const tent = world.woods.tent;
+    const corner = (along, across) => ({
+        x: tent.x + tent.along.x * along * tent.halfLength + tent.across.x * across * tent.halfWidth,
+        z: tent.z + tent.along.z * along * tent.halfLength + tent.across.z * across * tent.halfWidth
+    });
+    const corners = [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)];
+    corners.forEach((c, i) => line(c, corners[(i + 1) % 4], [120, 150, 110]));
+    disc(C.fire.at.x, C.fire.at.z, 0.35, [255, 150, 60]);
+    disc(0, 0, 0.3, [240, 240, 240]);
+    const file = path.join(OUT, 'map.png');
+    await writeFile(file, png(SIDE, SIDE, rgb));
+    console.log(`map: ${world.woods.trunks.length} trunks (${world.woods.trunks.filter((t) => t.near).length} near, pale). The seat is the white dot and the fire is up. Brown is where the fire holds a figure (full, and at a quarter), blue where the beam does when it points up and right, and the two red rings are where figures begin -> ${file}`);
+}
+
+// ---- Run --------------------------------------------------------------------------
+
+await mkdir(OUT, { recursive: true });
+const started = Date.now();
+if (want('figure')) await drawFigure();
+const world = buildWorld();
+console.log(`world: ${world.woods.trunks.length} trunks, ${world.woodsView.triangles} tree triangles, the beam holds to ${LT.holdRange(C).toFixed(1)} m`);
+if (want('map')) await drawMap(world);
+if (want('proof')) {
+    await drawProof(world, 'wide', WIDE, 300, 4);
+    await drawProof(world, 'tall', TALL, 520, 8);
+}
+if (want('camp')) await drawCamp(world);
+if (want('night')) await drawNight(world);
+if (want('full')) await drawFull(world);
+console.log(`done in ${((Date.now() - started) / 1000).toFixed(1)} s`);

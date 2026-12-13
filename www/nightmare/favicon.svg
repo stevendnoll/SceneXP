@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="The Tree Line">
+  <defs>
+    <clipPath id="tile"><rect width="32" height="32" rx="7"/></clipPath>
+    <radialGradient id="glow" cx="16" cy="27" r="15" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#c8641e"/>
+      <stop offset=".45" stop-color="#4a2410"/>
+      <stop offset="1" stop-color="#06080d"/>
+    </radialGradient>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="32" height="32" fill="url(#glow)"/>
+    <path d="M5 32V4h2v28zM25 32V2h2.2v30zM11.4 32V9h1.3v23zM20 32V11h1.2v21z" fill="#020305"/>
+    <path d="M15 10.2h2v2.6h-.5v.9h1.1v6.5h-.7V26h-.8v-5h-.2v5h-.8v-5.8h-.7v-6.5h1.1v-.9H15z" fill="#d9d2c2"/>
+    <path d="M16 23.2l2 4.2-2 2.2-2-2.2z" fill="#ffb14a"/>
+  </g>
+</svg>

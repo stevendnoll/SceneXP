@@ -118,7 +118,10 @@ const IGNORED_DIRS = ['js', 'css', 'assets', 'shared', 'lib', 'snaps'];
 // Ember Titans (www/titan, Titan Defense while it was a working title)
 // joined at T0 on 2026-11-23, on the titan-1 branch, and left at its T11
 // release on 2026-11-29, into the directory.
-const UNRELEASED = ['starfall'];
+// The campfire (www/nightmare, The Tree Line while it is a working title)
+// joined at N0 on 2026-12-12, on the nightmare-1 branch, and leaves at its
+// N11 release.
+const UNRELEASED = ['nightmare', 'starfall'];
 
 // SITE PAGES IN FOLDERS. Your Avatar draws a figure on a canvas, so the scan
 // below finds it with the scenes, but it is not an experience: it is the page
