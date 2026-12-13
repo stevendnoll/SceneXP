@@ -38,7 +38,7 @@ describe('what an address asks for', () => {
         expect(Q.qaOptions('?utm_source=x&proof=&yaw=abc&fuel=lots', C)).toEqual(Q.NO_QA);
         expect(Q.NO_QA).toEqual({
             proof: null, yaw: null, pitch: null, fuel: null, brightness: null,
-            torch: true, fill: true, shadows: true, stats: false, board: false, listen: null
+            torch: true, fill: true, shadows: true, stats: false, board: false, listen: null, seed: null, lesson: true
         });
         expect(Object.isFrozen(Q.NO_QA)).toBe(true);
     });
@@ -52,11 +52,16 @@ describe('what an address asks for', () => {
     });
 
     test('the view, the fire and the switches', () => {
-        const asked = Q.qaOptions('?proof=2&yaw=-75&pitch=12&fuel=0.3&torch=off&fill=off&shadows=off&brightness=1.5&stats&board&listen=headphones', C);
+        const asked = Q.qaOptions('?proof=2&yaw=-75&pitch=12&fuel=0.3&torch=off&fill=off&shadows=off&brightness=1.5&stats&board&listen=headphones&seed=47&lesson=off', C);
         expect(asked).toEqual({
             proof: 1, yaw: -75, pitch: 12, fuel: 0.3, brightness: 1.5, torch: false, fill: false, shadows: false,
-            stats: true, board: true, listen: 'headphones'
+            stats: true, board: true, listen: 'headphones', seed: 47, lesson: false
         });
+        // A seed is a whole number, and the lesson is on unless turned off.
+        expect(Q.qaOptions('?seed=4.5', C).seed).toBe(null);
+        expect(Q.qaOptions('?seed=-3', C).seed).toBe(null);
+        expect(Q.qaOptions('?seed=0', C).seed).toBe(0);
+        expect(Q.qaOptions('?lesson=on', C).lesson).toBe(true);
         // A way to listen is headphones or speakers. Anything else is no
         // choice at all, and no sound.
         expect(Q.qaOptions('?listen=speakers', C).listen).toBe('speakers');

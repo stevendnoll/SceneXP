@@ -106,7 +106,13 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         fade: { near: 20, far: 90, color: 0x000000 },
         sky: { zenith: 0x070b14, horizon: 0x010203, radius: 120 },
         // The visitor's brightness scales the fill and the sky, nothing else.
-        brightness: { least: 0.5, most: 2.2, start: 1 }
+        brightness: { least: 0.5, most: 2.2, start: 1 },
+        // THE LAST LIGHT (PRD 4.2). At dusk the same cold fill is this many
+        // times stronger, the sky that many times brighter, and the fade to
+        // black begins that much farther out, so the woods are dim and blue
+        // and can be seen into. Night is all of it taken away (stage.js
+        // setDusk). It holds nobody: the sky never counts (PRD 5.1).
+        dusk: { fill: 9, sky: 14, near: 45, far: 150 }
     },
 
     // THE SEAT AND THE LENS. The eye is a seated one, so a figure is looked
@@ -261,13 +267,23 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     //
     // NOTHING IS LOUD (PRD 8.4). A visitor listening for a step thirty
     // meters off will turn the volume up, and may be wearing headphones. So
-    // the loudest thing is the fire, and no voice is more than `ceiling`
-    // decibels over it as the ear hears it (tests/nightmare-sound measures
-    // every voice, A-weighted, at its onset). The scare is never the volume.
+    // the fire is the measure of everything, and no voice is more than
+    // `ceiling` decibels over it AS THE EAR TAKES A SHORT SOUND
+    // (tests/nightmare-sound measures every voice A-weighted through a
+    // sound-level meter's fast time weighting, an eighth of a second), nor
+    // more than `peak` over it at any instant. The scare is never the
+    // volume.
+    //
+    // THE FIRST MEASURE WAS THE INSTANT ALONE, AND IT WAS WRONG BY NINE
+    // DECIBELS. A crunch is over in a twentieth of a second, and the ear
+    // hears so short a sound far quieter than its peak. Held to ten over
+    // the fire at its peak, a step at twelve meters sat fourteen under it,
+    // and Steve's first listen found the steps faint. THE BED IS KEPT LOW
+    // AND THE MASTER HIGH, so the voices have room under the limiter.
     sound: {
         // How loud it all is, and the moment ahead of the audio clock a cue
         // is scheduled at (a change at currentTime is already in the past).
-        master: 0.7,
+        master: 1.25,
         ahead: 0.02,
         // How fast the master follows a silence (seconds, a time constant),
         // and how long after it has gone quiet the audio is put to sleep.
@@ -282,8 +298,10 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         mobileCap: 20,
         placed: 12,
         mobilePlaced: 6,
-        // No voice more than this many decibels over the fire at full burn.
-        ceiling: 10,
+        // No voice more than `ceiling` decibels over the fire at full burn
+        // as a short sound is heard, nor more than `peak` at any instant.
+        ceiling: 6,
+        peak: 15,
         // Meters a second.
         speed: 343,
         // The distance a voice is at its full level unless it says, and how
@@ -291,7 +309,7 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         // faint and still there: at the inverse distance law's 1 it was
         // twenty decibels down at thirty meters, under the fire.
         ref: 3,
-        rolloff: 0.8,
+        rolloff: 0.65,
         // On speakers a sound is to the left or the right of the view and
         // never all the way to one ear.
         pan: { width: 0.85 },
@@ -325,25 +343,25 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         //            taught to (Steve: "too loud and constant").
         bed: {
             fire: {
-                low: 0.012,
-                full: 0.045,
+                low: 0.0067,
+                full: 0.0253,
                 bands: [{ type: 'lowpass', hz: 520, q: -3, gain: 1 }, { type: 'bandpass', hz: 1400, q: 0.7, gain: 0.45 }],
                 pops: { every: [0.35, 2.4], least: 0.15 }
             },
             insects: {
-                level: 0.006,
+                level: 0.0034,
                 voices: [{ hz: 4150, pulse: 27, group: 0.61, pan: -0.7 }, { hz: 3820, pulse: 31, group: 0.47, pan: 0.7 }]
             },
             wind: {
-                calm: 0.008,
-                storm: 0.03,
+                calm: 0.0045,
+                storm: 0.0169,
                 bands: [{ hz: 420, q: 0.6, gain: 1 }, { hz: 950, q: 0.8, gain: 0.45 }],
                 gusts: { floor: 0.3, peak: [0.7, 1], lull: [4, 12], rise: [1.5, 3], hold: [0.5, 2.5], fall: [3, 6], ahead: 30 }
             },
             // How slowly the bed follows the fire and the weather, and a
             // change smaller than `still` is not sent at all.
             swell: 0.6,
-            still: 0.0015
+            still: 0.0009
         },
 
         // THE VOICES, round one (TASKS N2). `bus` is which part of the mix,
@@ -360,11 +378,11 @@ export const NIGHTMARE_CONFIG = Object.freeze({
                 bus: 'figures', ref: 3, wet: 0.08, gap: 0.12,
                 vary: { pitch: 0.14, level: 0.22 },
                 layers: [
-                    { noise: 'bandpass', hz: 2600, q: 0.9, gain: 0.052, attack: 0.004, decay: 0.032 },
-                    { noise: 'bandpass', hz: 3500, q: 1.1, gain: 0.036, at: 0.055, attack: 0.003, decay: 0.028 },
-                    { noise: 'bandpass', hz: 2000, q: 0.8, gain: 0.03, at: 0.12, attack: 0.005, decay: 0.05 },
-                    { noise: 'bandpass', hz: 720, q: 0.8, gain: 0.03, attack: 0.006, decay: 0.04 },
-                    { noise: 'lowpass', hz: 240, q: -3, gain: 0.045, attack: 0.008, decay: 0.05 }
+                    { noise: 'bandpass', hz: 2600, q: 0.9, gain: 0.046, attack: 0.004, decay: 0.032 },
+                    { noise: 'bandpass', hz: 3500, q: 1.1, gain: 0.032, at: 0.055, attack: 0.003, decay: 0.028 },
+                    { noise: 'bandpass', hz: 2000, q: 0.8, gain: 0.027, at: 0.12, attack: 0.005, decay: 0.05 },
+                    { noise: 'bandpass', hz: 720, q: 0.8, gain: 0.027, attack: 0.006, decay: 0.04 },
+                    { noise: 'lowpass', hz: 240, q: -3, gain: 0.04, attack: 0.008, decay: 0.05 }
                 ]
             },
             // THE SAME STEP, CLOSE: heavier in the middle, a longer rustle
@@ -373,11 +391,11 @@ export const NIGHTMARE_CONFIG = Object.freeze({
                 bus: 'figures', ref: 2, wet: 0.04, gap: 0.12,
                 vary: { pitch: 0.12, level: 0.18 },
                 layers: [
-                    { noise: 'bandpass', hz: 2400, q: 0.8, gain: 0.06, attack: 0.004, decay: 0.04 },
-                    { noise: 'bandpass', hz: 3300, q: 1.0, gain: 0.04, at: 0.06, attack: 0.003, decay: 0.035 },
-                    { noise: 'bandpass', hz: 1800, q: 0.7, gain: 0.04, at: 0.13, attack: 0.006, decay: 0.08 },
-                    { noise: 'bandpass', hz: 620, q: 0.8, gain: 0.055, attack: 0.006, decay: 0.06 },
-                    { noise: 'lowpass', hz: 200, q: -3, gain: 0.08, attack: 0.008, decay: 0.07 }
+                    { noise: 'bandpass', hz: 2400, q: 0.8, gain: 0.053, attack: 0.004, decay: 0.04 },
+                    { noise: 'bandpass', hz: 3300, q: 1.0, gain: 0.036, at: 0.06, attack: 0.003, decay: 0.035 },
+                    { noise: 'bandpass', hz: 1800, q: 0.7, gain: 0.036, at: 0.13, attack: 0.006, decay: 0.08 },
+                    { noise: 'bandpass', hz: 620, q: 0.8, gain: 0.049, attack: 0.006, decay: 0.06 },
+                    { noise: 'lowpass', hz: 200, q: -3, gain: 0.071, attack: 0.008, decay: 0.07 }
                 ]
             },
             // A TWIG GOING: one dry crack and its body.
@@ -409,16 +427,36 @@ export const NIGHTMARE_CONFIG = Object.freeze({
                 bus: 'figures', ref: 4, wet: 0.06, gap: 0.2,
                 vary: { pitch: 0.12, level: 0.2 },
                 layers: [
-                    { noise: 'bandpass', hz: 1800, q: 3.5, gain: 0.022, attack: 0.0005, decay: 0.007 }
+                    { noise: 'bandpass', hz: 1800, q: 3.5, gain: 0.031, attack: 0.0005, decay: 0.007 }
                 ]
             },
             // BREATH, heard only when one is very near: in, and out.
             breath: {
-                bus: 'figures', ref: 1.5, wet: 0, gap: 2.4,
+                bus: 'figures', ref: 1, wet: 0, gap: 2.4,
                 vary: { pitch: 0.06, level: 0.12 },
                 layers: [
-                    { noise: 'bandpass', hz: 880, q: 0.7, gain: 0.03, attack: 0.45, hold: 0.15, decay: 0.2 },
-                    { noise: 'bandpass', hz: 620, q: 0.7, gain: 0.026, at: 1.2, attack: 0.3, hold: 0.1, decay: 0.3 }
+                    { noise: 'bandpass', hz: 880, q: 0.7, gain: 0.017, attack: 0.45, hold: 0.15, decay: 0.2 },
+                    { noise: 'bandpass', hz: 620, q: 0.7, gain: 0.015, at: 1.2, attack: 0.3, hold: 0.1, decay: 0.3 }
+                ]
+            },
+            // THE FLASHLIGHT'S SWITCH, in the visitor's own hand.
+            click: {
+                bus: 'visitor', ref: 1, wet: 0, gap: 0.1,
+                vary: { pitch: 0.04, level: 0.05 },
+                layers: [
+                    { noise: 'bandpass', hz: 2800, q: 2, gain: 0.03, attack: 0.0005, decay: 0.004 },
+                    { noise: 'bandpass', hz: 900, q: 1.5, gain: 0.02, attack: 0.0005, decay: 0.012 }
+                ]
+            },
+            // A LOG PUT ON THE FIRE: its weight, its knock, and the sparks
+            // going up after it.
+            log: {
+                bus: 'world', ref: 2, wet: 0.05, gap: 0.5,
+                vary: { pitch: 0.1, level: 0.1 },
+                layers: [
+                    { noise: 'lowpass', hz: 260, q: -3, gain: 0.04, attack: 0.004, decay: 0.06 },
+                    { noise: 'bandpass', hz: 700, q: 1, gain: 0.026, attack: 0.002, decay: 0.03 },
+                    { noise: 'bandpass', hz: 3200, q: 0.8, gain: 0.012, at: 0.09, attack: 0.03, hold: 0.2, decay: 0.3 }
                 ]
             },
             // THE FIRE CRACKING, from where the fire is.
@@ -426,10 +464,145 @@ export const NIGHTMARE_CONFIG = Object.freeze({
                 bus: 'world', ref: 2, wet: 0.03, gap: 0.1,
                 vary: { pitch: 0.3, level: 0.35 },
                 layers: [
-                    { noise: 'bandpass', hz: 2600, q: 1.2, gain: 0.05, attack: 0.0005, decay: 0.01 },
-                    { noise: 'bandpass', hz: 900, q: 0.9, gain: 0.03, attack: 0.001, decay: 0.03 }
+                    { noise: 'bandpass', hz: 2600, q: 1.2, gain: 0.028, attack: 0.0005, decay: 0.01 },
+                    { noise: 'bandpass', hz: 900, q: 0.9, gain: 0.017, attack: 0.001, decay: 0.03 }
                 ]
             }
+        }
+    },
+
+    // ---- The night's rules (TASKS N3) -------------------------------------------
+
+    // THE WOOD (PRD 5.3 and 5.4, fire.js). The fire starts low, which is
+    // what makes the lesson's second line honest. A log is worth `log` of a
+    // full fire, and is put on by looking within `cone` of the fire and
+    // holding the action for `seconds`.
+    fuel: {
+        start: 0.55,
+        log: 0.35,
+        feed: { seconds: 2, cone: 14 * DEG },
+        // Under this the fire is low, and is said to be, once.
+        low: 0.25
+    },
+
+    // HOW A FIGURE BEHAVES (PRD 5.2, PLANNING 6, watchers.js). A step is
+    // `step` meters. It begins `from` meters out, within `rear` of straight
+    // behind the seat. Caught by the light, its `nerve` is a wait in the
+    // dark, in seconds, before it steps again. A step into light is never
+    // taken, and is tried again every `retry` seconds. Its footing is
+    // `margin` clear of every trunk, `apart` from any other figure and
+    // `firePit` from the fire, and is found by trying each `veer` (radians
+    // off the straight line to the seat) in turn.
+    watch: {
+        step: 0.75,
+        from: [28, 33],
+        rear: 70 * DEG,
+        nerve: [0.5, 2],
+        retry: 0.25,
+        margin: 0.4,
+        apart: 0.9,
+        firePit: 0.9,
+        veer: [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05],
+        // One step in this many also changes how it holds itself, and
+        // inside `reachWithin` meters it reaches.
+        poseEvery: 3,
+        poses: ['stand', 'tilt', 'stand', 'lift'],
+        reachWithin: 4,
+        // Inside `within` meters there is breath (PRD 6.3).
+        breath: { within: 3, every: [2.6, 4.2], height: 1.7 },
+        // The insects thin as one comes near: from `from` meters, gone at
+        // `full`.
+        hush: { from: 14, full: 5 }
+    },
+
+    // EASY, the only night until N4 brings the other two (PRD 5.7): seconds
+    // a step at the start of the night and at its end, seconds from a full
+    // fire to a dead one in calm air, the logs and the flares.
+    levels: {
+        easy: { stepEvery: [1.3, 0.9], burn: 170, logs: 11, flares: 3 }
+    },
+
+    // DUSK (PRD 4.2, night.js). Night begins to fall when the lesson is
+    // done, or after `latest` seconds whatever the visitor has done, or
+    // after `short` for a visitor who has had the lesson. It takes `fall`
+    // seconds, and then the flashlight comes on. (PLANNING 13 says twenty.
+    // It is twelve until N6 puts the posts out there to look at.)
+    dusk: { fall: 12, latest: 60, short: 5 },
+
+    // Nobody is caught in the first `seconds` of a first night: a figure
+    // stops `distance` meters off until it passes (PRD 4.2).
+    grace: { seconds: 90, distance: 2 },
+
+    // THE FIRST MINUTE OF THE DARK, in seconds after the flashlight comes
+    // on: their knock from far off, and then the first of them.
+    first: { knock: { after: 3.5, bearing: -50 * DEG, range: 40, height: 1.4 }, arrival: { after: 8 } },
+
+    // THE LESSON (PRD 4.2 and 4.3, lesson.js). Looking is learned after
+    // `turn` radians of turning, or `lookFor` seconds. Feeding after a log,
+    // or `feedFor` seconds. The rule's line stays `ruleFor` seconds of
+    // holding the figure, "look back" comes after `steps` steps unwatched,
+    // and the last line stays `lastFor` seconds.
+    lesson: { turn: 4.7, lookFor: 25, feedFor: 30, ruleFor: 3, steps: 2, lastFor: 7 },
+
+    // SOUND YOU CAN SEE (PRD 8.5, cues.js). A sound is ahead within `ahead`
+    // of the view and behind past `behind`. A glint lasts `glint` seconds
+    // and a caption `caption`. The status line speaks at most once every
+    // `every` seconds, and the same words not again within `again`. A step
+    // inside `near` meters is said to be close, and a knock past `far` far.
+    cues: { ahead: 30 * DEG, behind: 150 * DEG, glint: 1.4, caption: 2.6, every: 3, again: 8, near: 4, far: 25 },
+
+    // EVERY WORD A VISITOR READS OR IS READ ONCE THE NIGHT HAS BEGUN, in one
+    // place, so a copy edit touches one block and one test holds the house
+    // style (tests/nightmare-cues). The cards' own words are in the page.
+    words: {
+        look: {
+            touch: 'Drag to look around. Turn all the way around.',
+            locked: 'Move the mouse to look around. Turn all the way around.',
+            lockable: 'Click the view to look around with the mouse, or use the arrow keys.',
+            keys: 'Use the arrow keys to look around. Turn all the way around.',
+            again: 'Click the view to look around again.'
+        },
+        feed: {
+            touch: 'Your fire is low. Look at it and hold the fire button to add a log.',
+            desktop: 'Your fire is low. Look at it and hold Space or the mouse button to add a log.'
+        },
+        listen: 'Listen. Something is out there. Find it with your light.',
+        rule: 'It cannot move while your light is on it.',
+        away: 'Now look away.',
+        back: 'Look back.',
+        leaves: 'Listen for the leaves. That is how you will find them.',
+        cues: {
+            step: {
+                ahead: 'Leaves crunch, ahead.', left: 'Leaves crunch, to your left.',
+                right: 'Leaves crunch, to your right.', behind: 'Leaves crunch, behind you.'
+            },
+            stepNear: {
+                ahead: 'Leaves crunch, close ahead.', left: 'Leaves crunch, close on your left.',
+                right: 'Leaves crunch, close on your right.', behind: 'Leaves crunch, close behind you.'
+            },
+            knock: {
+                ahead: 'A knock on wood, ahead.', left: 'A knock on wood, to your left.',
+                right: 'A knock on wood, to your right.', behind: 'A knock on wood, behind you.'
+            },
+            knockFar: {
+                ahead: 'A knock on wood, far ahead.', left: 'A knock on wood, far to your left.',
+                right: 'A knock on wood, far to your right.', behind: 'A knock on wood, far behind you.'
+            },
+            snap: {
+                ahead: 'A twig snaps, ahead.', left: 'A twig snaps, to your left.',
+                right: 'A twig snaps, to your right.', behind: 'A twig snaps, behind you.'
+            },
+            breath: {
+                ahead: 'Breathing, ahead.', left: 'Breathing, on your left.',
+                right: 'Breathing, on your right.', behind: 'Breathing, behind you.'
+            }
+        },
+        status: {
+            dark: 'Night has fallen. Your flashlight is on.',
+            fed: 'A log is on the fire.',
+            low: 'The fire is burning low.',
+            out: 'The fire is out.',
+            held: 'Your light is on it. It has stopped.'
         }
     },
 
@@ -448,6 +621,16 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     // by as much as its first figure was moved.
     qa: {
         home: { yaw: 0, pitch: -8, fuel: 0.85, figures: [] },
+        // THE BRIGHTNESS CHECK (PRD 10.1): night, no fire, no flashlight,
+        // looking up into the bare trees against the sky. THE TREES, AND NOT
+        // A FIGURE, which is what the plan said: measured in a still, a
+        // figure by the night's own light is two gray levels of 255 at any
+        // distance, so "raise this until you can see it" would have had
+        // every visitor at the top of the slider and the night Steve
+        // approved brighter than he approved it. What the night's light
+        // does show is the trees against the sky, and that is what a screen
+        // that crushes its blacks loses.
+        calibrate: { name: 'calibrate', yaw: 24, pitch: 16, fuel: 0, figures: [] },
         proof: [
             // 1. At 30 m, in the beam.
             { name: 'thirty', follow: true, yaw: 18, pitch: 1, fuel: 0.7, figures: [{ bearing: 18, range: 30, pose: 'tilt' }] },

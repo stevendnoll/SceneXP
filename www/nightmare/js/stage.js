@@ -208,15 +208,22 @@ export function buildScene(config, { aspect = 16 / 9, mobile = false, shadows = 
     let brightness = N.brightness.start;
     let filled = true;
     let flashing = 0;
+    // How much of the last light is left, 1 (dusk) to 0 (night).
+    let dusk = 0;
 
     function applyNight() {
         const lit = filled ? brightness : 0;
-        fill.intensity = N.fill.intensity * lit;
+        const D = N.dusk;
+        // THE LAST LIGHT IS THE NIGHT'S OWN, STRONGER: the same cold fill
+        // and the same sky, and a fade to black that begins farther out.
+        fill.intensity = N.fill.intensity * lit * (1 + (D.fill - 1) * dusk);
+        const near = N.fade.near + (D.near - N.fade.near) * dusk;
+        const reach = N.fade.far + (D.far - N.fade.far) * dusk;
         // A flash shows the sky, and lets what stands far off show too.
-        const far = filled ? N.fade.far : lens.far * 4;
-        fade.near = filled ? N.fade.near : lens.far * 2;
+        const far = filled ? reach : lens.far * 4;
+        fade.near = filled ? near : lens.far * 2;
         fade.far = far + (lens.far - far) * Math.min(1, flashing);
-        sky.material.color.setScalar(brightness * (1 + B.skyGain * Math.min(1, flashing)));
+        sky.material.color.setScalar(brightness * (1 + (D.sky - 1) * dusk) * (1 + B.skyGain * Math.min(1, flashing)));
     }
 
     /** The fire for a fuel level: the rule's intensity, times `shimmer`
@@ -243,6 +250,12 @@ export function buildScene(config, { aspect = 16 / 9, mobile = false, shadows = 
         applyNight();
     }
 
+    /** How much of the last light is left, from 1 (dusk) to 0 (night). */
+    function setDusk(share) {
+        dusk = Math.max(0, Math.min(1, share));
+        applyNight();
+    }
+
     /** A flare over the clearing, lit or not. */
     function setFlare(on) {
         flare.intensity = on ? flareIntensity(config) : 0;
@@ -256,7 +269,7 @@ export function buildScene(config, { aspect = 16 / 9, mobile = false, shadows = 
     }
 
     applyNight();
-    return { scene, camera, fade, sky, torch, fire, fill, flare, flash, setFire, setTorch, setBrightness, setFill, setFlare, setFlash };
+    return { scene, camera, fade, sky, torch, fire, fill, flare, flash, setFire, setTorch, setBrightness, setFill, setDusk, setFlare, setFlash };
 }
 
 /**

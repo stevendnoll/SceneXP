@@ -97,7 +97,7 @@
     <title>The Tree Line | SceneXP</title>
 
     <link rel="preload" href="../shared/css/styles-1.0.0.min.css?v=7" as="style">
-    <link rel="preload" href="css/experience.min.css?v=2" as="style">
+    <link rel="preload" href="css/experience.min.css?v=3" as="style">
     <link rel="modulepreload" href="../lib/three/r186/three.min.js">
     <!-- BEGIN generated modulepreload (npm run build): every module this page imports, fetched at once -->
     <link rel="modulepreload" href="js/main.min.js">
@@ -114,16 +114,22 @@
     <link rel="modulepreload" href="js/qa.min.js">
     <link rel="modulepreload" href="js/audio.min.js">
     <link rel="modulepreload" href="js/sound.min.js">
+    <link rel="modulepreload" href="js/night.min.js">
+    <link rel="modulepreload" href="js/fire.min.js">
+    <link rel="modulepreload" href="js/lesson.min.js">
+    <link rel="modulepreload" href="js/cues.min.js">
+    <link rel="modulepreload" href="js/hud.min.js">
     <link rel="modulepreload" href="../shared/js/resolution-1.0.0.min.js">
     <link rel="modulepreload" href="js/light.min.js">
     <link rel="modulepreload" href="js/carving.min.js">
     <link rel="modulepreload" href="js/air.min.js">
+    <link rel="modulepreload" href="js/watchers.min.js">
     <!-- END generated modulepreload -->
 
     <link rel="icon" type="image/svg+xml" href="favicon.svg?v=1">
 
     <link rel="stylesheet" href="../shared/css/styles-1.0.0.min.css?v=7">
-    <link rel="stylesheet" href="css/experience.min.css?v=2">
+    <link rel="stylesheet" href="css/experience.min.css?v=3">
 
     <!-- When JS is off, the 3D scene can't run: swap in a static fallback layout.
          A <noscript> <link> is CSP-safe (no inline styles). -->
@@ -173,24 +179,80 @@
 
     <canvas id="game-canvas" role="img" aria-label="A small campfire in a clearing at night, with bare trees all around it"></canvas>
 
-    <!-- HOW TO LOOK ROUND, in one line, for as long as a visitor has not
-         (js/main.js hintFor). Empty and hidden until the card is put away,
-         and said politely to a screen reader when it changes. -->
+    <!-- WHAT IS WRITTEN OVER THE NIGHT (js/hud.js). Empty and hidden until a
+         night begins. -->
+    <div id="hud" class="nm-hud hidden">
+        <button id="pause-btn" class="nm-round nm-pause" type="button" aria-label="Pause">
+            <span class="nm-bars" aria-hidden="true"></span>
+        </button>
+
+        <!-- SOUND YOU CAN SEE (js/cues.js): a glint on the side a sound came
+             from, and its words. For the eye only. The status line below
+             says the same to a screen reader, more slowly. -->
+        <div id="glint-ahead" class="nm-glint nm-glint-ahead" aria-hidden="true"></div>
+        <div id="glint-right" class="nm-glint nm-glint-right" aria-hidden="true"></div>
+        <div id="glint-behind" class="nm-glint nm-glint-behind" aria-hidden="true"></div>
+        <div id="glint-left" class="nm-glint nm-glint-left" aria-hidden="true"></div>
+        <p id="caption" class="nm-caption hidden" aria-hidden="true"></p>
+
+        <!-- The ring that fills while a log is put on the fire. -->
+        <div id="feed-ring" class="nm-ring hidden" aria-hidden="true"></div>
+
+        <!-- For a thumb. Shown on touch screens only (css/experience.css). -->
+        <div class="nm-thumbs">
+            <button id="behind-btn" class="nm-round nm-thumb" type="button" aria-label="Look behind you">Behind</button>
+            <button id="act-btn" class="nm-round nm-thumb nm-act" type="button" aria-label="Hold to put a log on the fire">Fire</button>
+        </div>
+    </div>
+
+    <!-- THE LESSON'S ONE LINE (js/lesson.js), said politely to a screen
+         reader when it changes. Empty and hidden until there is something
+         to say. -->
     <p id="look-hint" class="nm-hint hidden" role="status" aria-live="polite"></p>
 
-    <!-- THE ONE CARD, FOR NOW: what this is, and that it is not finished. A
-         real dialog, hidden with display:none until the scene is built
-         (css/experience.css), and not shown at all over a frame held for a
-         capture on a local address (js/qa.js). -->
-    <div id="notice-card" class="nm-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="notice-title" aria-describedby="notice-premise">
+    <!-- EVERYTHING ELSE THAT HAPPENS, for a screen reader: the night
+         falling, a log going on, and each sound's words (js/cues.js), never
+         more often than every few seconds. -->
+    <p id="status-line" class="sr-only" role="status" aria-live="polite"></p>
+
+    <!-- THE WELCOME (PRD 10.1). A real dialog, hidden with display:none
+         until the scene is built (css/experience.css), and not shown at all
+         over a frame held for a capture on a local address (js/qa.js).
+         NOTHING MAKES A SOUND until one of the first two buttons is pressed,
+         and each says that it will. -->
+    <div id="welcome-card" class="nm-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="welcome-title" aria-describedby="welcome-premise">
         <div class="nm-card">
             <p class="nm-eyebrow">A night in the woods</p>
-            <h2 id="notice-title" class="nm-title">The Tree Line</h2>
-            <p id="notice-premise" class="nm-premise">You have found this one early. The fire is lit and the woods are standing, and the rest of the night is still being built. You are welcome to sit and look around, and please come back soon.</p>
-            <div class="nm-actions">
-                <button id="notice-look-btn" class="nm-primary" type="button">Look at the camp</button>
+            <h2 id="welcome-title" class="nm-title">The Tree Line</h2>
+            <p id="welcome-premise" class="nm-premise">Your fire is lit and your flashlight works. Something in the trees would like to come closer, and it cannot move while there is light on it. Keep the fire fed, keep your light moving, and stay until morning.</p>
+            <p class="nm-note">This one is meant to be frightening. Expect darkness, sudden sounds, and things that stand very still.</p>
+            <div class="nm-field">
+                <label for="brightness" class="nm-label">Brightness</label>
+                <input id="brightness" class="nm-slider" type="range" min="0.5" max="2.2" step="0.05" value="1" aria-describedby="brightness-help">
+                <p id="brightness-help" class="nm-help">Raise this until you can just make out the trees against the sky.</p>
             </div>
-            <a id="notice-home-link" class="nm-link" href="/">Back to SceneXP</a>
+            <div class="nm-actions nm-stack">
+                <button id="begin-headphones-btn" class="nm-primary" type="button">Begin with headphones</button>
+                <button id="begin-speakers-btn" class="nm-quiet" type="button">Begin with speakers</button>
+                <button id="begin-silent-btn" class="nm-quiet" type="button">Begin without sound</button>
+            </div>
+            <p class="nm-host">We suggest headphones, a dark room, and a little courage.</p>
+            <p class="nm-help">You have found this one early. The night has its beginning, and its ending is still being built.</p>
+            <a id="welcome-home-link" class="nm-link" href="/">Back to SceneXP</a>
+        </div>
+    </div>
+
+    <!-- THE PAUSE. Escape, the button at the top, letting the mouse go, or
+         leaving the tab all bring it. -->
+    <div id="pause-card" class="nm-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title" aria-describedby="pause-words">
+        <div class="nm-card">
+            <h2 id="pause-title" class="nm-title">Paused</h2>
+            <p id="pause-words" class="nm-premise">The night will wait for you.</p>
+            <div class="nm-actions nm-stack">
+                <button id="resume-btn" class="nm-primary" type="button">Resume</button>
+                <button id="restart-btn" class="nm-quiet" type="button">Start over</button>
+            </div>
+            <a id="pause-home-link" class="nm-link" href="/">Back to SceneXP</a>
         </div>
     </div>
 

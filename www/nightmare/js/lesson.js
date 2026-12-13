@@ -1,0 +1,134 @@
+// © 2026 Continuum Commerce LLC. MIT licensed.
+/**
+ * lesson.js - the lesson (PRD 4.2 and 4.3, PLANNING 12). Pure: a small
+ * state machine over facts, as the Titans' teach.js is.
+ *
+ * THE FIRST ENCOUNTER IS THE WHOLE TUTORIAL. At dusk a visitor learns to
+ * look round and to feed the fire, which is honest because the fire really
+ * is low. Then the light goes, something walks in the leaves behind them,
+ * and four lines teach the rule by letting them try it:
+ *
+ *   1. "It cannot move while your light is on it."   (they have found it)
+ *   2. "Now look away."                               (they have held it)
+ *   3. "Look back."                                   (it has stepped)
+ *   4. "Listen for the leaves. That is how you will find them."
+ *
+ * After that there are no more words. ONE LINE AT A TIME, and each goes
+ * when what it asked for has been done, so nothing is ever read that is
+ * already known.
+ *
+ * NOBODY IS HELD AT A LINE FOR EVER. Looking and feeding each give up after
+ * a while and let the night fall, and a visitor who looks away before being
+ * told to is simply a line ahead.
+ *
+ * The steps: 'look', 'feed', 'fall' (night is falling, nothing is said),
+ * 'wait' (dark, nothing yet), 'listen', 'rule', 'away', 'back', 'leaves',
+ * 'done'.
+ */
+
+/** A lesson, about to begin. `skip` is a visitor who has had it. */
+export function createLesson({ skip = false } = {}) {
+    return {
+        step: skip ? 'done' : 'look',
+        // Seconds in this step, seconds the figure has been held in it, and
+        // steps heard since it was last held.
+        age: 0,
+        heldFor: 0,
+        steps: 0,
+        // Whether the night may fall.
+        nightfall: Boolean(skip)
+    };
+}
+
+function go(lesson, step) {
+    lesson.step = step;
+    lesson.age = 0;
+    lesson.heldFor = 0;
+    lesson.steps = 0;
+}
+
+/**
+ * One frame. `facts` is `{ turned, held, events }`: how far the visitor has
+ * turned the view in all (radians), whether any figure is held just now,
+ * and this frame's events. `T` is the config's `lesson`.
+ */
+export function stepLesson(lesson, facts, dt, T) {
+    if (lesson.step === 'done') return lesson;
+    lesson.age += dt;
+    const events = facts.events || [];
+    const saw = (type) => events.some((event) => event.type === type);
+    const stepped = events.filter((event) => event.type === 'step').length;
+
+    switch (lesson.step) {
+        case 'look':
+            if (facts.turned >= T.turn || lesson.age >= T.lookFor) go(lesson, 'feed');
+            break;
+        case 'feed':
+            if (saw('fed') || lesson.age >= T.feedFor) {
+                lesson.nightfall = true;
+                go(lesson, 'fall');
+            }
+            break;
+        case 'fall':
+            if (saw('torch-on')) go(lesson, 'wait');
+            break;
+        case 'wait':
+            // Found before it was heard: straight to the rule.
+            if (facts.held) go(lesson, 'rule');
+            else if (stepped) go(lesson, 'listen');
+            break;
+        case 'listen':
+            if (facts.held) go(lesson, 'rule');
+            break;
+        case 'rule':
+            if (facts.held) {
+                lesson.heldFor += dt;
+                lesson.steps = 0;
+                if (lesson.heldFor >= T.ruleFor) go(lesson, 'away');
+            } else {
+                // Looked away before being asked to.
+                lesson.steps += stepped;
+                if (lesson.steps >= T.steps) go(lesson, 'back');
+            }
+            break;
+        case 'away':
+            if (facts.held) lesson.steps = 0;
+            else lesson.steps += stepped;
+            if (lesson.steps >= T.steps) go(lesson, 'back');
+            break;
+        case 'back':
+            if (facts.held) go(lesson, 'leaves');
+            break;
+        case 'leaves':
+            if (lesson.age >= T.lastFor) go(lesson, 'done');
+            break;
+        default:
+            break;
+    }
+    // The night falls whatever the lesson is doing once it has been asked.
+    if (saw('nightfall')) lesson.nightfall = true;
+    return lesson;
+}
+
+/**
+ * The line for this step, or nothing. `device` is `{ mobile, canLock,
+ * locked }`, since how to look and what to hold depend on what is in the
+ * visitor's hand. `words` is the config's `words`.
+ */
+export function promptFor(lesson, device, words) {
+    switch (lesson.step) {
+        case 'look':
+            if (device.mobile) return words.look.touch;
+            if (device.canLock && device.locked) return words.look.locked;
+            if (device.canLock) return words.look.lockable;
+            return words.look.keys;
+        case 'feed':
+            return device.mobile ? words.feed.touch : words.feed.desktop;
+        case 'listen': return words.listen;
+        case 'rule': return words.rule;
+        case 'away': return words.away;
+        case 'back': return words.back;
+        case 'leaves': return words.leaves;
+        default: return '';
+    }
+}

@@ -77,6 +77,13 @@ export const HEARD = Object.freeze({
     pop: 'pop'
 });
 
+/** What the visitor does that is heard: each event's voice, and where it
+ *  is made (`'fire'`, or null for in the hand). */
+export const OWN = Object.freeze({
+    'torch-on': Object.freeze({ voice: 'click', at: null }),
+    fed: Object.freeze({ voice: 'log', at: 'fire' })
+});
+
 /** The event kinds that make a sound, and so must each be drawn or
  *  captioned too. */
 export const SOUNDING = Object.freeze(Object.keys(HEARD));
@@ -181,9 +188,17 @@ export function cueOf(voice, at, listener, S, { rng = Math.random, after = 0, bu
  * place, and whose voice has waited out its `gap`. `events` are
  * `{ type, at: [x, y, z] }`. `time` is the night's clock, for the gaps.
  */
-export function hear(hearing, events, listener, S, { time = 0, rng = Math.random } = {}) {
+export function hear(hearing, events, listener, S, { time = 0, rng = Math.random, fire = null } = {}) {
     const cues = [];
     for (const event of events) {
+        // The visitor's own: the flashlight's switch in the hand, and a log
+        // going on, at the fire.
+        const own = event ? OWN[event.type] : null;
+        if (own) {
+            const cue = cueOf(own.voice, own.at === 'fire' ? fire : null, listener, S, { rng });
+            if (cue) cues.push(cue);
+            continue;
+        }
         if (!event || !event.at || !HEARD[event.type]) continue;
         const distance = Math.hypot(event.at[0] - listener.x, event.at[1] - listener.y, event.at[2] - listener.z);
         const voice = voiceFor(event.type, distance, S);

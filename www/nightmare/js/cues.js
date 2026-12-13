@@ -1,0 +1,125 @@
+// © 2026 Continuum Commerce LLC. MIT licensed.
+/**
+ * cues.js - sound you can see (PRD 8.5, PLANNING 10.5). Pure.
+ *
+ * EVERY SOUND THAT CARRIES INFORMATION HAS A TWIN. A step behind the seat
+ * is also a soft glint along the bottom of the screen and the words "Leaves
+ * crunch, behind you." This is what makes the night playable on a muted
+ * phone, and by a visitor who cannot hear. The same words go to a polite
+ * status line for a screen reader, the nearest thing first, and never more
+ * often than every few seconds, because a figure walking is a step a
+ * second and nobody can listen to that read aloud.
+ *
+ * A SIDE IS A SIDE OF THE VIEW: ahead within thirty degrees of where it
+ * points, behind past a hundred and fifty, and left or right between. So
+ * as the visitor turns toward a sound its glint comes round to the front
+ * and is gone, which is the same thing the headphones say.
+ *
+ * WHAT IS CUED: a step, a twig going, their knock, breath. Not the tick of
+ * a figure caught by the light, which is drawn: it is standing in the beam.
+ * Not the fire's own cracking, which says nothing.
+ */
+
+/** The sides a cue can be on. */
+export const SIDES = Object.freeze(['ahead', 'right', 'behind', 'left']);
+
+/** Where a point is from the view, in radians: positive to the right, and
+ *  PI behind. `listener` is `{ x, z, yaw }`. */
+export function bearingFrom(at, listener) {
+    const dx = at[0] - listener.x;
+    const dz = at[2] - listener.z;
+    const right = dx * Math.cos(listener.yaw) + dz * Math.sin(listener.yaw);
+    const ahead = dx * Math.sin(listener.yaw) - dz * Math.cos(listener.yaw);
+    return Math.atan2(right, ahead);
+}
+
+/** The side a bearing is on. `Q` is the config's `cues`. */
+export function sideOf(bearing, Q) {
+    const off = Math.abs(bearing);
+    if (off <= Q.ahead) return 'ahead';
+    if (off >= Q.behind) return 'behind';
+    return bearing > 0 ? 'right' : 'left';
+}
+
+/** Which set of words an event has at a distance, or null if it is not
+ *  cued. */
+export function wordsKey(type, distance, Q) {
+    if (type === 'step') return distance < Q.near ? 'stepNear' : 'step';
+    if (type === 'knock') return distance > Q.far ? 'knockFar' : 'knock';
+    if (type === 'snap' || type === 'breath') return type;
+    return null;
+}
+
+/**
+ * An event's cue from where the view points now: `{ type, side, words,
+ * strength, distance }`, or null if the event says nothing. `strength` is 1
+ * at the seat and falls to a fifth at forty meters. `words` is the config's
+ * `words.cues`.
+ */
+export function cueFor(event, listener, Q, words) {
+    if (!event || !event.at) return null;
+    const distance = Math.hypot(event.at[0] - listener.x, event.at[2] - listener.z);
+    const key = wordsKey(event.type, distance, Q);
+    if (!key || !words[key]) return null;
+    const side = sideOf(bearingFrom(event.at, listener), Q);
+    return {
+        type: event.type,
+        side,
+        words: words[key][side],
+        strength: Math.max(0.2, Math.min(1, 1 - 0.8 * distance / 40)),
+        distance
+    };
+}
+
+/** The cues' state: each side's glint, the caption, and what the status
+ *  line last said. */
+export function createCues() {
+    return {
+        glints: { ahead: 0, right: 0, behind: 0, left: 0 },
+        caption: '',
+        captionFor: 0,
+        // Seconds since the status line spoke, what it said, and what is
+        // waiting to be said.
+        quiet: Infinity,
+        said: '',
+        saidAgo: Infinity,
+        waiting: null
+    };
+}
+
+/**
+ * One frame. Returns `{ glints, caption, say }`: each side's glint from 0
+ * to 1, the caption to show (or ''), and words for the status line this
+ * frame (or '').
+ */
+export function stepCues(cues, events, listener, dt, Q, words) {
+    for (const side of SIDES) cues.glints[side] = Math.max(0, cues.glints[side] - dt / Q.glint);
+    cues.captionFor = Math.max(0, cues.captionFor - dt);
+    if (cues.captionFor <= 0) cues.caption = '';
+    cues.quiet += dt;
+    cues.saidAgo += dt;
+
+    for (const event of events) {
+        const cue = cueFor(event, listener, Q, words);
+        if (!cue) continue;
+        cues.glints[cue.side] = Math.max(cues.glints[cue.side], cue.strength);
+        cues.caption = cue.words;
+        cues.captionFor = Q.caption;
+        // The nearest thing waits to be said.
+        if (!cues.waiting || cue.distance < cues.waiting.distance) cues.waiting = cue;
+    }
+
+    let say = '';
+    if (cues.waiting && cues.quiet >= Q.every) {
+        const next = cues.waiting;
+        cues.waiting = null;
+        // The same words are not read out again and again.
+        if (next.words !== cues.said || cues.saidAgo >= Q.again) {
+            say = next.words;
+            cues.said = say;
+            cues.saidAgo = 0;
+            cues.quiet = 0;
+        }
+    }
+    return { glints: cues.glints, caption: cues.caption, say };
+}

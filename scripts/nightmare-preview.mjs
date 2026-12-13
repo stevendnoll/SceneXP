@@ -150,6 +150,8 @@ function shoot(world, staged, w, h, { fill = true } = {}) {
     built.setTorch(staged.torch, staged.dim === undefined ? 1 : staged.dim);
     built.setFlare(staged.flare);
     built.setFill(fill);
+    built.setDusk(staged.dusk || 0);
+    built.setBrightness(staged.brightness === undefined ? C.night.brightness.start : staged.brightness);
     built.setFlash(staged.flash ? 1 : 0);
     world.watchers.place(staged.figures);
     world.fire.update(0, staged.fuel, { still: true });
@@ -295,6 +297,31 @@ async function drawFull(world) {
     }
 }
 
+// ---- dusk.png --------------------------------------------------------------------
+
+/** The opening (TASKS N3): the camp in the last light, the light going, and
+ *  the brightness check's figure at twelve meters by the night alone. */
+async function drawDusk(world) {
+    const H = 420;
+    const w = Math.round(H * WIDE);
+    const home = { ...frameOf(world, 'home'), fuel: C.fuel.start, torch: false };
+    const check = { ...stageProof(C.qa.calibrate, world.woods, C), torch: false };
+    const DEG = Math.PI / 180;
+    const B = C.night.brightness;
+    const cells = [
+        { ...home, dusk: 1 },
+        { ...home, dusk: 1, yaw: 150 * DEG, pitch: 2 * DEG },
+        { ...home, dusk: 0.5 },
+        { ...home, dusk: 0 },
+        { ...check, brightness: B.least },
+        { ...check, brightness: B.start },
+        { ...check, brightness: (B.start + B.most) / 2 },
+        { ...check, brightness: B.most }
+    ].map((frame) => shoot(world, frame, w, H));
+    const file = await writeSheet('dusk.png', cells, w, H, 2);
+    console.log(`dusk: home at dusk, behind at dusk, half gone, night before the flashlight, then the brightness check at its least, its start, half way up and its most -> ${file}`);
+}
+
 // ---- camp.png --------------------------------------------------------------------
 
 async function drawCamp(world) {
@@ -430,5 +457,6 @@ if (want('proof')) {
 if (want('camp')) await drawCamp(world);
 if (want('night')) await drawNight(world);
 if (want('air')) await drawAir(world);
+if (want('dusk')) await drawDusk(world);
 if (want('full')) await drawFull(world);
 console.log(`done in ${((Date.now() - started) / 1000).toFixed(1)} s`);

@@ -65,7 +65,9 @@ export function isQaHost(location = (typeof window !== 'undefined' ? window.loca
  *  into the config's frames, or null. Angles are degrees, or null. */
 export const NO_QA = Object.freeze({
     proof: null, yaw: null, pitch: null, fuel: null, brightness: null,
-    torch: true, fill: true, shadows: true, stats: false, board: false, listen: null
+    torch: true, fill: true, shadows: true, stats: false, board: false, listen: null,
+    // The night's seed, and whether the lesson is given (TASKS N3).
+    seed: null, lesson: true
 });
 
 const LISTEN = ['headphones', 'speakers'];
@@ -101,6 +103,9 @@ export function qaOptions(search, config) {
     if (params.has('stats')) out.stats = true;
     if (params.has('board')) out.board = true;
     if (LISTEN.includes(params.get('listen'))) out.listen = params.get('listen');
+    const seed = numberOf(params.get('seed'));
+    if (seed !== null && Number.isInteger(seed) && seed >= 0) out.seed = seed;
+    if (params.get('lesson') === 'off') out.lesson = false;
     return out;
 }
 

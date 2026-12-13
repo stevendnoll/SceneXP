@@ -324,6 +324,52 @@ describe('the night', () => {
         expect(built.fade.far).toBe(C.night.fade.far);
     });
 
+    test('THE LAST LIGHT is the night\'s own, stronger: the fill, the sky and how far the eye sees, and no lamp at all', () => {
+        const N = C.night;
+        const torch = built.torch.intensity;
+        const fire = built.fire.intensity;
+        built.setDusk(1);
+        expect(built.fill.intensity).toBeCloseTo(N.fill.intensity * N.dusk.fill, 12);
+        expect(built.sky.material.color.r).toBeCloseTo(N.dusk.sky, 12);
+        expect(built.fade.near).toBe(N.dusk.near);
+        expect(built.fade.far).toBe(N.dusk.far);
+        // It holds nobody: the lamps the rule counts are untouched.
+        expect(built.torch.intensity).toBe(torch);
+        expect(built.fire.intensity).toBe(fire);
+        // Half gone is half way, and gone is the night exactly.
+        built.setDusk(0.5);
+        expect(built.fill.intensity).toBeCloseTo(N.fill.intensity * (1 + (N.dusk.fill - 1) / 2), 12);
+        expect(built.fade.near).toBeCloseTo((N.fade.near + N.dusk.near) / 2, 12);
+        built.setDusk(0);
+        expect(built.fill.intensity).toBeCloseTo(N.fill.intensity, 12);
+        expect(built.sky.material.color.r).toBeCloseTo(1, 12);
+        expect(built.fade.near).toBe(N.fade.near);
+        expect(built.fade.far).toBe(N.fade.far);
+        // Held to its range.
+        built.setDusk(7);
+        expect(built.fill.intensity).toBeCloseTo(N.fill.intensity * N.dusk.fill, 12);
+        built.setDusk(-3);
+        expect(built.fill.intensity).toBeCloseTo(N.fill.intensity, 12);
+    });
+
+    test('dusk is dim and can be seen into: several times the night, and far short of day', () => {
+        const N = C.night;
+        expect(N.dusk.fill).toBeGreaterThan(4);
+        expect(N.dusk.fill * N.fill.intensity).toBeLessThan(1);
+        expect(N.dusk.near).toBeGreaterThan(N.fade.near);
+        expect(N.dusk.far).toBeLessThanOrEqual(C.lens.far);
+        // The visitor's brightness still scales it, and a flash still shows through it.
+        built.setDusk(1);
+        built.setBrightness(1.5);
+        expect(built.fill.intensity).toBeCloseTo(N.fill.intensity * N.dusk.fill * 1.5, 12);
+        built.setBrightness(1);
+        built.setFlash(1);
+        expect(built.fade.far).toBe(C.lens.far);
+        built.setFlash(0);
+        built.setDusk(0);
+        expect(built.fade.far).toBe(N.fade.far);
+    });
+
     test('the sky is behind everything, darker at the horizon than overhead, and takes no fade', () => {
         const { sky } = built;
         expect(sky.material.fog).toBe(false);

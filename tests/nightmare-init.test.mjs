@@ -4,12 +4,12 @@
  * furniture.
  *
  * Two parts. main.js boots under the DOM and THREE stubs: it loads, opens
- * on its one card, lets the visitor look round once the card is away, says
- * how in one line for as long as they have not, ticks, falls back without
- * WebGL 2, and stages whichever of the look proof's frames a local address
- * asks for, with nothing over it, for a capture. And the page carries what
- * the scene and the site need from it, the half nobody looks at in a
- * browser.
+ * on the welcome card over the camp at dusk, ticks, falls back without
+ * WebGL 2, stays silent until asked, and stages whichever of the look
+ * proof's frames or the sound board a local address asks for, with nothing
+ * over it. And the page carries what the scene and the site need from it,
+ * the half nobody looks at in a browser. The night itself, from the first
+ * press to the first figure, is tests/nightmare-main.
  *
  * The scene is unlisted (tests/directory.test.mjs UNRELEASED), and this
  * suite holds the page's own half of that bargain.
@@ -99,135 +99,44 @@ describe('main.js, booted without a browser', () => {
         fire(dom.documentStub, 'visibilitychange');
     };
 
-    test('it loads, puts the loading screen away, and opens on its one card', async () => {
+    test('it loads, puts the loading screen away, and opens on the welcome, over the camp in the last light', async () => {
         await boot();
         const state = main.getState();
-        expect(state.phase).toBe('notice');
+        expect(state.phase).toBe('welcome');
         expect(dom.el('loading-screen').classList.contains('hidden')).toBe(true);
-        expect(dom.el('notice-card').classList.contains('hidden')).toBe(false);
+        expect(dom.el('welcome-card').classList.contains('hidden')).toBe(false);
+        expect(dom.el('pause-card').classList.contains('hidden')).toBe(true);
+        expect(dom.el('hud').classList.contains('hidden')).toBe(true);
         expect(dom.el('load-status').textContent).toBe('Ready');
         // The woods are all there, and nobody is in them.
         expect(state.trunks).toBe(CONFIG.woods.near.count + CONFIG.woods.far.count);
         expect(state.treeTriangles).toBeGreaterThan(10000);
         expect(state.figures).toBe(0);
-        expect(state.frame.name).toBe(undefined);
-        expect(state.frame.figures).toEqual([]);
-        expect(state.frame.fuel).toBe(CONFIG.qa.home.fuel);
+        // Dusk: the fire low, the flashlight off, and no night yet.
+        expect(state.frame).toMatchObject({ name: 'welcome', fuel: CONFIG.fuel.start, torch: false, dusk: 1, figures: [] });
+        expect(state.night).toBe(null);
+        expect(state.mode).toBe('none');
         expect(dom.loops).toHaveLength(1);
         // The view starts at home, and no readout is over a visitor's page.
         expect(state.view.yaw).toBeCloseTo(CONFIG.qa.home.yaw * DEG, 12);
         expect(state.view.pitch).toBeCloseTo(CONFIG.qa.home.pitch * DEG, 12);
         expect(state.stats).toBe(null);
+        // Both cards know the way home.
+        expect(dom.el('welcome-home-link').getAttribute('href')).toBe(CONFIG.site.home.path);
+        expect(dom.el('pause-home-link').getAttribute('href')).toBe(CONFIG.site.home.path);
     });
 
-    test('behind the card the view does not turn, and nothing is said about turning it', async () => {
+    test('behind the card the view does not turn, the night has not begun, and nothing is said', async () => {
         await boot();
         const before = main.getState().view;
         key('keydown', 'ArrowRight');
+        key('keydown', 'Escape');
         tick(20);
         expect(main.getState().view).toEqual(before);
-        expect(main.getState().hint).toBe('');
+        expect(main.getState().phase).toBe('welcome');
+        expect(main.getState().prompt).toBe('');
+        expect(main.getState().night).toBe(null);
         expect(dom.el('look-hint').classList.contains('hidden')).toBe(true);
-    });
-
-    test('the card\'s button puts it away, the view is the visitor\'s, and the way back goes home', async () => {
-        await boot();
-        dom.el('notice-look-btn').click();
-        expect(dom.el('notice-card').classList.contains('hidden')).toBe(true);
-        expect(main.getState().phase).toBe('looking');
-        expect(dom.el('notice-home-link').getAttribute('href')).toBe(CONFIG.site.home.path);
-        const before = main.getState().view.yaw;
-        key('keydown', 'ArrowRight');
-        tick(20);
-        expect(main.getState().view.yaw).toBeGreaterThan(before);
-        key('keyup', 'ArrowRight');
-        const after = main.getState().view.yaw;
-        tick(10);
-        expect(main.getState().view.yaw).toBe(after);
-    });
-
-    test('a visitor is told how to look round until they have, in the words for their device', async () => {
-        // A desktop whose browser hands over no mouse: the keys.
-        await boot();
-        dom.el('notice-look-btn').click();
-        tick();
-        expect(main.getState().hint).toBe('Use the arrow keys to look around.');
-        expect(dom.el('look-hint').textContent).toBe('Use the arrow keys to look around.');
-        expect(dom.el('look-hint').classList.contains('hidden')).toBe(false);
-        // Having turned a fair way, they know, and the line goes.
-        key('keydown', 'ArrowLeft');
-        tick(40);
-        expect(main.getState().turned).toBeGreaterThan(main.KNOWS_HOW);
-        expect(main.getState().hint).toBe('');
-        expect(dom.el('look-hint').classList.contains('hidden')).toBe(true);
-
-        // A phone: a finger.
-        await boot({ touch: true });
-        dom.el('notice-look-btn').click();
-        tick();
-        expect(main.getState().hint).toBe('Drag to look around.');
-    });
-
-    test('on a desktop the button\'s press asks for the mouse, and the words follow what happens to it', async () => {
-        await boot({ lockable: true });
-        expect(dom.asked).toBe(0);
-        dom.el('notice-look-btn').click();
-        expect(dom.asked).toBe(1);
-        tick();
-        // Asked for and not yet given.
-        expect(main.getState().hint).toMatch(/^Click the view to look around with the mouse/);
-        lock();
-        tick();
-        expect(main.getState().view.locked).toBe(true);
-        expect(main.getState().hint).toMatch(/^Move the mouse to look around\. Press Escape/);
-        fire(dom.documentStub, 'mousemove', { movementX: 400, movementY: 0 });
-        tick();
-        expect(main.getState().view.yaw).toBeCloseTo(CONFIG.qa.home.yaw * DEG + 400 * CONFIG.aim.mouse, 9);
-        expect(main.getState().hint).toBe('');
-        // They let the mouse go: told how to get it back, and a click does.
-        lock(false);
-        tick();
-        expect(main.getState().hint).toBe('Click the view to look around again.');
-        fire(dom.el('game-canvas'), 'mousedown', { button: 0 });
-        expect(dom.asked).toBe(2);
-        lock();
-        tick();
-        expect(main.getState().hint).toBe('');
-    });
-
-    test('a phone is never asked for a mouse', async () => {
-        await boot({ touch: true, lockable: true });
-        dom.el('notice-look-btn').click();
-        expect(dom.asked).toBe(0);
-        expect(main.getState().mobile).toBe(true);
-        expect(dom.documentStub.body.classList.contains('is-touch')).toBe(true);
-        // A finger turns the view.
-        const canvas = dom.el('game-canvas');
-        const before = main.getState().view.yaw;
-        fire(canvas, 'pointerdown', { pointerId: 1, pointerType: 'touch', clientX: 100, clientY: 100 });
-        fire(canvas, 'pointermove', { pointerId: 1, pointerType: 'touch', clientX: 200, clientY: 100 });
-        tick();
-        expect(main.getState().view.yaw).toBeCloseTo(before + 100 * CONFIG.aim.touch, 9);
-    });
-
-    test('the words for every case, and none when there is nothing to say', async () => {
-        await boot();
-        const say = (extra) => main.hintFor({ looking: true, mobile: false, canLock: true, locked: false, turned: 0, wasLocked: false, ...extra });
-        expect(say({ looking: false })).toBe('');
-        expect(say({ mobile: true })).toBe('Drag to look around.');
-        expect(say({ mobile: true, turned: 1 })).toBe('');
-        expect(say({})).toBe('Click the view to look around with the mouse, or use the arrow keys.');
-        expect(say({ locked: true })).toBe('Move the mouse to look around. Press Escape to let go.');
-        expect(say({ locked: true, turned: 1, wasLocked: true })).toBe('');
-        expect(say({ turned: 1 })).toBe('');
-        // Having had the mouse and lost it is said however far they turned.
-        expect(say({ wasLocked: true, turned: 9 })).toBe('Click the view to look around again.');
-        expect(say({ canLock: false })).toBe('Use the arrow keys to look around.');
-        expect(say({ canLock: false, turned: 1 })).toBe('');
-        // House style: no dashes, no semicolons.
-        for (const words of [say({}), say({ locked: true }), say({ mobile: true }), say({ wasLocked: true }), say({ canLock: false })]) {
-            expect(words).not.toMatch(/[—–;]/);
-        }
     });
 
     test('it ticks: the fire shimmers and time goes by', async () => {
@@ -250,10 +159,10 @@ describe('main.js, booted without a browser', () => {
         await boot({ search: '?proof=3&shadows=off&fuel=0&stats&yaw=90' });
         const state = main.getState();
         expect(state.proof).toBe(null);
-        expect(state.phase).toBe('notice');
+        expect(state.phase).toBe('welcome');
         expect(state.figures).toBe(0);
         expect(state.shadows).toBe(true);
-        expect(state.frame.fuel).toBe(CONFIG.qa.home.fuel);
+        expect(state.frame.fuel).toBe(CONFIG.fuel.start);
         expect(state.view.yaw).toBeCloseTo(CONFIG.qa.home.yaw * DEG, 12);
         tick(60);
         expect(main.getState().stats).toBe(null);
@@ -266,7 +175,9 @@ describe('main.js, booted without a browser', () => {
             const state = main.getState();
             expect(state.proof).toBe(n - 1);
             expect(state.phase).toBe('looking');
-            expect(dom.el('notice-card').classList.contains('hidden')).toBe(true);
+            expect(dom.el('welcome-card').classList.contains('hidden')).toBe(true);
+            expect(dom.el('hud').classList.contains('hidden')).toBe(true);
+            expect(state.night).toBe(null);
             expect(state.frame.name).toBe(frame.name);
             expect(state.figures).toBe(frame.figures.length);
             expect(state.frame.flare).toBe(Boolean(frame.flare));
@@ -281,7 +192,8 @@ describe('main.js, booted without a browser', () => {
             tick(12);
             expect(main.getState().view.pitch).toBeGreaterThan(state.frame.pitch);
             // And nothing is written over a capture.
-            expect(main.getState().hint).toBe('');
+            expect(main.getState().prompt).toBe('');
+            expect(dom.el('look-hint').classList.contains('hidden')).toBe(true);
             main.__test__.dispose();
             dom.uninstall();
             dom = null;
@@ -332,11 +244,15 @@ describe('main.js, booted without a browser', () => {
 
     // ---- The sound (N2) -----------------------------------------------------
 
-    test('A VISITOR HEARS NOTHING: no audio context is ever made, whatever they press and however long they stay', async () => {
+    test('A VISITOR HEARS NOTHING UNTIL THEY ASK: no audio context behind the card, and none at all for "Begin without sound"', async () => {
         await boot({ search: '?board&listen=headphones' });
-        dom.el('notice-look-btn').click();
+        key('keydown', 'ArrowRight');
+        tick(120);
+        expect(dom.audio.contexts).toHaveLength(0);
+        dom.el('begin-silent-btn').click();
         key('keydown', 'ArrowRight');
         tick(240);
+        expect(main.getState().phase).toBe('playing');
         expect(dom.audio.contexts).toHaveLength(0);
         expect(main.getState().sound).toMatchObject({ mode: 'none', on: false, built: false, level: 0 });
         // And the board is not theirs to ask for: no panel, and the card
@@ -363,13 +279,16 @@ describe('main.js, booted without a browser', () => {
         expect(panel.getAttribute('aria-label')).toBe('Sound board');
         expect(main.getState().phase).toBe('looking');
         expect(main.getState().board).toEqual({ on: true, off: false, wind: 0, pending: 0 });
-        expect(dom.el('notice-card').classList.contains('hidden')).toBe(true);
+        expect(dom.el('welcome-card').classList.contains('hidden')).toBe(true);
+        // The camp as the board has always had it: night, and a good fire.
+        expect(main.getState().frame.fuel).toBe(CONFIG.qa.home.fuel);
+        expect(main.getState().night).toBe(null);
         // Nothing is written over it, and the arrow keys turn the view.
         const before = main.getState().view.yaw;
         key('keydown', 'ArrowRight');
         tick(20);
         expect(main.getState().view.yaw).toBeGreaterThan(before);
-        expect(main.getState().hint).toBe('');
+        expect(main.getState().prompt).toBe('');
         // Still silent: opening the board chooses nothing.
         expect(dom.audio.contexts).toHaveLength(0);
     });
@@ -558,7 +477,7 @@ describe('the page', () => {
 
     test('the build\'s list of modules names everything main.js imports', () => {
         const block = html.slice(html.indexOf('BEGIN generated modulepreload'), html.indexOf('END generated modulepreload'));
-        for (const name of ['main', 'config', 'woods', 'light', 'stage', 'woodsview', 'watcherview', 'fireview', 'carving', 'qa', 'look', 'air', 'airview', 'audio', 'sound']) {
+        for (const name of ['main', 'config', 'woods', 'light', 'stage', 'woodsview', 'watcherview', 'fireview', 'carving', 'qa', 'look', 'air', 'airview', 'audio', 'sound', 'night', 'fire', 'watchers', 'lesson', 'cues', 'hud']) {
             expect(block).toContain(`js/${name}.min.js`);
         }
         // The sound board is fetched only when a local address asks for it,
@@ -583,12 +502,56 @@ describe('the page', () => {
         expect(html).toContain('<p id="look-hint" class="nm-hint hidden" role="status" aria-live="polite"></p>');
     });
 
-    test('the card is a real dialog with a name, one filled button and a way home', () => {
-        expect(html).toMatch(/<div id="notice-card" class="nm-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="notice-title" aria-describedby="notice-premise">/);
-        expect(html).toContain('id="notice-title"');
-        expect(html).toContain('id="notice-premise"');
-        expect(html.match(/class="nm-primary"/g)).toHaveLength(1);
-        expect(html).toMatch(/<a id="notice-home-link" class="nm-link" href="\/">/);
+    test('each card is a real dialog with a name, one filled button and a way home', () => {
+        for (const name of ['welcome', 'pause']) {
+            const from = html.indexOf(`<div id="${name}-card"`);
+            expect(from).toBeGreaterThan(0);
+            const card = html.slice(from, html.indexOf('<!--', from + 1) > 0 ? html.indexOf('<!--', from + 1) : undefined);
+            expect(card).toMatch(new RegExp(`^<div id="${name}-card" class="nm-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="${name}-title" aria-describedby="${name}-\\w+">`));
+            expect(card).toContain(`id="${name}-title"`);
+            expect(card.match(/class="nm-primary"/g)).toHaveLength(1);
+            expect(card).toMatch(new RegExp(`<a id="${name}-home-link" class="nm-link" href="/">`));
+            for (const button of card.match(/<button[^>]*>/g)) expect(button).toContain('type="button"');
+        }
+    });
+
+    test('THE WELCOME SAYS WHAT IT IS BEFORE ANYTHING IS HEARD: the premise, the warning, and three ways to begin', () => {
+        const card = html.slice(html.indexOf('<div id="welcome-card"'), html.indexOf('<div id="pause-card"'));
+        expect(card).toContain('Something in the trees would like to come closer, and it cannot move while there is light on it.');
+        expect(card).toContain('This one is meant to be frightening.');
+        const buttons = [...card.matchAll(/<button id="([\w-]+)"[^>]*>([^<]+)<\/button>/g)].map((m) => [m[1], m[2]]);
+        expect(buttons).toEqual([
+            ['begin-headphones-btn', 'Begin with headphones'],
+            ['begin-speakers-btn', 'Begin with speakers'],
+            ['begin-silent-btn', 'Begin without sound']
+        ]);
+        // The warning is read before the buttons are reached.
+        expect(card.indexOf('meant to be frightening')).toBeLessThan(card.indexOf('begin-headphones-btn'));
+        // It does not promise what is not built: no storm until there is one.
+        expect(card).not.toMatch(/lightning|thunder/i);
+        expect(card).toContain('its ending is still being built');
+        // The slider has a name and says what it is for.
+        expect(card).toMatch(/<label for="brightness" class="nm-label">Brightness<\/label>/);
+        expect(card).toMatch(/<input id="brightness" class="nm-slider" type="range"[^>]*aria-describedby="brightness-help">/);
+        expect(card).toContain('Raise this until you can just make out the trees against the sky.');
+    });
+
+    test('the page\'s own words keep the house style', () => {
+        const body = html.slice(html.indexOf('<body'));
+        const text = body.replace(/<!--[\s\S]*?-->/g, '').replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, ' ');
+        expect(text).not.toMatch(/[—–;]/);
+        expect(text).not.toMatch(/look round|way round|colour|grey\b|towards/i);
+    });
+
+    test('over the night there is a pause button with a name, a caption and glints for the eye only, and two polite lines for the ear', () => {
+        expect(html).toMatch(/<button id="pause-btn" class="nm-round nm-pause" type="button" aria-label="Pause">/);
+        expect(html).toContain('<p id="caption" class="nm-caption hidden" aria-hidden="true"></p>');
+        for (const side of ['ahead', 'right', 'behind', 'left']) {
+            expect(html).toContain(`<div id="glint-${side}" class="nm-glint nm-glint-${side}" aria-hidden="true"></div>`);
+        }
+        expect(html).toContain('<p id="status-line" class="sr-only" role="status" aria-live="polite"></p>');
+        expect(html).toMatch(/<button id="act-btn"[^>]*aria-label="Hold to put a log on the fire">/);
+        expect(html).toMatch(/<button id="behind-btn"[^>]*aria-label="Look behind you">/);
     });
 
     test('without JavaScript it still says what it is, and where else to go', () => {

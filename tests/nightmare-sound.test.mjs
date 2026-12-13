@@ -11,9 +11,16 @@
  *
  * THIS FILE HAS ITS OWN EAR. Loudness is measured here from the layer
  * lists, through the A-weighting of IEC 61672 and the Web Audio spec's
- * filters written out again, at a sound's ONSET (Ember Titans' lessons: raw
- * RMS called a wind quiet that was nearly as loud as the gun, and a shot's
- * energy hid what the ear met as it fired).
+ * filters written out again (Ember Titans' lesson: raw RMS called a wind
+ * quiet that was nearly as loud as the gun).
+ *
+ * AND THE EAR TAKES TIME. The first round measured every voice at the
+ * instant of its onset, held each to ten decibels over the fire there, and
+ * sent Steve steps he found faint: a crunch is over in a twentieth of a
+ * second, and so short a sound is heard about nine decibels under its
+ * peak. So a voice is measured here as a sound-level meter measures a
+ * short sound, through the FAST time weighting (an eighth of a second), and
+ * its peak is held as well, since the peak is what startles.
  */
 const { NIGHTMARE_CONFIG: C } = await import('../www/nightmare/js/config.js');
 const K = await import('../www/nightmare/js/sound.js');
@@ -81,6 +88,42 @@ function onsetOf(spec, options) {
     return Math.max(...moments.values());
 }
 
+/** A layer's envelope `t` seconds into its voice, as audio.js plays it:
+ *  a straight rise over its attack, its hold, then a fall by e every
+ *  `decay` seconds. */
+function envelopeAt(layer, t) {
+    const u = t - (layer.at || 0);
+    if (u < 0) return 0;
+    if (u < layer.attack) return u / layer.attack;
+    const hold = layer.hold || 0;
+    if (u < layer.attack + hold) return 1;
+    return Math.exp(-(u - layer.attack - hold) / layer.decay);
+}
+
+/**
+ * How loud a voice is AS A SHORT SOUND IS HEARD, and at its loudest
+ * instant: `{ fast, peak }`, both heard powers. `fast` is the most its
+ * power comes to through a sound-level meter's fast time weighting (IEC
+ * 61672: an exponential average over an eighth of a second), which is how a
+ * steady sound and a short one are put on one scale. `gain` scales it.
+ */
+function loudnessOf(spec, { muffle = null, gain = 1, lo = 0 } = {}) {
+    const powers = spec.layers.map((layer) => heardNoise(layer.noise, layer.hz, layer.q, layer.gain * gain, { muffle, lo }));
+    const window = 0.125;
+    const dt = 0.0005;
+    let average = 0;
+    let fast = 0;
+    let peak = 0;
+    for (let t = 0; t < 3; t += dt) {
+        let power = 0;
+        spec.layers.forEach((layer, i) => { power += powers[i] * envelopeAt(layer, t) ** 2; });
+        peak = Math.max(peak, power);
+        average += (power - average) * (dt / window);
+        fast = Math.max(fast, average);
+    }
+    return { fast, peak };
+}
+
 /** The fire's roar, as heard, for a fuel level. */
 function heardFire(fuel) {
     const level = K.bedOf({ fuel }, B).fire;
@@ -92,13 +135,13 @@ function heardWind(level, gust) {
     return B.wind.bands.reduce((sum, band) => sum + heardNoise('bandpass', band.hz, band.q, level * band.gain * gust), 0);
 }
 
-/** A voice as heard from `range` meters straight behind, at its loudest
- *  or (`top` false) as it usually is. */
+/** A voice as heard from `range` meters straight behind, as a short sound
+ *  is heard: at its loudest, or (`top` false) as it usually is. */
 function heardFrom(name, range, { top = false, lo = 0 } = {}) {
     const spec = S.voices[name];
     const ear = K.earOf(spot(range, 180), EAR, S, { ref: spec.ref, wet: spec.wet });
-    const most = top ? (1 + spec.vary.level) ** 2 : 1;
-    return onsetOf(spec, { muffle: ear.muffle, lo }) * ear.gain ** 2 * most;
+    const most = top ? 1 + spec.vary.level : 1;
+    return loudnessOf(spec, { muffle: ear.muffle, gain: ear.gain * most, lo }).fast;
 }
 
 // ---- The ear ---------------------------------------------------------------------
@@ -129,8 +172,9 @@ describe('the ear', () => {
         expect(S.rolloff).toBeLessThan(1);
         const at30 = K.earOf(spot(30), EAR, S, { ref: 3 }).gain;
         expect(at30).toBeGreaterThan(3 / 30);
-        // Ten times the distance is under twenty decibels down.
-        expect(-20 * Math.log10(at30)).toBeLessThan(17);
+        // Ten times the distance is under twenty decibels down, and still
+        // enough down that far and near are told apart.
+        expect(-20 * Math.log10(at30)).toBeLessThan(15);
         expect(-20 * Math.log10(at30)).toBeGreaterThan(12);
     });
 
@@ -273,8 +317,11 @@ describe('what is heard of what happens', () => {
         expect(K.SOUNDING).toEqual(['step', 'snap', 'knock', 'held', 'breath', 'pop']);
         for (const voice of Object.values(K.HEARD)) expect(S.voices[voice]).toBeDefined();
         expect(S.voices.stepNear).toBeDefined();
+        // The visitor's own: the flashlight's switch, and a log going on.
+        expect(K.OWN).toEqual({ 'torch-on': { voice: 'click', at: null }, fed: { voice: 'log', at: 'fire' } });
         // And no voice is made that nothing asks for.
-        expect(Object.keys(S.voices).sort()).toEqual([...new Set([...Object.values(K.HEARD), 'stepNear'])].sort());
+        const asked = [...Object.values(K.HEARD), 'stepNear', ...Object.values(K.OWN).map((own) => own.voice)];
+        expect(Object.keys(S.voices).sort()).toEqual([...new Set(asked)].sort());
     });
 
     test('a step is the heavier voice inside the near distance, and the plain one outside it', () => {
@@ -314,6 +361,19 @@ describe('what is heard of what happens', () => {
         expect(K.hear(hearing, [event('snap', 20)], EAR, S, { time: 10 + gap + 0.02 })).toHaveLength(1);
         K.resetHearing(hearing);
         expect(K.hear(hearing, [event('knock', 20)], EAR, S, { time: 10 + gap + 0.03 })).toHaveLength(1);
+    });
+
+    test('the visitor\'s own are heard where they are made: the switch in the hand, the log at the fire', () => {
+        const hearing = K.createHearing();
+        const fire = [0, 0.35, -1.8];
+        const cues = K.hear(hearing, [{ type: 'torch-on' }, { type: 'fed', fuel: 0.9, logs: 10 }], EAR, S, { time: 3, rng: still, fire });
+        expect(cues.map((cue) => cue.voice)).toEqual(['click', 'log']);
+        expect(cues[0]).toMatchObject({ at: null, pan: 0, distance: 0, gain: 1 });
+        expect(cues[1].at).toEqual(fire);
+        expect(cues[1].bearing).toBeCloseTo(0, 9);
+        expect(S.voices.click.bus).toBe('visitor');
+        // With nowhere said for the fire, the log is heard at the seat.
+        expect(K.hear(hearing, [{ type: 'fed' }], EAR, S, { rng: still })[0].at).toBe(null);
     });
 
     test('what makes no sound, or has no place, is not heard', () => {
@@ -442,23 +502,60 @@ describe('the level arithmetic', () => {
 describe('NOTHING IS LOUD (PRD 8.4)', () => {
     const full = heardFire(1);
 
-    test('no voice, at its loudest and from as near as it is ever at its full level, is more than the ceiling over the fire', () => {
-        expect(S.ceiling).toBeLessThanOrEqual(10);
+    test('the measure itself: a steady sound reads as its level, and a short one well under its peak', () => {
+        // Held for a second, a band is heard at its own level.
+        const steady = { layers: [{ noise: 'bandpass', hz: 2000, q: 1, gain: 0.05, attack: 0.001, hold: 1.5, decay: 0.01 }] };
+        const held = loudnessOf(steady);
+        expect(dB(held.fast, held.peak)).toBeGreaterThan(-0.1);
+        // The same band for a fiftieth of a second is heard eight to
+        // twelve decibels under its peak.
+        const brief = { layers: [{ noise: 'bandpass', hz: 2000, q: 1, gain: 0.05, attack: 0.001, decay: 0.02 }] };
+        const short = loudnessOf(brief);
+        expect(short.peak).toBeCloseTo(held.peak, 9);
+        expect(dB(short.fast, short.peak)).toBeLessThan(-8);
+        expect(dB(short.fast, short.peak)).toBeGreaterThan(-12);
+        // Twice the gain is six decibels on both.
+        expect(dB(loudnessOf(brief, { gain: 2 }).fast, short.fast)).toBeCloseTo(6.02, 1);
+    });
+
+    test('no voice, at its loudest and from as near as it is ever at its full level, is heard more than the ceiling over the fire', () => {
+        expect(S.ceiling).toBeLessThanOrEqual(6);
         for (const [name, spec] of Object.entries(S.voices)) {
-            const loudest = onsetOf(spec) * (1 + spec.vary.level) ** 2;
+            const loudest = loudnessOf(spec, { gain: 1 + spec.vary.level }).fast;
             expect(`${name}: ${dB(loudest, full).toFixed(1)} dB over the fire is within the ceiling: ${dB(loudest, full) <= S.ceiling}`)
                 .toBe(`${name}: ${dB(loudest, full).toFixed(1)} dB over the fire is within the ceiling: true`);
         }
     });
 
-    test('and nothing can pile up into loudness: the mix has a limiter, well above anything meant', () => {
+    test('and none startles: its loudest instant is within the peak, however its layers land together', () => {
+        expect(S.peak).toBeLessThanOrEqual(15);
+        for (const [name, spec] of Object.entries(S.voices)) {
+            // Every layer that begins together taken at its full height at
+            // once, which is as bad as it can be.
+            const loudest = onsetOf(spec) * (1 + spec.vary.level) ** 2;
+            expect(`${name}: a peak ${dB(loudest, full).toFixed(1)} dB over the fire is allowed: ${dB(loudest, full) <= S.peak}`)
+                .toBe(`${name}: a peak ${dB(loudest, full).toFixed(1)} dB over the fire is allowed: true`);
+        }
+    });
+
+    test('and nothing meant ever reaches the limiter: the loudest voice, peaks and all, is under its threshold', () => {
         expect(S.limiter.threshold).toBeLessThan(0);
         expect(S.limiter.ratio).toBeGreaterThanOrEqual(8);
-        // The loudest voice's layers together are far under full scale.
-        for (const spec of Object.values(S.voices)) {
-            const sum = spec.layers.reduce((total, layer) => total + layer.gain, 0) * (1 + spec.vary.level) * S.master;
-            expect(sum).toBeLessThan(0.4);
+        // What goes into the limiter, before the master: the layers that
+        // sound together, as amplitude. Noise peaks at about three times
+        // its level (ten decibels), so that much room is kept.
+        for (const [name, spec] of Object.entries(S.voices)) {
+            const moments = new Map();
+            for (const layer of spec.layers) moments.set(layer.at || 0, (moments.get(layer.at || 0) || 0) + layer.gain ** 2);
+            const level = Math.sqrt(Math.max(...moments.values())) * (1 + spec.vary.level);
+            const peaks = 20 * Math.log10(level) + 10;
+            expect(`${name} peaks at ${peaks.toFixed(1)} dB, under the limiter: ${peaks <= S.limiter.threshold}`)
+                .toBe(`${name} peaks at ${peaks.toFixed(1)} dB, under the limiter: true`);
         }
+        // The bed is far under it even in a storm, so the master may sit
+        // above one.
+        expect(20 * Math.log10(B.fire.full + B.wind.storm) + 10).toBeLessThan(S.limiter.threshold - 8);
+        expect(S.master).toBeLessThan(1.5);
     });
 
     test('the fire is the loudest thing that is always there', () => {
@@ -488,19 +585,36 @@ describe('A STEP CAN BE HEARD, AND SAYS HOW FAR OFF IT IS', () => {
         expect(dB(heardFrom('step', 3), heardFrom('step', 36))).toBeGreaterThan(15);
     });
 
-    test('at the tree line it is faint and still there: within fifteen decibels of a full fire, and nearer a low one', () => {
-        expect(dB(heardFrom('step', 30), full)).toBeGreaterThan(-15);
-        expect(dB(heardFrom('step', 30), full)).toBeLessThan(-6);
-        expect(dB(heardFrom('step', 30), low)).toBeGreaterThan(-8);
+    test('STEVE\'S FIRST LISTEN: a step at twelve meters is within nine decibels of a full fire, and over a low one at eight', () => {
+        // It was fourteen under, and faint. Under about fifteen a short
+        // sound is lost in a steady one.
+        expect(dB(heardFrom('step', 12), full)).toBeGreaterThan(-9);
+        expect(dB(heardFrom('step', 12), full)).toBeLessThan(-5);
+        expect(dB(heardFrom('step', 8), low)).toBeGreaterThan(0);
     });
 
-    test('close, it is plainly over the fire, and closer still it is the heavier voice', () => {
-        expect(dB(heardFrom('step', 4.5), full)).toBeGreaterThan(0);
-        expect(dB(heardFrom('stepNear', 2), full)).toBeGreaterThan(6);
+    test('at the tree line it is faint and still there by a full fire, and plain by a low one', () => {
+        expect(dB(heardFrom('step', 30), full)).toBeGreaterThan(-15);
+        expect(dB(heardFrom('step', 30), full)).toBeLessThan(-10);
+        // The fire burning down is what lets the far steps be heard.
+        expect(dB(heardFrom('step', 30), low)).toBeGreaterThan(-9);
+    });
+
+    test('close, it is level with the fire, and closer still it is over it and is the heavier voice', () => {
+        expect(dB(heardFrom('step', 3), full)).toBeGreaterThan(-1.5);
+        expect(dB(heardFrom('stepNear', 2), full)).toBeGreaterThan(2);
         // Heavier: more of it in the middle and the bottom.
         const weight = (spec) => spec.layers.filter((layer) => layer.hz < 1000).reduce((sum, layer) => sum + layer.gain ** 2, 0);
         expect(weight(S.voices.stepNear)).toBeGreaterThan(weight(S.voices.step) * 2);
         expect(K.voiceLength(S.voices.stepNear)).toBeGreaterThan(K.voiceLength(S.voices.step));
+    });
+
+    test('their voice carries: a knock from forty meters is no fainter than a step from twelve', () => {
+        expect(dB(heardFrom('knock', 40), full)).toBeGreaterThan(-12);
+        expect(dB(heardFrom('knock', 40), heardFrom('step', 20))).toBeGreaterThan(0);
+        // And the tick of a figure caught is small, and there.
+        expect(dB(heardFrom('tick', 12), full)).toBeGreaterThan(-18);
+        expect(dB(heardFrom('tick', 12), heardFrom('step', 12))).toBeLessThan(-6);
     });
 
     test('A PHONE CAN PLAY IT: nearly all of a step at twelve meters is above five hundred hertz', () => {
@@ -513,9 +627,9 @@ describe('A STEP CAN BE HEARD, AND SAYS HOW FAR OFF IT IS', () => {
 
     test('a storm\'s gust can cover a step at the tree line, and not one close by', () => {
         const gust = heardWind(B.wind.storm, Math.max(...B.wind.gusts.peak));
-        expect(dB(gust, heardFrom('step', 30))).toBeGreaterThan(6);
-        expect(dB(heardFrom('stepNear', 2), gust)).toBeGreaterThan(3);
-        // In a lull the same wind is far under the same step.
+        expect(dB(gust, heardFrom('step', 30))).toBeGreaterThan(10);
+        expect(dB(heardFrom('stepNear', 2), gust)).toBeGreaterThan(2);
+        // In a lull the same wind is far under itself.
         const lull = heardWind(B.wind.storm, B.wind.gusts.floor);
         expect(dB(gust, lull)).toBeGreaterThan(8);
     });

@@ -1,0 +1,219 @@
+// © 2026 Continuum Commerce LLC. MIT licensed.
+/**
+ * Sound you can see (www/nightmare/js/cues.js, PRD 8.5), and every word the
+ * night says (config `words`).
+ *
+ * A cue is on a side of the VIEW, so it comes round as the visitor turns.
+ * The status line is rate limited, because a figure walking is a step a
+ * second. And all of it is copy, held to the house style here.
+ */
+const { NIGHTMARE_CONFIG: C } = await import('../www/nightmare/js/config.js');
+const Q = await import('../www/nightmare/js/cues.js');
+
+const K = C.cues;
+const W = C.words.cues;
+const DEG = Math.PI / 180;
+const HOME = { x: 0, z: 0, yaw: 0 };
+const spot = (range, degrees) => [Math.sin(degrees * DEG) * range, 0.05, -Math.cos(degrees * DEG) * range];
+const stepAt = (range, degrees) => ({ type: 'step', at: spot(range, degrees) });
+
+describe('a side is a side of the view', () => {
+    test('ahead within thirty degrees, behind past a hundred and fifty, left and right between', () => {
+        expect(Q.sideOf(0, K)).toBe('ahead');
+        expect(Q.sideOf(29 * DEG, K)).toBe('ahead');
+        expect(Q.sideOf(-29 * DEG, K)).toBe('ahead');
+        expect(Q.sideOf(31 * DEG, K)).toBe('right');
+        expect(Q.sideOf(-31 * DEG, K)).toBe('left');
+        expect(Q.sideOf(149 * DEG, K)).toBe('right');
+        expect(Q.sideOf(-149 * DEG, K)).toBe('left');
+        expect(Q.sideOf(151 * DEG, K)).toBe('behind');
+        expect(Q.sideOf(-151 * DEG, K)).toBe('behind');
+        expect(Q.sideOf(Math.PI, K)).toBe('behind');
+    });
+
+    test('a bearing is from where the view points', () => {
+        expect(Q.bearingFrom(spot(10, 0), HOME)).toBeCloseTo(0, 9);
+        expect(Q.bearingFrom(spot(10, 90), HOME)).toBeCloseTo(90 * DEG, 9);
+        expect(Q.bearingFrom(spot(10, -120), HOME)).toBeCloseTo(-120 * DEG, 9);
+        expect(Math.abs(Q.bearingFrom(spot(10, 180), HOME))).toBeCloseTo(Math.PI, 9);
+        // Turned to face it, it is ahead.
+        expect(Q.bearingFrom(spot(10, 135), { x: 0, z: 0, yaw: 135 * DEG })).toBeCloseTo(0, 9);
+        expect(Q.bearingFrom(spot(10, 0), { x: 0, z: 0, yaw: 90 * DEG })).toBeCloseTo(-90 * DEG, 9);
+    });
+
+    test('so a step behind comes round to the side and then to the front as the visitor turns to it', () => {
+        const event = stepAt(12, 180);
+        const sides = [0, 60, 120, 170].map((yaw) => Q.cueFor(event, { x: 0, z: 0, yaw: yaw * DEG }, K, W).side);
+        expect(sides).toEqual(['behind', 'right', 'right', 'ahead']);
+    });
+});
+
+describe('a cue', () => {
+    test('a step says where it is, and that it is close when it is', () => {
+        expect(Q.cueFor(stepAt(20, 180), HOME, K, W)).toMatchObject({ type: 'step', side: 'behind', words: 'Leaves crunch, behind you.' });
+        expect(Q.cueFor(stepAt(20, -90), HOME, K, W).words).toBe('Leaves crunch, to your left.');
+        expect(Q.cueFor(stepAt(20, 90), HOME, K, W).words).toBe('Leaves crunch, to your right.');
+        expect(Q.cueFor(stepAt(20, 5), HOME, K, W).words).toBe('Leaves crunch, ahead.');
+        expect(Q.cueFor(stepAt(K.near - 0.1, 180), HOME, K, W).words).toBe('Leaves crunch, close behind you.');
+        expect(Q.cueFor(stepAt(K.near + 0.1, 180), HOME, K, W).words).toBe('Leaves crunch, behind you.');
+    });
+
+    test('their knock is far when it is far, and breath is breath', () => {
+        const knock = (range) => Q.cueFor({ type: 'knock', at: spot(range, -90) }, HOME, K, W).words;
+        expect(knock(40)).toBe('A knock on wood, far to your left.');
+        expect(knock(8)).toBe('A knock on wood, to your left.');
+        expect(Q.cueFor({ type: 'breath', at: spot(2, 180) }, HOME, K, W).words).toBe('Breathing, behind you.');
+    });
+
+    test('it is stronger the nearer it is, and never nothing', () => {
+        const strength = (range) => Q.cueFor(stepAt(range, 90), HOME, K, W).strength;
+        expect(strength(1)).toBeGreaterThan(0.95);
+        expect(strength(10)).toBeGreaterThan(strength(30));
+        expect(strength(30)).toBeGreaterThan(0.2);
+        expect(strength(400)).toBe(0.2);
+    });
+
+    test('what is drawn, or has no place, has no cue', () => {
+        // The tick of a figure caught is the figure, standing in the beam.
+        expect(Q.cueFor({ type: 'held', at: spot(10, 0) }, HOME, K, W)).toBe(null);
+        expect(Q.cueFor({ type: 'fed' }, HOME, K, W)).toBe(null);
+        expect(Q.cueFor({ type: 'step' }, HOME, K, W)).toBe(null);
+        expect(Q.cueFor(null, HOME, K, W)).toBe(null);
+        expect(Q.wordsKey('torch-on', 3, K)).toBe(null);
+    });
+
+    test('every cued sound has words for all four sides', () => {
+        expect(Q.cueFor({ type: 'snap', at: spot(9, 90) }, HOME, K, W).words).toBe('A twig snaps, to your right.');
+        for (const key of ['step', 'stepNear', 'snap', 'knock', 'knockFar', 'breath']) {
+            expect(Object.keys(W[key]).sort()).toEqual([...Q.SIDES].sort());
+        }
+    });
+});
+
+describe('over time', () => {
+    const DT = 1 / 60;
+    const run = (cues, seconds, events = []) => {
+        let out = null;
+        const said = [];
+        for (let i = 0; i < Math.round(seconds / DT); i++) {
+            out = Q.stepCues(cues, i === 0 ? events : [], HOME, DT, K, W);
+            if (out.say) said.push(out.say);
+        }
+        return { out, said };
+    };
+
+    test('a glint is on the sound\'s side, and fades', () => {
+        const cues = Q.createCues();
+        const first = { ...Q.stepCues(cues, [stepAt(8, 180)], HOME, DT, K, W).glints };
+        expect(first.behind).toBeGreaterThan(0.8);
+        expect(first.left).toBe(0);
+        expect(first.right).toBe(0);
+        const half = run(cues, K.glint / 2).out;
+        expect(half.glints.behind).toBeGreaterThan(0.3);
+        expect(half.glints.behind).toBeLessThan(first.behind * 0.6);
+        expect(run(cues, K.glint).out.glints.behind).toBe(0);
+    });
+
+    test('a nearer sound on the same side is not dimmed by a farther one after it', () => {
+        const cues = Q.createCues();
+        Q.stepCues(cues, [stepAt(3, 180)], HOME, DT, K, W);
+        const strong = cues.glints.behind;
+        Q.stepCues(cues, [stepAt(30, 180)], HOME, DT, K, W);
+        expect(cues.glints.behind).toBeGreaterThan(strong - 0.05);
+    });
+
+    test('the caption is the latest sound\'s words, for a moment', () => {
+        const cues = Q.createCues();
+        expect(Q.stepCues(cues, [stepAt(8, 180)], HOME, DT, K, W).caption).toBe('Leaves crunch, behind you.');
+        expect(run(cues, K.caption - 0.2).out.caption).toBe('Leaves crunch, behind you.');
+        expect(run(cues, 0.4).out.caption).toBe('');
+        // A new sound replaces the old words at once.
+        Q.stepCues(cues, [stepAt(8, 180)], HOME, DT, K, W);
+        expect(Q.stepCues(cues, [stepAt(8, 90)], HOME, DT, K, W).caption).toBe('Leaves crunch, to your right.');
+    });
+
+    test('THE STATUS LINE IS NOT READ A STEP A SECOND: once every few seconds at most', () => {
+        const cues = Q.createCues();
+        const said = [];
+        // A figure walking round the seat for twenty seconds, a step every 1.1.
+        let next = 0;
+        for (let t = 0; t < 20; t += DT) {
+            const events = [];
+            if (t >= next) {
+                events.push(stepAt(12, 180 - t * 12));
+                next += 1.1;
+            }
+            const out = Q.stepCues(cues, events, HOME, DT, K, W);
+            if (out.say) said.push({ t, words: out.say });
+        }
+        expect(said.length).toBeGreaterThanOrEqual(2);
+        for (let i = 1; i < said.length; i++) expect(said[i].t - said[i - 1].t).toBeGreaterThanOrEqual(K.every - 0.02);
+        // It said where the figure was, and then where it had got to.
+        expect(said[0].words).toBe('Leaves crunch, behind you.');
+        expect(new Set(said.map((one) => one.words)).size).toBeGreaterThan(1);
+    });
+
+    test('the same words are not said again until a while has gone by', () => {
+        const cues = Q.createCues();
+        const said = [];
+        let next = 0;
+        for (let t = 0; t < K.again * 2 + 3; t += DT) {
+            const events = [];
+            if (t >= next) {
+                events.push(stepAt(12, 180));
+                next += 1.1;
+            }
+            const out = Q.stepCues(cues, events, HOME, DT, K, W);
+            if (out.say) said.push(t);
+        }
+        expect(said).toHaveLength(3);
+        expect(said[1] - said[0]).toBeGreaterThanOrEqual(K.again - 0.02);
+    });
+
+    test('of several sounds at once, the nearest is the one said', () => {
+        const cues = Q.createCues();
+        const out = Q.stepCues(cues, [stepAt(25, 90), stepAt(3, -90), stepAt(14, 180)], HOME, DT, K, W);
+        expect(out.say).toBe('Leaves crunch, close on your left.');
+    });
+});
+
+describe('THE HOUSE STYLE, for every word the night says', () => {
+    /** Every string in the words block, with where it is. */
+    const all = [];
+    const walk = (node, path) => {
+        if (typeof node === 'string') all.push([path, node]);
+        else for (const [key, value] of Object.entries(node)) walk(value, `${path}.${key}`);
+    };
+    walk(C.words, 'words');
+
+    test('there are words, and each is a sentence', () => {
+        expect(all.length).toBeGreaterThan(30);
+        for (const [path, words] of all) {
+            expect(`${path}: ${/^[A-Z].*\.$/.test(words)}`).toBe(`${path}: true`);
+        }
+    });
+
+    test('no em-dashes, no semicolons, no exclamation marks, nothing shouted', () => {
+        for (const [path, words] of all) {
+            expect(`${path}: ${/[—–;!]/.test(words)}`).toBe(`${path}: false`);
+            expect(`${path}: ${/\b[A-Z]{3,}\b/.test(words)}`).toBe(`${path}: false`);
+        }
+    });
+
+    test('American spelling, and "around" for looking', () => {
+        for (const [path, words] of all) {
+            expect(`${path}: ${/colour|grey|towards|whilst|centre|metre/i.test(words)}`).toBe(`${path}: false`);
+            expect(`${path}: ${/look round|way round/i.test(words)}`).toBe(`${path}: false`);
+        }
+    });
+
+    test('they are never named, and nothing is said that would not be true', () => {
+        for (const [path, words] of all) {
+            expect(`${path}: ${/figure|watcher|monster|creature|statue/i.test(words)}`).toBe(`${path}: false`);
+        }
+    });
+
+    test('a line is short enough to read at a glance', () => {
+        for (const [path, words] of all) expect(`${path}: ${words.length <= 84}`).toBe(`${path}: true`);
+    });
+});
