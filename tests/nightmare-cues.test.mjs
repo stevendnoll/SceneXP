@@ -187,10 +187,21 @@ describe('THE HOUSE STYLE, for every word the night says', () => {
     walk(C.words, 'words');
 
     test('there are words, and each is a sentence', () => {
-        expect(all.length).toBeGreaterThan(30);
+        expect(all.length).toBeGreaterThan(55);
         for (const [path, words] of all) {
-            expect(`${path}: ${/^[A-Z].*\.$/.test(words)}`).toBe(`${path}: true`);
+            // The line a visitor shares ends by asking (PRD 4.8). Nothing
+            // else the night says is a question.
+            const ending = path.startsWith('words.end.share.') ? /^[A-Z].*[.?]$/ : /^[A-Z].*\.$/;
+            expect(`${path}: ${ending.test(words)}`).toBe(`${path}: true`);
         }
+    });
+
+    test('a place for an hour or a night\'s name is one the page fills, and no other', () => {
+        const places = new Set();
+        for (const [, words] of all) for (const m of words.matchAll(/\{(\w+)\}/g)) places.add(m[1]);
+        expect([...places].sort()).toEqual(['clock', 'hour', 'level']);
+        // And no line is left holding a brace that is not a place.
+        for (const [path, words] of all) expect(`${path}: ${/[{}]/.test(words.replace(/\{\w+\}/g, ''))}`).toBe(`${path}: false`);
     });
 
     test('no em-dashes, no semicolons, no exclamation marks, nothing shouted', () => {
@@ -215,5 +226,16 @@ describe('THE HOUSE STYLE, for every word the night says', () => {
 
     test('a line is short enough to read at a glance', () => {
         for (const [path, words] of all) expect(`${path}: ${words.length <= 84}`).toBe(`${path}: true`);
+    });
+
+    test('THE FEEDING LINE SAYS WHAT IS TRUE OF THE PAGE: face the fire, and a ring shows on it', () => {
+        // "Look at it" was the line at N3, and the fire could be looked at
+        // from the opening view without being "looked at".
+        expect(C.words.feed.desktop).toBe('Your fire is low. Face it and hold Space or the mouse button to add a log.');
+        expect(C.words.feed.touch).toBe('Your fire is low. Face it and hold the fire button to add a log.');
+        expect(C.words.feed.aim).toMatch(/face your fire/);
+        expect(C.words.feed.aim).toMatch(/ring/);
+        // And night falling no longer says a flashlight came on: it was on.
+        expect(C.words.status.dark).toBe('Night has fallen.');
     });
 });

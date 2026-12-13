@@ -32,13 +32,39 @@ describe('who may ask', () => {
     });
 });
 
+describe('the whole night\'s addresses (TASKS N4)', () => {
+    test('a night by its name, and only one there is', () => {
+        for (const level of ['easy', 'medium', 'hard']) expect(Q.qaOptions(`?level=${level}`, C).level).toBe(level);
+        for (const bad of ['', 'Easy', 'nightmare', 'toString', 'constructor', '__proto__']) {
+            expect(Q.qaOptions(`?level=${bad}`, C).level).toBe(null);
+        }
+    });
+
+    test('an hour of the night, as a visitor would write it, in minutes after the midnight before', () => {
+        const K = C.arc.clock;
+        expect(Q.clockOf('10', K)).toBe(22 * 60);
+        expect(Q.clockOf('11:30', K)).toBe(23 * 60 + 30);
+        expect(Q.clockOf('12:05', K)).toBe(24 * 60 + 5);
+        expect(Q.clockOf('3:10', K)).toBe(27 * 60 + 10);
+        expect(Q.clockOf('5:59', K)).toBe(29 * 60 + 59);
+        expect(Q.qaOptions('?clock=5:40', C).clock).toBe(29 * 60 + 40);
+        // The night has no six, seven, eight or nine in it, and morning
+        // itself is not an hour to begin at.
+        for (const bad of ['6', '6:00', '9:30', '0:10', '13', '3:60', '3:1', 'late', '', null, '3:10pm', '-3']) {
+            expect(`${bad}: ${Q.clockOf(bad, K)}`).toBe(`${bad}: null`);
+        }
+        expect(Q.qaOptions('?clock=7', C).clock).toBe(null);
+    });
+});
+
 describe('what an address asks for', () => {
     test('nothing asked for is the page as a visitor gets it', () => {
         expect(Q.qaOptions('', C)).toEqual(Q.NO_QA);
         expect(Q.qaOptions('?utm_source=x&proof=&yaw=abc&fuel=lots', C)).toEqual(Q.NO_QA);
         expect(Q.NO_QA).toEqual({
             proof: null, yaw: null, pitch: null, fuel: null, brightness: null,
-            torch: true, fill: true, shadows: true, stats: false, board: false, listen: null, seed: null, lesson: true
+            torch: true, fill: true, shadows: true, stats: false, board: false, listen: null, seed: null, lesson: true,
+            level: null, clock: null
         });
         expect(Object.isFrozen(Q.NO_QA)).toBe(true);
     });
@@ -55,7 +81,7 @@ describe('what an address asks for', () => {
         const asked = Q.qaOptions('?proof=2&yaw=-75&pitch=12&fuel=0.3&torch=off&fill=off&shadows=off&brightness=1.5&stats&board&listen=headphones&seed=47&lesson=off', C);
         expect(asked).toEqual({
             proof: 1, yaw: -75, pitch: 12, fuel: 0.3, brightness: 1.5, torch: false, fill: false, shadows: false,
-            stats: true, board: true, listen: 'headphones', seed: 47, lesson: false
+            stats: true, board: true, listen: 'headphones', seed: 47, lesson: false, level: null, clock: null
         });
         // A seed is a whole number, and the lesson is on unless turned off.
         expect(Q.qaOptions('?seed=4.5', C).seed).toBe(null);

@@ -191,9 +191,9 @@ function matte(color, extra = {}) {
 
 /**
  * The place in the scene. `woods` is woods.js `buildWoods`'s. Returns
- * `{ group, ground, trees, tent, seat, woodpile, setLogs, triangles }`:
- * `setLogs(n)` draws that many logs in the pile, and `triangles` is how
- * many the trees come to, for the budget.
+ * `{ group, ground, trees, tent, seat, woodpile, setLogs, logs, triangles }`:
+ * `setLogs(n)` draws that many logs in the pile, `logs()` says how many
+ * that is, and `triangles` is how many the trees come to, for the budget.
  */
 export function createWoodsView(scene, config, woods) {
     const W = config.woods;
@@ -286,7 +286,7 @@ export function createWoodsView(scene, config, woods) {
     woodpile.name = 'woodpile';
     let row = 0;
     let inRow = 0;
-    let rowLength = 4;
+    let rowLength = P.row;
     for (let i = 0; i < P.logs; i++) {
         turned.position.set(
             pileAt.x + (inRow - (rowLength - 1) / 2) * P.radius * 2.05,
@@ -312,10 +312,12 @@ export function createWoodsView(scene, config, woods) {
     group.add(woodpile);
 
     /** Draw this many logs in the pile. */
+    let drawn = P.logs;
     function setLogs(n) {
-        woodpile.count = Math.max(0, Math.min(P.logs, Math.round(n)));
+        drawn = Math.max(0, Math.min(P.logs, Math.round(n)));
+        woodpile.count = drawn;
     }
 
     scene.add(group);
-    return { group, ground, trees, tent, seat, woodpile, setLogs, triangles };
+    return { group, ground, trees, tent, seat, woodpile, setLogs, logs: () => drawn, triangles };
 }

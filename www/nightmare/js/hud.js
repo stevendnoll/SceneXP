@@ -5,10 +5,16 @@
  * here minds.
  *
  * THE HUD IS SMALL ON PURPOSE. The fire is read in the scene and so is the
- * wood. What is over the view is one line of words at the foot, a caption
- * and a glint for each sound that says something (cues.js), a ring that
- * fills while a log goes on, a way to pause, and on a phone two buttons for
- * a thumb.
+ * wood. What is over the view is the hour, one line of words at the foot, a
+ * caption and a glint for each sound that says something (cues.js), a ring
+ * on the fire, a way to pause, and on a phone two buttons for a thumb.
+ *
+ * THE RING SITS ON THE FIRE ITSELF, wherever the fire is in the view, and
+ * it is there BEFORE anything is held: empty, it says a log can go on from
+ * here, and held, it fills. At N3 it was a ring in the middle of the screen
+ * that showed only once a hold had begun, so a visitor whose hold did
+ * nothing was shown nothing, and could not tell a missed aim from a broken
+ * page (Steve, 2026-12-13).
  *
  * NOTHING IS WRITTEN THAT HAS NOT CHANGED. Each setter remembers what it
  * last set, so a frame in which nothing happened touches no element, and a
@@ -26,8 +32,13 @@
  * heard as new.
  */
 
-const IDS = ['hud', 'look-hint', 'status-line', 'caption', 'feed-ring', 'act-btn', 'behind-btn', 'pause-btn',
+const IDS = ['hud', 'look-hint', 'status-line', 'caption', 'feed-ring', 'act-btn', 'behind-btn', 'pause-btn', 'clock',
     'glint-ahead', 'glint-right', 'glint-behind', 'glint-left'];
+
+/** The ring is kept this far inside the frame, as a share of it, so it is
+ *  never half off the edge, and is moved only when it has moved this much. */
+const RING_EDGE = 0.06;
+const RING_STEP = 0.002;
 
 /** How long the status line keeps its words, in seconds. */
 export const STATUS_FOR = 2.5;
@@ -37,12 +48,15 @@ const GLINT_STEP = 0.02;
 
 /**
  * The HUD on a page. `doc` is the document. Returns `{ el, show, setPrompt,
- * setFeed, setCues, say, update }`.
+ * setFeed, setClock, setCues, say, update }`.
  */
 export function createHud(doc) {
     const el = {};
     for (const id of IDS) el[id] = doc.getElementById(id);
-    const last = { shown: null, prompt: null, caption: null, ring: null, ready: null, status: '', glints: {} };
+    const last = {
+        shown: null, prompt: null, caption: null, ring: null, ringShown: null, idle: null, x: null, y: null,
+        ready: null, clock: null, status: '', glints: {}
+    };
     let statusFor = 0;
 
     const hide = (node, hidden) => { if (node) node.classList.toggle('hidden', hidden); };
@@ -55,7 +69,8 @@ export function createHud(doc) {
         hide(el.hud, !shown);
         if (!shown) {
             setPrompt('');
-            setFeed(0, false);
+            setFeed(0);
+            setClock('');
             setCues({ glints: {}, caption: '' });
         }
     }
@@ -71,22 +86,60 @@ export function createHud(doc) {
         hide(node, !text);
     }
 
-    /** How far a log has got toward the fire, 0 to 1, and whether the fire
-     *  is in view to be fed. */
-    function setFeed(progress, ready) {
+    /**
+     * The ring on the fire. `progress` is how far a log has got toward it,
+     * 0 to 1. `ready` is whether a hold would put one on from this view
+     * (it lights the thumb's button). `invite` shows the ring empty, as an
+     * offer, before anything is held. `spot` is where the fire is on the
+     * screen, `{ x, y }` as shares of the frame, or null to leave the ring
+     * where it is.
+     */
+    function setFeed(progress, { ready = false, invite = false, spot = null } = {}) {
         const share = Math.max(0, Math.min(1, progress || 0));
-        const shown = share > 0;
+        const shown = share > 0 || Boolean(invite);
         const ring = el['feed-ring'];
-        if (ring && share !== last.ring) {
-            last.ring = share;
-            ring.style.setProperty('--nm-feed', share.toFixed(3));
-            hide(ring, !shown);
+        if (ring) {
+            if (shown && spot) {
+                const x = Math.max(RING_EDGE, Math.min(1 - RING_EDGE, spot.x));
+                const y = Math.max(RING_EDGE, Math.min(1 - RING_EDGE, spot.y));
+                if (last.x === null || Math.abs(x - last.x) >= RING_STEP || Math.abs(y - last.y) >= RING_STEP) {
+                    last.x = x;
+                    last.y = y;
+                    ring.style.setProperty('--nm-ring-x', `${(x * 100).toFixed(2)}%`);
+                    ring.style.setProperty('--nm-ring-y', `${(y * 100).toFixed(2)}%`);
+                }
+            }
+            if (share !== last.ring) {
+                last.ring = share;
+                ring.style.setProperty('--nm-feed', share.toFixed(3));
+            }
+            if (shown !== last.ringShown) {
+                last.ringShown = shown;
+                hide(ring, !shown);
+            }
+            // Empty and waiting, it is fainter than it is once it fills.
+            const idle = shown && share <= 0;
+            if (idle !== last.idle) {
+                last.idle = idle;
+                ring.classList.toggle('is-idle', idle);
+            }
         }
         const act = el['act-btn'];
         if (act && Boolean(ready) !== last.ready) {
             last.ready = Boolean(ready);
             act.classList.toggle('is-ready', last.ready);
         }
+    }
+
+    /** The hour, or nothing (at dusk there is none yet). */
+    function setClock(words) {
+        const text = words || '';
+        if (text === last.clock) return;
+        last.clock = text;
+        const node = el.clock;
+        if (!node) return;
+        node.textContent = text;
+        hide(node, !text);
     }
 
     /** Each side's glint, 0 to 1, and the caption's words. */
@@ -127,5 +180,5 @@ export function createHud(doc) {
         if (el['status-line']) el['status-line'].textContent = '';
     }
 
-    return { el, show, setPrompt, setFeed, setCues, say, update, status: () => last.status };
+    return { el, show, setPrompt, setFeed, setClock, setCues, say, update, status: () => last.status };
 }

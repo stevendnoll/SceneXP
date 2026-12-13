@@ -26,6 +26,16 @@
  *   ?listen=          headphones or speakers, chosen ahead of the first
  *                     press, which is still what starts the sound
  *
+ * AND THE WHOLE NIGHT'S (TASKS N4):
+ *
+ *   ?seed=            the night's seed, so a night can be had again
+ *   ?lesson=off       a night without the lesson
+ *   ?level=           easy, medium or hard, whatever the card says
+ *   ?clock=3:10       begin the dark at that hour, so an ending is a
+ *                     minute away and not six. `?clock=5:40` is half a
+ *                     minute before first light. (With `?fuel=0.05` and
+ *                     the wood left alone, a loss is close too.)
+ *
  * (The runner-up figure, a mannequin, was drawn beside the carving in N0's
  * stills, and Steve approved the look with the carving in it. It has no
  * address.)
@@ -67,10 +77,34 @@ export const NO_QA = Object.freeze({
     proof: null, yaw: null, pitch: null, fuel: null, brightness: null,
     torch: true, fill: true, shadows: true, stats: false, board: false, listen: null,
     // The night's seed, and whether the lesson is given (TASKS N3).
-    seed: null, lesson: true
+    seed: null, lesson: true,
+    // The night's difficulty, and the hour its dark begins at, in minutes
+    // after the midnight before (TASKS N4).
+    level: null, clock: null
 });
 
 const LISTEN = ['headphones', 'speakers'];
+
+/**
+ * An hour of the night from a query value like `3:10` or `11`, in minutes
+ * after the midnight before the night began, or null. Ten and eleven are
+ * the evening's, twelve is midnight and one to five are the morning's,
+ * since those are the only hours a night has.
+ */
+export function clockOf(value, clock) {
+    const m = /^(\d{1,2})(?::(\d{2}))?$/.exec(String(value || ''));
+    if (!m) return null;
+    const hour = Number(m[1]);
+    const minute = m[2] === undefined ? 0 : Number(m[2]);
+    if (minute > 59) return null;
+    let day;
+    if (hour === 10 || hour === 11) day = hour + 12;
+    else if (hour === 12) day = 24;
+    else if (hour >= 1 && hour <= 5) day = hour + 24;
+    else return null;
+    const minutes = day * 60 + minute;
+    return minutes >= clock.from && minutes < clock.to ? minutes : null;
+}
 
 /** A number from a query value, or null if it is not one. */
 function numberOf(value) {
@@ -106,6 +140,8 @@ export function qaOptions(search, config) {
     const seed = numberOf(params.get('seed'));
     if (seed !== null && Number.isInteger(seed) && seed >= 0) out.seed = seed;
     if (params.get('lesson') === 'off') out.lesson = false;
+    if (Object.prototype.hasOwnProperty.call(config.levels, params.get('level'))) out.level = params.get('level');
+    out.clock = clockOf(params.get('clock'), config.arc.clock);
     return out;
 }
 
@@ -143,7 +179,8 @@ export const SEARCH = Object.freeze({ most: 14, step: 0.5 });
 export function inTheOpen(bearing, range, woods, C, view = null) {
     const spot = pointAt(bearing, range);
     if (!standable(spot.x, spot.z, woods)) return false;
-    const points = figurePoints(spot, C);
+    // Its head and shoulders: what a proof frame is composed on.
+    const points = figurePoints(spot, C).slice(0, 3);
     const eye = { x: 0, y: C.seat.eyeHeight, z: 0 };
     if (blocked(eye, points[0], woods)) return false;
     if (view) {

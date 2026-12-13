@@ -78,9 +78,10 @@ export const HEARD = Object.freeze({
 });
 
 /** What the visitor does that is heard: each event's voice, and where it
- *  is made (`'fire'`, or null for in the hand). */
+ *  is made (`'fire'`, or null for in the hand). (The flashlight's switch
+ *  has a voice, `click`, and no event: the flashlight is on from the first
+ *  moment now. It is the loss's to use, N6.) */
 export const OWN = Object.freeze({
-    'torch-on': Object.freeze({ voice: 'click', at: null }),
     fed: Object.freeze({ voice: 'log', at: 'fire' })
 });
 

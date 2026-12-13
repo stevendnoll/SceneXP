@@ -9,12 +9,25 @@
  * what holds a figure back. So nothing here knows about figures at all:
  * this file only burns, and is fed.
  *
- * FEEDING COSTS ATTENTION, AND NOTHING ELSE. A log goes on by looking at the
- * fire and holding the action for two seconds, which points the flashlight
- * at the ground in front of the seat for that long. Letting go early costs
+ * FEEDING COSTS ATTENTION, AND NOTHING ELSE. A log goes on by facing the
+ * fire and holding the action for two seconds, which keeps the flashlight
+ * off whatever is behind the seat for that long. Letting go early costs
  * only the time. ONE HOLD IS ONE LOG: the action must be let go before the
  * next, because a second log put on by a thumb left down is wasted against
  * the cap, and on a middling night there is one log to spare.
+ *
+ * "FACING THE FIRE" IS WHAT A PERSON MEANS BY IT (`onFire`). The cone was
+ * 14 degrees at first, and the view the night opens on, with the fire in
+ * the lower middle of the picture, is 16 degrees off it. So the first
+ * thing a visitor was asked to do could not be done from where they sat,
+ * and nothing on the screen said why. The test that would have caught it
+ * aimed the view at the fire's exact bearing, which is the one place a
+ * visitor never is.
+ *
+ * A FIRE LET GO OUT IS NOT BACK AT ONE PRESS (PRD 5.3). A log on a dead
+ * fire is owed to it and paid in over several seconds as it catches, so
+ * the circle of light comes back slowly, and a second log put on while the
+ * first is still catching waits its turn behind it.
  */
 
 /** A fire as the night begins: `F` is the config's `fuel`, `logs` how many
@@ -27,6 +40,9 @@ export function createFire(F, logs) {
         feed: 0,
         // The action has put a log on and has not been let go since.
         spent: false,
+        // Fuel a log is still to give: it was put on a dead fire, and is
+        // catching.
+        owed: 0,
         low: F.start < F.low,
         out: F.start <= 0
     };
@@ -51,18 +67,37 @@ export function onFire(view, C) {
     return between(view, fireAim(C)) <= C.fuel.feed.cone;
 }
 
+/** Whether a log could go on this moment: the view is on the fire, there
+ *  is wood, and the action has been let go since the last one. */
+export function canFeed(fire, view, C) {
+    return fire.logs > 0 && !fire.spent && onFire(view, C);
+}
+
+/** Whether the fire has room for a whole log: none of it would be wasted
+ *  against the cap. */
+export function hasRoom(fire, F) {
+    return fire.fuel + fire.owed <= 1 - F.log + 1e-9;
+}
+
 /**
  * Burn for `dt` seconds, and feed. `input` is `{ act, onFire }`: whether
  * the action is held and whether the view is on the fire. `burn` is seconds
  * from a full fire to a dead one, and `faster` the weather's multiplier.
  * Returns what happened, as events: `feeding` (a hold has begun), `fed`
- * (`{ fuel, logs }`), `fire-low`, `fire-out`.
+ * (`{ fuel, logs, slow }`, `slow` for a log on a fire that was out),
+ * `fire-low`, `fire-out`.
  */
 export function stepFire(fire, input, dt, F, { burn, faster = 1 } = {}) {
     const events = [];
+    // A log that is catching gives what it owes, a little at a time.
+    if (fire.owed > 0) {
+        const paid = Math.min(fire.owed, F.log * dt / F.catch);
+        fire.owed -= paid;
+        fire.fuel = Math.min(1, fire.fuel + paid);
+    }
     if (fire.fuel > 0) {
         fire.fuel = Math.max(0, fire.fuel - dt * faster / burn);
-        if (fire.fuel <= 0 && !fire.out) {
+        if (fire.fuel <= 0 && fire.owed <= 0 && !fire.out) {
             fire.out = true;
             events.push({ type: 'fire-out' });
         }
@@ -74,12 +109,16 @@ export function stepFire(fire, input, dt, F, { burn, faster = 1 } = {}) {
         fire.feed = Math.min(1, fire.feed + dt / F.feed.seconds);
         if (fire.feed >= 1) {
             fire.logs -= 1;
-            // What a full fire cannot hold is wasted.
-            fire.fuel = Math.min(1, fire.fuel + F.log);
+            // On a dead fire, or behind a log that is still catching, it
+            // is owed. On a live one it burns at once, and what a full
+            // fire cannot hold is wasted.
+            const slow = fire.out || fire.owed > 0;
+            if (slow) fire.owed = Math.min(1, fire.owed + F.log);
+            else fire.fuel = Math.min(1, fire.fuel + F.log);
             fire.feed = 0;
             fire.spent = true;
             fire.out = false;
-            events.push({ type: 'fed', fuel: fire.fuel, logs: fire.logs });
+            events.push({ type: 'fed', fuel: fire.fuel, logs: fire.logs, slow });
         }
     } else {
         // Let go early: nothing is kept.

@@ -67,6 +67,31 @@ export function acrossFor(aspect, fov) {
     return 2 * Math.atan(Math.tan(fov * DEG / 2) * aspect) / DEG;
 }
 
+/**
+ * Where a point in the world is on the screen, for a view from `eye`:
+ * `{ x, y }` as shares of the frame from its left and its top, or null for
+ * a point behind the view. `fov` is the vertical field of view in degrees.
+ * Plain arithmetic, the same turn `aimCamera` gives the camera, so the HUD
+ * can put a mark on a thing without asking the renderer where it drew it.
+ */
+export function screenSpot(point, eye, view, fov, aspect) {
+    const dx = point.x - eye.x;
+    const dy = point.y - eye.y;
+    const dz = point.z - eye.z;
+    const cy = Math.cos(view.yaw);
+    const sy = Math.sin(view.yaw);
+    // Undo the yaw, then the pitch.
+    const x = dx * cy + dz * sy;
+    const flat = -dx * sy + dz * cy;
+    const cp = Math.cos(view.pitch);
+    const sp = Math.sin(view.pitch);
+    const y = dy * cp + flat * sp;
+    const z = -dy * sp + flat * cp;
+    if (z >= -1e-6) return null;
+    const half = Math.tan(fov * DEG / 2);
+    return { x: 0.5 + (x / -z) / (half * aspect) / 2, y: 0.5 - (y / -z) / half / 2 };
+}
+
 export const FADE_AXIS = 'vFogDepth = - mvPosition.z;';
 export const FADE_DISTANCE = 'vFogDepth = length( mvPosition.xyz );';
 

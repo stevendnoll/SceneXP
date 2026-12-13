@@ -81,7 +81,11 @@ const PERSISTENT = {
     // Ember Titans (specs/titan T2, 2026-11-23, released 2026-11-29):
     // the best winning time on each difficulty, the difficulty chosen last,
     // and the control settings, under three scenexp.titan keys.
-    'www/titan/js/store.js': 'the best times, the last difficulty and the control settings in Ember Titans'
+    'www/titan/js/store.js': 'the best times, the last difficulty and the control settings in Ember Titans',
+    // The Tree Line (specs/nightmare N4, 2026-12-13, not yet released): the
+    // hour the longest night ended on each difficulty, the difficulty chosen
+    // last, and the settings, under three scenexp.nightmare keys.
+    'www/nightmare/js/store.js': 'the longest nights, the last difficulty and the settings in The Tree Line'
 };
 
 /**
@@ -214,6 +218,14 @@ test('and the policy actually describes them, in words a visitor would use', () 
     expect(text).toMatch(/the difficulty you chose last and your control settings/i);
     expect(text).toMatch(/Forget my best times button on its end card/i);
 
+    // The Tree Line (specs/nightmare N4, 2026-12-13): only the hour a night
+    // ended, the difficulty and the settings, each setting named, that the
+    // way of listening is not kept, and how to clear the hours.
+    expect(text).toMatch(/The Tree Line keeps the hour your longest night ended on each difficulty, just a time on its own clock/i);
+    expect(text).toMatch(/The settings are the brightness, the look speed, whether looking up and down is inverted, whether sounds are shown on screen, and whether you have had its opening lesson/i);
+    expect(text).toMatch(/How you chose to listen is never kept/i);
+    expect(text).toMatch(/Forget my longest nights button in its settings/i);
+
     // Derby Day's garage (M3, 2026-10-19): the cars, and how to clear them.
     expect(text).toMatch(/Derby Day saves your cars/i);
     expect(text).toMatch(/Forget my cars button/i);
@@ -280,6 +292,7 @@ const NAMED_IN_POLICY = {
     derby: 'Derby Day',
     meme: 'Meme Studio',
     titan: 'Ember Titans',
+    nightmare: 'The Tree Line',
 };
 
 test('every experience that keeps something is named in the policy', () => {

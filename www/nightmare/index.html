@@ -97,7 +97,7 @@
     <title>The Tree Line | SceneXP</title>
 
     <link rel="preload" href="../shared/css/styles-1.0.0.min.css?v=7" as="style">
-    <link rel="preload" href="css/experience.min.css?v=3" as="style">
+    <link rel="preload" href="css/experience.min.css?v=4" as="style">
     <link rel="modulepreload" href="../lib/three/r186/three.min.js">
     <!-- BEGIN generated modulepreload (npm run build): every module this page imports, fetched at once -->
     <link rel="modulepreload" href="js/main.min.js">
@@ -119,6 +119,9 @@
     <link rel="modulepreload" href="js/lesson.min.js">
     <link rel="modulepreload" href="js/cues.min.js">
     <link rel="modulepreload" href="js/hud.min.js">
+    <link rel="modulepreload" href="js/store.min.js">
+    <link rel="modulepreload" href="js/ending.min.js">
+    <link rel="modulepreload" href="../shared/js/share-1.0.0.min.js">
     <link rel="modulepreload" href="../shared/js/resolution-1.0.0.min.js">
     <link rel="modulepreload" href="js/light.min.js">
     <link rel="modulepreload" href="js/carving.min.js">
@@ -129,7 +132,7 @@
     <link rel="icon" type="image/svg+xml" href="favicon.svg?v=1">
 
     <link rel="stylesheet" href="../shared/css/styles-1.0.0.min.css?v=7">
-    <link rel="stylesheet" href="css/experience.min.css?v=3">
+    <link rel="stylesheet" href="css/experience.min.css?v=4">
 
     <!-- When JS is off, the 3D scene can't run: swap in a static fallback layout.
          A <noscript> <link> is CSP-safe (no inline styles). -->
@@ -179,12 +182,20 @@
 
     <canvas id="game-canvas" role="img" aria-label="A small campfire in a clearing at night, with bare trees all around it"></canvas>
 
+    <!-- THE PICTURE GONE TO BLACK, when a night is lost (js/main.js). Over
+         the view and under the cards, and never in the way of a touch. -->
+    <div id="veil" class="nm-veil" aria-hidden="true"></div>
+
     <!-- WHAT IS WRITTEN OVER THE NIGHT (js/hud.js). Empty and hidden until a
          night begins. -->
     <div id="hud" class="nm-hud hidden">
         <button id="pause-btn" class="nm-round nm-pause" type="button" aria-label="Pause">
             <span class="nm-bars" aria-hidden="true"></span>
         </button>
+
+        <!-- THE HOUR, from ten in the evening to six in the morning. For
+             the eye only: the status line says each hour as it turns. -->
+        <p id="clock" class="nm-clock hidden" aria-hidden="true"></p>
 
         <!-- SOUND YOU CAN SEE (js/cues.js): a glint on the side a sound came
              from, and its words. For the eye only. The status line below
@@ -195,7 +206,9 @@
         <div id="glint-left" class="nm-glint nm-glint-left" aria-hidden="true"></div>
         <p id="caption" class="nm-caption hidden" aria-hidden="true"></p>
 
-        <!-- The ring that fills while a log is put on the fire. -->
+        <!-- THE RING ON THE FIRE. It sits on the fire itself, empty,
+             whenever a log can go on from where the visitor is looking,
+             and fills while one does. -->
         <div id="feed-ring" class="nm-ring hidden" aria-hidden="true"></div>
 
         <!-- For a thumb. Shown on touch screens only (css/experience.css). -->
@@ -226,10 +239,20 @@
             <h2 id="welcome-title" class="nm-title">The Tree Line</h2>
             <p id="welcome-premise" class="nm-premise">Your fire is lit and your flashlight works. Something in the trees would like to come closer, and it cannot move while there is light on it. Keep the fire fed, keep your light moving, and stay until morning.</p>
             <p class="nm-note">This one is meant to be frightening. Expect darkness, sudden sounds, and things that stand very still.</p>
+            <p id="welcome-best" class="nm-best hidden"></p>
             <div class="nm-field">
                 <label for="brightness" class="nm-label">Brightness</label>
                 <input id="brightness" class="nm-slider" type="range" min="0.5" max="2.2" step="0.05" value="1" aria-describedby="brightness-help">
                 <p id="brightness-help" class="nm-help">Raise this until you can just make out the trees against the sky.</p>
+            </div>
+            <div class="nm-group" role="radiogroup" aria-labelledby="level-label" aria-describedby="level-help">
+                <p id="level-label" class="nm-label">Difficulty</p>
+                <div class="nm-levels">
+                    <label class="nm-level"><input id="level-easy" type="radio" name="level" value="easy" checked><span>Easy</span></label>
+                    <label class="nm-level"><input id="level-medium" type="radio" name="level" value="medium"><span>Medium</span></label>
+                    <label class="nm-level"><input id="level-hard" type="radio" name="level" value="hard"><span>Hard</span></label>
+                </div>
+                <p id="level-help" class="nm-help">A long fire and plenty of wood.</p>
             </div>
             <div class="nm-actions nm-stack">
                 <button id="begin-headphones-btn" class="nm-primary" type="button">Begin with headphones</button>
@@ -237,7 +260,8 @@
                 <button id="begin-silent-btn" class="nm-quiet" type="button">Begin without sound</button>
             </div>
             <p class="nm-host">We suggest headphones, a dark room, and a little courage.</p>
-            <p class="nm-help">You have found this one early. The night has its beginning, and its ending is still being built.</p>
+            <p class="nm-help">You have found this one early. The night can be won and lost, and its storm is still on the way.</p>
+            <button id="welcome-settings-btn" class="nm-plain" type="button">Settings</button>
             <a id="welcome-home-link" class="nm-link" href="/">Back to SceneXP</a>
         </div>
     </div>
@@ -251,8 +275,50 @@
             <div class="nm-actions nm-stack">
                 <button id="resume-btn" class="nm-primary" type="button">Resume</button>
                 <button id="restart-btn" class="nm-quiet" type="button">Start over</button>
+                <button id="pause-settings-btn" class="nm-quiet" type="button">Settings</button>
             </div>
             <a id="pause-home-link" class="nm-link" href="/">Back to SceneXP</a>
+        </div>
+    </div>
+
+    <!-- THE SETTINGS (PRD 10.3), from the welcome or from the pause, and
+         kept in this browser for the next visit (js/store.js). Done, or
+         Escape, goes back to the card they were opened from. -->
+    <div id="settings-card" class="nm-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <div class="nm-card">
+            <h2 id="settings-title" class="nm-title">Settings</h2>
+            <div class="nm-field">
+                <label for="look-speed" class="nm-label">Look speed</label>
+                <input id="look-speed" class="nm-slider" type="range" min="0.5" max="2" step="0.1" value="1">
+            </div>
+            <div class="nm-checks">
+                <label class="nm-check"><input id="invert-look" type="checkbox"><span>Invert looking up and down</span></label>
+                <label class="nm-check"><input id="show-cues" type="checkbox" checked><span>Show sounds on screen</span></label>
+                <label class="nm-check"><input id="teach-again" type="checkbox"><span>Show the lesson on my next night</span></label>
+            </div>
+            <div class="nm-actions nm-stack">
+                <button id="settings-done-btn" class="nm-primary" type="button">Done</button>
+                <button id="forget-btn" class="nm-quiet" type="button">Forget my longest nights</button>
+            </div>
+            <p id="forget-status" class="nm-help" role="status" aria-live="polite"></p>
+        </div>
+    </div>
+
+    <!-- THE END (PRD 4.8): how the night went, where it came from, the
+         longest night so far, and one filled button to try again. -->
+    <div id="end-card" class="nm-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="end-title" aria-describedby="end-words">
+        <div class="nm-card">
+            <p id="end-eyebrow" class="nm-eyebrow">Easy</p>
+            <h2 id="end-title" class="nm-title nm-result">You made it to morning.</h2>
+            <p id="end-words" class="nm-premise"></p>
+            <p id="end-best" class="nm-best hidden"></p>
+            <div class="nm-actions nm-stack">
+                <button id="again-btn" class="nm-primary" type="button">Try again</button>
+                <button id="end-share-btn" class="nm-quiet" type="button">Share</button>
+                <button id="end-level-btn" class="nm-quiet" type="button">Change difficulty</button>
+            </div>
+            <p id="end-share-status" class="nm-help" role="status" aria-live="polite"></p>
+            <a id="end-home-link" class="nm-link" href="/">Back to SceneXP</a>
         </div>
     </div>
 

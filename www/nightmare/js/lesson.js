@@ -8,6 +8,11 @@
  * is low. Then the light goes, something walks in the leaves behind them,
  * and four lines teach the rule by letting them try it:
  *
+ * (A HOLD THAT DOES NOTHING IS ANSWERED. While the feeding line is up, a
+ * visitor holding the action with the view off the fire is told to face
+ * it, `promptFor`'s `missed`. At N3 that hold did nothing at all, and
+ * Steve's first play stopped there.)
+ *
  *   1. "It cannot move while your light is on it."   (they have found it)
  *   2. "Now look away."                               (they have held it)
  *   3. "Look back."                                   (it has stepped)
@@ -70,7 +75,7 @@ export function stepLesson(lesson, facts, dt, T) {
             }
             break;
         case 'fall':
-            if (saw('torch-on')) go(lesson, 'wait');
+            if (saw('dark')) go(lesson, 'wait');
             break;
         case 'wait':
             // Found before it was heard: straight to the rule.
@@ -113,9 +118,11 @@ export function stepLesson(lesson, facts, dt, T) {
 /**
  * The line for this step, or nothing. `device` is `{ mobile, canLock,
  * locked }`, since how to look and what to hold depend on what is in the
- * visitor's hand. `words` is the config's `words`.
+ * visitor's hand. `words` is the config's `words`. `missed` is the action
+ * held with the view off the fire: while feeding is being taught, that is
+ * answered.
  */
-export function promptFor(lesson, device, words) {
+export function promptFor(lesson, device, words, { missed = false } = {}) {
     switch (lesson.step) {
         case 'look':
             if (device.mobile) return words.look.touch;
@@ -123,6 +130,7 @@ export function promptFor(lesson, device, words) {
             if (device.canLock) return words.look.lockable;
             return words.look.keys;
         case 'feed':
+            if (missed) return words.feed.aim;
             return device.mobile ? words.feed.touch : words.feed.desktop;
         case 'listen': return words.listen;
         case 'rule': return words.rule;

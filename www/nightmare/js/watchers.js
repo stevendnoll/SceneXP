@@ -24,9 +24,19 @@
  * change of place is one step with its sound, no step is longer than a
  * step, nobody begins near or in the light, and inside three meters there
  * is breath. Nobody is caught without warning.
+ *
+ * THE END IS ALWAYS READABLE (PRD 5.2). Inside three meters only one of
+ * them comes on at a time: the nearest that is not held. The others wait
+ * where they stand until it is caught by the light, and then the next
+ * nearest may come. So a visitor at the end is losing to one figure they
+ * can name, and never to a crowd.
+ *
+ * THE CATCH IS A STEP LIKE ANY OTHER: one that lands within reach of the
+ * seat. It is taken in the dark, onto dark ground, as every step is, and
+ * it makes its sound. Nothing here knows that the night ends with it.
  */
 
-import { standable } from './woods.min.js';
+import { standable, bearingOf } from './woods.min.js';
 
 /** A figure, not yet in the woods. It arrives at `at` seconds. */
 export function createWatcher(id, at, seed) {
@@ -90,25 +100,74 @@ export function footingFor(figure, others, C, woods, stopAt) {
     return null;
 }
 
+/** The least turn between two bearings, in radians, 0 to PI. */
+function turnBetween(a, b) {
+    const turn = Math.PI * 2;
+    const d = (((a - b) % turn) + turn) % turn;
+    return d > Math.PI ? turn - d : d;
+}
+
 /**
- * Where a figure begins: far out, in the rear half, on ground it can stand
- * on, and in the dark. `lightOn(spot)` is the light on a figure standing at
- * `{ x, z }`, and `dark(level)` whether that leaves it free. Null if no
- * such place is found this time (a flare is up, say), and it is asked
- * again.
+ * How much room a bearing has from the figures already in the woods
+ * (`here`): the turn to the nearest of them, a half turn at most, counted
+ * for more the farther round toward the rear it is. Straight behind the
+ * seat counts `rearBias` more than its room, dead ahead not at all.
+ */
+export function roomAt(bearing, here, W) {
+    let room = Math.PI;
+    for (const other of here) room = Math.min(room, turnBetween(bearing, bearingOf(other.x, other.z)));
+    return room * (1 + W.rearBias * (1 - Math.cos(bearing)) / 2);
+}
+
+/**
+ * Where a figure begins: far out, on ground it can stand on, and in the
+ * dark. THE FIRST OF THEM COMES FROM BEHIND, within `rear` of it, so the
+ * first sound of the night is one to turn toward. EACH ONE AFTER TAKES THE
+ * WIDEST GAP round the circle, counted toward the rear (`roomAt`), so they
+ * close in from all sides and never queue up on one. `lightOn(spot)` is
+ * the light on a figure standing at `{ x, z }`, and `dark(level)` whether
+ * that leaves it free. Null if no such place is found this time (the beam
+ * is on the only good one, say), and it is asked again.
  */
 export function arrivalFor(figure, others, C, woods, rng, lightOn, dark) {
     const W = C.watch;
-    for (let i = 0; i < 24; i++) {
-        const bearing = Math.PI + (rng() * 2 - 1) * W.rear;
+    const here = others.filter((other) => other !== figure && other.state !== 'waiting');
+    const tries = [];
+    for (let i = 0; i < W.tries; i++) {
+        const bearing = here.length ? (rng() * 2 - 1) * Math.PI : Math.PI + (rng() * 2 - 1) * W.rear;
         const range = W.from[0] + rng() * (W.from[1] - W.from[0]);
-        const x = Math.sin(bearing) * range;
-        const z = -Math.cos(bearing) * range;
+        tries.push({ bearing, range, room: here.length ? roomAt(bearing, here, W) : 0 });
+    }
+    // The most room first. (With nobody out there every place is as good.)
+    tries.sort((a, b) => b.room - a.room);
+    for (const one of tries) {
+        const x = Math.sin(one.bearing) * one.range;
+        const z = -Math.cos(one.bearing) * one.range;
         if (!clearAt(x, z, figure, others, C, woods)) continue;
         if (!dark(lightOn({ x, z }))) continue;
         return { x, z };
     }
     return null;
+}
+
+/**
+ * Whether `figure` may be the one that comes on inside the lead's ground:
+ * no other figure there is nearer the seat and free to move. (Two the same
+ * distance off: the earlier arrival.) `free(other)` says whether a figure
+ * is free this moment. It is asked of the light itself and not of the
+ * figure's `held` mark, which for a figure later in the list is still last
+ * moment's.
+ */
+export function mayLead(figure, figures, W, free = (other) => !other.held) {
+    const mine = rangeOf(figure);
+    for (const other of figures) {
+        if (other === figure || other.state === 'waiting') continue;
+        const theirs = rangeOf(other);
+        if (theirs >= W.lead) continue;
+        if (theirs > mine || (theirs === mine && other.id > figure.id)) continue;
+        if (free(other)) return false;
+    }
+    return true;
 }
 
 /** How a figure holds itself after its `steps`th step, `range` meters off. */
@@ -124,14 +183,18 @@ export function poseAfter(figure, range, W) {
  *   lightOn    (spot) => the light on a figure standing at `{ x, z }`
  *   dark       (level) => whether that light leaves it free to move
  *   stepEvery  seconds between steps at this point in the night
- *   stopAt     how near the seat a step may land (the grace, or reach)
+ *   stopAt     how near the seat a step may land: the grace's distance, or
+ *              as near as a body stands (`watch.touch`)
+ *   nerve      the share of its nerve a figure has at this point (1)
  *   rng        the night's seeded random source
- * Returns the events: `arrived`, `held`, `released`, `step`, `breath`,
- * each with the figure's `id` and its place `at` as `[x, y, z]`.
+ * Returns the events: `arrived`, `held`, `released`, `step`, `breath` and
+ * `caught`, each with the figure's `id` and its place `at` as `[x, y, z]`.
+ * A `caught` is the last event there is: nothing moves after it.
  */
 export function stepWatchers(figures, now, dt, C, woods) {
     const W = C.watch;
     const events = [];
+    const nerve = now.nerve === undefined ? 1 : now.nerve;
     for (const figure of figures) {
         if (figure.state === 'waiting') {
             if (now.time < figure.at) continue;
@@ -157,7 +220,7 @@ export function stepWatchers(figures, now, dt, C, woods) {
             if (!figure.held) {
                 figure.held = true;
                 // Its nerve goes, once, as the light lands.
-                figure.nerve = W.nerve[0] + now.rng() * (W.nerve[1] - W.nerve[0]);
+                figure.nerve = (W.nerve[0] + now.rng() * (W.nerve[1] - W.nerve[0])) * nerve;
                 events.push({ type: 'held', id: figure.id, at: [figure.x, C.figure.points.shoulder, figure.z] });
             }
             continue;
@@ -172,6 +235,12 @@ export function stepWatchers(figures, now, dt, C, woods) {
         }
         figure.timer -= dt;
         if (figure.timer > 0) continue;
+        // THE LEAD: a step that would stand it inside three meters waits
+        // while a nearer one there is free to come on.
+        if (range - W.step < W.lead && !mayLead(figure, figures, W, (other) => now.dark(now.lightOn(other)))) {
+            figure.timer = W.retry;
+            continue;
+        }
         const footing = footingFor(figure, figures, C, woods, now.stopAt);
         // THE CHECK BEFORE A STEP: never into light.
         if (!footing || !now.dark(now.lightOn(footing))) {
@@ -185,6 +254,11 @@ export function stepWatchers(figures, now, dt, C, woods) {
         figure.pose = poseAfter(figure, rangeOf(figure), W);
         figure.timer = now.stepEvery;
         events.push({ type: 'step', id: figure.id, at: [figure.x, 0.05, figure.z] });
+        // WITHIN REACH. That step was the last of the night.
+        if (rangeOf(figure) < C.figure.reach) {
+            events.push({ type: 'caught', id: figure.id, at: [figure.x, C.figure.points.shoulder, figure.z] });
+            break;
+        }
     }
     return events;
 }

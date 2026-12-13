@@ -29,13 +29,16 @@ describe('the whole of it', () => {
         hud.show(true);
         expect(shown('hud')).toBe(true);
         hud.setPrompt('Now look away.');
-        hud.setFeed(0.5, true);
+        hud.setFeed(0.5, { ready: true });
+        hud.setClock('2:40 a.m.');
         hud.setCues({ glints: { behind: 0.8 }, caption: 'Leaves crunch, behind you.' });
         hud.show(false);
         expect(shown('hud')).toBe(false);
         expect(el('look-hint').textContent).toBe('');
         expect(shown('look-hint')).toBe(false);
         expect(shown('feed-ring')).toBe(false);
+        expect(shown('clock')).toBe(false);
+        expect(el('clock').textContent).toBe('');
         expect(shown('caption')).toBe(false);
         expect(el('glint-behind').style.getPropertyValue('--nm-glint')).toBe('0.00');
         expect(el('act-btn').classList.contains('is-ready')).toBe(false);
@@ -46,7 +49,8 @@ describe('the whole of it', () => {
         expect(() => {
             bare.show(true);
             bare.setPrompt('Look back.');
-            bare.setFeed(0.4, true);
+            bare.setFeed(0.4, { ready: true, invite: true, spot: { x: 0.5, y: 0.7 } });
+            bare.setClock('11:10 p.m.');
             bare.setCues({ glints: { left: 1 }, caption: 'A knock on wood, to your left.' });
             bare.say('The fire is out.');
             bare.update(5);
@@ -79,28 +83,85 @@ describe('the one line', () => {
 });
 
 describe('the ring', () => {
+    const ring = (name) => el('feed-ring').style.getPropertyValue(name);
+
     test('it shows while a log is on its way, and how far it has got is one property', () => {
-        hud.setFeed(0, false);
+        hud.setFeed(0);
         expect(shown('feed-ring')).toBe(false);
-        hud.setFeed(0.25, true);
+        hud.setFeed(0.25, { ready: true });
         expect(shown('feed-ring')).toBe(true);
-        expect(el('feed-ring').style.getPropertyValue('--nm-feed')).toBe('0.250');
-        hud.setFeed(0.999, true);
-        expect(el('feed-ring').style.getPropertyValue('--nm-feed')).toBe('0.999');
-        hud.setFeed(0, true);
+        expect(ring('--nm-feed')).toBe('0.250');
+        hud.setFeed(0.999, { ready: true });
+        expect(ring('--nm-feed')).toBe('0.999');
+        hud.setFeed(0, { ready: true });
         expect(shown('feed-ring')).toBe(false);
         // Held to its range.
-        hud.setFeed(7, true);
-        expect(el('feed-ring').style.getPropertyValue('--nm-feed')).toBe('1.000');
-        hud.setFeed(-1, true);
+        hud.setFeed(7, { ready: true });
+        expect(ring('--nm-feed')).toBe('1.000');
+        hud.setFeed(-1, { ready: true });
         expect(shown('feed-ring')).toBe(false);
     });
 
+    test('IT IS THERE BEFORE ANYTHING IS HELD: empty, as an offer, when a log can go on from this view', () => {
+        // At N3 nothing showed until a hold had begun, so a hold that did
+        // nothing showed nothing (Steve, 2026-12-13).
+        hud.setFeed(0, { ready: true, invite: true, spot: { x: 0.5, y: 0.7 } });
+        expect(shown('feed-ring')).toBe(true);
+        expect(ring('--nm-feed')).toBe('0.000');
+        expect(el('feed-ring').classList.contains('is-idle')).toBe(true);
+        // Held, it fills, and is an offer no longer.
+        hud.setFeed(0.3, { ready: true, invite: true, spot: { x: 0.5, y: 0.7 } });
+        expect(el('feed-ring').classList.contains('is-idle')).toBe(false);
+        // The view turned off the fire: the offer is withdrawn.
+        hud.setFeed(0, { ready: false, invite: false });
+        expect(shown('feed-ring')).toBe(false);
+        expect(el('feed-ring').classList.contains('is-idle')).toBe(false);
+    });
+
+    test('IT SITS ON THE FIRE, wherever the fire is in the view, and never half off the screen', () => {
+        hud.setFeed(0, { invite: true, spot: { x: 0.5, y: 0.75 } });
+        expect(ring('--nm-ring-x')).toBe('50.00%');
+        expect(ring('--nm-ring-y')).toBe('75.00%');
+        // It follows the fire as the view turns.
+        hud.setFeed(0, { invite: true, spot: { x: 0.31, y: 0.62 } });
+        expect(ring('--nm-ring-x')).toBe('31.00%');
+        expect(ring('--nm-ring-y')).toBe('62.00%');
+        // A fire at the very edge, or off it, keeps its ring inside.
+        hud.setFeed(0, { invite: true, spot: { x: 1.4, y: -0.2 } });
+        expect(ring('--nm-ring-x')).toBe('94.00%');
+        expect(ring('--nm-ring-y')).toBe('6.00%');
+        // A move too small to see is not written.
+        hud.setFeed(0, { invite: true, spot: { x: 0.4, y: 0.4 } });
+        hud.setFeed(0, { invite: true, spot: { x: 0.4005, y: 0.4005 } });
+        expect(ring('--nm-ring-x')).toBe('40.00%');
+        // And with nowhere given it stays where it was.
+        hud.setFeed(0.5, { ready: true });
+        expect(ring('--nm-ring-x')).toBe('40.00%');
+    });
+
     test('the thumb\'s button lights when the fire is in view to be fed', () => {
-        hud.setFeed(0, true);
+        hud.setFeed(0, { ready: true });
         expect(el('act-btn').classList.contains('is-ready')).toBe(true);
-        hud.setFeed(0, false);
+        hud.setFeed(0, { ready: false });
         expect(el('act-btn').classList.contains('is-ready')).toBe(false);
+        hud.setFeed(0);
+        expect(el('act-btn').classList.contains('is-ready')).toBe(false);
+    });
+});
+
+describe('the hour', () => {
+    test('it is shown with an hour and hidden without, and not written twice', () => {
+        // (The page ships it hidden. The stub's elements have no classes.)
+        hud.setClock('10:00 p.m.');
+        expect(el('clock').textContent).toBe('10:00 p.m.');
+        expect(shown('clock')).toBe(true);
+        el('clock').textContent = 'touched';
+        hud.setClock('10:00 p.m.');
+        expect(el('clock').textContent).toBe('touched');
+        hud.setClock('10:10 p.m.');
+        expect(el('clock').textContent).toBe('10:10 p.m.');
+        hud.setClock('');
+        expect(shown('clock')).toBe(false);
     });
 });
 
@@ -138,11 +199,11 @@ describe('a sound, seen', () => {
 
 describe('the status line', () => {
     test('it says what it is given, and is emptied a moment later', () => {
-        hud.say('Night has fallen. Your flashlight is on.');
-        expect(el('status-line').textContent).toBe('Night has fallen. Your flashlight is on.');
-        expect(hud.status()).toBe('Night has fallen. Your flashlight is on.');
+        hud.say('Night has fallen.');
+        expect(el('status-line').textContent).toBe('Night has fallen.');
+        expect(hud.status()).toBe('Night has fallen.');
         hud.update(H.STATUS_FOR - 0.1);
-        expect(el('status-line').textContent).toBe('Night has fallen. Your flashlight is on.');
+        expect(el('status-line').textContent).toBe('Night has fallen.');
         hud.update(0.2);
         expect(el('status-line').textContent).toBe('');
         expect(hud.status()).toBe('');

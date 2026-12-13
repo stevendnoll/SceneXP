@@ -2,12 +2,27 @@
 /**
  * main.js - the page's orchestrator.
  *
- * THE FIRST MINUTE CAN BE PLAYED (TASKS N3). A visitor meets the welcome
- * card over the camp in the last light, sets the brightness, and begins one
- * of three ways: with headphones, with speakers, or without sound. Then
- * dusk, where they learn to look round and to feed the fire, then the dark,
- * the flashlight, a knock from far off, and something walking in the leaves
- * behind them. Nothing ends the night yet (N4).
+ * A WHOLE NIGHT CAN BE PLAYED, WON AND LOST (TASKS N4). A visitor meets the
+ * welcome card over the camp in the last light, sets the brightness, picks
+ * one of three nights, and begins one of three ways: with headphones, with
+ * speakers, or without sound. Then dusk, where they learn to look round and
+ * to feed the fire, then the dark, a knock from far off, and something
+ * walking in the leaves behind them. From ten in the evening to six in the
+ * morning more of them come. If one reaches the seat the picture goes to
+ * black, and if the sky grays first they are left standing where the light
+ * found them. Either way a card says how the night went, and the longest
+ * night is kept for the next visit (store.js).
+ *
+ * THE FLASHLIGHT IS ON FROM THE FIRST FRAME, behind the welcome card too
+ * (Steve, 2026-12-13). The night does not take it away.
+ *
+ * A HOLD THAT DOES NOTHING IS ANSWERED. A ring sits on the fire whenever a
+ * log can go on from where the visitor is looking, before anything is
+ * held, and while feeding is being taught a hold made anywhere else is told
+ * to face the fire. When a card goes, the keys go back to the view: the
+ * button that was pressed is let go of (`showCard`), or in a browser that
+ * leaves focus on a hidden button, Space and the arrows would be that
+ * button's for the rest of the night.
  *
  * THIS FILE DECIDES NOTHING ABOUT THE NIGHT. night.js steps it and says
  * what happened as a list of events, and that one list is handed to
@@ -23,7 +38,8 @@
  *
  * FOUR THINGS STOP THE NIGHT, AND ONE CARD SAYS SO: the pause button,
  * Escape, letting the mouse go, and leaving the tab. A paused night makes
- * no sound and does not move.
+ * no sound and does not move. The card says what hour it is, and leads to
+ * the settings.
  *
  * NOTHING MAKES A SOUND UNTIL A BUTTON THAT SAYS IT WILL IS PRESSED (PRD
  * 8.2). No audio context exists before that, and "Begin without sound"
@@ -32,7 +48,8 @@
  * ON A LOCAL ADDRESS the proofs are still here: `?proof=1` to `6` holds one
  * of the look proof's frames with the view free, `?board` is the sound
  * board (board.js, fetched only then), `?stats` the readout, `?seed=` the
- * night's seed and `?lesson=off` a night without the lesson (qa.js).
+ * night's seed, `?lesson=off` a night without the lesson, `?level=` its
+ * difficulty and `?clock=5:40` the hour its dark begins at (qa.js).
  *
  * THE USAGE PINGS AND THEIR PROOF OF WORK COME WITH THE RELEASE (N11), as
  * they did for Ember Titans: an unlisted page that nobody plays has nothing
@@ -43,7 +60,7 @@ import { NIGHTMARE_CONFIG as CONFIG } from './config.min.js';
 import { warmShaders } from '../../shared/js/warmup-1.0.0.min.js';
 import { installCardFocusTrap, installCardScrollReset } from '../../shared/js/boot-1.0.0.min.js';
 import { buildWoods } from './woods.min.js';
-import { createStage, aimCamera } from './stage.min.js';
+import { createStage, aimCamera, screenSpot, fovFor } from './stage.min.js';
 import { createWoodsView } from './woodsview.min.js';
 import { createWatcherView } from './watcherview.min.js';
 import { createFireView } from './fireview.min.js';
@@ -52,18 +69,36 @@ import { createLook, wrapYaw } from './look.min.js';
 import { isQaHost, qaOptions, stageProof, NO_QA, fpsOf, statsLines } from './qa.min.js';
 import { createAudio } from './audio.min.js';
 import { cueOf, nextPop, hear, createHearing } from './sound.min.js';
-import { createNight, advanceNight, lightState, standing, hushNow, anyHeld } from './night.min.js';
-import { onFire } from './fire.min.js';
+import { createNight, advanceNight, lightState, standing, hushNow, anyHeld, clockAt, levelOf } from './night.min.js';
+import { onFire, canFeed, hasRoom } from './fire.min.js';
 import { createLesson, stepLesson, promptFor } from './lesson.min.js';
 import { createCues, stepCues, bearingFrom } from './cues.min.js';
 import { createHud } from './hud.min.js';
+import { createStore, LEVELS } from './store.min.js';
+import { clockWords, hourWords, resultOf, endWords, pauseWords, welcomeWords } from './ending.min.js';
+import { installShare } from '../../shared/js/share-1.0.0.min.js';
 
 const DEG = Math.PI / 180;
 const el = {};
 const state = {
-    // 'loading', then 'welcome', 'playing' and 'paused'. On a local address
-    // holding a proof frame or the sound board it is 'looking'.
+    // 'loading', then 'welcome', 'playing' and 'paused', then 'ending' (the
+    // moments between a night's last event and its card) and 'over' (the
+    // card). On a local address holding a proof frame or the sound board it
+    // is 'looking'.
     phase: 'loading',
+    // The card that is up ('welcome', 'pause', 'settings', 'end') or null,
+    // and the card the settings go back to.
+    card: null,
+    back: null,
+    // The night chosen, and what is kept between visits (store.js).
+    level: 'easy',
+    settings: null,
+    // A night that has ended: its record (ending.js resultOf), what the
+    // store said of it, the words to share, and seconds since it ended.
+    result: null,
+    record: null,
+    share: '',
+    endedFor: 0,
     mobile: false,
     still: false,
     shadows: true,
@@ -77,11 +112,10 @@ const state = {
     prompt: '',
     motes: 0,
     // How the visitor chose to listen, whether the brightness check is
-    // showing, whether they have had the lesson, and when on the page's
-    // clock the night was paused and the status line last spoke.
+    // showing, and when on the page's clock the night was paused and the
+    // status line last spoke.
     mode: 'none',
     checking: false,
-    taught: false,
     pausedAt: 0,
     saidAt: -Infinity
 };
@@ -95,6 +129,7 @@ let fireView = null;
 let air = null;
 let look = null;
 let hud = null;
+let store = null;
 // The frame the stage is holding: the welcome's, the brightness check's,
 // or a proof's.
 let staged = null;
@@ -143,9 +178,10 @@ function updateLoadingStatus(message, progress) {
     if (bar) bar.style.width = `${progress}%`;
 }
 
-/** Whether the view is the visitor's to turn: not behind a card. */
+/** Whether the view is the visitor's to turn: not behind a card. In the
+ *  morning it still is, so they can look at what is standing in the camp. */
 function viewIsLive() {
-    return state.phase === 'playing' || state.phase === 'looking';
+    return state.phase === 'playing' || state.phase === 'looking' || (state.phase === 'ending' && Boolean(state.result) && state.result.won);
 }
 
 /** Whether the tab is hidden. */
@@ -153,30 +189,80 @@ function tabHidden() {
     return document.hidden === true || document.visibilityState === 'hidden';
 }
 
-/** A paused night and a hidden tab are one silence (audio.js). */
+/**
+ * The three silences (audio.js). A paused night, a hidden tab and the
+ * welcome a visitor has come back to are one: nothing is playing. A night
+ * that has ended is another: at once when it is lost, and with its card
+ * when it is won, so the fire is still heard in the first light.
+ */
 function syncSilence() {
-    if (audio) audio.silence({ held: state.phase === 'paused' || tabHidden(), over: false });
+    if (!audio) return;
+    const lost = state.phase === 'ending' && Boolean(state.result) && !state.result.won;
+    audio.silence({
+        held: state.phase === 'paused' || state.phase === 'welcome' || tabHidden(),
+        over: state.phase === 'over' || lost
+    });
 }
 
-/** Show one card, or none: 'welcome', 'pause' or null. */
-function showCard(name) {
-    for (const [key, id, button] of [['welcome', 'welcome-card', 'begin-headphones-btn'], ['pause', 'pause-card', 'resume-btn']]) {
+/** Each card, the element it is, and the button a visitor is put on. */
+const CARDS = [
+    ['welcome', 'welcome-card', 'begin-headphones-btn'],
+    ['pause', 'pause-card', 'resume-btn'],
+    ['settings', 'settings-card', 'settings-done-btn'],
+    ['end', 'end-card', 'again-btn']
+];
+
+/** Show one card, or none: 'welcome', 'pause', 'settings', 'end' or null.
+ *  `focus` is the id of the control to be put on, when it is not the
+ *  card's own first. */
+function showCard(name, focus = null) {
+    state.card = name;
+    for (const [key, id, button] of CARDS) {
         const card = el[id];
         if (!card) continue;
         card.classList.toggle('hidden', key !== name);
-        if (key === name && el[button] && el[button].focus) el[button].focus();
+        if (key !== name) continue;
+        const first = el[focus] || el[button];
+        if (first && first.focus) first.focus();
     }
-    // Nothing is still held, or half turned, behind a card.
-    if (name && look) look.reset();
+    if (name) {
+        // Nothing is still held, or half turned, behind a card.
+        if (look) look.reset();
+    } else if (document.activeElement && document.activeElement.blur) {
+        // THE KEYS ARE THE VIEW'S AGAIN. A button that was pressed keeps
+        // the focus after its card is hidden in some browsers, and a key
+        // pressed on a button is the button's: Space would do nothing at
+        // the fire, and inside a card the arrows would not turn the view.
+        document.activeElement.blur();
+    }
 }
 
-/** The camp as the welcome card finds it: the last light, a low fire, the
- *  flashlight off. */
+/** The cursor is not held captive behind a card. */
+function releaseMouse() {
+    if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
+}
+
+/** Put words in an element. A line that is `optional` is put away
+ *  altogether when there are none. */
+function setText(id, words, optional = false) {
+    const node = el[id];
+    if (!node) return;
+    node.textContent = words || '';
+    if (optional) node.classList.toggle('hidden', !words);
+}
+
+/** The picture gone to black, or back. */
+function setVeil(down) {
+    if (el.veil) el.veil.classList.toggle('is-down', Boolean(down));
+}
+
+/** The camp as the welcome card finds it: the last light, a low fire, and
+ *  the flashlight on. */
 function welcomeFrame() {
     const home = rules.qa.home;
     return {
         name: 'welcome', yaw: home.yaw * DEG, pitch: home.pitch * DEG, fuel: rules.fuel.start,
-        torch: false, dim: 1, flare: false, flash: false, dusk: 1, figures: []
+        torch: true, dim: 1, flare: false, flash: false, dusk: 1, figures: []
     };
 }
 
@@ -199,9 +285,10 @@ function applyFrame(frame) {
     watchers.place(frame.figures);
 }
 
-/** Whether a night is under way (playing or paused). */
+/** Whether there is a night on the stage: under way, paused, or ended and
+ *  still to be looked at. */
 function inNight() {
-    return night !== null && (state.phase === 'playing' || state.phase === 'paused');
+    return night !== null && ['playing', 'paused', 'ending', 'over'].includes(state.phase);
 }
 
 /** How well the fire is fed, whatever is on the stage. */
@@ -212,7 +299,7 @@ function fuelNow() {
 /** What the rule of light needs to know about this frame. */
 function lightNow() {
     const view = { yaw: look.state.yaw, pitch: look.state.pitch };
-    if (inNight()) return lightState(night, view);
+    if (inNight()) return lightState(night, view, rules);
     return {
         ...view,
         torch: staged.torch,
@@ -246,14 +333,35 @@ function deviceNow() {
  */
 function statusWords(events) {
     const W = rules.words.status;
-    const has = (type) => events.some((event) => event.type === type);
-    if (has('torch-on')) return W.dark;
-    if (has('fed')) return W.fed;
-    if (has('fire-out')) return W.out;
-    if (has('fire-low')) return W.low;
-    if (has('held') && state.seconds - state.saidAt >= rules.cues.every) return W.held;
+    const find = (type) => events.find((event) => event.type === type);
+    if (find('won')) return W.won;
+    if (find('dark')) return W.dark;
+    const fed = find('fed');
+    if (fed && fed.slow) return W.slow;
+    if (fed) return fed.logs <= 0 ? W.last : W.fed;
+    if (find('fire-out')) return W.out;
+    if (find('fire-low')) return W.low;
+    if (find('first-light')) return W.dawn;
+    const hour = find('hour');
+    if (hour) return hourWords(hour.hour, W);
+    if (find('held') && state.seconds - state.saidAt >= rules.cues.every) return W.held;
     return '';
 }
+
+/** Where the fire is on the screen, as shares of the frame, for the ring. */
+function fireOnScreen(view) {
+    const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    const eye = { x: 0, y: rules.seat.eyeHeight, z: 0 };
+    return screenSpot(rules.fire.at, eye, view, fovFor(aspect, rules.lens), aspect);
+}
+
+/** The hour over the view: none at dusk, and to the ten minutes after, so
+ *  it is a clock and not a stopwatch. */
+function clockNow() {
+    return night.phase === 'dusk' || night.phase === 'falling' ? null : clockAt(night, rules);
+}
+
+const NO_CUES = Object.freeze({ glints: Object.freeze({}), caption: '' });
 
 /** One frame of a night under way. */
 function playNight(delta) {
@@ -262,54 +370,86 @@ function playNight(delta) {
     look.takePresses();
     const events = advanceNight(night, { ...view, act: look.state.act, nightfall: lesson.nightfall }, delta, rules, woods);
     stepLesson(lesson, { turned: state.turned, held: anyHeld(night), events }, delta, rules.lesson);
-    if (lesson.step === 'done') state.taught = true;
+    // The lesson is had once, and that is kept (store.js).
+    if (lesson.step === 'done' && night.lesson && !state.settings.taught) {
+        state.settings.taught = true;
+        saveSettings();
+    }
 
-    stage.setDusk(1 - night.dark);
+    // The last light going, and at the other end of the night the first
+    // light coming: the same gray.
+    stage.setDusk(Math.max(1 - night.dark, night.dawn));
     stage.setTorch(night.torch, 1);
     if (events.some((event) => event.type === 'step' || event.type === 'arrived')) watchers.place(standing(night));
+    // The pile is the count: a log on the fire is a log off it.
+    if (events.some((event) => event.type === 'fed')) woodsView.setLogs(night.fire.logs);
 
     const listener = listenerNow();
     if (audio.isOn()) audio.play(hear(hearing, events, listener, rules.sound, { time: night.time, fire: fireSpot() }));
 
     const seen = stepCues(cues, events, listener, delta, rules.cues, rules.words.cues);
-    hud.setCues(seen);
+    hud.setCues(state.settings.cues ? seen : NO_CUES);
     // A look behind turns toward the side the last sound came from.
     for (const event of events) {
         if (!event.at || (event.type !== 'step' && event.type !== 'knock' && event.type !== 'breath')) continue;
         look.setSide(bearingFrom(event.at, listener) < 0 ? -1 : 1);
     }
+    // The status line is a screen reader's, whatever is shown to the eye.
     const words = statusWords(events) || seen.say;
     if (words) {
         state.saidAt = state.seconds;
         hud.say(words);
     }
+    const clock = clockNow();
+    hud.setClock(clock === null ? '' : clockWords(clock, 10));
 
     // The lesson's line, or how to get the mouse back if it was let go and
     // the night went on.
-    let prompt = promptFor(lesson, deviceNow(), rules.words);
+    const missed = look.state.act && !onFire(view, rules);
+    let prompt = promptFor(lesson, deviceNow(), rules.words, { missed });
     if (!prompt && !state.mobile && look.canLock() && state.wasLocked && !look.state.locked) prompt = rules.words.look.again;
     state.prompt = prompt;
     hud.setPrompt(prompt);
-    hud.setFeed(night.fire.feed, onFire(view, rules) && night.fire.logs > 0 && !night.fire.spent);
+
+    // THE RING ON THE FIRE: there, empty, whenever a log can go on from
+    // this view and none of it would be wasted, and filling while it does.
+    // Not while looking is still being taught, one thing at a time.
+    const fire = night.fire;
+    const ready = canFeed(fire, view, rules);
+    const invite = ready && lesson.step !== 'look' && hasRoom(fire, rules.fuel);
+    hud.setFeed(fire.feed, { ready, invite, spot: fire.feed > 0 || invite ? fireOnScreen(view) : null });
+
+    if (night.phase === 'won' || night.phase === 'lost') endNight();
 }
 
 /** Begin a night from the top: dusk, and the lesson for a visitor who has
  *  not had it. */
 function startNight() {
-    const teach = qa.lesson && !state.taught;
     const seed = qa.seed !== null ? qa.seed : Date.now() % 2147483647;
-    night = createNight(rules, 'easy', { seed, lesson: teach });
+    const L = levelOf(rules, state.level);
+    const K = rules.arc.clock;
+    // A local address may begin the dark part way through, to reach an
+    // ending in a minute. That is not a night to be taught on.
+    const from = qa.clock !== null ? (qa.clock - K.from) / (K.to - K.from) * L.dark : 0;
+    const teach = qa.lesson && qa.clock === null && !state.settings.taught;
+    night = createNight(rules, state.level, { seed, lesson: teach, from, fuel: qa.fuel });
     lesson = createLesson({ skip: !teach });
     cues = createCues();
     hearing = createHearing();
     state.turned = 0;
     state.prompt = '';
     state.checking = false;
+    state.result = null;
+    state.record = null;
+    state.share = '';
+    state.endedFor = 0;
     popAt = 0;
     staged = welcomeFrame();
     applyFrame(staged);
-    showCard(null);
+    woodsView.setLogs(night.fire.logs);
+    setVeil(false);
     state.phase = 'playing';
+    showCard(null);
     hud.show(true);
     syncSilence();
     // The press that began it is the gesture a browser wants before it
@@ -321,7 +461,7 @@ function startNight() {
 /** Begin, listening one of the three ways. The press is the gesture a
  *  browser needs before it will make a sound. */
 function begin(mode) {
-    if (state.phase !== 'welcome') return;
+    if (state.phase !== 'welcome' || state.card !== 'welcome') return;
     setChecking(false);
     state.mode = mode;
     audio.setMode(mode);
@@ -335,18 +475,192 @@ function setPaused(on) {
         state.phase = 'paused';
         state.pausedAt = state.seconds;
         hud.show(false);
+        setText('pause-words', pauseWords(clockNow(), rules.words.pause));
         showCard('pause');
         // The mouse is the visitor's again, for the card.
-        if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
+        releaseMouse();
     } else {
         if (state.phase !== 'paused') return;
         state.phase = 'playing';
+        state.back = null;
         showCard(null);
         hud.show(true);
         if (!state.mobile) look.lock();
         last = performance.now();
     }
     syncSilence();
+}
+
+// ---- The end of a night ---------------------------------------------------------
+
+/**
+ * The night has just ended. WON: nothing changes but that they are held,
+ * and the visitor keeps the view for a few seconds to look at them. LOST,
+ * plainly (the staged loss is N6's): every sound stops at once and the
+ * picture goes to black. The card follows either (`stepEnding`).
+ */
+function endNight() {
+    state.phase = 'ending';
+    state.endedFor = 0;
+    state.result = resultOf(night, { yaw: look.state.yaw }, clockAt(night, rules));
+    // The longest night is kept, and the card is told whether this was it.
+    state.record = store.recordNight(night.level, state.result.minutes);
+    // Nothing is written over the last of it: not the hour, not a button
+    // that would no longer do anything. (The status line has just said how
+    // it ended, and that is a screen reader's whether the rest shows or not.)
+    state.prompt = '';
+    hud.setPrompt('');
+    hud.setCues(NO_CUES);
+    hud.show(false);
+    if (!state.result.won) {
+        setVeil(true);
+        look.reset();
+    }
+    syncSilence();
+}
+
+/** The moments after a night ends, until its card. A morning can be left
+ *  sooner, by pressing the action. */
+function stepEnding(delta) {
+    state.endedFor += delta;
+    const E = rules.ending;
+    const due = state.result.won
+        ? state.endedFor >= E.won.card || (state.endedFor > 0.6 && look.state.act)
+        : state.endedFor >= E.lost.card;
+    if (due) showEnd();
+}
+
+/** The end card, with this night's words. */
+function showEnd() {
+    state.phase = 'over';
+    const L = levelOf(rules, night.level);
+    const told = endWords(state.result, state.record, L.name, rules.words.end, rules.arc.clock.to);
+    state.share = told.share;
+    setText('end-eyebrow', L.name);
+    setText('end-title', told.title);
+    setText('end-words', told.words);
+    setText('end-best', told.best, true);
+    showCard('end');
+    releaseMouse();
+    syncSilence();
+}
+
+/** From the end card back to the welcome, to choose another night. */
+function toWelcome() {
+    if (state.phase !== 'over') return;
+    night = null;
+    lesson = null;
+    cues = null;
+    hearing = null;
+    state.result = null;
+    state.record = null;
+    setVeil(false);
+    staged = welcomeFrame();
+    applyFrame(staged);
+    state.phase = 'welcome';
+    refreshWelcome();
+    hud.show(false);
+    showCard('welcome');
+    syncSilence();
+}
+
+// ---- What is kept: the night chosen, and the settings ---------------------------
+
+function saveSettings() {
+    if (store) store.setSettings(state.settings);
+}
+
+/** Give the settings to everything that reads them. */
+function applySettings() {
+    look.configure({ speed: state.settings.speed, invert: state.settings.invert });
+    stage.setBrightness(qa.brightness !== null ? qa.brightness : state.settings.brightness);
+}
+
+/** The welcome card as this visitor finds it: the night they chose last,
+ *  what that night is like, and their longest one so far. */
+function refreshWelcome() {
+    const L = levelOf(rules, state.level);
+    for (const level of LEVELS) {
+        if (el[`level-${level}`]) el[`level-${level}`].checked = level === state.level;
+    }
+    setText('level-help', L.note);
+    setText('welcome-best', welcomeWords(store.bests()[state.level], L.name, rules.words.welcome, rules.arc.clock.to), true);
+    // The pile behind the card is that night's.
+    if (state.phase === 'welcome' || state.phase === 'loading') woodsView.setLogs(L.logs);
+}
+
+/** Choose a night, and remember the choice. */
+function setLevel(level) {
+    if (!LEVELS.includes(level) || state.phase !== 'welcome') return;
+    state.level = level;
+    store.setLevel(level);
+    refreshWelcome();
+}
+
+/** The settings card's controls, as the settings stand. */
+function syncSettingsCard() {
+    const S = state.settings;
+    if (el['look-speed']) el['look-speed'].value = String(S.speed);
+    if (el['invert-look']) el['invert-look'].checked = S.invert;
+    if (el['show-cues']) el['show-cues'].checked = S.cues;
+    if (el['teach-again']) el['teach-again'].checked = !S.taught;
+    setText('forget-status', '');
+}
+
+/** The settings, from the welcome or from the pause, and back again. */
+function openSettings() {
+    if (state.card !== 'welcome' && state.card !== 'pause') return;
+    setChecking(false);
+    state.back = state.card;
+    syncSettingsCard();
+    showCard('settings');
+}
+
+function closeSettings() {
+    if (state.card !== 'settings') return;
+    const back = state.back || 'welcome';
+    state.back = null;
+    showCard(back, `${back}-settings-btn`);
+}
+
+function installSettings(signal) {
+    const on = (id, type, go) => { if (el[id]) el[id].addEventListener(type, go, { signal }); };
+    const speed = el['look-speed'];
+    if (speed) {
+        const K = rules.settings.speed;
+        speed.min = String(K.min);
+        speed.max = String(K.max);
+        speed.step = String(K.step);
+    }
+    on('look-speed', 'input', () => {
+        state.settings.speed = Number(el['look-speed'].value) || rules.settings.speed.start;
+        applySettings();
+    });
+    on('look-speed', 'change', saveSettings);
+    on('invert-look', 'change', () => {
+        state.settings.invert = Boolean(el['invert-look'].checked);
+        applySettings();
+        saveSettings();
+    });
+    on('show-cues', 'change', () => {
+        state.settings.cues = Boolean(el['show-cues'].checked);
+        saveSettings();
+    });
+    on('teach-again', 'change', () => {
+        state.settings.taught = !el['teach-again'].checked;
+        saveSettings();
+    });
+    on('forget-btn', 'click', () => {
+        store.forgetBests();
+        setText('forget-status', rules.words.settings.forgot);
+        refreshWelcome();
+    });
+    on('settings-done-btn', 'click', closeSettings);
+    on('welcome-settings-btn', 'click', openSettings);
+    on('pause-settings-btn', 'click', openSettings);
+    for (const level of LEVELS) {
+        on(`level-${level}`, 'change', () => { if (el[`level-${level}`].checked) setLevel(level); });
+    }
 }
 
 // ---- The brightness check -------------------------------------------------------
@@ -357,7 +671,7 @@ function setChecking(on) {
         clearTimeout(checkTimer);
         checkTimer = null;
     }
-    const checking = Boolean(on) && state.phase === 'welcome';
+    const checking = Boolean(on) && state.phase === 'welcome' && state.card === 'welcome';
     if (checking === state.checking) return;
     state.checking = checking;
     if (el['welcome-card']) el['welcome-card'].classList.toggle('is-checking', checking);
@@ -380,7 +694,8 @@ function installBrightness(signal) {
     const B = rules.night.brightness;
     slider.min = String(B.least);
     slider.max = String(B.most);
-    slider.value = String(qa.brightness !== null ? qa.brightness : B.start);
+    slider.step = String(B.step);
+    slider.value = String(qa.brightness !== null ? qa.brightness : state.settings.brightness);
     // HELD, THE NIGHT STAYS FOR AS LONG AS THE THUMB DOES, moving or not:
     // a visitor comparing two settings holds still to look. Moved by the
     // keys, with nothing held, it stays a moment after the last press.
@@ -393,6 +708,11 @@ function installBrightness(signal) {
         stage.setBrightness(Number(slider.value));
         setChecking(true);
         if (!down) endCheckingSoon();
+    }, { signal });
+    // Kept for the next visit, once it is let go (PRD 12).
+    slider.addEventListener('change', () => {
+        state.settings.brightness = Number(slider.value) || B.start;
+        saveSettings();
     }, { signal });
     slider.addEventListener('pointerdown', () => {
         down = true;
@@ -491,6 +811,7 @@ export function frame(delta) {
     state.lastView = { yaw: look.state.yaw, pitch: look.state.pitch };
     aimCamera(stage.camera, look.state.yaw, look.state.pitch);
     if (state.phase === 'playing') playNight(delta);
+    else if (state.phase === 'ending') stepEnding(delta);
     const fuel = fuelNow();
     const shimmer = fireView.update(state.seconds, fuel, { still: state.still });
     stage.setFire(fuel, { shimmer });
@@ -549,8 +870,13 @@ function updateStats(delta) {
 
 // ---- Init -------------------------------------------------------------------
 
-const IDS = ['game-canvas', 'welcome-card', 'pause-card', 'brightness', 'begin-headphones-btn', 'begin-speakers-btn',
-    'begin-silent-btn', 'welcome-home-link', 'pause-home-link', 'resume-btn', 'restart-btn', 'pause-btn', 'act-btn', 'behind-btn'];
+const IDS = ['game-canvas', 'veil', 'welcome-card', 'pause-card', 'settings-card', 'end-card', 'brightness',
+    'begin-headphones-btn', 'begin-speakers-btn', 'begin-silent-btn', 'welcome-best', 'welcome-settings-btn',
+    'level-easy', 'level-medium', 'level-hard', 'level-help', 'welcome-home-link',
+    'pause-words', 'resume-btn', 'restart-btn', 'pause-settings-btn', 'pause-home-link',
+    'look-speed', 'invert-look', 'show-cues', 'teach-again', 'forget-btn', 'forget-status', 'settings-done-btn',
+    'end-eyebrow', 'end-title', 'end-words', 'end-best', 'again-btn', 'end-share-btn', 'end-share-status',
+    'end-level-btn', 'end-home-link', 'pause-btn', 'act-btn', 'behind-btn'];
 
 async function init() {
     for (const id of IDS) el[id] = document.getElementById(id);
@@ -564,15 +890,25 @@ async function init() {
     state.proof = qa.proof;
     state.shadows = qa.shadows;
     rules = coverFor(CONFIG, state.shadows);
-    for (const id of ['welcome-home-link', 'pause-home-link']) {
+    for (const id of ['welcome-home-link', 'pause-home-link', 'end-home-link']) {
         if (el[id]) el[id].setAttribute('href', CONFIG.site.home.path);
     }
     hud = createHud(document);
     hud.show(false);
+    // What this browser kept from the last visit: the night chosen, the
+    // settings, the longest nights. A local address may name the night.
+    const B = CONFIG.night.brightness;
+    store = createStore(CONFIG.storage, {
+        speed: CONFIG.settings.speed,
+        brightness: { min: B.least, max: B.most, step: B.step, start: B.start }
+    }, CONFIG.arc.clock);
+    state.settings = store.settings();
+    state.level = qa.level || store.level() || 'easy';
+    // How long the picture takes to go to black is the config's.
+    if (el.veil) el.veil.style.setProperty('--nm-fade', `${CONFIG.ending.lost.fade}s`);
 
     updateLoadingStatus('Finding a clearing…', 20);
     stage = createStage(el.canvas, rules, { mobile: state.mobile, shadows: state.shadows });
-    if (qa.brightness !== null) stage.setBrightness(qa.brightness);
 
     updateLoadingStatus('Counting the trees…', 45);
     woods = buildWoods(rules.woods, rules.camp);
@@ -601,6 +937,8 @@ async function init() {
         },
         relock: !state.mobile
     });
+    applySettings();
+    refreshWelcome();
     // A frame held for a capture, the sound board's camp, or the welcome.
     const held = qa.proof !== null || qa.board;
     if (qa.proof !== null) staged = stageProof(rules.qa.proof[qa.proof], woods, rules, qa);
@@ -627,19 +965,32 @@ async function init() {
     installCardScrollReset({ signal });
     window.addEventListener('resize', () => stage.resize(), { signal });
     installBrightness(signal);
+    installSettings(signal);
     const press = (id, go) => { if (el[id]) el[id].addEventListener('click', go, { signal }); };
     press('begin-headphones-btn', () => begin('headphones'));
     press('begin-speakers-btn', () => begin('speakers'));
     press('begin-silent-btn', () => begin('none'));
     press('pause-btn', () => setPaused(true));
     press('resume-btn', () => setPaused(false));
-    press('restart-btn', () => { if (state.phase === 'paused') startNight(); });
+    press('restart-btn', () => { if (state.phase === 'paused' && state.card === 'pause') startNight(); });
+    press('again-btn', () => { if (state.phase === 'over') startNight(); });
+    press('end-level-btn', toWelcome);
+    // The result, handed on: the device's share sheet, else a copied link,
+    // else an email, all the shared part's.
+    installShare(el['end-share-btn'], () => ({ title: CONFIG.site.title, text: state.share }), {
+        status: el['end-share-status'], signal
+    });
     document.addEventListener('keydown', (event) => {
         if (event.code !== 'Escape' || event.repeat) return;
+        // Out of the settings, back to the card they were opened from.
+        if (state.card === 'settings') {
+            closeSettings();
+            return;
+        }
         if (state.phase === 'playing') setPaused(true);
         // Not the same press that paused it, where a browser reports both
         // the mouse let go and the key.
-        else if (state.phase === 'paused' && state.seconds - state.pausedAt > 0.3) setPaused(false);
+        else if (state.phase === 'paused' && state.card === 'pause' && state.seconds - state.pausedAt > 0.3) setPaused(false);
     }, { signal });
 
     // One frame's worth of everything in place, with a figure standing, so
@@ -675,6 +1026,13 @@ async function init() {
 export function getState() {
     return {
         phase: state.phase,
+        card: state.card,
+        level: state.level,
+        pile: woodsView ? woodsView.logs() : 0,
+        settings: state.settings ? { ...state.settings } : null,
+        result: state.result ? { ...state.result } : null,
+        record: state.record ? { ...state.record } : null,
+        share: state.share,
         mobile: state.mobile,
         still: state.still,
         shadows: state.shadows,
@@ -685,15 +1043,15 @@ export function getState() {
         turned: state.turned,
         mode: state.mode,
         checking: state.checking,
-        taught: state.taught,
+        taught: Boolean(state.settings && state.settings.taught),
         prompt: state.prompt,
         caption: cues ? cues.caption : '',
         status: hud ? hud.status() : '',
         lesson: lesson ? lesson.step : null,
         night: night ? {
-            phase: night.phase, dark: night.dark, torch: night.torch, time: night.time, darkTime: night.darkTime,
-            seed: night.seed, lesson: night.lesson,
-            fuel: night.fire.fuel, logs: night.fire.logs, feed: night.fire.feed,
+            phase: night.phase, dark: night.dark, dawn: night.dawn, torch: night.torch, time: night.time, darkTime: night.darkTime,
+            seed: night.seed, lesson: night.lesson, level: night.level, act: night.act, clock: clockAt(night, rules),
+            fuel: night.fire.fuel, logs: night.fire.logs, feed: night.fire.feed, owed: night.fire.owed,
             figures: night.figures.filter((figure) => figure.state !== 'waiting')
                 .map((figure) => ({ x: figure.x, z: figure.z, held: figure.held, steps: figure.steps, pose: figure.pose }))
         } : null,
@@ -718,6 +1076,11 @@ function dispose() {
     stats = null;
     if (audio) audio.dispose();
     audio = null;
+    store = null;
+    state.card = null;
+    state.back = null;
+    state.result = null;
+    state.record = null;
     night = null;
     lesson = null;
     cues = null;
@@ -776,5 +1139,5 @@ if (typeof document !== 'undefined') {
 export { init };
 export const __test__ = {
     hasWebGL, dispose, begin, setPaused, stage: () => stage, woods: () => woods, look: () => look, audio: () => audio,
-    night: () => night, lesson: () => lesson
+    night: () => night, lesson: () => lesson, store: () => store, woodsView: () => woodsView
 };

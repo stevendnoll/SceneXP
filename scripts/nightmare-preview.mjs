@@ -304,7 +304,9 @@ async function drawFull(world) {
 async function drawDusk(world) {
     const H = 420;
     const w = Math.round(H * WIDE);
-    const home = { ...frameOf(world, 'home'), fuel: C.fuel.start, torch: false };
+    // THE FLASHLIGHT IS ON FROM THE FIRST FRAME (Steve, 2026-12-13), behind
+    // the welcome card too, so every dusk cell is drawn with it.
+    const home = { ...frameOf(world, 'home'), fuel: C.fuel.start, torch: true };
     const check = { ...stageProof(C.qa.calibrate, world.woods, C), torch: false };
     const DEG = Math.PI / 180;
     const B = C.night.brightness;
@@ -319,7 +321,7 @@ async function drawDusk(world) {
         { ...check, brightness: B.most }
     ].map((frame) => shoot(world, frame, w, H));
     const file = await writeSheet('dusk.png', cells, w, H, 2);
-    console.log(`dusk: home at dusk, behind at dusk, half gone, night before the flashlight, then the brightness check at its least, its start, half way up and its most -> ${file}`);
+    console.log(`dusk: home at dusk, behind at dusk, half gone, night (the flashlight on in all four), then the brightness check at its least, its start, half way up and its most -> ${file}`);
 }
 
 // ---- camp.png --------------------------------------------------------------------

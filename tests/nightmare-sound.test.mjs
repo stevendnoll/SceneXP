@@ -317,8 +317,9 @@ describe('what is heard of what happens', () => {
         expect(K.SOUNDING).toEqual(['step', 'snap', 'knock', 'held', 'breath', 'pop']);
         for (const voice of Object.values(K.HEARD)) expect(S.voices[voice]).toBeDefined();
         expect(S.voices.stepNear).toBeDefined();
-        // The visitor's own: the flashlight's switch, and a log going on.
-        expect(K.OWN).toEqual({ 'torch-on': { voice: 'click', at: null }, fed: { voice: 'log', at: 'fire' } });
+        // The visitor's own: a log going on. (The flashlight is on from the
+        // first moment, so its switch is not heard until the loss, N6.)
+        expect(K.OWN).toEqual({ fed: { voice: 'log', at: 'fire' } });
         // And no voice is made that nothing asks for.
         const asked = [...Object.values(K.HEARD), 'stepNear', ...Object.values(K.OWN).map((own) => own.voice)];
         expect(Object.keys(S.voices).sort()).toEqual([...new Set(asked)].sort());
@@ -363,17 +364,17 @@ describe('what is heard of what happens', () => {
         expect(K.hear(hearing, [event('knock', 20)], EAR, S, { time: 10 + gap + 0.03 })).toHaveLength(1);
     });
 
-    test('the visitor\'s own are heard where they are made: the switch in the hand, the log at the fire', () => {
+    test('the visitor\'s own is heard where it is made: the log, at the fire', () => {
         const hearing = K.createHearing();
         const fire = [0, 0.35, -1.8];
-        const cues = K.hear(hearing, [{ type: 'torch-on' }, { type: 'fed', fuel: 0.9, logs: 10 }], EAR, S, { time: 3, rng: still, fire });
-        expect(cues.map((cue) => cue.voice)).toEqual(['click', 'log']);
-        expect(cues[0]).toMatchObject({ at: null, pan: 0, distance: 0, gain: 1 });
-        expect(cues[1].at).toEqual(fire);
-        expect(cues[1].bearing).toBeCloseTo(0, 9);
-        expect(S.voices.click.bus).toBe('visitor');
+        // Night falling makes no sound of its own: the flashlight was on.
+        const cues = K.hear(hearing, [{ type: 'dark' }, { type: 'fed', fuel: 0.9, logs: 10 }], EAR, S, { time: 3, rng: still, fire });
+        expect(cues.map((cue) => cue.voice)).toEqual(['log']);
+        expect(cues[0].at).toEqual(fire);
+        expect(cues[0].bearing).toBeCloseTo(0, 9);
+        expect(S.voices.log.bus).toBe('world');
         // With nowhere said for the fire, the log is heard at the seat.
-        expect(K.hear(hearing, [{ type: 'fed' }], EAR, S, { rng: still })[0].at).toBe(null);
+        expect(K.hear(hearing, [{ type: 'fed' }], EAR, S, { rng: still })[0]).toMatchObject({ at: null, pan: 0, distance: 0, gain: 1 });
     });
 
     test('what makes no sound, or has no place, is not heard', () => {

@@ -6,6 +6,12 @@
  * arithmetic: how long a full fire lasts, what a log is worth, that feeding
  * takes two seconds of looking at the fire and nothing if let go early, and
  * that one hold is one log however long the thumb stays down.
+ *
+ * AND THAT IT CAN BE FED FROM WHERE A VISITOR SITS. At N3 every feeding
+ * test here handed the fire `onFire: true`, or aimed a view at the fire's
+ * exact bearing, and one test asserted that the opening view was NOT on
+ * the fire. So the suite passed while the first thing the night asked for
+ * could not be done (Steve, 2026-12-13).
  */
 const { NIGHTMARE_CONFIG: C } = await import('../www/nightmare/js/config.js');
 const F = await import('../www/nightmare/js/fire.js');
@@ -39,8 +45,52 @@ describe('where the fire is', () => {
         expect(F.onFire({ yaw: cone * 0.9 / Math.cos(aim.pitch), pitch: aim.pitch }, C)).toBe(true);
         expect(F.onFire({ yaw: cone * 1.2 / Math.cos(aim.pitch), pitch: aim.pitch }, C)).toBe(false);
         expect(F.onFire({ yaw: Math.PI, pitch: 0 }, C)).toBe(false);
-        // Home is not on the fire: nobody feeds it by sitting still.
-        expect(F.onFire({ yaw: 0, pitch: C.qa.home.pitch * Math.PI / 180 }, C)).toBe(false);
+    });
+
+    test('THE VIEW THE NIGHT OPENS ON IS ON THE FIRE, with room to spare, and so is a glance up from it', () => {
+        const DEG = Math.PI / 180;
+        const home = { yaw: C.qa.home.yaw * DEG, pitch: C.qa.home.pitch * DEG };
+        const off = F.between(home, F.fireAim(C));
+        expect(F.onFire(home, C)).toBe(true);
+        // Not by a hair: a visitor who has drifted a few degrees is still on it.
+        expect(C.fuel.feed.cone - off).toBeGreaterThan(4 * DEG);
+        expect(F.onFire({ yaw: 5 * DEG, pitch: home.pitch }, C)).toBe(true);
+        expect(F.onFire({ yaw: -5 * DEG, pitch: home.pitch }, C)).toBe(true);
+        // Level with the horizon, the fire is in the bottom of the picture
+        // and still "faced".
+        expect(F.onFire({ yaw: 0, pitch: 0 }, C)).toBe(false);
+        expect(F.onFire({ yaw: 0, pitch: -3 * DEG }, C)).toBe(true);
+    });
+
+    test('BUT IT IS NOT FED WITH THE LIGHT ON THE TREES: facing the fire still costs the flashlight', () => {
+        const DEG = Math.PI / 180;
+        // The cone is narrower than the reach of the beam's edge to the
+        // tree line beside the fire, so feeding is still looking away.
+        for (const yaw of [35, 60, 90, 135, 180, -35, -90]) {
+            expect(`${yaw}: ${F.onFire({ yaw: yaw * DEG, pitch: C.qa.home.pitch * DEG }, C)}`).toBe(`${yaw}: false`);
+        }
+        expect(C.fuel.feed.cone).toBeLessThan(26 * DEG);
+        expect(C.fuel.feed.cone).toBeGreaterThan(18 * DEG);
+    });
+
+    test('a log can go on when the view is on the fire, there is wood, and the last hold was let go', () => {
+        const aim = F.fireAim(C);
+        const fire = F.createFire(C.fuel, 3);
+        expect(F.canFeed(fire, aim, C)).toBe(true);
+        expect(F.canFeed(fire, { yaw: Math.PI, pitch: 0 }, C)).toBe(false);
+        expect(F.canFeed({ ...fire, logs: 0 }, aim, C)).toBe(false);
+        expect(F.canFeed({ ...fire, spent: true }, aim, C)).toBe(false);
+    });
+
+    test('and the fire has room for it when none of the log would be wasted', () => {
+        const fire = F.createFire(C.fuel, 3);
+        expect(F.hasRoom({ ...fire, fuel: 1 - C.fuel.log }, C.fuel)).toBe(true);
+        expect(F.hasRoom({ ...fire, fuel: 1 - C.fuel.log + 0.01 }, C.fuel)).toBe(false);
+        expect(F.hasRoom({ ...fire, fuel: 0 }, C.fuel)).toBe(true);
+        // What is owed is on its way in, and counts.
+        expect(F.hasRoom({ ...fire, fuel: 0.4, owed: 0.3 }, C.fuel)).toBe(false);
+        // The fire a night starts with has room: the ring is offered at once.
+        expect(F.hasRoom(fire, C.fuel)).toBe(true);
     });
 
     test('the angle between two views is the angle between where they point', () => {
@@ -54,7 +104,7 @@ describe('where the fire is', () => {
 describe('burning', () => {
     test('it starts low, with every log on the pile', () => {
         const fire = F.createFire(C.fuel, 11);
-        expect(fire).toMatchObject({ fuel: C.fuel.start, logs: 11, feed: 0, low: false, out: false });
+        expect(fire).toMatchObject({ fuel: C.fuel.start, logs: 11, feed: 0, owed: 0, low: false, out: false });
         expect(C.fuel.start).toBeLessThan(0.6);
         expect(C.fuel.start).toBeGreaterThan(C.fuel.low);
     });
@@ -141,18 +191,79 @@ describe('feeding', () => {
         expect(fire.feed).toBe(0);
     });
 
-    test('a log on a dead fire lights it again', () => {
+    test('A LOG ON A DEAD FIRE LIGHTS IT AGAIN, SLOWLY: it is not back at one press (PRD 5.3)', () => {
         const fire = { ...F.createFire(C.fuel, 3), fuel: 0, out: true };
-        run(fire, feeding, 2.05);
+        const events = run(fire, feeding, 2.05);
+        const fed = events.find((event) => event.type === 'fed');
+        expect(fed).toMatchObject({ slow: true, logs: 2 });
         expect(fire.out).toBe(false);
-        expect(fire.fuel).toBeGreaterThan(0.3);
+        // Lit, and with almost nothing to show for it yet.
+        expect(fire.fuel).toBeGreaterThan(0);
+        expect(fire.fuel).toBeLessThan(0.02);
+        expect(fire.owed).toBeGreaterThan(C.fuel.log * 0.95);
+        // Half way through catching it is about half a log.
+        run(fire, idle, C.fuel.catch / 2);
+        expect(fire.fuel).toBeGreaterThan(C.fuel.log * 0.4);
+        expect(fire.fuel).toBeLessThan(C.fuel.log * 0.55);
+        // And then the whole log, less what burned while it caught.
+        run(fire, idle, C.fuel.catch / 2 + 0.2);
+        expect(fire.owed).toBe(0);
+        expect(fire.fuel).toBeCloseTo(C.fuel.log - (C.fuel.catch + 0.25) / BURN, 2);
+        // It took real seconds: longer than the hold that put it on.
+        expect(C.fuel.catch).toBeGreaterThan(C.fuel.feed.seconds * 2);
     });
 
-    test('the wood is more than the night burns on Easy', () => {
-        const L = C.levels.easy;
-        // PLANNING 7.1: 0.55 to start and 0.35 a log, against six minutes.
-        const supply = C.fuel.start + L.logs * C.fuel.log;
-        expect(supply / (360 / L.burn)).toBeGreaterThan(1.7);
-        expect(supply / (360 / L.burn)).toBeLessThan(2.2);
+    test('a fire that is catching has not gone out again, and says so only if it truly dies', () => {
+        const fire = { ...F.createFire(C.fuel, 1), fuel: 0, out: true };
+        const events = run(fire, feeding, 2.05);
+        expect(events.filter((event) => event.type === 'fire-out')).toEqual([]);
+        // The log burns through, with no more wood: out, once.
+        const after = run(fire, idle, BURN);
+        expect(after.filter((event) => event.type === 'fire-out')).toHaveLength(1);
+        expect(fire.out).toBe(true);
+        expect(fire.fuel).toBe(0);
+        expect(fire.owed).toBe(0);
+    });
+
+    test('even in a wind that burns faster than a log can catch, it is not called out while one is catching', () => {
+        // At the night's own numbers a catching log gives more each tick
+        // than any weather burns, so the fire never touches nothing while
+        // one is owed, and a planted break in that clause went unseen
+        // (N4, 64 of 65). This is the fire a later tuning could make: the
+        // words "the fire is out" must still wait for the log to be gone.
+        const gale = { burn: 2 };
+        const fire = { ...F.createFire(C.fuel, 1), fuel: 0, out: true };
+        run(fire, feeding, 2.05, gale);
+        expect(fire.owed).toBeGreaterThan(0);
+        const during = run(fire, idle, C.fuel.catch * 0.6, gale);
+        expect(fire.owed).toBeGreaterThan(0);
+        expect(during.filter((event) => event.type === 'fire-out')).toEqual([]);
+        expect(fire.out).toBe(false);
+        const after = run(fire, idle, C.fuel.catch, gale);
+        expect(fire.owed).toBe(0);
+        expect(after.filter((event) => event.type === 'fire-out')).toHaveLength(1);
+        expect(fire.out).toBe(true);
+    });
+
+    test('a second log put on while the first is still catching waits behind it', () => {
+        const fire = { ...F.createFire(C.fuel, 3), fuel: 0, out: true };
+        run(fire, feeding, 2.05);
+        run(fire, idle, 0.1);
+        const more = run(fire, feeding, 2.05);
+        expect(more.find((event) => event.type === 'fed')).toMatchObject({ slow: true, logs: 1 });
+        // Nothing jumped: the fire holds only what has caught so far.
+        expect(fire.fuel).toBeLessThan(C.fuel.log * 0.8);
+        run(fire, idle, C.fuel.catch * 2 + 0.5);
+        expect(fire.owed).toBe(0);
+        expect(fire.fuel).toBeGreaterThan(C.fuel.log * 2 - 0.12);
+        expect(fire.fuel).toBeLessThanOrEqual(C.fuel.log * 2);
+    });
+
+    test('a log on a living fire is the whole log at once', () => {
+        const fire = F.createFire(C.fuel, 3);
+        const fed = run(fire, feeding, 2.05).find((event) => event.type === 'fed');
+        expect(fed.slow).toBe(false);
+        expect(fire.owed).toBe(0);
+        expect(fire.fuel).toBeGreaterThan(C.fuel.start + C.fuel.log - 0.02);
     });
 });

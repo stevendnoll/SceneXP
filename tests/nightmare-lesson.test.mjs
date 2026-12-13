@@ -29,7 +29,7 @@ describe('the order', () => {
         expect(lesson.nightfall).toBe(false);
         once(lesson, { events: [{ type: 'fed' }] }); note();
         expect(lesson.nightfall).toBe(true);
-        once(lesson, { events: [{ type: 'torch-on' }] }); note();
+        once(lesson, { events: [{ type: 'dark' }] }); note();
         once(lesson, { events: [step] }); note();
         once(lesson, { held: true }); note();
         run(lesson, { held: true }, T.ruleFor + 0.1); note();
@@ -49,7 +49,7 @@ describe('the order', () => {
         once(lesson, { events: [{ type: 'fed' }] });
         // Nothing is said while the light goes, or in the dark before a sound.
         expect(line()).toBe('');
-        once(lesson, { events: [{ type: 'torch-on' }] });
+        once(lesson, { events: [{ type: 'dark' }] });
         expect(line()).toBe('');
         once(lesson, { events: [step] });
         expect(line()).toBe(W.listen);
@@ -162,6 +162,21 @@ describe('the words are for what is in the visitor\'s hand', () => {
         const lesson = { ...L.createLesson(), step: 'feed' };
         expect(L.promptFor(lesson, { mobile: true }, W)).toMatch(/hold the fire button/);
         expect(L.promptFor(lesson, desktop, W)).toMatch(/hold Space or the mouse button/);
-        for (const words of Object.values(W.feed)) expect(words).toMatch(/^Your fire is low\./);
+        for (const words of [W.feed.touch, W.feed.desktop]) expect(words).toMatch(/^Your fire is low\. Face it and hold/);
+    });
+
+    test('A HOLD MADE OFF THE FIRE IS ANSWERED, while feeding is what is being taught', () => {
+        // Steve, 2026-12-13: "nothing happens when I hold or click." The
+        // line did not change and nothing else did either.
+        const lesson = { ...L.createLesson(), step: 'feed' };
+        expect(L.promptFor(lesson, desktop, W, { missed: true })).toBe(W.feed.aim);
+        expect(L.promptFor(lesson, { mobile: true }, W, { missed: true })).toBe(W.feed.aim);
+        expect(L.promptFor(lesson, desktop, W, { missed: false })).toBe(W.feed.desktop);
+        // It is the feeding lesson's line and no other step's: a hold on
+        // the dark, later in the night, is not corrected.
+        for (const step of ['look', 'fall', 'wait', 'listen', 'rule', 'away', 'back', 'leaves', 'done']) {
+            const other = { ...L.createLesson(), step };
+            expect(L.promptFor(other, desktop, W, { missed: true })).toBe(L.promptFor(other, desktop, W));
+        }
     });
 });

@@ -5539,7 +5539,7 @@ html [lang="en"]
     title
       "The Tree Line | SceneXP"
     link [as="style" href="../shared/css/styles-1.0.0.min.css?v=7" rel="preload"]
-    link [as="style" href="css/experience.min.css?v=3" rel="preload"]
+    link [as="style" href="css/experience.min.css?v=4" rel="preload"]
     link [href="../lib/three/r186/three.min.js" rel="modulepreload"]
     link [href="js/main.min.js" rel="modulepreload"]
     link [href="js/config.min.js" rel="modulepreload"]
@@ -5560,6 +5560,9 @@ html [lang="en"]
     link [href="js/lesson.min.js" rel="modulepreload"]
     link [href="js/cues.min.js" rel="modulepreload"]
     link [href="js/hud.min.js" rel="modulepreload"]
+    link [href="js/store.min.js" rel="modulepreload"]
+    link [href="js/ending.min.js" rel="modulepreload"]
+    link [href="../shared/js/share-1.0.0.min.js" rel="modulepreload"]
     link [href="../shared/js/resolution-1.0.0.min.js" rel="modulepreload"]
     link [href="js/light.min.js" rel="modulepreload"]
     link [href="js/carving.min.js" rel="modulepreload"]
@@ -5567,7 +5570,7 @@ html [lang="en"]
     link [href="js/watchers.min.js" rel="modulepreload"]
     link [href="favicon.svg?v=1" rel="icon" type="image/svg+xml"]
     link [href="../shared/css/styles-1.0.0.min.css?v=7" rel="stylesheet"]
-    link [href="css/experience.min.css?v=3" rel="stylesheet"]
+    link [href="css/experience.min.css?v=4" rel="stylesheet"]
     noscript
       link [href="../shared/css/no-js-1.0.0.min.css" rel="stylesheet"]
   body
@@ -5601,9 +5604,11 @@ html [lang="en"]
     h1.sr-only
       "The Tree Line"
     canvas#game-canvas [aria-label="A small campfire in a clearing at night, with bare trees all around it" role="img"]
+    div#veil.nm-veil [aria-hidden="true"]
     div#hud.nm-hud.hidden
       button#pause-btn.nm-round.nm-pause [aria-label="Pause" type="button"]
         span.nm-bars [aria-hidden="true"]
+      p#clock.nm-clock.hidden [aria-hidden="true"]
       div#glint-ahead.nm-glint.nm-glint-ahead [aria-hidden="true"]
       div#glint-right.nm-glint.nm-glint-right [aria-hidden="true"]
       div#glint-behind.nm-glint.nm-glint-behind [aria-hidden="true"]
@@ -5627,12 +5632,31 @@ html [lang="en"]
           "Your fire is lit and your flashlight works. Something in the trees would like to come closer, and it cannot move while there is light on it. Keep the fire fed, keep your light moving, and stay until morning."
         p.nm-note
           "This one is meant to be frightening. Expect darkness, sudden sounds, and things that stand very still."
+        p#welcome-best.nm-best.hidden
         div.nm-field
           label.nm-label [for="brightness"]
             "Brightness"
           input#brightness.nm-slider [aria-describedby="brightness-help" max="2.2" min="0.5" step="0.05" type="range" value="1"]
           p#brightness-help.nm-help
             "Raise this until you can just make out the trees against the sky."
+        div.nm-group [aria-describedby="level-help" aria-labelledby="level-label" role="radiogroup"]
+          p#level-label.nm-label
+            "Difficulty"
+          div.nm-levels
+            label.nm-level
+              input#level-easy [checked name="level" type="radio" value="easy"]
+              span
+                "Easy"
+            label.nm-level
+              input#level-medium [name="level" type="radio" value="medium"]
+              span
+                "Medium"
+            label.nm-level
+              input#level-hard [name="level" type="radio" value="hard"]
+              span
+                "Hard"
+          p#level-help.nm-help
+            "A long fire and plenty of wood."
         div.nm-actions.nm-stack
           button#begin-headphones-btn.nm-primary [type="button"]
             "Begin with headphones"
@@ -5643,7 +5667,9 @@ html [lang="en"]
         p.nm-host
           "We suggest headphones, a dark room, and a little courage."
         p.nm-help
-          "You have found this one early. The night has its beginning, and its ending is still being built."
+          "You have found this one early. The night can be won and lost, and its storm is still on the way."
+        button#welcome-settings-btn.nm-plain [type="button"]
+          "Settings"
         a#welcome-home-link.nm-link [href="/"]
           "Back to SceneXP"
     div#pause-card.nm-dialog.hidden [aria-describedby="pause-words" aria-labelledby="pause-title" aria-modal="true" role="dialog"]
@@ -5657,7 +5683,54 @@ html [lang="en"]
             "Resume"
           button#restart-btn.nm-quiet [type="button"]
             "Start over"
+          button#pause-settings-btn.nm-quiet [type="button"]
+            "Settings"
         a#pause-home-link.nm-link [href="/"]
+          "Back to SceneXP"
+    div#settings-card.nm-dialog.hidden [aria-labelledby="settings-title" aria-modal="true" role="dialog"]
+      div.nm-card
+        h2#settings-title.nm-title
+          "Settings"
+        div.nm-field
+          label.nm-label [for="look-speed"]
+            "Look speed"
+          input#look-speed.nm-slider [max="2" min="0.5" step="0.1" type="range" value="1"]
+        div.nm-checks
+          label.nm-check
+            input#invert-look [type="checkbox"]
+            span
+              "Invert looking up and down"
+          label.nm-check
+            input#show-cues [checked type="checkbox"]
+            span
+              "Show sounds on screen"
+          label.nm-check
+            input#teach-again [type="checkbox"]
+            span
+              "Show the lesson on my next night"
+        div.nm-actions.nm-stack
+          button#settings-done-btn.nm-primary [type="button"]
+            "Done"
+          button#forget-btn.nm-quiet [type="button"]
+            "Forget my longest nights"
+        p#forget-status.nm-help [aria-live="polite" role="status"]
+    div#end-card.nm-dialog.hidden [aria-describedby="end-words" aria-labelledby="end-title" aria-modal="true" role="dialog"]
+      div.nm-card
+        p#end-eyebrow.nm-eyebrow
+          "Easy"
+        h2#end-title.nm-title.nm-result
+          "You made it to morning."
+        p#end-words.nm-premise
+        p#end-best.nm-best.hidden
+        div.nm-actions.nm-stack
+          button#again-btn.nm-primary [type="button"]
+            "Try again"
+          button#end-share-btn.nm-quiet [type="button"]
+            "Share"
+          button#end-level-btn.nm-quiet [type="button"]
+            "Change difficulty"
+        p#end-share-status.nm-help [aria-live="polite" role="status"]
+        a#end-home-link.nm-link [href="/"]
           "Back to SceneXP"
     script [src="../lib/three/r186/three.min.js" type="module"]
     script [src="js/main.min.js" type="module"]"
@@ -6546,6 +6619,10 @@ html [lang="en"]
               "Ember Titans keeps your fastest winning time on each difficulty, just the number of seconds, along with the difficulty you chose last and your control settings and sound volume, in your browser's local storage. Whether the sound is on is never kept: it starts off on every visit. The Forget my best times button on its end card clears the times on the spot."
             li
               strong
+                "Your longest nights in The Tree Line."
+              "The Tree Line keeps the hour your longest night ended on each difficulty, just a time on its own clock such as 3:12 a.m., along with the difficulty you chose last and your settings, in your browser's local storage. The settings are the brightness, the look speed, whether looking up and down is inverted, whether sounds are shown on screen, and whether you have had its opening lesson. How you chose to listen is never kept: it asks on every visit. The Forget my longest nights button in its settings clears the hours on the spot."
+            li
+              strong
                 "Your avatar."
               "When you save an avatar on the Your Avatar page, its choices are kept in your browser's local storage: its face, eyes, expression, hair, build, clothes and shoes, each one picked from a short list or, for a color, from your browser's color picker. The one thing you can type is a name for the back of a sports jersey, if you want one there, and it is kept the same way, with the avatar. Beside them is a small picture of its face, drawn right on your device. Nothing about your avatar is ever sent to us, and it is never in our usage pings. The page's pings, described below, count only what kind of thing was done, such as a save or a change to the hair, and never what was chosen. A link or a file you make to move it to another device holds only those choices, a jersey's name among them, and the part of the link that holds them is never sent to our server. A picture or a short video you export of your avatar is made right on your device and handed only to your own share sheet or downloads folder. The Forget my avatar button on that page clears it on the spot."
             li
@@ -6593,7 +6670,7 @@ html [lang="en"]
             ". We are happy to explain anything in more detail."
           p
             em
-              "Last updated November 29, 2026."
+              "Last updated December 13, 2026."
     footer.site-footer
       div.container.site-footer-inner
         div.footer-brand

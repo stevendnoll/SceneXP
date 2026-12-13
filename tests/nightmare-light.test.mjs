@@ -286,8 +286,13 @@ describe('cover', () => {
         expect(L.beamAt(right, v0, C, woods)).toBe(0);
         expect(L.beamAt(left, v0, C, woods)).toBeGreaterThan(C.light.hold);
         expect(L.held(L.figureLight(figure, { ...v0, fuel: 0 }, C, woods), C)).toBe(true);
-        // And with the other shoulder hidden as well, it is free.
-        const all = { trunks: [...woods.trunks, on(left, 0.9)], tent: null };
+        // With the other shoulder hidden as well, what is left showing is
+        // the body under it, and that is caught too.
+        const top = { trunks: [...woods.trunks, on(left, 0.9)], tent: null };
+        expect(L.beamAt(left, v0, C, top)).toBe(0);
+        expect(L.held(L.figureLight(figure, { ...v0, fuel: 0 }, C, top), C)).toBe(true);
+        // And with every place on it hidden, it is free.
+        const all = { trunks: L.figurePoints(figure, C).map((point, i) => on(point, 0.5 + i * 0.02)), tent: null };
         expect(L.held(L.figureLight(figure, { ...v0, fuel: 0 }, C, all), C)).toBe(false);
     });
 });
@@ -303,6 +308,73 @@ describe('all of it together', () => {
         expect((left.x + right.x) / 2).toBeCloseTo(figure.x, 12);
         // And square to the line from the seat.
         expect((left.x - right.x) * figure.x + (left.z - right.z) * figure.z).toBeCloseTo(0, 12);
+    });
+
+    test('and then in rows down the body: the middle and both sides of each, all of them on the figure', () => {
+        const figure = pointAt(40 * DEG, 9);
+        const P = C.figure.points;
+        const rows = L.figurePoints(figure, C).slice(3);
+        expect(rows).toHaveLength(P.body.length * 3);
+        P.body.forEach(([height, half], i) => {
+            const [middle, left, right] = rows.slice(i * 3, i * 3 + 3);
+            expect(middle).toEqual({ x: figure.x, y: height, z: figure.z });
+            expect([left.y, right.y]).toEqual([height, height]);
+            expect(Math.hypot(left.x - right.x, left.z - right.z)).toBeCloseTo(half * 2, 12);
+            expect((left.x - right.x) * figure.x + (left.z - right.z) * figure.z).toBeCloseTo(0, 12);
+            // No wider than its arms, and no place off the top or the bottom of it.
+            expect(half).toBeLessThanOrEqual(P.half);
+            expect(height).toBeLessThan(P.shoulder);
+            expect(height).toBeGreaterThan(0.3);
+        });
+        // From the shoulders down, the rows are no farther apart than the
+        // beam's spot is wide on the nearest figure there can be.
+        const heights = [P.shoulder, ...P.body.map(([height]) => height)];
+        const spot = 2 * (C.figure.reach - 0.1) * Math.tan(C.torch.angle);
+        for (let i = 1; i < heights.length; i++) expect(heights[i - 1] - heights[i]).toBeLessThan(spot);
+    });
+
+    test('WHAT LOOKS LIT IS HELD, AT ANY DISTANCE: wherever on a figure the view is put, from its shins to its head', () => {
+        // Head and shoulders were all the rule looked at until a figure
+        // could come close (N4). A level view of one two meters off put the
+        // beam square on its middle, lit on the screen, and the rule called
+        // it free. Every test before this one stood its figure far off,
+        // where the beam is wider than the figure is tall.
+        const eye = C.seat.eyeHeight;
+        const far = Math.floor(L.holdRange(C)) - 1;
+        expect(far).toBeGreaterThan(30);
+        for (const bearing of [0, 0.7, Math.PI, -2.2]) {
+            for (const range of [C.figure.reach + 0.05, 1.5, 2, 2.5, 3, 4, 6, 10, 20, far]) {
+                const figure = pointAt(bearing, range);
+                for (let height = 0.6; height <= 1.95; height += 0.15) {
+                    const at = { yaw: bearing, pitch: Math.atan2(height - eye, range), fuel: 0 };
+                    const lit = L.held(L.figureLight(figure, at, C), C);
+                    expect(`${range} m, ${height.toFixed(2)} m up: ${lit}`).toBe(`${range} m, ${height.toFixed(2)} m up: true`);
+                }
+            }
+        }
+        // THE CASE THAT WAS MISSED: sitting level, a figure close behind.
+        for (const range of [1.3, 1.9, 2.6, 3.3]) {
+            const level = { yaw: Math.PI, pitch: 0, fuel: 0 };
+            expect(L.held(L.figureLight(pointAt(Math.PI, range), level, C), C)).toBe(true);
+            // By its body, and not by its head or shoulders: those are in the dark.
+            const top = L.figurePoints(pointAt(Math.PI, range), C).slice(0, 3);
+            if (range < 3) for (const point of top) expect(L.beamAt(point, level, C)).toBe(0);
+        }
+    });
+
+    test('and what does not look lit is not: the light beside it, over it, or on the ground before it', () => {
+        const eye = C.seat.eyeHeight;
+        for (const range of [2, 4, 10, 20]) {
+            const figure = pointAt(Math.PI, range);
+            const free = (view) => !L.held(L.figureLight(figure, { ...view, fuel: 0 }, C), C);
+            // A whole beam's width to either side.
+            const beside = Math.atan2(0.2, range) + C.torch.angle * 2.2;
+            expect(free({ yaw: Math.PI + beside, pitch: 0 })).toBe(true);
+            expect(free({ yaw: Math.PI - beside, pitch: 0 })).toBe(true);
+            // Up over its head, and down at the visitor's own feet.
+            expect(free({ yaw: Math.PI, pitch: Math.atan2(2.1 - eye, range) + C.torch.angle * 1.6 })).toBe(true);
+            expect(free({ yaw: Math.PI, pitch: -1.2 })).toBe(true);
+        }
     });
 
     test('the fire, the beam and the sky add into one number', () => {

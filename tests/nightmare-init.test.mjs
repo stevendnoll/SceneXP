@@ -112,9 +112,21 @@ describe('main.js, booted without a browser', () => {
         expect(state.trunks).toBe(CONFIG.woods.near.count + CONFIG.woods.far.count);
         expect(state.treeTriangles).toBeGreaterThan(10000);
         expect(state.figures).toBe(0);
-        // Dusk: the fire low, the flashlight off, and no night yet.
-        expect(state.frame).toMatchObject({ name: 'welcome', fuel: CONFIG.fuel.start, torch: false, dusk: 1, figures: [] });
+        // Dusk: the fire low, THE FLASHLIGHT ON (it is the look that was
+        // approved, and the card is the first thing a visitor sees it
+        // behind), and no night yet.
+        expect(state.frame).toMatchObject({ name: 'welcome', fuel: CONFIG.fuel.start, torch: true, dusk: 1, figures: [] });
         expect(state.night).toBe(null);
+        // Only the welcome is up, and the picture is not blacked out.
+        expect(state.card).toBe('welcome');
+        for (const other of ['settings-card', 'end-card']) expect(dom.el(other).classList.contains('hidden')).toBe(true);
+        expect(dom.el('veil').classList.contains('is-down')).toBe(false);
+        // A first visit: the gentlest night, and nobody is welcomed back.
+        expect(state.level).toBe('easy');
+        expect(dom.el('level-easy').checked).toBe(true);
+        expect(dom.el('level-help').textContent).toBe(CONFIG.levels.easy.note);
+        expect(dom.el('welcome-best').textContent).toBe('');
+        expect(dom.el('welcome-best').classList.contains('hidden')).toBe(true);
         expect(state.mode).toBe('none');
         expect(dom.loops).toHaveLength(1);
         // The view starts at home, and no readout is over a visitor's page.
@@ -124,6 +136,7 @@ describe('main.js, booted without a browser', () => {
         // Both cards know the way home.
         expect(dom.el('welcome-home-link').getAttribute('href')).toBe(CONFIG.site.home.path);
         expect(dom.el('pause-home-link').getAttribute('href')).toBe(CONFIG.site.home.path);
+        expect(dom.el('end-home-link').getAttribute('href')).toBe(CONFIG.site.home.path);
     });
 
     test('behind the card the view does not turn, the night has not begun, and nothing is said', async () => {
@@ -477,9 +490,11 @@ describe('the page', () => {
 
     test('the build\'s list of modules names everything main.js imports', () => {
         const block = html.slice(html.indexOf('BEGIN generated modulepreload'), html.indexOf('END generated modulepreload'));
-        for (const name of ['main', 'config', 'woods', 'light', 'stage', 'woodsview', 'watcherview', 'fireview', 'carving', 'qa', 'look', 'air', 'airview', 'audio', 'sound', 'night', 'fire', 'watchers', 'lesson', 'cues', 'hud']) {
+        for (const name of ['main', 'config', 'woods', 'light', 'stage', 'woodsview', 'watcherview', 'fireview', 'carving', 'qa', 'look', 'air', 'airview', 'audio', 'sound', 'night', 'fire', 'watchers', 'lesson', 'cues', 'hud', 'store', 'ending']) {
             expect(block).toContain(`js/${name}.min.js`);
         }
+        // And the shared part the end card's Share button is.
+        expect(block).toContain('../shared/js/share-1.0.0.min.js');
         // The sound board is fetched only when a local address asks for it,
         // so no visitor's page preloads it.
         expect(block).not.toMatch(/board/);
@@ -503,7 +518,7 @@ describe('the page', () => {
     });
 
     test('each card is a real dialog with a name, one filled button and a way home', () => {
-        for (const name of ['welcome', 'pause']) {
+        for (const name of ['welcome', 'pause', 'end']) {
             const from = html.indexOf(`<div id="${name}-card"`);
             expect(from).toBeGreaterThan(0);
             const card = html.slice(from, html.indexOf('<!--', from + 1) > 0 ? html.indexOf('<!--', from + 1) : undefined);
@@ -515,6 +530,70 @@ describe('the page', () => {
         }
     });
 
+    test('the settings are a dialog too, with one way out and nothing in them that does nothing yet', () => {
+        const from = html.indexOf('<div id="settings-card"');
+        const card = html.slice(from, html.indexOf('<!--', from + 1));
+        expect(card).toMatch(/^<div id="settings-card" class="nm-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">/);
+        expect(card.match(/class="nm-primary"/g)).toHaveLength(1);
+        expect(card).toMatch(/<button id="settings-done-btn" class="nm-primary" type="button">Done<\/button>/);
+        for (const button of card.match(/<button[^>]*>/g)) expect(button).toContain('type="button"');
+        // Every control has its name, said in words.
+        expect(card).toMatch(/<label for="look-speed" class="nm-label">Look speed<\/label>/);
+        const checks = [...card.matchAll(/<label class="nm-check"><input id="([\w-]+)" type="checkbox"( checked)?><span>([^<]+)<\/span><\/label>/g)].map((m) => [m[1], Boolean(m[2]), m[3]]);
+        expect(checks).toEqual([
+            ['invert-look', false, 'Invert looking up and down'],
+            ['show-cues', true, 'Show sounds on screen'],
+            ['teach-again', false, 'Show the lesson on my next night']
+        ]);
+        // What is kept can be forgotten, and it says when it has been.
+        expect(card).toMatch(/<button id="forget-btn" class="nm-quiet" type="button">Forget my longest nights<\/button>/);
+        expect(card).toContain('<p id="forget-status" class="nm-help" role="status" aria-live="polite"></p>');
+        // Volume and the gentle night are not built, so they are not offered.
+        expect(card).not.toMatch(/volume|gentle/i);
+    });
+
+    test('THE END CARD has one filled button, to try again, and its result is the card\'s name', () => {
+        const from = html.indexOf('<div id="end-card"');
+        const card = html.slice(from, html.indexOf('<script', from));
+        const buttons = [...card.matchAll(/<button id="([\w-]+)" class="(nm-\w+)" type="button">([^<]+)<\/button>/g)].map((m) => [m[1], m[2], m[3]]);
+        expect(buttons).toEqual([
+            ['again-btn', 'nm-primary', 'Try again'],
+            ['end-share-btn', 'nm-quiet', 'Share'],
+            ['end-level-btn', 'nm-quiet', 'Change difficulty']
+        ]);
+        expect(card).toMatch(/<h2 id="end-title" class="nm-title nm-result">/);
+        expect(card).toContain('<p id="end-share-status" class="nm-help" role="status" aria-live="polite"></p>');
+        expect(card).toContain('<p id="end-best" class="nm-best hidden"></p>');
+    });
+
+    test('the picture can go to black, and the hour is for the eye only', () => {
+        expect(html).toContain('<div id="veil" class="nm-veil" aria-hidden="true"></div>');
+        expect(html).toContain('<p id="clock" class="nm-clock hidden" aria-hidden="true"></p>');
+        // The black is over the view and under every card.
+        expect(html.indexOf('id="veil"')).toBeGreaterThan(html.indexOf('id="game-canvas"'));
+        expect(html.indexOf('id="veil"')).toBeLessThan(html.indexOf('id="welcome-card"'));
+    });
+
+    test('THREE NIGHTS TO CHOOSE FROM, as real radio buttons in a named group, the gentlest chosen', () => {
+        const card = html.slice(html.indexOf('<div id="welcome-card"'), html.indexOf('<div id="pause-card"'));
+        expect(card).toMatch(/<div class="nm-group" role="radiogroup" aria-labelledby="level-label" aria-describedby="level-help">/);
+        expect(card).toContain('<p id="level-label" class="nm-label">Difficulty</p>');
+        const radios = [...card.matchAll(/<label class="nm-level"><input id="level-(\w+)" type="radio" name="level" value="(\w+)"( checked)?><span>(\w+)<\/span><\/label>/g)].map((m) => [m[1], m[2], Boolean(m[3]), m[4]]);
+        expect(radios).toEqual([
+            ['easy', 'easy', true, 'Easy'],
+            ['medium', 'medium', false, 'Medium'],
+            ['hard', 'hard', false, 'Hard']
+        ]);
+        // The names and the first night's note are the config's own.
+        expect(radios.map((radio) => radio[3])).toEqual(Object.values(CONFIG.levels).map((level) => level.name));
+        expect(card).toContain(`<p id="level-help" class="nm-help">${CONFIG.levels.easy.note}</p>`);
+        // It is not the brightness check's field: choosing a night does not
+        // take the card away.
+        expect(card.match(/class="nm-field"/g)).toHaveLength(1);
+        // And it is chosen before the buttons that begin.
+        expect(card.indexOf('level-hard')).toBeLessThan(card.indexOf('begin-headphones-btn'));
+    });
+
     test('THE WELCOME SAYS WHAT IT IS BEFORE ANYTHING IS HEARD: the premise, the warning, and three ways to begin', () => {
         const card = html.slice(html.indexOf('<div id="welcome-card"'), html.indexOf('<div id="pause-card"'));
         expect(card).toContain('Something in the trees would like to come closer, and it cannot move while there is light on it.');
@@ -523,13 +602,17 @@ describe('the page', () => {
         expect(buttons).toEqual([
             ['begin-headphones-btn', 'Begin with headphones'],
             ['begin-speakers-btn', 'Begin with speakers'],
-            ['begin-silent-btn', 'Begin without sound']
+            ['begin-silent-btn', 'Begin without sound'],
+            ['welcome-settings-btn', 'Settings']
         ]);
         // The warning is read before the buttons are reached.
         expect(card.indexOf('meant to be frightening')).toBeLessThan(card.indexOf('begin-headphones-btn'));
         // It does not promise what is not built: no storm until there is one.
         expect(card).not.toMatch(/lightning|thunder/i);
-        expect(card).toContain('its ending is still being built');
+        expect(card).not.toContain('its ending is still being built');
+        expect(card).toContain('The night can be won and lost, and its storm is still on the way.');
+        // Nobody is welcomed back until the script knows they have been here.
+        expect(card).toContain('<p id="welcome-best" class="nm-best hidden"></p>');
         // The slider has a name and says what it is for.
         expect(card).toMatch(/<label for="brightness" class="nm-label">Brightness<\/label>/);
         expect(card).toMatch(/<input id="brightness" class="nm-slider" type="range"[^>]*aria-describedby="brightness-help">/);

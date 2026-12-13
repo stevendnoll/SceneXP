@@ -136,16 +136,32 @@ export function fireAt(point, fuel, C, dip = 0) {
  * or turn `torch.cover` off, and nothing does.
  */
 export function beamAt(point, view, C, woods = null) {
+    return beamFrom(point, beamOf(view, C), C, woods);
+}
+
+/** What of the beam is the same at every point, for a view: where it
+ *  comes from, where it points, and the cosines of its cone. */
+function beamOf(view, C) {
     const T = C.torch;
-    const from = torchPlace(view.yaw, view.pitch, C);
+    return {
+        from: torchPlace(view.yaw, view.pitch, C),
+        axis: aimDirection(view.yaw, view.pitch),
+        coneCos: Math.cos(T.angle),
+        penumbraCos: Math.cos(T.angle * (1 - T.penumbra))
+    };
+}
+
+/** The beam's light arriving at a point, from a beam worked out once. */
+function beamFrom(point, beam, C, woods) {
+    const T = C.torch;
+    const { from, axis } = beam;
     const dx = point.x - from.x;
     const dy = point.y - from.y;
     const dz = point.z - from.z;
     const distance = Math.hypot(dx, dy, dz);
     if (distance <= 0 || distance >= T.reach) return 0;
-    const axis = aimDirection(view.yaw, view.pitch);
     const angleCos = (dx * axis.x + dy * axis.y + dz * axis.z) / distance;
-    const spot = spotAttenuation(Math.cos(T.angle), Math.cos(T.angle * (1 - T.penumbra)), angleCos);
+    const spot = spotAttenuation(beam.coneCos, beam.penumbraCos, angleCos);
     if (spot <= 0) return 0;
     if (T.cover && woods && blocked(from, point, woods)) return 0;
     return T.intensity * spot * distanceAttenuation(distance, T.reach, T.decay);
@@ -203,9 +219,31 @@ export function flareAt(point, C) {
  * that falls everywhere alike (lightning, the dawn).
  */
 export function lightAt(point, state, C, woods = null) {
-    const beam = state.torch === false ? 0 : beamAt(point, state, C, woods);
-    const flare = state.flare ? flareAt(point, C) : 0;
-    return fireAt(point, state.fuel || 0, C, state.dip || 0) + beam + flare + (state.sky || 0);
+    return lightWith(point, lightFrom(state, C), C, woods);
+}
+
+/**
+ * What of a light state is the same at every point: the fire's intensity,
+ * the beam, a flare's intensity and the sky. A figure's light is measured
+ * at many places, many times a second, so this much is worked out once
+ * (`figureLight`), and the night works it out once a moment (`lightWith`).
+ */
+export function lightFrom(state, C) {
+    return {
+        fire: fireIntensity(state.fuel || 0, C, state.dip || 0),
+        beam: state.torch === false ? null : beamOf(state, C),
+        flare: state.flare ? flareIntensity(C) : 0,
+        sky: state.sky || 0
+    };
+}
+
+/** The light arriving at a point, from a state worked out once
+ *  (`lightFrom`). The same sum as `lightAt`, in the same order. */
+export function lightWith(point, lit, C, woods = null) {
+    const fire = lit.fire > 0 ? lit.fire * distanceAttenuation(distance3(point, C.fire.at), C.fire.cutoff, C.fire.decay) : 0;
+    const beam = lit.beam ? beamFrom(point, lit.beam, C, woods) : 0;
+    const flare = lit.flare > 0 ? lit.flare * distanceAttenuation(distance3(point, flarePlace(C)), C.flare.cutoff, C.flare.decay) : 0;
+    return fire + beam + flare + lit.sky;
 }
 
 /** Whether this much light holds a figure. */
@@ -214,11 +252,24 @@ export function held(level, C) {
 }
 
 /**
- * The three places the light on a figure is measured: its head and each
- * shoulder ({ x, y, z } each). `figure` is `{ x, z }`, where it stands. The
- * shoulders lie across the line from the seat, since a figure faces the
- * seat. A figure is held if any one of them is lit: half hidden behind a
- * trunk, it is still caught by its other shoulder.
+ * The places the light on a figure is measured ({ x, y, z } each): its
+ * head, each shoulder, and then rows down the body (`points.body`), each
+ * measured in the middle and at both sides. `figure` is `{ x, z }`, where
+ * it stands. The shoulders, and every row, lie across the line from the
+ * seat, since a figure faces the seat. A figure is held if any one place
+ * is lit: half hidden behind a trunk, it is still caught by its other
+ * shoulder.
+ *
+ * DOWN THE WHOLE OF IT, AND NOT ONLY AT THE TOP. Head and shoulders were
+ * all of it until a figure could come close (N4). Twenty meters off the
+ * beam is wider than a figure is tall, so the top of it stood for all of
+ * it. Two meters off the beam is a spot the size of a plate, and a view
+ * level with the seat puts that spot on the figure's middle: lit, plainly,
+ * on the screen, with its head and shoulders in the dark above. The rule
+ * called that figure free, and it would have walked up to a visitor who
+ * had the light square on it. So the rule looks where the picture does.
+ * (The sides matter as much as the middle: the flashlight is in the right
+ * hand, so close in its spot falls to the right of where the eye looks.)
  */
 export function figurePoints(figure, C) {
     const P = C.figure.points;
@@ -226,17 +277,28 @@ export function figurePoints(figure, C) {
     // Across the line from the seat to the figure.
     const ax = -figure.z / range;
     const az = figure.x / range;
-    return [
+    const points = [
         { x: figure.x, y: P.head, z: figure.z },
         { x: figure.x + ax * P.half, y: P.shoulder, z: figure.z + az * P.half },
         { x: figure.x - ax * P.half, y: P.shoulder, z: figure.z - az * P.half }
     ];
+    for (const [y, half] of P.body) {
+        points.push({ x: figure.x, y, z: figure.z });
+        points.push({ x: figure.x + ax * half, y, z: figure.z + az * half });
+        points.push({ x: figure.x - ax * half, y, z: figure.z - az * half });
+    }
+    return points;
 }
 
-/** The most light on any of a figure's three points. */
+/** The most light on any of the places a figure's light is measured. */
 export function figureLight(figure, state, C, woods = null) {
+    return figureLightWith(figure, lightFrom(state, C), C, woods);
+}
+
+/** The same, from a state worked out once (`lightFrom`). */
+export function figureLightWith(figure, lit, C, woods = null) {
     let most = 0;
-    for (const point of figurePoints(figure, C)) most = Math.max(most, lightAt(point, state, C, woods));
+    for (const point of figurePoints(figure, C)) most = Math.max(most, lightWith(point, lit, C, woods));
     return most;
 }
 

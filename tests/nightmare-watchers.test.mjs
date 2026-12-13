@@ -16,8 +16,15 @@ const W = await import('../www/nightmare/js/watchers.js');
 const L = await import('../www/nightmare/js/light.js');
 const { buildWoods, seeded } = await import('../www/nightmare/js/woods.js');
 
-// Dusk is another file's business: here the night is dark at once.
-const C = { ...BASE, dusk: { ...BASE.dusk, fall: 0.05, short: 0.02 }, first: { ...BASE.first, arrival: { after: 0.1 } } };
+// Dusk is another file's business: here the night is dark at once. ONE of
+// them comes, at once, so a manner can be followed on one figure. `CAST`
+// is the same night with everybody in it, for what they do together.
+const quick = { ...BASE, dusk: { ...BASE.dusk, fall: 0.05, short: 0.02 } };
+const C = { ...quick, levels: { ...BASE.levels, easy: { ...BASE.levels.easy, arrivals: [0.1] } } };
+const CAST = quick;
+// And with everybody arriving in the first half minute, where only WHERE
+// they come from is in question: each is still far out when the next comes.
+const SOON = { ...quick, levels: { ...BASE.levels, easy: { ...BASE.levels.easy, arrivals: [0.1, 4, 8, 12, 16, 20] } } };
 const woods = buildWoods(C.woods, C.camp);
 const DEG = Math.PI / 180;
 const HOLD = C.light.hold;
@@ -49,8 +56,8 @@ const lightOn = (night, input, spot) => L.figureLight(spot, N.lightState(night, 
  * after every fixed step. `before` is each figure as it was before the
  * step. `lesson` gives the grace.
  */
-function runNight(seed, seconds, each, { lesson = false, visitor = sweeper(seed * 7 + 1), config = C, fuel = null } = {}) {
-    const night = N.createNight(config, 'easy', { seed, lesson });
+function runNight(seed, seconds, each, { lesson = false, visitor = sweeper(seed * 7 + 1), config = C, fuel = null, level = 'easy' } = {}) {
+    const night = N.createNight(config, level, { seed, lesson });
     for (let i = 0; i < Math.round(seconds * 60); i++) {
         const input = visitor(night.time);
         if (lesson) input.nightfall = true;
@@ -58,6 +65,8 @@ function runNight(seed, seconds, each, { lesson = false, visitor = sweeper(seed 
         const before = night.figures.map((figure) => ({ ...figure }));
         const events = N.stepNight(night, input, config, woods);
         each(night, input, events, before);
+        // A night that has ended has nothing more in it.
+        if (night.phase === 'lost' || night.phase === 'won') break;
     }
     return night;
 }
@@ -233,11 +242,235 @@ describe('THE RATCHET (PRD 5.2): the fire\'s circle is light, and that is all it
         expect(fed.steps).toBeGreaterThan(0);
     });
 
-    test('with no fire and no light on it, it comes all the way, and stops at reach', () => {
-        const night = runNight(47, 120, () => {}, { visitor: away, fuel: 0 });
+    test('WITH NO FIRE AND NO LIGHT ON IT, IT COMES ALL THE WAY: the step that lands within reach is the last of the night', () => {
+        const all = [];
+        const night = runNight(47, 120, (now, input, events) => all.push(...events), { visitor: away, fuel: 0 });
+        expect(night.phase).toBe('lost');
         const range = W.rangeOf(night.figures[0]);
-        expect(range).toBeGreaterThanOrEqual(C.figure.reach);
-        expect(range).toBeLessThan(C.figure.reach + C.watch.step + 0.01);
+        expect(range).toBeLessThan(C.figure.reach);
+        // Not on top of the seat: a body's width off, at the nearest.
+        expect(range).toBeGreaterThanOrEqual(C.watch.touch);
+        expect(C.figure.reach - range).toBeLessThan(C.watch.step);
+        // Said once, as the last thing said, by the one that took the step.
+        const caught = all.filter((event) => event.type === 'caught');
+        expect(caught).toHaveLength(1);
+        expect(all[all.length - 1]).toBe(caught[0]);
+        expect(all[all.length - 2]).toMatchObject({ type: 'step', id: caught[0].id });
+        expect(night.caught).toEqual({ id: caught[0].id, at: caught[0].at });
+        expect(Math.hypot(caught[0].at[0], caught[0].at[2])).toBeCloseTo(range, 9);
+    });
+
+    test('NOBODY IS CAUGHT WITHOUT WARNING: at least three of its steps were inside four meters, each with its sound', () => {
+        for (const seed of SEEDS) {
+            const near = new Map();
+            let caught = null;
+            const night = runNight(seed, 150, (now, input, events) => {
+                for (const event of events) {
+                    if (event.type === 'step' && Math.hypot(event.at[0], event.at[2]) < 4) near.set(event.id, (near.get(event.id) || 0) + 1);
+                    if (event.type === 'caught') caught = event;
+                }
+            }, { visitor: away, fuel: 0, config: CAST });
+            expect(night.phase).toBe('lost');
+            expect(near.get(caught.id)).toBeGreaterThanOrEqual(3);
+        }
+        // Which is the arithmetic of a step: from four meters to reach.
+        expect((4 - C.figure.reach) / C.watch.step).toBeGreaterThan(3);
+    });
+});
+
+describe('MANY OF THEM (PRD 5.2 and 6.3): where each comes from, and who comes on', () => {
+    const away = () => ({ yaw: 0, pitch: 1, act: false });
+    const bearing = (figure) => Math.atan2(figure.x, -figure.z);
+    const turn = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+
+    test('the room at a place is the turn to the nearest of them, and counts for more toward the rear', () => {
+        const K = C.watch;
+        // Nobody out there: all the room there is, weighted by where it is.
+        expect(W.roomAt(0, [], K)).toBeCloseTo(Math.PI, 9);
+        expect(W.roomAt(Math.PI, [], K)).toBeCloseTo(Math.PI * (1 + K.rearBias), 9);
+        // One dead behind: a place beside it has little room, one opposite a lot.
+        const behind = [{ x: 0, z: 20 }];
+        expect(W.roomAt(Math.PI, behind, K)).toBeCloseTo(0, 9);
+        expect(W.roomAt(Math.PI / 2, behind, K)).toBeCloseTo((Math.PI / 2) * (1 + K.rearBias / 2), 9);
+        expect(W.roomAt(-Math.PI / 2, behind, K)).toBeCloseTo(W.roomAt(Math.PI / 2, behind, K), 9);
+        // The nearest counts, not the average.
+        const two = [{ x: 0, z: 20 }, { x: 20, z: 0 }];
+        expect(W.roomAt(Math.PI * 0.75, two, K)).toBeLessThan(W.roomAt(-Math.PI / 2, two, K));
+        expect(K.rearBias).toBeGreaterThan(0);
+    });
+
+    test('THE FIRST COMES FROM BEHIND, AND EACH ONE AFTER FROM WHERE THE OTHERS ARE NOT', () => {
+        let later = 0;
+        let nearestGap = Infinity;
+        const sides = new Set();
+        for (const seed of [...SEEDS, 5, 7, 13, 17]) {
+            const here = [];
+            runNight(seed, 23, (night, input, events) => {
+                for (const event of events) {
+                    if (event.type !== 'arrived') continue;
+                    const figure = night.figures.find((one) => one.id === event.id);
+                    const at = bearing(figure);
+                    if (here.length === 0) {
+                        expect(turn(at, Math.PI)).toBeLessThanOrEqual(C.watch.rear + 1e-9);
+                    } else {
+                        later += 1;
+                        // Its nearest neighbor, as they stand at this moment.
+                        const gap = Math.min(...night.figures.filter((one) => one !== figure && one.state !== 'waiting').map((one) => turn(at, bearing(one))));
+                        nearestGap = Math.min(nearestGap, gap);
+                        // The second is never beside the first.
+                        if (here.length === 1) expect(gap).toBeGreaterThan(60 * DEG);
+                    }
+                    here.push(at);
+                    sides.add(Math.round(at / (Math.PI / 2)));
+                }
+            }, { visitor: away, fuel: 1, config: SOON });
+            expect(here).toHaveLength(BASE.levels.easy.arrivals.length);
+        }
+        expect(later).toBe(10 * (BASE.levels.easy.arrivals.length - 1));
+        // Nobody ever arrives on top of another's line.
+        expect(nearestGap).toBeGreaterThan(15 * DEG);
+        // And over the nights they have come from every side, ahead too.
+        expect([...sides].sort((a, b) => a - b)).toEqual([-2, -1, 0, 1, 2]);
+    });
+
+    test('they arrive when the level says, in its order, and a busy night has more of them', () => {
+        const times = [];
+        runNight(11, 240, (night, input, events) => {
+            for (const event of events) if (event.type === 'arrived') times.push(night.darkTime);
+        }, { visitor: away, fuel: 1, config: CAST });
+        const due = BASE.levels.easy.arrivals;
+        expect(times).toHaveLength(due.length);
+        for (let i = 0; i < due.length; i++) {
+            // On time, or a moment late while a dark place was found.
+            expect(times[i]).toBeGreaterThanOrEqual(due[i]);
+            expect(times[i]).toBeLessThan(due[i] + 2);
+        }
+        expect(BASE.levels.easy.arrivals).toHaveLength(6);
+        expect(BASE.levels.medium.arrivals).toHaveLength(9);
+        expect(BASE.levels.hard.arrivals).toHaveLength(12);
+        for (const L of Object.values(BASE.levels)) {
+            // In order, and the last of them with time left to walk in.
+            expect([...L.arrivals].sort((a, b) => a - b)).toEqual(L.arrivals);
+            expect(L.arrivals[L.arrivals.length - 1]).toBeLessThan(L.dark - BASE.arc.dawn - 30);
+        }
+    });
+
+    /** Two of them in the open inside the lead's ground, with their steps due. */
+    const pair = (near, far) => [
+        { ...W.createWatcher(0, 0, 1), state: 'coming', x: 0, z: near, timer: 0 },
+        { ...W.createWatcher(1, 0, 2), state: 'coming', x: far, z: 0, timer: 0 }
+    ];
+    const open = { trunks: [], tent: null };
+    const dark = (lit = () => false) => ({
+        time: 0, lightOn: (spot) => (lit(spot) ? 1 : 0), dark: (level) => level < HOLD, stepEvery: 0.2, stopAt: C.figure.reach, rng: seeded(4)
+    });
+
+    test('THE LEAD: inside three meters only the nearest that is free comes on, and the other stands', () => {
+        const [near, far] = pair(2.6, 2.9);
+        for (let i = 0; i < 300; i++) W.stepWatchers([near, far], dark(), 1 / 60, C, open);
+        // The nearer has come on as far as it may here. The other has not
+        // moved, for five seconds, in the dark.
+        expect(W.rangeOf(near)).toBeLessThan(2.6);
+        expect(near.steps).toBe(1);
+        expect([far.x, far.z, far.steps]).toEqual([2.9, 0, 0]);
+        // Whichever is nearer leads, whatever order they came in.
+        const [a, b] = pair(2.9, 2.6);
+        for (let i = 0; i < 300; i++) W.stepWatchers([a, b], dark(), 1 / 60, C, open);
+        expect([a.x, a.z, a.steps]).toEqual([0, 2.9, 0]);
+        expect(b.steps).toBeGreaterThan(0);
+    });
+
+    test('BUT A LIGHT PARKED ON THE NEAREST DOES NOT STOP THE REST: the next nearest comes on', () => {
+        const [near, far] = pair(2.6, 2.9);
+        // The light is on the nearer one and nothing else.
+        const now = dark((spot) => spot.z > 1);
+        for (let i = 0; i < 120; i++) W.stepWatchers([near, far], now, 1 / 60, C, open);
+        expect(near.steps).toBe(0);
+        expect(near.held).toBe(true);
+        expect(far.steps).toBeGreaterThan(0);
+    });
+
+    test('and one that is still outside three meters waits to cross it while a nearer one is free inside', () => {
+        const [near, far] = pair(2.6, 3.4);
+        for (let i = 0; i < 300; i++) W.stepWatchers([near, far], dark(), 1 / 60, C, open);
+        expect(far.steps).toBe(0);
+        // Out past the line, it walks as it likes.
+        const [a, b] = pair(2.6, 6);
+        for (let i = 0; i < 120; i++) W.stepWatchers([a, b], dark(), 1 / 60, C, open);
+        expect(b.steps).toBeGreaterThan(2);
+        expect(W.rangeOf(b)).toBeGreaterThanOrEqual(C.watch.lead);
+    });
+
+    test('who may lead is asked of the light itself', () => {
+        const [near, far] = pair(2.6, 2.9);
+        const K = C.watch;
+        expect(W.mayLead(near, [near, far], K)).toBe(true);
+        expect(W.mayLead(far, [near, far], K)).toBe(false);
+        expect(W.mayLead(far, [near, far], K, () => false)).toBe(true);
+        // One marked held from a moment ago, and free now, is free.
+        near.held = true;
+        expect(W.mayLead(far, [near, far], K)).toBe(true);
+        expect(W.mayLead(far, [near, far], K, () => true)).toBe(false);
+        // The same distance off: the one that arrived first.
+        const [a, b] = pair(2.6, 2.6);
+        expect(W.mayLead(a, [a, b], K)).toBe(true);
+        expect(W.mayLead(b, [a, b], K)).toBe(false);
+        // One still in the trees, or out past the line, is nobody's lead.
+        expect(W.mayLead(far, [{ ...near, state: 'waiting' }, far], K, () => true)).toBe(true);
+        expect(W.mayLead(far, [{ ...near, z: 3.1, x: 0 }, { ...far, x: 3.3 }], K, () => true)).toBe(true);
+    });
+
+    /** A visitor who lets one of them come inside three meters, then keeps
+     *  the light on the nearest there, and so lets the next come on past it. */
+    function holder() {
+        const view = { yaw: 0, pitch: 0.02 };
+        let nearest = null;
+        const visitor = () => {
+            if (nearest) {
+                const turnTo = Math.atan2(Math.sin(bearing(nearest) - view.yaw), Math.cos(bearing(nearest) - view.yaw));
+                view.yaw += Math.max(-0.08, Math.min(0.08, turnTo));
+            }
+            return { yaw: view.yaw, pitch: view.pitch, act: false, nightfall: false };
+        };
+        visitor.watch = (night) => {
+            nearest = null;
+            for (const figure of night.figures) {
+                if (figure.state === 'waiting' || W.rangeOf(figure) >= C.watch.lead) continue;
+                if (!nearest || W.rangeOf(figure) < W.rangeOf(nearest)) nearest = figure;
+            }
+        };
+        return visitor;
+    }
+
+    test('OVER WHOLE NIGHTS, with everybody in them: no step lands inside three meters past a nearer one that is free', () => {
+        let inside = 0;
+        let pastAHeldOne = 0;
+        // Some nights with the light swept about, some with it kept on the
+        // nearest of them once it is close.
+        for (const seed of [3, 11, 29, 47, -3, -11, -29]) {
+            const visitor = seed < 0 ? holder() : sweeper(seed * 7 + 1);
+            runNight(Math.abs(seed), 300, (night, input, events, before) => {
+                if (visitor.watch) visitor.watch(night);
+                const landed = events.filter((event) => event.type === 'step' && Math.hypot(event.at[0], event.at[2]) < C.watch.lead);
+                if (!landed.length) return;
+                // Never two of them in the same moment.
+                expect(landed).toHaveLength(1);
+                inside += 1;
+                const mover = before.find((one) => one.id === landed[0].id);
+                for (const other of night.figures) {
+                    if (other.id === mover.id || other.state === 'waiting') continue;
+                    const range = W.rangeOf(other);
+                    if (range >= C.watch.lead || range >= W.rangeOf(mover)) continue;
+                    // It is nearer, and inside: so the light is on it.
+                    expect(lightOn(night, input, other)).toBeGreaterThanOrEqual(HOLD);
+                    pastAHeldOne += 1;
+                }
+            }, { config: CAST, level: 'hard', fuel: 0.02, visitor });
+        }
+        // The promise was tried: steps were taken inside the line, some of
+        // them past one the light was holding.
+        expect(inside).toBeGreaterThan(25);
+        expect(pastAHeldOne).toBeGreaterThan(3);
     });
 });
 
@@ -259,9 +492,42 @@ describe('the grace, the nerve and the breath', () => {
         // It was waiting at the line, not far off.
         expect(atGraceEnd).toBeLessThan(C.grace.distance + C.watch.step + 0.01);
         expect(N.stopAtFor({ lesson: true, darkTime: C.grace.seconds - 1 }, C)).toBe(C.grace.distance);
-        expect(N.stopAtFor({ lesson: true, darkTime: C.grace.seconds + 1 }, C)).toBe(C.figure.reach);
-        expect(N.stopAtFor({ lesson: false, darkTime: 1 }, C)).toBe(C.figure.reach);
+        // After it, and on any later night, a step may land as near as a
+        // body stands, which is inside reach: that is how a night is lost.
+        expect(N.stopAtFor({ lesson: true, darkTime: C.grace.seconds + 1 }, C)).toBe(C.watch.touch);
+        expect(N.stopAtFor({ lesson: false, darkTime: 1 }, C)).toBe(C.watch.touch);
         expect(C.grace.distance).toBeGreaterThan(C.figure.reach);
+        expect(C.watch.touch).toBeLessThan(C.figure.reach);
+    });
+
+    test('NOBODY IS CAUGHT IN THE GRACE, however badly the first minute and a half goes', () => {
+        for (const seed of SEEDS) {
+            let lostAt = null;
+            const night = runNight(seed, C.grace.seconds + 60, (now) => {
+                if (now.phase === 'lost' && lostAt === null) lostAt = now.darkTime;
+            }, { visitor: away, fuel: 0, lesson: true, config: CAST });
+            // Lost, in the end, and not a moment before the grace was up.
+            expect(night.phase).toBe('lost');
+            expect(lostAt).toBeGreaterThan(C.grace.seconds);
+        }
+    });
+
+    test('later in the night a pass of the light buys less: its nerve comes back sooner', () => {
+        const K = C.watch;
+        expect(K.nerveByAct).toEqual([1, 0.8, 0.6]);
+        const nerveAt = (share) => {
+            const figure = { ...W.createWatcher(0, 0, 1), state: 'coming', x: 0, z: 20, timer: 9 };
+            W.stepWatchers([figure], { time: 0, lightOn: () => 1, dark: (level) => level < HOLD, stepEvery: 1, stopAt: 1.2, nerve: share, rng: seeded(4) }, 1 / 60, C, woods);
+            return figure.nerve;
+        };
+        const whole = nerveAt(1);
+        expect(whole).toBeGreaterThanOrEqual(K.nerve[0]);
+        expect(whole).toBeLessThanOrEqual(K.nerve[1]);
+        expect(nerveAt(0.6)).toBeCloseTo(whole * 0.6, 9);
+        // With no share said, it is the whole of it.
+        const plain = { ...W.createWatcher(0, 0, 1), state: 'coming', x: 0, z: 20, timer: 9 };
+        W.stepWatchers([plain], { time: 0, lightOn: () => 1, dark: (level) => level < HOLD, stepEvery: 1, stopAt: 1.2, rng: seeded(4) }, 1 / 60, C, woods);
+        expect(plain.nerve).toBeCloseTo(whole, 9);
     });
 
     test('a pass of the light costs it its nerve: no step for at least half a second after', () => {
