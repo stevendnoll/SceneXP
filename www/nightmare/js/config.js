@@ -114,7 +114,13 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         // black begins that much farther out, so the woods are dim and blue
         // and can be seen into. Night is all of it taken away (stage.js
         // setDusk). It holds nobody: the sky never counts (PRD 5.1).
-        dusk: { fill: 9, sky: 14, near: 45, far: 150 }
+        //
+        // IT IS THE VERY LAST OF THE LIGHT (Steve, 2026-12-13: "I think we
+        // can start the game off a little darker"). It was nine and
+        // fourteen, a clear blue evening with a long way to go, and it
+        // promised a wait. Now the night is plainly minutes off from the
+        // first frame.
+        dusk: { fill: 5, sky: 8, near: 34, far: 115 }
     },
 
     // THE SEAT AND THE LENS. The eye is a seated one, so a figure is looked
@@ -505,7 +511,11 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     fuel: {
         start: 0.55,
         log: 0.35,
-        feed: { seconds: 2, cone: 22 * DEG },
+        // `ring` is how far above the fire's own point the dial is drawn,
+        // in meters: on the flames, and the word under it on the stones.
+        // (Clear above the flames is the middle of the view at home, and
+        // the middle of the view is where a visitor is looking for them.)
+        feed: { seconds: 2, cone: 22 * DEG, ring: 0.12 },
         // Under this the fire is low, and is said to be, once.
         low: 0.25,
         // A log on a dead fire catches over this many seconds (PRD 5.3):
@@ -531,6 +541,14 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         apart: 0.9,
         firePit: 0.9,
         veer: [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05],
+        // THE FIRST OF THEM BEGINS NEARER, `first` meters out and not
+        // `from` (Steve, 2026-12-13: "it currently takes too long for the
+        // first figure to show up, I'm worried people will quit the game
+        // before they even see a figure"). At thirty meters it is a thin
+        // dark shape among the trunks and a long walk from mattering. At
+        // twenty it is plainly a figure the moment the beam crosses it,
+        // and still well outside any light the fire can throw.
+        first: [18, 22],
         // WHERE A NEW ONE COMES FROM (PLANNING 6): of `tries` places round
         // the circle, the one with the most room from every figure already
         // out there, with a place straight behind the seat counting
@@ -560,7 +578,10 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     // THE THREE NIGHTS (PRD 5.7, TASKS N4). For each:
     //   dark       seconds from the fall of night to morning
     //   arrivals   when each figure starts in from the trees, in seconds of
-    //              the dark (PLANNING 6): two, three or four to an act
+    //              the dark (PLANNING 6): two, three or four to an act.
+    //              THE FIRST IS THERE AS THE DARK COMES, on every night: it
+    //              was eight to fifteen seconds in, which with dusk before
+    //              it was most of a minute of nothing.
     //   stepEvery  seconds a step in the first act and in the last
     //   burn       seconds from a full fire to a dead one in calm air
     //   weather    how much faster it burns in the second act and the
@@ -578,24 +599,25 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     levels: {
         easy: {
             name: 'Easy', note: 'A long fire and plenty of wood.',
-            dark: 315, arrivals: [8, 50, 95, 135, 195, 235],
+            dark: 315, arrivals: [2.5, 50, 95, 135, 195, 235],
             stepEvery: [1.3, 0.9], burn: 185, weather: [1.2, 1.5], logs: 11, flares: 3
         },
         medium: {
             name: 'Medium', note: 'About one log to spare.',
-            dark: 375, arrivals: [15, 50, 80, 115, 145, 180, 230, 255, 285],
+            dark: 375, arrivals: [2.5, 50, 80, 115, 145, 180, 230, 255, 285],
             stepEvery: [1.1, 0.7], burn: 150, weather: [1.3, 1.7], logs: 10, flares: 2
         },
         hard: {
             name: 'Hard', note: 'Not quite enough wood.',
-            dark: 375, arrivals: [12, 35, 60, 85, 112, 135, 160, 190, 228, 248, 270, 295],
+            dark: 375, arrivals: [2.5, 35, 60, 85, 112, 135, 160, 190, 228, 248, 270, 295],
             stepEvery: [0.9, 0.55], burn: 140, weather: [1.35, 1.8], logs: 9, flares: 1
         }
     },
 
     // THE NIGHT'S ARC (PRD 4, PLANNING 8), on the dark's own clock.
     //   dusk    how long dusk is taken to be in the wood arithmetic. In
-    //           play it is as long as the lesson needs.
+    //           play it is as long as the lesson needs: about this on a
+    //           first night, and nine seconds on any night after.
     //   acts    where the first act ends, and the second, as shares of the
     //           dark before first light
     //   dawn    FIRST LIGHT: the last seconds of the dark, in which the sky
@@ -606,7 +628,7 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     //   knock   their knock opens the second act and the third (PRD 6.4),
     //           `after` seconds in, from `range` meters: nearer in the last
     arc: {
-        dusk: 45,
+        dusk: 30,
         acts: [0.3, 0.65],
         dawn: 30,
         clock: { from: 22 * 60, to: 30 * 60 },
@@ -637,11 +659,17 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     // DUSK (PRD 4.2, night.js). Night begins to fall when the lesson is
     // done, or after `latest` seconds whatever the visitor has done, or
     // after `short` for a visitor who has had the lesson. It takes `fall`
-    // seconds. (PLANNING 13 says twenty. It is twelve until N6 puts the
-    // posts out there to look at.) THE FLASHLIGHT IS ON THROUGH ALL OF IT
-    // (Steve, 2026-12-13): it was off until the dark at N3, and the first
-    // minute lost the look the scene is known by.
-    dusk: { fall: 12, latest: 60, short: 5 },
+    // seconds. THE FLASHLIGHT IS ON THROUGH ALL OF IT (Steve, 2026-12-13):
+    // it was off until the dark at N3, and the first minute lost the look
+    // the scene is known by.
+    //
+    // DUSK IS SHORT, because nothing happens in it. It was a fall of
+    // twelve seconds after a wait of five, or after a lesson that could
+    // take fifty-five, and the first figure came eight to fifteen seconds
+    // after that: Steve, who knew what he was waiting for, thought
+    // visitors would leave before they saw one. A night after the first
+    // is dark nine seconds in.
+    dusk: { fall: 6, latest: 40, short: 3 },
 
     // Nobody is caught in the first `seconds` of a first night: a figure
     // stops `distance` meters off until it passes (PRD 4.2).
@@ -649,17 +677,18 @@ export const NIGHTMARE_CONFIG = Object.freeze({
 
     // THE FIRST OF THE DARK, in seconds after night has fallen: their
     // knock from far off. The first of them follows it (each night's own
-    // `arrivals`).
-    first: { knock: { after: 3.5, bearing: -50 * DEG, range: 40, height: 1.4 } },
+    // `arrivals`), and its first step in the leaves follows that.
+    first: { knock: { after: 1, bearing: -50 * DEG, range: 40, height: 1.4 } },
 
     // THE LESSON (PRD 4.2 and 4.3, lesson.js). Looking is learned after
-    // `turn` radians of turning, or `lookFor` seconds. Feeding after a log,
-    // or `feedFor` seconds. The rule's line stays `ruleFor` seconds of
+    // `turn` radians of turning (half way round), or `lookFor` seconds.
+    // Feeding after a log, or `feedFor` seconds. (They were three quarters
+    // of the way round, twenty-five seconds and thirty: see `dusk`.) The rule's line stays `ruleFor` seconds of
     // holding the figure, "look back" comes after `steps` steps unwatched,
     // and the last line stays `lastFor` seconds.
     // A line about the fire going low or out stays up `noticeFor` seconds,
     // on any night, or until a log goes on.
-    lesson: { turn: 4.7, lookFor: 25, feedFor: 30, ruleFor: 3, steps: 2, lastFor: 7, noticeFor: 8 },
+    lesson: { turn: 3.1, lookFor: 15, feedFor: 20, ruleFor: 3, steps: 2, lastFor: 7, noticeFor: 8 },
 
     // SOUND YOU CAN SEE (PRD 8.5, cues.js). A sound is ahead within `ahead`
     // of the view and behind past `behind`. A glint lasts `glint` seconds
@@ -683,8 +712,13 @@ export const NIGHTMARE_CONFIG = Object.freeze({
             touch: 'Your fire is low. Face it and hold the fire button to add a log.',
             desktop: 'Your fire is low. Face it and hold Space or the mouse button to add a log.',
             // The action is held and the view is somewhere else.
-            aim: 'Turn to face your fire first. A ring shows on it when you can add a log.'
+            aim: 'Turn to face your fire first. A ring shows on it when you can add a log.',
+            // Under the dial on the fire (hud.js): what to do, and then
+            // to keep doing it until the arc has gone round.
+            ring: { idle: 'Hold to add a log', filling: 'Keep holding' }
         },
+        // The hour's chip before there is an hour.
+        clock: { dusk: 'Dusk' },
         listen: 'Listen. Something is out there. Find it with your light.',
         rule: 'It cannot move while your light is on it.',
         away: 'Now look away.',

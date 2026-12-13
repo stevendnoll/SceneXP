@@ -5539,7 +5539,7 @@ html [lang="en"]
     title
       "The Tree Line | SceneXP"
     link [as="style" href="../shared/css/styles-1.0.0.min.css?v=7" rel="preload"]
-    link [as="style" href="css/experience.min.css?v=5" rel="preload"]
+    link [as="style" href="css/experience.min.css?v=6" rel="preload"]
     link [href="../lib/three/r186/three.min.js" rel="modulepreload"]
     link [href="js/main.min.js" rel="modulepreload"]
     link [href="js/config.min.js" rel="modulepreload"]
@@ -5570,7 +5570,7 @@ html [lang="en"]
     link [href="js/watchers.min.js" rel="modulepreload"]
     link [href="favicon.svg?v=1" rel="icon" type="image/svg+xml"]
     link [href="../shared/css/styles-1.0.0.min.css?v=7" rel="stylesheet"]
-    link [href="css/experience.min.css?v=5" rel="stylesheet"]
+    link [href="css/experience.min.css?v=6" rel="stylesheet"]
     noscript
       link [href="../shared/css/no-js-1.0.0.min.css" rel="stylesheet"]
   body
@@ -5605,7 +5605,7 @@ html [lang="en"]
       "The Tree Line"
     canvas#game-canvas [aria-label="A small campfire in a clearing at night, with bare trees all around it" role="img"]
     div#veil.nm-veil [aria-hidden="true"]
-    div#hud.nm-hud.hidden
+    div#night-hud.nm-hud.hidden
       button#pause-btn.nm-round.nm-pause [aria-label="Pause" type="button"]
         span.nm-bars [aria-hidden="true"]
       p#clock.nm-clock.hidden [aria-hidden="true"]
@@ -5615,6 +5615,11 @@ html [lang="en"]
       div#glint-left.nm-glint.nm-glint-left [aria-hidden="true"]
       p#caption.nm-caption.hidden [aria-hidden="true"]
       div#feed-ring.nm-ring.hidden [aria-hidden="true"]
+        svg.nm-dial [focusable="false" viewbox="0 0 100 100"]
+          circle.nm-dial-back [cx="50" cy="50" r="48"]
+          circle.nm-dial-track [cx="50" cy="50" r="36"]
+          circle#feed-arc.nm-dial-arc [cx="50" cy="50" r="36" stroke-dasharray="226.2" stroke-dashoffset="226.2"]
+        span#feed-label.nm-dial-label
       div.nm-thumbs
         button#behind-btn.nm-round.nm-thumb [aria-label="Look behind you" type="button"]
           "Behind"

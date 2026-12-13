@@ -477,7 +477,11 @@
 }
 
 /* ---- Over the night -----------------------------------------------------------
-   Nothing here takes a touch but the buttons: the canvas has the rest. */
+   Nothing here takes a touch but the buttons: the canvas has the rest.
+
+   (The layer's id is `night-hud`. It must never be `hud`: the shared
+   stylesheet owns that id and keeps it at no opacity, and an id beats this
+   class. See the page.) */
 .nm-hud {
     position: fixed;
     inset: 0;
@@ -618,53 +622,110 @@
     border-radius: 3px;
 }
 
-/* THE RING ON THE FIRE. It sits on the fire itself, wherever the fire is
-   in the view (two numbers, set from the script), empty when a log can go
-   on and filling for two seconds while one does (a third number).
+/* THE DIAL ON THE FIRE: how long to hold. It is drawn on the flames,
+   wherever the fire is in the view (two numbers, set from the script),
+   and its arc goes round once while a log goes on.
 
-   IT IS PALE, WITH A DARK EDGE, because it is drawn over flames at one
-   moment and over black ground the next: pale reads on the dark, and the
-   shadow round it is what reads on the fire. The shadow is on the ring's
-   box and the ring itself is drawn inside it, since a mask would cut a
-   shadow off its own element. */
+   IT CARRIES ITS OWN DARK. The first one was a thin pale ring drawn on the
+   fire itself, pale on pale, with no word. So the arc is the ember on a
+   near-black disc, which reads over flames, over lit ground and over the
+   dark alike, and a word under it says what to do. */
 .nm-ring {
     position: absolute;
-    left: var(--nm-ring-x, 50%);
-    top: var(--nm-ring-y, 50%);
-    width: 76px;
-    height: 76px;
-    margin: -38px 0 0 -38px;
-    filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.95)) drop-shadow(0 0 7px rgba(0, 0, 0, 0.6));
+    /* Wherever the fire is, and never off the frame: the dial and the
+       word under it are kept whole at any size of screen. */
+    left: clamp(60px, var(--nm-ring-x, 50%), calc(100% - 60px));
+    top: clamp(48px, var(--nm-ring-y, 50%), calc(100% - 88px));
+    width: 72px;
+    margin: -36px 0 0 -36px;
+    text-align: center;
 }
 
-.nm-ring::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: 50%;
-    background: conic-gradient(#fff4e2 calc(var(--nm-feed, 0) * 1turn), rgba(255, 244, 226, 0.42) 0);
-    -webkit-mask: radial-gradient(circle, transparent 56%, #000 58%);
-    mask: radial-gradient(circle, transparent 56%, #000 58%);
+.nm-dial {
+    display: block;
+    width: 72px;
+    height: 72px;
+    /* The arc begins at the top and goes round with the clock. */
+    transform: rotate(-90deg);
 }
 
-/* Empty and waiting, it is an offer and not yet a thing happening. */
-.nm-ring.is-idle {
-    opacity: 0.85;
+.nm-dial-back {
+    fill: rgba(4, 6, 10, 0.82);
+    stroke: rgba(185, 194, 208, 0.4);
+    stroke-width: 1;
 }
 
-/* The hour, small, where a glance finds it and a look does not. */
+.nm-dial-track {
+    fill: none;
+    stroke: rgba(255, 244, 226, 0.22);
+    stroke-width: 10;
+}
+
+.nm-dial-arc {
+    fill: none;
+    stroke: var(--nm-ember-strong);
+    stroke-width: 10;
+    stroke-linecap: butt;
+}
+
+.nm-dial-label {
+    display: block;
+    width: max-content;
+    margin: 6px 0 0;
+    padding: 0.25rem 0.6rem;
+    font-size: 0.8rem;
+    line-height: 1.3;
+    white-space: nowrap;
+    /* Wider than the dial it sits under, and centered on it all the same:
+       a block begins at the dial's left edge, whatever its own width. */
+    position: relative;
+    left: 50%;
+    transform: translateX(-50%);
+    color: var(--ui-title);
+    background: rgba(4, 6, 10, 0.82);
+    border-radius: 3px;
+}
+
+.nm-dial-label:empty {
+    display: none;
+}
+
+/* Empty and waiting, it is an offer and not yet a thing happening: the
+   disc is thin enough that the fire is still seen through it. Held, it
+   goes dark behind the arc. */
+.nm-ring.is-idle .nm-dial-back {
+    fill: rgba(4, 6, 10, 0.45);
+}
+
+/* The hour, in the corner across from the pause button, big enough to be
+   read at a glance. The line under it is the night so far: one number,
+   set from the script. */
 .nm-clock {
     position: absolute;
     top: max(12px, env(safe-area-inset-top));
     left: max(12px, env(safe-area-inset-left));
+    min-width: 7.2rem;
     margin: 0;
-    padding: 0.35rem 0.7rem;
-    font-size: 0.78rem;
+    padding: 0.45rem 0.8rem 0.5rem;
+    font-size: 0.95rem;
+    font-weight: 600;
     letter-spacing: 0.08em;
     font-variant-numeric: tabular-nums;
+    text-align: center;
+    white-space: nowrap;
     color: var(--ui-title);
     background: rgba(4, 6, 10, 0.78);
+    border: 1px solid var(--nm-hairline);
     border-radius: 3px;
+}
+
+.nm-clock::after {
+    content: "";
+    display: block;
+    height: 3px;
+    margin-top: 0.45rem;
+    border-radius: 2px;
+    background: linear-gradient(to right, var(--nm-ember) calc(var(--nm-night, 0) * 100%), rgba(185, 194, 208, 0.3) 0);
 }
 
 .nm-primary:focus-visible,

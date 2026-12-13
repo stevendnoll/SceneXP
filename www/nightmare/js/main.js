@@ -357,11 +357,18 @@ function setNotice(words) {
     state.noticeFor = words ? rules.lesson.noticeFor : 0;
 }
 
-/** Where the fire is on the screen, as shares of the frame, for the ring. */
+/** Where the dial is on the screen, as shares of the frame: on the fire. */
 function fireOnScreen(view) {
     const aspect = window.innerWidth / Math.max(1, window.innerHeight);
     const eye = { x: 0, y: rules.seat.eyeHeight, z: 0 };
-    return screenSpot(rules.fire.at, eye, view, fovFor(aspect, rules.lens), aspect);
+    const F = rules.fire.at;
+    const over = { x: F.x, y: F.y + rules.fuel.feed.ring, z: F.z };
+    return screenSpot(over, eye, view, fovFor(aspect, rules.lens), aspect);
+}
+
+/** How much of the night has gone, 0 to 1: nothing until the dark. */
+function nightShare() {
+    return Math.max(0, Math.min(1, night.darkTime / levelOf(rules, night.level).dark));
 }
 
 /** The hour over the view: none at dusk, and to the ten minutes after, so
@@ -410,7 +417,8 @@ function playNight(delta) {
         hud.say(words);
     }
     const clock = clockNow();
-    hud.setClock(clock === null ? '' : clockWords(clock, 10));
+    // "Dusk" until there is an hour, so the chip is there from the start.
+    hud.setClock(clock === null ? rules.words.clock.dusk : clockWords(clock, 10), nightShare());
 
     // The lesson's line, or how to get the mouse back if it was let go and
     // the night went on.
@@ -441,7 +449,10 @@ function playNight(delta) {
     const fire = night.fire;
     const ready = canFeed(fire, view, rules);
     const invite = ready && lesson.step !== 'look' && hasRoom(fire, rules.fuel);
-    hud.setFeed(fire.feed, { ready, invite, spot: fire.feed > 0 || invite ? fireOnScreen(view) : null });
+    hud.setFeed(fire.feed, {
+        ready, invite, words: rules.words.feed.ring,
+        spot: fire.feed > 0 || invite ? fireOnScreen(view) : null
+    });
 
     if (night.phase === 'won' || night.phase === 'lost') endNight();
 }

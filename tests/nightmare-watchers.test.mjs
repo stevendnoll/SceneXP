@@ -140,8 +140,13 @@ describe('THE MANNERS, over whole nights with a visitor sweeping the light about
                     arrivals += 1;
                     const figure = night.figures.find((one) => one.id === event.id);
                     const range = W.rangeOf(figure);
-                    expect(range).toBeGreaterThanOrEqual(28);
-                    expect(range).toBeLessThanOrEqual(C.watch.from[1]);
+                    // The first of a night begins nearer than the rest,
+                    // and still far outside any light the fire throws.
+                    const alone = night.figures.filter((one) => one.state !== 'waiting').length === 1;
+                    const band = alone ? C.watch.first : C.watch.from;
+                    expect(range).toBeGreaterThanOrEqual(band[0]);
+                    expect(range).toBeLessThanOrEqual(band[1]);
+                    expect(range).toBeGreaterThan(C.fire.circle.most + 6);
                     expect(lightOn(night, input, figure)).toBeLessThan(HOLD);
                     // In the rear half: behind the seat as it faces the fire.
                     expect(figure.z).toBeGreaterThan(0);
@@ -211,7 +216,9 @@ describe('THE RATCHET (PRD 5.2): the fire\'s circle is light, and that is all it
         const range = W.rangeOf(figure);
         expect(range).toBeLessThan(13);
         expect(range).toBeGreaterThan(6);
-        expect(figure.steps).toBeGreaterThan(20);
+        // (It is the first of the night, and begins about twenty meters
+        // out: a dozen steps and more to the edge.)
+        expect(figure.steps).toBeGreaterThan(12);
         // One more step would be into light, which is why it stands.
         const footing = W.footingFor(figure, night.figures, C, woods, C.figure.reach);
         expect(lightOn(night, away(), footing)).toBeGreaterThanOrEqual(HOLD);
@@ -310,10 +317,20 @@ describe('MANY OF THEM (PRD 5.2 and 6.3): where each comes from, and who comes o
                     if (event.type !== 'arrived') continue;
                     const figure = night.figures.find((one) => one.id === event.id);
                     const at = bearing(figure);
+                    const range = W.rangeOf(figure);
                     if (here.length === 0) {
                         expect(turn(at, Math.PI)).toBeLessThanOrEqual(C.watch.rear + 1e-9);
+                        // And from nearer than any of the rest will.
+                        expect(range).toBeGreaterThanOrEqual(C.watch.first[0]);
+                        expect(range).toBeLessThanOrEqual(C.watch.first[1]);
                     } else {
                         later += 1;
+                        // FROM FAR OUT, every one of them: only the first
+                        // of a night begins near. (A planted break that
+                        // began them all near got past the manners above,
+                        // which follow one figure.)
+                        expect(range).toBeGreaterThanOrEqual(C.watch.from[0]);
+                        expect(range).toBeLessThanOrEqual(C.watch.from[1]);
                         // Its nearest neighbor, as they stand at this moment.
                         const gap = Math.min(...night.figures.filter((one) => one !== figure && one.state !== 'waiting').map((one) => turn(at, bearing(one))));
                         nearestGap = Math.min(nearestGap, gap);

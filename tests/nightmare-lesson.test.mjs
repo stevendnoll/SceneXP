@@ -105,7 +105,7 @@ describe('nobody is stranded', () => {
         expect(lesson.nightfall).toBe(true);
     });
 
-    test('a little turning is not learning to look: most of a turn is', () => {
+    test('a little turning is not learning to look: half a turn is', () => {
         const lesson = L.createLesson();
         once(lesson, { turned: 1 });
         expect(lesson.step).toBe('look');
@@ -113,7 +113,10 @@ describe('nobody is stranded', () => {
         expect(lesson.step).toBe('look');
         once(lesson, { turned: T.turn });
         expect(lesson.step).toBe('feed');
-        expect(T.turn).toBeGreaterThan(Math.PI * 1.2);
+        // Half way round, which is far enough to have looked behind. (It
+        // was three quarters, and dusk was too long: see the config.)
+        expect(T.turn).toBeGreaterThan(Math.PI * 0.9);
+        expect(T.turn).toBeLessThan(Math.PI * 1.2);
     });
 
     test('a night that falls without the lesson\'s say-so still moves it on', () => {

@@ -106,7 +106,7 @@ describe('main.js, booted without a browser', () => {
         expect(dom.el('loading-screen').classList.contains('hidden')).toBe(true);
         expect(dom.el('welcome-card').classList.contains('hidden')).toBe(false);
         expect(dom.el('pause-card').classList.contains('hidden')).toBe(true);
-        expect(dom.el('hud').classList.contains('hidden')).toBe(true);
+        expect(dom.el('night-hud').classList.contains('hidden')).toBe(true);
         expect(dom.el('load-status').textContent).toBe('Ready');
         // The woods are all there, and nobody is in them.
         expect(state.trunks).toBe(CONFIG.woods.near.count + CONFIG.woods.far.count);
@@ -189,7 +189,7 @@ describe('main.js, booted without a browser', () => {
             expect(state.proof).toBe(n - 1);
             expect(state.phase).toBe('looking');
             expect(dom.el('welcome-card').classList.contains('hidden')).toBe(true);
-            expect(dom.el('hud').classList.contains('hidden')).toBe(true);
+            expect(dom.el('night-hud').classList.contains('hidden')).toBe(true);
             expect(state.night).toBe(null);
             expect(state.frame.name).toBe(frame.name);
             expect(state.figures).toBe(frame.figures.length);
@@ -594,6 +594,62 @@ describe('the page', () => {
         expect(card).toMatch(/<h2 id="end-title" class="nm-title nm-result">/);
         expect(card).toContain('<p id="end-share-status" class="nm-help" role="status" aria-live="polite"></p>');
         expect(card).toContain('<p id="end-best" class="nm-best hidden"></p>');
+    });
+
+    // Steve, 2026-12-13: "could we have a little round progress bar",
+    // and "I still didn't see a clock on the screen". Both had been built.
+    // The layer they are in was called `hud`, which the shared stylesheet
+    // keeps at no opacity until a class this page never adds, and an id
+    // beats a class. A stubbed page has no cascade, so every suite passed
+    // while a browser drew none of it.
+    test('NOTHING ON THIS PAGE BORROWS A HOUSE ID BY ACCIDENT: every id here, held against the shared stylesheet', async () => {
+        const shared = (await readFile(new URL('../www/shared/css/styles-1.0.0.css', import.meta.url), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
+        const ids = [...new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]))];
+        expect(ids.length).toBeGreaterThan(50);
+        const owned = (id) => new RegExp(`#${id}(?![\\w-])`).test(shared);
+        // The two that are meant: the house canvas and the house loader.
+        expect(ids.filter(owned).sort()).toEqual(['game-canvas', 'loading-screen']);
+        // The search does find a house id when there is one.
+        expect(owned('hud')).toBe(true);
+        expect(owned('blocker')).toBe(true);
+        expect(owned('night-hud')).toBe(false);
+        // So the layer has its own, and everything over the night is in it.
+        expect(html).not.toMatch(/\bid="hud"/);
+        const layer = html.slice(html.indexOf('<div id="night-hud" class="nm-hud hidden">'), html.indexOf('<p id="look-hint"'));
+        for (const id of ['pause-btn', 'clock', 'caption', 'feed-ring', 'glint-ahead', 'glint-behind', 'act-btn', 'behind-btn']) {
+            expect(layer).toContain(`id="${id}"`);
+        }
+        // AND THE SAME FOR ITS CLASSES: the only house classes here are the
+        // loader's, the hiding one and the screen reader's.
+        const classes = [...new Set([...html.matchAll(/\bclass="([^"]+)"/g)].flatMap((m) => m[1].split(/\s+/)))];
+        const styled = classes.filter((name) => new RegExp(`\\.${name}(?![\\w-])`).test(shared)).sort();
+        expect(styled).toEqual(['hidden', 'loader-bar', 'loader-content', 'loader-progress', 'loader-status', 'loader-title', 'sr-only']);
+        // And this page's own stylesheet shows the layer by taking `hidden`
+        // off it and by nothing else: no opacity of its own to forget.
+        const own = (await readFile(new URL('../www/nightmare/css/experience.css', import.meta.url), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
+        const rule = own.slice(own.indexOf('\n.nm-hud {'), own.indexOf('}', own.indexOf('\n.nm-hud {')));
+        expect(rule).toContain('position: fixed');
+        expect(rule).not.toMatch(/opacity|visibility|display/);
+    });
+
+    test('THE DIAL ON THE FIRE is a disc, a track and an arc that begins all undrawn, with a word under it, and none of it is an inline style', async () => {
+        const ring = html.slice(html.indexOf('<div id="feed-ring"'), html.indexOf('<!--', html.indexOf('<div id="feed-ring"')));
+        expect(ring).toMatch(/^<div id="feed-ring" class="nm-ring hidden" aria-hidden="true">/);
+        expect(ring).toMatch(/<svg class="nm-dial" viewBox="0 0 100 100" focusable="false">/);
+        expect(ring).toContain('<circle class="nm-dial-back" cx="50" cy="50" r="48"></circle>');
+        const track = ring.match(/<circle class="nm-dial-track" cx="50" cy="50" r="(\d+)"><\/circle>/);
+        const arc = ring.match(/<circle id="feed-arc" class="nm-dial-arc" cx="50" cy="50" r="(\d+)" stroke-dasharray="([\d.]+)" stroke-dashoffset="([\d.]+)"><\/circle>/);
+        expect(track).not.toBeNull();
+        expect(arc).not.toBeNull();
+        // The arc is drawn on the track, and its dashes are the circle's
+        // own length, which is the number hud.js counts down from.
+        expect(arc[1]).toBe(track[1]);
+        const { ARC_ROUND } = await import('../www/nightmare/js/hud.js');
+        expect(Number(arc[2])).toBeCloseTo(2 * Math.PI * Number(arc[1]), 1);
+        expect(Number(arc[2])).toBe(ARC_ROUND);
+        expect(arc[3]).toBe(arc[2]);
+        expect(ring).toContain('<span id="feed-label" class="nm-dial-label"></span>');
+        expect(html).not.toMatch(/\sstyle="/);
     });
 
     test('the picture can go to black, and the hour is for the eye only', () => {

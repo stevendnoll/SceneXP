@@ -97,7 +97,7 @@
     <title>The Tree Line | SceneXP</title>
 
     <link rel="preload" href="../shared/css/styles-1.0.0.min.css?v=7" as="style">
-    <link rel="preload" href="css/experience.min.css?v=5" as="style">
+    <link rel="preload" href="css/experience.min.css?v=6" as="style">
     <link rel="modulepreload" href="../lib/three/r186/three.min.js">
     <!-- BEGIN generated modulepreload (npm run build): every module this page imports, fetched at once -->
     <link rel="modulepreload" href="js/main.min.js">
@@ -132,7 +132,7 @@
     <link rel="icon" type="image/svg+xml" href="favicon.svg?v=1">
 
     <link rel="stylesheet" href="../shared/css/styles-1.0.0.min.css?v=7">
-    <link rel="stylesheet" href="css/experience.min.css?v=5">
+    <link rel="stylesheet" href="css/experience.min.css?v=6">
 
     <!-- When JS is off, the 3D scene can't run: swap in a static fallback layout.
          A <noscript> <link> is CSP-safe (no inline styles). -->
@@ -187,14 +187,28 @@
     <div id="veil" class="nm-veil" aria-hidden="true"></div>
 
     <!-- WHAT IS WRITTEN OVER THE NIGHT (js/hud.js). Empty and hidden until a
-         night begins. -->
-    <div id="hud" class="nm-hud hidden">
+         night begins.
+
+         ITS ID IS ITS OWN, AND MUST STAY SO. It was `hud`, which the shared
+         stylesheet already owns: there `#hud` is a layer at no opacity at
+         all until the house chrome adds a class this page never adds, and
+         an id beats any class. So for four milestones everything in here
+         was on the page and invisible in a browser: the hour, the ring on
+         the fire, every caption and glint, the pause button, and a
+         phone's two thumb buttons. Steve asked for a clock and a progress
+         ring that had both been built (2026-12-13). A test now holds
+         every id on this page against that stylesheet
+         (tests/nightmare-init). -->
+    <div id="night-hud" class="nm-hud hidden">
         <button id="pause-btn" class="nm-round nm-pause" type="button" aria-label="Pause">
             <span class="nm-bars" aria-hidden="true"></span>
         </button>
 
-        <!-- THE HOUR, from ten in the evening to six in the morning. For
-             the eye only: the status line says each hour as it turns. -->
+        <!-- THE HOUR, from ten in the evening to six in the morning, in
+             the corner, with a line under it that fills toward morning.
+             It says "Dusk" until the night begins, so it is there from the
+             first frame. For the eye only: the status line says each hour
+             as it turns. -->
         <p id="clock" class="nm-clock hidden" aria-hidden="true"></p>
 
         <!-- SOUND YOU CAN SEE (js/cues.js): a glint on the side a sound came
@@ -206,10 +220,23 @@
         <div id="glint-left" class="nm-glint nm-glint-left" aria-hidden="true"></div>
         <p id="caption" class="nm-caption hidden" aria-hidden="true"></p>
 
-        <!-- THE RING ON THE FIRE. It sits on the fire itself, empty,
-             whenever a log can go on from where the visitor is looking,
-             and fills while one does. -->
-        <div id="feed-ring" class="nm-ring hidden" aria-hidden="true"></div>
+        <!-- THE DIAL ON THE FIRE: how long to hold. A dark disc with a
+             bright arc that goes round once in the two seconds a log
+             takes, and a word under it. It is drawn on the flames,
+             whenever a log can go on from where the visitor is looking.
+             (It was a thin pale ring drawn inside the flames, with no
+             word.) Drawn as SVG, and its arc is one plain
+             attribute (how much of the circle's own length is left
+             undrawn, hud.js), so nothing here leans on a newer CSS
+             feature and nothing is an inline style. -->
+        <div id="feed-ring" class="nm-ring hidden" aria-hidden="true">
+            <svg class="nm-dial" viewBox="0 0 100 100" focusable="false">
+                <circle class="nm-dial-back" cx="50" cy="50" r="48"></circle>
+                <circle class="nm-dial-track" cx="50" cy="50" r="36"></circle>
+                <circle id="feed-arc" class="nm-dial-arc" cx="50" cy="50" r="36" stroke-dasharray="226.2" stroke-dashoffset="226.2"></circle>
+            </svg>
+            <span id="feed-label" class="nm-dial-label"></span>
+        </div>
 
         <!-- For a thumb. Shown on touch screens only (css/experience.css). -->
         <div class="nm-thumbs">

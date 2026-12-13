@@ -127,7 +127,7 @@ describe('beginning', () => {
         expect(S()).toMatchObject({ phase: 'playing', mode: 'headphones' });
         expect(S().sound).toMatchObject({ mode: 'headphones', on: true, built: true, fire: 'placed' });
         expect(shown('welcome-card')).toBe(false);
-        expect(shown('hud')).toBe(true);
+        expect(shown('night-hud')).toBe(true);
         expect(S().night).toMatchObject({ phase: 'dusk', dark: 0, torch: true, seed: 47, lesson: true, level: 'easy', fuel: CONFIG.fuel.start, logs: CONFIG.levels.easy.logs, figures: [] });
         tick();
         // The fire is heard as low as it is.
@@ -228,7 +228,7 @@ describe('THE LESSON, START TO FINISH, as a visitor with the keys alone meets it
         expect(shown('feed-ring')).toBe(false);
 
         // 3. The light goes. Nothing is said, the flashlight is on as it
-        //    has been all along, and there is no hour yet.
+        //    has been all along, and the hour's chip says it is dusk.
         expect(S().night.phase).toBe('falling');
         expect(S().prompt).toBe('');
         expect(shown('look-hint')).toBe(false);
@@ -237,7 +237,9 @@ describe('THE LESSON, START TO FINISH, as a visitor with the keys alone meets it
         expect(S().night.dark).toBeGreaterThan(0.3);
         expect(S().night.dark).toBeLessThan(0.7);
         expect(S().night.torch).toBe(true);
-        expect(shown('clock')).toBe(false);
+        expect(shown('clock')).toBe(true);
+        expect(dom.el('clock').textContent).toBe('Dusk');
+        expect(dom.el('clock').style.getPropertyValue('--nm-night')).toBe('0.000');
         until(() => S().night.phase === 'dark', CONFIG.dusk.fall, 'the light went');
         expect(S().night).toMatchObject({ phase: 'dark', dark: 1, torch: true });
         expect(S().status).toBe(W.status.dark);
@@ -387,6 +389,51 @@ describe('FEEDING THE FIRE, AS A VISITOR DOES IT (Steve, 2026-12-13: "nothing ha
         aim(0, CONFIG.qa.home.pitch * DEG);
         tick();
         expect(shown('feed-ring')).toBe(true);
+    });
+
+    // Steve, 2026-12-13: "could we have a little round progress bar that
+    // appears so the user knows how long they need to hold".
+    test('THE DIAL SAYS HOW LONG TO HOLD: its arc goes round once with the log, and the word under it changes', async () => {
+        const { ARC_ROUND } = await import('../www/nightmare/js/hud.js');
+        await boot({ search: '?seed=47&lesson=off' });
+        dom.el('begin-silent-btn').click();
+        tick();
+        const left = () => Number(dom.el('feed-arc').getAttribute('stroke-dashoffset'));
+        const label = () => dom.el('feed-label').textContent;
+        // Offered: empty, and it says what to do.
+        expect(shown('feed-ring')).toBe(true);
+        expect(left()).toBeCloseTo(ARC_ROUND, 1);
+        expect(label()).toBe(W.feed.ring.idle);
+        expect(label()).toBe('Hold to add a log');
+        // Held: half the hold is half the circle, and it says to keep on.
+        key('keydown', 'Space');
+        wait(CONFIG.fuel.feed.seconds / 2);
+        expect(label()).toBe('Keep holding');
+        expect(left()).toBeGreaterThan(ARC_ROUND * 0.4);
+        expect(left()).toBeLessThan(ARC_ROUND * 0.6);
+        wait(CONFIG.fuel.feed.seconds * 0.35);
+        expect(left()).toBeLessThan(ARC_ROUND * 0.25);
+        expect(left()).toBeGreaterThan(0);
+        expect(S().night.logs).toBe(CONFIG.levels.easy.logs);
+        // Round once, and the log is on: the hold is as long as the arc.
+        until(() => S().night.logs === CONFIG.levels.easy.logs - 1, CONFIG.fuel.feed.seconds * 0.2 + 0.1, 'a log went on');
+        key('keyup', 'Space');
+        tick();
+        // The fire has no room for another yet, so the dial has gone,
+        // and its word with it.
+        expect(shown('feed-ring')).toBe(false);
+        expect(label()).toBe('');
+        // LET GO EARLY, IT EMPTIES: a hold cut short puts nothing on.
+        await boot({ search: '?seed=47&lesson=off' });
+        dom.el('begin-silent-btn').click();
+        tick();
+        key('keydown', 'Space');
+        wait(CONFIG.fuel.feed.seconds / 2);
+        key('keyup', 'Space');
+        wait(0.5);
+        expect(S().night.logs).toBe(CONFIG.levels.easy.logs);
+        expect(left()).toBeCloseTo(ARC_ROUND, 1);
+        expect(label()).toBe('Hold to add a log');
     });
 
     test('a fire with no room for a whole log is not offered one, and still takes one if it is given', async () => {
@@ -627,7 +674,12 @@ describe('WITH SOUND: what is heard is where it is', () => {
         wait(1);
         expect(S().sound.bed.insects).toBeCloseTo(CONFIG.sound.bed.insects.level, 6);
         until(() => S().night.figures.length === 1 && Math.hypot(figure().x, figure().z) < CONFIG.watch.hush.full + 4, 90, 'it came close');
+        // (The bed glides to its level and does not jump, so it is read a
+        // moment after the step that brought the figure this near. Read on
+        // the very frame, it passed or failed by where that step landed.)
+        wait(CONFIG.sound.bed.swell * 2);
         expect(S().sound.bed.insects).toBeLessThan(CONFIG.sound.bed.insects.level * 0.6);
+        expect(S().sound.bed.insects).toBeGreaterThan(0);
     });
 });
 
@@ -644,7 +696,7 @@ describe('THE PAUSE: four things stop the night, and it makes no sound and does 
         key('keydown', 'Escape');
         expect(S().phase).toBe('paused');
         expect(shown('pause-card')).toBe(true);
-        expect(shown('hud')).toBe(false);
+        expect(shown('night-hud')).toBe(false);
         expect(shown('look-hint')).toBe(false);
         expect(S().sound.level).toBe(0);
         wait(5);
@@ -665,7 +717,7 @@ describe('THE PAUSE: four things stop the night, and it makes no sound and does 
         dom.el('resume-btn').click();
         expect(S().phase).toBe('playing');
         expect(shown('pause-card')).toBe(false);
-        expect(shown('hud')).toBe(true);
+        expect(shown('night-hud')).toBe(true);
         expect(S().sound.level).toBe(CONFIG.sound.master);
         // A desktop is asked for its mouse again.
         expect(dom.asked).toBe(asked + 1);
@@ -866,7 +918,7 @@ describe('HOW A NIGHT ENDS, on the page (TASKS N4)', () => {
         expect(result.minutes).toBeGreaterThan(CONFIG.arc.clock.from);
         expect(result.minutes).toBeLessThan(24 * 60);
         expect(dom.el('veil').classList.contains('is-down')).toBe(true);
-        expect(shown('hud')).toBe(false);
+        expect(shown('night-hud')).toBe(false);
         expect(shown('clock')).toBe(false);
         expect(shown('end-card')).toBe(false);
         expect(S().sound).toMatchObject({ over: true });
@@ -906,7 +958,7 @@ describe('HOW A NIGHT ENDS, on the page (TASKS N4)', () => {
         expect(S().phase).toBe('playing');
         expect(S().card).toBe(null);
         expect(shown('end-card')).toBe(false);
-        expect(shown('hud')).toBe(true);
+        expect(shown('night-hud')).toBe(true);
         expect(dom.el('veil').classList.contains('is-down')).toBe(false);
         expect(S().night).toMatchObject({ phase: 'dusk', dark: 0, time: 0, level: 'easy', logs: CONFIG.levels.easy.logs, figures: [] });
         expect(S().pile).toBe(CONFIG.levels.easy.logs);
@@ -970,7 +1022,7 @@ describe('HOW A NIGHT ENDS, on the page (TASKS N4)', () => {
         expect(S().share).toBe('I made it to morning by the fire. Can you?');
         expect(kept('best').easy).toBe(CONFIG.arc.clock.to);
         expect(S().sound).toMatchObject({ over: true });
-        expect(shown('hud')).toBe(false);
+        expect(shown('night-hud')).toBe(false);
     });
 
     test('the card may be had sooner by pressing the action, and CHANGE DIFFICULTY goes back to a welcome that knows the visitor', async () => {
@@ -1028,6 +1080,35 @@ describe('HOW A NIGHT ENDS, on the page (TASKS N4)', () => {
         until(() => S().status === W.status.dawn, 8, 'first light was said');
         expect(S().night.dawn).toBeGreaterThan(0);
         expect(S().night.phase).toBe('dark');
+    });
+
+    // Steve, 2026-12-13: "I still didn't see a clock on the screen".
+    test('THE HOUR IS ON THE SCREEN FROM THE FIRST FRAME OF A NIGHT: dusk, then the hour, with a line under it that fills toward morning', async () => {
+        await boot({ search: '?seed=47&lesson=off' });
+        const line = () => Number(dom.el('clock').style.getPropertyValue('--nm-night'));
+        // Behind the welcome there is no night, and no hour.
+        expect(shown('night-hud')).toBe(false);
+        dom.el('begin-silent-btn').click();
+        tick();
+        expect(shown('night-hud')).toBe(true);
+        expect(shown('clock')).toBe(true);
+        expect(dom.el('clock').textContent).toBe('Dusk');
+        expect(dom.el('clock').textContent).toBe(W.clock.dusk);
+        expect(line()).toBe(0);
+        until(() => S().night.phase === 'dark', CONFIG.dusk.short + CONFIG.dusk.fall + 1, 'the light went');
+        tick();
+        expect(dom.el('clock').textContent).toBe('10:00 p.m.');
+        expect(line()).toBeLessThan(0.01);
+        // A tenth of the night on, the line is a tenth of the way along,
+        // and the hour has moved with it.
+        const dark = CONFIG.levels.easy.dark;
+        aim(0, 1);
+        wait(dark / 10);
+        expect(line()).toBeGreaterThan(0.09);
+        expect(line()).toBeLessThan(0.12);
+        expect(dom.el('clock').textContent).toBe('10:40 p.m.');
+        // It is the same share the hour is of the way from ten to six.
+        expect(line()).toBeCloseTo(S().night.darkTime / dark, 2);
     });
 
     test('a visitor\'s address cannot name the hour or the fire: the night is the night', async () => {

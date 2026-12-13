@@ -163,7 +163,7 @@ describe('the first of the dark', () => {
         const knock = first('knock');
         const arrived = first('arrived');
         expect(knock.dark).toBeCloseTo(C.first.knock.after, 1);
-        expect(arrived.dark).toBeGreaterThan(knock.dark + 2);
+        expect(arrived.dark).toBeGreaterThan(knock.dark + 1);
         expect(arrived.dark).toBeCloseTo(EASY.arrivals[0], 1);
         expect(Math.hypot(knock.event.at[0], knock.event.at[2])).toBeCloseTo(C.first.knock.range, 6);
         expect(log.filter((one) => one.event.type === 'knock')).toHaveLength(1);
@@ -180,8 +180,62 @@ describe('the first of the dark', () => {
             const [x, , z] = arrived.event.at;
             const fromBehind = Math.abs(Math.atan2(x, z));
             expect(fromBehind).toBeLessThanOrEqual(C.watch.rear + 1e-9);
-            expect(Math.hypot(x, z)).toBeGreaterThanOrEqual(28);
+            // AND FROM NEARER THAN THE REST WILL: about twenty meters,
+            // where turning the light finds a figure and not a thin shape
+            // among the trunks.
+            expect(Math.hypot(x, z)).toBeGreaterThanOrEqual(C.watch.first[0]);
+            expect(Math.hypot(x, z)).toBeLessThanOrEqual(C.watch.first[1]);
         }
+        expect(C.watch.first[1]).toBeLessThan(C.watch.from[0] - 4);
+        // Still far outside the fire's light at its fullest, and well
+        // inside what the beam holds.
+        expect(C.watch.first[0]).toBeGreaterThan(C.fire.circle.most + 6);
+        expect(C.watch.first[1]).toBeLessThan(30);
+    });
+
+    // Steve, 2026-12-13: "it currently takes too long for the first figure
+    // to show up, I'm worried people will quit the game before they even
+    // see a figure."
+    test('NOBODY WAITS LONG FOR THE FIRST OF THEM: a night after the first has one in the woods inside a quarter of a minute, on every level', () => {
+        for (const level of ['easy', 'medium', 'hard']) {
+            const night = N.createNight(C, level, { seed: 9, lesson: false });
+            let arrived = null;
+            let stepped = null;
+            let guard = 0;
+            while (stepped === null) {
+                for (const event of N.stepNight(night, { ...home }, C, woods)) {
+                    if (event.type === 'arrived' && arrived === null) arrived = night.time;
+                    if (event.type === 'step' && stepped === null) stepped = night.time;
+                }
+                if (guard++ > 60 * 60) throw new Error('nobody came');
+            }
+            // In the woods twelve seconds in, and heard within two more.
+            expect(arrived).toBeLessThan(12);
+            expect(stepped).toBeLessThan(arrived + 2.5);
+            expect(stepped).toBeLessThan(15);
+            // It was dusk, then the fall of night, then no time at all.
+            expect(arrived).toBeCloseTo(C.dusk.short + C.dusk.fall + C.levels[level].arrivals[0], 0);
+            expect(C.levels[level].arrivals[0]).toBeLessThanOrEqual(3);
+        }
+    });
+
+    test('and a first night, however slowly its lesson is taken, has one inside three quarters of a minute', () => {
+        const T = C.lesson;
+        const slowest = Math.min(C.dusk.latest, T.lookFor + T.feedFor) + C.dusk.fall + C.levels.medium.arrivals[0];
+        expect(slowest).toBeLessThan(45);
+        // And the night that falls whatever the visitor does: nobody
+        // turning, nobody feeding, the lesson never saying so.
+        const night = N.createNight(C, 'medium', { seed: 9, lesson: true });
+        let arrived = null;
+        let guard = 0;
+        while (arrived === null) {
+            for (const event of N.stepNight(night, { ...home, nightfall: false }, C, woods)) {
+                if (event.type === 'arrived') arrived = night.time;
+            }
+            if (guard++ > 60 * 90) throw new Error('nobody came');
+        }
+        expect(arrived).toBeLessThan(C.dusk.latest + C.dusk.fall + 4);
+        expect(arrived).toBeLessThan(50);
     });
 
     test('left alone in the dark it walks in, a step every second or so, each one an event with its place', () => {

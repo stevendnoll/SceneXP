@@ -47,6 +47,18 @@
  * forward, the head is no bigger than it was and so is small up there, and
  * the arms hang past the knee to a long tapered end. Among bare trunks,
  * in the dark, it is one more trunk until the light finds its face.
+ *
+ * AND WHAT HIS NEXT ONES DID (2026-12-13: "a little too square/boxy", and
+ * "more realistic hands, but with long thin claw-like fingers"). Every
+ * limb was a square stick and the shoulders were the corners of a plank.
+ * So the limbs, the body, the neck and the feet are cut ROUND: eight sides
+ * and not four, still flat cuts every one, which is a thing whittled and
+ * not a thing sawn. The shoulders slope up into the neck and each arm is
+ * capped over its top. And the arms no longer end in a point: each ends in
+ * a narrow hand, the back of it to the front, with four fingers longer
+ * than the hand itself, hooked at the last joint, and a thumb. A figure
+ * always faces the seat, so the fingers are spread across what the visitor
+ * sees. The face is as it was.
  */
 
 import { seeded } from './woods.min.js';
@@ -61,24 +73,31 @@ export const LEAST = 0.05;
 
 /**
  * The blocks of a figure standing straight, at the drawn height. Each is
- * `{ name, part, tone, x, sections, ridge, face }`. A block is a COLUMN: a
- * stack of rectangles, `sections`, each `[y, width, depth, z]`, the height
- * it is at, how wide and deep the block is there, and how far forward its
- * middle sits. Two sections make a plain tapered block. More make one that
- * thickens, thins and bends on its way up, as a limb roughed out with an
- * axe does. `x` is where its middle is, side to side.
+ * `{ name, part, tone, x, sections, round, ridge, face, fine }`. A block
+ * is a COLUMN: a stack of rings, `sections`, each `[y, width, depth, z,
+ * dx]`, the height it is at, how wide and deep the block is there, how far
+ * forward its middle sits, and (seldom) how far to the side of `x`, which
+ * is where the block's middle is otherwise. Two sections make a plain
+ * tapered block. More make one that thickens, thins and bends on its way
+ * up, as a limb does.
+ *
+ * `round` IS HOW MANY SIDES A RING HAS. A block without it is a rectangle,
+ * four corners, and that is the head and the face. A block with it is cut
+ * round, its corners on an oval `width` across and `depth` deep, the first
+ * at the middle of its back and the middle one at the middle of its front.
  *
  * A RIDGE IS WHAT MAKES IT A CARVING AND NOT A BOX. A block with `ridge`
- * has a fifth corner at the middle of its front, that much proud of it, so
- * its front is two planes that meet along a line: the keel down a chest,
- * the line of a nose down a mask, a shin. Lit from one side the two planes
- * take the light differently, and the figure has a shape even in a light
- * that comes from straight ahead.
+ * has the middle of its front that much proud of the rest (on a rectangle,
+ * a fifth corner there), so its front is two planes that meet along a
+ * line: the keel down a chest, the line of a nose down a mask, a shin. Lit
+ * from one side the two planes take the light differently, and the figure
+ * has a shape even in a light that comes from straight ahead.
  *
  * `part` is the joint a block turns with, and `tone` what it is cut from:
  * the wood of the body, the paler wood of the mask (the face is what the
  * light is looking for, so it is the last of it to go dark), the dark of
- * a hollow, or the glint of an eye.
+ * a hollow, or the glint of an eye. `face` and `fine` mark the only cuts
+ * finer than `LEAST`: the face's own, and the fingers.
  *
  * THE WHOLE FIGURE FITS INSIDE THE LOG IT WAS CUT FROM. It is narrow, its
  * arms lie against its sides, its legs are parted by a slot, and its head
@@ -86,20 +105,121 @@ export const LEAST = 0.05;
  * a post it is a carving. With an arm away from its side it is something
  * else.
  */
+
+/** How round a limb is cut, the flat of a hand, and a finger (a diamond:
+ *  a ridge down its back, which is the bone of it). */
+const ROUND = 8;
+const BONE = 4;
+
+/**
+ * THE FINGERS, on each hand from the thumb's side outward: where the
+ * knuckle is (`at`, meters out from the middle of the hand, and `y`), how
+ * long the finger is, and how far it has splayed by its tip (`fan`). They
+ * are two or three times as long as the hand they hang from.
+ */
+const FINGERS = Object.freeze([
+    { name: 'index', at: -0.024, y: 0.872, long: 0.27, fan: -0.004 },
+    { name: 'middle', at: -0.008, y: 0.866, long: 0.305, fan: 0.003 },
+    { name: 'ring', at: 0.008, y: 0.868, long: 0.28, fan: 0.009 },
+    { name: 'little', at: 0.022, y: 0.876, long: 0.215, fan: 0.014 }
+]);
+
+/** How far out from the arm's own line the hand hangs: the forearm drifts
+ *  away from the thigh on its way down, so the hand clears it. */
+const CARRY = 0.008;
+
+/**
+ * A finger, from its tip up to its knuckle: a point, the last joint, the
+ * middle joint, and the root. THE HOOK IS IN THE LAST JOINT. The finger
+ * bows forward to its middle joint and then comes back past where it
+ * began, toward the palm, which faces behind: so it is a claw from the
+ * side and a long thin finger from in front.
+ */
+function fingerSections({ at, y, long, fan }) {
+    const z = 0.01;
+    const x = CARRY + at;
+    return [
+        [y - long, 0.005, 0.005, z - 0.055, x + fan],
+        [y - long * 0.7, 0.013, 0.014, z - 0.012, x + fan * 0.62],
+        [y - long * 0.37, 0.017, 0.019, z + 0.012, x + fan * 0.3],
+        [y + 0.012, 0.019, 0.02, z, x]
+    ];
+}
+
+/** The blocks there are two of, for one side: 1 is its own left (+x). */
+function sideBlocks(side) {
+    const which = side > 0 ? 'left' : 'right';
+    const leg = side > 0 ? 'legLeft' : 'legRight';
+    const arm = side > 0 ? 'armLeft' : 'armRight';
+    // A section's drift to the side is outward, whichever side it is on.
+    const out = (sections) => sections.map(([y, w, d, z, dx = 0]) => [y, w, d, z, dx * side]);
+    return {
+        legs: [
+            // A foot: a long low mound, round at the toe and the heel.
+            {
+                name: `foot-${which}`, part: leg, tone: 'wood', round: ROUND, x: 0.072 * side,
+                sections: [[0, 0.1, 0.29, 0.06], [0.05, 0.106, 0.27, 0.055], [0.115, 0.082, 0.15, 0.018]]
+            },
+            // A leg: thin at the shin, a knee that stands forward, a thigh.
+            {
+                name: `leg-${which}`, part: leg, tone: 'wood', round: ROUND, ridge: 0.012, x: 0.072 * side,
+                sections: [[0.05, 0.086, 0.104, 0], [0.38, 0.076, 0.094, 0.004], [0.7, 0.102, 0.126, 0.03], [0.84, 0.09, 0.116, 0.02], [1.42, 0.126, 0.15, 0]]
+            }
+        ],
+        arms: [
+            // An arm, from the wrist up: a forearm, the knob of an elbow, an
+            // upper arm, the round of the shoulder, and over the top of it,
+            // leaning in to where the body's own slope comes down to it.
+            {
+                name: `arm-${which}`, part: arm, tone: 'wood', round: ROUND, x: 0.17 * side,
+                sections: out([
+                    [1, 0.05, 0.052, 0.014, CARRY], [1.46, 0.05, 0.062, 0.008, 0.004], [1.54, 0.062, 0.078, 0.004, 0.003],
+                    [1.62, 0.054, 0.07, 0.01, 0.002], [2, 0.07, 0.096, 0.034], [2.08, 0.08, 0.104, 0.04],
+                    [2.13, 0.066, 0.086, 0.04, -0.006], [2.155, 0.05, 0.052, 0.04, -0.012]
+                ])
+            },
+            // A hand: narrow and flat, the back of it to the front.
+            {
+                name: `hand-${which}`, part: arm, tone: 'wood', round: ROUND, x: 0.17 * side,
+                sections: out([[0.865, 0.066, 0.03, 0.01, CARRY], [0.93, 0.072, 0.036, 0.012, CARRY], [1.005, 0.05, 0.046, 0.014, CARRY]])
+            },
+            ...FINGERS.map((finger) => ({
+                name: `${finger.name}-${which}`, part: arm, tone: 'wood', round: BONE, fine: true, x: 0.17 * side,
+                sections: out(fingerSections(finger))
+            })),
+            // The thumb, from the inner edge of the hand, forward and in
+            // and then down: it lies in front of the thigh's corner and
+            // not through it.
+            {
+                name: `thumb-${which}`, part: arm, tone: 'wood', round: BONE, fine: true, x: 0.17 * side,
+                sections: out([[0.85, 0.005, 0.005, 0.052, -0.048], [0.912, 0.016, 0.017, 0.05, -0.042], [0.985, 0.022, 0.022, 0.018, -0.022]])
+            }
+        ]
+    };
+}
+
+const LEFT = sideBlocks(1);
+const RIGHT = sideBlocks(-1);
+
 export const BLOCKS = Object.freeze([
     // Legs: half the figure, thin, on narrow feet, with a slot between.
-    { name: 'foot-left', part: 'legLeft', tone: 'wood', x: 0.072, sections: [[0, 0.11, 0.27, 0.05], [0.1, 0.1, 0.2, 0.03]] },
-    { name: 'foot-right', part: 'legRight', tone: 'wood', x: -0.072, sections: [[0, 0.11, 0.27, 0.05], [0.1, 0.1, 0.2, 0.03]] },
-    { name: 'leg-left', part: 'legLeft', tone: 'wood', x: 0.072, ridge: 0.02, sections: [[0.05, 0.092, 0.11, 0], [0.72, 0.1, 0.125, 0.026], [1.42, 0.125, 0.15, 0]] },
-    { name: 'leg-right', part: 'legRight', tone: 'wood', x: -0.072, ridge: 0.02, sections: [[0.05, 0.092, 0.11, 0], [0.72, 0.1, 0.125, 0.026], [1.42, 0.125, 0.15, 0]] },
+    ...LEFT.legs, ...RIGHT.legs,
     // The body: short and narrow over those legs, hardly waisted, hunched
-    // forward at the top, with a keel down its front.
+    // forward at the top, with a keel down its front. ITS SHOULDERS SLOPE:
+    // it is widest where the arms hang from it, reaching into each of
+    // them, and from there it comes up and in to the neck. (The first cut
+    // of it stopped short of the arms, and they stood beside it like two
+    // more posts.) Below the hips it is cut back flush with the thighs,
+    // so it has no hem and nothing of it hangs between the legs.
     {
-        name: 'body', part: 'body', tone: 'wood', x: 0, ridge: 0.04,
-        sections: [[1.36, 0.262, 0.165, 0], [1.62, 0.222, 0.15, 0.004], [1.96, 0.262, 0.18, 0.022], [2.14, 0.246, 0.158, 0.046]]
+        name: 'body', part: 'body', tone: 'wood', round: ROUND, x: 0, ridge: 0.03,
+        sections: [
+            [1.3, 0.2, 0.112, 0], [1.41, 0.256, 0.166, 0], [1.62, 0.21, 0.152, 0.004], [1.94, 0.26, 0.182, 0.022],
+            [2.09, 0.3, 0.172, 0.04], [2.15, 0.21, 0.145, 0.05], [2.2, 0.115, 0.12, 0.058]
+        ]
     },
     // A long neck, carrying the head forward of the shoulders.
-    { name: 'neck', part: 'body', tone: 'wood', x: 0, sections: [[2.1, 0.105, 0.11, 0.058], [2.3, 0.092, 0.1, 0.085]] },
+    { name: 'neck', part: 'body', tone: 'wood', round: ROUND, x: 0, sections: [[2.18, 0.105, 0.11, 0.062], [2.3, 0.092, 0.1, 0.085]] },
     // The head: a long mask, narrow at the chin and widest at the brow,
     // its two halves meeting along the line of the nose. No bigger than a
     // person's, which at this height is small.
@@ -114,18 +234,38 @@ export const BLOCKS = Object.freeze([
     { name: 'hollow-right', part: 'head', tone: 'dark', x: -0.058, face: true, sections: [[2.425, 0.046, 0.02, 0.2], [2.515, 0.064, 0.02, 0.209]] },
     { name: 'eye-left', part: 'head', tone: 'eye', x: 0.058, face: true, sections: [[2.468, 0.015, 0.01, 0.2155], [2.483, 0.015, 0.01, 0.2155]] },
     { name: 'eye-right', part: 'head', tone: 'eye', x: -0.058, face: true, sections: [[2.468, 0.015, 0.01, 0.2155], [2.483, 0.015, 0.01, 0.2155]] },
-    // Arms that lie against the body and hang past the knee: a thin upper
-    // arm, a wrist, a long hand, and a tapered end.
-    { name: 'arm-left', part: 'armLeft', tone: 'wood', x: 0.172, sections: [[0.58, 0.05, 0.05, 0.03], [0.82, 0.068, 0.06, 0.026], [0.98, 0.05, 0.062, 0.016], [1.5, 0.064, 0.088, 0.008], [2.12, 0.074, 0.105, 0.038]] },
-    { name: 'arm-right', part: 'armRight', tone: 'wood', x: -0.172, sections: [[0.58, 0.05, 0.05, 0.03], [0.82, 0.068, 0.06, 0.026], [0.98, 0.05, 0.062, 0.016], [1.5, 0.064, 0.088, 0.008], [2.12, 0.074, 0.105, 0.038]] }
+    // Arms that lie against the body and hang past the knee, and at the
+    // end of each a hand.
+    ...LEFT.arms, ...RIGHT.arms
 ]);
+
+/** The corners of a block's ring, each `[x, z, proud]`: where it is on a
+ *  ring one unit across and one deep, and how far its ridge stands out. */
+function ringOf(block) {
+    if (!block.round) {
+        // Back left, back right, front right, the ridge if it has one,
+        // front left.
+        return block.ridge
+            ? [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [0, 1, block.ridge], [-1, 1, 0]]
+            : [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]];
+    }
+    // Round the same way, from the middle of the back: the middle corner
+    // is the middle of the front, and carries the ridge.
+    const n = block.round;
+    const ring = [];
+    for (let k = 0; k < n; k++) {
+        const turn = k * Math.PI * 2 / n;
+        ring.push([Math.sin(turn), -Math.cos(turn), block.ridge && k === n / 2 ? block.ridge : 0]);
+    }
+    return ring;
+}
 
 /** Where each part turns, at the drawn height. `hips` is where a lean
  *  bends: everything above it goes over, and the legs stay planted. */
 export const JOINTS = Object.freeze({
     head: { x: 0, y: 2.29, z: 0.085 },
-    armLeft: { x: 0.172, y: 2.08, z: 0.038 },
-    armRight: { x: -0.172, y: 2.08, z: 0.038 },
+    armLeft: { x: 0.17, y: 2.07, z: 0.038 },
+    armRight: { x: -0.17, y: 2.07, z: 0.038 },
     legLeft: { x: 0.072, y: 1.42, z: 0 },
     legRight: { x: -0.072, y: 1.42, z: 0 },
     hips: { x: 0, y: 1.4, z: 0 }
@@ -230,7 +370,7 @@ function posed(p, part, pose) {
 /**
  * A figure's blocks, cut and posed: `[{ name, part, tone, corners }]`, each
  * `corners` the piece's foot and then its top, going round the same way
- * (eight `[x, y, z]` points, or ten for a block with a ridge), in meters,
+ * (twice as many `[x, y, z]` points as its ring has corners), in meters,
  * for a figure `height` meters tall standing on y = 0 and facing +z. A column of several sections
  * comes out as one piece for each stretch between two of them, sharing the
  * corners where they meet, so it has no gaps.
@@ -247,22 +387,18 @@ export function piecesOf(seed, pose, { height = DRAWN_HEIGHT, cut = 0.07 } = {})
     for (const block of BLOCKS) {
         // What glints is not cut about at all, and a hollow only a little.
         const loose = block.tone === 'eye' ? 0 : (block.tone === 'dark' ? 0.4 : 1);
-        const rings = block.sections.map(([y, w, d, z], level) => {
+        const round = ringOf(block);
+        const rings = block.sections.map(([y, w, d, z, dx = 0], level) => {
             const next = block.sections[Math.min(block.sections.length - 1, level + 1)];
             const before = block.sections[Math.max(0, level - 1)];
             const tall = Math.max(next[0] - y, y - before[0]);
-            // Round the block: back left, back right, front right, the
-            // ridge if it has one, front left.
-            const round = block.ridge
-                ? [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [0, 1, block.ridge], [-1, 1, 0]]
-                : [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]];
             return round.map(([sx, sz, proud]) => {
                 // Three draws a corner, always, so every figure spends the
                 // same numbers and one block's cut never moves another's.
                 const jx = (random() * 2 - 1) * cut * w * loose;
                 const jy = (random() * 2 - 1) * cut * Math.min(tall, 0.25) * loose;
                 const jz = (random() * 2 - 1) * cut * d * loose;
-                const p = [block.x + sx * w / 2 + jx, y <= 0 ? 0 : y + jy, z + sz * d / 2 + proud + jz];
+                const p = [block.x + dx + sx * w / 2 + jx, y <= 0 ? 0 : y + jy, z + sz * d / 2 + proud + jz];
                 const q = posed(p, block.part, pose);
                 return [q[0] * scale, Math.max(0, q[1]) * scale, q[2] * scale];
             });

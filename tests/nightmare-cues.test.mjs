@@ -186,14 +186,32 @@ describe('THE HOUSE STYLE, for every word the night says', () => {
     };
     walk(C.words, 'words');
 
+    /** A LABEL is not a line: the word on the hour's chip before there is
+     *  an hour, and the words under the dial over the fire. */
+    const isLabel = (path) => path.startsWith('words.clock.') || path.startsWith('words.feed.ring.');
+
     test('there are words, and each is a sentence', () => {
         expect(all.length).toBeGreaterThan(55);
         for (const [path, words] of all) {
+            if (isLabel(path)) continue;
             // The line a visitor shares ends by asking (PRD 4.8). Nothing
             // else the night says is a question.
             const ending = path.startsWith('words.end.share.') ? /^[A-Z].*[.?]$/ : /^[A-Z].*\.$/;
             expect(`${path}: ${ending.test(words)}`).toBe(`${path}: true`);
         }
+    });
+
+    test('but for three labels, which are a few plain words with no stop', () => {
+        const labels = all.filter(([path]) => isLabel(path));
+        expect(labels.map(([path]) => path).sort()).toEqual(['words.clock.dusk', 'words.feed.ring.filling', 'words.feed.ring.idle']);
+        for (const [path, words] of labels) {
+            expect(`${path}: ${/^[A-Z][a-z ]+$/.test(words)}`).toBe(`${path}: true`);
+            expect(words.split(' ').length).toBeLessThanOrEqual(5);
+        }
+        // The dial says what to do, and then to keep doing it.
+        expect(C.words.feed.ring.idle).toMatch(/^Hold /);
+        expect(C.words.feed.ring.filling).toMatch(/holding$/);
+        expect(C.words.feed.ring.filling).not.toBe(C.words.feed.ring.idle);
     });
 
     test('a place for an hour or a night\'s name is one the page fills, and no other', () => {

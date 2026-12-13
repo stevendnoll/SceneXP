@@ -27,14 +27,14 @@ afterEach(() => dom.uninstall());
 describe('the whole of it', () => {
     test('shown for a night, and put away empty', () => {
         hud.show(true);
-        expect(shown('hud')).toBe(true);
+        expect(shown('night-hud')).toBe(true);
         hud.setPrompt('Now look away.');
         hud.setNotice('Your fire is out. Only your flashlight can stop them now.');
         hud.setFeed(0.5, { ready: true });
         hud.setClock('2:40 a.m.');
         hud.setCues({ glints: { behind: 0.8 }, caption: 'Leaves crunch, behind you.' });
         hud.show(false);
-        expect(shown('hud')).toBe(false);
+        expect(shown('night-hud')).toBe(false);
         expect(el('look-hint').textContent).toBe('');
         expect(shown('look-hint')).toBe(false);
         expect(el('notice').textContent).toBe('');
@@ -120,6 +120,59 @@ describe('the ring', () => {
         expect(shown('feed-ring')).toBe(false);
     });
 
+    // Steve, 2026-12-13: "could we have a little round progress bar that
+    // appears so the user knows how long they need to hold".
+    test('HOW LONG TO HOLD IS AN ARC THAT GOES ROUND ONCE: what is left of the circle undrawn, as one attribute', () => {
+        const left = () => Number(el('feed-arc').getAttribute('stroke-dashoffset'));
+        hud.setFeed(0, { invite: true });
+        expect(left()).toBeCloseTo(H.ARC_ROUND, 1);
+        hud.setFeed(0.25, { ready: true });
+        expect(left()).toBeCloseTo(H.ARC_ROUND * 0.75, 1);
+        hud.setFeed(0.5, { ready: true });
+        expect(left()).toBeCloseTo(H.ARC_ROUND * 0.5, 1);
+        hud.setFeed(1, { ready: true });
+        expect(left()).toBe(0);
+        // More of it drawn with every step, never less.
+        let last = Infinity;
+        for (let share = 0.05; share <= 1; share += 0.05) {
+            hud.setFeed(share, { ready: true });
+            expect(left()).toBeLessThan(last);
+            last = left();
+        }
+        // And all of it undrawn again once the log is on.
+        hud.setFeed(0, { invite: true });
+        expect(left()).toBeCloseTo(H.ARC_ROUND, 1);
+        // The circle it is drawn on has a radius of 36.
+        expect(H.ARC_ROUND).toBeCloseTo(2 * Math.PI * 36, 1);
+    });
+
+    test('and a word under it says what to do, and then to keep doing it', () => {
+        const words = { idle: 'Hold to add a log', filling: 'Keep holding' };
+        const label = () => el('feed-label').textContent;
+        hud.setFeed(0, { invite: true, words });
+        expect(label()).toBe('Hold to add a log');
+        hud.setFeed(0.1, { ready: true, words });
+        expect(label()).toBe('Keep holding');
+        hud.setFeed(0.9, { ready: true, words });
+        expect(label()).toBe('Keep holding');
+        // Not written again while it has not changed.
+        el('feed-label').textContent = 'touched';
+        hud.setFeed(0.95, { ready: true, words });
+        expect(label()).toBe('touched');
+        // Gone with the dial, and no word without words.
+        hud.setFeed(0, { words });
+        expect(shown('feed-ring')).toBe(false);
+        expect(label()).toBe('');
+        hud.setFeed(0, { invite: true });
+        expect(label()).toBe('');
+        // Put away with the rest.
+        hud.show(true);
+        hud.setFeed(0.5, { ready: true, words });
+        expect(label()).toBe('Keep holding');
+        hud.show(false);
+        expect(label()).toBe('');
+    });
+
     test('IT IS THERE BEFORE ANYTHING IS HELD: empty, as an offer, when a log can go on from this view', () => {
         // At N3 nothing showed until a hold had begun, so a hold that did
         // nothing showed nothing (Steve, 2026-12-13).
@@ -180,6 +233,27 @@ describe('the hour', () => {
         expect(el('clock').textContent).toBe('10:10 p.m.');
         hud.setClock('');
         expect(shown('clock')).toBe(false);
+    });
+
+    test('the line under it is the night so far: one number, held to its range, written only when it moves', () => {
+        const night = () => el('clock').style.getPropertyValue('--nm-night');
+        hud.setClock('Dusk');
+        expect(shown('clock')).toBe(true);
+        expect(night()).toBe('0.000');
+        hud.setClock('10:00 p.m.', 0);
+        expect(night()).toBe('0.000');
+        hud.setClock('2:00 a.m.', 0.5);
+        expect(night()).toBe('0.500');
+        // The same hour, a little later: the words are not written again
+        // and the line still moves.
+        el('clock').textContent = 'touched';
+        hud.setClock('2:00 a.m.', 0.52);
+        expect(el('clock').textContent).toBe('touched');
+        expect(night()).toBe('0.520');
+        hud.setClock('6:00 a.m.', 7);
+        expect(night()).toBe('1.000');
+        hud.setClock('10:00 p.m.', -1);
+        expect(night()).toBe('0.000');
     });
 });
 

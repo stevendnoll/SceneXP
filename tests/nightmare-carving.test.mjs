@@ -5,7 +5,8 @@
  *
  * A figure is never animated: it is only ever seen standing still, in one
  * pose or another. So what there is to hold is its shape (narrow, taller
- * than a person, cut in flat facets, standing on the ground), that each
+ * than a person, cut round in flat facets, sloped at the shoulders, a hand
+ * with long fingers at the end of each arm, standing on the ground), that each
  * pose is the pose it is named for, that a figure is itself from one pose
  * to the next, and that its triangles are a closed solid facing out, which
  * a single-sided material and a shadow pass both need and which no
@@ -100,8 +101,12 @@ describe('the cut', () => {
             // under the fifth of the figure it was at 2.1 m.
             const head = boxOf(blockOf(post, 'head'));
             expect(head.max[1] - head.min[1]).toBeLessThan(max[1] / 5.5);
-            // And the arms hang past the knee, which is half way up a leg.
-            for (const arm of ['arm-left', 'arm-right']) expect(footOf(post, arm)[1]).toBeLessThan(K.JOINTS.legLeft.y * scale * 0.5);
+            // And the arms hang past the knee, which is half way up a leg:
+            // the wrist is above it and the longest finger ends below it.
+            for (const side of ['left', 'right']) {
+                expect(footOf(post, `arm-${side}`)[1]).toBeGreaterThan(K.JOINTS.legLeft.y * scale * 0.5);
+                expect(footOf(post, `middle-${side}`)[1]).toBeLessThan(K.JOINTS.legLeft.y * scale * 0.5 - 0.1);
+            }
         }
     });
 
@@ -126,15 +131,20 @@ describe('the cut', () => {
 
     test('every block of the body is big enough to be seen from three meters', () => {
         for (const block of K.BLOCKS) {
-            if (block.face) continue;
+            if (block.face || block.fine) continue;
             for (const [, width, depth] of block.sections) {
+                // (A hand is flat: it is its width that is seen.)
                 expect(width).toBeGreaterThanOrEqual(K.LEAST);
-                expect(depth).toBeGreaterThanOrEqual(K.LEAST);
+                if (!/^hand-/.test(block.name)) expect(depth).toBeGreaterThanOrEqual(K.LEAST);
             }
         }
-        // The face's own cuts are the only fine ones, and there are few.
+        // The face's own cuts and the fingers are the only fine ones.
         expect(K.BLOCKS.filter((block) => block.face).map((block) => block.name).sort())
             .toEqual(['brow', 'eye-left', 'eye-right', 'hollow-left', 'hollow-right', 'nose']);
+        expect(K.BLOCKS.filter((block) => block.fine).map((block) => block.name).sort()).toEqual([
+            'index-left', 'index-right', 'little-left', 'little-right', 'middle-left', 'middle-right',
+            'ring-left', 'ring-right', 'thumb-left', 'thumb-right'
+        ]);
     });
 
     test('it has no mouth, and the glint in each eye is the only thing not cut from wood or shadow', () => {
@@ -150,16 +160,209 @@ describe('the cut', () => {
     });
 
     test('a ridge puts the middle of a front proud of its corners', () => {
-        const body = blockOf(cutOf(1009, 'post'), 'body')[1];
-        // Five corners round: back left, back right, front right, the
-        // ridge, front left.
-        expect(body.corners).toHaveLength(10);
-        const [, , frontRight, ridge, frontLeft] = body.corners;
-        expect(ridge[2]).toBeGreaterThan(Math.max(frontRight[2], frontLeft[2]) + 0.02);
+        const head = blockOf(cutOf(1009, 'post'), 'head')[1];
+        // On a rectangle, five corners round: back left, back right, front
+        // right, the ridge, front left.
+        expect(head.corners).toHaveLength(10);
+        const [, , frontRight, ridge, frontLeft] = head.corners;
+        expect(ridge[2]).toBeGreaterThan(Math.max(frontRight[2], frontLeft[2]) + 0.01);
         expect(ridge[0]).toBeGreaterThan(frontLeft[0]);
         expect(ridge[0]).toBeLessThan(frontRight[0]);
-        // A plain block has four.
-        expect(blockOf(cutOf(1009, 'post'), 'arm-left')[0].corners).toHaveLength(8);
+        // A rectangle without one has four.
+        expect(blockOf(cutOf(1009, 'post'), 'hollow-left')[0].corners).toHaveLength(8);
+        // On a round block it is the middle corner, the front one: the
+        // keel down the chest stands proud of the corner either side of it
+        // by more than the round of the chest alone would put it.
+        const body = blockOf(cutOf(1009, 'post'), 'body')[2];
+        expect(body.corners).toHaveLength(16);
+        const [, , , right, keel, left] = body.corners;
+        expect(keel[2]).toBeGreaterThan(Math.max(right[2], left[2]) + 0.035);
+        expect(keel[0]).toBeGreaterThan(left[0]);
+        expect(keel[0]).toBeLessThan(right[0]);
+    });
+
+    // Steve, 2026-12-13: "the figures are a little too square/boxy - would
+    // it be possible to round their shoulders/arms/legs/feet?"
+    test('ROUND, NOT SQUARE: the limbs, the body, the neck and the feet are cut with eight sides, and the face is as it was', () => {
+        const sides = (name) => K.BLOCKS.find((block) => block.name === name).round || 0;
+        for (const name of ['foot-left', 'foot-right', 'leg-left', 'leg-right', 'body', 'neck', 'arm-left', 'arm-right', 'hand-left', 'hand-right']) {
+            expect(sides(name)).toBe(8);
+        }
+        for (const name of ['head', 'brow', 'nose', 'hollow-left', 'eye-right']) expect(sides(name)).toBe(0);
+        // Cut, a round block's ring is that many corners on an oval: none
+        // of them out at the corner of the box the old block filled.
+        const post = K.piecesOf(1009, K.poseOf('post'), { height: F.height, cut: 0 });
+        for (const name of ['leg-left', 'arm-right', 'body', 'foot-left']) {
+            const block = K.BLOCKS.find((b) => b.name === name);
+            const piece = blockOf(post, name)[1];
+            const ring = piece.corners.slice(0, piece.corners.length / 2);
+            expect(ring).toHaveLength(8);
+            const [, w, d, z, dx = 0] = block.sections[1];
+            for (const [k, corner] of ring.entries()) {
+                const x = (corner[0] - block.x - dx) / (w / 2);
+                const front = k === 4 ? (block.ridge || 0) : 0;
+                const deep = (corner[2] - z - front) / (d / 2);
+                expect(Math.hypot(x, deep)).toBeCloseTo(1, 6);
+            }
+            // And it goes round the way a rectangle does: from the back,
+            // by its own left, to the front.
+            expect(ring[0][2]).toBeLessThan(ring[4][2]);
+            expect(ring[2][0]).toBeGreaterThan(ring[6][0]);
+        }
+    });
+
+    test('THE SHOULDERS SLOPE: the body is widest where the arms hang, reaches into each of them, and comes up and in to the neck', () => {
+        const body = K.BLOCKS.find((block) => block.name === 'body');
+        const neck = K.BLOCKS.find((block) => block.name === 'neck');
+        const arm = K.BLOCKS.find((block) => block.name === 'arm-left');
+        const widest = body.sections.reduce((a, b) => (b[1] > a[1] ? b : a));
+        const top = body.sections[body.sections.length - 1];
+        const armTop = arm.sections[arm.sections.length - 1];
+        const armWidest = arm.sections.reduce((a, b) => (b[1] > a[1] ? b : a));
+        // Widest at the shoulder line, which is where the arm turns.
+        expect(Math.abs(widest[0] - K.JOINTS.armLeft.y)).toBeLessThan(0.04);
+        // It reaches past the arm's inner edge: no gap, and no corner.
+        expect(widest[1] / 2).toBeGreaterThan(arm.x - armWidest[1] / 2 + 0.01);
+        expect(widest[1] / 2).toBeLessThan(arm.x + armWidest[1] / 2);
+        // From there it narrows to the neck, above.
+        expect(top[0]).toBeGreaterThan(widest[0] + 0.08);
+        expect(top[1]).toBeLessThan(widest[1] * 0.45);
+        expect(Math.abs(top[1] - neck.sections[0][1])).toBeLessThan(0.02);
+        // AND THE ARM IS CAPPED OVER ITS TOP, under the line of that slope
+        // (the first cut had the arms standing above the shoulders like
+        // two more posts): it ends well narrower than its widest, no
+        // higher than the body does.
+        expect(armTop[1]).toBeLessThan(armWidest[1] * 0.7);
+        expect(armTop[0]).toBeGreaterThan(armWidest[0] + 0.05);
+        expect(armTop[0]).toBeLessThan(top[0]);
+        // Cut, in every pose, the top of each arm stays inside the
+        // shoulder it turns in: within a hand's width of where it began.
+        const post = cutOf(1009, 'post');
+        for (const name of POSES) {
+            const posed = cutOf(1009, name);
+            if (name === 'lean') continue;
+            for (const side of ['left', 'right']) {
+                const a = topOf(post, `arm-${side}`);
+                const b = topOf(posed, `arm-${side}`);
+                expect(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])).toBeLessThan(0.09);
+            }
+        }
+    });
+});
+
+// Steve, 2026-12-13: "Could we give the figures more realistic hands, but
+// with long thin craw-like fingers?"
+describe('the hands', () => {
+    const FINGERS = ['index', 'middle', 'ring', 'little'];
+    const block = (name) => K.BLOCKS.find((b) => b.name === name);
+    const lengthOf = (b) => b.sections[b.sections.length - 1][0] - b.sections[0][0];
+
+    test('each arm ends in a hand: four fingers and a thumb, and they turn with the arm', () => {
+        for (const side of ['left', 'right']) {
+            const part = side === 'left' ? 'armLeft' : 'armRight';
+            for (const name of ['hand', 'thumb', ...FINGERS]) expect(block(`${name}-${side}`).part).toBe(part);
+            // The hand begins where the arm ends, at the wrist.
+            const hand = block(`hand-${side}`);
+            const arm = block(`arm-${side}`);
+            expect(Math.abs(hand.sections[hand.sections.length - 1][0] - arm.sections[0][0])).toBeLessThan(0.02);
+        }
+        expect(K.BLOCKS.filter((b) => /^(index|middle|ring|little|thumb)-/.test(b.name))).toHaveLength(10);
+    });
+
+    test('LONG AND THIN: every finger is longer than the hand it hangs from, the longest more than twice, and none is thicker than a thumb', () => {
+        const hand = lengthOf(block('hand-left'));
+        for (const name of FINGERS) {
+            const finger = block(`${name}-left`);
+            expect(lengthOf(finger)).toBeGreaterThan(hand * 1.4);
+            for (const [, w, d] of finger.sections) {
+                expect(w).toBeLessThanOrEqual(0.02);
+                expect(d).toBeLessThanOrEqual(0.02);
+            }
+            // Many times longer than it is thick.
+            expect(lengthOf(finger) / finger.sections[finger.sections.length - 1][1]).toBeGreaterThan(10);
+        }
+        expect(lengthOf(block('middle-left'))).toBeGreaterThan(hand * 2);
+        // The middle finger is the longest and the little one the shortest.
+        const longs = FINGERS.map((name) => lengthOf(block(`${name}-left`)));
+        expect(Math.max(...longs)).toBe(longs[1]);
+        expect(Math.min(...longs)).toBe(longs[3]);
+        // The thumb is shorter than any of them, and begins higher.
+        expect(lengthOf(block('thumb-left'))).toBeLessThan(Math.min(...longs));
+        expect(block('thumb-left').sections[2][0]).toBeGreaterThan(block('index-left').sections[3][0] + 0.08);
+    });
+
+    test('A CLAW: each finger tapers to a point, and its last joint hooks back toward the palm, which faces behind', () => {
+        for (const name of FINGERS) {
+            const [tip, last, middle, root] = block(`${name}-left`).sections;
+            // Root to point, thinner at every joint.
+            expect(root[1]).toBeGreaterThan(middle[1]);
+            expect(middle[1]).toBeGreaterThan(last[1]);
+            expect(last[1]).toBeGreaterThan(tip[1] * 2);
+            expect(tip[1]).toBeLessThan(0.008);
+            // It bows forward to the middle joint, then comes back past
+            // where it began: the hook is in the last joint.
+            expect(middle[3]).toBeGreaterThan(root[3] + 0.008);
+            expect(last[3]).toBeLessThan(root[3]);
+            expect(tip[3]).toBeLessThan(last[3] - 0.03);
+            // Steeper at the end than before it.
+            const slope = (a, b) => Math.abs(a[3] - b[3]) / Math.abs(a[0] - b[0]);
+            expect(slope(tip, last)).toBeGreaterThan(slope(last, middle) * 1.5);
+        }
+    });
+
+    test('SEEN FROM IN FRONT, WHICH IS HOW A FIGURE IS ALWAYS SEEN: the four fingers are side by side, apart at the knuckle and no closer at the tip', () => {
+        for (const seed of [1009, 8928, 16847]) {
+            for (const name of ['post', 'stand', 'tilt']) {
+                const cut = cutOf(seed, name);
+                for (const [side, sign] of [['left', 1], ['right', -1]]) {
+                    // From the thumb's side outward, at the knuckle and at
+                    // the tip, each is farther out than the one before.
+                    const knuckles = FINGERS.map((finger) => topOf(cut, `${finger}-${side}`)[0] * sign);
+                    const tips = FINGERS.map((finger) => footOf(cut, `${finger}-${side}`)[0] * sign);
+                    for (let i = 1; i < 4; i++) {
+                        expect(knuckles[i] - knuckles[i - 1]).toBeGreaterThan(0.01);
+                        expect(tips[i] - tips[i - 1]).toBeGreaterThan(0.012);
+                    }
+                    // The thumb is on the body's side of all of them.
+                    expect(footOf(cut, `thumb-${side}`)[0] * sign).toBeLessThan(tips[0]);
+                    // And the hand is flat to the front: wider than deep.
+                    const hand = boxOf(blockOf(cut, `hand-${side}`));
+                    expect(hand.max[0] - hand.min[0]).toBeGreaterThan((hand.max[2] - hand.min[2]) * 1.3);
+                }
+            }
+        }
+    });
+
+    test('hanging, a hand is clear of the leg beside it: no finger is cut through the thigh', () => {
+        for (const seed of [1009, 8928, 16847]) {
+            for (const name of ['post', 'stand', 'tilt']) {
+                for (const leg of [null, 'left', 'right']) {
+                    const cut = cutOf(seed, name, leg);
+                    for (const [side, sign] of [['left', 1], ['right', -1]]) {
+                        const thigh = boxOf(blockOf(cut, `leg-${side}`).filter((piece) => {
+                            const low = Math.min(...piece.corners.map((c) => c[1]));
+                            const high = Math.max(...piece.corners.map((c) => c[1]));
+                            return high > 0.5 && low < 1.05;
+                        }));
+                        for (const finger of FINGERS) {
+                            const box = boxOf(blockOf(cut, `${finger}-${side}`));
+                            const inner = sign > 0 ? box.min[0] : -box.max[0];
+                            const outer = sign > 0 ? thigh.max[0] : -thigh.min[0];
+                            expect(inner).toBeGreaterThan(outer);
+                        }
+                    }
+                }
+            }
+        }
+    });
+
+    test('the two hands are each other in a mirror', () => {
+        for (const name of ['arm', 'hand', 'thumb', ...FINGERS]) {
+            const left = block(`${name}-left`);
+            const right = block(`${name}-right`);
+            expect(right.x).toBe(-left.x);
+            expect(right.sections.map(([y, w, d, z, dx = 0]) => [y, w, d, z, -dx])).toEqual(left.sections.map(([y, w, d, z, dx = 0]) => [y, w, d, z, dx]));
+        }
     });
 });
 
@@ -208,18 +411,26 @@ describe('the poses', () => {
     test('reaching, both hands come forward and stay low, toward somebody sitting', () => {
         const reaching = cutOf(1009, 'reach');
         const chestFront = boxOf(blockOf(reaching, 'body')).max[2];
-        for (const arm of ['arm-left', 'arm-right']) {
-            const hand = footOf(reaching, arm);
-            expect(hand[2]).toBeGreaterThan(chestFront + 0.35);
+        for (const side of ['left', 'right']) {
+            // The wrist, which is where the arm ends and the hand begins.
+            const wrist = footOf(reaching, `arm-${side}`);
+            expect(wrist[2]).toBeGreaterThan(chestFront + 0.3);
             // Below its own shoulders, above its own knees (0.72 m, now
             // that the legs are half of it): not held out level like a
             // sleepwalker.
-            expect(hand[1]).toBeLessThan(1.45);
-            expect(hand[1]).toBeGreaterThan(0.7);
+            expect(wrist[1]).toBeLessThan(1.45);
+            expect(wrist[1]).toBeGreaterThan(0.9);
+            // THE FINGERS ARE WHAT COMES NEAREST, and they hang from the
+            // hand toward somebody sitting: lower than the wrist, farther
+            // forward, and their points hooked under.
+            const hand = boxOf(['index', 'middle', 'ring', 'little', 'thumb'].flatMap((name) => blockOf(reaching, `${name}-${side}`)));
+            expect(hand.min[1]).toBeLessThan(wrist[1] - 0.2);
+            expect(hand.min[1]).toBeGreaterThan(0.55);
+            expect(hand.max[2]).toBeGreaterThan(wrist[2] + 0.1);
             // AND SHORT OF THE SEAT at the nearest it is ever seen, so no
-            // hand is ever inside the visitor's head: the arms are a meter
-            // and a half long.
-            expect(hand[2]).toBeLessThan(C.figure.reach - 0.2);
+            // finger is ever inside the visitor's head: the arms are a
+            // meter and a half long, fingers and all.
+            expect(hand.max[2]).toBeLessThan(C.figure.reach - 0.2);
         }
         // One hand ahead of the other.
         expect(Math.abs(footOf(reaching, 'arm-left')[2] - footOf(reaching, 'arm-right')[2])).toBeGreaterThan(0.08);
@@ -291,9 +502,12 @@ describe('the triangles', () => {
         const arrays = V.figureArrays(cutOf(1009, 'reach'));
         expect(arrays.position).toHaveLength(arrays.triangles * 9);
         expect(arrays.normal).toHaveLength(arrays.triangles * 9);
-        // Cheap enough for a dozen of them on a phone.
-        expect(arrays.triangles).toBeLessThan(450);
-        expect(arrays.triangles).toBeGreaterThan(200);
+        // Cheap enough for a dozen of them on a phone: it was under 450
+        // when every limb was a square stick, and round limbs and ten
+        // fingers are three times that. A dozen is still fewer triangles
+        // than the trees in the beam.
+        expect(arrays.triangles).toBeLessThan(1800);
+        expect(arrays.triangles).toBeGreaterThan(900);
         for (let t = 0; t < arrays.triangles; t++) {
             const corner = (k) => [0, 1, 2].map((i) => arrays.position[t * 9 + k * 3 + i]);
             const normal = (k) => [0, 1, 2].map((i) => arrays.normal[t * 9 + k * 3 + i]);

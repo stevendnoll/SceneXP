@@ -122,7 +122,8 @@ export function roomAt(bearing, here, W) {
 /**
  * Where a figure begins: far out, on ground it can stand on, and in the
  * dark. THE FIRST OF THEM COMES FROM BEHIND, within `rear` of it, so the
- * first sound of the night is one to turn toward. EACH ONE AFTER TAKES THE
+ * first sound of the night is one to turn toward, AND FROM NEARER, so that
+ * turning finds a figure and not a shape among the trunks (`first`). EACH ONE AFTER TAKES THE
  * WIDEST GAP round the circle, counted toward the rear (`roomAt`), so they
  * close in from all sides and never queue up on one. `lightOn(spot)` is
  * the light on a figure standing at `{ x, z }`, and `dark(level)` whether
@@ -135,7 +136,9 @@ export function arrivalFor(figure, others, C, woods, rng, lightOn, dark) {
     const tries = [];
     for (let i = 0; i < W.tries; i++) {
         const bearing = here.length ? (rng() * 2 - 1) * Math.PI : Math.PI + (rng() * 2 - 1) * W.rear;
-        const range = W.from[0] + rng() * (W.from[1] - W.from[0]);
+        // The first of them begins nearer than the rest (see the config).
+        const band = here.length ? W.from : W.first;
+        const range = band[0] + rng() * (band[1] - band[0]);
         tries.push({ bearing, range, room: here.length ? roomAt(bearing, here, W) : 0 });
     }
     // The most room first. (With nobody out there every place is as good.)

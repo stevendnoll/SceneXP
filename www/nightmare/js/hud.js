@@ -37,12 +37,15 @@
  * said the same words.
  */
 
-const IDS = ['hud', 'look-hint', 'notice', 'status-line', 'caption', 'feed-ring', 'act-btn', 'behind-btn', 'pause-btn', 'clock',
+const IDS = ['night-hud', 'look-hint', 'notice', 'status-line', 'caption', 'feed-ring', 'feed-arc', 'feed-label', 'act-btn', 'behind-btn', 'pause-btn', 'clock',
     'glint-ahead', 'glint-right', 'glint-behind', 'glint-left'];
 
 /** The ring is kept this far inside the frame, as a share of it, so it is
  *  never half off the edge, and is moved only when it has moved this much. */
 const RING_EDGE = 0.06;
+/** How long the dial's arc is all the way round, in the units the page
+ *  draws it in: a circle of radius 36 (index.html `#feed-arc`). */
+export const ARC_ROUND = 226.2;
 const RING_STEP = 0.002;
 
 /** How long the status line keeps its words, in seconds. */
@@ -60,6 +63,7 @@ export function createHud(doc) {
     for (const id of IDS) el[id] = doc.getElementById(id);
     const last = {
         shown: null, prompt: null, notice: null, caption: null, ring: null, ringShown: null, idle: null, x: null, y: null,
+        label: null, night: null,
         ready: null, clock: null, status: '', glints: {}
     };
     let statusFor = 0;
@@ -71,7 +75,7 @@ export function createHud(doc) {
         const shown = Boolean(on);
         if (shown === last.shown) return;
         last.shown = shown;
-        hide(el.hud, !shown);
+        hide(el['night-hud'], !shown);
         if (!shown) {
             setPrompt('');
             setNotice('');
@@ -115,7 +119,7 @@ export function createHud(doc) {
      * screen, `{ x, y }` as shares of the frame, or null to leave the ring
      * where it is.
      */
-    function setFeed(progress, { ready = false, invite = false, spot = null } = {}) {
+    function setFeed(progress, { ready = false, invite = false, spot = null, words = null } = {}) {
         const share = Math.max(0, Math.min(1, progress || 0));
         const shown = share > 0 || Boolean(invite);
         const ring = el['feed-ring'];
@@ -133,6 +137,16 @@ export function createHud(doc) {
             if (share !== last.ring) {
                 last.ring = share;
                 ring.style.setProperty('--nm-feed', share.toFixed(3));
+                // THE ARC, round once for a whole log: what is left of the
+                // circle undrawn, set as an attribute.
+                const arc = el['feed-arc'];
+                if (arc) arc.setAttribute('stroke-dashoffset', (ARC_ROUND * (1 - share)).toFixed(1));
+            }
+            // And a word under it: what to do, and then to keep doing it.
+            const label = !shown || !words ? '' : (share > 0 ? words.filling : words.idle);
+            if (label !== last.label) {
+                last.label = label;
+                if (el['feed-label']) el['feed-label'].textContent = label;
             }
             if (shown !== last.ringShown) {
                 last.ringShown = shown;
@@ -152,12 +166,20 @@ export function createHud(doc) {
         }
     }
 
-    /** The hour, or nothing (at dusk there is none yet). */
-    function setClock(words) {
+    /**
+     * The hour (or "Dusk", before there is one), or nothing. `share` is
+     * how much of the night has gone, 0 to 1, for the line under it.
+     */
+    function setClock(words, share = 0) {
         const text = words || '';
+        const node = el.clock;
+        const night = Math.max(0, Math.min(1, share || 0)).toFixed(3);
+        if (node && night !== last.night) {
+            last.night = night;
+            node.style.setProperty('--nm-night', night);
+        }
         if (text === last.clock) return;
         last.clock = text;
-        const node = el.clock;
         if (!node) return;
         node.textContent = text;
         hide(node, !text);
