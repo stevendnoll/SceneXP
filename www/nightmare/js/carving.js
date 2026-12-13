@@ -37,13 +37,23 @@
  * sleepwalker. What reads as carved, and as wrong in the right way, is
  * narrow, long in the head, close in the arms, ridged down its front, and
  * hollow under the brow without being black there.
+ *
+ * WHAT STEVE'S FIRST NIGHTS TAUGHT (2026-12-13: "a good start, but they
+ * could be a little scarier. Maybe taller, thinner, and a little darker").
+ * At 2.1 m and a person's proportions it was a person made of wood, and a
+ * person is not frightening to be watched by. It is cut again at 2.7 m and
+ * NOTHING ABOUT IT IS A PERSON'S SIZE: the legs are half of it, the body
+ * is short and narrow over them, the neck is long and carries the head
+ * forward, the head is no bigger than it was and so is small up there, and
+ * the arms hang past the knee to a long tapered end. Among bare trunks,
+ * in the dark, it is one more trunk until the light finds its face.
  */
 
 import { seeded } from './woods.min.js';
 
 /** The height the blocks below are measured for. A figure of another
  *  height is this one scaled. */
-export const DRAWN_HEIGHT = 2.1;
+export const DRAWN_HEIGHT = 2.7;
 
 /** The least any block of the body measures, across, at the drawn height.
  *  The face's own cuts (the brow, the nose, the hollows) are finer. */
@@ -66,7 +76,9 @@ export const LEAST = 0.05;
  * that comes from straight ahead.
  *
  * `part` is the joint a block turns with, and `tone` what it is cut from:
- * wood, the dark of a hollow, or the glint of an eye.
+ * the wood of the body, the paler wood of the mask (the face is what the
+ * light is looking for, so it is the last of it to go dark), the dark of
+ * a hollow, or the glint of an eye.
  *
  * THE WHOLE FIGURE FITS INSIDE THE LOG IT WAS CUT FROM. It is narrow, its
  * arms lie against its sides, its legs are parted by a slot, and its head
@@ -75,45 +87,48 @@ export const LEAST = 0.05;
  * else.
  */
 export const BLOCKS = Object.freeze([
-    // Legs, on blocks of feet, with a slot between them.
-    { name: 'foot-left', part: 'legLeft', tone: 'wood', x: 0.088, sections: [[0, 0.135, 0.28, 0.05], [0.1, 0.125, 0.22, 0.03]] },
-    { name: 'foot-right', part: 'legRight', tone: 'wood', x: -0.088, sections: [[0, 0.135, 0.28, 0.05], [0.1, 0.125, 0.22, 0.03]] },
-    { name: 'leg-left', part: 'legLeft', tone: 'wood', x: 0.088, ridge: 0.022, sections: [[0.05, 0.115, 0.135, 0], [0.5, 0.125, 0.15, 0.022], [1.0, 0.15, 0.175, 0]] },
-    { name: 'leg-right', part: 'legRight', tone: 'wood', x: -0.088, ridge: 0.022, sections: [[0.05, 0.115, 0.135, 0], [0.5, 0.125, 0.15, 0.022], [1.0, 0.15, 0.175, 0]] },
-    // The body: one long slab, hardly waisted, hunched forward at the top,
-    // with a keel down its front.
+    // Legs: half the figure, thin, on narrow feet, with a slot between.
+    { name: 'foot-left', part: 'legLeft', tone: 'wood', x: 0.072, sections: [[0, 0.11, 0.27, 0.05], [0.1, 0.1, 0.2, 0.03]] },
+    { name: 'foot-right', part: 'legRight', tone: 'wood', x: -0.072, sections: [[0, 0.11, 0.27, 0.05], [0.1, 0.1, 0.2, 0.03]] },
+    { name: 'leg-left', part: 'legLeft', tone: 'wood', x: 0.072, ridge: 0.02, sections: [[0.05, 0.092, 0.11, 0], [0.72, 0.1, 0.125, 0.026], [1.42, 0.125, 0.15, 0]] },
+    { name: 'leg-right', part: 'legRight', tone: 'wood', x: -0.072, ridge: 0.02, sections: [[0.05, 0.092, 0.11, 0], [0.72, 0.1, 0.125, 0.026], [1.42, 0.125, 0.15, 0]] },
+    // The body: short and narrow over those legs, hardly waisted, hunched
+    // forward at the top, with a keel down its front.
     {
-        name: 'body', part: 'body', tone: 'wood', x: 0, ridge: 0.045,
-        sections: [[0.95, 0.315, 0.2, 0], [1.2, 0.285, 0.185, 0.005], [1.46, 0.325, 0.215, 0.02], [1.63, 0.31, 0.19, 0.04]]
+        name: 'body', part: 'body', tone: 'wood', x: 0, ridge: 0.04,
+        sections: [[1.36, 0.262, 0.165, 0], [1.62, 0.222, 0.15, 0.004], [1.96, 0.262, 0.18, 0.022], [2.14, 0.246, 0.158, 0.046]]
     },
-    { name: 'neck', part: 'body', tone: 'wood', x: 0, sections: [[1.6, 0.14, 0.14, 0.05], [1.72, 0.125, 0.13, 0.065]] },
+    // A long neck, carrying the head forward of the shoulders.
+    { name: 'neck', part: 'body', tone: 'wood', x: 0, sections: [[2.1, 0.105, 0.11, 0.058], [2.3, 0.092, 0.1, 0.085]] },
     // The head: a long mask, narrow at the chin and widest at the brow,
-    // its two halves meeting along the line of the nose.
+    // its two halves meeting along the line of the nose. No bigger than a
+    // person's, which at this height is small.
     {
-        name: 'head', part: 'head', tone: 'wood', x: 0, ridge: 0.03,
-        sections: [[1.675, 0.125, 0.15, 0.07], [1.8, 0.19, 0.205, 0.075], [1.935, 0.215, 0.225, 0.08], [2.04, 0.19, 0.205, 0.068], [2.1, 0.115, 0.13, 0.058]]
+        name: 'head', part: 'head', tone: 'mask', x: 0, ridge: 0.028,
+        sections: [[2.26, 0.1, 0.125, 0.09], [2.39, 0.165, 0.185, 0.095], [2.525, 0.192, 0.205, 0.1], [2.635, 0.17, 0.185, 0.088], [2.7, 0.1, 0.115, 0.076]]
     },
-    { name: 'brow', part: 'head', tone: 'wood', x: 0, face: true, ridge: 0.028, sections: [[1.925, 0.222, 0.075, 0.172], [1.972, 0.212, 0.06, 0.166]] },
-    { name: 'nose', part: 'head', tone: 'wood', x: 0, face: true, ridge: 0.02, sections: [[1.765, 0.03, 0.03, 0.2], [1.93, 0.05, 0.058, 0.212]] },
-    // Two shallow hollows under the brow, and what is in them.
-    { name: 'hollow-left', part: 'head', tone: 'dark', x: 0.064, face: true, sections: [[1.862, 0.05, 0.02, 0.193], [1.925, 0.066, 0.02, 0.197]] },
-    { name: 'hollow-right', part: 'head', tone: 'dark', x: -0.064, face: true, sections: [[1.862, 0.05, 0.02, 0.193], [1.925, 0.066, 0.02, 0.197]] },
-    { name: 'eye-left', part: 'head', tone: 'eye', x: 0.064, face: true, sections: [[1.888, 0.016, 0.01, 0.206], [1.904, 0.016, 0.01, 0.206]] },
-    { name: 'eye-right', part: 'head', tone: 'eye', x: -0.064, face: true, sections: [[1.888, 0.016, 0.01, 0.206], [1.904, 0.016, 0.01, 0.206]] },
-    // Arms that lie against the body and hang to the knee, to a blunt end.
-    { name: 'arm-left', part: 'armLeft', tone: 'wood', x: 0.208, sections: [[0.6, 0.06, 0.08, 0.02], [1.1, 0.082, 0.115, 0.01], [1.61, 0.095, 0.135, 0.035]] },
-    { name: 'arm-right', part: 'armRight', tone: 'wood', x: -0.208, sections: [[0.6, 0.06, 0.08, 0.02], [1.1, 0.082, 0.115, 0.01], [1.61, 0.095, 0.135, 0.035]] }
+    { name: 'brow', part: 'head', tone: 'mask', x: 0, face: true, ridge: 0.026, sections: [[2.515, 0.2, 0.07, 0.188], [2.562, 0.19, 0.056, 0.182]] },
+    { name: 'nose', part: 'head', tone: 'mask', x: 0, face: true, ridge: 0.018, sections: [[2.35, 0.028, 0.028, 0.212], [2.52, 0.046, 0.054, 0.226]] },
+    // Two long hollows under the brow, and what is in them.
+    { name: 'hollow-left', part: 'head', tone: 'dark', x: 0.058, face: true, sections: [[2.425, 0.046, 0.02, 0.2], [2.515, 0.064, 0.02, 0.209]] },
+    { name: 'hollow-right', part: 'head', tone: 'dark', x: -0.058, face: true, sections: [[2.425, 0.046, 0.02, 0.2], [2.515, 0.064, 0.02, 0.209]] },
+    { name: 'eye-left', part: 'head', tone: 'eye', x: 0.058, face: true, sections: [[2.468, 0.015, 0.01, 0.2155], [2.483, 0.015, 0.01, 0.2155]] },
+    { name: 'eye-right', part: 'head', tone: 'eye', x: -0.058, face: true, sections: [[2.468, 0.015, 0.01, 0.2155], [2.483, 0.015, 0.01, 0.2155]] },
+    // Arms that lie against the body and hang past the knee: a thin upper
+    // arm, a wrist, a long hand, and a tapered end.
+    { name: 'arm-left', part: 'armLeft', tone: 'wood', x: 0.172, sections: [[0.58, 0.05, 0.05, 0.03], [0.82, 0.068, 0.06, 0.026], [0.98, 0.05, 0.062, 0.016], [1.5, 0.064, 0.088, 0.008], [2.12, 0.074, 0.105, 0.038]] },
+    { name: 'arm-right', part: 'armRight', tone: 'wood', x: -0.172, sections: [[0.58, 0.05, 0.05, 0.03], [0.82, 0.068, 0.06, 0.026], [0.98, 0.05, 0.062, 0.016], [1.5, 0.064, 0.088, 0.008], [2.12, 0.074, 0.105, 0.038]] }
 ]);
 
 /** Where each part turns, at the drawn height. `hips` is where a lean
  *  bends: everything above it goes over, and the legs stay planted. */
 export const JOINTS = Object.freeze({
-    head: { x: 0, y: 1.7, z: 0.065 },
-    armLeft: { x: 0.208, y: 1.57, z: 0.035 },
-    armRight: { x: -0.208, y: 1.57, z: 0.035 },
-    legLeft: { x: 0.088, y: 1.0, z: 0 },
-    legRight: { x: -0.088, y: 1.0, z: 0 },
-    hips: { x: 0, y: 0.98, z: 0 }
+    head: { x: 0, y: 2.29, z: 0.085 },
+    armLeft: { x: 0.172, y: 2.08, z: 0.038 },
+    armRight: { x: -0.172, y: 2.08, z: 0.038 },
+    legLeft: { x: 0.072, y: 1.42, z: 0 },
+    legRight: { x: -0.072, y: 1.42, z: 0 },
+    hips: { x: 0, y: 1.4, z: 0 }
 });
 
 /**
@@ -132,9 +147,13 @@ export const POSES = Object.freeze({
     post: { tilt: 0, turn: 0, nod: 0, left: [0, 0], right: [0, 0], lean: 0, apart: 0 },
     stand: { tilt: 0, turn: 0, nod: 0.1, left: [0.02, 0.015], right: [0.03, 0.015], lean: 0, apart: 0.012 },
     tilt: { tilt: 0.4, turn: 0.08, nod: 0.1, left: [0.02, 0.015], right: [0.04, 0.02], lean: 0, apart: 0.012 },
-    lift: { tilt: -0.13, turn: 0, nod: 0.14, left: [0.03, 0.015], right: [1.02, 0.1], lean: 0, apart: 0.012 },
-    // Down toward somebody sitting, one hand ahead of the other.
-    reach: { tilt: 0.1, turn: 0, nod: 0.3, left: [0.98, 0.05], right: [0.72, 0.09], lean: 0, apart: 0.02 },
+    lift: { tilt: -0.13, turn: 0, nod: 0.14, left: [0.03, 0.015], right: [0.9, 0.1], lean: 0, apart: 0.012 },
+    // Down toward somebody sitting, one hand ahead of the other. The arms
+    // are a meter and a half long, so they are let down and not held out:
+    // at the nearest it can be seen (1.25 m) the nearer hand stops a
+    // forearm short of the seat (0.3 m), below the eye and out of a level
+    // view, and it is there to be found by looking down.
+    reach: { tilt: 0.1, turn: 0, nod: 0.36, left: [0.66, 0.05], right: [0.46, 0.09], lean: 0, apart: 0.02 },
     lean: { tilt: -0.24, turn: -0.1, nod: 0.1, left: [0.04, 0.16], right: [0.02, 0.01], lean: 0.27, apart: 0.012 }
 });
 

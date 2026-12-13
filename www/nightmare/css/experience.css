@@ -241,6 +241,53 @@
     color: var(--ui-subtitle);
 }
 
+/* ---- How it works ---------------------------------------------------------------
+   Three lines on the welcome card, and the same behind "How this works" on
+   the pause card. Set left inside a hairline, so the two lights are the
+   first thing read down its edge. */
+.nm-how {
+    list-style: none;
+    margin: -0.5rem auto 1.5rem;
+    padding: 0.9rem 1.1rem;
+    max-width: 26rem;
+    text-align: left;
+    font-size: 0.9rem;
+    line-height: 1.55;
+    color: var(--ui-subtitle);
+    border: 1px solid var(--nm-hairline);
+    border-radius: 3px;
+}
+
+.nm-how li + li {
+    margin-top: 0.55rem;
+}
+
+.nm-how strong {
+    font-weight: 600;
+    color: var(--ui-title);
+}
+
+.nm-details {
+    max-width: 26rem;
+    margin: -0.6rem auto 1.4rem;
+}
+
+.nm-details summary {
+    padding: 0.5rem;
+    font-size: 0.86rem;
+    color: var(--ui-subtitle);
+    cursor: pointer;
+}
+
+.nm-details summary:focus-visible {
+    outline: 3px solid var(--ui-title);
+    outline-offset: 3px;
+}
+
+.nm-details .nm-how {
+    margin: 0.5rem auto 0;
+}
+
 /* The longest night so far, on the welcome and on the end card. */
 .nm-best {
     margin: -0.4rem auto 1.4rem;

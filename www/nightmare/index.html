@@ -97,7 +97,7 @@
     <title>The Tree Line | SceneXP</title>
 
     <link rel="preload" href="../shared/css/styles-1.0.0.min.css?v=7" as="style">
-    <link rel="preload" href="css/experience.min.css?v=4" as="style">
+    <link rel="preload" href="css/experience.min.css?v=5" as="style">
     <link rel="modulepreload" href="../lib/three/r186/three.min.js">
     <!-- BEGIN generated modulepreload (npm run build): every module this page imports, fetched at once -->
     <link rel="modulepreload" href="js/main.min.js">
@@ -132,7 +132,7 @@
     <link rel="icon" type="image/svg+xml" href="favicon.svg?v=1">
 
     <link rel="stylesheet" href="../shared/css/styles-1.0.0.min.css?v=7">
-    <link rel="stylesheet" href="css/experience.min.css?v=4">
+    <link rel="stylesheet" href="css/experience.min.css?v=5">
 
     <!-- When JS is off, the 3D scene can't run: swap in a static fallback layout.
          A <noscript> <link> is CSP-safe (no inline styles). -->
@@ -223,6 +223,11 @@
          to say. -->
     <p id="look-hint" class="nm-hint hidden" role="status" aria-live="polite"></p>
 
+    <!-- THE FIRE, LOW OR OUT, in the same place when the lesson has nothing
+         to say. For the eye only: the status line below says the same
+         words to a screen reader. -->
+    <p id="notice" class="nm-hint nm-notice hidden" aria-hidden="true"></p>
+
     <!-- EVERYTHING ELSE THAT HAPPENS, for a screen reader: the night
          falling, a log going on, and each sound's words (js/cues.js), never
          more often than every few seconds. -->
@@ -232,12 +237,21 @@
          until the scene is built (css/experience.css), and not shown at all
          over a frame held for a capture on a local address (js/qa.js).
          NOTHING MAKES A SOUND until one of the first two buttons is pressed,
-         and each says that it will. -->
+         and each says that it will.
+         HOW IT WORKS is three lines in a list (Steve, 2026-12-13: "what
+         does the fire do? What happens if the fire goes out?"). The pause
+         card has the same three and one more, and the lesson says them
+         again as they happen (js/lesson.js). -->
     <div id="welcome-card" class="nm-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="welcome-title" aria-describedby="welcome-premise">
         <div class="nm-card">
             <p class="nm-eyebrow">A night in the woods</p>
             <h2 id="welcome-title" class="nm-title">The Tree Line</h2>
-            <p id="welcome-premise" class="nm-premise">Your fire is lit and your flashlight works. Something in the trees would like to come closer, and it cannot move while there is light on it. Keep the fire fed, keep your light moving, and stay until morning.</p>
+            <p id="welcome-premise" class="nm-premise">Something in the trees would like to come closer, and it cannot move while there is light on it. You have two lights. Stay until morning.</p>
+            <ul id="welcome-how" class="nm-how">
+                <li><strong>Your flashlight</strong> stops the one it is pointed at.</li>
+                <li><strong>Your fire</strong> stops all of them at the edge of its light, even the ones behind you.</li>
+                <li><strong>The fire burns down.</strong> Its light shrinks and they come in with the dark, so keep adding wood. If it goes out, your flashlight is all you have.</li>
+            </ul>
             <p class="nm-note">This one is meant to be frightening. Expect darkness, sudden sounds, and things that stand very still.</p>
             <p id="welcome-best" class="nm-best hidden"></p>
             <div class="nm-field">
@@ -272,6 +286,15 @@
         <div class="nm-card">
             <h2 id="pause-title" class="nm-title">Paused</h2>
             <p id="pause-words" class="nm-premise">The night will wait for you.</p>
+            <details class="nm-details">
+                <summary>How this works</summary>
+                <ul class="nm-how">
+                    <li><strong>Your flashlight</strong> stops the one it is pointed at.</li>
+                    <li><strong>Your fire</strong> stops all of them at the edge of its light, even the ones behind you.</li>
+                    <li><strong>The fire burns down.</strong> Its light shrinks and they come in with the dark, so keep adding wood. If it goes out, your flashlight is all you have.</li>
+                    <li><strong>Listen.</strong> Every step they take is a crunch in the leaves, and it tells you where to point your light.</li>
+                </ul>
+            </details>
             <div class="nm-actions nm-stack">
                 <button id="resume-btn" class="nm-primary" type="button">Resume</button>
                 <button id="restart-btn" class="nm-quiet" type="button">Start over</button>

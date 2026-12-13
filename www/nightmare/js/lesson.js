@@ -18,7 +18,18 @@
  *   3. "Look back."                                   (it has stepped)
  *   4. "Listen for the leaves. That is how you will find them."
  *
- * After that there are no more words. ONE LINE AT A TIME, and each goes
+ * AND THEN WHAT THE FIRE IS FOR, in two lines more (2026-12-13). Until
+ * then nothing said it: the fire could be fed and nobody was told why, and
+ * Steve, who had read every word of the plan, asked what it did.
+ *
+ *   5. "Your fire stops them too. They cannot step into its light, on any
+ *      side."
+ *   6. "It burns down, and its light shrinks. Keep it fed, or they come in
+ *      with the dark."
+ *
+ * After that there are no more words but two, on any night: a line when
+ * the fire burns low and a line when it goes out (main.js, hud.js
+ * `setNotice`). ONE LINE AT A TIME, and each goes
  * when what it asked for has been done, so nothing is ever read that is
  * already known.
  *
@@ -28,7 +39,7 @@
  *
  * The steps: 'look', 'feed', 'fall' (night is falling, nothing is said),
  * 'wait' (dark, nothing yet), 'listen', 'rule', 'away', 'back', 'leaves',
- * 'done'.
+ * 'glow', 'burn', 'done'.
  */
 
 /** A lesson, about to begin. `skip` is a visitor who has had it. */
@@ -105,6 +116,12 @@ export function stepLesson(lesson, facts, dt, T) {
             if (facts.held) go(lesson, 'leaves');
             break;
         case 'leaves':
+            if (lesson.age >= T.lastFor) go(lesson, 'glow');
+            break;
+        case 'glow':
+            if (lesson.age >= T.lastFor) go(lesson, 'burn');
+            break;
+        case 'burn':
             if (lesson.age >= T.lastFor) go(lesson, 'done');
             break;
         default:
@@ -137,6 +154,8 @@ export function promptFor(lesson, device, words, { missed = false } = {}) {
         case 'away': return words.away;
         case 'back': return words.back;
         case 'leaves': return words.leaves;
+        case 'glow': return words.glow;
+        case 'burn': return words.burn;
         default: return '';
     }
 }

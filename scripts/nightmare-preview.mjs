@@ -192,6 +192,7 @@ async function drawFigure() {
     const CELL = { w: 250, h: 380 };
     const names = Object.keys(POSES);
     const wood = new THREE.MeshLambertMaterial({ color: F.wood });
+    const mask = new THREE.MeshLambertMaterial({ color: F.mask });
     const dark = new THREE.MeshLambertMaterial({ color: F.dark });
     // The glint is not drawn until the beam's edge finds it, so it is off
     // here but for the one cell that shows it.
@@ -213,21 +214,21 @@ async function drawFigure() {
         for (const name of names) {
             const root = new THREE.Group();
             root.add(ground());
-            const mesh = new THREE.Mesh(figureGeometry(1009, poseOf(name), F), [wood, dark, eye]);
+            const mesh = new THREE.Mesh(figureGeometry(1009, poseOf(name), F), [wood, dark, eye, mask]);
             mesh.rotation.y = turn;
             root.add(mesh);
             const cam = new THREE.PerspectiveCamera(30, CELL.w / CELL.h, 0.1, 100);
-            cam.position.set(0, 1.25, 5.2);
-            cam.lookAt(0, 1.08, 0);
+            cam.position.set(0, 1.5, 6.6);
+            cam.lookAt(0, 1.38, 0);
             cells.push(render(root, cam, CELL.w, CELL.h, day));
         }
     }
     // The last row: a walking leg, three other cuts, and the two for scale.
     const extras = [
-        () => new THREE.Mesh(figureGeometry(1009, poseOf('stand', 'left'), F), [wood, dark, eye]),
-        () => new THREE.Mesh(figureGeometry(8928, poseOf('stand'), F), [wood, dark, glint]),
-        () => new THREE.Mesh(figureGeometry(16847, poseOf('tilt'), F), [wood, dark, eye]),
-        () => new THREE.Mesh(figureGeometry(24766, poseOf('lift'), F), [wood, dark, eye])
+        () => new THREE.Mesh(figureGeometry(1009, poseOf('stand', 'left'), F), [wood, dark, eye, mask]),
+        () => new THREE.Mesh(figureGeometry(8928, poseOf('stand'), F), [wood, dark, glint, mask]),
+        () => new THREE.Mesh(figureGeometry(16847, poseOf('tilt'), F), [wood, dark, eye, mask]),
+        () => new THREE.Mesh(figureGeometry(24766, poseOf('lift'), F), [wood, dark, eye, mask])
     ];
     for (const make of extras) {
         const root = new THREE.Group();
@@ -236,8 +237,8 @@ async function drawFigure() {
         mesh.rotation.y = 0.35;
         root.add(mesh);
         const cam = new THREE.PerspectiveCamera(30, CELL.w / CELL.h, 0.1, 100);
-        cam.position.set(0, 1.25, 5.2);
-        cam.lookAt(0, 1.08, 0);
+        cam.position.set(0, 1.5, 6.6);
+        cam.lookAt(0, 1.38, 0);
         cells.push(render(root, cam, CELL.w, CELL.h, day));
     }
     const pale = F.wood;
@@ -251,13 +252,13 @@ async function drawFigure() {
     for (const make of beside) {
         const root = new THREE.Group();
         root.add(ground());
-        const mesh = new THREE.Mesh(figureGeometry(1009, poseOf('stand'), F), [wood, dark, eye]);
+        const mesh = new THREE.Mesh(figureGeometry(1009, poseOf('stand'), F), [wood, dark, eye, mask]);
         mesh.position.x = -0.55;
         root.add(mesh);
         root.add(make());
         const cam = new THREE.PerspectiveCamera(30, CELL.w / CELL.h, 0.1, 100);
-        cam.position.set(0, 1.25, 5.6);
-        cam.lookAt(0, 1.08, 0);
+        cam.position.set(0, 1.5, 7);
+        cam.lookAt(0, 1.38, 0);
         cells.push(render(root, cam, CELL.w, CELL.h, day));
     }
     const file = await writeSheet('figure.png', cells, CELL.w, CELL.h, names.length);

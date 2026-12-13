@@ -11,8 +11,10 @@
  * each of a block's triangles carries its own normal on all three corners,
  * so no edge is ever smoothed. That is the look: wood cut with an axe.
  *
- * THREE TONES, ONE MESH. The wood, the dark of the notches under the brow,
- * and the glint in them are three materials on one geometry's groups. The
+ * FOUR TONES, ONE MESH. The wood of the body, the dark of the hollows
+ * under the brow, the glint in them, and the paler wood of the mask are
+ * four materials on one geometry's groups (the mask came last, 2026-12-13,
+ * so it is last in the list and the first three kept their places). The
  * glint is unlit and is not drawn at all until `setShine` shows it: it
  * belongs to the soft edge of the beam, where a figure is not yet held
  * (PRD 6.2), and the rules that decide that are N3's.
@@ -24,7 +26,7 @@
 import { piecesOf, poseOf, trianglesOf } from './carving.min.js';
 
 /** The tones, in the order of the mesh's materials. */
-export const TONES = Object.freeze(['wood', 'dark', 'eye']);
+export const TONES = Object.freeze(['wood', 'dark', 'eye', 'mask']);
 
 /**
  * A posed figure's triangles as plain arrays:
@@ -93,7 +95,8 @@ export function createWatcherView(scene, config) {
     const dark = new THREE.MeshLambertMaterial({ color: F.dark, dithering: true });
     const eye = new THREE.MeshBasicMaterial({ color: F.eye, transparent: true, opacity: 0 });
     eye.visible = false;
-    const materials = [wood, dark, eye];
+    const mask = new THREE.MeshLambertMaterial({ color: F.mask, dithering: true });
+    const materials = [wood, dark, eye, mask];
     const meshes = [];
     // One geometry for each figure in each pose it has stood in.
     const cut = new Map();

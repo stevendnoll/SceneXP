@@ -530,6 +530,36 @@ describe('the page', () => {
         }
     });
 
+    test('WHAT THE TWO LIGHTS DO is on the welcome card in three lines, and behind one tap on the pause card', () => {
+        // Steve, 2026-12-13, after two milestones of play: "the figures
+        // can't advance if I shine a flashlight on them, but what does the
+        // fire do? What happens if the fire goes out?"
+        const lines = (card) => [...card.matchAll(/<li><strong>([^<]+)<\/strong>([^<]+)<\/li>/g)].map((m) => `${m[1]}${m[2]}`);
+        const welcome = html.slice(html.indexOf('<div id="welcome-card"'), html.indexOf('<div id="pause-card"'));
+        const pause = html.slice(html.indexOf('<div id="pause-card"'), html.indexOf('<div id="settings-card"'));
+        const three = lines(welcome);
+        expect(three).toHaveLength(3);
+        expect(three[0]).toMatch(/^Your flashlight stops the one it is pointed at\.$/);
+        expect(three[1]).toMatch(/^Your fire stops all of them at the edge of its light, even the ones behind you\.$/);
+        expect(three[2]).toMatch(/^The fire burns down\. .*keep adding wood\. If it goes out, your flashlight is all you have\.$/);
+        // The list comes before anything to press, so it is read first.
+        expect(welcome.indexOf('class="nm-how"')).toBeLessThan(welcome.indexOf('<button'));
+        expect(welcome.indexOf('class="nm-how"')).toBeGreaterThan(welcome.indexOf('id="welcome-premise"'));
+        // The pause card has the same three, word for word, and how to find them.
+        const four = lines(pause);
+        expect(four.slice(0, 3)).toEqual(three);
+        expect(four[3]).toMatch(/^Listen\. Every step they take is a crunch in the leaves/);
+        expect(pause).toMatch(/<details class="nm-details">\s*<summary>How this works<\/summary>/);
+        // No line of it has an em-dash or a semicolon, as everywhere.
+        for (const line of four) expect(line).not.toMatch(/[—;]/);
+    });
+
+    test('the fire\'s own line is for the eye: where the lesson\'s is, and hidden from a screen reader', () => {
+        expect(html).toMatch(/<p id="notice" class="nm-hint nm-notice hidden" aria-hidden="true"><\/p>/);
+        // The status line, which says the same words, is the one that speaks.
+        expect(html).toMatch(/<p id="status-line" class="sr-only" role="status" aria-live="polite"><\/p>/);
+    });
+
     test('the settings are a dialog too, with one way out and nothing in them that does nothing yet', () => {
         const from = html.indexOf('<div id="settings-card"');
         const card = html.slice(from, html.indexOf('<!--', from + 1));

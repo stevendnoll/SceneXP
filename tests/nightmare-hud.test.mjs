@@ -29,6 +29,7 @@ describe('the whole of it', () => {
         hud.show(true);
         expect(shown('hud')).toBe(true);
         hud.setPrompt('Now look away.');
+        hud.setNotice('Your fire is out. Only your flashlight can stop them now.');
         hud.setFeed(0.5, { ready: true });
         hud.setClock('2:40 a.m.');
         hud.setCues({ glints: { behind: 0.8 }, caption: 'Leaves crunch, behind you.' });
@@ -36,6 +37,8 @@ describe('the whole of it', () => {
         expect(shown('hud')).toBe(false);
         expect(el('look-hint').textContent).toBe('');
         expect(shown('look-hint')).toBe(false);
+        expect(el('notice').textContent).toBe('');
+        expect(shown('notice')).toBe(false);
         expect(shown('feed-ring')).toBe(false);
         expect(shown('clock')).toBe(false);
         expect(el('clock').textContent).toBe('');
@@ -49,6 +52,7 @@ describe('the whole of it', () => {
         expect(() => {
             bare.show(true);
             bare.setPrompt('Look back.');
+            bare.setNotice('Your fire is low.');
             bare.setFeed(0.4, { ready: true, invite: true, spot: { x: 0.5, y: 0.7 } });
             bare.setClock('11:10 p.m.');
             bare.setCues({ glints: { left: 1 }, caption: 'A knock on wood, to your left.' });
@@ -69,6 +73,20 @@ describe('the one line', () => {
         expect(shown('look-hint')).toBe(false);
         hud.setPrompt(null);
         expect(shown('look-hint')).toBe(false);
+    });
+
+    test('THE FIRE HAS A LINE OF ITS OWN, for the eye, and it is not the lesson\'s', () => {
+        hud.setNotice('Your fire is low. Its light is shrinking, and they can come closer.');
+        expect(el('notice').textContent).toBe('Your fire is low. Its light is shrinking, and they can come closer.');
+        expect(shown('notice')).toBe(true);
+        // The lesson's line is its own, and neither writes the other's.
+        expect(el('look-hint').textContent).toBe('');
+        hud.setPrompt('Look back.');
+        expect(el('notice').textContent).toMatch(/^Your fire is low/);
+        hud.setNotice('');
+        expect(shown('notice')).toBe(false);
+        expect(el('notice').textContent).toBe('');
+        expect(el('look-hint').textContent).toBe('Look back.');
     });
 
     test('THE SAME WORDS ARE NOT WRITTEN AGAIN, so they are not read again', () => {

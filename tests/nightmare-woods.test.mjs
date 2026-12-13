@@ -246,8 +246,29 @@ describe('a bare tree', () => {
             expect(first.r0).toBe(1);
             expect(first.to[0]).toBe(0);
             expect(first.to[2]).toBe(0);
-            // At the reference height that first piece clears a figure.
-            expect(first.to[1] * T.reference.height).toBeGreaterThan(C.figure.height * 0.85);
+            // At the reference height that first piece is most of a
+            // figure. IT CLEARED ONE until the figures grew to 2.7 m
+            // (2026-12-13). The trees are an approved look and were not
+            // re-cut for it, so above that piece the promise is the next
+            // test's: a trunk strays so little that the post is still it.
+            expect(first.to[1] * T.reference.height).toBeGreaterThan(C.figure.height * 0.7);
+        }
+    });
+
+    test('and from there to the top of a figure it strays less than a third of its own radius', () => {
+        const top = C.figure.height / T.reference.height;
+        for (const tree of trees) {
+            // The trunk's pieces come first, foot to fork. Where it is at
+            // `top`, in its first piece or its second.
+            const trunk = tree.segments.slice(0, T.trunk.pieces);
+            expect(trunk[0].from).toEqual([0, 0, 0]);
+            const piece = trunk.find((s) => s.from[1] <= top && s.to[1] > top);
+            expect(Boolean(piece)).toBe(true);
+            const t = (top - piece.from[1]) / (piece.to[1] - piece.from[1]);
+            const x = piece.from[0] + (piece.to[0] - piece.from[0]) * t;
+            const z = piece.from[2] + (piece.to[2] - piece.from[2]) * t;
+            const off = Math.hypot(x, z) * T.reference.height;
+            expect(off).toBeLessThan(T.reference.radius / 3);
         }
     });
 

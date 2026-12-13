@@ -5539,7 +5539,7 @@ html [lang="en"]
     title
       "The Tree Line | SceneXP"
     link [as="style" href="../shared/css/styles-1.0.0.min.css?v=7" rel="preload"]
-    link [as="style" href="css/experience.min.css?v=4" rel="preload"]
+    link [as="style" href="css/experience.min.css?v=5" rel="preload"]
     link [href="../lib/three/r186/three.min.js" rel="modulepreload"]
     link [href="js/main.min.js" rel="modulepreload"]
     link [href="js/config.min.js" rel="modulepreload"]
@@ -5570,7 +5570,7 @@ html [lang="en"]
     link [href="js/watchers.min.js" rel="modulepreload"]
     link [href="favicon.svg?v=1" rel="icon" type="image/svg+xml"]
     link [href="../shared/css/styles-1.0.0.min.css?v=7" rel="stylesheet"]
-    link [href="css/experience.min.css?v=4" rel="stylesheet"]
+    link [href="css/experience.min.css?v=5" rel="stylesheet"]
     noscript
       link [href="../shared/css/no-js-1.0.0.min.css" rel="stylesheet"]
   body
@@ -5621,6 +5621,7 @@ html [lang="en"]
         button#act-btn.nm-round.nm-thumb.nm-act [aria-label="Hold to put a log on the fire" type="button"]
           "Fire"
     p#look-hint.nm-hint.hidden [aria-live="polite" role="status"]
+    p#notice.nm-hint.nm-notice.hidden [aria-hidden="true"]
     p#status-line.sr-only [aria-live="polite" role="status"]
     div#welcome-card.nm-dialog.hidden [aria-describedby="welcome-premise" aria-labelledby="welcome-title" aria-modal="true" role="dialog"]
       div.nm-card
@@ -5629,7 +5630,20 @@ html [lang="en"]
         h2#welcome-title.nm-title
           "The Tree Line"
         p#welcome-premise.nm-premise
-          "Your fire is lit and your flashlight works. Something in the trees would like to come closer, and it cannot move while there is light on it. Keep the fire fed, keep your light moving, and stay until morning."
+          "Something in the trees would like to come closer, and it cannot move while there is light on it. You have two lights. Stay until morning."
+        ul#welcome-how.nm-how
+          li
+            strong
+              "Your flashlight"
+            "stops the one it is pointed at."
+          li
+            strong
+              "Your fire"
+            "stops all of them at the edge of its light, even the ones behind you."
+          li
+            strong
+              "The fire burns down."
+            "Its light shrinks and they come in with the dark, so keep adding wood. If it goes out, your flashlight is all you have."
         p.nm-note
           "This one is meant to be frightening. Expect darkness, sudden sounds, and things that stand very still."
         p#welcome-best.nm-best.hidden
@@ -5678,6 +5692,26 @@ html [lang="en"]
           "Paused"
         p#pause-words.nm-premise
           "The night will wait for you."
+        details.nm-details
+          summary
+            "How this works"
+          ul.nm-how
+            li
+              strong
+                "Your flashlight"
+              "stops the one it is pointed at."
+            li
+              strong
+                "Your fire"
+              "stops all of them at the edge of its light, even the ones behind you."
+            li
+              strong
+                "The fire burns down."
+              "Its light shrinks and they come in with the dark, so keep adding wood. If it goes out, your flashlight is all you have."
+            li
+              strong
+                "Listen."
+              "Every step they take is a crunch in the leaves, and it tells you where to point your light."
         div.nm-actions.nm-stack
           button#resume-btn.nm-primary [type="button"]
             "Resume"

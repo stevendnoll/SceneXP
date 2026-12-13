@@ -20,7 +20,7 @@ const run = (lesson, facts, seconds) => {
 const once = (lesson, facts) => L.stepLesson(lesson, { turned: 0, held: false, events: [], ...facts }, DT, T);
 
 describe('the order', () => {
-    test('look, feed, the fall of night, and then the four lines', () => {
+    test('look, feed, the fall of night, the four lines, and then the two about the fire', () => {
         const lesson = L.createLesson();
         const seen = [];
         const note = () => { if (seen[seen.length - 1] !== lesson.step) seen.push(lesson.step); };
@@ -37,7 +37,9 @@ describe('the order', () => {
         once(lesson, { events: [step] }); note();
         once(lesson, { held: true }); note();
         run(lesson, {}, T.lastFor + 0.1); note();
-        expect(seen).toEqual(['look', 'feed', 'fall', 'wait', 'listen', 'rule', 'away', 'back', 'leaves', 'done']);
+        run(lesson, {}, T.lastFor + 0.1); note();
+        run(lesson, {}, T.lastFor + 0.1); note();
+        expect(seen).toEqual(['look', 'feed', 'fall', 'wait', 'listen', 'rule', 'away', 'back', 'leaves', 'glow', 'burn', 'done']);
     });
 
     test('each line is the PRD\'s, and there is one at a time', () => {
@@ -61,9 +63,31 @@ describe('the order', () => {
         expect(line()).toBe('Look back.');
         once(lesson, { held: true });
         expect(line()).toBe('Listen for the leaves. That is how you will find them.');
+        // WHAT THE FIRE IS FOR (Steve, 2026-12-13: "what does the fire do?
+        // What happens if the fire goes out?"). Nothing said it before.
+        run(lesson, {}, T.lastFor + 0.1);
+        expect(line()).toBe('Your fire stops them too. They cannot step into its light, on any side.');
+        // Each stays its whole time, and no longer.
+        run(lesson, {}, T.lastFor - 0.3);
+        expect(lesson.step).toBe('glow');
+        run(lesson, {}, 0.4);
+        expect(line()).toBe('It burns down, and its light shrinks. Keep it fed, or they come in with the dark.');
         run(lesson, {}, T.lastFor + 0.1);
         expect(line()).toBe('');
         expect(lesson.step).toBe('done');
+    });
+
+    test('the fire\'s two lines say the three things a visitor has to know about it', () => {
+        // That it stops them, that it does so on every side, that it
+        // shrinks, and what to do about it.
+        expect(W.glow).toMatch(/fire stops them/);
+        expect(W.glow).toMatch(/on any side/);
+        expect(W.burn).toMatch(/burns down/);
+        expect(W.burn).toMatch(/shrinks/);
+        expect(W.burn).toMatch(/Keep it fed/);
+        // And when it happens, the eye is told what it means, not only that it happened.
+        expect(W.status.low).toMatch(/^Your fire is low\. .*closer\.$/);
+        expect(W.status.out).toMatch(/^Your fire is out\. Only your flashlight/);
     });
 });
 

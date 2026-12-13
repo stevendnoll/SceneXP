@@ -80,8 +80,29 @@ describe('the cut', () => {
             expect(max[1]).toBeLessThan(F.height * 1.04);
         }
         // A figure of another height is this one scaled.
-        const small = K.piecesOf(1009, K.poseOf('post'), { height: 1.05, cut: F.cut });
+        const small = K.piecesOf(1009, K.poseOf('post'), { height: F.height / 2, cut: F.cut });
         expect(boxOf(small).max[1]).toBeCloseTo(boxOf(cutOf(1009, 'post')).max[1] / 2, 9);
+    });
+
+    test('TALL AND THIN (Steve, 2026-12-13: "taller, thinner"): nothing about it is a person\'s size', () => {
+        const scale = F.height / K.DRAWN_HEIGHT;
+        // Seated, the visitor's eye is below its hips: the legs are half of it.
+        expect(K.JOINTS.hips.y * scale).toBeGreaterThan(C.seat.eyeHeight + 0.15);
+        expect(K.JOINTS.hips.y / K.DRAWN_HEIGHT).toBeGreaterThan(0.5);
+        for (const seed of [1009, 8928, 16847]) {
+            const post = cutOf(seed, 'post');
+            const { min, max } = boxOf(post);
+            // Half again a tall person, and across the shoulders, arms and
+            // all, under a sixth of that: a person is a quarter.
+            expect(max[1]).toBeGreaterThan(2.55);
+            expect(max[0] - min[0]).toBeLessThan(max[1] / 6);
+            // The head is small up there: a long mask still, and well
+            // under the fifth of the figure it was at 2.1 m.
+            const head = boxOf(blockOf(post, 'head'));
+            expect(head.max[1] - head.min[1]).toBeLessThan(max[1] / 5.5);
+            // And the arms hang past the knee, which is half way up a leg.
+            for (const arm of ['arm-left', 'arm-right']) expect(footOf(post, arm)[1]).toBeLessThan(K.JOINTS.legLeft.y * scale * 0.5);
+        }
     });
 
     test('it stands on the ground and nothing of it is under the ground, in any pose or step', () => {
@@ -120,7 +141,12 @@ describe('the cut', () => {
         expect(K.BLOCKS.some((block) => /mouth|lip|teeth/.test(block.name))).toBe(false);
         expect(K.BLOCKS.filter((block) => block.tone === 'eye')).toHaveLength(2);
         expect(K.BLOCKS.filter((block) => block.tone === 'dark')).toHaveLength(2);
-        expect([...new Set(K.BLOCKS.map((block) => block.tone))].sort()).toEqual(['dark', 'eye', 'wood']);
+        expect([...new Set(K.BLOCKS.map((block) => block.tone))].sort()).toEqual(['dark', 'eye', 'mask', 'wood']);
+        // THE MASK IS THE HEAD AND NOTHING ELSE (2026-12-13): the face is a
+        // paler wood than the body, so the light finds a face first.
+        const masked = K.BLOCKS.filter((block) => block.tone === 'mask');
+        expect(masked.map((block) => block.name).sort()).toEqual(['brow', 'head', 'nose']);
+        for (const block of masked) expect(block.part).toBe('head');
     });
 
     test('a ridge puts the middle of a front proud of its corners', () => {
@@ -185,10 +211,15 @@ describe('the poses', () => {
         for (const arm of ['arm-left', 'arm-right']) {
             const hand = footOf(reaching, arm);
             expect(hand[2]).toBeGreaterThan(chestFront + 0.35);
-            // Below its own shoulders, above its own knees: not held out
-            // level like a sleepwalker.
+            // Below its own shoulders, above its own knees (0.72 m, now
+            // that the legs are half of it): not held out level like a
+            // sleepwalker.
             expect(hand[1]).toBeLessThan(1.45);
-            expect(hand[1]).toBeGreaterThan(0.75);
+            expect(hand[1]).toBeGreaterThan(0.7);
+            // AND SHORT OF THE SEAT at the nearest it is ever seen, so no
+            // hand is ever inside the visitor's head: the arms are a meter
+            // and a half long.
+            expect(hand[2]).toBeLessThan(C.figure.reach - 0.2);
         }
         // One hand ahead of the other.
         expect(Math.abs(footOf(reaching, 'arm-left')[2] - footOf(reaching, 'arm-right')[2])).toBeGreaterThan(0.08);
@@ -256,7 +287,7 @@ describe('the triangles', () => {
         expect(JSON.stringify(b)).not.toBe(JSON.stringify(a));
     });
 
-    test('a figure\'s arrays are flat faces, in three groups, and few', () => {
+    test('a figure\'s arrays are flat faces, in four groups, and few', () => {
         const arrays = V.figureArrays(cutOf(1009, 'reach'));
         expect(arrays.position).toHaveLength(arrays.triangles * 9);
         expect(arrays.normal).toHaveLength(arrays.triangles * 9);
@@ -273,12 +304,13 @@ describe('the triangles', () => {
             const real = cross(sub(corner(1), corner(0)), sub(corner(2), corner(0)));
             expect(dot(real, normal(0))).toBeGreaterThan(0);
         }
-        // Wood, then the hollows, then the glint, and together all of it.
-        expect(arrays.groups.map((g) => g.material)).toEqual([0, 1, 2]);
+        // Wood, then the hollows, then the glint, then the mask, and
+        // together all of it.
+        expect(arrays.groups.map((g) => g.material)).toEqual([0, 1, 2, 3]);
         expect(arrays.groups[0].start).toBe(0);
         expect(arrays.groups.reduce((sum, g) => sum + g.count, 0)).toBe(arrays.triangles * 3);
         arrays.groups.slice(1).forEach((g, i) => expect(g.start).toBe(arrays.groups[i].start + arrays.groups[i].count));
-        expect(V.TONES).toEqual(['wood', 'dark', 'eye']);
+        expect(V.TONES).toEqual(['wood', 'dark', 'eye', 'mask']);
     });
 
     test('built on three.js, the geometry is that figure', async () => {
@@ -289,7 +321,7 @@ describe('the triangles', () => {
             const arrays = V.figureArrays(cutOf(1009, 'stand'));
             expect(geometry.attributes.position.count).toBe(arrays.triangles * 3);
             expect(geometry.index).toBe(null);
-            expect(geometry.groups).toHaveLength(3);
+            expect(geometry.groups).toHaveLength(4);
             geometry.computeBoundingBox();
             expect(geometry.boundingBox.min.y).toBe(0);
             expect(geometry.boundingBox.max.y).toBeGreaterThan(F.height * 0.95);

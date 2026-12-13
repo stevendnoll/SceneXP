@@ -30,9 +30,14 @@
  * falling, a log going on, and each cue's words. It is cleared a moment
  * after it speaks, so the same words can be spoken again later and be
  * heard as new.
+ *
+ * AND ONE LINE FOR THE EYE ALONE, the notice: the fire burning low, the
+ * fire out. It sits where the lesson's line does, when the lesson has
+ * nothing to say, and is `aria-hidden` because the status line has just
+ * said the same words.
  */
 
-const IDS = ['hud', 'look-hint', 'status-line', 'caption', 'feed-ring', 'act-btn', 'behind-btn', 'pause-btn', 'clock',
+const IDS = ['hud', 'look-hint', 'notice', 'status-line', 'caption', 'feed-ring', 'act-btn', 'behind-btn', 'pause-btn', 'clock',
     'glint-ahead', 'glint-right', 'glint-behind', 'glint-left'];
 
 /** The ring is kept this far inside the frame, as a share of it, so it is
@@ -54,7 +59,7 @@ export function createHud(doc) {
     const el = {};
     for (const id of IDS) el[id] = doc.getElementById(id);
     const last = {
-        shown: null, prompt: null, caption: null, ring: null, ringShown: null, idle: null, x: null, y: null,
+        shown: null, prompt: null, notice: null, caption: null, ring: null, ringShown: null, idle: null, x: null, y: null,
         ready: null, clock: null, status: '', glints: {}
     };
     let statusFor = 0;
@@ -69,6 +74,7 @@ export function createHud(doc) {
         hide(el.hud, !shown);
         if (!shown) {
             setPrompt('');
+            setNotice('');
             setFeed(0);
             setClock('');
             setCues({ glints: {}, caption: '' });
@@ -81,6 +87,21 @@ export function createHud(doc) {
         if (text === last.prompt) return;
         last.prompt = text;
         const node = el['look-hint'];
+        if (!node) return;
+        node.textContent = text;
+        hide(node, !text);
+    }
+
+    /**
+     * A line about the fire, in the prompt's place, for the eye only: the
+     * status line says the same words to a screen reader, so this one is
+     * hidden from it and nothing is said twice.
+     */
+    function setNotice(words) {
+        const text = words || '';
+        if (text === last.notice) return;
+        last.notice = text;
+        const node = el.notice;
         if (!node) return;
         node.textContent = text;
         hide(node, !text);
@@ -180,5 +201,5 @@ export function createHud(doc) {
         if (el['status-line']) el['status-line'].textContent = '';
     }
 
-    return { el, show, setPrompt, setFeed, setClock, setCues, say, update, status: () => last.status };
+    return { el, show, setPrompt, setNotice, setFeed, setClock, setCues, say, update, status: () => last.status };
 }

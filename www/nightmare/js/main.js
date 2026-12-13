@@ -110,6 +110,9 @@ const state = {
     lastView: null,
     wasLocked: false,
     prompt: '',
+    // The line about the fire, low or out, and the seconds it has left.
+    notice: '',
+    noticeFor: 0,
     motes: 0,
     // How the visitor chose to listen, whether the brightness check is
     // showing, and when on the page's clock the night was paused and the
@@ -348,6 +351,12 @@ function statusWords(events) {
     return '';
 }
 
+/** The line about the fire, for its seconds, or none. */
+function setNotice(words) {
+    state.notice = words || '';
+    state.noticeFor = words ? rules.lesson.noticeFor : 0;
+}
+
 /** Where the fire is on the screen, as shares of the frame, for the ring. */
 function fireOnScreen(view) {
     const aspect = window.innerWidth / Math.max(1, window.innerHeight);
@@ -411,6 +420,21 @@ function playNight(delta) {
     state.prompt = prompt;
     hud.setPrompt(prompt);
 
+    // WHAT THE FIRE IS DOING, SAID WHERE IT CAN BE READ. The status line
+    // has these words for a screen reader. The eye had nothing but the
+    // fire itself, and a visitor who does not yet know what the fire is
+    // for cannot read that. A log going on answers it, and it waits its
+    // turn behind the lesson's own line.
+    const S = rules.words.status;
+    if (events.some((event) => event.type === 'fire-out')) setNotice(S.out);
+    else if (events.some((event) => event.type === 'fire-low')) setNotice(S.low);
+    if (events.some((event) => event.type === 'fed')) setNotice('');
+    if (state.notice && !prompt) {
+        state.noticeFor -= delta;
+        if (state.noticeFor <= 0) setNotice('');
+    }
+    hud.setNotice(prompt ? '' : state.notice);
+
     // THE RING ON THE FIRE: there, empty, whenever a log can go on from
     // this view and none of it would be wasted, and filling while it does.
     // Not while looking is still being taught, one thing at a time.
@@ -438,6 +462,8 @@ function startNight() {
     hearing = createHearing();
     state.turned = 0;
     state.prompt = '';
+    setNotice('');
+    hud.setNotice('');
     state.checking = false;
     state.result = null;
     state.record = null;
@@ -510,6 +536,8 @@ function endNight() {
     // it ended, and that is a screen reader's whether the rest shows or not.)
     state.prompt = '';
     hud.setPrompt('');
+    setNotice('');
+    hud.setNotice('');
     hud.setCues(NO_CUES);
     hud.show(false);
     if (!state.result.won) {
@@ -1045,6 +1073,7 @@ export function getState() {
         checking: state.checking,
         taught: Boolean(state.settings && state.settings.taught),
         prompt: state.prompt,
+        notice: state.notice,
         caption: cues ? cues.caption : '',
         status: hud ? hud.status() : '',
         lesson: lesson ? lesson.step : null,

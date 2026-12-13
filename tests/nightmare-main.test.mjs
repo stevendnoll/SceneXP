@@ -174,7 +174,7 @@ describe('beginning', () => {
 });
 
 describe('THE LESSON, START TO FINISH, as a visitor with the keys alone meets it', () => {
-    test('look, feed, the fall of the light, a knock, steps, and the four lines', async () => {
+    test('look, feed, the fall of the light, a knock, steps, the four lines, and what the fire is for', async () => {
         await boot();
         dom.el('begin-silent-btn').click();
         tick();
@@ -281,12 +281,20 @@ describe('THE LESSON, START TO FINISH, as a visitor with the keys alone meets it
         // It is nearer than it was.
         expect(Math.hypot(figure().x, figure().z)).toBeLessThan(Math.hypot(stood.x, stood.z) - 1);
 
-        // 8. Looked back: the last line, and then no more words.
+        // 8. Looked back: how to find them.
         aimAtFigure();
         tick(2);
         expect(S().prompt).toBe('Listen for the leaves. That is how you will find them.');
         expect(S().taught).toBe(false);
         expect(kept('settings')).toBe(null);
+        // 9. AND WHAT THE FIRE IS FOR, which nothing said until Steve
+        //    asked (2026-12-13). Two lines, and then no more words.
+        wait(CONFIG.lesson.lastFor + 0.2);
+        expect(S().prompt).toBe('Your fire stops them too. They cannot step into its light, on any side.');
+        expect(dom.el('look-hint').textContent).toBe(S().prompt);
+        expect(S().taught).toBe(false);
+        wait(CONFIG.lesson.lastFor + 0.2);
+        expect(S().prompt).toBe('It burns down, and its light shrinks. Keep it fed, or they come in with the dark.');
         wait(CONFIG.lesson.lastFor + 0.2);
         expect(S().prompt).toBe('');
         expect(S().lesson).toBe('done');
@@ -456,6 +464,75 @@ describe('FEEDING THE FIRE, AS A VISITOR DOES IT (Steve, 2026-12-13: "nothing ha
         until(() => S().night.logs === CONFIG.levels.easy.logs - 1, CONFIG.fuel.feed.seconds + 0.3, 'a log went on');
         key('keyup', 'Space');
         expect(pile()).toBe(CONFIG.levels.easy.logs - 1);
+    });
+
+    test('WHAT THE FIRE IS DOING IS SAID WHERE IT CAN BE READ (Steve: "what does the fire do?"): low, and a log answers it', async () => {
+        await boot({ search: '?seed=47&lesson=off&fuel=0.27' });
+        dom.el('begin-silent-btn').click();
+        tick();
+        expect(S().notice).toBe('');
+        expect(shown('notice')).toBe(false);
+        until(() => S().notice !== '', 12, 'the fire burned low');
+        expect(S().notice).toBe('Your fire is low. Its light is shrinking, and they can come closer.');
+        expect(dom.el('notice').textContent).toBe(S().notice);
+        expect(shown('notice')).toBe(true);
+        // A screen reader is told the same words by the status line, once.
+        expect(dom.el('status-line').textContent).toBe(S().notice);
+        expect(dom.el('look-hint').textContent).toBe('');
+        // It is still there a few seconds on, and a log answers it at
+        // once, well inside its own time.
+        wait(3);
+        expect(shown('notice')).toBe(true);
+        aimAtFire();
+        key('keydown', 'Space');
+        until(() => S().night.logs === CONFIG.levels.easy.logs - 1, CONFIG.fuel.feed.seconds + 0.3, 'a log went on');
+        key('keyup', 'Space');
+        tick();
+        expect(S().notice).toBe('');
+        expect(shown('notice')).toBe(false);
+        expect(dom.el('notice').textContent).toBe('');
+    });
+
+    test('and OUT: what is left to the visitor is said, for its seconds, and then the line goes', async () => {
+        await boot({ search: '?seed=47&lesson=off&fuel=0.02' });
+        dom.el('begin-silent-btn').click();
+        aim(0, 0.6);
+        until(() => S().notice === W.status.out, 10, 'the fire went out');
+        expect(W.status.out).toBe('Your fire is out. Only your flashlight can stop them now.');
+        expect(dom.el('notice').textContent).toBe(W.status.out);
+        expect(shown('notice')).toBe(true);
+        // For its seconds, and no longer.
+        wait(CONFIG.lesson.noticeFor - 1);
+        expect(shown('notice')).toBe(true);
+        wait(1.3);
+        expect(S().notice).toBe('');
+        expect(shown('notice')).toBe(false);
+        // The night has not ended because the fire did: that takes one of them.
+        expect(S().phase).toBe('playing');
+    });
+
+    test('it waits its turn behind the lesson\'s line, and a night started over starts without it', async () => {
+        await boot({ search: '?seed=47&fuel=0.27' });
+        dom.el('begin-silent-btn').click();
+        tick();
+        expect(S().lesson).toBe('look');
+        until(() => S().notice !== '', 12, 'the fire burned low while looking was being taught');
+        // One line at a time: the lesson's is up, so the fire's is not.
+        expect(S().prompt).toBe(W.look.keys);
+        expect(shown('look-hint')).toBe(true);
+        expect(shown('notice')).toBe(false);
+        expect(dom.el('notice').textContent).toBe('');
+        // And its seconds are not spent while it cannot be read.
+        wait(CONFIG.lesson.noticeFor + 1);
+        expect(S().lesson).toBe('look');
+        expect(S().notice).toBe(W.status.low);
+        // Start over: the new night has a fire of its own.
+        key('keydown', 'Escape');
+        tick();
+        dom.el('restart-btn').click();
+        tick();
+        expect(S().notice).toBe('');
+        expect(shown('notice')).toBe(false);
     });
 });
 

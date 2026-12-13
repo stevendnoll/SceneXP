@@ -232,7 +232,13 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     // ---- The figures ----------------------------------------------------------
 
     // A CARVED FIGURE (carving.js). Cut in flat facets, as if with an axe,
-    // from weathered wood. `points` are where the light on it is measured:
+    // from weathered wood. TALL, THIN AND DARK (Steve, 2026-12-13: "they
+    // could be a little scarier. Maybe taller, thinner, and a little
+    // darker"): 2.7 m where it was 2.1, and its `wood` the gray-brown of
+    // the bark round it where it was pale. Its face, `mask`, is left a
+    // little paler than the rest, so a beam crossing the trees finds a
+    // face before it finds a body. `dark` is the hollows under the brow.
+    // `points` are where the light on it is measured:
     // its head, each shoulder (`half` is the shoulders' half width), and
     // then rows down the body, each `[height, half width]` and measured in
     // the middle and at both sides. The rows are a beam's width apart at
@@ -241,12 +247,16 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     // `cut` is how far, at most, each corner of a block is pulled about,
     // as a share of the block.
     figure: {
-        height: 2.1,
-        wood: 0xaaa293,
-        dark: 0x5c5548,
+        height: 2.7,
+        wood: 0x857e70,
+        mask: 0xaea696,
+        dark: 0x453f36,
         eye: 0xdfe6f2,
         cut: 0.11,
-        points: { head: 1.93, shoulder: 1.64, half: 0.2, body: [[1.35, 0.2], [1.05, 0.2], [0.75, 0.2], [0.45, 0.1]] },
+        points: {
+            head: 2.5, shoulder: 2.1, half: 0.17,
+            body: [[1.8, 0.17], [1.5, 0.17], [1.2, 0.17], [0.9, 0.17], [0.62, 0.17], [0.35, 0.1]]
+        },
         // Nothing nearer than this while it is lit (PRD 4.7): the last
         // steps are always taken in the dark.
         reach: 1.2
@@ -647,7 +657,9 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     // or `feedFor` seconds. The rule's line stays `ruleFor` seconds of
     // holding the figure, "look back" comes after `steps` steps unwatched,
     // and the last line stays `lastFor` seconds.
-    lesson: { turn: 4.7, lookFor: 25, feedFor: 30, ruleFor: 3, steps: 2, lastFor: 7 },
+    // A line about the fire going low or out stays up `noticeFor` seconds,
+    // on any night, or until a log goes on.
+    lesson: { turn: 4.7, lookFor: 25, feedFor: 30, ruleFor: 3, steps: 2, lastFor: 7, noticeFor: 8 },
 
     // SOUND YOU CAN SEE (PRD 8.5, cues.js). A sound is ahead within `ahead`
     // of the view and behind past `behind`. A glint lasts `glint` seconds
@@ -678,6 +690,13 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         away: 'Now look away.',
         back: 'Look back.',
         leaves: 'Listen for the leaves. That is how you will find them.',
+        // WHAT THE FIRE IS FOR, which nothing said until Steve asked
+        // (2026-12-13: "the figures can't advance if I shine a flashlight
+        // on them, but what does the fire do? What happens if the fire
+        // goes out?"). The lesson's last two lines, and the welcome and
+        // pause cards say the same in the page's own markup.
+        glow: 'Your fire stops them too. They cannot step into its light, on any side.',
+        burn: 'It burns down, and its light shrinks. Keep it fed, or they come in with the dark.',
         cues: {
             step: {
                 ahead: 'Leaves crunch, ahead.', left: 'Leaves crunch, to your left.',
@@ -709,8 +728,10 @@ export const NIGHTMARE_CONFIG = Object.freeze({
             fed: 'A log is on the fire.',
             last: 'A log is on the fire. That was the last of your wood.',
             slow: 'A log is on. The fire was out, so it is catching slowly.',
-            low: 'The fire is burning low.',
-            out: 'The fire is out.',
+            // These two are shown to the eye as well (hud.js setNotice):
+            // they are the fire's whole meaning at the moment it matters.
+            low: 'Your fire is low. Its light is shrinking, and they can come closer.',
+            out: 'Your fire is out. Only your flashlight can stop them now.',
             held: 'Your light is on it. It has stopped.',
             dawn: 'The sky is turning gray. It is not light enough yet.',
             won: 'Morning. They cannot move now.',
@@ -788,14 +809,14 @@ export const NIGHTMARE_CONFIG = Object.freeze({
             { name: 'thirty', follow: true, yaw: 18, pitch: 1, fuel: 0.7, figures: [{ bearing: 18, range: 30, pose: 'tilt' }] },
             // 2. At the fire's edge, by firelight: the beam is on the
             //    ground in front of it.
-            { name: 'edge', follow: true, yaw: -140, pitch: -22, fuel: 1, figures: [{ bearing: -140, range: 9.1, pose: 'stand' }] },
+            { name: 'edge', follow: true, yaw: -140, pitch: -20, fuel: 1, figures: [{ bearing: -140, range: 9.1, pose: 'stand' }] },
             // 3. At 3 m, in the camp, as it is when the view is on it.
-            { name: 'near', follow: true, yaw: 158, pitch: 13, fuel: 1, figures: [{ bearing: 158, range: 3, pose: 'lift' }] },
+            { name: 'near', follow: true, yaw: 158, pitch: 20, fuel: 1, figures: [{ bearing: 158, range: 3, pose: 'lift' }] },
             // 4. At arm's length, in the beam alone: the glimpse (PRD 4.7).
             //    The view is turned and raised so that the BEAM, which comes
             //    from the hand, is on its face, and the flashlight is at half
             //    its strength (`dim`), as it is when it comes back.
-            { name: 'glimpse', follow: true, yaw: 50.5, pitch: 38, fuel: 0, dim: 0.5, figures: [{ bearing: 60, range: 1.3, pose: 'reach' }] },
+            { name: 'glimpse', follow: true, yaw: 50.5, pitch: 52, fuel: 0, dim: 0.5, figures: [{ bearing: 60, range: 1.3, pose: 'reach' }] },
             // 5. The ring, under a flare.
             {
                 name: 'ring', yaw: 0, pitch: -2, fuel: 0.35, flare: true,

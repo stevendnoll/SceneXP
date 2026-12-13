@@ -345,7 +345,8 @@ describe('all of it together', () => {
         for (const bearing of [0, 0.7, Math.PI, -2.2]) {
             for (const range of [C.figure.reach + 0.05, 1.5, 2, 2.5, 3, 4, 6, 10, 20, far]) {
                 const figure = pointAt(bearing, range);
-                for (let height = 0.6; height <= 1.95; height += 0.15) {
+                // (To 2.5 m, its head, now that it stands 2.7 m.)
+                for (let height = 0.6; height <= C.figure.points.head + 0.01; height += 0.15) {
                     const at = { yaw: bearing, pitch: Math.atan2(height - eye, range), fuel: 0 };
                     const lit = L.held(L.figureLight(figure, at, C), C);
                     expect(`${range} m, ${height.toFixed(2)} m up: ${lit}`).toBe(`${range} m, ${height.toFixed(2)} m up: true`);
@@ -372,7 +373,7 @@ describe('all of it together', () => {
             expect(free({ yaw: Math.PI + beside, pitch: 0 })).toBe(true);
             expect(free({ yaw: Math.PI - beside, pitch: 0 })).toBe(true);
             // Up over its head, and down at the visitor's own feet.
-            expect(free({ yaw: Math.PI, pitch: Math.atan2(2.1 - eye, range) + C.torch.angle * 1.6 })).toBe(true);
+            expect(free({ yaw: Math.PI, pitch: Math.atan2(C.figure.height - eye, range) + C.torch.angle * 1.6 })).toBe(true);
             expect(free({ yaw: Math.PI, pitch: -1.2 })).toBe(true);
         }
     });
@@ -434,12 +435,23 @@ describe('what a number draws', () => {
         expect(L.drawnLevel(0.5, 0)).toBe(0);
     });
 
-    test('a held figure is plainly lit, even at the very edge of being held', () => {
+    test('a held figure is plainly lit, even at the very edge of being held: ITS FACE, and its body not far behind', () => {
         // PLANNING 4.6. At 24 of 255, where the first stills had it, the
-        // beam lit nothing a visitor would notice.
-        const level = L.drawnLevel(woodGreen, C.light.hold);
-        expect(level).toBeGreaterThan(36);
-        expect(level).toBeLessThan(60);
+        // beam lit nothing a visitor would notice. The wood was one pale
+        // tone then. Steve asked for the figure darker (2026-12-13), so
+        // the promise is now the mask's: the face is as plain as the whole
+        // figure was, and the body is darker than it without going back
+        // to where nothing showed.
+        const face = L.drawnLevel(channel(C.figure.mask, 8), C.light.hold);
+        expect(face).toBeGreaterThan(36);
+        expect(face).toBeLessThan(60);
+        const body = L.drawnLevel(woodGreen, C.light.hold);
+        expect(body).toBeGreaterThan(27);
+        expect(body).toBeLessThan(face - 5);
+        // And the hollows are the darkest of it, without being holes.
+        const hollow = L.drawnLevel(channel(C.figure.dark, 8), C.light.hold);
+        expect(hollow).toBeGreaterThan(8);
+        expect(hollow).toBeLessThan(body * 0.6);
     });
 
     test('the same figure by the night\'s fill alone is barely there', () => {
