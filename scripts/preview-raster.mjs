@@ -135,9 +135,10 @@ export function clipNear(corners, near) {
  * each as a small square added to the frame (see below).
  *
  * On this path a material's color is its albedo (taken to linear), a lit
- * surface is `albedo * light / PI` as three's Lambert is, an unlit one is
- * its own color, the result is encoded to sRGB with no tone mapping, and a
- * material with `visible` off is not drawn.
+ * surface is `albedo * light / PI` as three's Lambert is, plus the
+ * material's own `emissive` (times its `emissiveIntensity`) as three adds
+ * it, an unlit one is its own color, the result is encoded to sRGB with no
+ * tone mapping, and a material with `visible` off is not drawn.
  */
 const toLinear = (c) => {
     const v = Math.max(0, Math.min(1, c / 255));
@@ -331,6 +332,10 @@ export function render(object, camera, w, h, {
                 tris.push({
                     world: piece.map((c) => c.world), screen: piece.map(toScreen), normals: piece.map((c) => c.normal),
                     color: rgbOf(mat), alpha, unlit: Boolean(mat && mat.isMeshBasicMaterial), side: mat ? mat.side : THREE.FrontSide, alphaTest: mat && mat.alphaTest ? mat.alphaTest : 0,
+                    // What it gives off by itself, linear (the lights' path).
+                    glow: mat && mat.emissive && !mat.isMeshBasicMaterial
+                        ? [mat.emissive.r, mat.emissive.g, mat.emissive.b].map((c) => c * (mat.emissiveIntensity === undefined ? 1 : mat.emissiveIntensity))
+                        : null,
                     depthWrite: !mat || mat.depthWrite !== false, blend: Boolean(mat && mat.transparent),
                     shadowTest: mesh.customDepthMaterial ? mesh.customDepthMaterial.alphaTest || 0 : null,
                     sample, uvs: sample ? piece.map((c) => c.uv) : null,
@@ -422,7 +427,7 @@ export function render(object, camera, w, h, {
                 if (shaded && shaded(p, n)) continue;
                 for (let ch = 0; ch < 3; ch++) e[ch] += L.color[ch] * reach * facing;
             }
-            out = albedo.map((c, ch) => toScreen8(c * e[ch] / Math.PI));
+            out = albedo.map((c, ch) => toScreen8(c * e[ch] / Math.PI + (tri.glow ? tri.glow[ch] : 0)));
         }
         if (fade && tri.fades) {
             const k = 1 - smoothstep(fade.near, fade.far, Math.hypot(p[0] - fade.eye[0], p[1] - fade.eye[1], p[2] - fade.eye[2]));

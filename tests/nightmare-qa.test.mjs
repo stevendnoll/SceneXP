@@ -64,9 +64,14 @@ describe('what an address asks for', () => {
         expect(Q.NO_QA).toEqual({
             proof: null, yaw: null, pitch: null, fuel: null, brightness: null,
             torch: true, fill: true, shadows: true, stats: false, board: false, listen: null, seed: null, lesson: true,
-            level: null, clock: null
+            level: null, clock: null,
+            // Everything a visitor can do about them is on, and no ending
+            // is a minute away.
+            play: { stare: true, kinds: true, brands: true, tremor: true, posts: true, hand: true },
+            ending: null
         });
         expect(Object.isFrozen(Q.NO_QA)).toBe(true);
+        expect(Object.isFrozen(Q.NO_QA.play)).toBe(true);
     });
 
     test('a proof frame by its number, and only a number there is a frame for', () => {
@@ -81,7 +86,8 @@ describe('what an address asks for', () => {
         const asked = Q.qaOptions('?proof=2&yaw=-75&pitch=12&fuel=0.3&torch=off&fill=off&shadows=off&brightness=1.5&stats&board&listen=headphones&seed=47&lesson=off', C);
         expect(asked).toEqual({
             proof: 1, yaw: -75, pitch: 12, fuel: 0.3, brightness: 1.5, torch: false, fill: false, shadows: false,
-            stats: true, board: true, listen: 'headphones', seed: 47, lesson: false, level: null, clock: null
+            stats: true, board: true, listen: 'headphones', seed: 47, lesson: false, level: null, clock: null,
+            play: Q.NO_QA.play, ending: null
         });
         // A seed is a whole number, and the lesson is on unless turned off.
         expect(Q.qaOptions('?seed=4.5', C).seed).toBe(null);
@@ -97,6 +103,58 @@ describe('what an address asks for', () => {
         // address: the look was approved with the carving in it.
         expect(Q.qaOptions('?torch=on&fill=1&shadows=yes&figure=mannequin', C)).toEqual(Q.NO_QA);
         expect(Q.qaOptions('?stats=1', C).stats).toBe(true);
+    });
+
+    test('A NIGHT WITH AND WITHOUT EACH THING A VISITOR CAN DO: one address apiece, and one for all six', () => {
+        // Steve compares a night with a thing against a night without it.
+        expect(Q.PLAY).toEqual(['stare', 'kinds', 'brands', 'tremor', 'posts', 'hand']);
+        expect(Q.PLAY.slice().sort()).toEqual(Object.keys(C.play).sort());
+        for (const name of Q.PLAY) {
+            const asked = Q.qaOptions(`?${name}=off`, C).play;
+            for (const other of Q.PLAY) expect(`${name} off, ${other}: ${asked[other]}`).toBe(`${name} off, ${other}: ${other !== name}`);
+            // Only "off" is off.
+            expect(Q.qaOptions(`?${name}=no`, C).play[name]).toBe(true);
+            expect(Q.qaOptions(`?${name}`, C).play[name]).toBe(true);
+        }
+        expect(Q.qaOptions('?play=off', C).play).toEqual({ stare: false, kinds: false, brands: false, tremor: false, posts: false, hand: false });
+        expect(Q.qaOptions('?stare=off&hand=off', C).play).toEqual({ stare: false, kinds: true, brands: true, tremor: true, posts: true, hand: false });
+    });
+
+    test('and the config as that address has it: the same but for its switches, and never more than the config has on', () => {
+        const all = Q.playFor(C, Q.NO_QA);
+        expect(all.play).toEqual(C.play);
+        expect(all.watch).toBe(C.watch);
+        const some = Q.playFor(C, Q.qaOptions('?brands=off&tremor=off', C));
+        expect(some.play).toEqual({ ...C.play, brands: false, tremor: false });
+        // The config itself is not written on.
+        expect(C.play.brands).toBe(true);
+        // A thing the config has off stays off, whatever is asked.
+        const shut = { ...C, play: { ...C.play, stare: false } };
+        expect(Q.playFor(shut, Q.NO_QA).play.stare).toBe(false);
+        // And no address at all is everything as the config has it.
+        expect(Q.playFor(C, null).play).toEqual(C.play);
+        expect(Q.playFor(C, {}).play).toEqual(C.play);
+    });
+
+    test('AN ENDING, A MINUTE AWAY: the morning from 5:40 with a fed fire, the loss from 3:10 with none', () => {
+        const K = C.arc.clock;
+        const won = Q.qaOptions('?ending=won', C);
+        expect(won).toMatchObject({ ending: 'won', clock: 29 * 60 + 40, fuel: 1, lesson: false });
+        const lost = Q.qaOptions('?ending=lost', C);
+        expect(lost).toMatchObject({ ending: 'lost', clock: 27 * 60 + 10, fuel: 0, lesson: false });
+        for (const asked of [won, lost]) {
+            expect(asked.clock).toBeGreaterThan(K.from);
+            expect(asked.clock).toBeLessThan(K.to);
+        }
+        // A fire asked for by its own address is the fire the morning has,
+        // and a lost night's fire is out whatever is asked.
+        expect(Q.qaOptions('?ending=won&fuel=0.4', C).fuel).toBe(0.4);
+        expect(Q.qaOptions('?ending=lost&fuel=0.9', C).fuel).toBe(0);
+        // The ending's hour wins over one asked for beside it.
+        expect(Q.qaOptions('?ending=won&clock=11', C).clock).toBe(29 * 60 + 40);
+        for (const bad of ['', 'draw', 'WON', 'toString']) {
+            expect(Q.qaOptions(`?ending=${bad}`, C)).toEqual(Q.NO_QA);
+        }
     });
 
     test('a view or a fire past its limits is held to them', () => {

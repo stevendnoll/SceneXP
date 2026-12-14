@@ -27,6 +27,13 @@
  *   air.png          the dust and the moths (TASKS N1): down the beam at
  *                    home, the beam swung a quarter turn, across the fire,
  *                    and up into the branches
+ *   play.png         what a visitor can do about them, and the endings
+ *                    (2026-12-13): who stands out there at dusk, ahead
+ *                    and behind, a small one beside a tall one, one that
+ *                    has given up seen from behind, a burning stick's
+ *                    pool with one of them stopped at its edge, the hand
+ *                    with the log half way out and over the fire, the
+ *                    glimpse at the loss, and the morning
  *   map.png          the place from above: every trunk, the tent, the
  *                    fire's full circle, the clearing, how far the beam
  *                    holds, and the band the figures start in
@@ -61,6 +68,10 @@ const { createAirView } = await import('../www/nightmare/js/airview.js');
 const { poseOf, POSES } = await import('../www/nightmare/js/carving.js');
 const { stageProof, NO_QA } = await import('../www/nightmare/js/qa.js');
 const { createPerson } = await import('../www/shared/js/people-1.0.0.js');
+const NT = await import('../www/nightmare/js/night.js');
+const { glimpseFrame } = await import('../www/nightmare/js/finale.js');
+const { createHandView } = await import('../www/nightmare/js/handview.js');
+const { createBrandView } = await import('../www/nightmare/js/brandview.js');
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const OUT = path.join(ROOT, 'specs', 'nightmare', 'previews');
@@ -83,7 +94,9 @@ function buildWorld() {
     const watchers = createWatcherView(built.scene, C);
     const fire = createFireView(built.scene, C);
     const air = createAirView(built.scene, C, { woods });
-    return { built, woods, woodsView, watchers, fire, air };
+    const hand = createHandView(built.scene, C);
+    const sticks = createBrandView(built.scene, C);
+    return { built, woods, woodsView, watchers, fire, air, hand, sticks };
 }
 
 /** The lights in the scene, as the rasterizer takes them. */
@@ -101,7 +114,7 @@ function lightsOf(built) {
             penumbraCos: Math.cos(torch.angle * (1 - torch.penumbra)), shadow: torch.castShadow, near: C.torch.shadow.near
         });
     }
-    for (const point of [fire, flare]) {
+    for (const point of [fire, flare, ...built.brands]) {
         if (point.intensity <= 0) continue;
         lights.push({ type: 'point', position: point.getWorldPosition(new THREE.Vector3()).toArray(), color: strength(point), cutoff: point.distance, decay: point.decay });
     }
@@ -120,11 +133,25 @@ function ambientOf(built) {
     };
 }
 
-/** The sky behind everything, for a camera: the dome's own gradient. */
-function skyOf(built, camera) {
-    const low = new THREE.Color(C.night.sky.horizon);
-    const high = new THREE.Color(C.night.sky.zenith);
-    const gain = built.sky.material.color.r;
+/** The sky behind everything, for a camera: the dome's own gradient, and
+ *  with `morning` of the day in it (stage.js `setMorning`). */
+function skyOf(built, camera, morning = 0, gained = null) {
+    const gain = gained === null ? built.sky.material.color.r : gained;
+    const day = C.night.morning.sky;
+    const mixTo = (night, to) => new THREE.Color(night).multiplyScalar(morning > 0 ? gain * (1 - morning) : 1)
+        .add(new THREE.Color(to).multiplyScalar(morning));
+    const low = mixTo(C.night.sky.horizon, day.horizon);
+    const high = mixTo(C.night.sky.zenith, day.zenith);
+    if (morning > 0) {
+        const ray = new THREE.Vector3();
+        const mixed = new THREE.Color();
+        const srgb = (v) => Math.round(Math.min(1, LT.toSrgb(v)) * 255);
+        return (x, y) => {
+            ray.set(x * 2 - 1, 1 - y * 2, 0.5).unproject(camera).sub(camera.position).normalize();
+            mixed.copy(low).lerp(high, skyRise(ray.y));
+            return [srgb(mixed.r), srgb(mixed.g), srgb(mixed.b)];
+        };
+    }
     const ray = new THREE.Vector3();
     const mixed = new THREE.Color();
     const srgb = (v) => Math.round(LT.toSrgb(v) * 255);
@@ -153,6 +180,16 @@ function shoot(world, staged, w, h, { fill = true } = {}) {
     built.setDusk(staged.dusk || 0);
     built.setBrightness(staged.brightness === undefined ? C.night.brightness.start : staged.brightness);
     built.setFlash(staged.flash ? 1 : 0);
+    // What a visitor can do (2026-12-13): burning sticks, lit by the rule
+    // and drawn where they lie, the hand as far out as `hand` says, and
+    // the morning as far up as `morning` says.
+    const sticks = staged.sticks || [];
+    built.setBrands(LT.lightFrom({ brands: sticks.filter((stick) => stick.landed) }, C).brands);
+    world.sticks.update(sticks, 0, { still: true });
+    world.hand.reset();
+    if (staged.hand) world.hand.update(0, { feed: staged.hand, fuel: staged.fuel });
+    const dawnGain = C.night.brightness.start * C.night.dusk.sky;
+    built.setMorning(staged.morning || 0);
     world.watchers.place(staged.figures);
     world.fire.update(0, staged.fuel, { still: true });
     // The dust and the moths, a few seconds into their drift, lit by the
@@ -163,7 +200,7 @@ function shoot(world, staged, w, h, { fill = true } = {}) {
     });
     built.scene.updateMatrixWorld(true);
     return render(built.scene, camera, w, h, {
-        bg: skyOf(built, camera),
+        bg: skyOf(built, camera, staged.morning || 0, staged.morning ? dawnGain : null),
         lights: lightsOf(built),
         ambient: ambientOf(built),
         fade: { near: built.fade.near, far: built.fade.far, eye: camera.position.toArray() },
@@ -325,6 +362,50 @@ async function drawDusk(world) {
     console.log(`dusk: home at dusk, behind at dusk, half gone, night (the flashlight on in all four), then the brightness check at its least, its start, half way up and its most -> ${file}`);
 }
 
+// ---- play.png --------------------------------------------------------------------
+
+/** What a visitor can do about them, and the two endings (2026-12-13). */
+async function drawPlay(world) {
+    const H = 420;
+    const w = Math.round(H * WIDE);
+    const home = { ...frameOf(world, 'home'), fuel: C.fuel.start, torch: true };
+    // The night's own posts, for a seed, as the welcome card has them.
+    const night = NT.createNight(C, 'easy', { seed: 47, woods: world.woods });
+    const posts = NT.standing(night);
+    const ahead = posts[1];
+    const dusk = { ...home, dusk: 1, figures: posts };
+    const at = (range, degrees, extra = {}) => ({
+        x: Math.sin(degrees * DEG) * range, z: -Math.cos(degrees * DEG) * range, pose: 'stand', leg: null, seed: 1009, size: 1, away: false, ...extra
+    });
+    const dark = { ...home, dusk: 0, fuel: 0.35, figures: [] };
+    // A stick lying eight meters out to the left of the fire, and one of
+    // them stopped at the edge of its light.
+    const stick = { id: 1, x: Math.sin(-40 * DEG) * 8, z: -Math.cos(-40 * DEG) * 8, landed: true, left: 0.9, from: { x: 0, y: 1, z: 0 }, air: 9 };
+    const edge = LT.brandCircle(stick.left, C) + 0.5;
+    const stopped = { ...at(8 + edge, -40), pose: 'lean', seed: 2027 };
+    // The loss: the view as the glimpse puts it.
+    const G = glimpseFrame({ yaw: -100 * DEG, pitch: 0 }, C);
+    const E = C.ending.lost;
+    // The morning: three of them in the camp, where first light found them.
+    const camp = [at(3.2, -28, { pose: 'reach', seed: 1009 }), at(5.5, 22, { pose: 'lean', seed: 2027 }), at(8, -4, { pose: 'tilt', seed: 3041, size: C.watch.kinds.small.size })];
+    const cells = [
+        dusk,
+        { ...dusk, yaw: Math.atan2(ahead.x, -ahead.z), pitch: 2 * DEG },
+        { ...dusk, yaw: Math.atan2(posts[0].x, -posts[0].z), pitch: 2 * DEG },
+        { ...dark, yaw: 60 * DEG, pitch: 0, figures: [at(9, 56), at(9, 65, { size: C.watch.kinds.small.size, seed: 3041 })] },
+        { ...dark, yaw: 60 * DEG, pitch: 0, figures: [at(9, 56, { away: true }), at(13, 66, { away: true, pose: 'lean', seed: 2027 })] },
+        { ...dark, yaw: -40 * DEG, pitch: -6 * DEG, torch: false, sticks: [stick], figures: [stopped] },
+        { ...dark, yaw: -40 * DEG, pitch: -6 * DEG, sticks: [stick], figures: [stopped] },
+        { ...dark, pitch: -24 * DEG, hand: 0.5 },
+        { ...dark, pitch: -24 * DEG, hand: 1 },
+        { ...dark, yaw: G.yaw, pitch: G.pitch, fuel: 0, dim: E.dim, figures: [{ ...G.figure, leg: null, seed: 1009, size: 1, away: false }] },
+        { ...home, dusk: 1, morning: 1, fuel: 0.3, figures: camp },
+        { ...home, dusk: 1, morning: 0.5, fuel: 0.3, figures: camp }
+    ].map((frame) => shoot(world, frame, w, H));
+    const file = await writeSheet('play.png', cells, w, H, 3);
+    console.log(`play: the posts at dusk from home, one of them ahead, the one behind / a small one beside a tall one, two that have given up (from behind), a stick's pool by its own light / the same under the flashlight, the hand half way, the hand over the fire / the glimpse, the morning, the morning half risen -> ${file}`);
+}
+
 // ---- camp.png --------------------------------------------------------------------
 
 async function drawCamp(world) {
@@ -461,5 +542,6 @@ if (want('camp')) await drawCamp(world);
 if (want('night')) await drawNight(world);
 if (want('air')) await drawAir(world);
 if (want('dusk')) await drawDusk(world);
+if (want('play')) await drawPlay(world);
 if (want('full')) await drawFull(world);
 console.log(`done in ${((Date.now() - started) / 1000).toFixed(1)} s`);

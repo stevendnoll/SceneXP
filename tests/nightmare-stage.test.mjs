@@ -21,6 +21,9 @@ const W = await import('../www/nightmare/js/woods.js');
 const WV = await import('../www/nightmare/js/woodsview.js');
 const FV = await import('../www/nightmare/js/fireview.js');
 const { createWatcherView, facingOf } = await import('../www/nightmare/js/watcherview.js');
+const HV = await import('../www/nightmare/js/handview.js');
+const BV = await import('../www/nightmare/js/brandview.js');
+const B = await import('../www/nightmare/js/brands.js');
 
 const DEG = Math.PI / 180;
 
@@ -30,6 +33,8 @@ let woods;
 let woodsView;
 let watchers;
 let fireView;
+let hand;
+let sticks;
 
 /** three.js's falloff, written out from its shader (tests/nightmare-light
  *  holds the text), for reading a light object back. */
@@ -65,6 +70,8 @@ beforeAll(async () => {
     woodsView = WV.createWoodsView(built.scene, C, woods);
     watchers = createWatcherView(built.scene, C);
     fireView = FV.createFireView(built.scene, C);
+    hand = HV.createHandView(built.scene, C);
+    sticks = BV.createBrandView(built.scene, C);
 });
 
 afterAll(() => {
@@ -567,5 +574,520 @@ describe('what is built into the scene', () => {
         expect(eye.opacity).toBeCloseTo(0.6, 12);
         watchers.setShine(0);
         expect(eye.visible).toBe(false);
+    });
+});
+
+describe('WHAT A VISITOR CAN DO ABOUT THEM, IN THE SCENE (2026-12-13)', () => {
+    test('AN UNSTEADY HAND LEANS THE BEAM ITSELF: the light thrown is still exactly the rule\'s, so what is lit is what is held', () => {
+        const sway = { x: 0.7 * DEG, y: -0.45 * DEG };
+        built.setSway(sway);
+        const lean = L.swayLocal(sway);
+        const aimed = built.torch.target.position.clone().sub(built.torch.position);
+        expect(aimed.x).toBeCloseTo(lean.x, 12);
+        expect(aimed.y).toBeCloseTo(lean.y, 12);
+        expect(aimed.z).toBeCloseTo(lean.z, 12);
+        // To the right and down, as asked, and still one meter from the hand.
+        expect(aimed.x).toBeGreaterThan(0);
+        expect(aimed.y).toBeLessThan(0);
+        expect(aimed.length()).toBeCloseTo(1, 12);
+        let moved = 0;
+        for (const [yaw, pitch] of [[0, 0], [35, 4], [-120, -18], [178, 22]]) {
+            S.aimCamera(built.camera, yaw * DEG, pitch * DEG);
+            built.scene.updateMatrixWorld(true);
+            const view = { yaw: yaw * DEG, pitch: pitch * DEG, sway };
+            const from = L.torchPlace(view.yaw, view.pitch, C);
+            for (const [d, off, up] of [[2, 0, 0], [9, 4, 2], [18, 9, -3], [30, 11.5, 1], [36, 0, 0], [20, -10, 5], [25, 12.6, 0]]) {
+                const axis = L.aimDirection(view.yaw + off * DEG, view.pitch + up * DEG);
+                const p = { x: from.x + axis.x * d, y: from.y + axis.y * d, z: from.z + axis.z * d };
+                const drawn = spotLightAt(built.torch, p);
+                expect(drawn).toBeCloseTo(L.beamAt(p, view, C), 9);
+                // And it is NOT the steady beam's: the lean is real.
+                if (Math.abs(drawn - L.beamAt(p, { yaw: view.yaw, pitch: view.pitch }, C)) > 1e-4) moved += 1;
+            }
+        }
+        expect(moved).toBeGreaterThan(8);
+        // A steady hand again, by no sway or by none given.
+        built.setSway({ x: 0, y: 0 });
+        expect(built.torch.target.position.clone().sub(built.torch.position).distanceTo(new THREE.Vector3(0, 0, -1))).toBeLessThan(1e-12);
+        built.setSway({ x: 0.01, y: 0.01 });
+        built.setSway(null);
+        expect(built.torch.target.position.clone().sub(built.torch.position).distanceTo(new THREE.Vector3(0, 0, -1))).toBeLessThan(1e-12);
+        S.aimCamera(built.camera, 0, 0);
+    });
+
+    test('A BURNING STICK IS A LIGHT IN THE SCENE, AND IT IS THE RULE\'S: as many as may burn, dark until one lands', () => {
+        const K = C.brand;
+        expect(built.brands).toHaveLength(K.most);
+        for (const light of built.brands) {
+            expect(light.isPointLight).toBe(true);
+            expect(light.intensity).toBe(0);
+            expect(light.distance).toBe(K.cutoff);
+            expect(light.decay).toBe(K.decay);
+            expect(light.color.getHex()).toBe(K.color);
+            expect(light.castShadow).toBe(false);
+        }
+        const burning = [{ x: 5, z: -6, left: 0.8 }, { x: -3, z: -7, left: 0.3 }];
+        const lit = L.lightFrom({ torch: false, fuel: 0, brands: burning }, C);
+        built.setBrands(lit.brands);
+        built.scene.updateMatrixWorld(true);
+        const sum = (p) => built.brands.reduce((total, light) => total + pointLightAt(light, p), 0);
+        for (const p of [{ x: 5, y: 1.9, z: -8 }, { x: 1, y: 0.4, z: -6.5 }, { x: -3, y: 2.3, z: -9 }, { x: -6, y: 1, z: -7 }, { x: 5, y: 0, z: -6 }, { x: 20, y: 1, z: 4 }]) {
+            expect(sum(p)).toBeCloseTo(L.lightWith(p, lit, C), 9);
+        }
+        // At the edge of its own circle a stick's light is the holding level.
+        const edge = L.brandCircle(0.8, C);
+        expect(pointLightAt(built.brands[0], { x: 5 + edge, y: K.lamp, z: -6 })).toBeCloseTo(C.light.hold, 9);
+        // Its light is over the stick, so the ground round it is lit: at the
+        // stick's own height the light ran along the ground and lit none of it.
+        expect(built.brands[0].position.toArray()).toEqual([5, K.lamp, -6]);
+        const down = Math.atan2(K.lamp, 1.5) / DEG;
+        expect(down).toBeGreaterThan(15);
+        // One burned out: the other keeps its light, and the spare is dark.
+        built.setBrands([lit.brands[1]]);
+        expect(built.brands[0].intensity).toBe(L.brandIntensity(0.3, C));
+        expect(built.brands[0].position.toArray()).toEqual([-3, K.lamp, -7]);
+        expect(built.brands[1].intensity).toBe(0);
+        built.setBrands([]);
+        expect(built.brands.every((light) => light.intensity === 0)).toBe(true);
+        built.setBrands(lit.brands);
+        built.setBrands(null);
+        expect(built.brands.every((light) => light.intensity === 0)).toBe(true);
+    });
+
+    test('MORNING IS THE LAST LIGHT TURNED ALL THE WAY UP: the fill, the sky and how far the eye sees, and still no lamp', () => {
+        const N = C.night;
+        const M = N.morning;
+        const torch = built.torch.intensity;
+        const fire = built.fire.intensity;
+        const colors = built.sky.geometry.attributes.color;
+        const night = Array.from(colors.array);
+        built.setDusk(1);
+        const dusk = { fill: built.fill.intensity, near: built.fade.near, far: built.fade.far };
+        // It rises from the last light, so nothing in it steps down on the way.
+        let last = { ...dusk };
+        for (let rise = 0.1; rise <= 1.0001; rise += 0.1) {
+            built.setMorning(rise);
+            expect(built.fill.intensity).toBeGreaterThan(last.fill);
+            expect(built.fade.near).toBeGreaterThan(last.near);
+            expect(built.fade.far).toBeGreaterThan(last.far);
+            last = { fill: built.fill.intensity, near: built.fade.near, far: built.fade.far };
+        }
+        built.setMorning(1);
+        expect(built.fill.intensity).toBeCloseTo(N.fill.intensity * M.fill, 12);
+        expect(built.fade.near).toBeCloseTo(M.near, 12);
+        expect(built.fade.far).toBeCloseTo(M.far, 12);
+        // The day's own sky, corner by corner, and nothing multiplying it.
+        expect(built.sky.material.color.r).toBe(1);
+        const high = new THREE.Color(M.sky.zenith);
+        const low = new THREE.Color(M.sky.horizon);
+        const position = built.sky.geometry.attributes.position;
+        const mixed = new THREE.Color();
+        for (let i = 0; i < position.count; i += 7) {
+            mixed.copy(low).lerp(high, S.skyRise(position.getY(i) / N.sky.radius));
+            expect(colors.getX(i)).toBeCloseTo(mixed.r, 6);
+            expect(colors.getY(i)).toBeCloseTo(mixed.g, 6);
+            expect(colors.getZ(i)).toBeCloseTo(mixed.b, 6);
+        }
+        // The fill has gone from the night's cold blue most of the way to gray.
+        const cold = new THREE.Color(N.fill.sky);
+        const gray = new THREE.Color(M.gray);
+        expect(built.fill.color.r).toBeCloseTo(cold.r + (gray.r - cold.r) * M.tint, 9);
+        expect(built.fill.color.b).toBeCloseTo(cold.b + (gray.b - cold.b) * M.tint, 9);
+        // It holds nobody: the lamps the rule counts are untouched.
+        expect(built.torch.intensity).toBe(torch);
+        expect(built.fire.intensity).toBe(fire);
+        // Each number is at least dusk's, as the config says it must be.
+        expect(M.fill).toBeGreaterThan(N.dusk.fill);
+        expect(M.near).toBeGreaterThan(N.dusk.near);
+        expect(M.far).toBeGreaterThan(N.dusk.far);
+        expect(M.far).toBeLessThanOrEqual(C.lens.far);
+        // Half way up, the sky is between the two, and brighter than dusk's.
+        built.setMorning(0.5);
+        let top = 0;
+        for (let i = 0; i < position.count; i++) if (position.getY(i) > position.getY(top)) top = i;
+        expect(colors.getZ(top)).toBeGreaterThan(night[top * 3 + 2] * N.dusk.sky * 0.5);
+        expect(colors.getZ(top)).toBeLessThan(high.b);
+        // AND THE NEXT NIGHT IS A NIGHT AGAIN, exactly.
+        built.setMorning(0);
+        built.setDusk(0);
+        expect(Array.from(colors.array)).toEqual(night);
+        expect(built.sky.material.color.r).toBeCloseTo(1, 12);
+        expect(built.fill.intensity).toBeCloseTo(N.fill.intensity, 12);
+        expect(built.fill.color.getHex()).toBe(new THREE.Color(N.fill.sky).getHex());
+        expect(built.fade.near).toBe(N.fade.near);
+        expect(built.fade.far).toBe(N.fade.far);
+        // Held to its range.
+        built.setMorning(4);
+        expect(built.fill.intensity).toBeCloseTo(N.fill.intensity * M.fill, 12);
+        built.setMorning(-1);
+        expect(built.fill.intensity).toBeCloseTo(N.fill.intensity, 12);
+    });
+
+    test('A SMALL ONE IS THE SAME CUT AT ITS OWN HEIGHT, plainly one of them, and a figure that says no size is full size', () => {
+        const small = C.watch.kinds.small.size;
+        const a = W.pointAt(0.3, 10);
+        const b = W.pointAt(0.5, 10);
+        watchers.place([
+            { ...a, pose: 'stand', leg: null, seed: 1009 },
+            { ...b, pose: 'stand', leg: null, seed: 1009, size: small },
+            { ...b, pose: 'stand', leg: null, seed: 1009, size: 1 }
+        ]);
+        const [tall, little, whole] = watchers.group.children.map((mesh) => mesh.geometry);
+        expect(whole).toBe(tall);
+        expect(little).not.toBe(tall);
+        tall.computeBoundingBox();
+        little.computeBoundingBox();
+        const spanOf = (box, axis) => box.max[axis] - box.min[axis];
+        expect(tall.boundingBox.max.y).toBeCloseTo(C.figure.height, 1);
+        expect(little.boundingBox.max.y / tall.boundingBox.max.y).toBeCloseTo(small, 2);
+        // The same proportions: as much narrower as it is shorter.
+        expect(spanOf(little.boundingBox, 'x') / spanOf(tall.boundingBox, 'x')).toBeCloseTo(small, 1);
+        expect(little.attributes.position.count).toBe(tall.attributes.position.count);
+        // About the height of a child, where the others are a head over anyone.
+        expect(little.boundingBox.max.y).toBeGreaterThan(1.1);
+        expect(little.boundingBox.max.y).toBeLessThan(1.6);
+        watchers.place([]);
+    });
+
+    test('ONE THAT HAS GIVEN UP HAS ITS BACK TO THE SEAT, and one that comes again is facing it', () => {
+        const spot = W.pointAt(-1.2, 14);
+        const figure = { ...spot, pose: 'lean', leg: 'left', seed: 2027 };
+        watchers.place([{ ...figure, away: true }]);
+        const mesh = watchers.group.children[0];
+        const turn = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+        expect(Math.abs(turn(mesh.rotation.y, facingOf(spot.x, spot.z)))).toBeCloseTo(Math.PI, 12);
+        // Its front is turned to the woods: the way it faces, in the world.
+        built.scene.updateMatrixWorld(true);
+        const front = new THREE.Vector3(0, 0, 1).transformDirection(mesh.matrixWorld);
+        const outward = new THREE.Vector3(spot.x, 0, spot.z).normalize();
+        expect(front.dot(outward)).toBeCloseTo(1, 9);
+        watchers.place([{ ...figure, away: false }]);
+        expect(mesh.rotation.y).toBeCloseTo(facingOf(spot.x, spot.z), 12);
+        built.scene.updateMatrixWorld(true);
+        expect(new THREE.Vector3(0, 0, 1).transformDirection(mesh.matrixWorld).dot(outward)).toBeCloseTo(-1, 9);
+        watchers.place([]);
+    });
+
+    test('EACH HAS ITS OWN EYES: the one being stared down glints, and the one beside it does not', () => {
+        const spots = [W.pointAt(0.4, 12), W.pointAt(-2.1, 6), W.pointAt(3.0, 20)];
+        watchers.place(spots.map((spot, i) => ({ ...spot, pose: 'stand', leg: null, seed: 1009 + i })));
+        const meshes = watchers.group.children.slice(0, 3);
+        meshes.forEach((mesh, i) => {
+            expect(mesh.material[2]).toBe(watchers.eyes[i]);
+            expect(mesh.material[2].isMeshBasicMaterial).toBe(true);
+            // The wood is shared, the eyes are not.
+            expect(mesh.material[0]).toBe(meshes[0].material[0]);
+        });
+        expect(new Set(meshes.map((mesh) => mesh.material[2])).size).toBe(3);
+        watchers.glint([0, 0.7, 0]);
+        expect(watchers.eyes.slice(0, 3).map((eye) => eye.visible)).toEqual([false, true, false]);
+        expect(watchers.eyes[1].opacity).toBeCloseTo(0.7, 12);
+        // Held to what an eye can show, and a missing level is none.
+        watchers.glint([3, -1]);
+        expect(watchers.eyes[0].opacity).toBe(1);
+        expect(watchers.eyes.slice(0, 3).map((eye) => eye.visible)).toEqual([true, false, false]);
+        watchers.glint(null);
+        expect(watchers.eyes.every((eye) => !eye.visible)).toBe(true);
+        // The look proof's one switch still lights every eye, and puts them out.
+        watchers.setShine(0.6);
+        expect(watchers.eyes.slice(0, 3).every((eye) => eye.visible && Math.abs(eye.opacity - 0.6) < 1e-12)).toBe(true);
+        watchers.setShine(0);
+        expect(watchers.eyes.every((eye) => !eye.visible)).toBe(true);
+        watchers.place([]);
+    });
+});
+
+describe('THE HAND THAT PUTS THE LOG ON (handview.js)', () => {
+    const H = C.hand;
+    const P = C.camp.woodpile;
+    const under = P.radius + H.palm.thick / 2;
+
+    test('it goes from the visitor\'s left side out toward the fire, eased, lifted a little on the way, and stops short of it', () => {
+        expect(HV.handAt(0, H)).toEqual(H.rest);
+        const out = HV.handAt(1, H);
+        expect(out.x).toBeCloseTo(H.over.x, 12);
+        expect(out.y).toBeCloseTo(H.over.y, 12);
+        expect(out.z).toBeCloseTo(H.over.z, 12);
+        let last = HV.handAt(0, H);
+        for (let k = 0.05; k <= 1.0001; k += 0.05) {
+            const at = HV.handAt(k, H);
+            // Always on the left, the flashlight being in the right.
+            expect(at.x).toBeLessThan(0);
+            expect(at.z).toBeLessThan(last.z);
+            last = at;
+        }
+        expect(C.torch.hand.x).toBeGreaterThan(0);
+        const half = HV.handAt(0.5, H);
+        expect(half.y).toBeCloseTo((H.rest.y + H.over.y) / 2 + H.lift, 12);
+        // Eased: slow to start and slow to arrive.
+        expect(HV.handAt(0.1, H).z - H.rest.z).toBeGreaterThan((H.over.z - H.rest.z) * 0.05);
+        expect(H.over.z - HV.handAt(0.9, H).z).toBeGreaterThan((H.over.z - H.rest.z) * 0.05);
+        // AN ARM'S LENGTH AND NO MORE: the fire is farther off than that,
+        // which is why the hold ends with a toss.
+        const reach = Math.hypot(H.over.x - H.anchor.x, H.over.y - H.anchor.y, H.over.z - H.anchor.z);
+        expect(reach).toBeLessThan(1.05);
+        expect(reach).toBeGreaterThan(0.6);
+        expect(Math.hypot(C.fire.at.x - H.over.x, C.fire.at.z - H.over.z)).toBeGreaterThan(0.5);
+        // At rest it is under the view: low, and behind where the eye looks.
+        expect(H.rest.y).toBeLessThan(C.seat.eyeHeight - 0.5);
+    });
+
+    test('the toss is an arc from the hand to the fire, and it ends in the fire', () => {
+        const from = { x: -0.1, y: 0.7, z: -0.9 };
+        const to = C.fire.at;
+        expect(HV.tossAt(0, from, to, H)).toEqual({ ...from, done: false });
+        expect(HV.tossAt(H.toss, from, to, H)).toEqual({ x: to.x, y: to.y, z: to.z, done: true });
+        expect(HV.tossAt(H.toss * 3, from, to, H)).toEqual({ x: to.x, y: to.y, z: to.z, done: true });
+        const mid = HV.tossAt(H.toss / 2, from, to, H);
+        expect(mid.y).toBeCloseTo((from.y + to.y) / 2 + H.arc, 12);
+        expect(mid.done).toBe(false);
+        // Quick: a log does not hang in the air.
+        expect(H.toss).toBeLessThanOrEqual(0.6);
+    });
+
+    test('IT IS THE HOLD, DRAWN: out as far as the log has got, with the log under it and the sleeve back to the visitor', () => {
+        hand.reset();
+        expect(hand.group.visible).toBe(false);
+        expect(hand.log.visible).toBe(false);
+        expect(hand.update(1 / 60, { feed: 0 })).toBe(0);
+        expect(hand.group.visible).toBe(false);
+        for (const feed of [0.2, 0.5, 0.85]) {
+            expect(hand.update(1 / 60, { feed })).toBe(feed);
+            const at = HV.handAt(feed, H);
+            expect(hand.group.visible).toBe(true);
+            expect(hand.group.position.toArray()).toEqual([at.x, at.y, at.z]);
+            expect(hand.state.holding).toBe(true);
+            // The log is in it: under the palm, across the hand.
+            expect(hand.log.visible).toBe(true);
+            expect(hand.log.position.x).toBe(at.x);
+            expect(hand.log.position.y).toBeCloseTo(at.y - under, 12);
+            expect(hand.log.position.z).toBeCloseTo(at.z + H.palm.length / 2, 12);
+            // The sleeve runs from the wrist to the visitor's own side.
+            built.scene.updateMatrixWorld(true);
+            const end = new THREE.Vector3(0, 0, -1).applyMatrix4(hand.sleeve.matrixWorld);
+            expect(end.x).toBeCloseTo(H.anchor.x, 9);
+            expect(end.y).toBeCloseTo(H.anchor.y, 9);
+            expect(end.z).toBeCloseTo(H.anchor.z, 9);
+            // And the palm is ahead of the wrist, toward the fire.
+            const palm = hand.palm.getWorldPosition(new THREE.Vector3());
+            expect(palm.distanceTo(new THREE.Vector3(H.anchor.x, H.anchor.y, H.anchor.z))).toBeGreaterThan(end.distanceTo(hand.group.position));
+        }
+        // It is a picture: it throws no shadow into the beam.
+        for (const part of [hand.sleeve, hand.palm, hand.log]) expect(part.castShadow).toBe(false);
+    });
+
+    test('LET GO EARLY AND IT COMES BACK WITH THE LOG STILL IN IT, and a hold begun again does not jerk it', () => {
+        hand.reset();
+        hand.update(1 / 60, { feed: 0.6 });
+        const dt = 1 / 60;
+        let out = 0.6;
+        let frames = 0;
+        while (out > 0.3) {
+            const now = hand.update(dt, { feed: 0 });
+            expect(now).toBeCloseTo(Math.max(0, out - dt / H.back), 12);
+            expect(hand.log.visible).toBe(true);
+            out = now;
+            frames += 1;
+        }
+        // A hold begun again while it is on its way back: it goes on from
+        // where it is, and is not thrown back to the start.
+        expect(hand.update(dt, { feed: 0.02 })).toBe(out);
+        expect(hand.update(dt, { feed: 0.5 })).toBe(0.5);
+        // All the way back, it is put away, log and all.
+        for (let i = 0; i < 120; i++) hand.update(dt, { feed: 0 });
+        expect(hand.state.out).toBe(0);
+        expect(hand.group.visible).toBe(false);
+        expect(hand.log.visible).toBe(false);
+        expect(hand.state.holding).toBe(false);
+        expect(frames).toBeGreaterThan(3);
+        // The whole way back is a third of a second or so.
+        expect(H.back).toBeLessThanOrEqual(0.5);
+    });
+
+    test('THE HOLD DONE, THE LOG LEAVES THE HAND AND FALLS INTO THE FIRE, and the hand goes back empty', () => {
+        hand.reset();
+        hand.update(1 / 60, { feed: 0.98 });
+        hand.update(1 / 60, { fed: true });
+        expect(hand.state.out).toBe(1);
+        expect(hand.state.holding).toBe(false);
+        expect(hand.log.visible).toBe(true);
+        const from = hand.log.position.clone();
+        const over = HV.handAt(1, H);
+        // It leaves from under the palm with the hand all the way out, and
+        // is one frame on its way already.
+        const left = { x: over.x, y: over.y - under, z: over.z + H.palm.length / 2 };
+        const first = HV.tossAt(1 / 60, left, C.fire.at, H);
+        expect(from.distanceTo(new THREE.Vector3(first.x, first.y, first.z))).toBeLessThan(1e-9);
+        const dt = 1 / 60;
+        const fire = new THREE.Vector3(C.fire.at.x, C.fire.at.y, C.fire.at.z);
+        let far = from.distanceTo(fire);
+        let frames = 0;
+        let lastSeen = null;
+        let out = 1;
+        while (hand.log.visible && frames < 200) {
+            const now = hand.update(dt, { feed: 0 });
+            // The hand is already on its way back, and it is empty. (It is
+            // home before the log lands: the log is in the air by itself.)
+            if (out > 0) expect(now).toBeLessThan(out);
+            else expect(now).toBe(0);
+            expect(hand.state.holding).toBe(false);
+            out = now;
+            if (hand.log.visible) {
+                const d = hand.log.position.distanceTo(fire);
+                expect(d).toBeLessThan(far + 0.03);
+                far = Math.min(far, d);
+                lastSeen = hand.log.position.clone();
+                // It tumbles as it goes.
+                expect(hand.log.rotation.x).toBeGreaterThan(0);
+            }
+            frames += 1;
+        }
+        // In the air for the toss's own time, to the frame.
+        expect(Math.abs((frames + 1) * dt - H.toss)).toBeLessThanOrEqual(dt + 1e-9);
+        expect(lastSeen.distanceTo(fire)).toBeLessThan(0.2);
+        expect(hand.state.tossed).toBe(null);
+        for (let i = 0; i < 60; i++) hand.update(dt, { feed: 0 });
+        expect(hand.group.visible).toBe(false);
+        expect(hand.log.visible).toBe(false);
+    });
+
+    test('IT IS SEEN BY THE FIRE\'S GLOW: warm, by how well the fire burns, and faint but there with the fire out', () => {
+        const G = H.glow;
+        expect(HV.glowOf(1, H)).toBe(1);
+        expect(HV.glowOf(0, H)).toBe(G.least);
+        expect(HV.glowOf(undefined, H)).toBe(G.least);
+        expect(HV.glowOf(7, H)).toBe(1);
+        let last = HV.glowOf(0, H);
+        for (let fuel = 0.05; fuel <= 1.0001; fuel += 0.05) {
+            expect(HV.glowOf(fuel, H)).toBeGreaterThan(last);
+            last = HV.glowOf(fuel, H);
+        }
+        expect(G.least).toBeGreaterThan(0.05);
+        expect(G.least).toBeLessThan(0.3);
+        hand.reset();
+        hand.update(1 / 60, { feed: 0.5, fuel: 1 });
+        const parts = [[hand.sleeve.material, H.sleeve.color, G.sleeve], [hand.palm.material, H.palm.color, G.palm], [hand.log.material, P.color, G.log]];
+        const tint = new THREE.Color(0xffffff).lerp(new THREE.Color(C.fire.color), G.warm);
+        const full = parts.map(([material, color, share]) => {
+            const own = new THREE.Color(color);
+            expect(material.isMeshLambertMaterial).toBe(true);
+            expect(material.emissive.r).toBeCloseTo(own.r * tint.r * share, 9);
+            expect(material.emissive.g).toBeCloseTo(own.g * tint.g * share, 9);
+            expect(material.emissive.b).toBeCloseTo(own.b * tint.b * share, 9);
+            // Warmer than its own color: it is firelight.
+            expect(material.emissive.r / material.emissive.b).toBeGreaterThan((own.r / own.b) * 1.5);
+            // Seen, and never a lamp: under the brightness of a lit thing.
+            expect(material.emissive.r).toBeGreaterThan(0.02);
+            expect(material.emissive.r).toBeLessThan(0.6);
+            return material.emissive.r;
+        });
+        // A low fire shows less of it, and a dead one the least.
+        hand.update(1 / 60, { feed: 0.5, fuel: 0.25 });
+        parts.forEach(([material], i) => expect(material.emissive.r).toBeCloseTo(full[i] * HV.glowOf(0.25, H), 2));
+        hand.update(1 / 60, { feed: 0.5, fuel: 0 });
+        parts.forEach(([material], i) => {
+            expect(material.emissive.r).toBeCloseTo(full[i] * G.least, 9);
+            expect(material.emissive.r).toBeGreaterThan(0);
+        });
+        hand.reset();
+    });
+});
+
+describe('THE BURNING STICKS, DRAWN (brandview.js)', () => {
+    const K = C.brand;
+    const thrown = () => {
+        const list = [];
+        const fire = { fuel: 1, out: false };
+        B.throwBrand(list, fire, { yaw: 0.4, pitch: -0.2 }, C, woods);
+        return list;
+    };
+
+    test('as many as may burn at once, put away until one is thrown', () => {
+        expect(sticks.sticks).toHaveLength(K.most);
+        sticks.update([], 0);
+        expect(sticks.sticks.every((drawn) => !drawn.one.visible)).toBe(true);
+        sticks.update(null, 0);
+        expect(sticks.sticks.every((drawn) => !drawn.one.visible)).toBe(true);
+        // The flame is unlit, as the fire's flames are, and the stick is not.
+        for (const drawn of sticks.sticks) {
+            expect(drawn.flame.material.isMeshBasicMaterial).toBe(true);
+            expect(drawn.stick.material.isMeshLambertMaterial).toBe(true);
+            expect(drawn.flame.material.depthWrite).toBe(false);
+        }
+    });
+
+    test('IT IS WHERE THE RULE HAS IT: turning end over end on the way out, burning, then lying still where it landed', () => {
+        const list = thrown();
+        const brand = list[0];
+        let turned = 0;
+        let lastY = null;
+        let peak = 0;
+        for (let t = 0; t < K.flight - 1e-9; t += 1 / 60) {
+            sticks.update(list, t);
+            const drawn = sticks.sticks[0];
+            const at = B.brandAt(brand, C);
+            expect(drawn.one.visible).toBe(true);
+            expect(drawn.one.position.toArray()).toEqual([at.x, at.y, at.z]);
+            expect(drawn.one.rotation.z).toBeGreaterThanOrEqual(turned);
+            turned = drawn.one.rotation.z;
+            // Alight from the moment it leaves the hand.
+            expect(drawn.flame.visible).toBe(true);
+            expect(drawn.flame.scale.x).toBeGreaterThan(0.8);
+            peak = Math.max(peak, at.y);
+            lastY = at.y;
+            B.stepBrands(list, 1 / 60, C);
+        }
+        expect(turned).toBeGreaterThan(Math.PI * 2);
+        expect(peak).toBeGreaterThan(C.seat.eyeHeight);
+        expect(lastY).toBeLessThan(peak);
+        B.stepBrands(list, 1 / 30, C);
+        expect(brand.landed).toBe(true);
+        sticks.update(list, 1);
+        const drawn = sticks.sticks[0];
+        expect(drawn.one.position.toArray()).toEqual([brand.x, K.height, brand.z]);
+        expect(drawn.one.rotation.z).toBe(0);
+        // It lies ON the ground: not sunk into it and not floating over it.
+        expect(K.height - K.stick.radius).toBeGreaterThanOrEqual(0);
+        expect(K.height - K.stick.radius).toBeLessThan(0.05);
+        expect(sticks.sticks[1].one.visible).toBe(false);
+    });
+
+    test('ITS FLAME SHRINKS AS IT BURNS DOWN, is small and not gone at the last, and wavers only for a visitor who has not asked for less motion', () => {
+        expect(BV.flameOf(1)).toBe(1);
+        expect(BV.flameOf(0)).toBe(0);
+        expect(BV.flameOf(-1)).toBe(0);
+        expect(BV.flameOf(4)).toBe(1);
+        expect(BV.flameOf(0.01)).toBeGreaterThan(0.3);
+        for (let left = 0.1; left < 1; left += 0.1) expect(BV.flameOf(left + 0.05)).toBeGreaterThan(BV.flameOf(left));
+        const brand = { id: 1, x: 4, z: -7, from: { x: 0, y: 1, z: 0 }, air: 9, landed: true, left: 0.5 };
+        // Still: exactly its size, at any moment.
+        for (const t of [0, 0.37, 2.9]) {
+            sticks.update([brand], t, { still: true });
+            expect(sticks.sticks[0].flame.scale.toArray()).toEqual([BV.flameOf(0.5), BV.flameOf(0.5), BV.flameOf(0.5)]);
+        }
+        // Wavering: round its size, a little, and never a flash.
+        const sizes = [];
+        for (let t = 0; t < 2; t += 1 / 60) {
+            sticks.update([brand], t);
+            sizes.push(sticks.sticks[0].flame.scale.y);
+        }
+        expect(Math.max(...sizes)).toBeGreaterThan(BV.flameOf(0.5) * 1.1);
+        expect(Math.min(...sizes)).toBeLessThan(BV.flameOf(0.5) * 0.9);
+        expect(Math.max(...sizes)).toBeLessThanOrEqual(BV.flameOf(0.5) * 1.18 + 1e-12);
+        for (let i = 1; i < sizes.length; i++) expect(Math.abs(sizes[i] - sizes[i - 1])).toBeLessThan(0.03);
+        // In the air and still: it does not tumble either.
+        const flying = { id: 2, x: 4, z: -7, from: { x: 0, y: 1, z: 0 }, air: K.flight / 2, landed: false, left: 0 };
+        sticks.update([flying], 0, { still: true });
+        expect(sticks.sticks[0].one.rotation.z).toBe(0);
+        sticks.update([flying], 0);
+        expect(sticks.sticks[0].one.rotation.z).toBeCloseTo(Math.PI * 1.5, 12);
+        // Two at once are two sticks, lying at two angles, and a spent one is put away.
+        sticks.update([brand, { ...brand, id: 2, x: -3, z: -6 }], 0, { still: true });
+        expect(sticks.sticks.map((one) => one.one.visible)).toEqual([true, true]);
+        expect(sticks.sticks[0].one.rotation.y).not.toBe(sticks.sticks[1].one.rotation.y);
+        sticks.update([{ ...brand, id: 2, x: -3, z: -6 }], 0, { still: true });
+        expect(sticks.sticks.map((one) => one.one.visible)).toEqual([true, false]);
+        expect(sticks.sticks[0].one.position.x).toBe(-3);
+        sticks.update([], 0);
     });
 });

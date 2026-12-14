@@ -108,14 +108,22 @@ describe('main.js, booted without a browser', () => {
         expect(dom.el('pause-card').classList.contains('hidden')).toBe(true);
         expect(dom.el('night-hud').classList.contains('hidden')).toBe(true);
         expect(dom.el('load-status').textContent).toBe('Ready');
-        // The woods are all there, and nobody is in them.
+        // The woods are all there. AND SOME OF THEM ARE STANDING OUT IN
+        // THEM ALREADY, behind the card, as posts (config `dusk.posts`,
+        // PRD 4.6): one behind the seat, the rest ahead and to the sides.
         expect(state.trunks).toBe(CONFIG.woods.near.count + CONFIG.woods.far.count);
         expect(state.treeTriangles).toBeGreaterThan(10000);
-        expect(state.figures).toBe(0);
+        expect(state.figures).toBe(CONFIG.dusk.posts.count);
         // Dusk: the fire low, THE FLASHLIGHT ON (it is the look that was
         // approved, and the card is the first thing a visitor sees it
         // behind), and no night yet.
-        expect(state.frame).toMatchObject({ name: 'welcome', fuel: CONFIG.fuel.start, torch: true, dusk: 1, figures: [] });
+        expect(state.frame).toMatchObject({ name: 'welcome', fuel: CONFIG.fuel.start, torch: true, dusk: 1 });
+        expect(state.frame.figures).toHaveLength(CONFIG.dusk.posts.count);
+        for (const post of state.frame.figures) {
+            expect(post).toMatchObject({ pose: 'post', size: 1, away: false });
+            expect(Math.hypot(post.x, post.z)).toBeGreaterThan(CONFIG.fire.circle.most + 6);
+        }
+        expect(state.frame.figures.filter((post) => post.z > 0)).toHaveLength(1);
         expect(state.night).toBe(null);
         // Only the welcome is up, and the picture is not blacked out.
         expect(state.card).toBe('welcome');
@@ -137,6 +145,21 @@ describe('main.js, booted without a browser', () => {
         expect(dom.el('welcome-home-link').getAttribute('href')).toBe(CONFIG.site.home.path);
         expect(dom.el('pause-home-link').getAttribute('href')).toBe(CONFIG.site.home.path);
         expect(dom.el('end-home-link').getAttribute('href')).toBe(CONFIG.site.home.path);
+    });
+
+    test('THE ONES STANDING BEHIND THE CARD ARE THE COMING NIGHT\'S OWN: begun, it has them where they stood, and nobody is seen to move', async () => {
+        await boot();
+        const stood = main.getState().frame.figures.map((post) => [post.x, post.z]);
+        dom.el('begin-silent-btn').click();
+        const night = main.getState().night;
+        expect(night.posts.map((post) => [post.x, post.z])).toEqual(stood);
+        expect(night.figures).toEqual([]);
+        expect(main.getState().figures).toBe(CONFIG.dusk.posts.count);
+        // A visitor's night is one nobody chose: its seed is drawn, and is
+        // a number the night's sources can take.
+        expect(Number.isInteger(night.seed)).toBe(true);
+        expect(night.seed).toBeGreaterThan(0);
+        expect(night.seed).toBeLessThan(2147483647);
     });
 
     test('behind the card the view does not turn, the night has not begun, and nothing is said', async () => {
@@ -169,11 +192,14 @@ describe('main.js, booted without a browser', () => {
     });
 
     test('a visitor\'s address never stages a proof frame or shows a readout, whatever it asks for', async () => {
-        await boot({ search: '?proof=3&shadows=off&fuel=0&stats&yaw=90' });
+        await boot({ search: '?proof=3&shadows=off&fuel=0&stats&yaw=90&play=off&posts=off&stare=off&ending=lost' });
         const state = main.getState();
         expect(state.proof).toBe(null);
         expect(state.phase).toBe('welcome');
-        expect(state.figures).toBe(0);
+        // The posts are out there, and everything a visitor can do is on:
+        // none of that is theirs to turn off.
+        expect(state.figures).toBe(CONFIG.dusk.posts.count);
+        expect(state.play).toEqual(CONFIG.play);
         expect(state.shadows).toBe(true);
         expect(state.frame.fuel).toBe(CONFIG.fuel.start);
         expect(state.view.yaw).toBeCloseTo(CONFIG.qa.home.yaw * DEG, 12);
@@ -530,28 +556,69 @@ describe('the page', () => {
         }
     });
 
-    test('WHAT THE TWO LIGHTS DO is on the welcome card in three lines, and behind one tap on the pause card', () => {
+    test('WHAT THE TWO LIGHTS DO, AND WHAT A VISITOR CAN DO WITH THEM, is on the welcome card in four lines, and behind one tap on the pause card', async () => {
+        const look = await import('../www/nightmare/js/look.js');
         // Steve, 2026-12-13, after two milestones of play: "the figures
         // can't advance if I shine a flashlight on them, but what does the
-        // fire do? What happens if the fire goes out?"
+        // fire do? What happens if the fire goes out?" And later that day,
+        // after whole nights: "There just isn't much for the user to do."
         const lines = (card) => [...card.matchAll(/<li><strong>([^<]+)<\/strong>([^<]+)<\/li>/g)].map((m) => `${m[1]}${m[2]}`);
         const welcome = html.slice(html.indexOf('<div id="welcome-card"'), html.indexOf('<div id="pause-card"'));
         const pause = html.slice(html.indexOf('<div id="pause-card"'), html.indexOf('<div id="settings-card"'));
-        const three = lines(welcome);
-        expect(three).toHaveLength(3);
-        expect(three[0]).toMatch(/^Your flashlight stops the one it is pointed at\.$/);
-        expect(three[1]).toMatch(/^Your fire stops all of them at the edge of its light, even the ones behind you\.$/);
-        expect(three[2]).toMatch(/^The fire burns down\. .*keep adding wood\. If it goes out, your flashlight is all you have\.$/);
+        const four = lines(welcome);
+        expect(four).toHaveLength(4);
+        // What the flashlight does, and what keeping it there does.
+        expect(four[0]).toBe('Your flashlight stops the one it is pointed at. Keep it on one and it gives up and goes back to the trees for a while.');
+        expect(four[1]).toBe('Your fire stops all of them at the edge of its light, even the ones behind you.');
+        expect(four[2]).toMatch(/^The fire burns down\. .*keep adding wood\. If it goes out, your flashlight is all you have\.$/);
+        // The stick, and that it is a trade.
+        expect(four[3]).toBe('A burning stick thrown from the fire holds them back wherever it lands, for a while. It costs a little of your fire.');
         // The list comes before anything to press, so it is read first.
         expect(welcome.indexOf('class="nm-how"')).toBeLessThan(welcome.indexOf('<button'));
         expect(welcome.indexOf('class="nm-how"')).toBeGreaterThan(welcome.indexOf('id="welcome-premise"'));
-        // The pause card has the same three, word for word, and how to find them.
-        const four = lines(pause);
-        expect(four.slice(0, 3)).toEqual(three);
-        expect(four[3]).toMatch(/^Listen\. Every step they take is a crunch in the leaves/);
+        // The pause card has the same four, word for word, and then how to
+        // find them, that they are not all alike, and every control.
+        const all = lines(pause);
+        expect(all).toHaveLength(7);
+        expect(all.slice(0, 4)).toEqual(four);
+        expect(all[4]).toMatch(/^Listen\. Every step they take is a crunch in the leaves/);
+        expect(all[5]).toBe('They are not all alike. A small one is quick, and one steady look sends it back. One that stands off and knocks is hurrying the others, so find it and keep your light on it.');
+        expect(all[6]).toBe('Controls. Face the fire and hold Space or the mouse button to add a log. Press E or the right mouse button to throw a burning stick where you are looking. Press B to look behind you. On a phone, each has a button.');
         expect(pause).toMatch(/<details class="nm-details">\s*<summary>How this works<\/summary>/);
-        // No line of it has an em-dash or a semicolon, as everywhere.
-        for (const line of four) expect(line).not.toMatch(/[—;]/);
+        // No line of it has an em-dash or a semicolon, as everywhere, and
+        // none of them names what is out there.
+        for (const line of all) {
+            expect(line).not.toMatch(/[—;]/);
+            expect(line).not.toMatch(/figure|watcher|monster|creature|statue/i);
+        }
+        // What the card says the keys are is what the keys are.
+        expect(look.pressOf('KeyE')).toBe('brand');
+        expect(look.pressOf('KeyB')).toBe('behind');
+        expect(look.keyOf('Space')).toBe('act');
+    });
+
+    test('THE RING ON ONE OF THEM is the dial\'s own mark, smaller and with no disc, and the thumbs have a button to throw', async () => {
+        const css = (await readFile(new URL('../www/nightmare/css/experience.css', import.meta.url), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
+        const from = html.indexOf('<div id="stare-ring"');
+        const ring = html.slice(from, html.indexOf('</div>', from));
+        expect(ring).toMatch(/^<div id="stare-ring" class="nm-ring nm-stare hidden" aria-hidden="true">/);
+        // A track and an arc that begins all undrawn, on the same circle
+        // as the fire's (js/hud.js ARC_ROUND), and no disc behind them:
+        // what it is drawn on has to be seen.
+        expect(ring).toMatch(/<circle class="nm-dial-track" cx="50" cy="50" r="36"><\/circle>/);
+        expect(ring).toMatch(/<circle id="stare-arc" class="nm-dial-arc" cx="50" cy="50" r="36" stroke-dasharray="226\.2" stroke-dashoffset="226\.2"><\/circle>/);
+        expect(ring).not.toContain('nm-dial-back');
+        expect(ring).not.toContain('style=');
+        // Under the right thumb, beside the one to hold: a real button
+        // with a name, which says where the stick goes.
+        const thumbs = html.slice(html.indexOf('<div class="nm-thumbs">'), html.indexOf('<p id="look-hint"'));
+        expect(thumbs).toMatch(/<button id="throw-btn" class="nm-round nm-thumb nm-throw" type="button" aria-label="Throw a burning stick where you are looking">Throw<\/button>/);
+        expect(thumbs.indexOf('id="behind-btn"')).toBeLessThan(thumbs.indexOf('id="throw-btn"'));
+        expect(thumbs.indexOf('id="throw-btn"')).toBeLessThan(thumbs.indexOf('id="act-btn"'));
+        // The stylesheet makes it smaller than the one to hold, and still
+        // big enough for a thumb.
+        expect(css).toMatch(/\.nm-throw \{\s*width: 56px;\s*height: 56px;/);
+        expect(css).toMatch(/\.nm-stare \{\s*width: 48px;/);
     });
 
     test('the fire\'s own line is for the eye: where the lesson\'s is, and hidden from a screen reader', () => {
@@ -602,6 +669,33 @@ describe('the page', () => {
     // keeps at no opacity until a class this page never adds, and an id
     // beats a class. A stubbed page has no cascade, so every suite passed
     // while a browser drew none of it.
+    // The same kind of thing, the other way round: each of these sets a
+    // display of its own, which outranks the browser's rule for [hidden],
+    // so a class put on by a script hides nothing unless a rule says so.
+    test('WHATEVER THIS PAGE HIDES BY CLASS HAS A RULE THAT TAKES IT AWAY, the Throw button on a night with no sticks included', async () => {
+        const own = (await readFile(new URL('../www/nightmare/css/experience.css', import.meta.url), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
+        const gone = new Set();
+        for (const [, selectors, body] of own.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+            if (!/display:\s*none/.test(body)) continue;
+            for (const selector of selectors.split(',')) {
+                const named = /^\s*\.([\w-]+)\.hidden\s*$/.exec(selector);
+                if (named) gone.add(named[1]);
+            }
+        }
+        // Everything the markup ships hidden, and the one thing a switch hides.
+        const hides = [...html.matchAll(/<\w+ id="([\w-]+)" class="([^"]+)"/g)]
+            .filter(([, id, classes]) => /\bhidden\b/.test(classes) || id === 'throw-btn');
+        expect(hides.map(([, id]) => id)).toEqual(expect.arrayContaining(['night-hud', 'feed-ring', 'stare-ring', 'welcome-card', 'throw-btn']));
+        expect(hides.length).toBeGreaterThanOrEqual(14);
+        for (const [, id, classes] of hides) {
+            const names = classes.split(/\s+/).filter((name) => name !== 'hidden');
+            expect(`${id}: ${names.some((name) => gone.has(name))}`).toBe(`${id}: true`);
+        }
+        // And the page does hide that button, by that class.
+        const source = await readFile(new URL('../www/nightmare/js/main.js', import.meta.url), 'utf8');
+        expect(source).toContain("el['throw-btn'].classList.toggle('hidden', !rules.play.brands)");
+    });
+
     test('NOTHING ON THIS PAGE BORROWS A HOUSE ID BY ACCIDENT: every id here, held against the shared stylesheet', async () => {
         const shared = (await readFile(new URL('../www/shared/css/styles-1.0.0.css', import.meta.url), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
         const ids = [...new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]))];
@@ -616,7 +710,7 @@ describe('the page', () => {
         // So the layer has its own, and everything over the night is in it.
         expect(html).not.toMatch(/\bid="hud"/);
         const layer = html.slice(html.indexOf('<div id="night-hud" class="nm-hud hidden">'), html.indexOf('<p id="look-hint"'));
-        for (const id of ['pause-btn', 'clock', 'caption', 'feed-ring', 'glint-ahead', 'glint-behind', 'act-btn', 'behind-btn']) {
+        for (const id of ['pause-btn', 'clock', 'caption', 'feed-ring', 'stare-ring', 'stare-arc', 'glint-ahead', 'glint-behind', 'act-btn', 'behind-btn', 'throw-btn']) {
             expect(layer).toContain(`id="${id}"`);
         }
         // AND THE SAME FOR ITS CLASSES: the only house classes here are the

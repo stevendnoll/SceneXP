@@ -97,7 +97,7 @@
     <title>The Tree Line | SceneXP</title>
 
     <link rel="preload" href="../shared/css/styles-1.0.0.min.css?v=7" as="style">
-    <link rel="preload" href="css/experience.min.css?v=6" as="style">
+    <link rel="preload" href="css/experience.min.css?v=8" as="style">
     <link rel="modulepreload" href="../lib/three/r186/three.min.js">
     <!-- BEGIN generated modulepreload (npm run build): every module this page imports, fetched at once -->
     <link rel="modulepreload" href="js/main.min.js">
@@ -112,6 +112,11 @@
     <link rel="modulepreload" href="js/airview.min.js">
     <link rel="modulepreload" href="js/look.min.js">
     <link rel="modulepreload" href="js/qa.min.js">
+    <link rel="modulepreload" href="js/light.min.js">
+    <link rel="modulepreload" href="js/brandview.min.js">
+    <link rel="modulepreload" href="js/handview.min.js">
+    <link rel="modulepreload" href="js/brands.min.js">
+    <link rel="modulepreload" href="js/finale.min.js">
     <link rel="modulepreload" href="js/audio.min.js">
     <link rel="modulepreload" href="js/sound.min.js">
     <link rel="modulepreload" href="js/night.min.js">
@@ -123,7 +128,6 @@
     <link rel="modulepreload" href="js/ending.min.js">
     <link rel="modulepreload" href="../shared/js/share-1.0.0.min.js">
     <link rel="modulepreload" href="../shared/js/resolution-1.0.0.min.js">
-    <link rel="modulepreload" href="js/light.min.js">
     <link rel="modulepreload" href="js/carving.min.js">
     <link rel="modulepreload" href="js/air.min.js">
     <link rel="modulepreload" href="js/watchers.min.js">
@@ -132,7 +136,7 @@
     <link rel="icon" type="image/svg+xml" href="favicon.svg?v=1">
 
     <link rel="stylesheet" href="../shared/css/styles-1.0.0.min.css?v=7">
-    <link rel="stylesheet" href="css/experience.min.css?v=6">
+    <link rel="stylesheet" href="css/experience.min.css?v=8">
 
     <!-- When JS is off, the 3D scene can't run: swap in a static fallback layout.
          A <noscript> <link> is CSP-safe (no inline styles). -->
@@ -238,10 +242,28 @@
             <span id="feed-label" class="nm-dial-label"></span>
         </div>
 
-        <!-- For a thumb. Shown on touch screens only (css/experience.css). -->
+        <!-- THE RING ON ONE OF THEM (js/hud.js setStare): the one the
+             flashlight is wearing down, with an arc that closes as it
+             weakens. The same mark as the dial on the fire, smaller and
+             with no disc behind it, since what it is drawn on has to be
+             seen. For the eye only: the status line says when one gives
+             up. -->
+        <div id="stare-ring" class="nm-ring nm-stare hidden" aria-hidden="true">
+            <svg class="nm-dial" viewBox="0 0 100 100" focusable="false">
+                <circle class="nm-dial-track" cx="50" cy="50" r="36"></circle>
+                <circle id="stare-arc" class="nm-dial-arc" cx="50" cy="50" r="36" stroke-dasharray="226.2" stroke-dashoffset="226.2"></circle>
+            </svg>
+        </div>
+
+        <!-- For a thumb. Shown on touch screens only (css/experience.css).
+             One to look behind under the left thumb, and under the right
+             one to hold at the fire and one to throw a burning stick. -->
         <div class="nm-thumbs">
             <button id="behind-btn" class="nm-round nm-thumb" type="button" aria-label="Look behind you">Behind</button>
-            <button id="act-btn" class="nm-round nm-thumb nm-act" type="button" aria-label="Hold to put a log on the fire">Fire</button>
+            <div class="nm-thumbs-right">
+                <button id="throw-btn" class="nm-round nm-thumb nm-throw" type="button" aria-label="Throw a burning stick where you are looking">Throw</button>
+                <button id="act-btn" class="nm-round nm-thumb nm-act" type="button" aria-label="Hold to put a log on the fire">Fire</button>
+            </div>
         </div>
     </div>
 
@@ -265,19 +287,22 @@
          over a frame held for a capture on a local address (js/qa.js).
          NOTHING MAKES A SOUND until one of the first two buttons is pressed,
          and each says that it will.
-         HOW IT WORKS is three lines in a list (Steve, 2026-12-13: "what
-         does the fire do? What happens if the fire goes out?"). The pause
-         card has the same three and one more, and the lesson says them
-         again as they happen (js/lesson.js). -->
+         HOW IT WORKS is a short list (Steve, 2026-12-13: "what does the
+         fire do? What happens if the fire goes out?", and later the same
+         day, "there just isn't much for the user to do", which is why two
+         of its lines are things to DO). The pause card has the same and a
+         few more, and the lesson says them again as they happen
+         (js/lesson.js). -->
     <div id="welcome-card" class="nm-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="welcome-title" aria-describedby="welcome-premise">
         <div class="nm-card">
             <p class="nm-eyebrow">A night in the woods</p>
             <h2 id="welcome-title" class="nm-title">The Tree Line</h2>
             <p id="welcome-premise" class="nm-premise">Something in the trees would like to come closer, and it cannot move while there is light on it. You have two lights. Stay until morning.</p>
             <ul id="welcome-how" class="nm-how">
-                <li><strong>Your flashlight</strong> stops the one it is pointed at.</li>
+                <li><strong>Your flashlight</strong> stops the one it is pointed at. Keep it on one and it gives up and goes back to the trees for a while.</li>
                 <li><strong>Your fire</strong> stops all of them at the edge of its light, even the ones behind you.</li>
                 <li><strong>The fire burns down.</strong> Its light shrinks and they come in with the dark, so keep adding wood. If it goes out, your flashlight is all you have.</li>
+                <li><strong>A burning stick</strong> thrown from the fire holds them back wherever it lands, for a while. It costs a little of your fire.</li>
             </ul>
             <p class="nm-note">This one is meant to be frightening. Expect darkness, sudden sounds, and things that stand very still.</p>
             <p id="welcome-best" class="nm-best hidden"></p>
@@ -316,10 +341,13 @@
             <details class="nm-details">
                 <summary>How this works</summary>
                 <ul class="nm-how">
-                    <li><strong>Your flashlight</strong> stops the one it is pointed at.</li>
+                    <li><strong>Your flashlight</strong> stops the one it is pointed at. Keep it on one and it gives up and goes back to the trees for a while.</li>
                     <li><strong>Your fire</strong> stops all of them at the edge of its light, even the ones behind you.</li>
                     <li><strong>The fire burns down.</strong> Its light shrinks and they come in with the dark, so keep adding wood. If it goes out, your flashlight is all you have.</li>
+                    <li><strong>A burning stick</strong> thrown from the fire holds them back wherever it lands, for a while. It costs a little of your fire.</li>
                     <li><strong>Listen.</strong> Every step they take is a crunch in the leaves, and it tells you where to point your light.</li>
+                    <li><strong>They are not all alike.</strong> A small one is quick, and one steady look sends it back. One that stands off and knocks is hurrying the others, so find it and keep your light on it.</li>
+                    <li><strong>Controls.</strong> Face the fire and hold Space or the mouse button to add a log. Press E or the right mouse button to throw a burning stick where you are looking. Press B to look behind you. On a phone, each has a button.</li>
                 </ul>
             </details>
             <div class="nm-actions nm-stack">

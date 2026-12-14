@@ -20,7 +20,7 @@ const run = (lesson, facts, seconds) => {
 const once = (lesson, facts) => L.stepLesson(lesson, { turned: 0, held: false, events: [], ...facts }, DT, T);
 
 describe('the order', () => {
-    test('look, feed, the fall of night, the four lines, and then the two about the fire', () => {
+    test('look, feed, the fall of night, the four lines, staring one down, the two about the fire, and the stick', () => {
         const lesson = L.createLesson();
         const seen = [];
         const note = () => { if (seen[seen.length - 1] !== lesson.step) seen.push(lesson.step); };
@@ -36,10 +36,15 @@ describe('the order', () => {
         once(lesson, { events: [step] }); note();
         once(lesson, { events: [step] }); note();
         once(lesson, { held: true }); note();
+        // It gives up, and then it is seen to turn and go.
+        once(lesson, { held: true, events: [{ type: 'broke' }] }); note();
+        once(lesson, { events: [{ type: 'turned' }] }); note();
+        run(lesson, {}, T.ruleFor + 0.1); note();
         run(lesson, {}, T.lastFor + 0.1); note();
         run(lesson, {}, T.lastFor + 0.1); note();
         run(lesson, {}, T.lastFor + 0.1); note();
-        expect(seen).toEqual(['look', 'feed', 'fall', 'wait', 'listen', 'rule', 'away', 'back', 'leaves', 'glow', 'burn', 'done']);
+        once(lesson, { events: [{ type: 'thrown' }] }); note();
+        expect(seen).toEqual(['look', 'feed', 'fall', 'wait', 'listen', 'rule', 'away', 'back', 'stare', 'sent', 'leaves', 'glow', 'burn', 'throw', 'done']);
     });
 
     test('each line is the PRD\'s, and there is one at a time', () => {
@@ -62,6 +67,13 @@ describe('the order', () => {
         once(lesson, { events: [step, step] });
         expect(line()).toBe('Look back.');
         once(lesson, { held: true });
+        // WHAT CAN BE DONE ABOUT THEM (Steve, 2026-12-13: "there just
+        // isn't much for the user to do").
+        expect(line()).toBe('Now keep your light on it. Hold it there until it gives up.');
+        once(lesson, { held: true, events: [{ type: 'broke' }] });
+        expect(line()).toBe('It has given up. Look away and it will go back to the trees. It will come again.');
+        once(lesson, { events: [{ type: 'turned' }] });
+        run(lesson, {}, T.ruleFor + 0.1);
         expect(line()).toBe('Listen for the leaves. That is how you will find them.');
         // WHAT THE FIRE IS FOR (Steve, 2026-12-13: "what does the fire do?
         // What happens if the fire goes out?"). Nothing said it before.
@@ -72,9 +84,78 @@ describe('the order', () => {
         expect(lesson.step).toBe('glow');
         run(lesson, {}, 0.4);
         expect(line()).toBe('It burns down, and its light shrinks. Keep it fed, or they come in with the dark.');
+        // And last, the burning stick, which is paid for out of the fire.
         run(lesson, {}, T.lastFor + 0.1);
+        expect(line()).toBe('Press E or right-click to throw a burning stick. It stops them, and costs some fire.');
+        expect(L.promptFor(lesson, { mobile: true }, W)).toBe('Tap Throw to toss a burning stick. It stops them, and costs some fire.');
+        once(lesson, { events: [{ type: 'thrown' }] });
         expect(line()).toBe('');
         expect(lesson.step).toBe('done');
+    });
+
+    test('THE FLASHLIGHT WEARS NOTHING DOWN UNTIL ITS LINE: the first three are taught by holding the light on one', () => {
+        // It would give up and walk off in the middle of being told that
+        // it cannot move.
+        const lesson = L.createLesson();
+        expect(lesson.stare).toBe(false);
+        once(lesson, { turned: 9 });
+        once(lesson, { events: [{ type: 'fed' }] });
+        once(lesson, { events: [{ type: 'dark' }] });
+        once(lesson, { events: [step] });
+        once(lesson, { held: true });
+        run(lesson, { held: true }, T.ruleFor + 0.1);
+        once(lesson, { events: [step, step] });
+        expect(lesson.step).toBe('back');
+        expect(lesson.stare).toBe(false);
+        once(lesson, { held: true });
+        expect(lesson.step).toBe('stare');
+        expect(lesson.stare).toBe(true);
+        // And it stays theirs.
+        once(lesson, { events: [{ type: 'broke' }] });
+        run(lesson, {}, 60);
+        expect(lesson.stare).toBe(true);
+        // A visitor who has had the lesson has it from the first moment.
+        expect(L.createLesson({ skip: true }).stare).toBe(true);
+    });
+
+    test('and nobody is left without it: so long into the dark it is theirs, wherever the lesson has got to', () => {
+        const lesson = L.createLesson();
+        once(lesson, { turned: 9 });
+        once(lesson, { events: [{ type: 'fed' }] });
+        // Dusk does not count, however long.
+        run(lesson, {}, T.stareAfter + 5);
+        expect(lesson.stare).toBe(false);
+        once(lesson, { events: [{ type: 'dark' }] });
+        run(lesson, {}, T.stareAfter - 1);
+        expect(lesson.stare).toBe(false);
+        expect(lesson.step).toBe('wait');
+        run(lesson, {}, 1.1);
+        expect(lesson.stare).toBe(true);
+        expect(lesson.step).toBe('wait');
+        // Long enough for the four lines to have been had by anybody who
+        // was going to have them.
+        expect(T.stareAfter).toBeGreaterThan(T.ruleFor * 5);
+    });
+
+    test('A STEP GOING AWAY IS NOT ONE COMING: it wakes no line and counts for nothing', () => {
+        const away = { type: 'step', away: true };
+        const waiting = { ...L.createLesson(), step: 'wait' };
+        once(waiting, { events: [away] });
+        expect(waiting.step).toBe('wait');
+        const told = { ...L.createLesson(), step: 'away' };
+        run(told, { events: [away, away] }, 2);
+        expect(told.step).toBe('away');
+        once(told, { events: [step, step] });
+        expect(told.step).toBe('back');
+    });
+
+    test('a night with no staring or no sticks in it is not taught them', () => {
+        const plain = { ...L.createLesson(), step: 'back' };
+        once(plain, { held: true, stare: false });
+        expect(plain.step).toBe('leaves');
+        const fire = { ...L.createLesson(), step: 'burn' };
+        run(fire, { brands: false }, T.lastFor + 0.1);
+        expect(fire.step).toBe('done');
     });
 
     test('the fire\'s two lines say the three things a visitor has to know about it', () => {
@@ -164,6 +245,37 @@ describe('nobody is stranded', () => {
         expect(lesson.step).toBe('back');
     });
 
+    test('one that will not be stared down, one never seen to go, and a stick never thrown each give way in time', () => {
+        const lesson = { ...L.createLesson(), step: 'stare' };
+        run(lesson, { held: true }, T.stareFor - 0.5);
+        expect(lesson.step).toBe('stare');
+        run(lesson, {}, 0.6);
+        expect(lesson.step).toBe('leaves');
+        // It gave up and the visitor never looked away, so it never turned.
+        const sent = { ...L.createLesson(), step: 'sent' };
+        run(sent, { held: true }, T.lastFor * 2 - 0.5);
+        expect(sent.step).toBe('sent');
+        run(sent, { held: true }, 0.6);
+        expect(sent.step).toBe('leaves');
+        // It turned at once: the line still has its seconds to be read.
+        const quick = { ...L.createLesson(), step: 'sent' };
+        once(quick, { events: [{ type: 'turned' }] });
+        run(quick, {}, T.ruleFor - 0.5);
+        expect(quick.step).toBe('sent');
+        run(quick, {}, 0.6);
+        expect(quick.step).toBe('leaves');
+        // The stick's line goes when one is thrown, or after its time.
+        const stick = { ...L.createLesson(), step: 'throw' };
+        run(stick, {}, T.throwFor - 0.5);
+        expect(stick.step).toBe('throw');
+        run(stick, {}, 0.6);
+        expect(stick.step).toBe('done');
+        // A stick refused is not a stick thrown.
+        const refused = { ...L.createLesson(), step: 'throw' };
+        once(refused, { events: [{ type: 'refused', why: 'low' }] });
+        expect(refused.step).toBe('throw');
+    });
+
     test('a visitor who has had it gets none of it, and the night straight away', () => {
         const lesson = L.createLesson({ skip: true });
         expect(lesson.step).toBe('done');
@@ -201,7 +313,7 @@ describe('the words are for what is in the visitor\'s hand', () => {
         expect(L.promptFor(lesson, desktop, W, { missed: false })).toBe(W.feed.desktop);
         // It is the feeding lesson's line and no other step's: a hold on
         // the dark, later in the night, is not corrected.
-        for (const step of ['look', 'fall', 'wait', 'listen', 'rule', 'away', 'back', 'leaves', 'done']) {
+        for (const step of ['look', 'fall', 'wait', 'listen', 'rule', 'away', 'back', 'stare', 'sent', 'leaves', 'throw', 'done']) {
             const other = { ...L.createLesson(), step };
             expect(L.promptFor(other, desktop, W, { missed: true })).toBe(L.promptFor(other, desktop, W));
         }

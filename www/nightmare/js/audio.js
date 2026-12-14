@@ -435,9 +435,12 @@ export function createAudio(S, {
         // SILENCE IS ALWAYS SENT: a level creeping down in steps too small
         // to hear must still end at nothing, not a step short of it.
         const moved = (key) => !(Math.abs(want[key] - bedSent[key]) <= B.still) || (want[key] === 0 && bedSent[key] !== 0);
-        if (moved('fire')) glide(bedParts.fire.level.gain, want.fire, B.swell);
-        if (moved('insects')) glide(bedParts.insects.gain, want.insects, B.swell);
-        if (moved('wind')) glide(bedParts.wind.gain, want.wind, B.swell);
+        // The bed swells and settles slowly, except when it is asked to
+        // stop AT ONCE (`sudden`: the moment a night is lost).
+        const tau = bedWant.sudden ? S.fade : B.swell;
+        if (moved('fire')) glide(bedParts.fire.level.gain, want.fire, tau);
+        if (moved('insects')) glide(bedParts.insects.gain, want.insects, tau);
+        if (moved('wind')) glide(bedParts.wind.gain, want.wind, tau);
         for (const key of ['fire', 'insects', 'wind']) if (moved(key)) bedSent[key] = want[key];
         moreGusts();
     }
@@ -655,10 +658,15 @@ export function createAudio(S, {
         },
 
         /** The bed's moment: how well the fire is fed, how hard the wind
-         *  blows, how near something is, and whether the sound board has
-         *  it off. Cheap to call every frame. */
+         *  blows, how near something is, whether it is off (the sound
+         *  board, or a night just lost), and whether it gets there at once
+         *  (`sudden`) and not at its own slow pace. Cheap to call every
+         *  frame. */
         bed(want) {
-            bedWant = { fuel: want.fuel || 0, wind: want.wind || 0, hush: want.hush || 0, off: Boolean(want.off) };
+            bedWant = {
+                fuel: want.fuel || 0, wind: want.wind || 0, hush: want.hush || 0, off: Boolean(want.off),
+                sudden: Boolean(want.sudden)
+            };
             applyBed();
         },
 

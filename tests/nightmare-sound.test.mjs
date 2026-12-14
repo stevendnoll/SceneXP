@@ -314,15 +314,70 @@ describe('what is heard of what happens', () => {
     const event = (type, range, degrees = 180) => ({ type, at: spot(range, degrees) });
 
     test('each thing that makes a sound has its voice, and every one of them is in the config', () => {
-        expect(K.SOUNDING).toEqual(['step', 'snap', 'knock', 'held', 'breath', 'pop']);
+        expect(K.SOUNDING).toEqual(['step', 'snap', 'knock', 'held', 'breath', 'pop', 'call', 'broke', 'thrown', 'landed', 'spent']);
         for (const voice of Object.values(K.HEARD)) expect(S.voices[voice]).toBeDefined();
-        expect(S.voices.stepNear).toBeDefined();
+        // A caller's knock is their own voice, from where it stands.
+        expect(K.HEARD.call).toBe(K.HEARD.knock);
+        // What a step can be besides itself, and what the loss asks for by
+        // name: the flashlight's switch as it fails, and one knock.
+        expect(K.WALKED).toEqual(['stepNear', 'stepAway', 'patter']);
+        expect(K.STAGED).toEqual(['click', 'rap']);
         // The visitor's own: a log going on. (The flashlight is on from the
-        // first moment, so its switch is not heard until the loss, N6.)
+        // first moment, so its switch is not heard until the loss.)
         expect(K.OWN).toEqual({ fed: { voice: 'log', at: 'fire' } });
         // And no voice is made that nothing asks for.
-        const asked = [...Object.values(K.HEARD), 'stepNear', ...Object.values(K.OWN).map((own) => own.voice)];
+        const asked = [...Object.values(K.HEARD), ...K.WALKED, ...K.STAGED, ...Object.values(K.OWN).map((own) => own.voice)];
         expect(Object.keys(S.voices).sort()).toEqual([...new Set(asked)].sort());
+    });
+
+    test('A STEP GOING AWAY IS A SOFTER VOICE, A SMALL ONE\'S A LIGHTER ONE, and each is told from one coming', () => {
+        const away = { type: 'step', away: true, kind: 'tall' };
+        const small = { type: 'step', kind: 'small' };
+        // Going away, however near and whichever kind: it is good news.
+        expect(K.voiceFor('step', 2, S, away)).toBe('stepAway');
+        expect(K.voiceFor('step', 20, S, away)).toBe('stepAway');
+        expect(K.voiceFor('step', 2, S, { ...small, away: true })).toBe('stepAway');
+        // A small one coming is the patter at any distance.
+        expect(K.voiceFor('step', 20, S, small)).toBe('patter');
+        expect(K.voiceFor('step', 2, S, small)).toBe('patter');
+        // A tall one, and a step nobody described, are as they were.
+        expect(K.voiceFor('step', 2, S, { type: 'step', kind: 'tall' })).toBe('stepNear');
+        expect(K.voiceFor('step', 20, S, { type: 'step', kind: 'caller' })).toBe('step');
+        // BY EAR: the step away is quieter than the step, and has less of
+        // its crisp top. The patter is higher than either.
+        const top = (voice) => Math.max(...S.voices[voice].layers.map((layer) => layer.hz));
+        const gain = (voice) => Math.hypot(...S.voices[voice].layers.map((layer) => layer.gain));
+        expect(gain('stepAway')).toBeLessThan(gain('step') * 0.8);
+        expect(top('stepAway')).toBeLessThan(top('step'));
+        expect(top('patter')).toBeGreaterThan(top('step'));
+        // ONE WALK: a tall one's steps, coming or going, wait on each
+        // other. A small one's are its own, and quicker.
+        const hearing = K.createHearing();
+        const at = spot(12, 180);
+        expect(K.hear(hearing, [{ type: 'step', at }], EAR, S, { time: 5, rng: still }).map((cue) => cue.voice)).toEqual(['step']);
+        expect(K.hear(hearing, [{ ...away, at }], EAR, S, { time: 5.01, rng: still })).toHaveLength(0);
+        expect(K.hear(hearing, [{ ...small, at }], EAR, S, { time: 5.02, rng: still }).map((cue) => cue.voice)).toEqual(['patter']);
+        expect(K.hear(hearing, [{ ...away, at }], EAR, S, { time: 5.5, rng: still }).map((cue) => cue.voice)).toEqual(['stepAway']);
+        expect(S.voices.patter.gap).toBeLessThan(S.voices.step.gap);
+    });
+
+    test('WHAT A VISITOR DOES IS HEARD WHERE IT HAPPENS: a caller\'s knock, one giving up, a stick thrown, landing and going out', () => {
+        const hearing = K.createHearing();
+        const at = spot(22, 40);
+        const lands = spot(8, -20, 0.2);
+        const cues = K.hear(hearing, [
+            { type: 'call', at }, { type: 'broke', at }, { type: 'thrown', at: [0.3, 1, -0.4] },
+            { type: 'landed', at: lands }, { type: 'spent', at: lands }
+        ], EAR, S, { time: 9, rng: still });
+        expect(cues.map((cue) => cue.voice)).toEqual(['knock', 'creak', 'toss', 'land', 'hiss']);
+        expect(cues[0].at).toEqual(at);
+        expect(cues[3].at).toEqual(lands);
+        // The figures' are on their bus, and a stick is the world's.
+        expect(S.voices.creak.bus).toBe('figures');
+        for (const voice of ['toss', 'land', 'hiss', 'click']) expect(S.voices[voice].bus).toBe('world');
+        // The loss's one knock is close, and theirs.
+        expect(S.voices.rap.bus).toBe('figures');
+        expect(S.voices.rap.ref).toBeLessThan(S.voices.knock.ref);
     });
 
     test('a step is the heavier voice inside the near distance, and the plain one outside it', () => {

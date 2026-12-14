@@ -139,13 +139,35 @@ export function beamAt(point, view, C, woods = null) {
     return beamFrom(point, beamOf(view, C), C, woods);
 }
 
+/**
+ * A sway as a direction in the view's own frame (x right, y up, -z ahead),
+ * one unit long: `sway` is `{ x, y }`, radians the beam leans to the right
+ * and up off the line of sight. It is where the stage puts the
+ * flashlight's target from the hand (stage.js setSway), so the beam that
+ * is drawn and the beam the rule measures lean together.
+ */
+export function swayLocal(sway) {
+    const x = Math.tan((sway && sway.x) || 0);
+    const y = Math.tan((sway && sway.y) || 0);
+    const length = Math.hypot(x, y, 1);
+    return { x: x / length, y: y / length, z: -1 / length };
+}
+
+/** Which way the beam points for a view `{ yaw, pitch, sway }`: down the
+ *  line of sight, leaned by an unsteady hand's `sway` if there is one. */
+export function beamAxis(view) {
+    const sway = view.sway;
+    if (!sway || (!sway.x && !sway.y)) return aimDirection(view.yaw, view.pitch);
+    return turnByAim(swayLocal(sway), view.yaw, view.pitch);
+}
+
 /** What of the beam is the same at every point, for a view: where it
  *  comes from, where it points, and the cosines of its cone. */
 function beamOf(view, C) {
     const T = C.torch;
     return {
         from: torchPlace(view.yaw, view.pitch, C),
-        axis: aimDirection(view.yaw, view.pitch),
+        axis: beamAxis(view),
         coneCos: Math.cos(T.angle),
         penumbraCos: Math.cos(T.angle * (1 - T.penumbra))
     };
@@ -209,14 +231,41 @@ export function flareAt(point, C) {
     return flareIntensity(C) * distanceAttenuation(distance3(point, flarePlace(C)), C.flare.cutoff, C.flare.decay);
 }
 
+// ---- A burning stick ---------------------------------------------------------------
+
+/**
+ * The radius a burning stick alone holds a figure at, with `left` of it
+ * still to burn: 1 as it lands, 0 as it goes out. Designed, as the fire's
+ * circle is, and its intensity solved from it.
+ */
+export function brandCircle(left, C) {
+    return C.brand.circle * clamp01(left) ** C.brand.curve;
+}
+
+/** A burning stick's intensity, as three.js's PointLight takes it:
+ *  whatever makes its light at the edge of its circle exactly the holding
+ *  level. Nothing with nothing left. */
+export function brandIntensity(left, C) {
+    const radius = brandCircle(left, C);
+    if (radius <= 0) return 0;
+    return C.light.hold / distanceAttenuation(radius, C.brand.cutoff, C.brand.decay);
+}
+
+/** Where a burning stick's light is: over where it lies (`lamp`). */
+export function brandPlace(brand, C) {
+    return { x: brand.x, y: C.brand.lamp, z: brand.z };
+}
+
 // ---- All of it -------------------------------------------------------------------
 
 /**
  * The light arriving at a point. `state` is
- * `{ yaw, pitch, torch, fuel, dip, flare, sky }`: where the view points,
- * whether the flashlight is on (it is unless `torch` is false), the fire's
- * fuel and any gust's dip, whether a flare is burning, and `sky`, the light
- * that falls everywhere alike (lightning, the dawn).
+ * `{ yaw, pitch, sway, torch, fuel, dip, flare, brands, sky }`: where the
+ * view points and how far an unsteady hand leans the beam off it, whether
+ * the flashlight is on (it is unless `torch` is false), the fire's fuel
+ * and any gust's dip, whether a flare is burning, the burning sticks that
+ * have landed (`[{ x, z, left }]`), and `sky`, the light that falls
+ * everywhere alike (lightning, the dawn).
  */
 export function lightAt(point, state, C, woods = null) {
     return lightWith(point, lightFrom(state, C), C, woods);
@@ -233,6 +282,8 @@ export function lightFrom(state, C) {
         fire: fireIntensity(state.fuel || 0, C, state.dip || 0),
         beam: state.torch === false ? null : beamOf(state, C),
         flare: state.flare ? flareIntensity(C) : 0,
+        brands: (state.brands || []).filter((brand) => brand.left > 0)
+            .map((brand) => ({ ...brandPlace(brand, C), intensity: brandIntensity(brand.left, C) })),
         sky: state.sky || 0
     };
 }
@@ -243,7 +294,11 @@ export function lightWith(point, lit, C, woods = null) {
     const fire = lit.fire > 0 ? lit.fire * distanceAttenuation(distance3(point, C.fire.at), C.fire.cutoff, C.fire.decay) : 0;
     const beam = lit.beam ? beamFrom(point, lit.beam, C, woods) : 0;
     const flare = lit.flare > 0 ? lit.flare * distanceAttenuation(distance3(point, flarePlace(C)), C.flare.cutoff, C.flare.decay) : 0;
-    return fire + beam + flare + lit.sky;
+    let brands = 0;
+    if (lit.brands) {
+        for (const brand of lit.brands) brands += brand.intensity * distanceAttenuation(distance3(point, brand), C.brand.cutoff, C.brand.decay);
+    }
+    return fire + beam + flare + brands + lit.sky;
 }
 
 /** Whether this much light holds a figure. */
@@ -270,22 +325,28 @@ export function held(level, C) {
  * had the light square on it. So the rule looks where the picture does.
  * (The sides matter as much as the middle: the flashlight is in the right
  * hand, so close in its spot falls to the right of where the eye looks.)
+ *
+ * A FIGURE'S OWN SIZE (`figure.size`, 1 unless it says) scales every one
+ * of them, as it scales the carving: a small one is measured where a
+ * small one is drawn, and a beam passing over its head has not caught it.
  */
 export function figurePoints(figure, C) {
     const P = C.figure.points;
+    const k = figure.size > 0 ? figure.size : 1;
     const range = Math.hypot(figure.x, figure.z) || 1;
     // Across the line from the seat to the figure.
     const ax = -figure.z / range;
     const az = figure.x / range;
+    const side = P.half * k;
     const points = [
-        { x: figure.x, y: P.head, z: figure.z },
-        { x: figure.x + ax * P.half, y: P.shoulder, z: figure.z + az * P.half },
-        { x: figure.x - ax * P.half, y: P.shoulder, z: figure.z - az * P.half }
+        { x: figure.x, y: P.head * k, z: figure.z },
+        { x: figure.x + ax * side, y: P.shoulder * k, z: figure.z + az * side },
+        { x: figure.x - ax * side, y: P.shoulder * k, z: figure.z - az * side }
     ];
     for (const [y, half] of P.body) {
-        points.push({ x: figure.x, y, z: figure.z });
-        points.push({ x: figure.x + ax * half, y, z: figure.z + az * half });
-        points.push({ x: figure.x - ax * half, y, z: figure.z - az * half });
+        points.push({ x: figure.x, y: y * k, z: figure.z });
+        points.push({ x: figure.x + ax * half * k, y: y * k, z: figure.z + az * half * k });
+        points.push({ x: figure.x - ax * half * k, y: y * k, z: figure.z - az * half * k });
     }
     return points;
 }
@@ -299,6 +360,19 @@ export function figureLight(figure, state, C, woods = null) {
 export function figureLightWith(figure, lit, C, woods = null) {
     let most = 0;
     for (const point of figurePoints(figure, C)) most = Math.max(most, lightWith(point, lit, C, woods));
+    return most;
+}
+
+/**
+ * The most of the FLASHLIGHT'S OWN light on any of the places a figure's
+ * light is measured, from a state worked out once. What staring one down
+ * is counted by (watchers.js): the fire and a burning stick hold a figure
+ * and do not wear it down.
+ */
+export function figureBeamWith(figure, lit, C, woods = null) {
+    if (!lit.beam) return 0;
+    let most = 0;
+    for (const point of figurePoints(figure, C)) most = Math.max(most, beamFrom(point, lit.beam, C, woods));
     return most;
 }
 

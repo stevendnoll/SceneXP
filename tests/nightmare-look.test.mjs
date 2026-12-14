@@ -70,8 +70,11 @@ describe('the pure rules', () => {
         expect(K.keyOf('KeyF')).toBeNull();
         expect(K.pressOf('KeyF')).toBe('flare');
         expect(K.pressOf('KeyB')).toBe('behind');
+        // E throws a burning stick, and is not a key that turns or holds.
+        expect(K.pressOf('KeyE')).toBe('brand');
+        expect(K.keyOf('KeyE')).toBeNull();
         expect(K.pressOf('Space')).toBeNull();
-        expect(K.PRESSES).toEqual(['flare', 'behind']);
+        expect(K.PRESSES).toEqual(['flare', 'behind', 'brand']);
     });
 
     test('a key belongs to a form control, to an editable thing, and to anything inside an open card', () => {
@@ -132,6 +135,7 @@ describe('the wiring', () => {
     let button;
     let flare;
     let behind;
+    let thrower;
     let body;
     let controller;
     let live;
@@ -140,7 +144,7 @@ describe('the wiring', () => {
     let refused;
 
     const make = (extra = {}) => K.createLook({
-        canvas, actButton: button, pressButtons: { flare, behind }, seat: SEAT, aim: AIM,
+        canvas, actButton: button, pressButtons: { flare, behind, brand: thrower }, seat: SEAT, aim: AIM,
         signal: controller.signal, isActive: () => live, onLock: (locked) => locks.push(locked),
         onLockError: () => { refused += 1; }, ...extra
     });
@@ -152,6 +156,7 @@ describe('the wiring', () => {
         button = dom.el('act-btn');
         flare = dom.el('flare-btn');
         behind = dom.el('behind-btn');
+        thrower = dom.el('throw-btn');
         body = dom.documentStub.body;
         controller = new AbortController();
         live = true;
@@ -268,7 +273,7 @@ describe('the wiring', () => {
         expect(key('keydown', 'Space', dom.documentStub.createElement('button')).defaultPrevented).toBe(false);
         expect(look.update(0.1).act).toBe(false);
         expect(key('keydown', 'KeyB', inCard).defaultPrevented).toBe(false);
-        expect(look.takePresses()).toEqual({ flare: false, behind: false });
+        expect(look.takePresses()).toEqual({ flare: false, behind: false, brand: false });
         expect(look.state.yaw).toBe(before);
     });
 
@@ -302,7 +307,7 @@ describe('the wiring', () => {
         expect(state.pitch).toBe(0);
         expect(state.act).toBe(false);
         expect(state.turning).toBe(false);
-        expect(look.takePresses()).toEqual({ flare: false, behind: false });
+        expect(look.takePresses()).toEqual({ flare: false, behind: false, brand: false });
     });
 
     test('a locked mouse turns the view by its travel, and an unlocked one does not', () => {
@@ -337,13 +342,40 @@ describe('the wiring', () => {
         expect(look.update(0.016).act).toBe(false);
     });
 
-    test('the right button is a flare, once, and never a menu', () => {
+    test('THE RIGHT BUTTON THROWS A BURNING STICK, once, and is never a menu', () => {
         lock();
         fire(canvas, 'mousedown', { button: 2 });
         expect(look.update(0.016).act).toBe(false);
-        expect(look.takePresses()).toEqual({ flare: true, behind: false });
-        expect(look.takePresses()).toEqual({ flare: false, behind: false });
+        // (It was the flare's until 2026-12-13. A stick is thrown several
+        // times a night, so it has the better button.)
+        expect(look.takePresses()).toEqual({ flare: false, behind: false, brand: true });
+        expect(look.takePresses()).toEqual({ flare: false, behind: false, brand: false });
         expect(fire(canvas, 'contextmenu').defaultPrevented).toBe(true);
+    });
+
+    test('E and the thumb\'s button each throw one, a held E is one throw, and none is thrown from a card', () => {
+        expect(key('keydown', 'KeyE').defaultPrevented).toBe(true);
+        expect(look.takePresses()).toEqual({ flare: false, behind: false, brand: true });
+        key('keydown', 'KeyE', body, { repeat: true });
+        key('keydown', 'KeyE', body, { repeat: true });
+        expect(look.takePresses().brand).toBe(false);
+        fire(thrower, 'click');
+        expect(look.takePresses()).toEqual({ flare: false, behind: false, brand: true });
+        // With a modifier it is the browser's own shortcut.
+        key('keydown', 'KeyE', body, { ctrlKey: true });
+        key('keydown', 'KeyE', body, { metaKey: true });
+        expect(look.takePresses().brand).toBe(false);
+        // And nothing is thrown while the view is not live: a press made
+        // then is not kept for later.
+        live = false;
+        key('keydown', 'KeyE');
+        fire(thrower, 'click');
+        live = true;
+        expect(look.takePresses().brand).toBe(false);
+        // Letting everything go lets a press go too.
+        key('keydown', 'KeyE');
+        look.reset();
+        expect(look.takePresses().brand).toBe(false);
     });
 
     test('a click on the view asks for the mouse back, only where it is told to', () => {
@@ -431,12 +463,12 @@ describe('the wiring', () => {
 
     test('F and the flare button each ask for a flare once, and a held F is one press', () => {
         expect(key('keydown', 'KeyF').defaultPrevented).toBe(true);
-        expect(look.takePresses()).toEqual({ flare: true, behind: false });
-        expect(look.takePresses()).toEqual({ flare: false, behind: false });
+        expect(look.takePresses()).toEqual({ flare: true, behind: false, brand: false });
+        expect(look.takePresses()).toEqual({ flare: false, behind: false, brand: false });
         // Still held: the key's repeats are not more flares.
         key('keydown', 'KeyF', body, { repeat: true });
         key('keydown', 'KeyF', body, { repeat: true });
-        expect(look.takePresses()).toEqual({ flare: false, behind: false });
+        expect(look.takePresses()).toEqual({ flare: false, behind: false, brand: false });
         // Nor is a held B a second look behind once the first is done.
         key('keydown', 'KeyB');
         finishTurn();
@@ -457,7 +489,7 @@ describe('the wiring', () => {
     test('LOOK BEHIND lands exactly half way round, to the right, and is handed over once', () => {
         look.set(0.3, 0.1);
         key('keydown', 'KeyB');
-        expect(look.takePresses()).toEqual({ flare: false, behind: true });
+        expect(look.takePresses()).toEqual({ flare: false, behind: true, brand: false });
         look.update(1 / 60);
         expect(look.state.turning).toBe(true);
         // It turns to the right: the yaw grows.
@@ -555,7 +587,7 @@ describe('the wiring', () => {
         look.update(0.1);
         expect(look.state.yaw).toBe(before);
         expect(look.state.act).toBe(false);
-        expect(look.takePresses()).toEqual({ flare: false, behind: false });
+        expect(look.takePresses()).toEqual({ flare: false, behind: false, brand: false });
         // A look behind caught half way is not left pointing sideways.
         look.set(0, 0);
         look.lookBehind();

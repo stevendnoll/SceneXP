@@ -39,7 +39,10 @@ describe('where it is kept', () => {
         });
         // The choice of headphones or speakers is asked for every time: it
         // depends on the room, not on the visitor.
-        expect(Object.keys(S.defaultSettings(LIMITS)).sort()).toEqual(['brightness', 'cues', 'invert', 'speed', 'taught']);
+        // What is kept besides the settings a visitor sets: that the lesson
+        // has been had, and which kinds have been met and so explained.
+        expect(Object.keys(S.defaultSettings(LIMITS)).sort())
+            .toEqual(['brightness', 'cues', 'invert', 'metCaller', 'metSmall', 'speed', 'taught']);
     });
 
     test('nothing is written until there is something to keep', () => {
@@ -76,14 +79,15 @@ describe('the difficulty chosen last', () => {
 describe('the settings', () => {
     test('a visitor with nothing kept gets the page as it is made', () => {
         expect(store(fakeStorage()).settings()).toEqual({
-            speed: C.settings.speed.start, invert: false, cues: true, brightness: B.start, taught: false
+            speed: C.settings.speed.start, invert: false, cues: true, brightness: B.start, taught: false,
+            metSmall: false, metCaller: false
         });
         expect(C.settings.speed).toEqual({ min: 0.5, max: 2, step: 0.1, start: 1 });
     });
 
     test('they come back as they were kept', () => {
         const storage = fakeStorage();
-        const wanted = { speed: 1.4, invert: true, cues: false, brightness: 1.35, taught: true };
+        const wanted = { speed: 1.4, invert: true, cues: false, brightness: 1.35, taught: true, metSmall: true, metCaller: false };
         expect(store(storage).setSettings(wanted)).toBe(true);
         expect(store(storage).settings()).toEqual(wanted);
         expect(storage.writes).toEqual([KEYS.settings]);
@@ -102,6 +106,12 @@ describe('the settings', () => {
         // A switch is on or off, and a word is neither.
         expect(clean({ invert: 'yes', cues: 0, taught: 'true' })).toEqual(made);
         expect(clean({ invert: true, cues: false, taught: true })).toMatchObject({ invert: true, cues: false, taught: true });
+        // The kinds that have been met are switches like any other.
+        expect(clean({ metSmall: 1, metCaller: 'yes' })).toEqual(made);
+        expect(clean({ metSmall: true, metCaller: true })).toMatchObject({ metSmall: true, metCaller: true });
+        // Settings kept before there were kinds are read as nobody met.
+        expect(clean({ speed: 1.5, invert: true, cues: true, brightness: 1, taught: true }))
+            .toMatchObject({ taught: true, metSmall: false, metCaller: false });
         // Nothing rides along that is not a setting.
         expect(Object.keys(clean({ speed: 1, onload: 'alert(1)', __proto__: { admin: true } })).sort()).toEqual(Object.keys(made).sort());
         for (const junk of [null, undefined, 'settings', 7, [], [1, 2]]) expect(clean(junk)).toEqual(made);

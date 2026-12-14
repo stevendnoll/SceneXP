@@ -18,6 +18,12 @@
  * WHAT IS CUED: a step, a twig going, their knock, breath. Not the tick of
  * a figure caught by the light, which is drawn: it is standing in the beam.
  * Not the fire's own cracking, which says nothing.
+ *
+ * AND, FROM 2026-12-13: a small one's quick steps have words of their own,
+ * since they ask for a quicker answer. A caller's knock is a knock. One
+ * that has given up is cued ONCE, as it turns to go, and its steps away
+ * are not cued at all: they are good news, and a glint for each would
+ * point the visitor's light at the one thing that no longer needs it.
  */
 
 /** The sides a cue can be on. */
@@ -43,10 +49,14 @@ export function sideOf(bearing, Q) {
 
 /** Which set of words an event has at a distance, or null if it is not
  *  cued. */
-export function wordsKey(type, distance, Q) {
-    if (type === 'step') return distance < Q.near ? 'stepNear' : 'step';
-    if (type === 'knock') return distance > Q.far ? 'knockFar' : 'knock';
-    if (type === 'snap' || type === 'breath') return type;
+export function wordsKey(type, distance, Q, event = null) {
+    if (type === 'step') {
+        if (event && event.away) return null;
+        if (event && event.kind === 'small') return distance < Q.near ? 'patterNear' : 'patter';
+        return distance < Q.near ? 'stepNear' : 'step';
+    }
+    if (type === 'knock' || type === 'call') return distance > Q.far ? 'knockFar' : 'knock';
+    if (type === 'snap' || type === 'breath' || type === 'turned') return type;
     return null;
 }
 
@@ -59,7 +69,7 @@ export function wordsKey(type, distance, Q) {
 export function cueFor(event, listener, Q, words) {
     if (!event || !event.at) return null;
     const distance = Math.hypot(event.at[0] - listener.x, event.at[2] - listener.z);
-    const key = wordsKey(event.type, distance, Q);
+    const key = wordsKey(event.type, distance, Q, event);
     if (!key || !words[key]) return null;
     const side = sideOf(bearingFrom(event.at, listener), Q);
     return {

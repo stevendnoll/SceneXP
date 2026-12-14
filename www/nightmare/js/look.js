@@ -17,9 +17,12 @@
  *   feeds the fire when the view is on the fire, TASKS N3). This file only
  *   says that it is down.
  *
- *   TWO THINGS ARE PRESSED, each handed over once (`takePresses`): a flare
- *   (F, the right button, a button for a thumb) and LOOK BEHIND (B, a
- *   button for a thumb).
+ *   THREE THINGS ARE PRESSED, each handed over once (`takePresses`): a
+ *   BURNING STICK thrown where the view points (`brand`: E, the right
+ *   button, a button for a thumb), a flare (F, which is N5's and does
+ *   nothing yet), and LOOK BEHIND (B, a button for a thumb). The right
+ *   button was the flare's until 2026-12-13: a stick is thrown several
+ *   times a night and a flare twice, so the stick has the better button.
  *
  *   LOOK BEHIND TURNS THE VIEW ITSELF, half way round, eased over a third
  *   of a second, toward the side last set with `setSide` (the side a sound
@@ -91,10 +94,10 @@ export function keyOf(code) {
     return KEYS[code] || null;
 }
 
-const PRESS_KEYS = { KeyF: 'flare', KeyB: 'behind' };
+const PRESS_KEYS = { KeyF: 'flare', KeyB: 'behind', KeyE: 'brand' };
 
-/** The two presses. */
-export const PRESSES = Object.freeze(['flare', 'behind']);
+/** The three presses. */
+export const PRESSES = Object.freeze(['flare', 'behind', 'brand']);
 
 /** Which press a key code makes, or null. */
 export function pressOf(code) {
@@ -147,7 +150,7 @@ export function turnShare(t, seconds) {
  * `{ yaw, pitch, act, locked, turning }`, read after `update`.
  *
  * `actButton` is the touch button that is held, and `pressButtons` is
- * `{ flare, behind }`, the touch buttons that are pressed. `seat` is the
+ * `{ flare, behind, brand }`, the touch buttons that are pressed. `seat` is the
  * config's (`pitchUp`, `pitchDown`) and `aim` its `aim`. `still` makes a
  * look behind a cut. `onLockError` is told when the browser refuses the
  * mouse. `relock` asks for the mouse again on a click of the canvas while
@@ -162,7 +165,7 @@ export function createLook({
     // The visitor's settings: every way of turning is scaled by `speed`,
     // `invert` swaps up and down, and `still` cuts where it would ease.
     const feel = { speed: 1, invert: false, still: Boolean(still) };
-    const presses = { flare: false, behind: false };
+    const presses = { flare: false, behind: false, brand: false };
     const held = { left: false, right: false, up: false, down: false, act: false };
     // Seconds each axis has been held, for the build-up.
     const ramp = { x: 0, y: 0 };
@@ -250,13 +253,13 @@ export function createLook({
             return;
         }
         if (event.button === 0) press.mouse = true;
-        if (event.button === 2) ask('flare');
+        if (event.button === 2) ask('brand');
     });
     // On the document, since a press can end anywhere.
     on(doc, 'mouseup', (event) => {
         if (event.button === 0) press.mouse = false;
     });
-    // The right button is the flare, not a menu.
+    // The right button throws a burning stick, and is not a menu.
     on(canvas, 'contextmenu', (event) => event.preventDefault());
 
     // ---- Touch --------------------------------------------------------------
@@ -383,7 +386,7 @@ export function createLook({
     /** The presses asked for since last time, each handed over once. */
     function takePresses() {
         const out = { ...presses };
-        presses.flare = presses.behind = false;
+        presses.flare = presses.behind = presses.brand = false;
         return out;
     }
 
@@ -397,7 +400,7 @@ export function createLook({
         actId = null;
         ramp.x = ramp.y = 0;
         state.act = false;
-        presses.flare = presses.behind = false;
+        presses.flare = presses.behind = presses.brand = false;
         if (turn) {
             state.yaw = wrapYaw(state.yaw + turn.side * Math.PI * (1 - turn.done));
             turn = null;

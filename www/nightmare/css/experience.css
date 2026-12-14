@@ -43,7 +43,8 @@
 .nm-caption.hidden,
 .nm-clock.hidden,
 .nm-best.hidden,
-.nm-ring.hidden {
+.nm-ring.hidden,
+.nm-throw.hidden {
     display: none;
 }
 
@@ -549,10 +550,29 @@
     height: 68px;
 }
 
+/* Under the right thumb: the one to throw, a little smaller, beside the
+   one to hold. */
+.nm-thumbs-right {
+    display: flex;
+    align-items: flex-end;
+    gap: 12px;
+}
+
+.nm-throw {
+    width: 56px;
+    height: 56px;
+}
+
 /* The fire is in view: this is the moment to hold it. */
 .nm-act.is-ready {
     color: var(--nm-on-ember);
     background: var(--nm-ember);
+    border-color: var(--nm-ember-strong);
+}
+
+/* The fire has a stick to spare. (An edge and not a fill: the filled one
+   is the thing to do next, and this is only a thing that can be done.) */
+.nm-throw.is-ready {
     border-color: var(--nm-ember-strong);
 }
 
@@ -695,6 +715,31 @@
    goes dark behind the arc. */
 .nm-ring.is-idle .nm-dial-back {
     fill: rgba(4, 6, 10, 0.45);
+}
+
+/* THE RING ON ONE OF THEM: how much longer to keep the light on it. The
+   same mark as the dial on the fire, since it says the same thing, but
+   smaller, with no disc, and pale where the fire's is ember: it is drawn
+   over a figure that has to be seen, and it is the flashlight's work and
+   not the fire's. */
+.nm-stare {
+    width: 48px;
+    margin: -24px 0 0 -24px;
+}
+
+.nm-stare .nm-dial {
+    width: 48px;
+    height: 48px;
+}
+
+.nm-stare .nm-dial-track {
+    stroke: rgba(4, 6, 10, 0.72);
+    stroke-width: 9;
+}
+
+.nm-stare .nm-dial-arc {
+    stroke: var(--ui-title);
+    stroke-width: 9;
 }
 
 /* The hour, in the corner across from the pause button, big enough to be

@@ -677,6 +677,45 @@ describe('the bed', () => {
         expect(lastTarget(wind.gain)[1]).toBe(0);
     });
 
+    // PRD 4.7: "every sound stops at once". The bed's own pace is a slow
+    // swell, which is a fire dying away, not a silence falling.
+    test('THE MOMENT A NIGHT IS LOST THE BED STOPS AT ONCE: the same silence, got to in a blink and not at the bed\'s own slow pace', () => {
+        const audio = make();
+        audio.setMode('headphones');
+        const fireFilters = kinds(record.nodes, 'filter').filter((f) => S.bed.fire.bands.some((band) => band.hz === f.frequency.value && band.type === f.type));
+        const windFilters = kinds(record.nodes, 'filter').filter((f) => S.bed.wind.bands.some((band) => band.hz === f.frequency.value) && f.type === 'bandpass');
+        const one = S.bed.insects.voices[0];
+        const insects = kinds(record.nodes, 'oscillator').find((o) => o.frequency.value === one.hz).to[0].to[0].to[0].to[0];
+        const fire = fedBy(fireFilters);
+        const wind = fedBy(windFilters);
+        audio.bed({ fuel: 0.8, wind: 0.5 });
+        for (const part of [fire, wind, insects]) {
+            expect(lastTarget(part.gain)[1]).toBeGreaterThan(0);
+            expect(lastTarget(part.gain)[3]).toBe(S.bed.swell);
+        }
+        audio.bed({ fuel: 0.8, wind: 0.5, off: true, sudden: true });
+        for (const part of [fire, wind, insects]) {
+            expect(lastTarget(part.gain)[1]).toBe(0);
+            expect(lastTarget(part.gain)[3]).toBe(S.fade);
+        }
+        expect(audio.state().bed).toMatchObject({ fire: 0, insects: 0, wind: 0 });
+        // A blink beside the swell, and still a fade: nothing clicks.
+        expect(S.fade).toBeLessThan(S.bed.swell / 10);
+        expect(S.fade).toBeGreaterThan(0.01);
+        // Silence already sent is not sent again while it lasts.
+        const sent = fire.gain.calls.length;
+        audio.bed({ fuel: 0.8, wind: 0.5, off: true, sudden: true });
+        expect(fire.gain.calls.length).toBe(sent);
+        // And the next night's fire comes up at its own pace again.
+        audio.bed({ fuel: 0.8, wind: 0.5 });
+        expect(lastTarget(fire.gain)[1]).toBeCloseTo(K.bedOf({ fuel: 0.8 }, S.bed).fire, 12);
+        expect(lastTarget(fire.gain)[3]).toBe(S.bed.swell);
+        // The board's own silence is not a sudden one.
+        audio.bed({ fuel: 0.8, wind: 0.5, off: true });
+        expect(lastTarget(fire.gain)[1]).toBe(0);
+        expect(lastTarget(fire.gain)[3]).toBe(S.bed.swell);
+    });
+
     test('A LEVEL THAT CREEPS DOWN TO NOTHING ENDS AT NOTHING, not a step too small to send short of it', () => {
         const audio = make();
         audio.setMode('speakers');

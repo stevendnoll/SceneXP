@@ -36,6 +36,27 @@
  *                     minute before first light. (With `?fuel=0.05` and
  *                     the wood left alone, a loss is close too.)
  *
+ * AND WHAT A VISITOR CAN DO ABOUT THEM (2026-12-13, config `play`). Each
+ * is on unless its address turns it off, so a night can be played with
+ * and without it:
+ *
+ *   ?stare=off        the flashlight only makes them wait, as before
+ *   ?kinds=off        every one of them is a tall one
+ *   ?brands=off       no burning sticks
+ *   ?tremor=off       a steady hand
+ *   ?posts=off        nobody is standing out there at dusk
+ *   ?hand=off         a log goes on with no hand seen
+ *   ?play=off         all six off at once: the night as it was
+ *
+ * AND THE ENDINGS (TASKS N6):
+ *
+ *   ?ending=won       begin at 5:40, half a minute before first light,
+ *                     with the fire fed and no lesson, so the morning is
+ *                     seen
+ *   ?ending=lost      begin at 3:10 with the fire out and no lesson, so
+ *                     the loss is seen: sit still, and one of them walks
+ *                     in from behind
+ *
  * (The runner-up figure, a mannequin, was drawn beside the carving in N0's
  * stills, and Steve approved the look with the carving in it. It has no
  * address.)
@@ -80,8 +101,15 @@ export const NO_QA = Object.freeze({
     seed: null, lesson: true,
     // The night's difficulty, and the hour its dark begins at, in minutes
     // after the midnight before (TASKS N4).
-    level: null, clock: null
+    level: null, clock: null,
+    // What a visitor can do about them, each on unless turned off, and an
+    // ending to go straight to: 'won' or 'lost'.
+    play: Object.freeze({ stare: true, kinds: true, brands: true, tremor: true, posts: true, hand: true }),
+    ending: null
 });
+
+/** The switches of config `play`, by name. */
+export const PLAY = Object.freeze(['stare', 'kinds', 'brands', 'tremor', 'posts', 'hand']);
 
 const LISTEN = ['headphones', 'speakers'];
 
@@ -142,7 +170,37 @@ export function qaOptions(search, config) {
     if (params.get('lesson') === 'off') out.lesson = false;
     if (Object.prototype.hasOwnProperty.call(config.levels, params.get('level'))) out.level = params.get('level');
     out.clock = clockOf(params.get('clock'), config.arc.clock);
+    const all = params.get('play') !== 'off';
+    out.play = Object.fromEntries(PLAY.map((name) => [name, all && params.get(name) !== 'off']));
+    // AN ENDING, A MINUTE AWAY. Each is only a clock and a fire: the night
+    // that follows is the real one, and ends the way a real one does.
+    const ending = params.get('ending');
+    if (ending === 'won' || ending === 'lost') {
+        out.ending = ending;
+        // On the night's clock, where an hour is under a minute: twenty
+        // minutes to six is half a minute before first light, and ten
+        // past three leaves time for one of them to walk in.
+        const K = config.arc.clock;
+        if (ending === 'won') {
+            out.clock = K.to - 20;
+            if (out.fuel === null) out.fuel = 1;
+        } else {
+            out.clock = K.to - 170;
+            out.fuel = 0;
+        }
+        out.lesson = false;
+    }
     return out;
+}
+
+/**
+ * The config as a local address has it: the same, with each of `play`'s
+ * switches as the address left it. Anything the config has off stays off.
+ */
+export function playFor(config, qa) {
+    const base = config.play || {};
+    const asked = (qa && qa.play) || {};
+    return { ...config, play: Object.fromEntries(PLAY.map((name) => [name, Boolean(base[name]) && asked[name] !== false])) };
 }
 
 /** Frames per second over a window of `frames` frames taking `seconds`. */

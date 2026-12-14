@@ -19,8 +19,22 @@
  * belongs to the soft edge of the beam, where a figure is not yet held
  * (PRD 6.2), and the rules that decide that are N3's.
  *
- * A figure faces the seat, always, and casts into the beam's shadow map,
- * so each throws a long shadow away behind it.
+ * A figure faces the seat, and casts into the beam's shadow map, so each
+ * throws a long shadow away behind it.
+ *
+ * THREE THINGS A FIGURE CAN NOW SAY WITHOUT MOVING (2026-12-13):
+ *
+ *   ITS SIZE. A small one is the same carving cut at a little over half
+ *   the height (`size`), from the same seed, so it is plainly one of them.
+ *
+ *   ITS BACK. One that has given up turns to go (`away`), in the dark, and
+ *   is seen from behind from then on: the only figure in these woods that
+ *   does not face the seat.
+ *
+ *   ITS EYES (`glint`). While the flashlight is wearing one down the
+ *   hollows under its brow catch the light, as bright as it has will left,
+ *   so they dim as it weakens and go out as it gives up. Each figure has
+ *   its own glint for that, where there used to be one for all of them.
  */
 
 import { piecesOf, poseOf, trianglesOf } from './carving.min.js';
@@ -65,9 +79,9 @@ export function figureArrays(pieces) {
     return { position, normal, groups, triangles: count };
 }
 
-/** A three.js geometry for a figure in a pose. */
-export function figureGeometry(seed, pose, F) {
-    const arrays = figureArrays(piecesOf(seed, pose, { height: F.height, cut: F.cut }));
+/** A three.js geometry for a figure in a pose, at `size` of its height. */
+export function figureGeometry(seed, pose, F, size = 1) {
+    const arrays = figureArrays(piecesOf(seed, pose, { height: F.height * size, cut: F.cut }));
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(arrays.position, 3));
     geometry.setAttribute('normal', new THREE.BufferAttribute(arrays.normal, 3));
@@ -83,9 +97,11 @@ export function facingOf(x, z) {
 
 /**
  * The figures in the scene. `place(list)` stands them: each of `list` is
- * `{ x, z, pose, leg, seed }`, a ground spot, a pose by name, a leg forward
- * or none, and the seed it is cut by. Figures beyond the list's length are
- * put away. `setShine(level)` shows the glint in every eye, 0 to 1.
+ * `{ x, z, pose, leg, seed, size, away }`, a ground spot, a pose by name, a
+ * leg forward or none, the seed it is cut by, its size (1 unless it says)
+ * and whether it has turned its back. Figures beyond the list's length are
+ * put away. `glint(levels)` sets how brightly each one's eyes catch the
+ * light, 0 to 1, in the list's order, and `setShine(level)` sets them all.
  */
 export function createWatcherView(scene, config) {
     const F = config.figure;
@@ -98,19 +114,30 @@ export function createWatcherView(scene, config) {
     const mask = new THREE.MeshLambertMaterial({ color: F.mask, dithering: true });
     const materials = [wood, dark, eye, mask];
     const meshes = [];
+    // Each figure's own glint, in the order of the meshes.
+    const eyes = [];
     // One geometry for each figure in each pose it has stood in.
     const cut = new Map();
 
-    function geometryFor(seed, pose, leg) {
-        const key = `${seed}|${pose}|${leg || ''}`;
-        if (!cut.has(key)) cut.set(key, figureGeometry(seed, poseOf(pose, leg), F));
+    function geometryFor(seed, pose, leg, size = 1) {
+        const key = `${seed}|${pose}|${leg || ''}|${size}`;
+        if (!cut.has(key)) cut.set(key, figureGeometry(seed, poseOf(pose, leg), F, size));
         return cut.get(key);
+    }
+
+    function shine(material, level) {
+        const k = Math.max(0, Math.min(1, level || 0));
+        material.opacity = k;
+        material.visible = k > 0;
     }
 
     function place(list) {
         list.forEach((figure, i) => {
+            const size = figure.size > 0 ? figure.size : 1;
             if (!meshes[i]) {
-                const mesh = new THREE.Mesh(geometryFor(figure.seed, figure.pose, figure.leg), materials);
+                eyes[i] = eye.clone();
+                eyes[i].visible = false;
+                const mesh = new THREE.Mesh(geometryFor(figure.seed, figure.pose, figure.leg, size), [wood, dark, eyes[i], mask]);
                 mesh.name = `watcher-${i}`;
                 mesh.castShadow = true;
                 mesh.receiveShadow = true;
@@ -118,9 +145,10 @@ export function createWatcherView(scene, config) {
                 group.add(mesh);
             }
             const mesh = meshes[i];
-            mesh.geometry = geometryFor(figure.seed, figure.pose, figure.leg);
+            mesh.geometry = geometryFor(figure.seed, figure.pose, figure.leg, size);
             mesh.position.set(figure.x, 0, figure.z);
-            mesh.rotation.set(0, facingOf(figure.x, figure.z), 0);
+            // Facing the seat, or with its back to it.
+            mesh.rotation.set(0, facingOf(figure.x, figure.z) + (figure.away ? Math.PI : 0), 0);
             mesh.visible = true;
         });
         for (let i = list.length; i < meshes.length; i++) meshes[i].visible = false;
@@ -128,12 +156,17 @@ export function createWatcherView(scene, config) {
     }
     let standing = 0;
 
+    /** How brightly each figure's eyes catch the light, in `place`'s order. */
+    function glint(levels) {
+        for (let i = 0; i < eyes.length; i++) shine(eyes[i], levels && levels[i]);
+    }
+
+    /** The same glint in every eye (the look proof's). */
     function setShine(level) {
-        const k = Math.max(0, Math.min(1, level));
-        eye.opacity = k;
-        eye.visible = k > 0;
+        shine(eye, level);
+        for (const own of eyes) shine(own, level);
     }
 
     scene.add(group);
-    return { group, place, setShine, materials, count: () => standing };
+    return { group, place, glint, setShine, materials, eyes, count: () => standing };
 }

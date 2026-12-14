@@ -37,9 +37,28 @@
  * a while and let the night fall, and a visitor who looks away before being
  * told to is simply a line ahead.
  *
+ * AND WHAT CAN BE DONE ABOUT THEM (2026-12-13), which is three lines more,
+ * each where it is first true. After "Look back." the first of them is
+ * closer, and that is the moment to be told that the light can do more
+ * than stop it:
+ *
+ *   "Now keep your light on it. Hold it there until it gives up."
+ *   "It has given up. Look away and it will go back to the trees. It will
+ *    come again."
+ *
+ * UNTIL THAT LINE THE FLASHLIGHT WEARS NOTHING DOWN (`lesson.stare`, which
+ * the night is handed). The first three lines are taught by holding the
+ * light on the first of them for some seconds, and it would give up and
+ * walk off in the middle of being told that it cannot move. A visitor who
+ * never gets that far is not left without it: after `stareAfter` seconds
+ * of the dark it is theirs anyway, unsaid.
+ *
+ * And last of all, once the fire has been explained, the burning stick,
+ * which is paid for out of it.
+ *
  * The steps: 'look', 'feed', 'fall' (night is falling, nothing is said),
- * 'wait' (dark, nothing yet), 'listen', 'rule', 'away', 'back', 'leaves',
- * 'glow', 'burn', 'done'.
+ * 'wait' (dark, nothing yet), 'listen', 'rule', 'away', 'back', 'stare',
+ * 'sent', 'leaves', 'glow', 'burn', 'throw', 'done'.
  */
 
 /** A lesson, about to begin. `skip` is a visitor who has had it. */
@@ -52,7 +71,13 @@ export function createLesson({ skip = false } = {}) {
         heldFor: 0,
         steps: 0,
         // Whether the night may fall.
-        nightfall: Boolean(skip)
+        nightfall: Boolean(skip),
+        // Whether the flashlight wears them down yet, and how long it has
+        // been dark.
+        stare: Boolean(skip),
+        darkFor: -1,
+        // Whether the one being stared down has turned to go.
+        turned: false
     };
 }
 
@@ -61,19 +86,28 @@ function go(lesson, step) {
     lesson.age = 0;
     lesson.heldFor = 0;
     lesson.steps = 0;
+    lesson.turned = false;
+    if (step === 'stare' || step === 'done') lesson.stare = true;
 }
 
 /**
- * One frame. `facts` is `{ turned, held, events }`: how far the visitor has
- * turned the view in all (radians), whether any figure is held just now,
- * and this frame's events. `T` is the config's `lesson`.
+ * One frame. `facts` is `{ turned, held, events, stare, brands }`: how far
+ * the visitor has turned the view in all (radians), whether any figure is
+ * held just now, this frame's events, and whether staring one down and the
+ * burning stick are part of this night at all (each is unless it is
+ * `false`: config `play`). `T` is the config's `lesson`.
  */
 export function stepLesson(lesson, facts, dt, T) {
     if (lesson.step === 'done') return lesson;
     lesson.age += dt;
     const events = facts.events || [];
     const saw = (type) => events.some((event) => event.type === type);
-    const stepped = events.filter((event) => event.type === 'step').length;
+    // A step going away is not one coming.
+    const stepped = events.filter((event) => event.type === 'step' && !event.away).length;
+    if (saw('dark')) lesson.darkFor = 0;
+    else if (lesson.darkFor >= 0) lesson.darkFor += dt;
+    // Nobody is left without it for a whole night.
+    if (lesson.darkFor >= T.stareAfter) lesson.stare = true;
 
     switch (lesson.step) {
         case 'look':
@@ -113,7 +147,17 @@ export function stepLesson(lesson, facts, dt, T) {
             if (lesson.steps >= T.steps) go(lesson, 'back');
             break;
         case 'back':
-            if (facts.held) go(lesson, 'leaves');
+            if (facts.held) go(lesson, facts.stare === false ? 'leaves' : 'stare');
+            break;
+        case 'stare':
+            // It has given up, or the visitor has had long enough to try.
+            if (saw('broke')) go(lesson, 'sent');
+            else if (lesson.age >= T.stareFor) go(lesson, 'leaves');
+            break;
+        case 'sent':
+            // Read, and then done: it has turned to go.
+            if (saw('turned')) lesson.turned = true;
+            if ((lesson.turned && lesson.age >= T.ruleFor) || lesson.age >= T.lastFor * 2) go(lesson, 'leaves');
             break;
         case 'leaves':
             if (lesson.age >= T.lastFor) go(lesson, 'glow');
@@ -122,7 +166,10 @@ export function stepLesson(lesson, facts, dt, T) {
             if (lesson.age >= T.lastFor) go(lesson, 'burn');
             break;
         case 'burn':
-            if (lesson.age >= T.lastFor) go(lesson, 'done');
+            if (lesson.age >= T.lastFor) go(lesson, facts.brands === false ? 'done' : 'throw');
+            break;
+        case 'throw':
+            if (saw('thrown') || lesson.age >= T.throwFor) go(lesson, 'done');
             break;
         default:
             break;
@@ -153,6 +200,9 @@ export function promptFor(lesson, device, words, { missed = false } = {}) {
         case 'rule': return words.rule;
         case 'away': return words.away;
         case 'back': return words.back;
+        case 'stare': return words.stare;
+        case 'sent': return words.sent;
+        case 'throw': return device.mobile ? words.throw.touch : words.throw.desktop;
         case 'leaves': return words.leaves;
         case 'glow': return words.glow;
         case 'burn': return words.burn;

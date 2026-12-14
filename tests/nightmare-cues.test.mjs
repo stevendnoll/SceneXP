@@ -84,9 +84,44 @@ describe('a cue', () => {
 
     test('every cued sound has words for all four sides', () => {
         expect(Q.cueFor({ type: 'snap', at: spot(9, 90) }, HOME, K, W).words).toBe('A twig snaps, to your right.');
-        for (const key of ['step', 'stepNear', 'snap', 'knock', 'knockFar', 'breath']) {
+        for (const key of ['step', 'stepNear', 'snap', 'knock', 'knockFar', 'breath', 'patter', 'patterNear', 'turned']) {
             expect(Object.keys(W[key]).sort()).toEqual([...Q.SIDES].sort());
         }
+        // And there are no words nothing asks for.
+        expect(Object.keys(W).sort()).toEqual(['breath', 'knock', 'knockFar', 'patter', 'patterNear', 'snap', 'step', 'stepNear', 'turned']);
+    });
+
+    test('A SMALL ONE\'S QUICK STEPS HAVE THEIR OWN WORDS, since they ask for a quicker answer', () => {
+        const small = (range, degrees) => Q.cueFor({ ...stepAt(range, degrees), kind: 'small' }, HOME, K, W);
+        expect(small(20, 180)).toMatchObject({ type: 'step', side: 'behind', words: 'Quick steps, behind you.' });
+        expect(small(20, -90).words).toBe('Quick steps, to your left.');
+        expect(small(K.near - 0.1, 90).words).toBe('Quick steps, close on your right.');
+        expect(small(K.near - 0.1, 0).words).toBe('Quick steps, close ahead.');
+        // A tall one's, and a caller's, are the leaves as before.
+        expect(Q.cueFor({ ...stepAt(20, 180), kind: 'tall' }, HOME, K, W).words).toBe('Leaves crunch, behind you.');
+        expect(Q.cueFor({ ...stepAt(20, 180), kind: 'caller' }, HOME, K, W).words).toBe('Leaves crunch, behind you.');
+    });
+
+    test('A CALLER\'S KNOCK IS A KNOCK, far when it is far', () => {
+        const call = (range) => Q.cueFor({ type: 'call', kind: 'caller', at: spot(range, 90) }, HOME, K, W);
+        expect(call(23).words).toBe('A knock on wood, to your right.');
+        expect(call(K.far + 1).words).toBe('A knock on wood, far to your right.');
+        expect(call(23).side).toBe('right');
+    });
+
+    test('ONE THAT HAS GIVEN UP IS CUED ONCE, AS IT TURNS, and its steps away not at all', () => {
+        // A glint for each step would point the light at the one thing
+        // that no longer needs it.
+        expect(Q.cueFor({ type: 'turned', kind: 'tall', at: spot(14, -90) }, HOME, K, W))
+            .toMatchObject({ side: 'left', words: 'It turns back to the trees, on your left.' });
+        expect(Q.cueFor({ ...stepAt(14, -90), away: true, kind: 'tall' }, HOME, K, W)).toBe(null);
+        expect(Q.cueFor({ ...stepAt(2, 180), away: true, kind: 'small' }, HOME, K, W)).toBe(null);
+        expect(Q.wordsKey('step', 3, K, { away: true })).toBe(null);
+        // Giving up itself is in the beam, under its ring, and said by the
+        // status line.
+        expect(Q.cueFor({ type: 'broke', at: spot(14, 0) }, HOME, K, W)).toBe(null);
+        // Nor is a stick cued: it is thrown where the visitor is looking.
+        for (const type of ['thrown', 'landed', 'spent']) expect(Q.cueFor({ type, at: spot(8, 0) }, HOME, K, W)).toBe(null);
     });
 });
 

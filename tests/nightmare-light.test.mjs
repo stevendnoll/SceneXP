@@ -479,3 +479,147 @@ describe('what a number draws', () => {
         expect(L.fadeAt(L.holdRange(C), fade)).toBeGreaterThan(0.75);
     });
 });
+
+describe('A FIGURE\'S OWN SIZE (2026-12-13): a small one is measured where a small one is drawn', () => {
+    const small = C.watch.kinds.small.size;
+
+    test('every place its light is measured is scaled with it, height and width, and a figure that says no size is full size', () => {
+        const spot = pointAt(0.6, 11);
+        const tall = L.figurePoints(spot, C);
+        expect(L.figurePoints({ ...spot, size: 1 }, C)).toEqual(tall);
+        expect(L.figurePoints({ ...spot, size: 0 }, C)).toEqual(tall);
+        const little = L.figurePoints({ ...spot, size: small }, C);
+        expect(little).toHaveLength(tall.length);
+        little.forEach((point, i) => {
+            expect(point.y).toBeCloseTo(tall[i].y * small, 12);
+            // As much nearer the middle of it as it is shorter.
+            expect(point.x - spot.x).toBeCloseTo((tall[i].x - spot.x) * small, 12);
+            expect(point.z - spot.z).toBeCloseTo((tall[i].z - spot.z) * small, 12);
+        });
+        // The top of a small one is under a tall one's shoulder.
+        expect(Math.max(...little.map((point) => point.y))).toBeLessThan(C.figure.points.shoulder);
+        expect(Math.max(...little.map((point) => point.y))).toBeCloseTo(C.figure.points.head * small, 12);
+    });
+
+    test('A BEAM PASSING OVER ITS HEAD HAS NOT CAUGHT IT, and one on its chest has', () => {
+        // Close in, where the beam is narrow enough to go over anything.
+        const range = 3;
+        const spot = pointAt(0, range);
+        const at = (height) => ({ yaw: 0, pitch: Math.atan2(height - C.seat.eyeHeight, range), fuel: 0 });
+        const holds = (size, height) => L.held(L.figureLight({ ...spot, size }, at(height), C), C);
+        // Every height the view can be raised to: there is a stretch of
+        // them where a tall one standing there is held and a small one is
+        // in the dark under the beam.
+        const over = [];
+        for (let height = 1.2; height < 4.2; height += 0.05) {
+            if (holds(1, height) && !holds(small, height)) over.push(height);
+        }
+        expect(over.length).toBeGreaterThan(6);
+        expect(Math.min(...over)).toBeGreaterThan(C.figure.points.head * small);
+        const high = at(over[Math.floor(over.length / 2)]);
+        expect(L.figureBeamWith({ ...spot, size: small }, L.lightFrom(high, C), C)).toBeLessThan(C.light.hold);
+        expect(L.figureBeamWith({ ...spot, size: 1 }, L.lightFrom(high, C), C)).toBeGreaterThan(C.light.hold);
+        // Aimed at the small one itself, it is held like any of them.
+        const low = at(C.figure.points.shoulder * small);
+        expect(holds(small, C.figure.points.shoulder * small)).toBe(true);
+        expect(L.figureBeamWith({ ...spot, size: small }, L.lightFrom(low, C), C)).toBeGreaterThan(C.light.hold);
+    });
+});
+
+describe('AN UNSTEADY HAND (2026-12-13): the beam leans, and the rule leans with it', () => {
+    const angleTo = (a, b) => Math.acos(Math.min(1, a.x * b.x + a.y * b.y + a.z * b.z));
+
+    test('a sway is a direction in the view\'s own frame, one unit long: to the right and up, and straight ahead with none', () => {
+        for (const none of [null, undefined, {}, { x: 0, y: 0 }]) {
+            const still = L.swayLocal(none);
+            expect(still.x).toBeCloseTo(0, 15);
+            expect(still.y).toBeCloseTo(0, 15);
+            expect(still.z).toBe(-1);
+        }
+        const right = L.swayLocal({ x: 2 * DEG, y: 0 });
+        expect(right.x).toBeCloseTo(Math.sin(2 * DEG), 12);
+        expect(right.y).toBeCloseTo(0, 15);
+        const up = L.swayLocal({ x: 0, y: 1.5 * DEG });
+        expect(up.y).toBeCloseTo(Math.sin(1.5 * DEG), 12);
+        expect(L.swayLocal({ x: -2 * DEG, y: -1 * DEG }).x).toBeLessThan(0);
+        expect(L.swayLocal({ x: -2 * DEG, y: -1 * DEG }).y).toBeLessThan(0);
+        for (const sway of [{ x: 0.01, y: -0.02 }, { x: -0.3, y: 0.2 }, { x: 0.8 * DEG, y: 0.8 * DEG }]) {
+            const lean = L.swayLocal(sway);
+            expect(Math.hypot(lean.x, lean.y, lean.z)).toBeCloseTo(1, 12);
+            expect(lean.z).toBeLessThan(0);
+        }
+    });
+
+    test('with no sway the beam is down the line of sight, exactly, and a sway leans it by that much whichever way the view points', () => {
+        for (const [yaw, pitch] of [[0, 0], [50, 10], [-140, -25], [179, 40]]) {
+            const v = view(yaw, pitch);
+            expect(L.beamAxis(v)).toEqual(L.aimDirection(v.yaw, v.pitch));
+            expect(L.beamAxis({ ...v, sway: { x: 0, y: 0 } })).toEqual(L.aimDirection(v.yaw, v.pitch));
+            expect(L.beamAxis({ ...v, sway: null })).toEqual(L.aimDirection(v.yaw, v.pitch));
+            for (const sway of [{ x: 0.8 * DEG, y: 0 }, { x: 0, y: -0.5 * DEG }, { x: 0.6 * DEG, y: 0.6 * DEG }]) {
+                const axis = L.beamAxis({ ...v, sway });
+                expect(Math.hypot(axis.x, axis.y, axis.z)).toBeCloseTo(1, 12);
+                expect(angleTo(axis, L.aimDirection(v.yaw, v.pitch))).toBeCloseTo(Math.hypot(sway.x, sway.y), 5);
+            }
+        }
+        // To the right is to the visitor's right, and up is up.
+        expect(L.beamAxis({ ...view(0, 0), sway: { x: 1 * DEG, y: 0 } }).x).toBeGreaterThan(0);
+        expect(L.beamAxis({ ...view(0, 0), sway: { x: 0, y: 1 * DEG } }).y).toBeGreaterThan(0);
+        expect(L.beamAxis({ ...view(90, 0), sway: { x: 1 * DEG, y: 0 } }).z).toBeGreaterThan(0);
+        // Level, a lean to the right is the beam a view turned that far would have.
+        const leaned = L.beamAxis({ ...view(20, 0), sway: { x: 3 * DEG, y: 0 } });
+        const turned = L.aimDirection(23 * DEG, 0);
+        expect(leaned.x).toBeCloseTo(turned.x, 12);
+        expect(leaned.z).toBeCloseTo(turned.z, 12);
+    });
+
+    test('THE HAND DOES NOT MOVE, ONLY THE AIM: the beam still comes from where it is held, and is full down its leaned axis', () => {
+        const sway = { x: 0.7 * DEG, y: -0.4 * DEG };
+        for (const [yaw, pitch] of [[0, 0], [-70, 12]]) {
+            const v = { ...view(yaw, pitch), sway };
+            const from = L.torchPlace(v.yaw, v.pitch, C);
+            const axis = L.beamAxis(v);
+            for (const d of [3, 12, 30]) {
+                const p = { x: from.x + axis.x * d, y: from.y + axis.y * d, z: from.z + axis.z * d };
+                expect(L.beamAt(p, v, C)).toBeCloseTo(C.torch.intensity * L.distanceAttenuation(d, C.torch.reach, C.torch.decay), 12);
+                expect(L.lightAt(p, { ...v, fuel: 0 }, C)).toBeCloseTo(L.beamAt(p, v, C), 12);
+            }
+        }
+    });
+
+    test('WHAT IS LIT IS STILL WHAT IS HELD: at the edge of the cone a lean toward one holds it and a lean away lets it go', () => {
+        // A figure standing just outside the steady beam, to its right.
+        const edge = C.torch.angle / DEG;
+        let outside = null;
+        for (let off = edge - 3; off < edge + 6; off += 0.05) {
+            const figure = pointAt(off * DEG, 14);
+            if (!L.held(L.figureLight(figure, { ...view(0, 4), fuel: 0 }, C), C)) { outside = off; break; }
+        }
+        expect(outside).not.toBe(null);
+        const figure = pointAt((outside - 0.3) * DEG, 14);
+        const steady = { ...view(0, 4), fuel: 0 };
+        expect(L.held(L.figureLight(figure, steady, C), C)).toBe(true);
+        expect(L.held(L.figureLight(figure, { ...steady, sway: { x: -0.8 * DEG, y: 0 } }, C), C)).toBe(false);
+        expect(L.held(L.figureLight(figure, { ...steady, sway: { x: 0.8 * DEG, y: 0 } }, C), C)).toBe(true);
+        // The flashlight's own share, which is what wears one down, leans too.
+        const lit = (sway) => L.figureBeamWith(figure, L.lightFrom({ ...steady, sway }, C), C);
+        expect(lit({ x: 0.8 * DEG, y: 0 })).toBeGreaterThan(lit(null));
+        expect(lit(null)).toBeGreaterThan(lit({ x: -0.8 * DEG, y: 0 }));
+    });
+
+    test('AT ITS WORST IT NEVER LETS GO OF WHAT IT IS POINTED AT: the tremor is far inside the cone', () => {
+        const most = C.tremor.most;
+        expect(most).toBeLessThan(C.torch.angle * (1 - C.torch.penumbra) / 4);
+        expect(most).toBeGreaterThanOrEqual(0.4 * DEG);
+        // One the view is aimed at, anywhere the tremor is felt, is held
+        // whichever way the hand leans.
+        for (const range of [C.tremor.full - 0.5, C.tremor.full, 5, C.tremor.from]) {
+            const figure = pointAt(0, range);
+            const aim = { yaw: 0, pitch: Math.atan2(C.figure.points.shoulder - C.seat.eyeHeight, range), fuel: 0 };
+            for (let turn = 0; turn < 360; turn += 30) {
+                const sway = { x: Math.cos(turn * DEG) * most, y: Math.sin(turn * DEG) * most };
+                expect(L.held(L.figureLight(figure, { ...aim, sway }, C), C)).toBe(true);
+            }
+        }
+    });
+});

@@ -30,12 +30,23 @@
  *
  * SEEDED: the same seed and the same inputs give the same night, which is
  * what lets the manners be tested over many nights.
+ *
+ * WHAT A VISITOR CAN DO ABOUT THEM (2026-12-13, config `play`). The cast
+ * is made as the night is, not as the dark falls, because the first few
+ * of them are standing out in the trees at dusk (`dusk.posts`). The
+ * flashlight's own light on a figure is handed to the figures' rules
+ * beside all the light on it, since that is what wears one down
+ * (watchers.js). Burning sticks are stepped here and are part of the one
+ * light record (`throwStick`, brands.js). And the flashlight's shake when
+ * one is close is worked out here (`tremorOf`), once a step, and is part
+ * of that record too, so the rule and the stage lean the same beam.
  */
 
 import { seeded } from './woods.min.js';
-import { figureLightWith, lightFrom, held } from './light.min.js';
+import { figureLightWith, figureBeamWith, lightFrom, held } from './light.min.js';
 import { createFire, stepFire, onFire } from './fire.min.js';
-import { createWatcher, stepWatchers, nearestOf, hushOf } from './watchers.min.js';
+import { createWatcher, stepWatchers, nearestOf, hushOf, kindOf, postSpots } from './watchers.min.js';
+import { throwBrand, stepBrands, burning } from './brands.min.js';
 
 /** The fixed step, in seconds, and the most of them taken in one frame. */
 export const STEP = 1 / 60;
@@ -56,9 +67,11 @@ export function levelName(C, level) {
  * A night, about to begin. `level` names one of the config's `levels`.
  * `lesson` is whether this visitor is being taught: without it dusk is
  * short and there is no grace. `from` starts the dark that many seconds
- * in, and `fuel` sets the fire, both for a local address (qa.js).
+ * in, and `fuel` sets the fire, both for a local address (qa.js). `woods`
+ * (woods.js buildWoods) is what the posts at dusk are stood among: leave
+ * it out and nobody is out there until the dark.
  */
-export function createNight(C, level = 'easy', { seed = 1, lesson = true, from = 0, fuel = null } = {}) {
+export function createNight(C, level = 'easy', { seed = 1, lesson = true, from = 0, fuel = null, woods = null } = {}) {
     const which = levelName(C, level);
     const L = C.levels[which];
     const fire = createFire(C.fuel, L.logs);
@@ -67,7 +80,7 @@ export function createNight(C, level = 'easy', { seed = 1, lesson = true, from =
         fire.low = fire.fuel > 0 && fire.fuel < C.fuel.low;
         fire.out = fire.fuel <= 0;
     }
-    return {
+    const night = {
         level: which,
         seed,
         lesson,
@@ -88,6 +101,10 @@ export function createNight(C, level = 'easy', { seed = 1, lesson = true, from =
         torch: true,
         fire,
         figures: [],
+        // The burning sticks out there (brands.js), and how far an
+        // unsteady hand leans the beam off the line of sight this moment.
+        brands: [],
+        sway: { x: 0, y: 0 },
         // Which act of the dark it is, 0 to 2, the hour the clock last
         // showed, and the knocks still to come, each `{ at, bearing, range }`.
         act: 0,
@@ -98,13 +115,38 @@ export function createNight(C, level = 'easy', { seed = 1, lesson = true, from =
         // Simulation time not yet stepped.
         owed: 0
     };
+    night.figures = castOf(night, L, C, woods);
+    return night;
 }
 
 /** What the rule of light needs to know about this moment of the night,
  *  for a view `{ yaw, pitch }`. In the morning the sky holds everything. */
 export function lightState(night, view, C = null) {
     const sky = night.phase === 'won' && C ? C.light.hold : 0;
-    return { yaw: view.yaw, pitch: view.pitch, torch: night.torch, fuel: night.fire.fuel, dip: 0, flare: false, sky };
+    return {
+        yaw: view.yaw, pitch: view.pitch, sway: night.sway, torch: night.torch, fuel: night.fire.fuel,
+        dip: 0, flare: false, brands: burning(night.brands), sky
+    };
+}
+
+/**
+ * How far an unsteady hand leans the beam, `{ x, y }` in radians to the
+ * right and up, with the nearest of them `nearest` meters off at `time`
+ * seconds: nothing until one is inside `from`, all of `most` by `full`,
+ * and a few slow sines between, so it trembles and never jumps. `T` is
+ * the config's `tremor`.
+ */
+export function tremorOf(nearest, time, T) {
+    const k = Math.max(0, Math.min(1, (T.from - nearest) / (T.from - T.full)));
+    if (!(k > 0)) return { x: 0, y: 0 };
+    let x = 0;
+    let y = 0;
+    for (let i = 0; i < T.rates.length; i++) {
+        const turn = time * T.rates[i] * Math.PI * 2;
+        x += T.shares[i] * Math.sin(turn + i * 1.7);
+        y += T.shares[i] * Math.sin(turn * 1.31 + i * 2.9 + 1);
+    }
+    return { x: T.most * k * x, y: T.most * k * y };
 }
 
 /** Which act the dark is in `darkTime` seconds along: 0, 1 or 2. */
@@ -167,17 +209,61 @@ export function stopAtFor(night, C) {
     return C.watch.touch;
 }
 
-/** Everyone who will come tonight, waiting: one for each of the level's
- *  arrivals. A night begun part way through has them a little apart. */
-function castOf(night, L) {
-    return L.arrivals.map((at, i) => createWatcher(i, Math.max(at, night.darkFrom + i * 0.5), 1009 + i * 7919));
+/**
+ * Everyone who will come tonight: one for each of the level's arrivals,
+ * of the kind its `cast` says (all of them tall with `play.kinds` off). A
+ * night begun part way through has them a little apart. With `woods`, and
+ * `play.posts`, THE FIRST FEW TALL ONES ARE ALREADY STANDING OUT THERE, as
+ * posts, where each will start from (watchers.js `postSpots`). Their
+ * places are drawn from the night's seed by a source of their own, so
+ * standing them changes nothing else about the night.
+ */
+function castOf(night, L, C, woods) {
+    const P = C.play || {};
+    const figures = L.arrivals.map((at, i) => {
+        const kind = P.kinds && L.cast && L.cast[i] ? L.cast[i] : 'tall';
+        const figure = createWatcher(i, Math.max(at, night.darkFrom + i * 0.5), 1009 + i * 7919, kind);
+        figure.size = kindOf(figure, C.watch).size;
+        return figure;
+    });
+    if (P.posts && woods && C.dusk.posts) {
+        const posts = figures.filter((figure) => figure.kind === 'tall').slice(0, C.dusk.posts.count);
+        const spots = postSpots(posts.length, C, woods, seeded(night.seed + 9973));
+        posts.forEach((figure, i) => {
+            if (!spots[i]) return;
+            figure.x = spots[i].x;
+            figure.z = spots[i].z;
+            figure.state = 'post';
+            figure.pose = 'post';
+        });
+    }
+    return figures;
+}
+
+/** Whether a night is one a stick can be thrown in: under way. */
+function underWay(night) {
+    return night.phase === 'dusk' || night.phase === 'falling' || night.phase === 'dark';
 }
 
 /**
- * One fixed step. `input` is `{ yaw, pitch, act, nightfall }`: where the
- * view points, whether the action is held, and whether the lesson has said
- * the night may fall. Returns the events. A night that is over does
- * nothing more.
+ * Throw a burning stick where the view points (brands.js). Returns the
+ * events, as a step does: `thrown`, or `refused` with its `why`. Nothing
+ * at all on a night that is over, or with `play.brands` off. A press is a
+ * moment and not a state, so this is called when it happens and not from
+ * the fixed step.
+ */
+export function throwStick(night, view, C, woods) {
+    if (!underWay(night) || !(C.play && C.play.brands)) return [];
+    return throwBrand(night.brands, night.fire, view, C, woods);
+}
+
+/**
+ * One fixed step. `input` is `{ yaw, pitch, act, nightfall, stare, still }`:
+ * where the view points, whether the action is held, whether the lesson
+ * has said the night may fall, whether it has got as far as staring one
+ * down (anything but `false` is yes), and whether the visitor asks for
+ * less motion, which is a steady hand. Returns the events. A night that
+ * is over does nothing more.
  */
 export function stepNight(night, input, C, woods) {
     if (night.phase === 'won' || night.phase === 'lost') return [];
@@ -201,7 +287,6 @@ export function stepNight(night, input, C, woods) {
             night.darkTime = night.darkFrom;
             night.act = actAt(night.darkTime, L, A);
             night.hour = Math.floor(clockAt(night, C) / 60);
-            night.figures = castOf(night, L);
             const K = C.first.knock;
             night.knocks.push({ at: night.darkTime + K.after, bearing: K.bearing, range: K.range, height: K.height });
             events.push({ type: 'dark' });
@@ -243,10 +328,15 @@ export function stepNight(night, input, C, woods) {
     }
 
     const view = { yaw: input.yaw, pitch: input.pitch };
+    const P = C.play || {};
     const faster = night.phase === 'dark' ? burnFasterAt(night.darkTime, L, A) : 1;
     for (const event of stepFire(night.fire, { act: Boolean(input.act), onFire: onFire(view, C) }, dt, C.fuel, { burn: L.burn, faster })) {
         events.push(event);
     }
+    for (const event of stepBrands(night.brands, dt, C)) events.push(event);
+    // AN UNSTEADY HAND, with one of them close. Part of the light, below.
+    const shaking = P.tremor && C.tremor && !input.still && night.phase === 'dark';
+    night.sway = shaking ? tremorOf(nearestOf(night.figures), night.time, C.tremor) : { x: 0, y: 0 };
 
     if (night.phase === 'dark') {
         // The light as it is this moment, worked out once for all of them.
@@ -254,7 +344,9 @@ export function stepNight(night, input, C, woods) {
         const moved = stepWatchers(night.figures, {
             time: night.darkTime,
             lightOn: (spot) => figureLightWith(spot, lit, C, woods),
+            beamOn: (spot) => figureBeamWith(spot, lit, C, woods),
             dark: (level) => !held(level, C),
+            stare: Boolean(P.stare) && input.stare !== false,
             stepEvery: stepEveryAt(night, C),
             stopAt: stopAtFor(night, C),
             nerve: C.watch.nerveByAct[night.act],
@@ -287,10 +379,36 @@ export function advanceNight(night, input, delta, C, woods) {
 }
 
 /** The figures that are in the woods, as the view stands them:
- *  `[{ x, z, pose, leg, seed }]`. */
+ *  `[{ x, z, pose, leg, seed, size, away }]`. `away` is one that has
+ *  turned to go, and is seen from behind. */
 export function standing(night) {
     return night.figures.filter((figure) => figure.state !== 'waiting')
-        .map((figure) => ({ x: figure.x, z: figure.z, pose: figure.pose, leg: figure.leg, seed: figure.seed }));
+        .map((figure) => ({
+            x: figure.x, z: figure.z, pose: figure.pose, leg: figure.leg, seed: figure.seed,
+            size: figure.size, away: figure.state === 'going' && figure.turned
+        }));
+}
+
+/**
+ * How brightly each of those figures' eyes catch the flashlight, 0 to 1,
+ * in the order of `standing`: what is left of its will while the
+ * flashlight is wearing it down, and nothing otherwise. So the eyes of one
+ * being stared down dim as it weakens, and go out when it gives up.
+ */
+export function glints(night) {
+    return night.figures.filter((figure) => figure.state !== 'waiting')
+        .map((figure) => (figure.stared ? figure.will : 0));
+}
+
+/** The one the flashlight is wearing down this moment (the weakest of
+ *  them, if it is on more than one), or null. */
+export function staredNow(night) {
+    let found = null;
+    for (const figure of night.figures) {
+        if (figure.state === 'waiting' || !figure.stared) continue;
+        if (!found || figure.will < found.will) found = figure;
+    }
+    return found;
 }
 
 /** How much the insects have thinned, 0 to 1. */

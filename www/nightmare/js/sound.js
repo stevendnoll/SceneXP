@@ -74,7 +74,16 @@ export const HEARD = Object.freeze({
     knock: 'knock',
     held: 'tick',
     breath: 'breath',
-    pop: 'pop'
+    pop: 'pop',
+    // What a visitor can do about them (2026-12-13). A caller's knock is
+    // their voice, from where it stands. One that gives up is a creak of
+    // wood giving. A burning stick is a rush of air as it leaves the hand,
+    // its landing, and a small hiss as it goes out.
+    call: 'knock',
+    broke: 'creak',
+    thrown: 'toss',
+    landed: 'land',
+    spent: 'hiss'
 });
 
 /** What the visitor does that is heard: each event's voice, and where it
@@ -84,6 +93,12 @@ export const HEARD = Object.freeze({
 export const OWN = Object.freeze({
     fed: Object.freeze({ voice: 'log', at: 'fire' })
 });
+
+/** The voices the loss asks for by name, at its own moments (finale.js,
+ *  main.js): the flashlight's switch as it fails, and the one knock. And
+ *  the voices a step can be besides its own (`voiceFor`). */
+export const STAGED = Object.freeze(['click', 'rap']);
+export const WALKED = Object.freeze(['stepNear', 'stepAway', 'patter']);
 
 /** The event kinds that make a sound, and so must each be drawn or
  *  captioned too. */
@@ -150,12 +165,19 @@ export function resetHearing(hearing) {
 }
 
 /** The voice an event is at this distance: a step is the heavier one
- *  inside `near` meters, and everything else is what `HEARD` says. */
-export function voiceFor(kind, distance, S) {
+ *  inside `near` meters, and everything else is what `HEARD` says.
+ *  `event` is the event itself, where there is one: a step going AWAY is
+ *  a softer voice, and a small one's step a lighter and quicker one. */
+export function voiceFor(kind, distance, S, event = null) {
     const voice = HEARD[kind] || null;
+    if (voice === 'step' && event && event.away) return 'stepAway';
+    if (voice === 'step' && event && event.kind === 'small') return 'patter';
     if (voice === 'step' && distance < S.near) return 'stepNear';
     return voice;
 }
+
+/** The voices that are one walk, and so wait on each other's `gap`. */
+const WALK = Object.freeze(['stepNear', 'stepAway']);
 
 /**
  * A cue for `voice`: what it plays, how loud, how changed, and from where.
@@ -202,11 +224,11 @@ export function hear(hearing, events, listener, S, { time = 0, rng = Math.random
         }
         if (!event || !event.at || !HEARD[event.type]) continue;
         const distance = Math.hypot(event.at[0] - listener.x, event.at[1] - listener.y, event.at[2] - listener.z);
-        const voice = voiceFor(event.type, distance, S);
+        const voice = voiceFor(event.type, distance, S, event);
         const spec = S.voices[voice];
         if (!spec) continue;
         // A step and a near step are one walk: they wait on each other.
-        const key = voice === 'stepNear' ? 'step' : voice;
+        const key = WALK.includes(voice) ? 'step' : voice;
         const last = hearing.last.get(key);
         if (last !== undefined && time - last < (spec.gap || 0)) continue;
         hearing.last.set(key, time);

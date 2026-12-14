@@ -26,6 +26,17 @@
  * and two that are dark until asked for: a flare high over the clearing,
  * and a flash of lightning. Both are stand-ins at N0, for the look proof.
  *
+ * AND A BURNING STICK OR TWO (`setBrands`, 2026-12-13): as many point
+ * lights as may burn at once, dark until one lands, each given the place
+ * and the intensity the rule itself works with (light.js `lightFrom`).
+ *
+ * THE FLASHLIGHT CAN SHAKE (`setSway`): its target is moved off the line
+ * of sight by exactly the lean the rule measures with (light.js
+ * `swayLocal`), so a trembling beam still lights what it holds.
+ *
+ * MORNING (`setMorning`) is the last light turned all the way up: the
+ * same fill, gone gray, a pale sky, and nothing fading to black.
+ *
  * THE NIGHT FADES TO BLACK WITH DISTANCE. That is three.js's fog, set to
  * pure black, and it reads as night, not as weather. Two facts about it,
  * both found by Ember Titans and both true here:
@@ -47,7 +58,7 @@
  */
 
 import { createResolution } from '../../shared/js/resolution-1.0.0.min.js';
-import { fireIntensity, flareIntensity } from './light.min.js';
+import { fireIntensity, flareIntensity, swayLocal } from './light.min.js';
 
 const DEG = Math.PI / 180;
 
@@ -141,6 +152,19 @@ function buildSky(config) {
         colors[i * 3 + 2] = mixed.b;
     }
     geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    // The day's sky, for the morning: each corner's night color and its
+    // day color, kept so the dome can be drawn anywhere between them.
+    const M = config.night.morning.sky;
+    const paleLow = new THREE.Color(M.horizon);
+    const paleHigh = new THREE.Color(M.zenith);
+    const night = Float32Array.from(colors);
+    const day = new Float32Array(position.count * 3);
+    for (let i = 0; i < position.count; i++) {
+        mixed.copy(paleLow).lerp(paleHigh, skyRise(position.getY(i) / S.radius));
+        day[i * 3] = mixed.r;
+        day[i * 3 + 1] = mixed.g;
+        day[i * 3 + 2] = mixed.b;
+    }
     const material = new THREE.MeshBasicMaterial({
         vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false
     });
@@ -157,6 +181,8 @@ function buildSky(config) {
     dome.name = 'sky';
     dome.renderOrder = 1000;
     dome.frustumCulled = false;
+    dome.userData.night = night;
+    dome.userData.day = day;
     return dome;
 }
 
@@ -230,25 +256,63 @@ export function buildScene(config, { aspect = 16 / 9, mobile = false, shadows = 
     flash.position.set(Math.sin(B.bearing) * flat * 100, Math.sin(B.elevation) * 100, -Math.cos(B.bearing) * flat * 100);
     scene.add(flash);
 
+    // The burning sticks: as many lights as may burn at once.
+    const K = config.brand;
+    const brands = [];
+    for (let i = 0; i < K.most; i++) {
+        const light = new THREE.PointLight(K.color, 0, K.cutoff, K.decay);
+        light.name = `brand-${i}`;
+        light.position.set(0, K.lamp, 0);
+        scene.add(light);
+        brands.push(light);
+    }
+
     let brightness = N.brightness.start;
     let filled = true;
     let flashing = 0;
-    // How much of the last light is left, 1 (dusk) to 0 (night).
+    // How much of the last light is left, 1 (dusk) to 0 (night), and how
+    // far the day has come up over it, 0 to 1.
     let dusk = 0;
+    let morning = 0;
+    const cold = new THREE.Color(N.fill.sky);
+    const gray = new THREE.Color(N.morning.gray);
+    let skyDrawn = 0;
 
     function applyNight() {
         const lit = filled ? brightness : 0;
         const D = N.dusk;
+        const M = N.morning;
+        // The day rises FROM the last light, so it counts on top of it.
+        const last = Math.max(dusk, morning);
         // THE LAST LIGHT IS THE NIGHT'S OWN, STRONGER: the same cold fill
         // and the same sky, and a fade to black that begins farther out.
-        fill.intensity = N.fill.intensity * lit * (1 + (D.fill - 1) * dusk);
-        const near = N.fade.near + (D.near - N.fade.near) * dusk;
-        const reach = N.fade.far + (D.far - N.fade.far) * dusk;
+        fill.intensity = N.fill.intensity * lit * (1 + (D.fill - 1) * last + (M.fill - D.fill) * morning);
+        fill.color.copy(cold).lerp(gray, M.tint * morning);
+        const near = N.fade.near + (D.near - N.fade.near) * last + (M.near - D.near) * morning;
+        const reach = N.fade.far + (D.far - N.fade.far) * last + (M.far - D.far) * morning;
         // A flash shows the sky, and lets what stands far off show too.
         const far = filled ? reach : lens.far * 4;
         fade.near = filled ? near : lens.far * 2;
         fade.far = far + (lens.far - far) * Math.min(1, flashing);
-        sky.material.color.setScalar(brightness * (1 + (D.sky - 1) * dusk) * (1 + B.skyGain * Math.min(1, flashing)));
+        // THE SKY: the night's own, brighter in the last light, and in the
+        // morning each corner of the dome on its way to the day's color.
+        const gain = brightness * (1 + (D.sky - 1) * last) * (1 + B.skyGain * Math.min(1, flashing));
+        if (morning !== skyDrawn) {
+            skyDrawn = morning;
+            const colors = sky.geometry.attributes.color;
+            const from = sky.userData.night;
+            const to = sky.userData.day;
+            if (colors && colors.array && from && to) {
+                // (With no day in it the corners are the night's own, and
+                // the material's one color below is what brightens them.)
+                for (let i = 0; i < from.length; i++) {
+                    colors.array[i] = morning > 0 ? from[i] * gain * (1 - morning) + to[i] * brightness * morning : from[i];
+                }
+                colors.needsUpdate = true;
+            }
+        }
+        // (By day the corners carry their own brightness, above.)
+        sky.material.color.setScalar(morning > 0 ? 1 : gain);
     }
 
     /** The fire for a fuel level: the rule's intensity, times `shimmer`
@@ -281,6 +345,29 @@ export function buildScene(config, { aspect = 16 / 9, mobile = false, shadows = 
         applyNight();
     }
 
+    /** How far the day has come up, from 0 (none of it) to 1. */
+    function setMorning(share) {
+        morning = Math.max(0, Math.min(1, share));
+        applyNight();
+    }
+
+    /** An unsteady hand: `sway` is `{ x, y }`, radians the beam leans to
+     *  the right and up off the line of sight (light.js `beamAxis`). */
+    function setSway(sway) {
+        const lean = swayLocal(sway);
+        torch.target.position.set(T.hand.x + lean.x, T.hand.y + lean.y, T.hand.z + lean.z);
+    }
+
+    /** The burning sticks, as light.js `lightFrom` has them: each
+     *  `{ x, y, z, intensity }`. A light with no stick is dark. */
+    function setBrands(list) {
+        brands.forEach((light, i) => {
+            const one = list && list[i];
+            light.intensity = one ? one.intensity : 0;
+            if (one) light.position.set(one.x, one.y, one.z);
+        });
+    }
+
     /** A flare over the clearing, lit or not. */
     function setFlare(on) {
         flare.intensity = on ? flareIntensity(config) : 0;
@@ -294,7 +381,10 @@ export function buildScene(config, { aspect = 16 / 9, mobile = false, shadows = 
     }
 
     applyNight();
-    return { scene, camera, fade, sky, torch, fire, fill, flare, flash, setFire, setTorch, setBrightness, setFill, setDusk, setFlare, setFlash };
+    return {
+        scene, camera, fade, sky, torch, fire, fill, flare, flash, brands,
+        setFire, setTorch, setBrightness, setFill, setDusk, setMorning, setSway, setBrands, setFlare, setFlash
+    };
 }
 
 /**

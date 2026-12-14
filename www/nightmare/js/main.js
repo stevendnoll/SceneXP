@@ -24,6 +24,17 @@
  * leaves focus on a hidden button, Space and the arrows would be that
  * button's for the rest of the night.
  *
+ * THERE IS MORE TO DO THAN WAIT (2026-12-13, config `play`). Steve, after
+ * whole nights: "There just isn't much for the user to do." So the
+ * flashlight kept on one of them wears it down, with a ring on it that
+ * says how much longer (hud.js `setStare`). A burning stick can be thrown
+ * where the view points (E, the right button, a thumb's button), and is
+ * drawn (brandview.js) and lit (stage.js `setBrands`) from the night's own
+ * list. A hand puts the log on (handview.js). The beam shakes when one is
+ * close (stage.js `setSway`). They are standing out there at dusk, behind
+ * the welcome card too. And a night ends as the plan always had it
+ * (finale.js): the staged loss, and a morning that comes up over them.
+ *
  * THIS FILE DECIDES NOTHING ABOUT THE NIGHT. night.js steps it and says
  * what happened as a list of events, and that one list is handed to
  * everything: the figure's view, the sound (sound.js hear), the cues and
@@ -49,7 +60,9 @@
  * of the look proof's frames with the view free, `?board` is the sound
  * board (board.js, fetched only then), `?stats` the readout, `?seed=` the
  * night's seed, `?lesson=off` a night without the lesson, `?level=` its
- * difficulty and `?clock=5:40` the hour its dark begins at (qa.js).
+ * difficulty and `?clock=5:40` the hour its dark begins at, `?stare=off`
+ * and its five fellows a night without one of the things above, and
+ * `?ending=won` or `lost` a night that is nearly over (qa.js).
  *
  * THE USAGE PINGS AND THEIR PROOF OF WORK COME WITH THE RELEASE (N11), as
  * they did for Ember Titans: an unlisted page that nobody plays has nothing
@@ -66,10 +79,17 @@ import { createWatcherView } from './watcherview.min.js';
 import { createFireView } from './fireview.min.js';
 import { createAirView } from './airview.min.js';
 import { createLook, wrapYaw } from './look.min.js';
-import { isQaHost, qaOptions, stageProof, NO_QA, fpsOf, statsLines } from './qa.min.js';
+import { isQaHost, qaOptions, stageProof, playFor, NO_QA, fpsOf, statsLines } from './qa.min.js';
+import { lightFrom } from './light.min.js';
+import { createBrandView } from './brandview.min.js';
+import { createHandView } from './handview.min.js';
+import { refusal } from './brands.min.js';
+import { lossAt, morningAt, glimpseFrame } from './finale.min.js';
 import { createAudio } from './audio.min.js';
 import { cueOf, nextPop, hear, createHearing } from './sound.min.js';
-import { createNight, advanceNight, lightState, standing, hushNow, anyHeld, clockAt, levelOf } from './night.min.js';
+import {
+    createNight, advanceNight, lightState, standing, glints, staredNow, throwStick, hushNow, anyHeld, clockAt, levelOf
+} from './night.min.js';
 import { onFire, canFeed, hasRoom } from './fire.min.js';
 import { createLesson, stepLesson, promptFor } from './lesson.min.js';
 import { createCues, stepCues, bearingFrom } from './cues.min.js';
@@ -120,7 +140,20 @@ const state = {
     mode: 'none',
     checking: false,
     pausedAt: 0,
-    saidAt: -Infinity
+    saidAt: -Infinity,
+    // The seed of the night that comes next: its posts are the ones
+    // standing behind the welcome card.
+    nextSeed: 1,
+    // A log went on this frame (the hand lets go of it).
+    fed: false,
+    // A first-meeting tip not yet said to a screen reader.
+    tipOwed: '',
+    // THE LOSS, as it is staged (finale.js): whether this visitor is shown
+    // the glimpse, and what of it has been done. While `lightsOut` the
+    // fire and every stick are dark, and the flashlight is at `torchShare`.
+    loss: null,
+    lightsOut: false,
+    torchShare: 1
 };
 let qa = NO_QA;
 let rules = CONFIG;
@@ -129,6 +162,8 @@ let woods = null;
 let woodsView = null;
 let watchers = null;
 let fireView = null;
+let brandView = null;
+let handView = null;
 let air = null;
 let look = null;
 let hud = null;
@@ -195,16 +230,22 @@ function tabHidden() {
 /**
  * The three silences (audio.js). A paused night, a hidden tab and the
  * welcome a visitor has come back to are one: nothing is playing. A night
- * that has ended is another: at once when it is lost, and with its card
- * when it is won, so the fire is still heard in the first light.
+ * that has ended is another, WITH ITS CARD: until then a morning still has
+ * its fire, and a lost night, whose every sound was stopped another way
+ * (`lostQuiet`, `frameSound`), still has its one knock to come.
  */
 function syncSilence() {
     if (!audio) return;
-    const lost = state.phase === 'ending' && Boolean(state.result) && !state.result.won;
     audio.silence({
         held: state.phase === 'paused' || state.phase === 'welcome' || tabHidden(),
-        over: state.phase === 'over' || lost
+        over: state.phase === 'over'
     });
+}
+
+/** Whether this is the silence of a night just lost: the bed stopped at
+ *  once, and nothing of the night's left to sound. */
+function lostQuiet() {
+    return state.phase === 'ending' && Boolean(state.result) && !state.result.won;
 }
 
 /** Each card, the element it is, and the button a visitor is put on. */
@@ -259,13 +300,25 @@ function setVeil(down) {
     if (el.veil) el.veil.classList.toggle('is-down', Boolean(down));
 }
 
-/** The camp as the welcome card finds it: the last light, a low fire, and
- *  the flashlight on. */
+/** A seed for a night nobody has asked for by number. */
+function freshSeed() {
+    return qa.seed !== null ? qa.seed : Math.floor(Math.random() * 2147483646) + 1;
+}
+
+/** Who is standing out there at dusk on the night that comes next
+ *  (config `dusk.posts`): that night's own cast, where it will begin. */
+function postsNow() {
+    if (!woods) return [];
+    return standing(createNight(rules, state.level, { seed: state.nextSeed, woods }));
+}
+
+/** The camp as the welcome card finds it: the last light, a low fire, the
+ *  flashlight on, and the first of them standing out among the trees. */
 function welcomeFrame() {
     const home = rules.qa.home;
     return {
         name: 'welcome', yaw: home.yaw * DEG, pitch: home.pitch * DEG, fuel: rules.fuel.start,
-        torch: true, dim: 1, flare: false, flash: false, dusk: 1, figures: []
+        torch: true, dim: 1, flare: false, flash: false, dusk: 1, figures: postsNow()
     };
 }
 
@@ -285,7 +338,9 @@ function applyFrame(frame) {
     stage.setFlash(frame.flash ? 1 : 0);
     stage.setFill(qa.fill);
     stage.setDusk(frame.dusk || 0);
+    stage.setMorning(0);
     watchers.place(frame.figures);
+    watchers.glint(null);
 }
 
 /** Whether there is a night on the stage: under way, paused, or ended and
@@ -294,15 +349,21 @@ function inNight() {
     return night !== null && ['playing', 'paused', 'ending', 'over'].includes(state.phase);
 }
 
-/** How well the fire is fed, whatever is on the stage. */
+/** How well the fire is fed, whatever is on the stage. Nothing at all once
+ *  a lost night's lights have gone out. */
 function fuelNow() {
-    return inNight() ? night.fire.fuel : staged.fuel;
+    if (!inNight()) return staged.fuel;
+    return state.lightsOut ? 0 : night.fire.fuel;
 }
 
 /** What the rule of light needs to know about this frame. */
 function lightNow() {
     const view = { yaw: look.state.yaw, pitch: look.state.pitch };
-    if (inNight()) return lightState(night, view, rules);
+    if (inNight()) {
+        const lit = lightState(night, view, rules);
+        // A lost night's last second: every light out but the glimpse.
+        return state.lightsOut ? { ...lit, torch: state.torchShare > 0, fuel: 0, brands: [], sway: null } : lit;
+    }
     return {
         ...view,
         torch: staged.torch,
@@ -345,11 +406,52 @@ function statusWords(events) {
     if (find('fire-out')) return W.out;
     if (find('fire-low')) return W.low;
     if (find('first-light')) return W.dawn;
+    if (find('broke')) return W.broke;
+    if (find('landed')) return W.thrown;
+    const refused = find('refused');
+    if (refused && refused.why === 'low') return W.tooLow;
+    if (refused && refused.why === 'many') return W.tooMany;
+    if (find('spent')) return W.spent;
     const hour = find('hour');
     if (hour) return hourWords(hour.hour, W);
     if (find('held') && state.seconds - state.saidAt >= rules.cues.every) return W.held;
     return '';
 }
+
+/**
+ * A kind met for the first time is explained, once, on whatever night that
+ * is: the words, or nothing. What has been met is kept (store.js), so a
+ * visitor is told each thing one time and not every night.
+ */
+function tipWords(events) {
+    const T = rules.words.tips;
+    const S = state.settings;
+    let words = '';
+    if (!S.metSmall && events.some((event) => event.type === 'arrived' && event.kind === 'small')) {
+        S.metSmall = true;
+        words = T.small;
+    } else if (!S.metCaller && events.some((event) => event.type === 'call')) {
+        S.metCaller = true;
+        words = T.caller;
+    }
+    if (words) saveSettings();
+    return words;
+}
+
+/** Where one of them is on the screen, as shares of the frame: its chest,
+ *  so a ring drawn there leaves its face to be seen. */
+function figureOnScreen(figure, view) {
+    const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    const eye = { x: 0, y: rules.seat.eyeHeight, z: 0 };
+    const chest = { x: figure.x, y: rules.figure.points.shoulder * 0.8 * figure.size, z: figure.z };
+    return screenSpot(chest, eye, view, fovFor(aspect, rules.lens), aspect);
+}
+
+/** The events at which the figures' view has something to redraw. */
+const REDRAWN = Object.freeze(['step', 'arrived', 'turned', 'gone']);
+
+/** The sounds a look behind turns toward. */
+const SIDED = Object.freeze(['step', 'knock', 'breath', 'call']);
 
 /** The line about the fire, for its seconds, or none. */
 function setNotice(words) {
@@ -382,10 +484,15 @@ const NO_CUES = Object.freeze({ glints: Object.freeze({}), caption: '' });
 /** One frame of a night under way. */
 function playNight(delta) {
     const view = { yaw: look.state.yaw, pitch: look.state.pitch };
-    // A flare is N5's. Looking behind is look.js's own.
-    look.takePresses();
-    const events = advanceNight(night, { ...view, act: look.state.act, nightfall: lesson.nightfall }, delta, rules, woods);
-    stepLesson(lesson, { turned: state.turned, held: anyHeld(night), events }, delta, rules.lesson);
+    // A flare is N5's. Looking behind is look.js's own. A burning stick is
+    // thrown the moment it is asked for, where the view points.
+    const presses = look.takePresses();
+    const events = presses.brand ? throwStick(night, view, rules, woods) : [];
+    const input = { ...view, act: look.state.act, nightfall: lesson.nightfall, stare: lesson.stare, still: state.still };
+    for (const event of advanceNight(night, input, delta, rules, woods)) events.push(event);
+    stepLesson(lesson, {
+        turned: state.turned, held: anyHeld(night), events, stare: rules.play.stare, brands: rules.play.brands
+    }, delta, rules.lesson);
     // The lesson is had once, and that is kept (store.js).
     if (lesson.step === 'done' && night.lesson && !state.settings.taught) {
         state.settings.taught = true;
@@ -396,22 +503,36 @@ function playNight(delta) {
     // light coming: the same gray.
     stage.setDusk(Math.max(1 - night.dark, night.dawn));
     stage.setTorch(night.torch, 1);
-    if (events.some((event) => event.type === 'step' || event.type === 'arrived')) watchers.place(standing(night));
+    if (events.some((event) => REDRAWN.includes(event.type))) watchers.place(standing(night));
+    // The eyes of one being stared down, dimming as it weakens.
+    watchers.glint(glints(night));
     // The pile is the count: a log on the fire is a log off it.
-    if (events.some((event) => event.type === 'fed')) woodsView.setLogs(night.fire.logs);
+    if (events.some((event) => event.type === 'fed')) {
+        woodsView.setLogs(night.fire.logs);
+        state.fed = true;
+    }
 
     const listener = listenerNow();
     if (audio.isOn()) audio.play(hear(hearing, events, listener, rules.sound, { time: night.time, fire: fireSpot() }));
 
     const seen = stepCues(cues, events, listener, delta, rules.cues, rules.words.cues);
     hud.setCues(state.settings.cues ? seen : NO_CUES);
-    // A look behind turns toward the side the last sound came from.
+    // A look behind turns toward the side the last sound came from. (Not
+    // a step going away: that one is no longer the thing to find.)
     for (const event of events) {
-        if (!event.at || (event.type !== 'step' && event.type !== 'knock' && event.type !== 'breath')) continue;
+        if (!event.at || !SIDED.includes(event.type) || event.away) continue;
         look.setSide(bearingFrom(event.at, listener) < 0 ? -1 : 1);
     }
+    // A kind met for the first time is explained once, to the eye (the
+    // notice, below) and to a screen reader (the status line).
+    const tip = tipWords(events);
     // The status line is a screen reader's, whatever is shown to the eye.
-    const words = statusWords(events) || seen.say;
+    // A tip is said once ever, so it is owed until it has been said: what
+    // happened this frame goes first, and the tip follows it.
+    if (tip) state.tipOwed = tip;
+    const first = statusWords(events);
+    const words = first || state.tipOwed || seen.say;
+    if (!first) state.tipOwed = '';
     if (words) {
         state.saidAt = state.seconds;
         hud.say(words);
@@ -437,6 +558,14 @@ function playNight(delta) {
     if (events.some((event) => event.type === 'fire-out')) setNotice(S.out);
     else if (events.some((event) => event.type === 'fire-low')) setNotice(S.low);
     if (events.some((event) => event.type === 'fed')) setNotice('');
+    // A stick that could not be thrown is answered where it can be read.
+    const refused = events.find((event) => event.type === 'refused');
+    if (refused && refused.why === 'low') setNotice(S.tooLow);
+    else if (refused && refused.why === 'many') setNotice(S.tooMany);
+    // A stick may go out behind the visitor, so that is written too,
+    // unless something that matters more is being read.
+    if (!state.notice && events.some((event) => event.type === 'spent')) setNotice(S.spent);
+    if (tip) setNotice(tip);
     if (state.notice && !prompt) {
         state.noticeFor -= delta;
         if (state.noticeFor <= 0) setNotice('');
@@ -453,6 +582,10 @@ function playNight(delta) {
         ready, invite, words: rules.words.feed.ring,
         spot: fire.feed > 0 || invite ? fireOnScreen(view) : null
     });
+    // THE RING ON ONE OF THEM: how much longer to hold the light there.
+    const one = staredNow(night);
+    hud.setStare(one ? 1 - one.will : 0, one ? figureOnScreen(one, view) : null);
+    hud.setThrow(rules.play.brands && !refusal(night.brands, night.fire, rules));
 
     if (night.phase === 'won' || night.phase === 'lost') endNight();
 }
@@ -460,14 +593,17 @@ function playNight(delta) {
 /** Begin a night from the top: dusk, and the lesson for a visitor who has
  *  not had it. */
 function startNight() {
-    const seed = qa.seed !== null ? qa.seed : Date.now() % 2147483647;
+    // The night whose posts were standing behind the card, and a new seed
+    // for the one after it.
+    const seed = state.nextSeed;
+    state.nextSeed = freshSeed();
     const L = levelOf(rules, state.level);
     const K = rules.arc.clock;
     // A local address may begin the dark part way through, to reach an
     // ending in a minute. That is not a night to be taught on.
     const from = qa.clock !== null ? (qa.clock - K.from) / (K.to - K.from) * L.dark : 0;
     const teach = qa.lesson && qa.clock === null && !state.settings.taught;
-    night = createNight(rules, state.level, { seed, lesson: teach, from, fuel: qa.fuel });
+    night = createNight(rules, state.level, { seed, lesson: teach, from, fuel: qa.fuel, woods });
     lesson = createLesson({ skip: !teach });
     cues = createCues();
     hearing = createHearing();
@@ -480,9 +616,17 @@ function startNight() {
     state.record = null;
     state.share = '';
     state.endedFor = 0;
+    state.tipOwed = '';
+    state.fed = false;
+    state.loss = null;
+    state.lightsOut = false;
+    state.torchShare = 1;
     popAt = 0;
     staged = welcomeFrame();
     applyFrame(staged);
+    // Whoever is standing out there at dusk is this night's own.
+    watchers.place(standing(night));
+    if (handView) handView.reset();
     woodsView.setLogs(night.fire.logs);
     setVeil(false);
     state.phase = 'playing';
@@ -531,10 +675,11 @@ function setPaused(on) {
 // ---- The end of a night ---------------------------------------------------------
 
 /**
- * The night has just ended. WON: nothing changes but that they are held,
- * and the visitor keeps the view for a few seconds to look at them. LOST,
- * plainly (the staged loss is N6's): every sound stops at once and the
- * picture goes to black. The card follows either (`stepEnding`).
+ * The night has just ended, and from here it is staged (finale.js). WON:
+ * nothing changes but that they are held, the day comes up over them, and
+ * the visitor keeps the view to look. LOST: every sound stops at once and
+ * the picture runs on, for just under a second. The card follows either
+ * (`stepEnding`).
  */
 function endNight() {
     state.phase = 'ending';
@@ -552,21 +697,67 @@ function endNight() {
     hud.setCues(NO_CUES);
     hud.show(false);
     if (!state.result.won) {
-        setVeil(true);
+        // The view is no longer the visitor's. The glimpse is a flash, and
+        // is not shown to one who asks for less motion: for them the
+        // picture fades instead, from the moment the lights go.
         look.reset();
+        state.loss = { glimpse: !state.still, out: false, knocked: false, at: night.caught ? night.caught.at : [0, 0, 0] };
+        if (el.veil) el.veil.style.setProperty('--nm-fade', `${state.loss.glimpse ? 0.05 : rules.ending.lost.fade}s`);
+        if (audio) audio.cut();
     }
     syncSilence();
 }
 
+/** The lights of a lost night go out, the flashlight's switch is heard,
+ *  and, for a visitor shown the glimpse, the one that reached the seat is
+ *  stood in front of the view and the view tipped up to it. ALL OF IT IN
+ *  THE DARK, so neither is seen to move. */
+function lightsOut() {
+    state.loss.out = true;
+    state.lightsOut = true;
+    if (audio && audio.isOn()) audio.play([cueOf('click', null, listenerNow(), rules.sound)]);
+    if (!state.loss.glimpse) return;
+    const G = glimpseFrame({ yaw: look.state.yaw, pitch: look.state.pitch }, rules);
+    look.set(G.yaw, G.pitch);
+    state.lastView = { yaw: look.state.yaw, pitch: look.state.pitch };
+    // Everyone where they stood, but the one that ended it.
+    const here = night.figures.filter((figure) => figure.state !== 'waiting');
+    const list = standing(night).map((figure, i) => (
+        night.caught && here[i].id === night.caught.id ? { ...figure, ...G.figure, leg: null, away: false } : figure
+    ));
+    watchers.place(list);
+    watchers.glint(null);
+    state.loss.at = [G.figure.x, rules.seat.eyeHeight, G.figure.z];
+}
+
+/** The most of a lost night's last seconds that one frame may play: a
+ *  thirtieth of a second. THE GLIMPSE IS A FIFTH OF A SECOND LONG, and a
+ *  slow frame that stepped over it would leave a visitor with a click, a
+ *  knock and nothing seen. So the loss plays out frame by frame, a little
+ *  slower on a page that is struggling, and whole on every one. */
+const LOSS_FRAME = 1 / 30;
+
 /** The moments after a night ends, until its card. A morning can be left
  *  sooner, by pressing the action. */
 function stepEnding(delta) {
-    state.endedFor += delta;
     const E = rules.ending;
-    const due = state.result.won
-        ? state.endedFor >= E.won.card || (state.endedFor > 0.6 && look.state.act)
-        : state.endedFor >= E.lost.card;
-    if (due) showEnd();
+    state.endedFor += state.result.won ? delta : Math.min(delta, LOSS_FRAME);
+    if (state.result.won) {
+        const M = morningAt(state.endedFor, E.won, { pressed: look.state.act });
+        stage.setMorning(M.rise);
+        if (M.card) showEnd();
+        return;
+    }
+    const L = lossAt(state.endedFor, E.lost, { glimpse: state.loss.glimpse });
+    if (!L.lights && !state.loss.out) lightsOut();
+    state.torchShare = L.torch;
+    stage.setTorch(L.torch > 0, L.torch);
+    if (L.knock && !state.loss.knocked) {
+        state.loss.knocked = true;
+        if (audio && audio.isOn()) audio.play([cueOf('rap', state.loss.at, listenerNow(), rules.sound)]);
+    }
+    setVeil(L.veil);
+    if (L.card) showEnd();
 }
 
 /** The end card, with this night's words. */
@@ -593,6 +784,10 @@ function toWelcome() {
     hearing = null;
     state.result = null;
     state.record = null;
+    state.loss = null;
+    state.lightsOut = false;
+    state.torchShare = 1;
+    if (handView) handView.reset();
     setVeil(false);
     staged = welcomeFrame();
     applyFrame(staged);
@@ -687,6 +882,11 @@ function installSettings(signal) {
     });
     on('teach-again', 'change', () => {
         state.settings.taught = !el['teach-again'].checked;
+        // The whole of it again: the kinds are explained as they are met.
+        if (!state.settings.taught) {
+            state.settings.metSmall = false;
+            state.settings.metCaller = false;
+        }
         saveSettings();
     });
     on('forget-btn', 'click', () => {
@@ -777,7 +977,11 @@ function installBrightness(signal) {
 function frameSound() {
     audio.listen(look.state.yaw, look.state.pitch);
     const fuel = fuelNow();
-    audio.bed({ fuel, wind: board.wind, off: board.off, hush: state.phase === 'playing' ? hushNow(night, rules) : 0 });
+    const quiet = lostQuiet();
+    audio.bed({
+        fuel, wind: board.wind, off: board.off || quiet, sudden: quiet,
+        hush: state.phase === 'playing' ? hushNow(night, rules) : 0
+    });
     if (!audio.isOn()) {
         // Nothing asked for in silence is kept to sound later, all at once,
         // when the sound comes on.
@@ -789,7 +993,7 @@ function frameSound() {
     if (!Number.isFinite(popAt) && fuel > 0) popAt = state.seconds;
     if (state.seconds >= popAt) {
         // A crack that was coming when the fire went out never comes.
-        if (popAt > 0 && !board.off && fuel > 0) audio.play([cueOf('pop', fireSpot(), listenerNow(), S)]);
+        if (popAt > 0 && !board.off && !quiet && fuel > 0) audio.play([cueOf('pop', fireSpot(), listenerNow(), S)]);
         popAt = nextPop(state.seconds, fuel, Math.random, S.bed.fire.pops);
     }
     if (board.pending.length) {
@@ -854,7 +1058,15 @@ export function frame(delta) {
     const fuel = fuelNow();
     const shimmer = fireView.update(state.seconds, fuel, { still: state.still });
     stage.setFire(fuel, { shimmer });
-    state.motes = air.update(state.seconds, lightNow(), { still: state.still });
+    // THE REST OF THE LIGHT, from the one record the rule reads: the lean
+    // of an unsteady hand, and each burning stick where it lies.
+    const lit = lightNow();
+    stage.setSway(lit.sway);
+    stage.setBrands(lightFrom(lit, rules).brands);
+    brandView.update(inNight() && !state.lightsOut ? night.brands : [], state.seconds, { still: state.still });
+    if (handView) handView.update(delta, { feed: state.phase === 'playing' ? night.fire.feed : 0, fed: state.fed, fuel });
+    state.fed = false;
+    state.motes = air.update(state.seconds, lit, { still: state.still });
     frameSound();
     hud.update(delta);
     stage.draw(delta);
@@ -915,7 +1127,7 @@ const IDS = ['game-canvas', 'veil', 'welcome-card', 'pause-card', 'settings-card
     'pause-words', 'resume-btn', 'restart-btn', 'pause-settings-btn', 'pause-home-link',
     'look-speed', 'invert-look', 'show-cues', 'teach-again', 'forget-btn', 'forget-status', 'settings-done-btn',
     'end-eyebrow', 'end-title', 'end-words', 'end-best', 'again-btn', 'end-share-btn', 'end-share-status',
-    'end-level-btn', 'end-home-link', 'pause-btn', 'act-btn', 'behind-btn'];
+    'end-level-btn', 'end-home-link', 'pause-btn', 'act-btn', 'behind-btn', 'throw-btn'];
 
 async function init() {
     for (const id of IDS) el[id] = document.getElementById(id);
@@ -928,7 +1140,8 @@ async function init() {
     if (isQaHost()) qa = qaOptions(window.location.search, CONFIG);
     state.proof = qa.proof;
     state.shadows = qa.shadows;
-    rules = coverFor(CONFIG, state.shadows);
+    rules = playFor(coverFor(CONFIG, state.shadows), qa);
+    state.nextSeed = freshSeed();
     for (const id of ['welcome-home-link', 'pause-home-link', 'end-home-link']) {
         if (el[id]) el[id].setAttribute('href', CONFIG.site.home.path);
     }
@@ -957,13 +1170,18 @@ async function init() {
 
     updateLoadingStatus('Lighting the fire…', 65);
     fireView = createFireView(stage.scene, rules);
+    brandView = createBrandView(stage.scene, rules);
+    handView = rules.play.hand ? createHandView(stage.scene, rules) : null;
+    // A night with no sticks to throw (a local address may ask for one)
+    // has no button for throwing them.
+    if (el['throw-btn']) el['throw-btn'].classList.toggle('hidden', !rules.play.brands);
 
     cleanupController = new AbortController();
     const signal = cleanupController.signal;
     look = createLook({
         canvas: el.canvas,
         actButton: el['act-btn'],
-        pressButtons: { behind: el['behind-btn'] },
+        pressButtons: { behind: el['behind-btn'], brand: el['throw-btn'] },
         seat: rules.seat,
         aim: rules.aim,
         signal,
@@ -1092,9 +1310,22 @@ export function getState() {
             phase: night.phase, dark: night.dark, dawn: night.dawn, torch: night.torch, time: night.time, darkTime: night.darkTime,
             seed: night.seed, lesson: night.lesson, level: night.level, act: night.act, clock: clockAt(night, rules),
             fuel: night.fire.fuel, logs: night.fire.logs, feed: night.fire.feed, owed: night.fire.owed,
-            figures: night.figures.filter((figure) => figure.state !== 'waiting')
-                .map((figure) => ({ x: figure.x, z: figure.z, held: figure.held, steps: figure.steps, pose: figure.pose }))
+            sway: { ...night.sway },
+            brands: night.brands.map((brand) => ({ x: brand.x, z: brand.z, landed: brand.landed, left: brand.left })),
+            // Those who are walking the woods, coming or going, and those
+            // still standing where they have stood since dusk.
+            figures: night.figures.filter((figure) => figure.state === 'coming' || figure.state === 'going')
+                .map((figure) => ({
+                    x: figure.x, z: figure.z, held: figure.held, steps: figure.steps, pose: figure.pose,
+                    kind: figure.kind, state: figure.state, will: figure.will
+                })),
+            posts: night.figures.filter((figure) => figure.state === 'post').map((figure) => ({ id: figure.id, x: figure.x, z: figure.z }))
         } : null,
+        play: { ...rules.play },
+        loss: state.loss ? { ...state.loss } : null,
+        lightsOut: state.lightsOut,
+        torchShare: state.torchShare,
+        hand: handView ? handView.state.out : 0,
         motes: state.motes,
         stats: stats ? [...stats.lines] : null,
         sound: audio ? audio.state() : null,
@@ -1121,6 +1352,10 @@ function dispose() {
     state.back = null;
     state.result = null;
     state.record = null;
+    state.loss = null;
+    state.lightsOut = false;
+    state.torchShare = 1;
+    state.fed = false;
     night = null;
     lesson = null;
     cues = null;
@@ -1179,5 +1414,6 @@ if (typeof document !== 'undefined') {
 export { init };
 export const __test__ = {
     hasWebGL, dispose, begin, setPaused, stage: () => stage, woods: () => woods, look: () => look, audio: () => audio,
-    night: () => night, lesson: () => lesson, store: () => store, woodsView: () => woodsView
+    night: () => night, lesson: () => lesson, store: () => store, woodsView: () => woodsView,
+    watchers: () => watchers, brandView: () => brandView, handView: () => handView, rules: () => rules
 };

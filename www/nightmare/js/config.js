@@ -29,6 +29,24 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         title: 'The Tree Line'
     },
 
+    // WHAT A VISITOR CAN DO ABOUT THEM, AND WHAT MAKES THE CAMP A PLACE
+    // (2026-12-13). Steve, after playing whole nights: "It's a little
+    // repetitive. There just isn't much for the user to do, and the only
+    // strategy that I can think of is making sure the wood lasts until
+    // dawn. It has a creepy feel, but it just isn't very fun or
+    // immersive." The light could only make one of them wait, so nothing a
+    // visitor did ever made the night better, only less bad. Each of these
+    // is one answer, and each can be switched off on a local address
+    // (qa.js, `?stare=off` and so on) to play a night with and without it.
+    //   stare   light KEPT on one wears it down until it goes back to the
+    //           trees (`watch.stare`)
+    //   kinds   they are not all alike (`watch.kinds`, each level's `cast`)
+    //   brands  a burning stick thrown from the fire (`brand`)
+    //   tremor  the flashlight is unsteady when one is close (`tremor`)
+    //   posts   they are standing out in the trees at dusk (`dusk.posts`)
+    //   hand    a hand puts the log on (`hand`)
+    play: { stare: true, kinds: true, brands: true, tremor: true, posts: true, hand: true },
+
     // ---- THE N0 NUMBERS ---------------------------------------------------
 
     // THE RULE'S ONE THRESHOLD (PLANNING 4.1): the light, as three.js
@@ -120,7 +138,17 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         // fourteen, a clear blue evening with a long way to go, and it
         // promised a wait. Now the night is plainly minutes off from the
         // first frame.
-        dusk: { fill: 5, sky: 8, near: 34, far: 115 }
+        dusk: { fill: 5, sky: 8, near: 34, far: 115 },
+        // MORNING (PRD 4.6), once the night is won: the same fill and sky
+        // fill again, far stronger, and nothing fades. It rises FROM the
+        // last light, so each number here is at least dusk's. `tint` is
+        // how far the fill's cold blue is taken toward `gray`.
+        morning: {
+            fill: 22, near: 70, far: 150, tint: 0.8, gray: 0xb9bfc7,
+            // The sky itself, as it is drawn by full day: pale overhead
+            // and paler behind the trunks.
+            sky: { zenith: 0x9aa6b6, horizon: 0xcfc9bf }
+        }
     },
 
     // THE SEAT AND THE LENS. The eye is a seated one, so a figure is looked
@@ -133,6 +161,44 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         pitchDown: 50 * DEG
     },
     lens: { wideFov: 60, tallFov: 70, minAcross: 36, near: 0.05, far: 160 },
+
+    // AN UNSTEADY HAND (2026-12-13). With one of them inside `from` meters
+    // the flashlight begins to shake, and by `full` it shakes by `most`:
+    // a few slow sines, as the fire's shimmer is, and never a jump. IT IS
+    // THE BEAM ITSELF THAT MOVES, in the rule as on the stage (light.js
+    // `beamOf`, stage.js `setSway`), so what is lit is still exactly what
+    // is held. Not at all for a visitor who asks for less motion.
+    tremor: { from: 8, full: 3, most: 0.8 * DEG, rates: [2.3, 3.7, 5.3], shares: [0.5, 0.3, 0.2] },
+
+    // THE HAND THAT PUTS THE LOG ON (handview.js, 2026-12-13). Until now a
+    // ring filled and the fire grew: nobody was seen to do anything. The
+    // flashlight is in the right hand, so it is the LEFT that feeds the
+    // fire: a sleeve and a hand holding a log, reaching from `rest` (low
+    // on the visitor's left, and hidden there) to `over` as the hold goes
+    // on, both in the world's own meters. The fire is farther off than an
+    // arm is long, so the hold ends with a toss: the log leaves the hand
+    // and falls to the flames over `toss` seconds, rising `arc` on the
+    // way. Let go early and the hand goes back, over `back` seconds, with
+    // the log still in it. `anchor` is where the sleeve comes from: the
+    // visitor's own side, under every view.
+    hand: {
+        anchor: { x: -0.3, y: 0.8, z: 0.02 },
+        rest: { x: -0.36, y: 0.52, z: -0.3 },
+        over: { x: -0.1, y: 0.8, z: -0.95 },
+        lift: 0.06,
+        sleeve: { radius: [0.055, 0.04], color: 0x2a2f38 },
+        palm: { width: 0.085, thick: 0.034, length: 0.105, color: 0xb98d6e },
+        back: 0.35,
+        toss: 0.4,
+        arc: 0.25,
+        // How much of its own color each part shows by the fire's glow,
+        // and how little with the fire out. The hand is over the fire and
+        // seen from above, so no light of the scene's reaches the side
+        // that is looked at: the first preview was a black shape. `warm`
+        // is how far that glow is the fire's own color, as the woodpile
+        // beside it is lit: untinted, the log was a gray plank.
+        glow: { sleeve: 1.5, palm: 0.9, log: 1.7, least: 0.12, warm: 0.7 }
+    },
 
     // LOOKING ROUND (look.js, TASKS N1). The view turns all the way round
     // and never moves.
@@ -277,6 +343,37 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     //   flash.skyGain how many times brighter the sky is in one.
     flare: { height: 25, color: 0xff4630, cutoff: 80, decay: 2, reach: 45 },
     flash: { color: 0xc8d4ff, bearing: -40 * DEG, elevation: 55 * DEG, level: 1.6, skyGain: 22 },
+
+    // A BURNING STICK, THROWN FROM THE FIRE (brands.js, 2026-12-13). The
+    // one thing a visitor does AHEAD of them and not in answer: a pool of
+    // light put where they choose, that holds whatever stands in it and
+    // lets nothing step into it, by the one rule of light. It is paid for
+    // out of the fire.
+    //   cost     the share of a full fire a stick takes with it
+    //   least    the fire must be at least this to spare one
+    //   most     how many may burn at once (each is a real light, drawn)
+    //   near, far  how near the seat it can land and how far it can be
+    //            thrown. It lands where the view meets the ground, held
+    //            inside those, on the nearest clear ground.
+    //   flight   seconds in the air, rising `arc` meters on the way
+    //   burn     seconds it burns once it has landed
+    //   circle   the radius it alone holds a figure at as it lands, which
+    //            falls with what is left of it, by `curve`, as the fire's
+    //            does. Its intensity is solved from that (light.js).
+    //   height   where the stick lies: on the ground
+    //   lamp     where its light is: over the flame, and high enough that
+    //            the ground round it is seen to be lit. At the stick's own
+    //            height its light went along the ground and lit none of it
+    //            (the first preview: a flame, and no pool).
+    brand: {
+        cost: 0.1, least: 0.2, most: 2,
+        near: 4, far: 11,
+        flight: 0.75, arc: 1.5,
+        burn: 24,
+        circle: 4.4, curve: 0.5,
+        height: 0.04, lamp: 0.55, decay: 2, cutoff: 9, color: 0xff9844,
+        stick: { length: 0.42, radius: 0.022, color: 0x2e241c, flame: 0xffb14a }
+    },
 
     // ---- The sound (TASKS N2) ---------------------------------------------------
 
@@ -467,9 +564,8 @@ export const NIGHTMARE_CONFIG = Object.freeze({
             },
             // (THE FLASHLIGHT'S SWITCH had a voice here until the flashlight
             // stayed on all night, 2026-12-13. No voice is kept that nothing
-            // asks for. It comes back with the loss, N6, when the light
-            // fails: two bands of noise, 2800 and 900 hertz, a few
-            // thousandths of a second each, on the `visitor` bus.)
+            // asks for. It is back, as `click` below, for the one moment
+            // the light fails: the loss.)
             // A LOG PUT ON THE FIRE: its weight, its knock, and the sparks
             // going up after it.
             log: {
@@ -479,6 +575,93 @@ export const NIGHTMARE_CONFIG = Object.freeze({
                     { noise: 'lowpass', hz: 260, q: -3, gain: 0.04, attack: 0.004, decay: 0.06 },
                     { noise: 'bandpass', hz: 700, q: 1, gain: 0.026, attack: 0.002, decay: 0.03 },
                     { noise: 'bandpass', hz: 3200, q: 0.8, gain: 0.012, at: 0.09, attack: 0.03, hold: 0.2, decay: 0.3 }
+                ]
+            },
+            // ---- What a visitor can do about them (2026-12-13) ----------
+            // A STEP GOING AWAY: one that has given up, walking back to the
+            // trees. The same leaves, softer, with the crisp top taken
+            // off, so by ear it is plainly not one coming.
+            stepAway: {
+                bus: 'figures', ref: 3, wet: 0.1, gap: 0.12,
+                vary: { pitch: 0.14, level: 0.22 },
+                layers: [
+                    { noise: 'bandpass', hz: 2300, q: 0.9, gain: 0.03, attack: 0.005, decay: 0.035 },
+                    { noise: 'bandpass', hz: 1700, q: 0.8, gain: 0.018, at: 0.07, attack: 0.006, decay: 0.05 },
+                    { noise: 'lowpass', hz: 240, q: -3, gain: 0.026, attack: 0.008, decay: 0.05 }
+                ]
+            },
+            // A SMALL ONE'S STEP: light, high and quick, two grains and
+            // almost no weight under them.
+            patter: {
+                bus: 'figures', ref: 3, wet: 0.08, gap: 0.08,
+                vary: { pitch: 0.16, level: 0.22 },
+                layers: [
+                    { noise: 'bandpass', hz: 3400, q: 1.0, gain: 0.044, attack: 0.003, decay: 0.022 },
+                    { noise: 'bandpass', hz: 4300, q: 1.2, gain: 0.03, at: 0.04, attack: 0.002, decay: 0.02 },
+                    { noise: 'bandpass', hz: 1100, q: 0.8, gain: 0.02, attack: 0.004, decay: 0.03 }
+                ]
+            },
+            // ONE THAT GIVES UP: wood under strain, giving. A creak is not
+            // a note held (nothing here rings): it is a run of small
+            // ticks, closer together and lower as the wood goes, and then
+            // one dry crack.
+            creak: {
+                bus: 'figures', ref: 5, wet: 0.15, gap: 0.6,
+                vary: { pitch: 0.1, level: 0.12 },
+                layers: [
+                    { noise: 'bandpass', hz: 640, q: 4, gain: 0.036, attack: 0.002, decay: 0.014 },
+                    { noise: 'bandpass', hz: 580, q: 4, gain: 0.036, at: 0.07, attack: 0.002, decay: 0.014 },
+                    { noise: 'bandpass', hz: 520, q: 4, gain: 0.036, at: 0.125, attack: 0.002, decay: 0.014 },
+                    { noise: 'bandpass', hz: 470, q: 4, gain: 0.036, at: 0.165, attack: 0.002, decay: 0.014 },
+                    { noise: 'bandpass', hz: 420, q: 4, gain: 0.036, at: 0.195, attack: 0.002, decay: 0.014 },
+                    { noise: 'bandpass', hz: 2700, q: 1.5, gain: 0.03, at: 0.25, attack: 0.0006, decay: 0.012 }
+                ]
+            },
+            // A BURNING STICK: the air as it leaves the hand, the knock of
+            // it landing with a crack or two, and its hiss as it goes out.
+            toss: {
+                bus: 'world', ref: 1, wet: 0, gap: 0.3,
+                vary: { pitch: 0.1, level: 0.1 },
+                layers: [
+                    { noise: 'bandpass', hz: 950, q: 0.8, gain: 0.02, attack: 0.1, hold: 0.05, decay: 0.16 },
+                    { noise: 'bandpass', hz: 2400, q: 0.9, gain: 0.012, attack: 0.08, decay: 0.12 }
+                ]
+            },
+            land: {
+                bus: 'world', ref: 4, wet: 0.08, gap: 0.3,
+                vary: { pitch: 0.12, level: 0.15 },
+                layers: [
+                    { noise: 'lowpass', hz: 300, q: -3, gain: 0.04, attack: 0.004, decay: 0.05 },
+                    { noise: 'bandpass', hz: 2600, q: 1.2, gain: 0.022, at: 0.04, attack: 0.0005, decay: 0.012 },
+                    { noise: 'bandpass', hz: 3400, q: 1, gain: 0.014, at: 0.12, attack: 0.0005, decay: 0.01 }
+                ]
+            },
+            hiss: {
+                bus: 'world', ref: 4, wet: 0.05, gap: 0.5,
+                vary: { pitch: 0.1, level: 0.12 },
+                layers: [
+                    { noise: 'bandpass', hz: 4800, q: 0.7, gain: 0.02, attack: 0.02, hold: 0.1, decay: 0.3 }
+                ]
+            },
+            // ---- The loss (finale.js, PRD 4.7) ---------------------------
+            // THE FLASHLIGHT FAILING: its switch, in the hand. And ONE
+            // knock, close, at the level of any other: their voice is two
+            // (`knock`), and this is the half of it that is beside the ear.
+            click: {
+                bus: 'world', ref: 1, wet: 0, gap: 0.1,
+                vary: { pitch: 0.03, level: 0.05 },
+                layers: [
+                    { noise: 'bandpass', hz: 2800, q: 2, gain: 0.03, attack: 0.0004, decay: 0.004 },
+                    { noise: 'bandpass', hz: 900, q: 1.5, gain: 0.02, attack: 0.0006, decay: 0.008 }
+                ]
+            },
+            rap: {
+                bus: 'figures', ref: 1.2, wet: 0.05, gap: 1,
+                vary: { pitch: 0.03, level: 0.05 },
+                layers: [
+                    { noise: 'bandpass', hz: 540, q: 5, gain: 0.07, attack: 0.001, decay: 0.03 },
+                    { noise: 'bandpass', hz: 1150, q: 4, gain: 0.04, attack: 0.0008, decay: 0.018 },
+                    { noise: 'bandpass', hz: 2500, q: 1, gain: 0.025, attack: 0.0005, decay: 0.005 }
                 ]
             },
             // THE FIRE CRACKING, from where the fire is.
@@ -572,7 +755,58 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         breath: { within: 3, every: [2.6, 4.2], height: 1.7 },
         // The insects thin as one comes near: from `from` meters, gone at
         // `full`.
-        hush: { from: 14, full: 5 }
+        hush: { from: 14, full: 5 },
+
+        // STARING ONE DOWN (2026-12-13, config `play.stare`). A pass of
+        // the flashlight makes one wait. THE FLASHLIGHT KEPT ON ONE wears
+        // its will away, and with none left it goes back to the trees as
+        // soon as the light lets it move, and comes again later from
+        // somewhere else. So every second of light is a choice between
+        // stopping many and beating one.
+        //   seconds  how long it takes with the light on it at exactly
+        //            the holding level (the far end of the beam)
+        //   most     more light is quicker, up to this many times the
+        //            holding level: one let come close is beaten fast,
+        //            which is the brave way and the risky one
+        //   recover  seconds out of the flashlight for a will to come all
+        //            the way back, so a sweep that only passes over them
+        //            beats nobody
+        //   away     seconds a step as it goes, `back` the distance at
+        //            which it is gone, and `rest` how long before it
+        //            comes again
+        // ONLY THE FLASHLIGHT DOES THIS. The fire holds them at its edge
+        // all night, and if that wore them down the fire would win the
+        // night by itself.
+        stare: {
+            seconds: 5, most: 3, recover: 3, away: 0.32, back: 27, rest: [14, 24],
+            // How far round a thing one that is going back may turn, to
+            // either side, before it goes along the circle it stands on.
+            veer: [0.35, 0.7, 1.05, 1.4]
+        },
+
+        // THEY ARE NOT ALL ALIKE (config `play.kinds`, each level's
+        // `cast`). Each kind is a scale of the one carving and a few
+        // multipliers on the one behavior:
+        //   size   of the carved figure, and of where its light is measured
+        //   pace   of the seconds between its steps (under 1 is quicker)
+        //   will   of the seconds it takes to stare down
+        //   nerve  of the wait after the light has caught it
+        //   tall    the ones the night began with
+        //   small   HALF THE HEIGHT AND TWICE AS QUICK. It has to be
+        //           answered at once, and one steady look sends it back
+        //   caller  IT DOES NOT COME IN. It stands off among the trees and
+        //           knocks (their voice, PRD 6.4), and at each knock every
+        //           other one out there loses its wait and steps. Light on
+        //           it silences it, and staring it down sends it away.
+        kinds: {
+            tall: { size: 1, pace: 1, will: 1, nerve: 1 },
+            small: { size: 0.56, pace: 0.5, will: 0.3, nerve: 0.5 },
+            caller: { size: 1, pace: 1, will: 0.8, nerve: 1 }
+        },
+        // The caller stands `from` meters out and knocks every `every`
+        // seconds, the first time `first` seconds after it has come. A
+        // knock sets each of the others stepping within `hurry` seconds.
+        caller: { from: [21, 25], every: [9, 13], first: 4, hurry: [0.15, 0.75], pose: 'lift', height: 1.9 }
     },
 
     // THE THREE NIGHTS (PRD 5.7, TASKS N4). For each:
@@ -589,6 +823,10 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     //              seen then. The wood already burns as it will, so the
     //              economy that is played now is the real one)
     //   logs, flares
+    //   cast       which kind each arrival is (`watch.kinds`), in the order
+    //              of `arrivals`. The first act is the tall ones alone, the
+    //              second brings a small one, and the last a caller, so
+    //              each act asks something the one before did not.
     //
     // THE BURN TIMES ARE SOLVED FROM THE ECONOMY, NOT THE OTHER WAY ROUND.
     // What is designed is wood on hand against wood burned over the whole
@@ -600,17 +838,20 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         easy: {
             name: 'Easy', note: 'A long fire and plenty of wood.',
             dark: 315, arrivals: [2.5, 50, 95, 135, 195, 235],
-            stepEvery: [1.3, 0.9], burn: 185, weather: [1.2, 1.5], logs: 11, flares: 3
+            stepEvery: [1.3, 0.9], burn: 185, weather: [1.2, 1.5], logs: 11, flares: 3,
+            cast: ['tall', 'tall', 'small', 'tall', 'caller', 'tall']
         },
         medium: {
             name: 'Medium', note: 'About one log to spare.',
             dark: 375, arrivals: [2.5, 50, 80, 115, 145, 180, 230, 255, 285],
-            stepEvery: [1.1, 0.7], burn: 150, weather: [1.3, 1.7], logs: 10, flares: 2
+            stepEvery: [1.1, 0.7], burn: 150, weather: [1.3, 1.7], logs: 10, flares: 2,
+            cast: ['tall', 'tall', 'tall', 'small', 'tall', 'small', 'caller', 'tall', 'small']
         },
         hard: {
             name: 'Hard', note: 'Not quite enough wood.',
             dark: 375, arrivals: [2.5, 35, 60, 85, 112, 135, 160, 190, 228, 248, 270, 295],
-            stepEvery: [0.9, 0.55], burn: 140, weather: [1.35, 1.8], logs: 9, flares: 1
+            stepEvery: [0.9, 0.55], burn: 140, weather: [1.35, 1.8], logs: 9, flares: 1,
+            cast: ['tall', 'tall', 'tall', 'small', 'tall', 'caller', 'small', 'tall', 'small', 'caller', 'tall', 'small']
         }
     },
 
@@ -635,14 +876,34 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         knock: { after: 1.5, range: [30, 16], height: 1.4 }
     },
 
-    // HOW A NIGHT ENDS, PLAINLY (TASKS N4. The staged endings are N6's).
-    //   won   the visitor keeps the view for `card` seconds, free to look
-    //         at them standing in the first light, and then the card comes
-    //   lost  the picture goes to black over `fade` seconds and the card
-    //         follows `card` seconds after the catch
+    // HOW A NIGHT ENDS, STAGED (finale.js, PLANNING 13, TASKS N6).
+    //   won   MORNING. The light comes up over `rise` seconds, from the
+    //         gray the night ended in to plain day, with every one of them
+    //         standing where it found them. The visitor keeps the view,
+    //         free to look round at them, and the card comes after `card`
+    //         seconds or sooner on a press.
+    //   lost  CAUGHT. Every sound stops at once and the picture runs on.
+    //         After `quiet` seconds the lights go out. Between the two
+    //         `glimpse` times the flashlight comes back, at `dim` of its
+    //         strength, on the one that reached the seat: `range` meters
+    //         in front of the view and reaching, with the view tipped up
+    //         `pitch` to its face and turned `aside` so the beam, which
+    //         is in the hand, is on it. It got there in the dark. One
+    //         knock at `knock`, black at `black`, and the card at `card`.
+    //         (THE PITCH IS THE BEAM'S, NOT THE EYE'S. At arm's length the
+    //         beam is a disc 0.6 m across, a hand's drop below the middle
+    //         of the view, so the view is tipped past the face to put the
+    //         disc on it. Tipped only to the face, at 36 degrees, the
+    //         preview lit its chest and left the face black.)
+    //         WITHOUT THE GLIMPSE (a visitor who asks for less motion)
+    //         the picture goes to black over `fade` seconds instead, from
+    //         the moment the lights go.
     ending: {
-        won: { card: 6 },
-        lost: { fade: 1.1, card: 2.6 }
+        won: { rise: 6, card: 10 },
+        lost: {
+            quiet: 0.9, glimpse: [1.1, 1.3], knock: 1.35, black: 1.4, card: 2.9,
+            dim: 0.5, range: 1.3, pitch: 52 * DEG, aside: 9.5 * DEG, fade: 1.1
+        }
     },
 
     // WHAT IS KEPT IN THIS BROWSER (PRD 16, store.js), and the limits of
@@ -669,7 +930,18 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     // after that: Steve, who knew what he was waiting for, thought
     // visitors would leave before they saw one. A night after the first
     // is dark nine seconds in.
-    dusk: { fall: 6, latest: 40, short: 3 },
+    //
+    // THEY ARE STANDING OUT THERE AT DUSK (PRD 4.2, PLANNING 13, config
+    // `play.posts`): the first `count` of the tall ones, as posts, where
+    // each will start from when its time comes. The first is behind the
+    // seat, as ever, and the others stand `band` meters out on the
+    // bearings in `ahead` (degrees, each moved by up to `jitter` for the
+    // night's seed and then the least it takes to stand clear and in
+    // plain sight). Two of them are in the view the night opens on, and
+    // behind the welcome card too. Nothing points them out. They are
+    // under the rule like any other: one with the light on it when its
+    // time comes stays a post until the light goes.
+    dusk: { fall: 6, latest: 40, short: 3, posts: { count: 4, band: [19, 25], ahead: [-21, 17, 64, -72], jitter: 6 } },
 
     // Nobody is caught in the first `seconds` of a first night: a figure
     // stops `distance` meters off until it passes (PRD 4.2).
@@ -688,7 +960,12 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     // and the last line stays `lastFor` seconds.
     // A line about the fire going low or out stays up `noticeFor` seconds,
     // on any night, or until a log goes on.
-    lesson: { turn: 3.1, lookFor: 15, feedFor: 20, ruleFor: 3, steps: 2, lastFor: 7, noticeFor: 8 },
+    // Staring is learned when the figure gives up, or after `stareFor`
+    // seconds. Until its line is reached the flashlight wears nothing
+    // down, and `stareAfter` seconds into the dark it does whatever the
+    // lesson has got to. The line about a burning stick goes when one is
+    // thrown, or after `throwFor`.
+    lesson: { turn: 3.1, lookFor: 15, feedFor: 20, ruleFor: 3, steps: 2, lastFor: 7, noticeFor: 8, stareFor: 25, stareAfter: 45, throwFor: 14 },
 
     // SOUND YOU CAN SEE (PRD 8.5, cues.js). A sound is ahead within `ahead`
     // of the view and behind past `behind`. A glint lasts `glint` seconds
@@ -731,6 +1008,22 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         // pause cards say the same in the page's own markup.
         glow: 'Your fire stops them too. They cannot step into its light, on any side.',
         burn: 'It burns down, and its light shrinks. Keep it fed, or they come in with the dark.',
+        // WHAT CAN BE DONE ABOUT THEM (2026-12-13): the lesson's two lines
+        // on staring one down, between "Look back." and the leaves, and
+        // its last, on the burning stick. A line is said for the device
+        // in the visitor's hand.
+        stare: 'Now keep your light on it. Hold it there until it gives up.',
+        sent: 'It has given up. Look away and it will go back to the trees. It will come again.',
+        throw: {
+            desktop: 'Press E or right-click to throw a burning stick. It stops them, and costs some fire.',
+            touch: 'Tap Throw to toss a burning stick. It stops them, and costs some fire.'
+        },
+        // Said once, the first time each kind is met, on whatever night
+        // that is (store.js keeps which have been).
+        tips: {
+            small: 'Quick steps. That one is small and fast, and one steady look sends it back.',
+            caller: 'That knocking hurries the others. Find the one knocking and keep your light on it.'
+        },
         cues: {
             step: {
                 ahead: 'Leaves crunch, ahead.', left: 'Leaves crunch, to your left.',
@@ -755,6 +1048,20 @@ export const NIGHTMARE_CONFIG = Object.freeze({
             breath: {
                 ahead: 'Breathing, ahead.', left: 'Breathing, on your left.',
                 right: 'Breathing, on your right.', behind: 'Breathing, behind you.'
+            },
+            // A small one's steps, which are quick and light.
+            patter: {
+                ahead: 'Quick steps, ahead.', left: 'Quick steps, to your left.',
+                right: 'Quick steps, to your right.', behind: 'Quick steps, behind you.'
+            },
+            patterNear: {
+                ahead: 'Quick steps, close ahead.', left: 'Quick steps, close on your left.',
+                right: 'Quick steps, close on your right.', behind: 'Quick steps, close behind you.'
+            },
+            // One that has given up, as it turns to go.
+            turned: {
+                ahead: 'It turns back to the trees, ahead.', left: 'It turns back to the trees, on your left.',
+                right: 'It turns back to the trees, on your right.', behind: 'It turns back to the trees, behind you.'
             }
         },
         status: {
@@ -767,6 +1074,12 @@ export const NIGHTMARE_CONFIG = Object.freeze({
             low: 'Your fire is low. Its light is shrinking, and they can come closer.',
             out: 'Your fire is out. Only your flashlight can stop them now.',
             held: 'Your light is on it. It has stopped.',
+            // Staring one down, and the burning stick.
+            broke: 'It has given up. Look away and it will go.',
+            thrown: 'A burning stick is out there. Nothing can step into its light.',
+            spent: 'A burning stick has gone out.',
+            tooLow: 'Your fire is too low to spare a stick.',
+            tooMany: 'Two sticks are burning already.',
             dawn: 'The sky is turning gray. It is not light enough yet.',
             won: 'Morning. They cannot move now.',
             // The hour, said as it turns. `{hour}` is "11 p.m.", "1 a.m.".

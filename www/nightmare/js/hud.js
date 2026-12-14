@@ -31,6 +31,12 @@
  * after it speaks, so the same words can be spoken again later and be
  * heard as new.
  *
+ * A SECOND, SMALLER RING IS DRAWN ON ONE OF THEM (`setStare`, 2026-12-13):
+ * the one the flashlight is wearing down, with an arc that closes as its
+ * will goes. It is the same mark as the dial on the fire because it says
+ * the same thing, how much longer to hold, and a visitor who has fed the
+ * fire once already knows how to read it.
+ *
  * AND ONE LINE FOR THE EYE ALONE, the notice: the fire burning low, the
  * fire out. It sits where the lesson's line does, when the lesson has
  * nothing to say, and is `aria-hidden` because the status line has just
@@ -38,7 +44,7 @@
  */
 
 const IDS = ['night-hud', 'look-hint', 'notice', 'status-line', 'caption', 'feed-ring', 'feed-arc', 'feed-label', 'act-btn', 'behind-btn', 'pause-btn', 'clock',
-    'glint-ahead', 'glint-right', 'glint-behind', 'glint-left'];
+    'glint-ahead', 'glint-right', 'glint-behind', 'glint-left', 'stare-ring', 'stare-arc', 'throw-btn'];
 
 /** The ring is kept this far inside the frame, as a share of it, so it is
  *  never half off the edge, and is moved only when it has moved this much. */
@@ -56,7 +62,7 @@ const GLINT_STEP = 0.02;
 
 /**
  * The HUD on a page. `doc` is the document. Returns `{ el, show, setPrompt,
- * setFeed, setClock, setCues, say, update }`.
+ * setNotice, setFeed, setStare, setThrow, setClock, setCues, say, update }`.
  */
 export function createHud(doc) {
     const el = {};
@@ -64,7 +70,8 @@ export function createHud(doc) {
     const last = {
         shown: null, prompt: null, notice: null, caption: null, ring: null, ringShown: null, idle: null, x: null, y: null,
         label: null, night: null,
-        ready: null, clock: null, status: '', glints: {}
+        ready: null, clock: null, status: '', glints: {},
+        stare: null, stareShown: null, sx: null, sy: null, throwing: null
     };
     let statusFor = 0;
 
@@ -80,6 +87,8 @@ export function createHud(doc) {
             setPrompt('');
             setNotice('');
             setFeed(0);
+            setStare(0);
+            setThrow(false);
             setClock('');
             setCues({ glints: {}, caption: '' });
         }
@@ -167,6 +176,46 @@ export function createHud(doc) {
     }
 
     /**
+     * The ring on the one being stared down. `progress` is how much of its
+     * will has gone, 0 to 1, and `spot` where it is on the screen,
+     * `{ x, y }` as shares of the frame. With no spot there is no ring.
+     */
+    function setStare(progress, spot = null) {
+        const ring = el['stare-ring'];
+        if (!ring) return;
+        const share = Math.max(0, Math.min(1, progress || 0));
+        const shown = Boolean(spot);
+        if (shown) {
+            const x = Math.max(RING_EDGE, Math.min(1 - RING_EDGE, spot.x));
+            const y = Math.max(RING_EDGE, Math.min(1 - RING_EDGE, spot.y));
+            if (last.sx === null || Math.abs(x - last.sx) >= RING_STEP || Math.abs(y - last.sy) >= RING_STEP) {
+                last.sx = x;
+                last.sy = y;
+                ring.style.setProperty('--nm-ring-x', `${(x * 100).toFixed(2)}%`);
+                ring.style.setProperty('--nm-ring-y', `${(y * 100).toFixed(2)}%`);
+            }
+        }
+        if (share !== last.stare) {
+            last.stare = share;
+            const arc = el['stare-arc'];
+            if (arc) arc.setAttribute('stroke-dashoffset', (ARC_ROUND * (1 - share)).toFixed(1));
+        }
+        if (shown !== last.stareShown) {
+            last.stareShown = shown;
+            hide(ring, !shown);
+        }
+    }
+
+    /** Whether a burning stick could be thrown this moment: it lights the
+     *  thumb's button, as a log that could go on lights the other. */
+    function setThrow(ready) {
+        const on = Boolean(ready);
+        if (on === last.throwing) return;
+        last.throwing = on;
+        if (el['throw-btn']) el['throw-btn'].classList.toggle('is-ready', on);
+    }
+
+    /**
      * The hour (or "Dusk", before there is one), or nothing. `share` is
      * how much of the night has gone, 0 to 1, for the line under it.
      */
@@ -223,5 +272,5 @@ export function createHud(doc) {
         if (el['status-line']) el['status-line'].textContent = '';
     }
 
-    return { el, show, setPrompt, setNotice, setFeed, setClock, setCues, say, update, status: () => last.status };
+    return { el, show, setPrompt, setNotice, setFeed, setStare, setThrow, setClock, setCues, say, update, status: () => last.status };
 }

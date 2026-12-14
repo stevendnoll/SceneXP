@@ -33,8 +33,14 @@ describe('the whole of it', () => {
         hud.setFeed(0.5, { ready: true });
         hud.setClock('2:40 a.m.');
         hud.setCues({ glints: { behind: 0.8 }, caption: 'Leaves crunch, behind you.' });
+        hud.setStare(0.6, { x: 0.4, y: 0.5 });
+        hud.setThrow(true);
         hud.show(false);
         expect(shown('night-hud')).toBe(false);
+        // What a visitor can do about them goes with the rest.
+        expect(shown('stare-ring')).toBe(false);
+        expect(Number(el('stare-arc').getAttribute('stroke-dashoffset'))).toBeCloseTo(H.ARC_ROUND, 1);
+        expect(el('throw-btn').classList.contains('is-ready')).toBe(false);
         expect(el('look-hint').textContent).toBe('');
         expect(shown('look-hint')).toBe(false);
         expect(el('notice').textContent).toBe('');
@@ -54,6 +60,8 @@ describe('the whole of it', () => {
             bare.setPrompt('Look back.');
             bare.setNotice('Your fire is low.');
             bare.setFeed(0.4, { ready: true, invite: true, spot: { x: 0.5, y: 0.7 } });
+            bare.setStare(0.4, { x: 0.5, y: 0.4 });
+            bare.setThrow(true);
             bare.setClock('11:10 p.m.');
             bare.setCues({ glints: { left: 1 }, caption: 'A knock on wood, to your left.' });
             bare.say('The fire is out.');
@@ -217,6 +225,98 @@ describe('the ring', () => {
         expect(el('act-btn').classList.contains('is-ready')).toBe(false);
         hud.setFeed(0);
         expect(el('act-btn').classList.contains('is-ready')).toBe(false);
+    });
+});
+
+describe('STARING ONE DOWN: the ring on it (2026-12-13)', () => {
+    const ring = (name) => el('stare-ring').style.getPropertyValue(name);
+    const left = () => Number(el('stare-arc').getAttribute('stroke-dashoffset'));
+
+    test('IT IS ON THE ONE BEING WORN DOWN, and there is no ring with nobody under the flashlight', () => {
+        hud.setStare(0);
+        expect(shown('stare-ring')).toBe(false);
+        // Progress with nowhere to put it is still no ring.
+        hud.setStare(0.5);
+        expect(shown('stare-ring')).toBe(false);
+        hud.setStare(0.5, null);
+        expect(shown('stare-ring')).toBe(false);
+        hud.setStare(0.1, { x: 0.62, y: 0.41 });
+        expect(shown('stare-ring')).toBe(true);
+        expect(ring('--nm-ring-x')).toBe('62.00%');
+        expect(ring('--nm-ring-y')).toBe('41.00%');
+        // It follows it as the view turns.
+        hud.setStare(0.2, { x: 0.3, y: 0.44 });
+        expect(ring('--nm-ring-x')).toBe('30.00%');
+        expect(ring('--nm-ring-y')).toBe('44.00%');
+        // One at the very edge of the frame keeps its ring inside it.
+        hud.setStare(0.2, { x: -0.3, y: 1.2 });
+        expect(ring('--nm-ring-x')).toBe('6.00%');
+        expect(ring('--nm-ring-y')).toBe('94.00%');
+        // A move too small to see is not written.
+        hud.setStare(0.2, { x: 0.5, y: 0.5 });
+        hud.setStare(0.2, { x: 0.5005, y: 0.5005 });
+        expect(ring('--nm-ring-x')).toBe('50.00%');
+        // The beam off it, the ring is gone, and it is the fire's ring's
+        // own business where that one is.
+        hud.setStare(0.2, null);
+        expect(shown('stare-ring')).toBe(false);
+        expect(el('feed-ring').style.getPropertyValue('--nm-ring-x')).toBe('');
+    });
+
+    test('HOW NEARLY IT HAS GIVEN UP IS AN ARC THAT GOES ROUND ONCE, as the fire\'s is, and it is drawn back as it recovers', () => {
+        const spot = { x: 0.5, y: 0.5 };
+        hud.setStare(0, spot);
+        expect(left()).toBeCloseTo(H.ARC_ROUND, 1);
+        hud.setStare(0.25, spot);
+        expect(left()).toBeCloseTo(H.ARC_ROUND * 0.75, 1);
+        hud.setStare(1, spot);
+        expect(left()).toBe(0);
+        let last = Infinity;
+        for (let share = 0.05; share <= 1; share += 0.05) {
+            hud.setStare(share, spot);
+            expect(left()).toBeLessThan(last);
+            last = left();
+        }
+        // Looked away from, it takes heart again, and the arc shows it.
+        hud.setStare(0.4, spot);
+        expect(left()).toBeCloseTo(H.ARC_ROUND * 0.6, 1);
+        // Held to its range.
+        hud.setStare(9, spot);
+        expect(left()).toBe(0);
+        hud.setStare(-2, spot);
+        expect(left()).toBeCloseTo(H.ARC_ROUND, 1);
+        // It is not the fire's arc.
+        expect(el('feed-arc').getAttribute('stroke-dashoffset')).toBe(null);
+    });
+
+    test('the same arc is not written again, so a held stare does not write the page sixty times a second', () => {
+        const spot = { x: 0.5, y: 0.5 };
+        hud.setStare(0.5, spot);
+        el('stare-arc').setAttribute('stroke-dashoffset', 'touched');
+        el('stare-ring').style.setProperty('--nm-ring-x', 'touched');
+        hud.setStare(0.5, spot);
+        expect(el('stare-arc').getAttribute('stroke-dashoffset')).toBe('touched');
+        expect(ring('--nm-ring-x')).toBe('touched');
+    });
+});
+
+describe('THE THROW BUTTON (2026-12-13)', () => {
+    test('it lights when a burning stick could be thrown this moment, as the other lights for a log', () => {
+        const lit = () => el('throw-btn').classList.contains('is-ready');
+        expect(lit()).toBe(false);
+        hud.setThrow(true);
+        expect(lit()).toBe(true);
+        // It is its own light: the log's button is not lit by it.
+        expect(el('act-btn').classList.contains('is-ready')).toBe(false);
+        hud.setThrow(false);
+        expect(lit()).toBe(false);
+        hud.setThrow('yes');
+        expect(lit()).toBe(true);
+        hud.setThrow(undefined);
+        expect(lit()).toBe(false);
+        // And the log's does not light it.
+        hud.setFeed(0, { ready: true });
+        expect(lit()).toBe(false);
     });
 });
 
