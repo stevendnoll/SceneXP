@@ -218,12 +218,13 @@ describe('main.js, booted without a browser', () => {
             expect(dom.el('night-hud').classList.contains('hidden')).toBe(true);
             expect(state.night).toBe(null);
             expect(state.frame.name).toBe(frame.name);
-            expect(state.figures).toBe(frame.figures.length);
+            expect(state.figures).toBe(frame.behind ? 1 : frame.figures.length);
             expect(state.frame.flare).toBe(Boolean(frame.flare));
             expect(state.frame.flash).toBe(Boolean(frame.flash));
             // Turned no farther from where the frame points than a figure
             // may be moved to stand in the open.
-            expect(Math.abs(state.frame.yaw - frame.yaw * DEG)).toBeLessThanOrEqual(14 * DEG + 1e-9);
+            // (One behind a trunk is wherever there is a trunk for it.)
+            if (!frame.behind) expect(Math.abs(state.frame.yaw - frame.yaw * DEG)).toBeLessThanOrEqual(14 * DEG + 1e-9);
             // The view starts where the frame is staged, and turns.
             expect(state.view.yaw).toBeCloseTo(state.frame.yaw, 12);
             expect(state.view.pitch).toBeCloseTo(state.frame.pitch, 12);

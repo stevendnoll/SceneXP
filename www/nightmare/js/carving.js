@@ -279,9 +279,16 @@ export const JOINTS = Object.freeze({
  *          the visitor is seated, and it is taller than they are.
  *   left, right   each arm as [forward, out from the body].
  *   lean   everything above the hips toward its own left: how it looks
- *          round a trunk.
+ *          round a trunk. `leanRight` is the same pose, the other way.
  *   apart  each leg out from the other.
  */
+const LEANING = Object.freeze({ tilt: -0.24, turn: -0.1, nod: 0.1, left: [0.04, 0.16], right: [0.02, 0.01], lean: 0.27, apart: 0.012 });
+
+/** A pose as it is in a mirror. */
+function mirrored(pose) {
+    return { ...pose, tilt: -pose.tilt, turn: -pose.turn, left: pose.right, right: pose.left, lean: -pose.lean };
+}
+
 export const POSES = Object.freeze({
     // As a post: everything straight and close.
     post: { tilt: 0, turn: 0, nod: 0, left: [0, 0], right: [0, 0], lean: 0, apart: 0 },
@@ -294,8 +301,25 @@ export const POSES = Object.freeze({
     // forearm short of the seat (0.3 m), below the eye and out of a level
     // view, and it is there to be found by looking down.
     reach: { tilt: 0.1, turn: 0, nod: 0.36, left: [0.66, 0.05], right: [0.46, 0.09], lean: 0, apart: 0.02 },
-    lean: { tilt: -0.24, turn: -0.1, nod: 0.1, left: [0.04, 0.16], right: [0.02, 0.01], lean: 0.27, apart: 0.012 }
+    lean: LEANING,
+    leanRight: mirrored(LEANING)
 });
+
+/**
+ * Where a point of a standing figure is once it leans, for a pose by name:
+ * `{ side, y }`, meters to its own left and up, of a figure `height` tall.
+ * Everything above the hips goes over and the legs stay put, exactly as
+ * `piecesOf` cuts it. What the rule of light measures a leaning figure by
+ * (light.js figurePoints), so the light it asks about is the light on the
+ * figure that is drawn.
+ */
+export function leaned(side, y, name, height = DRAWN_HEIGHT) {
+    const pose = POSES[name];
+    const hips = JOINTS.hips.y * height / DRAWN_HEIGHT;
+    if (!pose || !pose.lean || y <= hips) return { side, y };
+    const [x, up] = roll([side, y, 0], { x: 0, y: hips }, pose.lean);
+    return { side: x, y: up };
+}
 
 /** How far a leg swings forward and the other back, in a step. */
 export const STRIDE = Object.freeze({ forward: 0.2, back: 0.13 });

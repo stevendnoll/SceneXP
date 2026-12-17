@@ -48,7 +48,13 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     // And two of N5's, so a night can be had without either:
     //   flares  a red light over everything, a few times a night (`flare`)
     //   storm   the wind, the rain and the lightning (`weather`)
-    play: { stare: true, kinds: true, brands: true, tremor: true, posts: true, hand: true, flares: true, storm: true, calls: true, alarms: true, heart: true },
+    // And two of N8's, in what is seen of them:
+    //   shine   their eyes catch light too weak to hold them (`figure.shine`)
+    //   lean    one behind a trunk looks round it (`watch.lean`)
+    play: {
+        stare: true, kinds: true, brands: true, tremor: true, posts: true, hand: true, flares: true, storm: true, calls: true, alarms: true, heart: true,
+        shine: true, lean: true
+    },
 
     // ---- THE N0 NUMBERS ---------------------------------------------------
 
@@ -122,8 +128,36 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         crouch: 0.75,
         // The flames, as they are drawn (fireview.js).
         flames: { count: 5, height: 0.62, radius: 0.16, spread: 0.13, colors: [0xffc45a, 0xff8a2a, 0xff5a1a] },
-        stones: { count: 9, ring: 0.46, size: 0.17, color: 0x4b4a47 },
-        logs: { count: 3, length: 0.62, radius: 0.055, color: 0x2e241c }
+        // What they burn in (camp.js): the stones, with `soot` on the side
+        // that faces the flames, the bed inside them, and the logs, black
+        // where they meet and sawn at their far ends. THE BED IS NEARLY
+        // BLACK: a hand under the light of a full fire, anything paler is
+        // burned out to flat yellow (the first still).
+        stones: { seed: 911, count: 9, ring: 0.46, size: 0.17, color: 0x5b5954, soot: 0x191715, ash: { height: 0.014, pale: 0x171412, dark: 0x0d0b0a } },
+        logs: { count: 3, length: 0.62, radius: 0.055, color: 0x3a2d22, char: 0x120e0b, cut: 0x7d6544 },
+        // The coals under the flames (fireview.js), from `hot` at the
+        // middle of the bed to `dull` at its rim, where they are fewer. They
+        // glow by what is left of the fire, `most` at its fullest, and
+        // swell and sink by `share` of that, `rate` times a second: slow,
+        // and never a flash.
+        coals: { seed: 377, count: 46, spread: 0.34, size: [0.022, 0.06], hot: 0xffb347, warm: 0xe8480f, dull: 0x3a0d05, most: 1, rate: 0.3, share: 0.14 },
+        // A LOG THAT LANDS IS SEEN TO LAND (TASKS N8): the flames jump by
+        // `by` of their height and settle over `seconds`.
+        leap: { by: 0.42, seconds: 0.9 },
+        // WHAT COMES UP OFF THE FIRE (embers.js), picture only.
+        //   count    embers rising when it is full, fewer as it burns down.
+        //            Each lives `life` seconds, climbs `rise` meters and
+        //            strays `stray` on the way. A gust carries them `drift`.
+        //   sparks   thrown up all at once: `log` of them when a log lands,
+        //            `stick` when a burning stick is pulled out or comes
+        //            down. Each leaves at up to `up` and `aside` meters a
+        //            second, and falls.
+        //   colors   new, older, and nearly gone.
+        embers: {
+            seed: 5081, count: 24, mobile: 12, life: [1.4, 2.8], rise: [0.8, 2], from: 0.2, out: 0.16, stray: 0.15, drift: 1.1,
+            size: 0.014, colors: [0xffd68a, 0xff8424, 0x9c2406],
+            sparks: { most: 72, mobile: 40, log: 34, stick: 10, life: [0.45, 1.3], up: [0.7, 2.5], aside: 0.75, fall: 1.9, drag: 1.5 }
+        }
     },
 
     // THE NIGHT ROUND THE LIGHTS (PLANNING 4.5). A fill so low an unlit
@@ -299,15 +333,40 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     // THE CAMP. The tent stands behind the seat with its ridge running away
     // from the fire. It blocks the beam and not the fire (PRD decision 11).
     camp: {
+        // (On its front, camp.js `tentShape`: poles crossed at the peak, a
+        // flap tied back, a patch, and ropes to pegs `guy.ahead` meters out
+        // in front and `guy.across` half widths to either side.)
         tent: {
             bearing: 180 * DEG, front: 3.5, length: 2.3, width: 2.2, ridge: 1.4,
-            color: 0x8d916f, inside: 0x1b1f18
+            color: 0x8d916f, inside: 0x1b1f18,
+            seed: 73, pole: 0x6f5a40, rope: 0xb3a98f, mud: 0x56503c, patch: 0x7f6a52, guy: { across: 1.28, ahead: 0.85 }
         },
-        seat: { length: 1.5, radius: 0.2, color: 0x3b3027 },
+        // The log the visitor sits on, `back` behind the eye.
+        seat: { length: 1.5, radius: 0.2, color: 0x4a3c30, back: 0.3, seed: 29, cut: 0x8d7650 },
         // The pile holds as many logs as the most generous night starts
         // with, `row` of them in its bottom row and one fewer in each row
-        // above, so the top of the pile is what goes first.
-        woodpile: { bearing: 38 * DEG, range: 1.75, logs: 12, row: 5, length: 0.5, radius: 0.06, color: 0x5a4632 }
+        // above, so the top of the pile is what goes first. Nobody stands
+        // within `clear` meters of the middle of it.
+        woodpile: { bearing: 38 * DEG, range: 1.75, logs: 12, row: 5, length: 0.5, radius: 0.06, color: 0x5a4632, seed: 61, cut: 0xa98a5c, clear: 0.36 },
+        // WHAT THE VISITOR BROUGHT (TASKS N8, camp.js). A kettle on a flat
+        // stone past the far side of the fire, where the light falls on the
+        // side of it that is seen, a mug by it, and a pack across the fire
+        // from the woodpile. All of it is lower than the flashlight is held,
+        // so nothing in the camp ever shelters one of them.
+        kettle: {
+            at: { x: -0.64, z: -2.2 }, turn: -1.25, width: 0.2, height: 0.19, color: 0x22303a, trim: 0x8a8d8c, seed: 83,
+            hearth: { width: 0.36, height: 0.06, color: 0x3d3b37 }
+        },
+        mug: { at: { x: -0.82, z: -1.86 }, turn: 2.6, width: 0.08, height: 0.085, color: 0xcfc7b4, trim: 0x2d4560, inside: 0x1c120c },
+        pack: {
+            bearing: -46 * DEG, range: 2, turn: 0.35, lean: 0.12, width: 0.34, depth: 0.22, height: 0.48, clear: 0.34,
+            color: 0x6d4a3a, strap: 0xa07a4c, buckle: 0xb9b4a6, seed: 47, roll: { radius: 0.075, length: 0.44, color: 0x66705a }
+        },
+        // THE LEAVES UNDERFOOT (campview.js), one draw: real leaves where
+        // the ground is near enough for its picture to blur, thickest by
+        // the visitor's feet (`inward`) and lying every way (`tilt`). They
+        // are the blown leaves' colors (`weather.leaves`).
+        litter: { seed: 1733, count: 420, mobile: 200, from: 0.55, to: 8, inward: 1.5, size: [0.05, 0.11], tilt: 0.16 }
     },
 
     // ---- The figures ----------------------------------------------------------
@@ -340,7 +399,33 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         },
         // Nothing nearer than this while it is lit (PRD 4.7): the last
         // steps are always taken in the dark.
-        reach: 1.2
+        reach: 1.2,
+        // THEIR EYES, IN LIGHT TOO WEAK TO HOLD THEM (PRD 6.2, TASKS N8).
+        // Where the fire's light gives out, and just outside the circle of
+        // the beam, there is too little of it to see one by and enough for
+        // its eyes to catch. SO EYES SHINING IN THE DARK MEAN ONE THING: it can
+        // still step. With light enough to hold it they go out, and what
+        // is seen is the whole of it. A post has none until it stirs.
+        //   from, full  where they begin to show and where they are at
+        //               `most`, as shares of the holding level
+        //   ease        seconds a change takes
+        //   size        how wide an eye is, and never less than `least`
+        //               radians of the view, or at twenty meters it would
+        //               be smaller than a dot on the screen
+        //   ahead       how far in front of its face they are drawn
+        //   figures     how many may have them at once, in a frame held for
+        //               a look (a night has as many as its arrivals)
+        //   spill       THE LIGHT A FLASHLIGHT THROWS OUTSIDE ITS CIRCLE.
+        //               The beam's own soft edge is a degree wide where it
+        //               is too weak to hold one, and a sweep goes over that
+        //               in a hundredth of a second. So eyes catch the spill
+        //               as well, out to `angle` from the middle of the beam
+        //               and `reach` meters off, at `most` of their
+        //               brightest. It holds nobody and lights nothing else.
+        shine: {
+            from: 0.22, full: 0.62, most: 0.85, ease: 0.12, size: 0.032, least: 0.0052, ahead: 0.02, figures: 12,
+            spill: { angle: 21 * DEG, reach: 26, most: 0.7 }
+        }
     },
 
     // A FLARE (PRD 5.5, TASKS N5, flares.js), and the light of a stroke of
@@ -1038,6 +1123,13 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         poseEvery: 3,
         poses: ['stand', 'tilt', 'stand', 'lift'],
         reachWithin: 4,
+        // ONE BEHIND A TRUNK LOOKS ROUND IT (PRD 6.2, TASKS N8): a step
+        // that lands it within `near` meters of a trunk that is between it
+        // and the seat, and no more than `beside` past that trunk's edge,
+        // leaves it leaning out to the clearer side. Only where a trunk
+        // gives cover (`torch.cover`), and its light is measured where it
+        // leans (light.js figurePoints), so a head that is out is lit.
+        lean: { near: 1.9, beside: 0.2 },
         // Inside `within` meters there is breath (PRD 6.3).
         breath: { within: 3, every: [2.6, 4.2], height: 1.7 },
         // The insects thin as one comes near: from `from` meters, gone at
@@ -1545,7 +1637,19 @@ export const NIGHTMARE_CONFIG = Object.freeze({
                     { bearing: 71, range: 12.2, pose: 'lean' }, { bearing: 83, range: 24, pose: 'stand' },
                     { bearing: 96, range: 15.5, pose: 'lift' }
                 ]
-            }
+            },
+            // 7. Eyes where the fire's light gives out (TASKS N8), with the
+            //    flashlight on none of them.
+            {
+                name: 'eyes', yaw: 14, pitch: 3, fuel: 0.42,
+                figures: [
+                    { bearing: -30, range: 7.4, pose: 'stand' }, { bearing: -13, range: 8.3, pose: 'tilt' },
+                    { bearing: 34, range: 7.9, pose: 'lift' }, { bearing: 46, range: 6.6, pose: 'tilt' }
+                ]
+            },
+            // 8. One of them looking round a trunk (TASKS N8): the trunk is
+            //    found in the woods there are, as near `bearing` as may be.
+            { name: 'lean', yaw: 0, pitch: 3, fuel: 0.5, behind: { bearing: 20, from: 11, to: 16 }, figures: [] }
         ]
     }
 });

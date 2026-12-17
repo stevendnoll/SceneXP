@@ -8,8 +8,10 @@
  *
  * THESE ARE THE LOOK PROOF'S (TASKS N0 and N1, PRD 18):
  *
- *   ?proof=1..6       stage one of the proof's frames (config `qa.proof`).
- *                     From N1 the view is free to turn from there.
+ *   ?proof=1..8       stage one of the proof's frames (config `qa.proof`).
+ *                     From N1 the view is free to turn from there. The last
+ *                     two are N8's: eyes where the firelight gives out, and
+ *                     one of them looking round a trunk
  *   ?yaw= &pitch=     where the view starts, in degrees
  *   ?fuel=            the fire, 0 to 1
  *   ?torch=off        the flashlight off
@@ -51,7 +53,9 @@
  *   ?calls=off        a knock hurries them and leaves the fire alone
  *   ?alarms=off       no owl, no branch, no small animal
  *   ?heart=off        no heartbeat
- *   ?play=off         all eleven off at once: the night as it was
+ *   ?shine=off        no eyes in light too weak to hold them
+ *   ?lean=off         nobody looks round a trunk
+ *   ?play=off         all thirteen off at once: the night as it was
  *
  * AND THE STORM'S (TASKS N5), for a look or a capture:
  *
@@ -92,8 +96,9 @@
  * from, and the view follows it where the frame says so.
  */
 
-import { pointAt, standable, blocked } from './woods.min.js';
+import { pointAt, bearingOf, standable, blocked } from './woods.min.js';
 import { torchPlace, figurePoints } from './light.min.js';
+import { leanFor, inSight } from './watchers.min.js';
 
 const DEG = Math.PI / 180;
 
@@ -124,7 +129,7 @@ export const NO_QA = Object.freeze({
     // ending to go straight to: 'won' or 'lost'.
     play: Object.freeze({
         stare: true, kinds: true, brands: true, tremor: true, posts: true, hand: true, flares: true, storm: true, calls: true,
-        alarms: true, heart: true
+        alarms: true, heart: true, shine: true, lean: true
     }),
     ending: null,
     // Whether that ending stops at its height and stays there (TASKS N7).
@@ -135,7 +140,7 @@ export const NO_QA = Object.freeze({
 });
 
 /** The switches of config `play`, by name. */
-export const PLAY = Object.freeze(['stare', 'kinds', 'brands', 'tremor', 'posts', 'hand', 'flares', 'storm', 'calls', 'alarms', 'heart']);
+export const PLAY = Object.freeze(['stare', 'kinds', 'brands', 'tremor', 'posts', 'hand', 'flares', 'storm', 'calls', 'alarms', 'heart', 'shine', 'lean']);
 
 const LISTEN = ['headphones', 'speakers'];
 
@@ -299,6 +304,37 @@ export function clearTurn(bearing, range, woods, C, view = null) {
 }
 
 /**
+ * One of them behind a trunk and looking round it, as near a bearing as
+ * these woods allow (`behind` is a frame's: `{ bearing, from, to }`, degrees
+ * and meters). `{ x, z, pose }`, or null if no trunk will do: it must stand
+ * on clear ground with its body hidden from the seat and its face in plain
+ * sight.
+ */
+export function behindTrunk(behind, woods, C) {
+    const eye = { x: 0, y: C.seat.eyeHeight, z: 0 };
+    const off = (trunk) => Math.abs(Math.atan2(Math.sin(bearingOf(trunk.x, trunk.z) - behind.bearing * DEG), Math.cos(bearingOf(trunk.x, trunk.z) - behind.bearing * DEG)));
+    const trunks = woods.trunks.filter((trunk) => {
+        const range = Math.hypot(trunk.x, trunk.z);
+        return range >= behind.from && range <= behind.to;
+    }).sort((a, b) => off(a) - off(b));
+    for (const trunk of trunks) {
+        const range = Math.hypot(trunk.x, trunk.z);
+        const back = range + trunk.radius + C.watch.margin + 0.15;
+        // Nearly square behind it, a hand to one side or the other.
+        for (const aside of [0.14, -0.14]) {
+            const x = trunk.x / range * back - trunk.z / range * aside;
+            const z = trunk.z / range * back + trunk.x / range * aside;
+            const pose = leanFor({ x, z }, C, woods);
+            if (!pose || !standable(x, z, woods, C.watch.margin)) continue;
+            const points = figurePoints({ x, z, pose }, C);
+            const hidden = blocked(eye, { x, y: 1.2, z }, woods);
+            if (hidden && !blocked(eye, points[0], woods) && !inSight({ x, z }, C, woods)) return { x, z, pose };
+        }
+    }
+    return null;
+}
+
+/**
  * A frame of the config's, staged in these woods:
  * `{ name, yaw, pitch, fuel, torch, dim, flare, flash, figures }`, angles
  * in radians now, `dim` the share of its strength the flashlight is at, and
@@ -320,6 +356,13 @@ export function stageProof(frame, woods, C, overrides = NO_QA) {
             pose: figure.pose, leg: figure.leg || null, seed: 1009 + i * 7919
         };
     });
+    // The one behind a trunk is wherever there is a trunk for it, and the
+    // view goes to it.
+    const found = frame.behind ? behindTrunk(frame.behind, woods, C) : null;
+    if (found) {
+        yaw = bearingOf(found.x, found.z);
+        figures.push({ ...found, bearing: yaw, range: Math.hypot(found.x, found.z), leg: null, seed: 1009 });
+    }
     return {
         name: frame.name,
         yaw: overrides.yaw !== null ? overrides.yaw * DEG : yaw,

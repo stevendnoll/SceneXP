@@ -1208,3 +1208,161 @@ describe('THEY ARE NOT ALL ALIKE (config `watch.kinds`)', () => {
         });
     });
 });
+
+describe('LOOKING ROUND A TRUNK (TASKS N8, config `watch.lean`)', () => {
+    /** Straight ahead of the seat, ten meters off, with a trunk by it. */
+    const spot = { x: 0, z: -10 };
+    const by = (x, z, radius = 0.25) => ({ trunks: [{ x, z, radius }], tent: null });
+
+    test('only with a trunk between it and the seat, close, and nearly in its way: and it leans to the clearer side', () => {
+        const { near, beside } = C.watch.lean;
+        // It faces +z here, so its own left is +x. A trunk a little to its
+        // left is looked round to the right, and the other way about.
+        expect(W.leanFor(spot, C, by(0.1, -9))).toBe('leanRight');
+        expect(W.leanFor(spot, C, by(-0.1, -9))).toBe('lean');
+        // Behind it, too far ahead, too far aside, or not there at all.
+        expect(W.leanFor(spot, C, by(0, -11))).toBe(null);
+        expect(W.leanFor(spot, C, by(0, -10 + near + 0.05))).toBe(null);
+        expect(W.leanFor(spot, C, by(0.25 + beside + 0.02, -9))).toBe(null);
+        expect(W.leanFor(spot, C, by(0.25 + beside - 0.02, -9))).toBe('leanRight');
+        expect(W.leanFor(spot, C, { trunks: [], tent: null })).toBe(null);
+        // With two, it is the nearest it looks round.
+        expect(W.leanFor(spot, C, { trunks: [{ x: 0.1, z: -8.6, radius: 0.25 }, { x: -0.1, z: -9.3, radius: 0.25 }], tent: null })).toBe('lean');
+        // Where a trunk gives no cover there is nothing to hide behind.
+        expect(W.leanFor(spot, { ...C, torch: { ...C.torch, cover: false } }, by(0.1, -9))).toBe(null);
+    });
+
+    test('the side it leans to is the side its head comes out on', () => {
+        for (const [x, pose] of [[0.16, 'leanRight'], [-0.16, 'lean']]) {
+            const trunk = by(x, -9).trunks[0];
+            expect(W.leanFor(spot, C, by(x, -9))).toBe(pose);
+            const off = (name) => Math.abs(L.figurePoints({ ...spot, pose: name }, C)[0].x - trunk.x);
+            expect(off(pose)).toBeGreaterThan(off('stand') + 0.2);
+        }
+    });
+
+    test('OVER WHOLE NIGHTS it happens, only behind a trunk, never into light, and it stands up straight again as it comes on', () => {
+        let leans = 0;
+        let after = 0;
+        for (const seed of SEEDS) {
+            runNight(seed, 150, (night, input, events, before) => {
+                for (const event of events) {
+                    if (event.type !== 'step') continue;
+                    const was = before.find((figure) => figure.id === event.id);
+                    const now = night.figures.find((figure) => figure.id === event.id);
+                    if (/^lean/.test(now.pose)) {
+                        leans += 1;
+                        expect(W.leanFor(now, CAST, woods)).toBe(now.pose);
+                        // Asked of it where it leans, by the rule.
+                        expect(lightOn(night, input, now)).toBeLessThan(HOLD);
+                    } else if (/^lean/.test(was.pose)) {
+                        after += 1;
+                        expect(['stand', 'reach']).toContain(now.pose);
+                    }
+                }
+            }, { config: CAST, fuel: 0.6 });
+        }
+        expect(leans).toBeGreaterThan(5);
+        expect(after).toBeGreaterThan(3);
+    });
+
+    test('IF LEANING OUT WOULD PUT IT IN THE LIGHT IT STANDS STRAIGHT INSTEAD, and still takes its step', () => {
+const round = by(0.1, -8);
+        const stepTo = (lit) => {
+            const figure = { ...W.createWatcher(1, 0, 11), state: 'coming', x: 0, z: -9.4, timer: 0, nerve: 0 };
+            const asked = [];
+            const events = [];
+            for (let i = 0; i < 30 && figure.steps === 0; i++) {
+                events.push(...W.stepWatchers([figure], {
+                    time: i / 60, stepEvery: 0.1, stopAt: C.figure.reach, rng: seeded(4), lean: true,
+                    lightOn: (one) => { asked.push(one.pose); return lit && /^lean/.test(one.pose) ? HOLD * 2 : 0; },
+                    dark: (level) => level < HOLD
+                }, 1 / 60, C, round));
+            }
+            return { figure, asked, stepped: events.some((event) => event.type === 'step') };
+        };
+        const free = stepTo(false);
+        expect(free.stepped).toBe(true);
+        expect(free.figure.pose).toBe('leanRight');
+        const caught = stepTo(true);
+        expect(caught.asked).toContain('leanRight');
+        expect(caught.stepped).toBe(true);
+        expect(caught.figure.pose).not.toMatch(/^lean/);
+    });
+
+    test('?lean=off: nobody does', () => {
+        const off = { ...CAST, play: { ...CAST.play, lean: false } };
+        for (const seed of SEEDS.slice(0, 3)) {
+            runNight(seed, 100, (night) => {
+                for (const figure of night.figures) expect(figure.pose).not.toMatch(/^lean/);
+            }, { config: off, fuel: 0.6 });
+        }
+    });
+});
+
+describe('EYES IN THE DARK, over whole nights (TASKS N8)', () => {
+    test('THEY MEAN ONE THING: it can still step. None for one that is held, gone, a post, or has turned its back', () => {
+        let shone = 0;
+        let wrong = 0;
+        for (const seed of SEEDS) {
+            const held = {};
+            runNight(seed, 100, (night, input) => {
+                for (const figure of night.figures) {
+                    const bright = lightOn(night, input, figure) >= HOLD;
+                    // They go out over a moment, so it is asked once the
+                    // light has been on it a half second.
+                    held[figure.id] = bright ? (held[figure.id] || 0) + 1 / 60 : 0;
+                    if (figure.shine > 0.02) {
+                        shone += 1;
+                        if (held[figure.id] > 0.6 || figure.state === 'waiting' || figure.state === 'post') wrong += 1;
+                    }
+                }
+            }, { config: CAST, fuel: 0.6 });
+        }
+        expect(shone).toBeGreaterThan(500);
+        expect(wrong).toBe(0);
+    });
+
+    test('ONE THAT HAS TURNED TO GO HAS NONE TO SHOW, and they come back when it does', () => {
+        const figure = { ...W.createWatcher(1, 0, 11), state: 'coming', x: 0, z: -9.4, timer: 1e9, nerve: 1e9 };
+        const step = () => {
+            for (let i = 0; i < 60; i++) {
+                W.stepWatchers([figure], {
+                    time: i / 60, stepEvery: 1e9, stopAt: C.figure.reach, rng: seeded(4), shineOn: () => 0.8,
+                    lightOn: () => HOLD / 2, dark: (level) => level < HOLD
+                }, 1 / 60, C, { trunks: [], tent: null });
+            }
+            return figure.shine;
+        };
+        expect(step()).toBeCloseTo(0.8, 2);
+        figure.turned = true;
+        expect(step()).toBeLessThan(0.01);
+        figure.turned = false;
+        expect(step()).toBeCloseTo(0.8, 2);
+    });
+
+    test('they come up and go out, and never blink: no more than a few hundredths in a frame', () => {
+        let most = 0;
+        runNight(29, 100, (night, input, events, before) => {
+            for (const figure of night.figures) {
+                const was = before.find((one) => one.id === figure.id);
+                if (was && was.state === figure.state) most = Math.max(most, Math.abs(figure.shine - was.shine));
+            }
+        }, { config: CAST, fuel: 0.6 });
+        expect(most).toBeGreaterThan(0.01);
+        expect(most).toBeLessThan(0.15);
+    });
+
+    test('?shine=off: none, and the night is otherwise the same night', () => {
+        const off = { ...CAST, play: { ...CAST.play, shine: false } };
+        const places = (config) => {
+            const list = [];
+            const night = runNight(47, 60, (one, input, events) => { for (const event of events) if (event.type === 'step') list.push([event.id, event.x, event.z]); }, { config });
+            return { list, shine: night.figures.map((figure) => figure.shine) };
+        };
+        const without = places(off);
+        expect(without.shine.every((level) => level === 0)).toBe(true);
+        expect(without.list.length).toBeGreaterThan(10);
+        expect(without.list).toEqual(places(CAST).list);
+    });
+});

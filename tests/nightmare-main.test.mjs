@@ -1143,7 +1143,7 @@ describe('THE HAND, THE UNSTEADY BEAM AND THE FIRST MEETINGS, ON THE PAGE (2026-
         await boot({ search: '?seed=47&lesson=off&play=off', touch: true });
         expect(S().play).toEqual({
             stare: false, kinds: false, brands: false, tremor: false, posts: false, hand: false, flares: false, storm: false,
-            calls: false, alarms: false, heart: false
+            calls: false, alarms: false, heart: false, shine: false, lean: false
         });
         // Nobody is standing behind the welcome card.
         expect(S().figures).toBe(0);
@@ -1477,12 +1477,17 @@ describe('HOW A NIGHT ENDS, on the page (TASKS N4)', () => {
         // Still lit, still silent, for just under a second.
         ending(E.quiet - 0.3 - 0.1);
         expect(S()).toMatchObject({ lightsOut: false, torchShare: 1 });
+        // (Every eye there is, alight, for what becomes of them below.)
+        main.__test__.watchers().setShine(1);
+        expect(Math.max(...S().eyes)).toBe(1);
         expect(S().sound.played).toBe(played);
 
         // 2. THE LIGHTS GO OUT, the flashlight and the fire both, and the
         //    flashlight's switch is the only thing heard.
         ending(0.2);
         expect(S()).toMatchObject({ lightsOut: true, torchShare: 0 });
+        // Nobody's eyes are left shining in that dark.
+        expect(S().eyes.every((level) => level === 0)).toBe(true);
         expect(S().loss.out).toBe(true);
         expect(S().sound.played).toBe(played + 1);
         expect(dom.el('veil').classList.contains('is-down')).toBe(false);
@@ -1671,6 +1676,11 @@ describe('HOW A NIGHT ENDS, on the page (TASKS N4)', () => {
         expect(S().night.dawn).toBeGreaterThan(0);
         until(() => S().phase === 'ending', 12, 'morning came');
 
+        // THEIR EYES GO OUT WITH THE FIRST OF THE DAY, if any still shone.
+        for (const one of main.__test__.night().figures) Object.assign(one, { shine: 1, stared: false });
+        tick();
+        expect(Math.max(...S().eyes)).toBeGreaterThan(0.5);
+
         // 1. The moment it ends.
         expect(S().night).toMatchObject({ phase: 'won', dawn: 1 });
         expect(S().night.clock).toBe(CONFIG.arc.clock.to);
@@ -1694,6 +1704,8 @@ describe('HOW A NIGHT ENDS, on the page (TASKS N4)', () => {
         // 2. The card, after a look round, and now the sound has stopped.
         wait(CONFIG.ending.won.card - 2.6);
         expect(S().phase).toBe('ending');
+        expect(S().eyes.length).toBeGreaterThan(0);
+        expect(S().eyes.every((level) => level === 0)).toBe(true);
         until(() => S().phase === 'over', 2, 'the card came');
         expect(dom.el('end-title').textContent).toBe('You made it to morning.');
         expect(dom.el('end-words').textContent).toBe(W.end.wonNote);
@@ -2450,5 +2462,117 @@ describe('THE NIGHT BY EAR, ON THE PAGE (TASKS N7)', () => {
         expect(S().endedFor).toBeLessThan(till);
         expect(dom.el('veil').classList.contains('is-down')).toBe(false);
         expect(shown('end-card')).toBe(false);
+    });
+});
+
+describe('THE DRESSING, ON THE PAGE (TASKS N8)', () => {
+    const SPARKS = CONFIG.fire.embers.sparks;
+
+    test('A LOG THAT LANDS THROWS UP SPARKS WHEN IT COMES DOWN, not when the ring fills, and they are gone again', async () => {
+        await boot({ search: '?seed=47&lesson=off' });
+        dom.el('begin-silent-btn').click();
+        tick(4);
+        expect(S().sparks).toBe(0);
+        expect(S().embers).toBeGreaterThan(0);
+        const logs = S().night.logs;
+        aimAtFire();
+        key('keydown', 'Space');
+        until(() => S().night.logs < logs, CONFIG.fuel.feed.seconds + 1, 'a log went on');
+        key('keyup', 'Space');
+        // It is in the air: the hand's toss.
+        expect(main.__test__.handView().state.tossed).not.toBe(null);
+        expect(S().sparks).toBe(0);
+        until(() => S().sparks > 0, CONFIG.hand.toss + 0.3, 'it came down');
+        expect(S().sparks).toBe(SPARKS.log);
+        expect(main.__test__.handView().state.tossed).toBe(null);
+        wait(SPARKS.life[1] + 0.2);
+        expect(S().sparks).toBe(0);
+    });
+
+    test('with no hand to throw it, the sparks are there as soon as the log is', async () => {
+        await boot({ search: '?seed=47&lesson=off&hand=off' });
+        dom.el('begin-silent-btn').click();
+        tick(4);
+        const logs = S().night.logs;
+        aimAtFire();
+        key('keydown', 'Space');
+        until(() => S().night.logs < logs, CONFIG.fuel.feed.seconds + 1, 'a log went on');
+        key('keyup', 'Space');
+        expect(S().sparks).toBe(SPARKS.log);
+    });
+
+    test('a burning stick pulled out throws up a few, and a few more where it comes down', async () => {
+        await boot({ search: '?seed=47&lesson=off' });
+        dom.el('begin-silent-btn').click();
+        tick(4);
+        aim(1, -0.3);
+        key('keydown', 'KeyE');
+        until(() => S().night.brands.length > 0, 1, 'a stick is out');
+        key('keyup', 'KeyE');
+        expect(S().sparks).toBe(SPARKS.stick);
+        const spot = () => main.__test__.emberView().sparks.list.map((spark) => [spark.from.x, spark.from.z]);
+        expect(new Set(spot().map(String)).size).toBe(1);
+        expect(spot()[0]).toEqual([CONFIG.fire.at.x, CONFIG.fire.at.z]);
+        until(() => S().night.brands[0].landed, 3, 'it came down');
+        const [stick] = S().night.brands;
+        const down = spot().filter(([x, z]) => Math.hypot(x - stick.x, z - stick.z) < 0.3);
+        expect(down).toHaveLength(SPARKS.stick);
+    });
+
+    test('A NEW NIGHT HAS NONE OF THE LAST ONE\'S SPARKS', async () => {
+        await boot({ search: '?seed=47&lesson=off&hand=off' });
+        dom.el('begin-silent-btn').click();
+        tick(4);
+        aimAtFire();
+        key('keydown', 'Space');
+        until(() => S().sparks > 0, CONFIG.fuel.feed.seconds + 1, 'sparks');
+        key('keyup', 'Space');
+        key('keydown', 'Escape');
+        expect(S().card).toBe('pause');
+        dom.el('restart-btn').click();
+        expect(main.__test__.emberView().sparks.list).toEqual([]);
+    });
+
+    test('A VISITOR WHO ASKS FOR LESS MOTION has no embers and no sparks', async () => {
+        await boot({ search: '?seed=47&lesson=off&hand=off', still: true });
+        dom.el('begin-silent-btn').click();
+        tick(4);
+        expect(S().embers).toBe(0);
+        aimAtFire();
+        key('keydown', 'Space');
+        until(() => S().night.logs < CONFIG.camp.woodpile.logs, CONFIG.fuel.feed.seconds + 1, 'a log went on');
+        key('keyup', 'Space');
+        tick(2);
+        expect(S().embers).toBe(0);
+    });
+
+    test('THEIR EYES ARE DRAWN AS THE NIGHT HAS THEM, and not at all with ?shine=off', async () => {
+        for (const [search, some] of [['?seed=47&lesson=off', true], ['?seed=47&lesson=off&shine=off', false]]) {
+            await boot({ search });
+            dom.el('begin-silent-btn').click();
+            let most = 0;
+            for (let i = 0; i < 60 / FRAME && S().night.phase !== 'lost'; i++) {
+                if (figure() && figure().state === 'coming') aim(Math.atan2(figure().x, -figure().z) + CONFIG.torch.angle + 3 * DEG, 0.02);
+                step();
+                most = Math.max(most, ...S().eyes);
+            }
+            expect(`${search} ${most > 0.2}`).toBe(`${search} ${some}`);
+            main.__test__.dispose();
+            dom.uninstall();
+            dom = null;
+        }
+    });
+
+    test('a frame held for a look has the same eyes by the same rule, and a post behind the welcome has none', async () => {
+        await boot({ search: '?proof=7' });
+        tick(3);
+        expect(S().eyes).toHaveLength(4);
+        expect(S().eyes.filter((level) => level > 0.2).length).toBeGreaterThanOrEqual(2);
+        main.__test__.dispose();
+        dom.uninstall();
+        await boot();
+        tick(3);
+        expect(S().figures).toBe(POSTS);
+        expect(S().eyes.every((level) => level === 0)).toBe(true);
     });
 });

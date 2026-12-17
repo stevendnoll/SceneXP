@@ -14,6 +14,7 @@ const { NIGHTMARE_CONFIG: C } = await import('../www/nightmare/js/config.js');
 const Q = await import('../www/nightmare/js/qa.js');
 const L = await import('../www/nightmare/js/light.js');
 const W = await import('../www/nightmare/js/woods.js');
+const { leanFor } = await import('../www/nightmare/js/watchers.js');
 
 const DEG = Math.PI / 180;
 const woods = W.buildWoods(C.woods, C.camp);
@@ -69,7 +70,7 @@ describe('what an address asks for', () => {
             // is a minute away.
             play: {
                 stare: true, kinds: true, brands: true, tremor: true, posts: true, hand: true, flares: true, storm: true,
-                calls: true, alarms: true, heart: true
+                calls: true, alarms: true, heart: true, shine: true, lean: true
             },
             ending: null, hold: false, act: null, flare: false, flash: false
         });
@@ -108,9 +109,9 @@ describe('what an address asks for', () => {
         expect(Q.qaOptions('?stats=1', C).stats).toBe(true);
     });
 
-    test('A NIGHT WITH AND WITHOUT EACH THING A VISITOR CAN DO: one address apiece, and one for all eleven', () => {
+    test('A NIGHT WITH AND WITHOUT EACH THING A VISITOR CAN DO: one address apiece, and one for all thirteen', () => {
         // Steve compares a night with a thing against a night without it.
-        expect(Q.PLAY).toEqual(['stare', 'kinds', 'brands', 'tremor', 'posts', 'hand', 'flares', 'storm', 'calls', 'alarms', 'heart']);
+        expect(Q.PLAY).toEqual(['stare', 'kinds', 'brands', 'tremor', 'posts', 'hand', 'flares', 'storm', 'calls', 'alarms', 'heart', 'shine', 'lean']);
         expect(Q.PLAY.slice().sort()).toEqual(Object.keys(C.play).sort());
         for (const name of Q.PLAY) {
             const asked = Q.qaOptions(`?${name}=off`, C).play;
@@ -121,7 +122,7 @@ describe('what an address asks for', () => {
         }
         expect(Q.qaOptions('?play=off', C).play).toEqual({
             stare: false, kinds: false, brands: false, tremor: false, posts: false, hand: false, flares: false, storm: false,
-            calls: false, alarms: false, heart: false
+            calls: false, alarms: false, heart: false, shine: false, lean: false
         });
         expect(Q.qaOptions('?stare=off&hand=off', C).play).toEqual({ ...C.play, stare: false, hand: false });
     });
@@ -258,7 +259,7 @@ describe('standing in the open', () => {
 
 describe('the proof\'s frames, in the woods as they are', () => {
     test('there is a frame for each thing the look proof asks (PRD 18)', () => {
-        expect(C.qa.proof.map((frame) => frame.name)).toEqual(['thirty', 'edge', 'near', 'glimpse', 'ring', 'flash']);
+        expect(C.qa.proof.map((frame) => frame.name)).toEqual(['thirty', 'edge', 'near', 'glimpse', 'ring', 'flash', 'eyes', 'lean']);
         expect(C.qa.home.figures).toEqual([]);
     });
 
@@ -266,6 +267,8 @@ describe('the proof\'s frames, in the woods as they are', () => {
         const eye = { x: 0, y: C.seat.eyeHeight, z: 0 };
         for (const frame of [...C.qa.proof, C.qa.home]) {
             const shot = Q.stageProof(frame, woods, C);
+            // (The one behind a trunk goes where there is a trunk for it.)
+            if (frame.behind) continue;
             expect(shot.figures).toHaveLength(frame.figures.length);
             shot.figures.forEach((figure, i) => {
                 expect(W.standable(figure.x, figure.z, woods)).toBe(true);
@@ -279,6 +282,39 @@ describe('the proof\'s frames, in the woods as they are', () => {
             // Each is cut its own way.
             expect(new Set(shot.figures.map((figure) => figure.seed)).size).toBe(shot.figures.length);
         }
+    });
+
+    test('ONE LOOKING ROUND A TRUNK: its body is behind it, its head is out, and the view is on it', () => {
+        const eye = { x: 0, y: C.seat.eyeHeight, z: 0 };
+        const frame = frameOf('lean');
+        const shot = Q.stageProof(frame, woods, C);
+        expect(shot.figures).toHaveLength(1);
+        const [figure] = shot.figures;
+        expect(['lean', 'leanRight']).toContain(figure.pose);
+        expect(figure.pose).toBe(leanFor(figure, C, woods));
+        expect(W.standable(figure.x, figure.z, woods)).toBe(true);
+        expect(W.blocked(eye, { x: figure.x, y: 1.2, z: figure.z }, woods)).toBe(true);
+        expect(W.blocked(eye, L.figurePoints(figure, C)[0], woods)).toBe(false);
+        // Standing up straight it would be hidden altogether.
+        expect(L.figurePoints({ ...figure, pose: 'stand' }, C).every((point) => W.blocked(eye, point, woods))).toBe(true);
+        expect(shot.yaw).toBeCloseTo(Math.atan2(figure.x, -figure.z), 12);
+        expect(figure.range).toBeGreaterThan(frame.behind.from);
+        // With the flashlight on it, it is held, and by its head.
+        expect(L.held(L.figureLight(figure, { ...shot, torch: true }, C, woods), C)).toBe(true);
+        // Woods with no trunk to look round have nobody looking round one.
+        expect(Q.behindTrunk(frame.behind, { ...woods, trunks: [] }, C)).toBe(null);
+        expect(Q.stageProof(frame, { ...woods, trunks: [] }, C).figures).toEqual([]);
+    });
+
+    test('EYES WHERE THE FIRELIGHT GIVES OUT: in the frame for it every one of them can still step, and some shine', () => {
+        const shot = staged('eyes');
+        const lit = L.lightFrom(shot, C);
+        const shines = shot.figures.map((figure) => {
+            const level = L.figureLightWith(figure, lit, C, woods);
+            return [L.held(level, C), L.figureShineWith(figure, level, lit, C, woods)];
+        });
+        expect(shines.filter(([held, shine]) => held && shine > 0)).toEqual([]);
+        expect(shines.filter(([, shine]) => shine > 0.2).length).toBeGreaterThanOrEqual(2);
     });
 
     test('a frame that follows its figure turns by as much as the figure was moved', () => {

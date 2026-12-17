@@ -54,7 +54,7 @@
  */
 
 import { seeded } from './woods.min.js';
-import { figureLightWith, figureBeamWith, lightFrom, held } from './light.min.js';
+import { figureLightWith, figureBeamWith, figureShineWith, lightFrom, held } from './light.min.js';
 import { createFire, stepFire, onFire, drawnAt } from './fire.min.js';
 import { createWatcher, stepWatchers, nearestOf, hushOf, kindOf, postSpots, driveBack, stir } from './watchers.min.js';
 import { throwBrand, stepBrands, burning } from './brands.min.js';
@@ -573,6 +573,8 @@ export function stepNight(night, input, C, woods) {
             stare: Boolean(P.stare) && input.stare !== false,
             draws: Boolean(P.calls),
             drawnFor: drawnFor(night, C),
+            shineOn: P.shine ? (figure, level) => figureShineWith(figure, level, lit, C, woods) : null,
+            lean: Boolean(P.lean),
             hold: night.darkTime < night.holdTill,
             stepEvery: stepEveryAt(night, C),
             stopAt: stopAtFor(night, C),
@@ -619,14 +621,15 @@ export function standing(night) {
 }
 
 /**
- * How brightly each of those figures' eyes catch the flashlight, 0 to 1,
- * in the order of `standing`: what is left of its will while the
- * flashlight is wearing it down, and nothing otherwise. So the eyes of one
- * being stared down dim as it weakens, and go out when it gives up.
+ * How brightly each of those figures' eyes catch the light, 0 to 1, in the
+ * order of `standing`. While the flashlight is wearing one down it is what
+ * is left of its will: they dim as it weakens, and go out when it gives
+ * up. Otherwise it is whatever light too weak to hold it is on them
+ * (`figure.shine`, TASKS N8), so in the dark eyes mean it can still step.
  */
 export function glints(night) {
     return night.figures.filter((figure) => figure.state !== 'waiting')
-        .map((figure) => (figure.stared ? figure.will : 0));
+        .map((figure) => (figure.stared ? figure.will : figure.shine));
 }
 
 /** The one the flashlight is wearing down this moment (the weakest of

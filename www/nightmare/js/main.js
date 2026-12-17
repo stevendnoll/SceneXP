@@ -94,10 +94,12 @@ import { createStage, aimCamera, screenSpot, fovFor } from './stage.min.js';
 import { createWoodsView } from './woodsview.min.js';
 import { createWatcherView } from './watcherview.min.js';
 import { createFireView } from './fireview.min.js';
+import { createCampView } from './campview.min.js';
+import { createEmberView } from './emberview.min.js';
 import { createAirView } from './airview.min.js';
 import { createLook, wrapYaw } from './look.min.js';
 import { isQaHost, qaOptions, stageProof, playFor, NO_QA, fpsOf, statsLines } from './qa.min.js';
-import { lightFrom } from './light.min.js';
+import { lightFrom, figureLightWith, figureShineWith } from './light.min.js';
 import { createBrandView } from './brandview.min.js';
 import { createHandView } from './handview.min.js';
 import { createFlareView } from './flareview.min.js';
@@ -157,6 +159,7 @@ const state = {
     notice: '',
     noticeFor: 0,
     motes: 0,
+    embers: 0,
     // How the visitor chose to listen, whether the brightness check is
     // showing, and when on the page's clock the night was paused and the
     // status line last spoke.
@@ -189,6 +192,10 @@ let woods = null;
 let woodsView = null;
 let watchers = null;
 let fireView = null;
+// What rises off it, and is thrown up by a log or a stick (emberview.js),
+// and everything else in the camp (campview.js).
+let emberView = null;
+let campView = null;
 let brandView = null;
 let handView = null;
 let flareView = null;
@@ -375,6 +382,22 @@ function applyFrame(frame) {
     stage.setMorning(0);
     watchers.place(frame.figures);
     watchers.glint(null);
+}
+
+/** The eyes of whoever is standing in a frame held for a look, by the same
+ *  rule as a night's: what light too weak to hold them is on them now. A
+ *  post has none. */
+function shineStaged(lit) {
+    if (!rules.play.shine || !staged || !staged.figures.length) return;
+    const L = lightFrom(lit, rules);
+    watchers.glint(staged.figures.map((figure) => (figure.pose === 'post' ? 0
+        : figureShineWith(figure, figureLightWith(figure, L, rules, woods), L, rules, woods))));
+}
+
+/** Throw sparks up off the fire, or from where a stick has come down. */
+function spark(count, at = null) {
+    const F = rules.fire.at;
+    emberView.burst(at ? { x: at[0], y: at[1] + 0.04, z: at[2] } : { x: F.x, y: F.y, z: F.z }, count);
 }
 
 /** Whether there is a night on the stage: under way, paused, or ended and
@@ -587,6 +610,11 @@ function playNight(delta) {
         woodsView.setLogs(night.fire.logs);
         state.fed = true;
     }
+    // A stick pulled out of the fire, and one coming down.
+    for (const event of events) {
+        if (event.type === 'thrown') spark(rules.fire.embers.sparks.stick);
+        if (event.type === 'landed') spark(rules.fire.embers.sparks.stick, event.at);
+    }
 
     const listener = listenerNow();
     if (audio.isOn()) audio.play(hear(hearing, events, listener, rules.sound, { time: night.time, fire: fireSpot() }));
@@ -728,6 +756,7 @@ function startNight() {
     // Whoever is standing out there at dusk is this night's own.
     watchers.place(standing(night));
     if (handView) handView.reset();
+    emberView.clear();
     woodsView.setLogs(night.fire.logs);
     setVeil(false);
     state.phase = 'playing';
@@ -830,6 +859,9 @@ function lightsOut() {
     state.loss.out = true;
     state.lightsOut = true;
     storm.reset();
+    // Nothing is left to see by: not a spark, and nobody's eyes.
+    emberView.clear();
+    watchers.glint(null);
     if (audio && audio.isOn()) audio.play([cueOf('click', null, listenerNow(), rules.sound)]);
     if (!state.loss.glimpse) return;
     const G = glimpseFrame({ yaw: look.state.yaw, pitch: look.state.pitch }, rules);
@@ -841,7 +873,6 @@ function lightsOut() {
         night.caught && here[i].id === night.caught.id ? { ...figure, ...G.figure, leg: null, away: false } : figure
     ));
     watchers.place(list);
-    watchers.glint(null);
     state.loss.at = [G.figure.x, rules.seat.eyeHeight, G.figure.z];
 }
 
@@ -866,6 +897,9 @@ function stepEnding(delta) {
         settleNight(night, delta, rules);
         const M = morningAt(state.endedFor, E.won, { pressed: look.state.act && !qa.hold });
         stage.setMorning(M.rise);
+        // It is light enough to hold them, so their eyes go out with the
+        // first of it.
+        watchers.glint(glints(night).map((level) => level * Math.max(0, 1 - M.rise * 4)));
         if (M.card) showEnd();
         return;
     }
@@ -917,6 +951,7 @@ function toWelcome() {
     state.lightsOut = false;
     state.torchShare = 1;
     if (handView) handView.reset();
+    emberView.clear();
     setVeil(false);
     staged = welcomeFrame();
     applyFrame(staged);
@@ -1253,10 +1288,18 @@ export function frame(delta) {
         stage.setFlash(state.lightsOut ? 0 : storm.state().level, storm.bearing());
         stage.setCloud(weather.cloud);
     }
+    if (!inNight()) shineStaged(lit);
     stage.setBrands(lightFrom(lit, rules).brands);
     brandView.update(inNight() && !state.lightsOut ? night.brands : [], state.seconds, { still: state.still });
     if (handView) handView.update(delta, { feed: state.phase === 'playing' ? night.fire.feed : 0, fed: state.fed, fuel: fuel * (1 - drawnNow()) });
+    // THE LOG COMES DOWN, and the fire is seen to take it. (With no hand
+    // to throw it, it is there as soon as it is on.)
+    if (handView ? handView.state.landed : state.fed) {
+        fireView.land(state.seconds);
+        spark(rules.fire.embers.sparks.log);
+    }
     state.fed = false;
+    state.embers = emberView.update(state.seconds, delta, { fuel, gust: weather.gust, drawn: drawnNow(), still: state.still });
     state.motes = air.update(state.seconds, lit, { still: state.still, rain: weather.rain, gust: weather.gust, delta });
     frameSound();
     hud.update(delta);
@@ -1364,6 +1407,8 @@ async function init() {
 
     updateLoadingStatus('Lighting the fire…', 65);
     fireView = createFireView(stage.scene, rules);
+    emberView = createEmberView(stage.scene, rules, { mobile: state.mobile });
+    campView = createCampView(stage.scene, rules, woods, { mobile: state.mobile });
     brandView = createBrandView(stage.scene, rules);
     handView = rules.play.hand ? createHandView(stage.scene, rules) : null;
     flareView = createFlareView(stage.scene, rules, { still: state.still });
@@ -1461,9 +1506,12 @@ async function init() {
     // of them does not arrive with a hitch.
     if (!staged.figures.length) watchers.place([{ x: 0, z: -6, pose: 'stand', leg: null, seed: 1009 }]);
     frame(0);
+    // Their eyes too, which are not in the scene until they shine.
+    watchers.setShine(1);
     updateLoadingStatus('Almost there…', 85);
     await warmShaders(stage.renderer, [{ scene: stage.scene, camera: stage.camera }]);
     watchers.place(staged.figures);
+    watchers.glint(null);
 
     updateLoadingStatus('Ready', 100);
     const loading = document.getElementById('loading-screen');
@@ -1536,6 +1584,11 @@ export function getState() {
         lightsOut: state.lightsOut,
         torchShare: state.torchShare,
         hand: handView ? handView.state.out : 0,
+        // How many embers and sparks are lit, the sparks alone, and how
+        // brightly the eyes of each figure shine (TASKS N8).
+        embers: state.embers,
+        sparks: emberView ? emberView.sparks.list.length : 0,
+        eyes: watchers ? watchers.shining() : [],
         storm: storm ? storm.state() : null,
         motes: state.motes,
         stats: stats ? [...stats.lines] : null,
@@ -1632,5 +1685,5 @@ export const __test__ = {
     hasWebGL, dispose, begin, setPaused, stage: () => stage, woods: () => woods, look: () => look, audio: () => audio,
     night: () => night, lesson: () => lesson, store: () => store, woodsView: () => woodsView,
     watchers: () => watchers, brandView: () => brandView, handView: () => handView, rules: () => rules,
-    fireView: () => fireView, stormView: () => storm, flareView: () => flareView, air: () => air
+    fireView: () => fireView, emberView: () => emberView, campView: () => campView, stormView: () => storm, flareView: () => flareView, air: () => air
 };

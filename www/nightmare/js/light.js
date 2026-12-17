@@ -44,6 +44,7 @@
  */
 
 import { blocked } from './woods.min.js';
+import { leaned } from './carving.min.js';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 
@@ -326,6 +327,48 @@ export function held(level, C) {
 }
 
 /**
+ * How much of the flashlight's SPILL reaches a point, 0 to 1 (config
+ * `figure.shine.spill`): all of it at the edge of the beam, none by the
+ * spill's own angle or its reach, and none past a trunk. `lit` is
+ * `lightFrom`'s. IT IS NOT LIGHT BY THE RULE: it holds nobody and is in no
+ * sum above. It is only what eyes catch just outside the circle.
+ */
+export function spillAt(point, lit, C, woods = null) {
+    const S = C.figure.shine.spill;
+    if (!lit.beam) return 0;
+    const { from, axis, coneCos } = lit.beam;
+    const dx = point.x - from.x;
+    const dy = point.y - from.y;
+    const dz = point.z - from.z;
+    const distance = Math.hypot(dx, dy, dz);
+    if (distance <= 0 || distance >= S.reach) return 0;
+    const near = smoothstep(Math.cos(S.angle), coneCos, (dx * axis.x + dy * axis.y + dz * axis.z) / distance);
+    if (near <= 0) return 0;
+    if (C.torch.cover && woods && blocked(from, point, woods)) return 0;
+    return near * (1 - smoothstep(S.reach * 0.6, S.reach, distance));
+}
+
+/**
+ * How brightly a figure's eyes catch this much light, 0 to 1 (config
+ * `figure.shine`): nothing in the dark, most of it where the light is just
+ * short of holding the figure, and NOTHING AT ALL ONCE IT HOLDS. Eyes in the
+ * dark mean it can still step. `spill` is the flashlight's spill on its
+ * head (`spillAt`).
+ */
+export function shineOf(level, C, spill = 0) {
+    const S = C.figure.shine;
+    if (held(level, C)) return 0;
+    return S.most * Math.max(smoothstep(S.from, S.full, level / C.light.hold), S.spill.most * spill);
+}
+
+/** The same for a figure where it stands, from the light on it (`level`)
+ *  and a state worked out once. */
+export function figureShineWith(figure, level, lit, C, woods = null) {
+    if (held(level, C)) return 0;
+    return shineOf(level, C, spillAt(figurePoints(figure, C)[0], lit, C, woods));
+}
+
+/**
  * The places the light on a figure is measured ({ x, y, z } each): its
  * head, each shoulder, and then rows down the body (`points.body`), each
  * measured in the middle and at both sides. `figure` is `{ x, z }`, where
@@ -348,25 +391,26 @@ export function held(level, C) {
  * A FIGURE'S OWN SIZE (`figure.size`, 1 unless it says) scales every one
  * of them, as it scales the carving: a small one is measured where a
  * small one is drawn, and a beam passing over its head has not caught it.
+ *
+ * AND WHICH WAY IT LEANS (`figure.pose`, TASKS N8). One looking round a
+ * trunk has its head a forearm out past the bark, in plain sight of the
+ * flashlight, while its feet are behind it. Measured as if it stood
+ * straight it would be dark to the rule and lit on the screen, so each
+ * place above its hips is measured where the lean has put it.
  */
 export function figurePoints(figure, C) {
     const P = C.figure.points;
     const k = figure.size > 0 ? figure.size : 1;
     const range = Math.hypot(figure.x, figure.z) || 1;
-    // Across the line from the seat to the figure.
+    // Across the line from the seat to the figure, toward its own left.
     const ax = -figure.z / range;
     const az = figure.x / range;
-    const side = P.half * k;
-    const points = [
-        { x: figure.x, y: P.head * k, z: figure.z },
-        { x: figure.x + ax * side, y: P.shoulder * k, z: figure.z + az * side },
-        { x: figure.x - ax * side, y: P.shoulder * k, z: figure.z - az * side }
-    ];
-    for (const [y, half] of P.body) {
-        points.push({ x: figure.x, y: y * k, z: figure.z });
-        points.push({ x: figure.x + ax * half * k, y: y * k, z: figure.z + az * half * k });
-        points.push({ x: figure.x - ax * half * k, y: y * k, z: figure.z - az * half * k });
-    }
+    const place = (side, y) => {
+        const at = leaned(side, y, figure.pose, C.figure.height);
+        return { x: figure.x + ax * at.side * k, y: at.y * k, z: figure.z + az * at.side * k };
+    };
+    const points = [place(0, P.head), place(P.half, P.shoulder), place(-P.half, P.shoulder)];
+    for (const [y, half] of P.body) points.push(place(0, y), place(half, y), place(-half, y));
     return points;
 }
 

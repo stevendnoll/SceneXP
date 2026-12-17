@@ -35,6 +35,12 @@
  *                    with the log half way out and over the fire, the
  *                    glimpse at the loss, and the morning
  *   knock.png        a knock drawing the fire down (TASKS N7)
+ *   dress.png        the camp dressed (TASKS N8): home, the fire and the
+ *                    kettle close, the pack, the woodpile by flashlight,
+ *                    the tent, the seat, a log landing, and the fire out
+ *   eyes.png         eyes where the firelight gives out, the same with none,
+ *                    a lower fire, eyes just outside the circle of the beam,
+ *                    and one of them looking round a trunk, lit and not
  *   storm.png        the weather and the flare (TASKS N5): the stars at
  *                    home, the cloud half over them, a gust (the flames
  *                    laid over, the circle drawn in, the leaves up), the
@@ -71,8 +77,10 @@ const W = await import('../www/nightmare/js/woods.js');
 const LT = await import('../www/nightmare/js/light.js');
 const { buildScene, aimCamera, fovFor, skyRise } = await import('../www/nightmare/js/stage.js');
 const { createWoodsView } = await import('../www/nightmare/js/woodsview.js');
-const { createWatcherView, figureGeometry } = await import('../www/nightmare/js/watcherview.js');
+const { createWatcherView, figureGeometry, figureMaterial } = await import('../www/nightmare/js/watcherview.js');
 const { createFireView } = await import('../www/nightmare/js/fireview.js');
+const { createCampView } = await import('../www/nightmare/js/campview.js');
+const { createEmberView } = await import('../www/nightmare/js/emberview.js');
 const { createAirView } = await import('../www/nightmare/js/airview.js');
 const { poseOf, POSES } = await import('../www/nightmare/js/carving.js');
 const { stageProof, NO_QA } = await import('../www/nightmare/js/qa.js');
@@ -106,6 +114,8 @@ function buildWorld() {
     const woodsView = createWoodsView(built.scene, C, woods);
     const watchers = createWatcherView(built.scene, C);
     const fire = createFireView(built.scene, C);
+    const camp = createCampView(built.scene, C, woods);
+    const embers = createEmberView(built.scene, C);
     const air = createAirView(built.scene, C, { woods });
     const hand = createHandView(built.scene, C);
     const sticks = createBrandView(built.scene, C);
@@ -114,7 +124,7 @@ function buildWorld() {
     // The channel's own material is a shader this rasterizer does not run,
     // so a plain pale one stands in for it.
     storm.bolt.material = new THREE.MeshBasicMaterial({ color: 0xe6ecff, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false, fog: false });
-    return { built, woods, woodsView, watchers, fire, air, hand, sticks, flare, storm };
+    return { built, woods, woodsView, watchers, fire, camp, embers, air, hand, sticks, flare, storm };
 }
 
 /** The lights in the scene, as the rasterizer takes them. */
@@ -224,7 +234,23 @@ function shoot(world, staged, w, h, { fill = true } = {}) {
     const dawnGain = C.night.brightness.start * C.night.dusk.sky;
     built.setMorning(staged.morning || 0);
     world.watchers.place(staged.figures);
-    world.fire.update(0, staged.fuel, { still: true, gust, drawn });
+    // Their eyes, by the rule's own light on them, as main.js has it.
+    const lit = LT.lightFrom({
+        yaw: staged.yaw, pitch: staged.pitch, torch: staged.torch, fuel: staged.fuel, dip,
+        flare: staged.flare, sky: level * C.flash.level, brands: sticks.filter((stick) => stick.landed)
+    }, C);
+    world.watchers.glint(staged.shine === false || staged.dusk || staged.morning ? null : staged.figures.map((figure) => (
+        figure.pose === 'post' ? 0 : LT.figureShineWith(figure, LT.figureLightWith(figure, lit, C, world.woods), lit, C, world.woods)
+    )));
+    // A log that came down `landed` seconds ago: the flames up, and sparks.
+    world.embers.clear();
+    const leapt = staged.landed !== undefined;
+    if (leapt) {
+        world.fire.land(0);
+        world.embers.burst({ x: C.fire.at.x, y: C.fire.at.y, z: C.fire.at.z }, C.fire.embers.sparks.log);
+    }
+    world.fire.update(leapt ? staged.landed : 0, staged.fuel, { still: !leapt, gust, drawn });
+    world.embers.update(5.2, leapt ? staged.landed : 0, { fuel: staged.fuel, gust, drawn });
     // The dust and the moths, a few seconds into their drift, lit by the
     // rule as the page lights them.
     world.air.update(3.7, {
@@ -261,14 +287,7 @@ async function drawFigure() {
     const F = C.figure;
     const CELL = { w: 250, h: 380 };
     const names = Object.keys(POSES);
-    const wood = new THREE.MeshLambertMaterial({ color: F.wood });
-    const mask = new THREE.MeshLambertMaterial({ color: F.mask });
-    const dark = new THREE.MeshLambertMaterial({ color: F.dark });
-    // The glint is not drawn until the beam's edge finds it, so it is off
-    // here but for the one cell that shows it.
-    const eye = new THREE.MeshBasicMaterial({ color: F.eye });
-    eye.visible = false;
-    const glint = new THREE.MeshBasicMaterial({ color: F.eye });
+    const cut = figureMaterial();
     const day = {
         bg: [62, 64, 70],
         lights: [{ type: 'sun', direction: [0.45, 0.72, 0.53], color: [2.3, 2.2, 2.1] }],
@@ -284,7 +303,7 @@ async function drawFigure() {
         for (const name of names) {
             const root = new THREE.Group();
             root.add(ground());
-            const mesh = new THREE.Mesh(figureGeometry(1009, poseOf(name), F), [wood, dark, eye, mask]);
+            const mesh = new THREE.Mesh(figureGeometry(1009, poseOf(name), F), cut);
             mesh.rotation.y = turn;
             root.add(mesh);
             const cam = new THREE.PerspectiveCamera(30, CELL.w / CELL.h, 0.1, 100);
@@ -295,10 +314,10 @@ async function drawFigure() {
     }
     // The last row: a walking leg, three other cuts, and the two for scale.
     const extras = [
-        () => new THREE.Mesh(figureGeometry(1009, poseOf('stand', 'left'), F), [wood, dark, eye, mask]),
-        () => new THREE.Mesh(figureGeometry(8928, poseOf('stand'), F), [wood, dark, glint, mask]),
-        () => new THREE.Mesh(figureGeometry(16847, poseOf('tilt'), F), [wood, dark, eye, mask]),
-        () => new THREE.Mesh(figureGeometry(24766, poseOf('lift'), F), [wood, dark, eye, mask])
+        () => new THREE.Mesh(figureGeometry(1009, poseOf('stand', 'left'), F), cut),
+        () => new THREE.Mesh(figureGeometry(8928, poseOf('stand'), F), cut),
+        () => new THREE.Mesh(figureGeometry(16847, poseOf('tilt'), F), cut),
+        () => new THREE.Mesh(figureGeometry(24766, poseOf('lift'), F), cut)
     ];
     for (const make of extras) {
         const root = new THREE.Group();
@@ -322,7 +341,7 @@ async function drawFigure() {
     for (const make of beside) {
         const root = new THREE.Group();
         root.add(ground());
-        const mesh = new THREE.Mesh(figureGeometry(1009, poseOf('stand'), F), [wood, dark, eye, mask]);
+        const mesh = new THREE.Mesh(figureGeometry(1009, poseOf('stand'), F), cut);
         mesh.position.x = -0.55;
         root.add(mesh);
         root.add(make());
@@ -332,7 +351,7 @@ async function drawFigure() {
         cells.push(render(root, cam, CELL.w, CELL.h, day));
     }
     const file = await writeSheet('figure.png', cells, CELL.w, CELL.h, names.length);
-    console.log(`figure: rows 1 and 2 are ${names.join(', ')} from in front and from three quarters. Row 3: a step, another cut with its eyes glinting, two more cuts, then beside a person and beside the mannequin -> ${file}`);
+    console.log(`figure: rows 1 and 2 are ${names.join(', ')} from in front and from three quarters. Row 3: a step, three more cuts, then beside a person and beside the mannequin -> ${file}`);
 }
 
 // ---- proof-wide.png, proof-tall.png -----------------------------------------------
@@ -359,8 +378,8 @@ async function drawFull(world) {
     const shapes = [['wide', WIDE, 720], ['tall', TALL, 1040]].filter(([label]) => !process.env.FULL_SHAPE || process.env.FULL_SHAPE === label);
     for (const [label, aspect, height] of shapes) {
         const w = Math.round(height * aspect);
-        for (const name of PROOF_ORDER.filter((frame) => only.includes(frame))) {
-            const cell = shoot(world, proofFrame(world, name), w, height);
+        for (const name of [...PROOF_ORDER, 'eyes', 'lean', 'spill'].filter((frame) => only.includes(frame))) {
+            const cell = shoot(world, name === 'spill' ? spillFrame(world) : proofFrame(world, name), w, height);
             const file = path.join(OUT, 'full', `${name}-${label}.png`);
             await writeFile(file, png(w, height, cell));
             console.log(`full: ${name} ${label} -> ${file}`);
@@ -493,6 +512,59 @@ async function drawKnock(world) {
     ].map((frame) => shoot(world, frame, w, H));
     const file = await writeSheet('knock.png', cells, w, H, 2);
     console.log(`knock: a fed fire and four of them at its edge, the fire going down / at its lowest with each a step in, the fire back -> ${file}`);
+}
+
+// ---- dress.png -------------------------------------------------------------------
+
+/** The camp, dressed (TASKS N8). */
+async function drawDress(world) {
+    const H = 420;
+    const w = Math.round(H * WIDE);
+    const home = { ...frameOf(world, 'home'), torch: true, fuel: 0.85 };
+    const pack = C.camp.pack.bearing;
+    const cells = [
+        home,
+        { ...home, yaw: -12 * DEG, pitch: -34 * DEG },
+        { ...home, yaw: pack, pitch: -26 * DEG },
+        { ...home, yaw: 34 * DEG, pitch: -36 * DEG },
+        { ...home, yaw: 180 * DEG, pitch: -6 * DEG },
+        { ...home, yaw: 120 * DEG, pitch: -48 * DEG },
+        { ...home, pitch: -20 * DEG, landed: 0.22 },
+        { ...home, yaw: -12 * DEG, pitch: -34 * DEG, fuel: 0 }
+    ].map((frame) => shoot(world, frame, w, H));
+    const file = await writeSheet('dress.png', cells, w, H, 2);
+    console.log(`dress: home, the fire and the kettle / the pack, the woodpile / the tent, down and behind at the seat / a log just landed, the fire out -> ${file}`);
+}
+
+// ---- eyes.png --------------------------------------------------------------------
+
+/** The beam in the dark with four of them just outside its circle. */
+function spillFrame(world) {
+    const at = (range, degrees, extra = {}) => ({
+        x: Math.sin((degrees - 62) * DEG) * range, z: -Math.cos((degrees - 62) * DEG) * range, pose: 'stand', leg: null, seed: 1009, size: 1, away: false, ...extra
+    });
+    return {
+        ...frameOf(world, 'home'), torch: true, fuel: 0.2, yaw: -62 * DEG, pitch: 4 * DEG,
+        figures: [at(15, -16), at(13, 17, { seed: 2027, pose: 'tilt' }), at(9, -15, { seed: 3041, size: C.watch.kinds.small.size }), at(20, 15, { seed: 5077 })]
+    };
+}
+
+/** Eyes in light too weak to hold them, and one looking round a trunk. */
+async function drawEyes(world) {
+    const H = 420;
+    const w = Math.round(H * WIDE);
+    const eyes = frameOf(world, 'eyes');
+    const lean = frameOf(world, 'lean');
+    const cells = [
+        eyes,
+        { ...eyes, shine: false },
+        { ...eyes, fuel: 0.25 },
+        spillFrame(world),
+        lean,
+        { ...lean, yaw: lean.yaw + 13 * DEG }
+    ].map((frame) => shoot(world, frame, w, H));
+    const file = await writeSheet('eyes.png', cells, w, H, 2);
+    console.log(`eyes: where the firelight gives out, the same with no eyes / a lower fire, four of them just outside the beam / one looking round a trunk with the beam on it, and with the beam off to one side -> ${file}`);
 }
 
 // ---- camp.png --------------------------------------------------------------------
@@ -634,5 +706,7 @@ if (want('dusk')) await drawDusk(world);
 if (want('play')) await drawPlay(world);
 if (want('storm')) await drawStorm(world);
 if (want('knock')) await drawKnock(world);
+if (want('dress')) await drawDress(world);
+if (want('eyes')) await drawEyes(world);
 if (want('full')) await drawFull(world);
 console.log(`done in ${((Date.now() - started) / 1000).toFixed(1)} s`);

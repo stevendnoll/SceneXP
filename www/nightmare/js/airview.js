@@ -33,6 +33,7 @@ import { dustSpots, dustAt, mothList, mothAt, dustGlow, mothGlow } from './air.m
 import { rainSpots, rainAt, leafSpots, leafAt } from './weather.min.js';
 import { lightFrom, sharesWith } from './light.min.js';
 import { tentHeightAt } from './woods.min.js';
+import { leafGeometry } from './campview.min.js';
 
 /** The side of a point's picture, in texels. */
 export const DISC_SIDE = 16;
@@ -156,8 +157,11 @@ export function createLeaves(scene, config, { mobile = false } = {}) {
     const V = config.weather.leaves;
     const { toward } = config.weather.wind;
     const spots = leafSpots(V, mobile ? V.mobile : V.count);
+    // The litter's own leaf (campview.js), stood on edge to be laid flat.
+    const shape = leafGeometry();
+    shape.rotateX(Math.PI / 2);
     const mesh = new THREE.InstancedMesh(
-        new THREE.PlaneGeometry(1, 0.62),
+        shape,
         new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide, dithering: true }),
         spots.length
     );

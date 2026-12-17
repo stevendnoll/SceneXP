@@ -17,6 +17,7 @@ import { loadRealThree } from './helpers/real-three.mjs';
 const { NIGHTMARE_CONFIG: C } = await import('../www/nightmare/js/config.js');
 const K = await import('../www/nightmare/js/carving.js');
 const V = await import('../www/nightmare/js/watcherview.js');
+const { rgbOf } = await import('../www/nightmare/js/camp.js');
 
 const F = C.figure;
 const POSES = Object.keys(K.POSES);
@@ -240,11 +241,13 @@ describe('the cut', () => {
         const post = cutOf(1009, 'post');
         for (const name of POSES) {
             const posed = cutOf(1009, name);
-            if (name === 'lean') continue;
             for (const side of ['left', 'right']) {
                 const a = topOf(post, `arm-${side}`);
+                // (Of a body that leans, the shoulder is where the lean has
+                // taken it.)
+                const over = K.leaned(a[0], a[1], name, F.height);
                 const b = topOf(posed, `arm-${side}`);
-                expect(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])).toBeLessThan(0.09);
+                expect(`${name} ${side} ${Math.hypot(over.side - b[0], over.y - b[1], a[2] - b[2]) < 0.09}`).toBe(`${name} ${side} true`);
             }
         }
     });
@@ -498,8 +501,9 @@ describe('the triangles', () => {
         expect(JSON.stringify(b)).not.toBe(JSON.stringify(a));
     });
 
-    test('a figure\'s arrays are flat faces, in four groups, and few', () => {
-        const arrays = V.figureArrays(cutOf(1009, 'reach'));
+    test('a figure\'s arrays are flat faces, in three tones and ONE DRAW, and few', () => {
+        const pieces = cutOf(1009, 'reach');
+        const arrays = V.figureArrays(pieces, F);
         expect(arrays.position).toHaveLength(arrays.triangles * 9);
         expect(arrays.normal).toHaveLength(arrays.triangles * 9);
         // Cheap enough for a dozen of them on a phone: it was under 450
@@ -518,13 +522,81 @@ describe('the triangles', () => {
             const real = cross(sub(corner(1), corner(0)), sub(corner(2), corner(0)));
             expect(dot(real, normal(0))).toBeGreaterThan(0);
         }
-        // Wood, then the hollows, then the glint, then the mask, and
-        // together all of it.
-        expect(arrays.groups.map((g) => g.material)).toEqual([0, 1, 2, 3]);
-        expect(arrays.groups[0].start).toBe(0);
-        expect(arrays.groups.reduce((sum, g) => sum + g.count, 0)).toBe(arrays.triangles * 3);
-        arrays.groups.slice(1).forEach((g, i) => expect(g.start).toBe(arrays.groups[i].start + arrays.groups[i].count));
-        expect(V.TONES).toEqual(['wood', 'dark', 'eye', 'mask']);
+        // Each face is in its own block's tone, the same on all three
+        // corners, and there is as much of each tone as was cut in it.
+        expect(arrays.color).toHaveLength(arrays.triangles * 9);
+        expect(V.TONES).toEqual(['wood', 'dark', 'mask']);
+        const found = { wood: 0, dark: 0, mask: 0 };
+        const tones = V.TONES.map((name) => [name, Float32Array.from(rgbOf(F[name]))]);
+        for (let t = 0; t < arrays.triangles; t++) {
+            const [a, b, c] = [0, 1, 2].map((k) => Array.from(arrays.color.slice(t * 9 + k * 3, t * 9 + k * 3 + 3)));
+            expect(b).toEqual(a);
+            expect(c).toEqual(a);
+            const tone = tones.find(([, rgb]) => rgb.every((v, k) => v === a[k]));
+            found[tone[0]] += 1;
+        }
+        for (const name of V.TONES) {
+            const cut = pieces.filter((piece) => piece.tone === name).reduce((sum, piece) => sum + K.trianglesOf(piece.corners, 0).length, 0);
+            expect(`${name} ${found[name]}`).toBe(`${name} ${cut}`);
+            expect(cut).toBeGreaterThan(0);
+        }
+    });
+
+    test('ITS EYES ARE IN ITS HEAD, in every pose, and are not among its triangles', () => {
+        for (const name of POSES) {
+            const pieces = cutOf(1009, name);
+            const eyes = V.eyesOf(pieces);
+            expect(eyes).toHaveLength(2);
+            const mask = boxOf(pieces.filter((piece) => piece.tone === 'mask'));
+            const body = boxOf(blockOf(pieces, 'body'));
+            for (const eye of eyes) {
+                // Within the mask from side to side, and above the shoulders.
+                expect(eye[0]).toBeGreaterThan(mask.min[0]);
+                expect(eye[0]).toBeLessThan(mask.max[0]);
+                expect(eye[1]).toBeGreaterThan(body.max[1]);
+            }
+            expect(Math.hypot(...eyes[0].map((v, k) => v - eyes[1][k]))).toBeGreaterThan(0.04);
+            const without = pieces.filter((piece) => piece.tone !== 'eye');
+            expect(V.figureArrays(pieces, F).triangles).toBe(V.figureArrays(without, F).triangles);
+        }
+    });
+
+    test('LEANING THE OTHER WAY IS THE SAME POSE IN A MIRROR', () => {
+        // A figure's own cut is not even, so it is the middle of its head
+        // and its hands' heights that are held, not its corners.
+        const head = (name) => {
+            const box = boxOf(blockOf(cutOf(1009, name), 'head'));
+            return [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2];
+        };
+        const [stood] = head('stand');
+        const [left, leftUp] = head('lean');
+        const [right, rightUp] = head('leanRight');
+        expect(Math.abs(left - stood)).toBeGreaterThan(0.2);
+        expect(Math.sign(left - stood)).toBe(-Math.sign(right - stood));
+        expect(Math.abs((left - stood) + (right - stood))).toBeLessThan(0.06);
+        expect(Math.abs(leftUp - rightUp)).toBeLessThan(0.04);
+        // Both feet stay where they were.
+        for (const name of ['lean', 'leanRight']) {
+            for (const side of ['left', 'right']) {
+                const foot = footOf(cutOf(1009, name), `leg-${side}`);
+                expect(Math.hypot(...footOf(cutOf(1009, 'stand'), `leg-${side}`).map((v, k) => v - foot[k]))).toBeLessThan(0.03);
+            }
+        }
+    });
+
+    test('the rule measures a leaning figure where it is drawn (`leaned`)', () => {
+        for (const name of ['lean', 'leanRight']) {
+            const box = boxOf(blockOf(cutOf(1009, name), 'head'));
+            const stood = boxOf(blockOf(cutOf(1009, 'stand'), 'head'));
+            const at = K.leaned((stood.min[0] + stood.max[0]) / 2, (stood.min[1] + stood.max[1]) / 2, name, F.height);
+            expect(Math.abs(at.side - (box.min[0] + box.max[0]) / 2)).toBeLessThan(0.07);
+            expect(Math.abs(at.y - (box.min[1] + box.max[1]) / 2)).toBeLessThan(0.07);
+        }
+        // Below the hips nothing goes over, and a pose that does not lean
+        // moves nothing.
+        expect(K.leaned(0.1, 0.4, 'lean', F.height)).toEqual({ side: 0.1, y: 0.4 });
+        expect(K.leaned(0.1, 2, 'stand', F.height)).toEqual({ side: 0.1, y: 2 });
+        expect(K.leaned(0.1, 2, 'no such pose', F.height)).toEqual({ side: 0.1, y: 2 });
     });
 
     test('built on three.js, the geometry is that figure', async () => {
@@ -532,10 +604,13 @@ describe('the triangles', () => {
         globalThis.THREE = await loadRealThree();
         try {
             const geometry = V.figureGeometry(1009, K.poseOf('stand'), F);
-            const arrays = V.figureArrays(cutOf(1009, 'stand'));
+            const arrays = V.figureArrays(cutOf(1009, 'stand'), F);
             expect(geometry.attributes.position.count).toBe(arrays.triangles * 3);
             expect(geometry.index).toBe(null);
-            expect(geometry.groups).toHaveLength(4);
+            expect(geometry.attributes.color.count).toBe(arrays.triangles * 3);
+            expect(geometry.groups).toHaveLength(0);
+            expect(geometry.userData.eyes).toHaveLength(2);
+            expect(V.figureMaterial().vertexColors).toBe(true);
             geometry.computeBoundingBox();
             expect(geometry.boundingBox.min.y).toBe(0);
             expect(geometry.boundingBox.max.y).toBeGreaterThan(F.height * 0.95);

@@ -29,6 +29,8 @@
  * rule of light.
  */
 
+import { logGeometry } from './woodsview.min.js';
+
 /** GLSL's smoothstep, from 0 to 1. */
 function ease(t) {
     const k = Math.max(0, Math.min(1, t));
@@ -109,17 +111,18 @@ export function createHandView(scene, config) {
 
     // The log: one of the pile's own, held across the hand, and its own
     // thing in the scene once it has left it.
-    const wood = new THREE.MeshLambertMaterial({ color: P.color, dithering: true });
-    const logShape = new THREE.CylinderGeometry(P.radius, P.radius, P.length, 6);
-    logShape.rotateZ(Math.PI / 2);
-    const log = new THREE.Mesh(logShape, wood);
+    const wood = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, dithering: true });
+    const lying = logGeometry(config);
+    lying.rotateZ(Math.PI / 2);
+    const log = new THREE.Mesh(lying, wood);
     log.name = 'log-in-hand';
     log.visible = false;
     scene.add(log);
 
     // How far out the hand is, whether it holds a log, and a log in the
     // air: seconds since it left the hand, and where from.
-    const state = { out: 0, holding: false, tossed: null };
+    // `landed` is whether it came down in the fire on this very frame.
+    const state = { out: 0, holding: false, tossed: null, landed: false };
     const anchor = new THREE.Vector3(H.anchor.x, H.anchor.y, H.anchor.z);
     const under = P.radius + H.palm.thick / 2;
     const lit = [[cloth, H.sleeve.color, H.glow.sleeve], [skin, H.palm.color, H.glow.palm], [wood, P.color, H.glow.log]];
@@ -134,6 +137,7 @@ export function createHandView(scene, config) {
             glowing = glow;
             for (const [material, color, share] of lit) material.emissive.setHex(color).multiply(tint).multiplyScalar(share * glow);
         }
+        state.landed = false;
         if (fed) {
             // IT GOES ON: from where the hand is, to the fire.
             const from = handAt(1, H);
@@ -164,6 +168,7 @@ export function createHandView(scene, config) {
             log.position.set(at.x, at.y, at.z);
             log.rotation.set(state.tossed.t * 5, 0.4, 0);
             log.visible = !at.done;
+            state.landed = at.done;
             if (at.done) state.tossed = null;
         } else if (state.holding && group.visible) {
             const at = handAt(state.out, H);
@@ -181,6 +186,7 @@ export function createHandView(scene, config) {
         state.out = 0;
         state.holding = false;
         state.tossed = null;
+        state.landed = false;
         group.visible = false;
         log.visible = false;
     }

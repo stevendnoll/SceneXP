@@ -67,6 +67,13 @@
  *   POSTS (`dusk.posts`). The first few are standing out there at dusk,
  *   where each will start from. A post is under the rule already: when
  *   its time comes it does not stir until there is no light on it.
+ *
+ * AND TWO THINGS THAT ARE ONLY SEEN (TASKS N8). One whose step lands it
+ * behind a trunk LOOKS ROUND IT (`leanFor`), and the light on it is asked
+ * about where it leans, so a head put out into the beam is a step it does
+ * not take. And its EYES catch what light there is while that is too
+ * little to hold it (`shine`, light.js figureShineWith): never a post's, and never
+ * one's that has turned its back.
  */
 
 import { standable, bearingOf, blocked } from './woods.min.js';
@@ -105,7 +112,9 @@ export function createWatcher(id, at, seed, kind = 'tall') {
         knockAt: 0,
         // Which side it goes round things on its way out, -1 or 1, once
         // it has had to choose.
-        lean: 0
+        lean: 0,
+        // How brightly its eyes catch the light, 0 to 1.
+        shine: 0
     };
 }
 
@@ -338,11 +347,45 @@ export function mayLead(figure, figures, W, free = (other) => !other.held) {
     return true;
 }
 
+/** The two ways of looking round a trunk (carving.js POSES). */
+const LEANS = Object.freeze(['lean', 'leanRight']);
+
+/**
+ * How a figure standing at `spot` would look round a trunk: 'lean' (to its
+ * own left) or 'leanRight', or null with no trunk there to look round. The
+ * nearest one counts that is between it and the seat, within `lean.near`
+ * meters, and in the way of it or nearly (`lean.beside`). It leans to the
+ * side where there is less trunk. Nobody hides where a trunk gives no
+ * cover (`torch.cover`).
+ */
+export function leanFor(spot, C, woods) {
+    const L = C.watch.lean;
+    if (!L || !C.torch.cover || !woods) return null;
+    const range = Math.hypot(spot.x, spot.z);
+    if (range <= 0) return null;
+    // Toward the seat, and toward its own left.
+    const ux = -spot.x / range;
+    const uz = -spot.z / range;
+    let nearest = L.near;
+    let pose = null;
+    for (const trunk of woods.trunks) {
+        const dx = trunk.x - spot.x;
+        const dz = trunk.z - spot.z;
+        const ahead = dx * ux + dz * uz;
+        if (ahead <= 0 || ahead >= nearest) continue;
+        const left = dx * uz - dz * ux;
+        if (Math.abs(left) > trunk.radius + L.beside) continue;
+        nearest = ahead;
+        pose = left > 0 ? 'leanRight' : 'lean';
+    }
+    return pose;
+}
+
 /** How a figure holds itself after its `steps`th step, `range` meters off. */
 export function poseAfter(figure, range, W) {
     if (range < W.reachWithin) return 'reach';
-    // It was a post until it stirred.
-    if (figure.pose === 'post') return 'stand';
+    // It was a post until it stirred, or it has come out from its trunk.
+    if (figure.pose === 'post' || LEANS.includes(figure.pose)) return 'stand';
     if (figure.steps % W.poseEvery !== 0) return figure.pose;
     return W.poses[Math.floor(figure.steps / W.poseEvery) % W.poses.length];
 }
@@ -401,6 +444,7 @@ function goBack(figure, figures, now, dt, C, woods, events) {
     figure.turned = false;
     figure.driven = false;
     figure.lean = 0;
+    figure.shine = 0;
     figure.pose = 'stand';
     figure.leg = null;
     events.push({ type: 'gone', id: figure.id, kind: figure.kind, at: [figure.x, 0, figure.z] });
@@ -471,6 +515,9 @@ function call(figure, figures, now, C, events) {
  *   draws      whether a caller's knock draws the fire down (config
  *              `play.calls`)
  *   drawnFor   seconds until the fire is back from the last of them
+ *   shineOn    (figure, level) => how brightly its eyes catch the light on
+ *              it, or leave it out (config `play.shine`)
+ *   lean       whether one behind a trunk looks round it (`play.lean`)
  *   hold       whether none of them may make a sound this moment, because
  *              something else has just made one
  *   stepEvery  seconds between steps at this point in the night
@@ -517,6 +564,12 @@ export function stepWatchers(figures, now, dt, C, woods) {
         }
         const level = now.lightOn(figure);
         const free = now.dark(level);
+        // ITS EYES, a little behind the light, so they come up and go out
+        // and never blink.
+        if (now.shineOn) {
+            const bright = figure.turned ? 0 : now.shineOn(figure, level);
+            figure.shine += (bright - figure.shine) * Math.min(1, dt / C.figure.shine.ease);
+        }
         // THE STARE. The flashlight alone must be holding it, and then all
         // the light on it counts: one at the fire's edge goes quicker.
         const coming = figure.state === 'coming';
@@ -572,16 +625,20 @@ export function stepWatchers(figures, now, dt, C, woods) {
             continue;
         }
         const footing = footingFor(figure, figures, C, woods, now.stopAt);
-        // THE CHECK BEFORE A STEP: never into light.
-        if (!footing || !now.dark(now.lightOn({ ...footing, size: figure.size }))) {
+        // THE CHECK BEFORE A STEP: never into light. And never to lean out
+        // into it: behind its trunk it stands straight until it can.
+        const dark = (pose) => now.dark(now.lightOn({ ...footing, size: figure.size, pose }));
+        if (!footing || !dark('stand')) {
             figure.timer = W.retry;
             continue;
         }
+        const round = now.lean ? leanFor(footing, C, woods) : null;
+        const leaning = round && dark(round) ? round : null;
         figure.x = footing.x;
         figure.z = footing.z;
         figure.steps += 1;
         figure.leg = figure.leg === 'left' ? 'right' : 'left';
-        figure.pose = poseAfter(figure, rangeOf(figure), W);
+        figure.pose = leaning || poseAfter(figure, rangeOf(figure), W);
         // ONE KNOCK, ONE STEP: one that has stepped while the fire is drawn
         // down waits until it is back, however quick it is.
         figure.timer = Math.max(now.stepEvery * K.pace, now.drawnFor || 0);

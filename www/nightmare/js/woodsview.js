@@ -1,6 +1,7 @@
 // © 2026 Continuum Commerce LLC. MIT licensed.
 /**
- * woodsview.js - the place, drawn: the ground, the trees and the camp.
+ * woodsview.js - the place, drawn: the ground, the trees, the tent's cloth
+ * and the woodpile. (Everything else in the camp is campview.js's.)
  *
  * EVERYTHING HERE IS DRAWN FROM woods.js's RECORDS, the same ones the rule
  * of light tests its sightlines against, so a trunk that is seen is a trunk
@@ -24,6 +25,7 @@
  */
 
 import { treeOf, seeded, pointAt } from './woods.min.js';
+import { arraysOf, logShape } from './camp.min.js';
 
 const unit = (v) => {
     const length = Math.hypot(v[0], v[1], v[2]) || 1;
@@ -89,6 +91,7 @@ function geometryOf(arrays) {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(arrays.position, 3));
     geometry.setAttribute('normal', new THREE.BufferAttribute(arrays.normal, 3));
+    if (arrays.color) geometry.setAttribute('color', new THREE.BufferAttribute(arrays.color, 3));
     if (arrays.uv) geometry.setAttribute('uv', new THREE.BufferAttribute(arrays.uv, 2));
     if (arrays.index) geometry.setIndex(arrays.index);
     return geometry;
@@ -184,6 +187,13 @@ export function litterPixels(G, seed) {
     return data;
 }
 
+/** One log, lying along its own y axis, as a geometry: the pile's, and the
+ *  one in the hand (handview.js). Its bark and its sawn ends are colors in
+ *  its corners (camp.js), so whatever draws it draws it white. */
+export function logGeometry(config) {
+    return geometryOf(arraysOf(logShape(config.camp.woodpile)));
+}
+
 /** A matte material that takes the night's fade and does not band. */
 function matte(color, extra = {}) {
     return new THREE.MeshLambertMaterial({ color, dithering: true, ...extra });
@@ -191,7 +201,7 @@ function matte(color, extra = {}) {
 
 /**
  * The place in the scene. `woods` is woods.js `buildWoods`'s. Returns
- * `{ group, ground, trees, tent, seat, woodpile, setLogs, logs, triangles }`:
+ * `{ group, ground, trees, tent, woodpile, setLogs, logs, triangles }`:
  * `setLogs(n)` draws that many logs in the pile, `logs()` says how many
  * that is, and `triangles` is how many the trees come to, for the budget.
  */
@@ -269,20 +279,12 @@ export function createWoodsView(scene, config, woods) {
     tent.receiveShadow = true;
     group.add(tent);
 
-    // The log the visitor sits on, across the line to the fire and just
-    // behind the eye, so it is under them and out of every view.
-    const S = config.camp.seat;
-    const seat = new THREE.Mesh(new THREE.CylinderGeometry(S.radius, S.radius, S.length, 8), matte(S.color));
-    seat.name = 'seat';
-    seat.rotation.z = Math.PI / 2;
-    seat.position.set(0, S.radius, 0.3);
-    seat.receiveShadow = true;
-    group.add(seat);
-
     // The woodpile: the logs left, each one drawn, lying in rows.
     const P = config.camp.woodpile;
     const pileAt = pointAt(P.bearing, P.range);
-    const woodpile = new THREE.InstancedMesh(new THREE.CylinderGeometry(P.radius, P.radius, P.length, 6), matte(P.color), P.logs);
+    const woodpile = new THREE.InstancedMesh(logGeometry(config), matte(0xffffff, { vertexColors: true }), P.logs);
+    // Stacked by hand: no log quite straight, and none turned the same way.
+    const stacked = seeded(P.seed + 1);
     woodpile.name = 'woodpile';
     let row = 0;
     let inRow = 0;
@@ -294,8 +296,9 @@ export function createWoodsView(scene, config, woods) {
             pileAt.z
         );
         // Lying along the line of sight from the seat, ends toward it.
-        turned.rotation.set(Math.PI / 2, 0, 0);
-        turned.scale.set(1, 1, 1);
+        // Each rolled its own way about its own length, and a little askew.
+        turned.rotation.set(Math.PI / 2, (stacked() - 0.5) * 0.07, stacked() * Math.PI * 2, 'YZX');
+        turned.scale.set(1, 0.93 + stacked() * 0.12, 1);
         turned.updateMatrix();
         woodpile.setMatrixAt(i, turned.matrix);
         inRow += 1;
@@ -319,5 +322,5 @@ export function createWoodsView(scene, config, woods) {
     }
 
     scene.add(group);
-    return { group, ground, trees, tent, seat, woodpile, setLogs, logs: () => drawn, triangles };
+    return { group, ground, trees, tent, woodpile, setLogs, logs: () => drawn, triangles };
 }

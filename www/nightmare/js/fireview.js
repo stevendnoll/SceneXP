@@ -1,6 +1,8 @@
 // © 2026 Continuum Commerce LLC. MIT licensed.
 /**
- * fireview.js - the fire, drawn: its stones, its logs and its flames.
+ * fireview.js - the fire, drawn: its flames and its coals. (The stones, the
+ * logs and the ash are part of the camp's one mesh, campview.js, and what
+ * rises off it is emberview.js's.)
  *
  * THE FIRE'S LIGHT IS THE STAGE'S, AND ITS SIZE IS THE RULE'S (stage.js
  * setFire, light.js fireIntensity). This file draws what burns, and gives
@@ -15,7 +17,15 @@
  * (PRD 12). tests/nightmare-views holds the bound.
  *
  * The flames are a few unlit cones that grow and shrink with the fuel and
- * lean with the same shimmer. Embers and sparks are N8's.
+ * lean with the same shimmer.
+ *
+ * THE COALS (TASKS N8) lie under the flames and glow by what is left of the
+ * fire, swelling and sinking slowly (`coalsAt`). With the fire out they are
+ * black lumps in the ash.
+ *
+ * A LOG THAT LANDS IS SEEN TO LAND (`leap`): the flames jump and settle. The
+ * light does not. How far the fire holds them is the rule's, and a log puts
+ * that up by itself.
  *
  * A GUST LAYS THEM OVER (`gust`, TASKS N5): shorter, and leaning the way the
  * wind blows. It is the same gust that draws the fire's circle in and that
@@ -26,6 +36,8 @@
  * with the light, and up again with it. By `crouch` of their height and not
  * all of it, so it is plainly a fire being pulled at and not one going out.
  */
+
+import { arraysOf, coalShape } from './camp.min.js';
 
 /**
  * The fire's shimmer at `t` seconds: a number near 1 that the light's
@@ -58,8 +70,30 @@ export function blownBy(gust, W) {
 }
 
 /**
+ * How brightly the coals glow at `t` seconds, 0 to 1, for a fire with `fuel`
+ * in it: more the more there is, and swelling slowly by `share` unless
+ * `still`. A knock that has the fire `drawn` down takes most of it. `K` is
+ * the config's `fire.coals`.
+ */
+export function coalsAt(t, fuel, K, { still = false, drawn = 0 } = {}) {
+    const f = Math.max(0, Math.min(1, fuel));
+    if (f <= 0) return 0;
+    const swell = still ? 1 : 1 - K.share / 2 + K.share / 2 * Math.sin(t * K.rate * Math.PI * 2);
+    return K.most * (0.35 + 0.65 * Math.sqrt(f)) * swell * (1 - 0.7 * Math.max(0, Math.min(1, drawn)));
+}
+
+/** How much taller the flames stand `since` seconds after a log landed, as
+ *  a share of their height: all of `by` at once, and gone by `seconds`.
+ *  `L` is the config's `fire.leap`. */
+export function leapAt(since, L) {
+    if (!(since >= 0) || since >= L.seconds) return 0;
+    return L.by * (1 - since / L.seconds) ** 2;
+}
+
+/**
  * The fire in the scene. `update(t, fuel, { still, gust, drawn })` each frame
- * returns the shimmer to give the stage's light.
+ * returns the shimmer to give the stage's light. `land(t)` says a log has
+ * just come down in it.
  */
 export function createFireView(scene, config) {
     const F = config.fire;
@@ -68,27 +102,17 @@ export function createFireView(scene, config) {
     group.position.set(F.at.x, 0, F.at.z);
     const toward = config.weather.wind.toward;
 
-    // The ring of stones.
-    const stone = new THREE.MeshLambertMaterial({ color: F.stones.color, dithering: true });
-    for (let i = 0; i < F.stones.count; i++) {
-        const a = (i / F.stones.count) * Math.PI * 2;
-        const size = F.stones.size * (0.8 + ((i * 7) % 5) * 0.09);
-        const rock = new THREE.Mesh(new THREE.BoxGeometry(size, size * 0.7, size * 1.2), stone);
-        rock.position.set(Math.cos(a) * F.stones.ring, size * 0.3, Math.sin(a) * F.stones.ring);
-        rock.rotation.set(0, -a + ((i * 3) % 4) * 0.2, 0);
-        rock.receiveShadow = true;
-        group.add(rock);
-    }
-
-    // The logs, leaning in on each other.
-    const wood = new THREE.MeshLambertMaterial({ color: F.logs.color, dithering: true });
-    for (let i = 0; i < F.logs.count; i++) {
-        const a = (i / F.logs.count) * Math.PI * 2 + 0.4;
-        const log = new THREE.Mesh(new THREE.CylinderGeometry(F.logs.radius, F.logs.radius, F.logs.length, 6), wood);
-        log.position.set(Math.cos(a) * 0.13, F.logs.length * 0.27, Math.sin(a) * 0.13);
-        log.rotation.set(Math.sin(a) * 0.95, 0, -Math.cos(a) * 0.95);
-        group.add(log);
-    }
+    // The coals. Their own mesh, since they glow.
+    const K = F.coals;
+    const lumps = arraysOf(coalShape(F));
+    const lump = new THREE.BufferGeometry();
+    lump.setAttribute('position', new THREE.BufferAttribute(lumps.position, 3));
+    lump.setAttribute('normal', new THREE.BufferAttribute(lumps.normal, 3));
+    lump.setAttribute('color', new THREE.BufferAttribute(lumps.color, 3));
+    const ember = new THREE.MeshBasicMaterial({ color: 0x000000, vertexColors: true });
+    const coals = new THREE.Mesh(lump, ember);
+    coals.name = 'coals';
+    group.add(coals);
 
     // The flames.
     const flames = [];
@@ -108,10 +132,18 @@ export function createFireView(scene, config) {
         group.add(flame);
     }
 
+    // When a log last landed, on the page's clock.
+    let landed = -Infinity;
+    function land(t) {
+        landed = t;
+    }
+
     function update(t, fuel, { still = false, gust = 0, drawn = 0 } = {}) {
         const shimmer = shimmerAt(t, F, still);
         const blown = blownBy(gust, F.wind);
-        const tall = flameShare(fuel) * blown.tall * (1 - F.crouch * Math.max(0, Math.min(1, drawn)));
+        const tall = flameShare(fuel) * blown.tall * (1 - F.crouch * Math.max(0, Math.min(1, drawn)))
+            * (1 + (still ? 0 : leapAt(t - landed, F.leap)));
+        ember.color.setScalar(coalsAt(t, fuel, K, { still, drawn }));
         for (const flame of flames) {
             const U = flame.userData;
             const wave = still ? 1 : 1 + 0.16 * Math.sin(t * 7.3 + U.phase) + 0.08 * Math.sin(t * 12.1 + U.phase * 1.7);
@@ -131,5 +163,5 @@ export function createFireView(scene, config) {
     }
 
     scene.add(group);
-    return { group, flames, update };
+    return { group, flames, coals, land, update };
 }

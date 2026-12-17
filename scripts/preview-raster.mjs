@@ -25,6 +25,12 @@
  * texture says) and multiplied into the color, as three does; any other
  * kind of texture is ignored.
  *
+ * On the lights' path only (2026-12-16, for the campfire's camp and its
+ * figures' eyes): a material with `vertexColors` is colored by its
+ * vertices, an instance by its own `instanceColor`, and a mesh blended with
+ * AdditiveBlending is added to the frame. The other path draws none of the
+ * three, as before.
+ *
  * Uses the global THREE (tests/helpers/real-three.mjs's loadRealThree).
  */
 
@@ -284,14 +290,17 @@ export function render(object, camera, w, h, {
             for (let i = 0; i < mesh.count; i++) {
                 const at = new THREE.Matrix4();
                 mesh.getMatrixAt(i, at);
-                placed.push([mesh, mesh.matrixWorld.clone().multiply(at)]);
+                let own = null;
+                if (lights && mesh.instanceColor) own = [0, 1, 2].map((k) => mesh.instanceColor.getComponent(i, k));
+                placed.push([mesh, mesh.matrixWorld.clone().multiply(at), own]);
             }
-        } else placed.push([mesh, mesh.matrixWorld]);
+        } else placed.push([mesh, mesh.matrixWorld, null]);
     }
-    for (const [mesh, matrixWorld] of placed) {
+    for (const [mesh, matrixWorld, own] of placed) {
         const pos = mesh.geometry.attributes.position;
         const nrm = mesh.geometry.attributes.normal;
         const uv = mesh.geometry.attributes.uv;
+        const painted = lights ? mesh.geometry.attributes.color : null;
         const index = mesh.geometry.index;
         const groups = Array.isArray(mesh.material) ? mesh.geometry.groups : null;
         const materialAt = (t) => {
@@ -329,8 +338,16 @@ export function render(object, camera, w, h, {
             // there and drawn as the one or two triangles in front, where it
             // used to be dropped whole, which took the ground away from any
             // camera standing on it.
+            // The color in a triangle's corners, one for the whole of it
+            // (each of these is cut in flat colors), and its instance's.
+            let tint = own;
+            if (painted && mat && mat.vertexColors) {
+                const share = own || [1, 1, 1];
+                tint = [0, 1, 2].map((k) => share[k] * (painted.getComponent(ids[0], k) + painted.getComponent(ids[1], k) + painted.getComponent(ids[2], k)) / 3);
+            }
             for (const piece of clipNear(corners, near)) {
                 tris.push({
+                    tint, add: Boolean(lights && mat && mat.blending === THREE.AdditiveBlending),
                     world: piece.map((c) => c.world), screen: piece.map(toScreen), normals: piece.map((c) => c.normal),
                     color: rgbOf(mat), alpha, unlit: Boolean(mat && mat.isMeshBasicMaterial), side: mat ? mat.side : THREE.FrontSide, alphaTest: mat && mat.alphaTest ? mat.alphaTest : 0,
                     // What it gives off by itself, linear (the lights' path).
@@ -399,7 +416,7 @@ export function render(object, camera, w, h, {
     const fadeTo = fade && fade.color ? fade.color : [0, 0, 0];
     /** The pixel's color, 0 to 255 a channel, on the lights' path. */
     const litPixel = (tri, p, n, factor) => {
-        const base = tri.color.map(toLinear);
+        const base = tri.color.map((c, ch) => toLinear(c) * (tri.tint ? tri.tint[ch] : 1));
         const albedo = factor
             ? base.map((c, ch) => c * (tri.mapSrgb ? toLinear(factor[ch] * 255) : factor[ch]))
             : base;
@@ -489,7 +506,8 @@ export function render(object, camera, w, h, {
                 const drawn = litPixel(tri, at, facing, factor);
                 if (seen >= 1 || tri.depthWrite) depth[i] = z;
                 for (let ch = 0; ch < 3; ch++) {
-                    rgb[i * 3 + ch] = seen >= 1 ? drawn[ch] : rgb[i * 3 + ch] * (1 - seen) + drawn[ch] * seen;
+                    if (tri.add) rgb[i * 3 + ch] += drawn[ch] * seen;
+                    else rgb[i * 3 + ch] = seen >= 1 ? drawn[ch] : rgb[i * 3 + ch] * (1 - seen) + drawn[ch] * seen;
                 }
                 return;
             }

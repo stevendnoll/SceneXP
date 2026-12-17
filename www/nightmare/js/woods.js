@@ -148,11 +148,23 @@ export function sightAt(bearing, woods, reach) {
 }
 
 /**
+ * The things in the camp that nobody can stand in (TASKS N8): the woodpile
+ * and the pack, each `{ name, x, z, radius }`. The kettle is inside the
+ * ring round the fire nobody stands in anyway (`watch.firePit`). `camp` is
+ * the config's, and a thing it does not have is not here.
+ */
+export function propsOf(camp) {
+    return ['woodpile', 'pack'].filter((name) => camp[name] && camp[name].clear > 0)
+        .map((name) => ({ name, ...pointAt(camp[name].bearing, camp[name].range), radius: camp[name].clear }));
+}
+
+/**
  * Whether a ground point is free to stand on: `margin` meters clear of
- * every trunk, and not under the tent.
+ * every trunk, not under the tent, and not in anything in the camp.
  */
 export function standable(x, z, woods, margin = 0.35) {
     if (tentHeightAt(x, z, woods.tent) > 0) return false;
+    for (const prop of woods.props || []) if (Math.hypot(x - prop.x, z - prop.z) < prop.radius) return false;
     for (const trunk of woods.trunks) {
         const reach = trunk.radius + margin;
         const dx = x - trunk.x;
@@ -296,9 +308,9 @@ function plant(trunks, random, W, { from, to, count, spacing, inward, near }) {
 
 /**
  * The woods. `W` is the config's `woods` and `camp` its `camp`.
- * Returns `{ clearing, trunks, tent }`: every trunk as
- * `{ x, z, radius, height, variant, turn, near }`, and the tent as `tentOf`
- * gives it.
+ * Returns `{ clearing, trunks, tent, props }`: every trunk as
+ * `{ x, z, radius, height, variant, turn, near }`, the tent as `tentOf`
+ * gives it, and what else in the camp cannot be stood in (`propsOf`).
  */
 export function buildWoods(W, camp, seed = W.seed) {
     const random = seeded(seed);
@@ -307,5 +319,5 @@ export function buildWoods(W, camp, seed = W.seed) {
     // line to stand in. The far ring is spread evenly over its ground.
     plant(trunks, random, W, { from: W.clearing, to: W.near.to, count: W.near.count, spacing: W.near.spacing, inward: 1.6, near: true });
     plant(trunks, random, W, { from: W.near.to, to: W.far.to, count: W.far.count, spacing: W.far.spacing, inward: 0.62, near: false });
-    return { clearing: W.clearing, trunks, tent: tentOf(camp.tent) };
+    return { clearing: W.clearing, trunks, tent: tentOf(camp.tent), props: propsOf(camp) };
 }

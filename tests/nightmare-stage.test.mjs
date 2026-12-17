@@ -20,8 +20,9 @@ const S = await import('../www/nightmare/js/stage.js');
 const W = await import('../www/nightmare/js/woods.js');
 const WV = await import('../www/nightmare/js/woodsview.js');
 const FV = await import('../www/nightmare/js/fireview.js');
-const { createWatcherView, facingOf } = await import('../www/nightmare/js/watcherview.js');
+const { createWatcherView, facingOf, eyeWidth } = await import('../www/nightmare/js/watcherview.js');
 const HV = await import('../www/nightmare/js/handview.js');
+const { createEmberView } = await import('../www/nightmare/js/emberview.js');
 const BV = await import('../www/nightmare/js/brandview.js');
 const B = await import('../www/nightmare/js/brands.js');
 
@@ -230,7 +231,14 @@ describe('the fire in the scene is the rule\'s', () => {
         expect(fireView.flames).toHaveLength(C.fire.flames.count);
         expect(fireView.update(1.7, 0.8)).toBeCloseTo(FV.shimmerAt(1.7, C.fire), 12);
         expect(fireView.flames.every((flame) => flame.visible)).toBe(true);
+        // THE COALS GLOW BY WHAT IS LEFT, and are black lumps once it is out.
+        const glow = () => fireView.coals.material.color.r;
+        const full = glow();
+        fireView.update(1.7, 0.2);
+        expect(glow()).toBeLessThan(full);
+        expect(glow()).toBeGreaterThan(0.1);
         fireView.update(1.7, 0);
+        expect(glow()).toBe(0);
         expect(fireView.flames.some((flame) => flame.visible)).toBe(false);
         expect(fireView.update(1.7, 0.8, { still: true })).toBe(1);
         // The fire is drawn where its light is.
@@ -565,15 +573,62 @@ describe('what is built into the scene', () => {
         expect(meshes.every((mesh) => !mesh.visible)).toBe(true);
     });
 
-    test('the glint in a figure\'s eyes is not drawn until it is asked for', () => {
-        const eye = watchers.materials[2];
-        expect(eye.isMeshBasicMaterial).toBe(true);
-        expect(eye.visible).toBe(false);
+    test('the glint in a figure\'s eyes is not drawn until it is asked for, and is one draw for all of them', () => {
+        const { eyes } = watchers;
+        expect(eyes.isInstancedMesh).toBe(true);
+        expect(eyes.material.isMeshBasicMaterial).toBe(true);
+        // Added to the frame, so a level of nothing is nothing.
+        expect(eyes.material.blending).toBe(THREE.AdditiveBlending);
+        expect(eyes.material.depthWrite).toBe(false);
+        expect(eyes.castShadow).toBe(false);
+        expect(eyes.visible).toBe(false);
+        // Room for a pair each, for as many as any night has.
+        const most = Math.max(...Object.values(C.levels).map((level) => level.arrivals.length));
+        expect(eyes.count).toBeGreaterThanOrEqual(most * 2);
+        watchers.place([{ ...W.pointAt(0.4, 12), pose: 'stand', leg: null, seed: 1009 }]);
         watchers.setShine(0.6);
-        expect(eye.visible).toBe(true);
-        expect(eye.opacity).toBeCloseTo(0.6, 12);
+        expect(eyes.visible).toBe(true);
+        expect(watchers.shining()).toEqual([0.6]);
         watchers.setShine(0);
-        expect(eye.visible).toBe(false);
+        expect(eyes.visible).toBe(false);
+        watchers.place([]);
+    });
+
+    test('EYES ARE WHERE THE CARVING HAS THEM, facing the seat, never under a dot across and never one blur', () => {
+        const spots = [W.pointAt(0.4, 5), W.pointAt(-2.1, 12), W.pointAt(3.0, 24)];
+        const poses = ['stand', 'lean', 'tilt'];
+        watchers.place(spots.map((spot, i) => ({ ...spot, pose: poses[i], leg: null, seed: 1009 + i })));
+        watchers.setShine(1);
+        built.scene.updateMatrixWorld(true);
+        const seat = new THREE.Vector3(0, C.seat.eyeHeight, 0);
+        const S0 = C.figure.shine;
+        spots.forEach((spot, i) => {
+            const mesh = watchers.group.children[i];
+            const pair = [0, 1].map((side) => {
+                const matrix = new THREE.Matrix4();
+                watchers.eyes.getMatrixAt(i * 2 + side, matrix);
+                const at = new THREE.Vector3();
+                const turn = new THREE.Quaternion();
+                const size = new THREE.Vector3();
+                matrix.decompose(at, turn, size);
+                const carved = new THREE.Vector3(...mesh.geometry.userData.eyes[side]).applyMatrix4(mesh.matrixWorld);
+                // A hair in front of the face, toward the seat.
+                expect(at.distanceTo(carved)).toBeCloseTo(S0.ahead, 6);
+                expect(at.distanceTo(seat)).toBeLessThan(carved.distanceTo(seat));
+                expect(new THREE.Vector3(0, 0, 1).applyQuaternion(turn).dot(seat.clone().sub(at).normalize())).toBeCloseTo(1, 6);
+                return { at, wide: size.x };
+            });
+            const apart = pair[0].at.distanceTo(pair[1].at);
+            for (const eye of pair) {
+                expect(eye.wide).toBeLessThan(apart);
+                expect(eye.wide / eye.at.distanceTo(seat)).toBeGreaterThan(Math.min(S0.least * 0.99, apart * 0.9 / eye.at.distanceTo(seat)));
+            }
+        });
+        watchers.setShine(0);
+        watchers.place([]);
+        expect(eyeWidth(2, 0.1, S0)).toBe(S0.size);
+        expect(eyeWidth(15, 0.1, S0)).toBeCloseTo(15 * S0.least, 12);
+        expect(eyeWidth(60, 0.1, S0)).toBeCloseTo(0.095, 12);
     });
 });
 
@@ -771,28 +826,39 @@ describe('WHAT A VISITOR CAN DO ABOUT THEM, IN THE SCENE (2026-12-13)', () => {
     test('EACH HAS ITS OWN EYES: the one being stared down glints, and the one beside it does not', () => {
         const spots = [W.pointAt(0.4, 12), W.pointAt(-2.1, 6), W.pointAt(3.0, 20)];
         watchers.place(spots.map((spot, i) => ({ ...spot, pose: 'stand', leg: null, seed: 1009 + i })));
-        const meshes = watchers.group.children.slice(0, 3);
-        meshes.forEach((mesh, i) => {
-            expect(mesh.material[2]).toBe(watchers.eyes[i]);
-            expect(mesh.material[2].isMeshBasicMaterial).toBe(true);
-            // The wood is shared, the eyes are not.
-            expect(mesh.material[0]).toBe(meshes[0].material[0]);
-        });
-        expect(new Set(meshes.map((mesh) => mesh.material[2])).size).toBe(3);
+        /** What is drawn in each of the first three's two eyes. */
+        const drawn = () => {
+            const color = new THREE.Color();
+            return [0, 1, 2].map((i) => [0, 1].map((side) => {
+                watchers.eyes.getColorAt(i * 2 + side, color);
+                expect(color.g).toBe(color.r);
+                expect(color.b).toBe(color.r);
+                return Math.round(color.r * 1000) / 1000;
+            }));
+        };
+        // The wood is one material, shared by them all.
+        for (const mesh of watchers.group.children) expect(mesh.material).toBe(watchers.material);
         watchers.glint([0, 0.7, 0]);
-        expect(watchers.eyes.slice(0, 3).map((eye) => eye.visible)).toEqual([false, true, false]);
-        expect(watchers.eyes[1].opacity).toBeCloseTo(0.7, 12);
+        expect(drawn()).toEqual([[0, 0], [0.7, 0.7], [0, 0]]);
+        expect(watchers.eyes.visible).toBe(true);
         // Held to what an eye can show, and a missing level is none.
         watchers.glint([3, -1]);
-        expect(watchers.eyes[0].opacity).toBe(1);
-        expect(watchers.eyes.slice(0, 3).map((eye) => eye.visible)).toEqual([true, false, false]);
+        expect(drawn()).toEqual([[1, 1], [0, 0], [0, 0]]);
         watchers.glint(null);
-        expect(watchers.eyes.every((eye) => !eye.visible)).toBe(true);
+        expect(drawn()).toEqual([[0, 0], [0, 0], [0, 0]]);
+        expect(watchers.eyes.visible).toBe(false);
         // The look proof's one switch still lights every eye, and puts them out.
         watchers.setShine(0.6);
-        expect(watchers.eyes.slice(0, 3).every((eye) => eye.visible && Math.abs(eye.opacity - 0.6) < 1e-12)).toBe(true);
+        expect(drawn()).toEqual([[0.6, 0.6], [0.6, 0.6], [0.6, 0.6]]);
+        // ONE THAT TURNS ITS BACK TAKES ITS EYES WITH IT, and so does one
+        // that has gone.
+        watchers.place(spots.map((spot, i) => ({ ...spot, pose: 'stand', leg: null, seed: 1009 + i, away: i === 1 })));
+        expect(drawn()).toEqual([[0.6, 0.6], [0, 0], [0.6, 0.6]]);
+        watchers.place([{ ...spots[0], pose: 'stand', leg: null, seed: 1009 }]);
+        expect(drawn()).toEqual([[0.6, 0.6], [0, 0], [0, 0]]);
+        expect(watchers.shining()).toEqual([0.6]);
         watchers.setShine(0);
-        expect(watchers.eyes.every((eye) => !eye.visible)).toBe(true);
+        expect(watchers.eyes.visible).toBe(false);
         watchers.place([]);
     });
 });
@@ -1089,5 +1155,92 @@ describe('THE BURNING STICKS, DRAWN (brandview.js)', () => {
         expect(sticks.sticks.map((one) => one.one.visible)).toEqual([true, false]);
         expect(sticks.sticks[0].one.position.x).toBe(-3);
         sticks.update([], 0);
+    });
+});
+
+describe('A LOG THAT LANDS, AND THE COALS UNDER IT (fireview.js, TASKS N8)', () => {
+    const { coals: K, leap } = C.fire;
+
+    test('the flames jump as it lands and settle, and the LIGHT does not: how far the fire holds them is the rule\'s', () => {
+        const tall = (t, options) => {
+            const shimmer = fireView.update(t, 0.8, options);
+            return { tall: fireView.flames.reduce((sum, flame) => sum + flame.scale.y, 0), shimmer };
+        };
+        // Long after any log, at this same moment of the shimmer.
+        fireView.land(-100);
+        const at = [10, 10.2, 10.5, 10 + leap.seconds];
+        const before = at.map((t) => tall(t));
+        fireView.land(10);
+        const after = at.map((t) => tall(t));
+        expect(after[0].tall / before[0].tall).toBeCloseTo(1 + leap.by, 6);
+        expect(after[1].tall).toBeGreaterThan(before[1].tall * 1.1);
+        expect(after[2].tall / before[2].tall).toBeLessThan(after[1].tall / before[1].tall);
+        expect(after[3].tall).toBeCloseTo(before[3].tall, 9);
+        after.forEach((one, i) => expect(one.shimmer).toBe(before[i].shimmer));
+        // A visitor who asks for less motion is not shown the jump.
+        fireView.land(-100);
+        const still = tall(10, { still: true }).tall;
+        fireView.land(10);
+        expect(tall(10, { still: true }).tall).toBe(still);
+        fireView.land(-Infinity);
+        expect(FV.leapAt(-1, leap)).toBe(0);
+        expect(FV.leapAt(Infinity, leap)).toBe(0);
+    });
+
+    test('the coals swell and sink slowly, and NEVER FLASH: no more than a little of their glow in any third of a second', () => {
+        let low = Infinity;
+        let high = 0;
+        for (let t = 0; t < 20; t += 1 / 30) {
+            const now = FV.coalsAt(t, 1, K);
+            low = Math.min(low, now);
+            high = Math.max(high, now);
+            expect(Math.abs(FV.coalsAt(t + 1 / 3, 1, K) - now)).toBeLessThan(0.1);
+        }
+        expect(high).toBeLessThanOrEqual(K.most + 1e-12);
+        expect(low).toBeGreaterThan(high * (1 - K.share) - 0.01);
+        expect(high - low).toBeGreaterThan(0.05);
+        // With less motion asked for they only glow.
+        expect(FV.coalsAt(3, 0.5, K, { still: true })).toBe(FV.coalsAt(9.3, 0.5, K, { still: true }));
+        // A knock takes most of it, and less fire is less glow.
+        expect(FV.coalsAt(3, 1, K, { drawn: 1 })).toBeLessThan(FV.coalsAt(3, 1, K) * 0.4);
+        expect(FV.coalsAt(3, 0.2, K, { still: true })).toBeLessThan(FV.coalsAt(3, 0.8, K, { still: true }));
+        expect(FV.coalsAt(3, 0, K)).toBe(0);
+    });
+});
+
+describe('WHAT RISES OFF THE FIRE (emberview.js, TASKS N8)', () => {
+    test('one set of dots for all of it, added to the frame, and none shown with less motion asked for or with nothing to rise', () => {
+        const scene = new THREE.Scene();
+        const view = createEmberView(scene, C);
+        expect(scene.children).toEqual([view.points]);
+        expect(view.points.material.blending).toBe(THREE.AdditiveBlending);
+        expect(view.points.material.depthWrite).toBe(false);
+        expect(view.update(4, 1 / 60, { fuel: 1 })).toBeGreaterThan(5);
+        expect(view.points.visible).toBe(true);
+        expect(view.update(4, 1 / 60, { fuel: 1, still: true })).toBe(0);
+        expect(view.points.visible).toBe(false);
+        expect(view.update(4, 1 / 60, { fuel: 0 })).toBe(0);
+        expect(view.points.visible).toBe(false);
+    });
+
+    test('a burst goes up from where it is thrown, dies, and leaves nothing lit behind it; `clear` is at once', () => {
+        const view = createEmberView(new THREE.Scene(), C);
+        const { log } = C.fire.embers.sparks;
+        const first = view.count * 3;
+        const sparks = () => Array.from(view.color.slice(first)).reduce((sum, v) => sum + v, 0);
+        view.burst({ x: 3, y: 0.1, z: -4 }, log);
+        // A fire that is out still throws them, and they alone are lit.
+        expect(view.update(4, 0.05, { fuel: 0 })).toBe(log);
+        expect(sparks()).toBeGreaterThan(1);
+        for (let i = 0; i < log; i++) {
+            expect(Math.hypot(view.position[first + i * 3] - 3, view.position[first + i * 3 + 2] + 4)).toBeLessThan(0.2);
+            expect(view.position[first + i * 3 + 1]).toBeGreaterThan(0.05);
+        }
+        view.update(4, C.fire.embers.sparks.life[1], { fuel: 1 });
+        expect(sparks()).toBe(0);
+        view.burst({ x: 3, y: 0.1, z: -4 }, log);
+        view.clear();
+        view.update(4, 0.01, { fuel: 1 });
+        expect(sparks()).toBe(0);
     });
 });

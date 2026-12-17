@@ -11,13 +11,20 @@
  * each of a block's triangles carries its own normal on all three corners,
  * so no edge is ever smoothed. That is the look: wood cut with an axe.
  *
- * FOUR TONES, ONE MESH. The wood of the body, the dark of the hollows
- * under the brow, the glint in them, and the paler wood of the mask are
- * four materials on one geometry's groups (the mask came last, 2026-12-13,
- * so it is last in the list and the first three kept their places). The
- * glint is unlit and is not drawn at all until `setShine` shows it: it
- * belongs to the soft edge of the beam, where a figure is not yet held
- * (PRD 6.2), and the rules that decide that are N3's.
+ * THREE TONES, ONE DRAW. The wood of the body, the dark of the hollows
+ * under the brow and the paler wood of the mask are colors in the corners
+ * of one mesh. They were three materials until TASKS N8, which made each
+ * figure three draws and three more into the beam's shadows: with twelve
+ * out there they were most of what a frame cost. The colors are the same
+ * numbers through the same arithmetic, so nothing is seen to have changed.
+ *
+ * THEIR EYES ARE DRAWN APART, all of them in one draw: two soft round dots
+ * a figure, unlit, facing the seat, where the carving has its eyes
+ * (carving.js, the `eye` blocks) and a hair in front of the face. None is
+ * drawn until `glint` or `setShine` shows it. AN EYE IS NEVER SMALLER ON
+ * THE SCREEN THAN A DOT CAN BE SEEN (config `figure.shine.least`): at its
+ * true size it is under a pixel from fifteen meters off, which is where
+ * most of them are, and never so big that a pair runs into one.
  *
  * A figure faces the seat, and casts into the beam's shadow map, so each
  * throws a long shadow away behind it.
@@ -33,60 +40,86 @@
  *
  *   ITS EYES (`glint`). While the flashlight is wearing one down the
  *   hollows under its brow catch the light, as bright as it has will left,
- *   so they dim as it weakens and go out as it gives up. Each figure has
- *   its own glint for that, where there used to be one for all of them.
+ *   so they dim as it weakens and go out as it gives up. And in light too
+ *   weak to hold one they shine, which is how one is found in the dark that
+ *   can still step (PRD 6.2, light.js shineOf).
  */
 
 import { piecesOf, poseOf, trianglesOf } from './carving.min.js';
+import { rgbOf } from './camp.min.js';
+import { discPixels, DISC_SIDE } from './airview.min.js';
 
-/** The tones, in the order of the mesh's materials. */
-export const TONES = Object.freeze(['wood', 'dark', 'eye', 'mask']);
+/** The tones a figure is cut in. (Its eyes are drawn apart.) */
+export const TONES = Object.freeze(['wood', 'dark', 'mask']);
 
 /**
  * A posed figure's triangles as plain arrays:
- * `{ position, normal, groups, triangles }`, with no index, every triangle
- * flat. `pieces` is carving.js `piecesOf`'s. `groups` is
- * `[{ start, count, material }]`, one for each tone that has anything in it.
+ * `{ position, normal, color, triangles }`, with no index, every triangle
+ * flat and in its own block's tone. `pieces` is carving.js `piecesOf`'s,
+ * and `F` the config's `figure`, which has the tones. The eyes are left
+ * out: `eyesOf` says where they are.
  */
-export function figureArrays(pieces) {
-    const byTone = TONES.map(() => []);
+export function figureArrays(pieces, F) {
+    const tones = Object.fromEntries(TONES.map((name) => [name, rgbOf(F[name])]));
+    const triangles = [];
     pieces.forEach((piece, p) => {
-        const tone = Math.max(0, TONES.indexOf(piece.tone));
+        if (piece.tone === 'eye') return;
+        const tone = tones[piece.tone] || tones.wood;
         // Which way each face's crease runs is the block's own, so it is
         // the same in every pose.
-        for (const triangle of trianglesOf(piece.corners, (p * 37 + 11) & 63)) byTone[tone].push(triangle);
+        for (const corners of trianglesOf(piece.corners, (p * 37 + 11) & 63)) triangles.push({ corners, tone });
     });
-    const count = byTone.reduce((sum, list) => sum + list.length, 0);
+    const count = triangles.length;
     const position = new Float32Array(count * 9);
     const normal = new Float32Array(count * 9);
-    const groups = [];
-    let t = 0;
-    byTone.forEach((list, tone) => {
-        if (!list.length) return;
-        groups.push({ start: t * 3, count: list.length * 3, material: tone });
-        for (const [a, b, c] of list) {
-            const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-            const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-            const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-            const length = Math.hypot(n[0], n[1], n[2]) || 1;
-            [a, b, c].forEach((corner, k) => {
-                position.set(corner, t * 9 + k * 3);
-                normal.set([n[0] / length, n[1] / length, n[2] / length], t * 9 + k * 3);
-            });
-            t += 1;
-        }
+    const color = new Float32Array(count * 9);
+    triangles.forEach(({ corners: [a, b, c], tone }, t) => {
+        const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+        const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        const length = Math.hypot(n[0], n[1], n[2]) || 1;
+        [a, b, c].forEach((corner, k) => {
+            position.set(corner, t * 9 + k * 3);
+            normal.set([n[0] / length, n[1] / length, n[2] / length], t * 9 + k * 3);
+            color.set(tone, t * 9 + k * 3);
+        });
     });
-    return { position, normal, groups, triangles: count };
+    return { position, normal, color, triangles: count };
 }
 
-/** A three.js geometry for a figure in a pose, at `size` of its height. */
+/** Where a posed figure's two eyes are, each `[x, y, z]` in its own frame,
+ *  from the pieces it is cut in. */
+export function eyesOf(pieces) {
+    return pieces.filter((piece) => piece.tone === 'eye').map((piece) => [0, 1, 2]
+        .map((k) => piece.corners.reduce((sum, corner) => sum + corner[k], 0) / piece.corners.length));
+}
+
+/** A three.js geometry for a figure in a pose, at `size` of its height. Its
+ *  eyes' places are on it, as `userData.eyes`. */
 export function figureGeometry(seed, pose, F, size = 1) {
-    const arrays = figureArrays(piecesOf(seed, pose, { height: F.height * size, cut: F.cut }));
+    const pieces = piecesOf(seed, pose, { height: F.height * size, cut: F.cut });
+    const arrays = figureArrays(pieces, F);
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(arrays.position, 3));
     geometry.setAttribute('normal', new THREE.BufferAttribute(arrays.normal, 3));
-    for (const g of arrays.groups) geometry.addGroup(g.start, g.count, g.material);
+    geometry.setAttribute('color', new THREE.BufferAttribute(arrays.color, 3));
+    geometry.userData.eyes = eyesOf(pieces);
     return geometry;
+}
+
+/** A figure's one material: white, under the colors in its corners. */
+export function figureMaterial() {
+    return new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, dithering: true });
+}
+
+/**
+ * How wide an eye is drawn, in meters, `distance` from the seat: its own
+ * size, or the least that can be seen from there, and never so wide that
+ * two of them `apart` meters from each other touch. `S` is the config's
+ * `figure.shine`.
+ */
+export function eyeWidth(distance, apart, S) {
+    return Math.min(apart * 0.95, Math.max(S.size, distance * S.least));
 }
 
 /** The turn about the upright axis that faces a figure at (x, z) to the
@@ -102,20 +135,40 @@ export function facingOf(x, z) {
  * and whether it has turned its back. Figures beyond the list's length are
  * put away. `glint(levels)` sets how brightly each one's eyes catch the
  * light, 0 to 1, in the list's order, and `setShine(level)` sets them all.
+ * `shining()` is those levels as they are drawn.
  */
 export function createWatcherView(scene, config) {
     const F = config.figure;
     const group = new THREE.Group();
     group.name = 'watchers';
-    const wood = new THREE.MeshLambertMaterial({ color: F.wood, dithering: true });
-    const dark = new THREE.MeshLambertMaterial({ color: F.dark, dithering: true });
-    const eye = new THREE.MeshBasicMaterial({ color: F.eye, transparent: true, opacity: 0 });
-    eye.visible = false;
-    const mask = new THREE.MeshLambertMaterial({ color: F.mask, dithering: true });
-    const materials = [wood, dark, eye, mask];
+    const material = figureMaterial();
     const meshes = [];
-    // Each figure's own glint, in the order of the meshes.
-    const eyes = [];
+
+    // Every eye there is, in one draw: a pair for each figure in its turn,
+    // so the `i`th figure's are 2i and 2i + 1.
+    const room = 2 * Math.max(F.shine.figures, ...Object.values(config.levels).map((level) => level.arrivals.length));
+    const disc = new THREE.DataTexture(discPixels(), DISC_SIDE, DISC_SIDE);
+    disc.magFilter = THREE.LinearFilter;
+    disc.minFilter = THREE.LinearFilter;
+    disc.needsUpdate = true;
+    const eyes = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({
+        color: F.eye, map: disc, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
+    }), room);
+    eyes.name = 'eyes';
+    eyes.frustumCulled = false;
+    eyes.visible = false;
+    const black = new THREE.Color(0, 0, 0);
+    for (let i = 0; i < room; i++) eyes.setColorAt(i, black);
+    scene.add(eyes);
+    const seat = new THREE.Vector3(0, config.seat.eyeHeight, 0);
+    const spot = new THREE.Object3D();
+    const other = new THREE.Vector3();
+    const glow = new THREE.Color();
+    // How bright each figure's are, as they were last drawn, how many
+    // figures are standing, and which of them have turned their backs.
+    let levels = [];
+    let standing = 0;
+    let turned = [];
     // One geometry for each figure in each pose it has stood in.
     const cut = new Map();
 
@@ -125,19 +178,50 @@ export function createWatcherView(scene, config) {
         return cut.get(key);
     }
 
-    function shine(material, level) {
-        const k = Math.max(0, Math.min(1, level || 0));
-        material.opacity = k;
-        material.visible = k > 0;
+    /** Put the `i`th figure's eyes where its carving has them, each turned
+     *  to the seat and a little in front of the face. */
+    function setEyes(i) {
+        const mesh = meshes[i];
+        const pair = mesh.geometry.userData.eyes;
+        if (!pair || pair.length !== 2 || i * 2 + 1 >= room) return;
+        mesh.updateMatrix();
+        const [left, right] = pair.map((eye) => new THREE.Vector3(eye[0], eye[1], eye[2]).applyMatrix4(mesh.matrix));
+        const apart = left.distanceTo(right);
+        [left, right].forEach((at, side) => {
+            const distance = at.distanceTo(seat);
+            const wide = eyeWidth(distance, apart, F.shine);
+            other.copy(seat).sub(at).normalize();
+            spot.position.copy(at).addScaledVector(other, F.shine.ahead);
+            spot.lookAt(seat);
+            spot.scale.set(wide, wide, wide);
+            spot.updateMatrix();
+            eyes.setMatrixAt(i * 2 + side, spot.matrix);
+        });
+        eyes.instanceMatrix.needsUpdate = true;
+    }
+
+    /** Show each figure's eyes at its level, 0 to 1. A figure with its back
+     *  turned has none to see. Written only when something has changed. */
+    function shine(wanted) {
+        const next = meshes.map((mesh, i) => (i < standing && !turned[i]
+            ? Math.max(0, Math.min(1, (wanted && wanted[i]) || 0)) : 0));
+        if (next.length === levels.length && next.every((level, i) => level === levels[i])) return;
+        levels = next;
+        levels.forEach((level, i) => {
+            if (i * 2 + 1 >= room) return;
+            glow.setScalar(level);
+            eyes.setColorAt(i * 2, glow);
+            eyes.setColorAt(i * 2 + 1, glow);
+        });
+        eyes.instanceColor.needsUpdate = true;
+        eyes.visible = levels.some((level) => level > 0);
     }
 
     function place(list) {
         list.forEach((figure, i) => {
             const size = figure.size > 0 ? figure.size : 1;
             if (!meshes[i]) {
-                eyes[i] = eye.clone();
-                eyes[i].visible = false;
-                const mesh = new THREE.Mesh(geometryFor(figure.seed, figure.pose, figure.leg, size), [wood, dark, eyes[i], mask]);
+                const mesh = new THREE.Mesh(geometryFor(figure.seed, figure.pose, figure.leg, size), material);
                 mesh.name = `watcher-${i}`;
                 mesh.castShadow = true;
                 mesh.receiveShadow = true;
@@ -150,23 +234,25 @@ export function createWatcherView(scene, config) {
             // Facing the seat, or with its back to it.
             mesh.rotation.set(0, facingOf(figure.x, figure.z) + (figure.away ? Math.PI : 0), 0);
             mesh.visible = true;
+            setEyes(i);
         });
         for (let i = list.length; i < meshes.length; i++) meshes[i].visible = false;
         standing = list.length;
+        turned = list.map((figure) => Boolean(figure.away));
+        // Whoever has gone has taken their eyes with them.
+        shine(levels.slice());
     }
-    let standing = 0;
 
     /** How brightly each figure's eyes catch the light, in `place`'s order. */
-    function glint(levels) {
-        for (let i = 0; i < eyes.length; i++) shine(eyes[i], levels && levels[i]);
+    function glint(wanted) {
+        shine(wanted);
     }
 
-    /** The same glint in every eye (the look proof's). */
+    /** The same glint in every eye (a still's). */
     function setShine(level) {
-        shine(eye, level);
-        for (const own of eyes) shine(own, level);
+        shine(meshes.map(() => level));
     }
 
     scene.add(group);
-    return { group, place, glint, setShine, materials, eyes, count: () => standing };
+    return { group, place, glint, setShine, material, eyes, shining: () => levels.slice(0, standing), count: () => standing };
 }

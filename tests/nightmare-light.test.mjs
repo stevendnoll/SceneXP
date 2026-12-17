@@ -623,3 +623,89 @@ describe('AN UNSTEADY HAND (2026-12-13): the beam leans, and the rule leans with
         }
     });
 });
+
+describe('THEIR EYES (TASKS N8): light too weak to hold one is enough for its eyes to catch', () => {
+    const S = C.figure.shine;
+    const HOLD = C.light.hold;
+
+    test('nothing in the dark, more as the light nears the holding level, AND NOTHING AT ALL ONCE IT IS HELD', () => {
+        expect(L.shineOf(0, C)).toBe(0);
+        expect(L.shineOf(HOLD * S.from * 0.99, C)).toBe(0);
+        let last = 0;
+        for (let share = S.from + 0.02; share < S.full; share += 0.02) {
+            const shine = L.shineOf(HOLD * share, C);
+            expect(shine).toBeGreaterThan(last);
+            last = shine;
+        }
+        expect(L.shineOf(HOLD * 0.999, C)).toBeCloseTo(S.most, 12);
+        // So eyes shining in the dark always mean one that can still step.
+        expect(L.shineOf(HOLD, C)).toBe(0);
+        expect(L.shineOf(HOLD * 3, C)).toBe(0);
+        expect(L.shineOf(HOLD, C, 1)).toBe(0);
+    });
+
+    test('A FLASHLIGHT SPILLS A LITTLE OUTSIDE ITS CIRCLE: enough for eyes, out to the spill\'s own angle and reach', () => {
+        const v = view(20, 2);
+        const lit = L.lightFrom({ ...v, torch: true, fuel: 0 }, C);
+        const at = (off, d = 8) => L.spillAt(downBeam(d, v, off), lit, C, OPEN);
+        const edge = C.torch.angle / DEG;
+        const last = S.spill.angle / DEG;
+        expect(last).toBeGreaterThan(edge + 4);
+        for (const side of [1, -1]) {
+            expect(at(side * edge)).toBeCloseTo(1, 1);
+            expect(at(side * (edge + last) / 2)).toBeGreaterThan(0.1);
+            expect(at(side * (edge + last) / 2)).toBeLessThan(0.9);
+            expect(at(side * (last + 0.5))).toBe(0);
+        }
+        expect(at(edge + 1, S.spill.reach * 0.5)).toBeGreaterThan(0.5);
+        expect(at(edge + 1, S.spill.reach)).toBe(0);
+        // Behind the visitor, and with the flashlight off, there is none.
+        expect(at(180)).toBe(0);
+        expect(L.spillAt(downBeam(8, v, edge), L.lightFrom({ ...v, torch: false, fuel: 0.6 }, C), C, OPEN)).toBe(0);
+        // A trunk keeps it off one as it keeps the beam off.
+        const p = downBeam(8, v, edge + 1);
+        const from = L.torchPlace(v.yaw, v.pitch, C);
+        const trunk = { x: (p.x + from.x) / 2, z: (p.z + from.z) / 2, radius: 0.3 };
+        expect(L.spillAt(p, lit, C, { trunks: [trunk], tent: null })).toBe(0);
+        expect(L.spillAt(p, lit, { ...C, torch: { ...C.torch, cover: false } }, { trunks: [trunk], tent: null })).toBeGreaterThan(0.5);
+    });
+
+    test('THE SPILL HOLDS NOBODY: it is in no light the rule adds up, and is only ever seen in eyes', () => {
+        const v = view(20, 2);
+        const lit = L.lightFrom({ ...v, torch: true, fuel: 0 }, C);
+        const spot = downBeam(9, v, C.torch.angle / DEG + 2.5);
+        const figure = { x: spot.x, z: spot.z, pose: 'stand' };
+        const level = L.figureLightWith(figure, lit, C, OPEN);
+        expect(level).toBe(0);
+        expect(L.held(level, C)).toBe(false);
+        const shine = L.figureShineWith(figure, level, lit, C, OPEN);
+        expect(shine).toBeGreaterThan(0.2);
+        expect(shine).toBeLessThanOrEqual(S.most * S.spill.most);
+        // Held by anything else, it is seen whole and its eyes are out.
+        expect(L.figureShineWith(figure, HOLD, lit, C, OPEN)).toBe(0);
+    });
+});
+
+describe('ONE THAT LEANS IS LIT WHERE IT LEANS (TASKS N8)', () => {
+    test('its head is measured out to the side it leans to, its feet where it stands, and either way alike', () => {
+        for (const bearing of [0, 70, 200, 310]) {
+            const spot = pointAt(bearing * DEG, 12);
+            // Toward its own left, as it faces the seat.
+            const left = { x: -spot.z / 12, z: spot.x / 12 };
+            const side = (p) => (p.x - spot.x) * left.x + (p.z - spot.z) * left.z;
+            const stood = L.figurePoints({ ...spot, pose: 'stand' }, C);
+            const one = L.figurePoints({ ...spot, pose: 'lean' }, C);
+            const other = L.figurePoints({ ...spot, pose: 'leanRight' }, C);
+            expect(one).toHaveLength(stood.length);
+            expect(Math.abs(side(one[0]))).toBeGreaterThan(0.25);
+            expect(side(one[0])).toBeCloseTo(-side(other[0]), 9);
+            expect(one[0].y).toBeLessThan(stood[0].y);
+            // The lowest row is the legs, and they have not moved.
+            const low = (points) => points.filter((p) => p.y < 0.6);
+            expect(low(stood).length).toBeGreaterThan(0);
+            expect(low(one)).toEqual(low(stood));
+            // And it has not come any nearer or gone any farther.
+            one.forEach((p) => expect(Math.abs((p.x - spot.x) * spot.x + (p.z - spot.z) * spot.z)).toBeLessThan(1e-9));
+        }
+    });
+});
