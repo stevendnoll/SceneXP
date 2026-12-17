@@ -260,12 +260,23 @@ export function arrivalFor(figure, others, C, woods, rng, lightOn, dark) {
         const z = -Math.cos(one.bearing) * one.range;
         if (!clearAt(x, z, figure, others, C, woods)) continue;
         if (!dark(lightOn({ x, z, size: figure.size }))) continue;
+        // A CALLER CAN ALWAYS BE FOUND: nothing stands between it and the
+        // seat, or a visitor could look straight at the knocking and never
+        // have the light on it.
+        if (caller && !inSight({ x, z, size: figure.size }, C, woods)) continue;
         return { x, z };
     }
     return null;
 }
 
 const DEG = Math.PI / 180;
+
+/** Whether the seat can see one standing at `spot`: its head and both its
+ *  shoulders, past every trunk. */
+export function inSight(spot, C, woods) {
+    const eye = { x: 0, y: C.seat.eyeHeight, z: 0 };
+    return figurePoints(spot, C).slice(0, 3).every((point) => !blocked(eye, point, woods));
+}
 
 /**
  * WHERE THEY STAND AT DUSK (config `dusk.posts`): `count` places, each
@@ -280,12 +291,11 @@ const DEG = Math.PI / 180;
 export function postSpots(count, C, woods, rng) {
     const W = C.watch;
     const P = C.dusk.posts;
-    const eye = { x: 0, y: C.seat.eyeHeight, z: 0 };
     const spots = [];
     const placed = () => spots.filter(Boolean);
     const clear = (x, z) => standable(x, z, woods, W.margin)
         && placed().every((spot) => Math.hypot(x - spot.x, z - spot.z) >= W.apart * 3);
-    const seen = (x, z) => figurePoints({ x, z }, C).slice(0, 3).every((point) => !blocked(eye, point, woods));
+    const seen = (x, z) => inSight({ x, z }, C, woods);
     for (let i = 0; i < count; i++) {
         const first = i === 0;
         const band = first ? W.first : P.band;
@@ -417,21 +427,37 @@ export function driveBack(figures) {
 }
 
 /**
+ * A knock has been heard: every other one that is coming loses its wait and
+ * is set to step within a moment. `draws` is whether the knock also draws
+ * the fire down, and then one that only the fire is holding is set to step
+ * as well. `from` is whoever knocked, or null for one that came from
+ * nobody in particular (the knock that opens an act).
+ */
+export function stir(figures, from, draws, rng, K) {
+    for (const other of figures) {
+        if (other === from || other.state !== 'coming' || other.kind === 'caller') continue;
+        if (draws ? other.stared : other.held) continue;
+        other.nerve = 0;
+        other.timer = Math.min(other.timer, K.hurry[0] + rng() * (K.hurry[1] - K.hurry[0]));
+    }
+}
+
+/**
  * A caller, free to move this moment: when its time comes it knocks, and
  * every other one that is coming and is not held loses its wait and is
  * set to step within a moment. (The step itself is still each one's own,
  * taken under every rule above: a knock moves nobody.)
+ *
+ * WITH `now.draws` THE KNOCK IS ABOUT TO DRAW THE FIRE DOWN (fire.js
+ * `drawnAt`, night.js), so one the fire is holding is set to step too. Not
+ * one the flashlight is on, which the fire has nothing to do with.
  */
 function call(figure, figures, now, C, events) {
     const K = C.watch.caller;
     if (now.time < figure.knockAt) return;
     figure.knockAt = now.time + K.every[0] + now.rng() * (K.every[1] - K.every[0]);
     events.push({ type: 'call', id: figure.id, kind: figure.kind, at: [figure.x, K.height, figure.z] });
-    for (const other of figures) {
-        if (other === figure || other.state !== 'coming' || other.kind === 'caller' || other.held) continue;
-        other.nerve = 0;
-        other.timer = Math.min(other.timer, K.hurry[0] + now.rng() * (K.hurry[1] - K.hurry[0]));
-    }
+    stir(figures, figure, now.draws, now.rng, K);
 }
 
 /**
@@ -442,6 +468,11 @@ function call(figure, figures, now, C, events) {
  *   dark       (level) => whether that light leaves it free to move
  *   stare      whether the flashlight wears a will down (config
  *              `play.stare`, and on a first night the lesson's say-so)
+ *   draws      whether a caller's knock draws the fire down (config
+ *              `play.calls`)
+ *   drawnFor   seconds until the fire is back from the last of them
+ *   hold       whether none of them may make a sound this moment, because
+ *              something else has just made one
  *   stepEvery  seconds between steps at this point in the night
  *   stopAt     how near the seat a step may land: the grace's distance, or
  *              as near as a body stands (`watch.touch`)
@@ -521,6 +552,9 @@ export function stepWatchers(figures, now, dt, C, woods) {
             figure.nerve -= dt;
             continue;
         }
+        // SOMETHING ELSE HAS JUST MADE A SOUND (alarms.js): none of them
+        // makes one on top of it.
+        if (now.hold) continue;
         if (figure.state === 'going') {
             goBack(figure, figures, now, dt, C, woods, events);
             continue;
@@ -548,7 +582,9 @@ export function stepWatchers(figures, now, dt, C, woods) {
         figure.steps += 1;
         figure.leg = figure.leg === 'left' ? 'right' : 'left';
         figure.pose = poseAfter(figure, rangeOf(figure), W);
-        figure.timer = now.stepEvery * K.pace;
+        // ONE KNOCK, ONE STEP: one that has stepped while the fire is drawn
+        // down waits until it is back, however quick it is.
+        figure.timer = Math.max(now.stepEvery * K.pace, now.drawnFor || 0);
         events.push({ type: 'step', id: figure.id, kind: figure.kind, at: [figure.x, 0.05, figure.z] });
         // WITHIN REACH. That step was the last of the night.
         if (rangeOf(figure) < C.figure.reach) {

@@ -97,7 +97,7 @@
     <title>The Tree Line | SceneXP</title>
 
     <link rel="preload" href="../shared/css/styles-1.0.0.min.css?v=7" as="style">
-    <link rel="preload" href="css/experience.min.css?v=9" as="style">
+    <link rel="preload" href="css/experience.min.css?v=10" as="style">
     <link rel="modulepreload" href="../lib/three/r186/three.min.js">
     <!-- BEGIN generated modulepreload (npm run build): every module this page imports, fetched at once -->
     <link rel="modulepreload" href="js/main.min.js">
@@ -137,12 +137,13 @@
     <link rel="modulepreload" href="js/air.min.js">
     <link rel="modulepreload" href="../shared/js/lightning-1.0.0.min.js">
     <link rel="modulepreload" href="js/comfort.min.js">
+    <link rel="modulepreload" href="js/alarms.min.js">
     <!-- END generated modulepreload -->
 
     <link rel="icon" type="image/svg+xml" href="favicon.svg?v=1">
 
     <link rel="stylesheet" href="../shared/css/styles-1.0.0.min.css?v=7">
-    <link rel="stylesheet" href="css/experience.min.css?v=9">
+    <link rel="stylesheet" href="css/experience.min.css?v=10">
 
     <!-- When JS is off, the 3D scene can't run: swap in a static fallback layout.
          A <noscript> <link> is CSP-safe (no inline styles). -->
@@ -212,6 +213,16 @@
     <div id="night-hud" class="nm-hud hidden">
         <button id="pause-btn" class="nm-round nm-pause" type="button" aria-label="Pause">
             <span class="nm-bars" aria-hidden="true"></span>
+        </button>
+
+        <!-- The sound, off and on again, as M is (js/main.js toggleSound). A
+             toggle, so its name stays "Sound" and aria-pressed says which. -->
+        <button id="sound-btn" class="nm-round nm-sound" type="button" title="Sound off (M)" aria-label="Sound" aria-pressed="false">
+            <svg class="nm-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z"></path>
+                <path class="nm-sound-on" d="M15.5 9a4 4 0 0 1 0 6M18.2 6.6a7.4 7.4 0 0 1 0 10.8"></path>
+                <path class="nm-sound-off" d="M16 9.5l5 5M21 9.5l-5 5"></path>
+            </svg>
         </button>
 
         <!-- THE HOUR, from ten in the evening to six in the morning, in
@@ -316,7 +327,7 @@
             <p id="welcome-premise" class="nm-premise">Something in the trees would like to come closer, and it cannot move while there is light on it. You have two lights. Stay until morning.</p>
             <ul id="welcome-how" class="nm-how">
                 <li><strong>Your flashlight</strong> stops the one it is pointed at. Keep it on one and it gives up and goes back to the trees for a while.</li>
-                <li><strong>Your fire</strong> stops all of them at the edge of its light, even the ones behind you.</li>
+                <li><strong>Your fire</strong> stops all of them at the edge of its light, even the ones behind you, until something knocks.</li>
                 <li><strong>The fire burns down.</strong> Its light shrinks and they come in with the dark, so keep adding wood. If it goes out, your flashlight is all you have.</li>
                 <li><strong>A burning stick</strong> thrown from the fire holds them back wherever it lands, for a while. It costs a little of your fire.</li>
                 <li><strong>A flare</strong> stops every one of them, and as it dies they run back to the trees. You have very few.</li>
@@ -359,14 +370,15 @@
                 <summary>How this works</summary>
                 <ul class="nm-how">
                     <li><strong>Your flashlight</strong> stops the one it is pointed at. Keep it on one and it gives up and goes back to the trees for a while.</li>
-                    <li><strong>Your fire</strong> stops all of them at the edge of its light, even the ones behind you.</li>
+                    <li><strong>Your fire</strong> stops all of them at the edge of its light, even the ones behind you, until something knocks.</li>
                     <li><strong>The fire burns down.</strong> Its light shrinks and they come in with the dark, so keep adding wood. If it goes out, your flashlight is all you have.</li>
                     <li><strong>A burning stick</strong> thrown from the fire holds them back wherever it lands, for a while. It costs a little of your fire.</li>
                     <li><strong>A flare</strong> stops every one of them, and as it dies they run back to the trees. You have very few.</li>
                     <li><strong>The weather</strong> gets worse as the night goes on. Each gust of wind draws your fire's light in for a moment, and rain hides the sound of their steps.</li>
-                    <li><strong>Listen.</strong> Every step they take is a crunch in the leaves, and it tells you where to point your light.</li>
-                    <li><strong>They are not all alike.</strong> A small one is quick, and one steady look sends it back. One that stands off and knocks is hurrying the others, so find it and keep your light on it.</li>
-                    <li><strong>Controls.</strong> Face the fire and hold Space or the mouse button to add a log. Press E or the right mouse button to throw a burning stick where you are looking. Press F to light a flare, and B to look behind you. On a phone, each has a button.</li>
+                    <li><strong>A knock on wood</strong> draws your fire down for a moment, and each of them takes a step in the dark. One of them stands off in the trees and keeps knocking. Find it and keep your light on it.</li>
+                    <li><strong>Listen.</strong> Every step they take is a crunch in the leaves, and it tells you where to point your light. Some sounds are only an owl.</li>
+                    <li><strong>They are not all alike.</strong> A small one is quick, and one steady look sends it back.</li>
+                    <li><strong>Controls.</strong> Face the fire and hold Space or the mouse button to add a log. Press E or the right mouse button to throw a burning stick where you are looking. Press F to light a flare, B to look behind you, and M to turn the sound off or on. On a phone, each has a button.</li>
                 </ul>
             </details>
             <div class="nm-actions nm-stack">
@@ -384,6 +396,10 @@
     <div id="settings-card" class="nm-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
         <div class="nm-card">
             <h2 id="settings-title" class="nm-title">Settings</h2>
+            <div class="nm-field">
+                <label for="volume" class="nm-label">Sound volume <output id="volume-value" for="volume">100%</output></label>
+                <input id="volume" class="nm-slider" type="range" min="0" max="1" step="0.05" value="1">
+            </div>
             <div class="nm-field">
                 <label for="look-speed" class="nm-label">Look speed</label>
                 <input id="look-speed" class="nm-slider" type="range" min="0.5" max="2" step="0.1" value="1">

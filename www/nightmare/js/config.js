@@ -48,7 +48,7 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     // And two of N5's, so a night can be had without either:
     //   flares  a red light over everything, a few times a night (`flare`)
     //   storm   the wind, the rain and the lightning (`weather`)
-    play: { stare: true, kinds: true, brands: true, tremor: true, posts: true, hand: true, flares: true, storm: true },
+    play: { stare: true, kinds: true, brands: true, tremor: true, posts: true, hand: true, flares: true, storm: true, calls: true, alarms: true, heart: true },
 
     // ---- THE N0 NUMBERS ---------------------------------------------------
 
@@ -117,6 +117,9 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         // What the hardest gust does to the flames: the share of their
         // height it takes, and how far it tips them.
         wind: { low: 0.22, lean: 40 * DEG },
+        // And what a knock does (`watch.caller.draw`): the share of their
+        // height that goes when the whole of the circle does.
+        crouch: 0.75,
         // The flames, as they are drawn (fireview.js).
         flames: { count: 5, height: 0.62, radius: 0.16, spread: 0.13, colors: [0xffc45a, 0xff8a2a, 0xff5a1a] },
         stones: { count: 9, ring: 0.46, size: 0.17, color: 0x4b4a47 },
@@ -649,8 +652,19 @@ export const NIGHTMARE_CONFIG = Object.freeze({
             still: 0.0009,
             // The gusts are followed more closely, in steps of this much.
             gustFollow: 0.12,
-            gustStep: 0.02
+            gustStep: 0.02,
+            // And a knock drawing the fire down more closely still.
+            drawFollow: 0.08
         },
+
+        // THE VISITOR'S OWN HEART (TASKS N7, sound.js `heartOf`): heard from
+        // when one of them is inside `from` meters until none is inside
+        // `till`, louder and quicker down to `full`. A fed fire holds them
+        // outside five meters, so to hear it at all is to know that
+        // something has got closer than the fire should let it. `every` is
+        // seconds from beat to beat, and `level` the share of its loudness.
+        // It is told of in words as it starts, at most once in `again`.
+        heart: { from: 5, till: 5.6, full: 1.8, every: [0.95, 0.5], level: [0.4, 1], again: 25 },
 
         // THE VOICES, round one (TASKS N2). `bus` is which part of the mix,
         // `ref` the distance a voice is at its full level, `wet` its own
@@ -838,6 +852,68 @@ export const NIGHTMARE_CONFIG = Object.freeze({
                     { noise: 'lowpass', hz: 90, q: -3, gain: 0.04, at: 2.3, attack: 0.5, hold: 0.3, decay: 0.6 }
                 ]
             },
+            // ---- The night by ear (TASKS N7) ----------------------------
+            // AN OWL, far off and high up. IT IS THE ONE VOICE HERE WITH A
+            // PITCH (`pitched`), because a hoot with none is a cough. It
+            // is still noise, in a band narrow enough to be a note, and
+            // every note of it comes up softly and stops: nothing is
+            // struck and nothing rings on. One, then two, then one.
+            owl: {
+                bus: 'world', ref: 14, wet: 0.3, gap: 4, pitched: true,
+                vary: { pitch: 0.06, level: 0.12 },
+                layers: [
+                    { noise: 'bandpass', hz: 440, to: 425, glide: 0.2, q: 16, gain: 0.037, attack: 0.06, hold: 0.1, decay: 0.045 },
+                    { noise: 'bandpass', hz: 880, q: 12, gain: 0.009, attack: 0.06, hold: 0.1, decay: 0.035 },
+                    { noise: 'bandpass', hz: 450, q: 16, gain: 0.034, at: 0.62, attack: 0.04, hold: 0.04, decay: 0.035 },
+                    { noise: 'bandpass', hz: 470, to: 420, glide: 0.34, q: 16, gain: 0.044, at: 0.86, attack: 0.07, hold: 0.2, decay: 0.06 },
+                    { noise: 'bandpass', hz: 920, q: 12, gain: 0.011, at: 0.86, attack: 0.07, hold: 0.2, decay: 0.045 },
+                    { noise: 'bandpass', hz: 435, to: 410, glide: 0.24, q: 16, gain: 0.034, at: 1.62, attack: 0.07, hold: 0.14, decay: 0.06 }
+                ]
+            },
+            // A BRANCH COMING DOWN: it goes, it crashes through what is
+            // under it, and it lands. A long untidy sound, and a step is a
+            // short neat one.
+            branch: {
+                bus: 'world', ref: 7, wet: 0.2, gap: 3,
+                vary: { pitch: 0.12, level: 0.15 },
+                layers: [
+                    { noise: 'bandpass', hz: 1500, q: 1.6, gain: 0.05, attack: 0.0008, decay: 0.026 },
+                    { noise: 'bandpass', hz: 3000, q: 1, gain: 0.026, at: 0.26, attack: 0.002, decay: 0.02 },
+                    { noise: 'bandpass', hz: 2300, q: 1, gain: 0.03, at: 0.36, attack: 0.002, decay: 0.028 },
+                    { noise: 'bandpass', hz: 3400, q: 1, gain: 0.024, at: 0.49, attack: 0.002, decay: 0.02 },
+                    { noise: 'lowpass', hz: 210, q: -3, gain: 0.06, at: 0.7, attack: 0.005, decay: 0.07 },
+                    { noise: 'bandpass', hz: 1900, q: 0.8, gain: 0.034, at: 0.71, attack: 0.006, decay: 0.12 }
+                ]
+            },
+            // A SMALL ANIMAL RUNNING OFF: seven feet down in under a second,
+            // each softer than the last, with no weight in any of them. (A
+            // small one of THEM is two grains and then a wait.)
+            animal: {
+                bus: 'world', ref: 4, wet: 0.08, gap: 3,
+                vary: { pitch: 0.14, level: 0.18 },
+                layers: [
+                    { noise: 'bandpass', hz: 4300, q: 1.2, gain: 0.04, attack: 0.002, decay: 0.014 },
+                    { noise: 'bandpass', hz: 4700, q: 1.2, gain: 0.036, at: 0.1, attack: 0.002, decay: 0.013 },
+                    { noise: 'bandpass', hz: 4200, q: 1.2, gain: 0.035, at: 0.19, attack: 0.002, decay: 0.014 },
+                    { noise: 'bandpass', hz: 4800, q: 1.2, gain: 0.03, at: 0.3, attack: 0.002, decay: 0.013 },
+                    { noise: 'bandpass', hz: 4400, q: 1.2, gain: 0.026, at: 0.39, attack: 0.002, decay: 0.014 },
+                    { noise: 'bandpass', hz: 4600, q: 1.2, gain: 0.02, at: 0.5, attack: 0.002, decay: 0.013 },
+                    { noise: 'bandpass', hz: 4200, q: 1.2, gain: 0.014, at: 0.6, attack: 0.002, decay: 0.014 }
+                ]
+            },
+            // THE VISITOR'S HEART: two soft thumps, the second lighter. All
+            // of it is under the steps, so it never covers one, with just
+            // enough in the middle for a phone to play.
+            heart: {
+                bus: 'visitor', ref: 1, wet: 0, gap: 0.2,
+                vary: { pitch: 0.03, level: 0.06 },
+                layers: [
+                    { noise: 'lowpass', hz: 105, q: -3, gain: 0.085, attack: 0.014, decay: 0.045 },
+                    { noise: 'bandpass', hz: 330, q: 0.9, gain: 0.018, attack: 0.01, decay: 0.03 },
+                    { noise: 'lowpass', hz: 120, q: -3, gain: 0.06, at: 0.21, attack: 0.012, decay: 0.035 },
+                    { noise: 'bandpass', hz: 390, q: 0.9, gain: 0.012, at: 0.21, attack: 0.008, decay: 0.025 }
+                ]
+            },
             // ---- The loss (finale.js, PRD 4.7) ---------------------------
             // THE FLASHLIGHT FAILING: its switch, in the hand. And ONE
             // knock, close, at the level of any other: their voice is two
@@ -868,6 +944,22 @@ export const NIGHTMARE_CONFIG = Object.freeze({
                     { noise: 'bandpass', hz: 900, q: 0.9, gain: 0.017, attack: 0.001, decay: 0.03 }
                 ]
             }
+        }
+    },
+
+    // THE FALSE ALARMS (PRD 8.3, alarms.js): the `first` of them this many
+    // seconds into the dark, and then one `every` so often, if the woods have
+    // been quiet for `clear` seconds and will be for as long after. One that
+    // finds no such moment within `wait` is let go. `acts` is what each act
+    // may have, and for each kind its `range` and the height it is made at.
+    // It comes from the one of `tries` directions with the most room.
+    alarms: {
+        first: [16, 24], every: [26, 46], clear: 1, wait: 12, tries: 16,
+        acts: [['owl', 'animal'], ['owl', 'branch', 'animal'], ['branch']],
+        kinds: {
+            owl: { range: [26, 40], height: 8 },
+            branch: { range: [14, 30], height: 2 },
+            animal: { range: [10, 16], height: 0.1 }
         }
     },
 
@@ -993,6 +1085,7 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         //           knocks (their voice, PRD 6.4), and at each knock every
         //           other one out there loses its wait and steps. Light on
         //           it silences it, and staring it down sends it away.
+        //           (And it draws the fire down as it does: `draw`.)
         kinds: {
             tall: { size: 1, pace: 1, will: 1, nerve: 1 },
             small: { size: 0.56, pace: 0.5, will: 0.3, nerve: 0.5 },
@@ -1001,7 +1094,24 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         // The caller stands `from` meters out and knocks every `every`
         // seconds, the first time `first` seconds after it has come. A
         // knock sets each of the others stepping within `hurry` seconds.
-        caller: { from: [21, 25], every: [9, 13], first: 4, hurry: [0.15, 0.75], pose: 'lift', height: 1.9 }
+        //
+        // EACH KNOCK DRAWS THE FIRE DOWN (config `play.calls`, TASKS N7),
+        // and that is what makes it have to be answered. The circle falls to
+        // what is left after `most` of it over `fall` seconds, stays there
+        // for `hold` and comes back over `rise`, and in that dark every one
+        // of them the flashlight is not on takes a step. Then the light is
+        // back, and they are all nearer.
+        // WHY: until this, NOTHING THE FIRE HELD EVER GOT IN, so a visitor
+        // who looked at the fire all night, fed it, and heard nothing saw
+        // the morning on Easy and on Medium (measured, 2026-12-16). Steve,
+        // three days before: "the only strategy that I can think of is
+        // making sure the wood lasts until dawn." A knock unanswered now
+        // brings them in through a full fire, and it is answered by finding
+        // it, which is done by ear.
+        caller: {
+            from: [21, 25], every: [9, 13], first: 4, hurry: [0.15, 0.75], pose: 'lift', height: 1.9,
+            draw: { most: 0.8, fall: 0.25, hold: 0.8, rise: 0.6 }
+        }
     },
 
     // THE THREE NIGHTS (PRD 5.7, TASKS N4). For each:
@@ -1107,7 +1217,9 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         settings: 'scenexp.nightmare.settings'
     },
     settings: {
-        speed: { min: 0.5, max: 2, step: 0.1, start: 1 }
+        speed: { min: 0.5, max: 2, step: 0.1, start: 1 },
+        // The sound's volume, a share of the mix's own level.
+        volume: { min: 0, max: 1, step: 0.05, start: 1 }
     },
 
     // DUSK (PRD 4.2, night.js). Night begins to fall when the lesson is
@@ -1168,7 +1280,13 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     // and a caption `caption`. The status line speaks at most once every
     // `every` seconds, and the same words not again within `again`. A step
     // inside `near` meters is said to be close, and a knock past `far` far.
-    cues: { ahead: 30 * DEG, behind: 150 * DEG, glint: 1.4, caption: 2.6, every: 3, again: 8, near: 4, far: 25 },
+    // A caption gives way to a nearer sound's at once and to any other's
+    // after `hold` seconds. The glint of a knock that is drawing the fire
+    // down is at least `call`, and a false alarm's is `alarm` of itself.
+    cues: {
+        ahead: 30 * DEG, behind: 150 * DEG, glint: 1.4, caption: 2.6, every: 3, again: 8, near: 4, far: 25,
+        hold: 1.2, call: 0.9, alarm: 0.5
+    },
 
     // EVERY WORD A VISITOR READS OR IS READ ONCE THE NIGHT HAS BEGUN, in one
     // place, so a copy edit touches one block and one test holds the house
@@ -1218,7 +1336,7 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         // that is (store.js keeps which have been).
         tips: {
             small: 'Quick steps. That one is small and fast, and one steady look sends it back.',
-            caller: 'That knocking hurries the others. Find the one knocking and keep your light on it.',
+            knock: 'A knock draws down your fire, and they step in. Keep your light on the one knocking.',
             // The first time one of them is near and a flare is left.
             flare: {
                 desktop: 'Too close? Press F to light a flare. It stops all of them, and sends them back.',
@@ -1264,6 +1382,21 @@ export const NIGHTMARE_CONFIG = Object.freeze({
                 ahead: 'It turns back to the trees, ahead.', left: 'It turns back to the trees, on your left.',
                 right: 'It turns back to the trees, on your right.', behind: 'It turns back to the trees, behind you.'
             },
+            // The false alarms, each said to be what it is.
+            owl: {
+                ahead: 'An owl calls, ahead.', left: 'An owl calls, to your left.',
+                right: 'An owl calls, to your right.', behind: 'An owl calls, behind you.'
+            },
+            branch: {
+                ahead: 'A branch falls, ahead.', left: 'A branch falls, to your left.',
+                right: 'A branch falls, to your right.', behind: 'A branch falls, behind you.'
+            },
+            animal: {
+                ahead: 'A small animal runs off, ahead.', left: 'A small animal runs off, to your left.',
+                right: 'A small animal runs off, to your right.', behind: 'A small animal runs off, behind you.'
+            },
+            // It has no side.
+            heart: 'Your heart is beating faster. One of them is close.',
             thunder: {
                 ahead: 'Thunder, ahead.', left: 'Thunder, to your left.',
                 right: 'Thunder, to your right.', behind: 'Thunder, behind you.'
@@ -1306,6 +1439,9 @@ export const NIGHTMARE_CONFIG = Object.freeze({
             rain: 'It has started to rain. It hides their steps, and your fire burns faster.',
             dry: 'The rain has stopped.',
             stroke: 'Lightning.',
+            // The sound button, and M.
+            soundOn: 'The sound is on.',
+            soundOff: 'The sound is off.',
             dawn: 'The sky is turning gray. It is not light enough yet.',
             won: 'Morning. They cannot move now.',
             // The hour, said as it turns. `{hour}` is "11 p.m.", "1 a.m.".

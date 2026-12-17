@@ -5539,7 +5539,7 @@ html [lang="en"]
     title
       "The Tree Line | SceneXP"
     link [as="style" href="../shared/css/styles-1.0.0.min.css?v=7" rel="preload"]
-    link [as="style" href="css/experience.min.css?v=9" rel="preload"]
+    link [as="style" href="css/experience.min.css?v=10" rel="preload"]
     link [href="../lib/three/r186/three.min.js" rel="modulepreload"]
     link [href="js/main.min.js" rel="modulepreload"]
     link [href="js/config.min.js" rel="modulepreload"]
@@ -5578,9 +5578,10 @@ html [lang="en"]
     link [href="js/air.min.js" rel="modulepreload"]
     link [href="../shared/js/lightning-1.0.0.min.js" rel="modulepreload"]
     link [href="js/comfort.min.js" rel="modulepreload"]
+    link [href="js/alarms.min.js" rel="modulepreload"]
     link [href="favicon.svg?v=1" rel="icon" type="image/svg+xml"]
     link [href="../shared/css/styles-1.0.0.min.css?v=7" rel="stylesheet"]
-    link [href="css/experience.min.css?v=9" rel="stylesheet"]
+    link [href="css/experience.min.css?v=10" rel="stylesheet"]
     noscript
       link [href="../shared/css/no-js-1.0.0.min.css" rel="stylesheet"]
   body
@@ -5618,6 +5619,11 @@ html [lang="en"]
     div#night-hud.nm-hud.hidden
       button#pause-btn.nm-round.nm-pause [aria-label="Pause" type="button"]
         span.nm-bars [aria-hidden="true"]
+      button#sound-btn.nm-round.nm-sound [aria-label="Sound" aria-pressed="false" title="Sound off (M)" type="button"]
+        svg.nm-icon [aria-hidden="true" focusable="false" viewbox="0 0 24 24"]
+          path [d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z"]
+          path.nm-sound-on [d=#839f041928]
+          path.nm-sound-off [d="M16 9.5l5 5M21 9.5l-5 5"]
       p#clock.nm-clock.hidden [aria-hidden="true"]
       p#flares.nm-flares.hidden [aria-hidden="true"]
         span
@@ -5669,7 +5675,7 @@ html [lang="en"]
           li
             strong
               "Your fire"
-            "stops all of them at the edge of its light, even the ones behind you."
+            "stops all of them at the edge of its light, even the ones behind you, until something knocks."
           li
             strong
               "The fire burns down."
@@ -5741,7 +5747,7 @@ html [lang="en"]
             li
               strong
                 "Your fire"
-              "stops all of them at the edge of its light, even the ones behind you."
+              "stops all of them at the edge of its light, even the ones behind you, until something knocks."
             li
               strong
                 "The fire burns down."
@@ -5760,16 +5766,20 @@ html [lang="en"]
               "gets worse as the night goes on. Each gust of wind draws your fire's light in for a moment, and rain hides the sound of their steps."
             li
               strong
+                "A knock on wood"
+              "draws your fire down for a moment, and each of them takes a step in the dark. One of them stands off in the trees and keeps knocking. Find it and keep your light on it."
+            li
+              strong
                 "Listen."
-              "Every step they take is a crunch in the leaves, and it tells you where to point your light."
+              "Every step they take is a crunch in the leaves, and it tells you where to point your light. Some sounds are only an owl."
             li
               strong
                 "They are not all alike."
-              "A small one is quick, and one steady look sends it back. One that stands off and knocks is hurrying the others, so find it and keep your light on it."
+              "A small one is quick, and one steady look sends it back."
             li
               strong
                 "Controls."
-              "Face the fire and hold Space or the mouse button to add a log. Press E or the right mouse button to throw a burning stick where you are looking. Press F to light a flare, and B to look behind you. On a phone, each has a button."
+              "Face the fire and hold Space or the mouse button to add a log. Press E or the right mouse button to throw a burning stick where you are looking. Press F to light a flare, B to look behind you, and M to turn the sound off or on. On a phone, each has a button."
         div.nm-actions.nm-stack
           button#resume-btn.nm-primary [type="button"]
             "Resume"
@@ -5783,6 +5793,12 @@ html [lang="en"]
       div.nm-card
         h2#settings-title.nm-title
           "Settings"
+        div.nm-field
+          label.nm-label [for="volume"]
+            "Sound volume"
+            output#volume-value [for="volume"]
+              "100%"
+          input#volume.nm-slider [max="1" min="0" step="0.05" type="range" value="1"]
         div.nm-field
           label.nm-label [for="look-speed"]
             "Look speed"
@@ -6712,7 +6728,7 @@ html [lang="en"]
             li
               strong
                 "Your longest nights in The Tree Line."
-              "The Tree Line keeps the hour your longest night ended on each difficulty, just a time on its own clock such as 3:12 a.m., along with the difficulty you chose last and your settings, in your browser's local storage. The settings are the brightness, the look speed, whether looking up and down is inverted, whether sounds are shown on screen, and whether you have had its opening lesson and its three later tips. How you chose to listen is never kept: it asks on every visit. The Forget my longest nights button in its settings clears the hours on the spot."
+              "The Tree Line keeps the hour your longest night ended on each difficulty, just a time on its own clock such as 3:12 a.m., along with the difficulty you chose last and your settings, in your browser's local storage. The settings are the brightness, the sound volume, the look speed, whether looking up and down is inverted, whether sounds are shown on screen, and whether you have had its opening lesson and its three later tips. How you chose to listen is never kept: it asks on every visit. The Forget my longest nights button in its settings clears the hours on the spot."
             li
               strong
                 "Your avatar."
@@ -6762,7 +6778,7 @@ html [lang="en"]
             ". We are happy to explain anything in more detail."
           p
             em
-              "Last updated December 13, 2026."
+              "Last updated December 16, 2026."
     footer.site-footer
       div.container.site-footer-inner
         div.footer-brand

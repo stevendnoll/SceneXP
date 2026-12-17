@@ -34,6 +34,7 @@
  *                    pool with one of them stopped at its edge, the hand
  *                    with the log half way out and over the fire, the
  *                    glimpse at the loss, and the morning
+ *   knock.png        a knock drawing the fire down (TASKS N7)
  *   storm.png        the weather and the flare (TASKS N5): the stars at
  *                    home, the cloud half over them, a gust (the flames
  *                    laid over, the circle drawn in, the leaves up), the
@@ -193,7 +194,9 @@ function shoot(world, staged, w, h, { fill = true } = {}) {
     // The weather, if this frame has any: `gust` (0 to 1, in a full wind),
     // `cloud` and `rain`.
     const gust = staged.gust || 0;
-    const dip = WX.dipOf(gust, 1, C.weather.gusts);
+    // And how far a knock has the fire down, `drawn`.
+    const drawn = staged.drawn || 0;
+    const dip = 1 - (1 - WX.dipOf(gust, 1, C.weather.gusts)) * (1 - drawn);
     built.setFire(staged.fuel, { dip });
     built.setCloud(staged.cloud || 0);
     built.setTorch(staged.torch, staged.dim === undefined ? 1 : staged.dim);
@@ -221,7 +224,7 @@ function shoot(world, staged, w, h, { fill = true } = {}) {
     const dawnGain = C.night.brightness.start * C.night.dusk.sky;
     built.setMorning(staged.morning || 0);
     world.watchers.place(staged.figures);
-    world.fire.update(0, staged.fuel, { still: true, gust });
+    world.fire.update(0, staged.fuel, { still: true, gust, drawn });
     // The dust and the moths, a few seconds into their drift, lit by the
     // rule as the page lights them.
     world.air.update(3.7, {
@@ -467,6 +470,31 @@ async function drawStorm(world) {
     console.log(`storm: the stars, half clouded over / the fire in still air, in the hardest gust / the rain, the rain with the flashlight off / a flare over a ring of them, the flare overhead / three of them in the dark, the same in a stroke / the same for less motion, the stroke looking up -> ${file}`);
 }
 
+// ---- knock.png -------------------------------------------------------------------
+
+/** A knock drawing the fire down (TASKS N7): before, at its lowest, and
+ *  after, with each of them the one step nearer it lets them take. */
+async function drawKnock(world) {
+    const H = 420;
+    const w = Math.round(H * WIDE);
+    const most = C.watch.caller.draw.most;
+    const step = C.watch.step;
+    const ring = [[7.4, -24, 'stand'], [6.6, 33, 'lift'], [6.1, -50, 'tilt'], [7.9, 8, 'tilt']];
+    const stand = (nearer) => ring.map(([range, degrees, pose], i) => ({
+        x: Math.sin(degrees * DEG) * (range - nearer), z: -Math.cos(degrees * DEG) * (range - nearer), pose, leg: nearer ? 'left' : null,
+        seed: 1009 + i * 1013, size: 1, away: false
+    }));
+    const home = { ...frameOf(world, 'home'), torch: true, fuel: 0.95, pitch: -6 * DEG };
+    const cells = [
+        { ...home, figures: stand(0) },
+        { ...home, figures: stand(0), drawn: most / 2 },
+        { ...home, figures: stand(step), drawn: most },
+        { ...home, figures: stand(step) }
+    ].map((frame) => shoot(world, frame, w, H));
+    const file = await writeSheet('knock.png', cells, w, H, 2);
+    console.log(`knock: a fed fire and four of them at its edge, the fire going down / at its lowest with each a step in, the fire back -> ${file}`);
+}
+
 // ---- camp.png --------------------------------------------------------------------
 
 async function drawCamp(world) {
@@ -605,5 +633,6 @@ if (want('air')) await drawAir(world);
 if (want('dusk')) await drawDusk(world);
 if (want('play')) await drawPlay(world);
 if (want('storm')) await drawStorm(world);
+if (want('knock')) await drawKnock(world);
 if (want('full')) await drawFull(world);
 console.log(`done in ${((Date.now() - started) / 1000).toFixed(1)} s`);

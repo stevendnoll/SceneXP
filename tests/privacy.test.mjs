@@ -222,7 +222,7 @@ test('and the policy actually describes them, in words a visitor would use', () 
     // ended, the difficulty and the settings, each setting named, that the
     // way of listening is not kept, and how to clear the hours.
     expect(text).toMatch(/The Tree Line keeps the hour your longest night ended on each difficulty, just a time on its own clock/i);
-    expect(text).toMatch(/The settings are the brightness, the look speed, whether looking up and down is inverted, whether sounds are shown on screen, and whether you have had its opening lesson and its three later tips/i);
+    expect(text).toMatch(/The settings are the brightness, the sound volume, the look speed, whether looking up and down is inverted, whether sounds are shown on screen, and whether you have had its opening lesson and its three later tips/i);
     expect(text).toMatch(/How you chose to listen is never kept/i);
     expect(text).toMatch(/Forget my longest nights button in its settings/i);
 

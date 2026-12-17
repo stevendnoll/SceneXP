@@ -50,7 +50,7 @@
 
 const IDS = ['night-hud', 'look-hint', 'notice', 'status-line', 'caption', 'feed-ring', 'feed-arc', 'feed-label', 'act-btn', 'behind-btn', 'pause-btn', 'clock',
     'glint-ahead', 'glint-right', 'glint-behind', 'glint-left', 'stare-ring', 'stare-arc', 'throw-btn',
-    'flares', 'flare-btn'];
+    'flares', 'flare-btn', 'sound-btn'];
 
 /** The ring is kept this far inside the frame, as a share of it, so it is
  *  never half off the edge, and is moved only when it has moved this much. */
@@ -68,8 +68,8 @@ const GLINT_STEP = 0.02;
 
 /**
  * The HUD on a page. `doc` is the document. Returns `{ el, show, setPrompt,
- * setNotice, setFeed, setStare, setThrow, setFlares, setClock, setCues, say,
- * update }`.
+ * setNotice, setFeed, setStare, setThrow, setFlares, setSound, setClock,
+ * setCues, say, update }`.
  */
 export function createHud(doc) {
     const el = {};
@@ -79,7 +79,7 @@ export function createHud(doc) {
         label: null, night: null,
         ready: null, clock: null, status: '', glints: {},
         stare: null, stareShown: null, sx: null, sy: null, throwing: null,
-        flares: undefined, flareReady: null
+        flares: undefined, flareReady: null, sound: null
     };
     let statusFor = 0;
 
@@ -249,6 +249,21 @@ export function createHud(doc) {
     }
 
     /**
+     * Whether the sound is on. The button is a toggle, so its name stays
+     * "Sound" and its pressed state says which. (The picture on it is the
+     * stylesheet's, from the same attribute.)
+     */
+    function setSound(on) {
+        const shown = Boolean(on);
+        if (shown === last.sound) return;
+        last.sound = shown;
+        const button = el['sound-btn'];
+        if (!button) return;
+        button.setAttribute('aria-pressed', shown ? 'true' : 'false');
+        button.setAttribute('title', shown ? 'Sound on (M)' : 'Sound off (M)');
+    }
+
+    /**
      * The hour (or "Dusk", before there is one), or nothing. `share` is
      * how much of the night has gone, 0 to 1, for the line under it.
      */
@@ -305,5 +320,5 @@ export function createHud(doc) {
         if (el['status-line']) el['status-line'].textContent = '';
     }
 
-    return { el, show, setPrompt, setNotice, setFeed, setStare, setThrow, setFlares, setClock, setCues, say, update, status: () => last.status };
+    return { el, show, setPrompt, setNotice, setFeed, setStare, setThrow, setFlares, setSound, setClock, setCues, say, update, status: () => last.status };
 }

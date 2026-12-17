@@ -318,21 +318,64 @@ describe('a cue', () => {
 describe('what is heard of what happens', () => {
     const event = (type, range, degrees = 180) => ({ type, at: spot(range, degrees) });
 
+    test('A FALSE ALARM IS THE VOICE OF WHAT MADE IT, and one nobody knows is nothing', () => {
+        for (const kind of K.WOODS) expect(K.voiceFor('alarm', 14, S, { type: 'alarm', kind })).toBe(kind);
+        for (const kind of ['step', 'wolf', undefined]) expect(K.voiceFor('alarm', 14, S, { type: 'alarm', kind })).toBe(null);
+        expect(K.voiceFor('alarm', 14, S)).toBe(null);
+    });
+
+    test('THE HEART IS LOUDER AND QUICKER THE CLOSER ONE IS, and is faint where it begins', () => {
+        const H = S.heart;
+        expect(K.heartOf(H.from, H)).toEqual({ level: H.level[0], every: H.every[0] });
+        expect(K.heartOf(H.full, H).level).toBeCloseTo(H.level[1], 12);
+        expect(K.heartOf(H.full, H).every).toBeCloseTo(H.every[1], 12);
+        expect(K.heartOf(0.5, H)).toEqual(K.heartOf(H.full, H));
+        expect(K.heartOf(Infinity, H)).toEqual(K.heartOf(H.from, H));
+        let last = K.heartOf(H.from, H);
+        for (let near = H.from - 0.4; near > H.full; near -= 0.4) {
+            const now = K.heartOf(near, H);
+            expect(now.level).toBeGreaterThan(last.level);
+            expect(now.every).toBeLessThan(last.every);
+            last = now;
+        }
+        // Sixty-odd beats a minute at rest, and twice that with one at hand.
+        expect(60 / H.every[0]).toBeGreaterThan(55);
+        expect(60 / H.every[1]).toBeLessThan(140);
+        // And a share of its loudness is what a cue is made at.
+        const whole = K.cueOf('heart', null, EAR, S, { rng: still });
+        expect(whole.at).toBe(null);
+        expect(K.cueOf('heart', null, EAR, S, { rng: still, level: 0.4 }).gain).toBeCloseTo(whole.gain * 0.4, 12);
+    });
+
+    test('A KNOCK TAKES THE FIRE\'S ROAR DOWN WITH ITS LIGHT, and nothing else of the bed', () => {
+        const fed = K.bedOf({ fuel: 1, wind: 0.5 }, B);
+        const drawn = K.bedOf({ fuel: 1, wind: 0.5, drawn: C.watch.caller.draw.most }, B);
+        expect(drawn.fire).toBeLessThan(fed.fire * 0.75);
+        expect(drawn.fire).toBeGreaterThan(0);
+        expect({ ...drawn, fire: 0 }).toEqual({ ...fed, fire: 0 });
+        expect(K.bedOf({ fuel: 0.6, drawn: 0 }, B)).toEqual(K.bedOf({ fuel: 0.6 }, B));
+        // Even all the way down it is a fire that is burning.
+        expect(K.bedOf({ fuel: 1, drawn: 1 }, B).fire).toBeGreaterThan(0);
+        expect(K.bedOf({ fuel: 0, drawn: 1 }, B).fire).toBe(0);
+    });
+
     test('each thing that makes a sound has its voice, and every one of them is in the config', () => {
-        expect(K.SOUNDING).toEqual(['step', 'snap', 'knock', 'held', 'breath', 'pop', 'call', 'broke', 'thrown', 'landed', 'spent', 'thunder', 'flare-out']);
+        expect(K.SOUNDING).toEqual(['step', 'snap', 'knock', 'held', 'breath', 'pop', 'call', 'broke', 'thrown', 'landed', 'spent', 'thunder', 'flare-out', 'alarm']);
         for (const voice of Object.values(K.HEARD)) expect(S.voices[voice]).toBeDefined();
         // A caller's knock is their own voice, from where it stands.
         expect(K.HEARD.call).toBe(K.HEARD.knock);
-        // What a step can be besides itself, and what the loss asks for by
-        // name: the flashlight's switch as it fails, and one knock.
+        // What a step can be besides itself, what a false alarm can be, and
+        // what is asked for by name: the flashlight's switch as it fails,
+        // one knock, and the visitor's own heart.
         expect(K.WALKED).toEqual(['stepNear', 'stepAway', 'patter']);
-        expect(K.STAGED).toEqual(['click', 'rap']);
+        expect(K.STAGED).toEqual(['click', 'rap', 'heart']);
+        expect(K.WOODS).toEqual(Object.keys(C.alarms.kinds));
         // The visitor's own: a log going on, and a flare leaving the hand.
         // (The flashlight is on from the first moment, so its switch is not
         // heard until the loss.)
         expect(K.OWN).toEqual({ fed: { voice: 'log', at: 'fire' }, 'flare-lit': { voice: 'flare', at: null } });
         // And no voice is made that nothing asks for.
-        const asked = [...Object.values(K.HEARD), ...K.WALKED, ...K.STAGED, ...Object.values(K.OWN).map((own) => own.voice)];
+        const asked = [...Object.values(K.HEARD), ...K.WALKED, ...K.WOODS, ...K.STAGED, ...Object.values(K.OWN).map((own) => own.voice)];
         expect(Object.keys(S.voices).sort()).toEqual([...new Set(asked)].sort());
     });
 
@@ -752,7 +795,10 @@ describe('NOTHING RINGS', () => {
     test('a narrow band is over before it can be heard as a note', () => {
         // A resonant band held long is a pitch. Anything sharper than a Q
         // of 2 has died away within about a tenth of a second.
+        // THE OWL IS THE ONE THAT IS MEANT TO BE A NOTE, and says so.
+        expect(Object.keys(S.voices).filter((name) => S.voices[name].pitched)).toEqual(['owl']);
         for (const [name, spec] of Object.entries(S.voices)) {
+            if (spec.pitched) continue;
             for (const layer of spec.layers) {
                 if (layer.noise !== 'bandpass' || layer.q <= 2) continue;
                 const rings = layer.attack + (layer.hold || 0) + layer.decay * 3;
@@ -760,6 +806,34 @@ describe('NOTHING RINGS', () => {
                 expect(layer.q).toBeLessThanOrEqual(6);
             }
         }
+    });
+
+    test('THE OWL IS BREATHED AND NOT STRUCK: each note comes up softly, ends when it ends, and is low', () => {
+        for (const layer of S.voices.owl.layers) {
+            expect(layer.noise).toBe('bandpass');
+            expect(layer.attack).toBeGreaterThanOrEqual(0.04);
+            // What is left of it after it ends is gone in a fifth of a second.
+            expect(layer.decay * 3).toBeLessThan(0.2);
+            expect(layer.hz).toBeLessThan(1000);
+        }
+        // Four of them, and the third is the long one.
+        const starts = [...new Set(S.voices.owl.layers.map((layer) => layer.at || 0))];
+        expect(starts).toHaveLength(4);
+    });
+
+    test('THE THREE FALSE ALARMS CAN BE TOLD FROM A STEP by how many sounds each is, and how they go', () => {
+        const parts = (name) => new Set(S.voices[name].layers.map((one) => one.at || 0)).size;
+        for (const step of ['step', 'stepNear', 'stepAway', 'patter']) {
+            for (const kind of K.WOODS) expect(`${kind} against ${step}: ${parts(kind) > parts(step)}`).toBe(`${kind} against ${step}: true`);
+        }
+        // The small animal is many feet, each softer than the last.
+        const feet = S.voices.animal.layers;
+        expect(feet.length).toBeGreaterThanOrEqual(6);
+        for (let i = 1; i < feet.length; i++) expect(feet[i].gain).toBeLessThan(feet[i - 1].gain);
+        // The branch ends on the ground: its one low sound is near its end.
+        const low = S.voices.branch.layers.filter((one) => one.noise === 'lowpass');
+        expect(low).toHaveLength(1);
+        expect(low[0].at).toBeGreaterThan(0.5);
     });
 
     test('the knock is two knocks, a little over half a second apart, the second no louder', () => {

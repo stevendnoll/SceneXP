@@ -56,6 +56,16 @@ describe('the whole of it', () => {
         expect(el('act-btn').classList.contains('is-ready')).toBe(false);
     });
 
+    test('THE SOUND BUTTON KEEPS ITS NAME and says which way it is', () => {
+        const button = el('sound-btn');
+        hud.setSound(true);
+        expect(button.getAttribute('aria-pressed')).toBe('true');
+        expect(button.getAttribute('title')).toBe('Sound on (M)');
+        hud.setSound(false);
+        expect(button.getAttribute('aria-pressed')).toBe('false');
+        expect(button.getAttribute('title')).toBe('Sound off (M)');
+    });
+
     test('a page with none of it does not throw', () => {
         const bare = H.createHud({ getElementById: () => null });
         expect(() => {
@@ -66,6 +76,7 @@ describe('the whole of it', () => {
             bare.setStare(0.4, { x: 0.5, y: 0.4 });
             bare.setThrow(true);
             bare.setFlares(2, { ready: true });
+            bare.setSound(true);
             bare.setClock('11:10 p.m.');
             bare.setCues({ glints: { left: 1 }, caption: 'A knock on wood, to your left.' });
             bare.say('The fire is out.');

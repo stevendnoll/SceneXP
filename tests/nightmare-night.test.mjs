@@ -27,6 +27,8 @@ const W = await import('../www/nightmare/js/watchers.js');
 const F = await import('../www/nightmare/js/fire.js');
 const L = await import('../www/nightmare/js/light.js');
 
+// A night in which a fed fire holds them, knock or no knock.
+const HELD = { ...C, play: { ...C.play, calls: false } };
 const woods = buildWoods(C.woods, C.camp);
 const EASY = C.levels.easy;
 const DEG = Math.PI / 180;
@@ -330,12 +332,14 @@ describe('THE WHOLE NIGHT: ten in the evening to six in the morning', () => {
      *  light: nothing can come near, so the night's own shape is all
      *  there is to see. Every event, with the dark's clock. */
     function kept(level, seed = 5) {
+        // (With nobody's knock drawing the fire down, or a night nobody
+        // plays would end early: that is the point of it, held below.)
         const night = nightAtDark(level, { seed, lesson: false });
         const log = [];
         let guard = 0;
         while (night.phase === 'dark') {
             night.fire.fuel = 1;
-            for (const event of N.stepNight(night, sky, C, woods)) log.push({ dark: night.darkTime, event });
+            for (const event of N.stepNight(night, sky, HELD, woods)) log.push({ dark: night.darkTime, event });
             if (guard++ > 60 * 600) throw new Error('the night never ended');
         }
         return { night, log, of: (type) => log.filter((one) => one.event.type === type) };
@@ -692,7 +696,7 @@ describe('NOTHING SOUNDS THAT IS NOT THERE: every event that is heard is also dr
         // stick going out is a notice (main.js, tests/nightmare-main).
         const NOTICED = { spent: C.words.status.spent };
         for (const type of Object.keys(HEARD)) {
-            const captioned = wordsKey(type, 10, C.cues) !== null;
+            const captioned = wordsKey(type, 10, C.cues, type === 'alarm' ? { type, kind: 'owl' } : null) !== null;
             const shown = captioned || DRAWN.includes(type) || Boolean(NOTICED[type]);
             expect(`${type} is captioned or drawn: ${shown}`).toBe(`${type} is captioned or drawn: true`);
         }
@@ -1156,7 +1160,7 @@ describe('AN UNSTEADY HAND (config `tremor`): the beam shakes when one of them i
 // ---- N5: the flare, the gust and the stroke ---------------------------------------
 
 describe('A FLARE (PRD 5.5): everything is held, and then everything goes', () => {
-    const CALM = { ...C, play: { ...C.play, storm: false } };
+    const CALM = { ...C, play: { ...C.play, storm: false, calls: false } };
     const up = { yaw: 0, pitch: 1.2, act: false, nightfall: true };
     /** A dark night with figures standing where they are put, all awake and
      *  ready to step, and nobody else coming. */
@@ -1364,7 +1368,7 @@ describe('THE WEATHER IN A NIGHT (PLANNING 8)', () => {
     }
     const ACTS = C.arc.acts.map((share) => share * (C.levels.medium.dark - C.arc.dawn));
     const times = (log, type) => log.filter((event) => event.type === type).map((event) => event.dark);
-    const CALM = { ...C, play: { ...C.play, storm: false } };
+    const CALM = { ...C, play: { ...C.play, storm: false, calls: false } };
     let storm;
     beforeAll(() => { storm = whole(C); });
 
@@ -1445,7 +1449,7 @@ describe('THE WEATHER IN A NIGHT (PLANNING 8)', () => {
         };
         const cast = during(C);
         expect(cast.filter((one) => one[2] === 'coming').length).toBeGreaterThan(1);
-        expect(during(CALM)).toEqual(cast);
+        expect(during({ ...C, play: { ...C.play, storm: false } })).toEqual(cast);
         for (const type of ['gust', 'rain', 'stroke', 'thunder']) expect(calm.log.some((event) => event.type === type)).toBe(false);
         expect(calm.night.weather).toEqual({ wind: C.weather.wind.calm, rain: 0, cloud: 0 });
     });

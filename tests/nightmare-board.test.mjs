@@ -55,16 +55,24 @@ describe('the sides', () => {
 });
 
 describe('the voices on it', () => {
-    test('every voice with a place is there, each at three distances, nearest last', () => {
-        expect(B.PLACED.map((row) => row.voice)).toEqual(['step', 'stepNear', 'snap', 'knock', 'tick', 'breath', 'thunder', 'flare']);
+    test('EVERY VOICE THERE IS CAN BE PLAYED, once, nearest last', () => {
+        expect(B.PLACED.map((row) => row.voice).sort()).toEqual(Object.keys(S.voices).sort());
         for (const row of B.PLACED) {
-            expect(S.voices[row.voice]).toBeDefined();
-            expect(row.ranges).toHaveLength(3);
-            expect(row.ranges[0]).toBeGreaterThan(row.ranges[1]);
-            expect(row.ranges[1]).toBeGreaterThan(row.ranges[2]);
+            expect(row.ranges.length === 3 || row.ranges.length === 1).toBe(true);
+            for (let i = 1; i < row.ranges.length; i++) expect(row.ranges[i]).toBeLessThan(row.ranges[i - 1]);
         }
-        // The pop is the fire's own and is heard with the fire.
-        expect(B.PLACED.some((row) => row.voice === 'pop')).toBe(false);
+        // The false alarms are tried where the night makes them.
+        for (const [kind, K] of Object.entries(C.alarms.kinds)) {
+            const row = B.PLACED.find((one) => one.voice === kind);
+            expect([row.ranges[2], row.ranges[0], row.height]).toEqual([...K.range, K.height]);
+        }
+    });
+
+    test('what is in the visitor\'s own hand, or chest, has no side', () => {
+        for (const voice of ['toss', 'click', 'heart']) {
+            expect(B.PLACED.find((row) => row.voice === voice).ranges).toEqual([0]);
+            expect(B.boardSpot(voice, 90, 0)).toBe(null);
+        }
     });
 
     test('a step is tried where a step is that voice: the plain one outside the near distance, the heavy one inside', () => {
@@ -83,12 +91,35 @@ describe('the voices on it', () => {
 });
 
 describe('the pieces', () => {
-    test('there are four, each with words for its button', () => {
-        expect(B.SEQUENCES.map((one) => one.name)).toEqual(['ring', 'approach', 'stop', 'knocks']);
+    test('A KNOCK THAT DRAWS THE FIRE DOWN: the knock first and alone, and then one step from each', () => {
+        const D = C.watch.caller.draw;
+        const drawn = B.boardSequence('drawn', S);
+        expect(drawn[0]).toMatchObject({ after: 0, voice: 'knock', draws: true });
+        expect(drawn.filter((one) => one.draws)).toHaveLength(1);
+        const steps = drawn.filter((one) => one.voice === 'step');
+        expect(steps).toHaveLength(4);
+        for (const one of steps) {
+            expect(one.after).toBeGreaterThan(D.fall);
+            expect(one.after).toBeLessThan(D.fall + D.hold + D.rise);
+        }
+    });
+
+    test('WHICH ONE IS THEM: each of the false alarms, well apart, and then steps that come on', () => {
+        const tell = B.boardSequence('tell', S);
+        expect(tell.slice(0, 3).map((one) => one.voice).sort()).toEqual(Object.keys(C.alarms.kinds).sort());
+        for (let i = 1; i < 4; i++) expect(tell[i].after - tell[i - 1].after).toBeGreaterThan(2.5);
+        const steps = tell.slice(3);
+        expect(steps.every((one) => one.voice === 'step')).toBe(true);
+        const ranges = steps.map((one) => Math.hypot(one.at[0], one.at[2]));
+        for (let i = 1; i < ranges.length; i++) expect(ranges[i]).toBeLessThan(ranges[i - 1]);
+    });
+
+    test('there are six, each with words for its button', () => {
+        expect(B.SEQUENCES.map((one) => one.name)).toEqual(['ring', 'approach', 'stop', 'knocks', 'drawn', 'tell']);
         for (const one of B.SEQUENCES) {
             expect(one.label.length).toBeGreaterThan(8);
             expect(B.boardSequence(one.name, S).length).toBeGreaterThan(2);
-            expect(B.sequenceLength(one.name, S)).toBeGreaterThan(2);
+            expect(B.sequenceLength(one.name, S)).toBeGreaterThan(1.5);
         }
         expect(B.boardSequence('nothing', S)).toEqual([]);
     });
@@ -252,7 +283,8 @@ describe('the panel', () => {
         const words = buttons().map((b) => b.textContent);
         for (const side of B.SIDES) expect(words).toContain(side.name);
         for (const one of B.SEQUENCES) expect(words).toContain(one.label);
-        const distances = B.PLACED.flatMap((row) => row.ranges.map((range) => `${range} m`));
+        const distances = B.PLACED.flatMap((row) => row.ranges.filter((range) => range > 0).map((range) => `${range} m`));
+        expect(words.filter((word) => word === 'in the hand')).toHaveLength(3);
         for (const distance of distances) expect(words).toContain(distance);
         expect(words.filter((word) => / m$/.test(word))).toHaveLength(distances.length);
         for (const b of buttons()) expect(b.type).toBe('button');

@@ -131,7 +131,7 @@ export function createAudio(S, {
     let noise = null;
     const buses = {};
     let bedParts = null;
-    let bedWant = { fuel: 0, wind: 0, gust: 0, rain: 0, hush: 0, off: false };
+    let bedWant = { fuel: 0, wind: 0, gust: 0, rain: 0, hush: 0, drawn: 0, off: false };
     let bedSent = null;
     let sleepTimer = null;
     // Where the view points, as the listener was last told.
@@ -433,7 +433,8 @@ export function createAudio(S, {
         // The bed swells and settles slowly, except when it is asked to
         // stop AT ONCE (`sudden`: the moment a night is lost).
         const tau = bedWant.sudden ? S.fade : B.swell;
-        if (moved('fire')) glide(bedParts.fire.level.gain, want.fire, tau);
+        // A fire that a knock has drawn down goes as fast as it is seen to.
+        if (moved('fire')) glide(bedParts.fire.level.gain, want.fire, bedWant.drawn > 0 ? Math.min(tau, B.drawFollow) : tau);
         if (moved('insects')) glide(bedParts.insects.gain, want.insects, tau);
         if (moved('wind')) glide(bedParts.wind.gain, want.wind, tau);
         if (moved('rain')) glide(bedParts.rain.gain, want.rain, tau);
@@ -657,14 +658,14 @@ export function createAudio(S, {
 
         /** The bed's moment: how well the fire is fed, how hard the wind
          *  blows and how hard it is gusting, how heavy the rain is, how
-         *  near something is, whether it is off (the sound
-         *  board, or a night just lost), and whether it gets there at once
+         *  near something is, how far a knock has the fire down, whether it
+         *  is off (the sound board, or a night just lost), and whether it gets there at once
          *  (`sudden`) and not at its own slow pace. Cheap to call every
          *  frame. */
         bed(want) {
             bedWant = {
                 fuel: want.fuel || 0, wind: want.wind || 0, gust: want.gust || 0, rain: want.rain || 0,
-                hush: want.hush || 0, off: Boolean(want.off),
+                hush: want.hush || 0, drawn: want.drawn || 0, off: Boolean(want.off),
                 sudden: Boolean(want.sudden)
             };
             applyBed();

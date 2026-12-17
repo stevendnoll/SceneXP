@@ -48,6 +48,21 @@ export function createFire(F, logs) {
     };
 }
 
+/**
+ * HOW FAR A KNOCK HAS DRAWN THE FIRE DOWN `age` seconds after it (config
+ * `watch.caller.draw`): a share of the fire's circle, 0 to `most`, down
+ * quickly, held, and back. It moves no fuel: the fire is as well fed after
+ * it as before.
+ */
+export function drawnAt(age, D) {
+    const ease = (k) => k * k * (3 - 2 * k);
+    if (!(age >= 0)) return 0;
+    if (age < D.fall) return D.most * ease(age / D.fall);
+    if (age < D.fall + D.hold) return D.most;
+    const left = 1 - (age - D.fall - D.hold) / D.rise;
+    return left > 0 ? D.most * ease(left) : 0;
+}
+
 /** Where the fire is from the seat's eye, as a view: `{ yaw, pitch }`. */
 export function fireAim(C) {
     const at = C.fire.at;

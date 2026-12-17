@@ -72,10 +72,14 @@
  * board (board.js, fetched only then), `?stats` the readout, `?seed=` the
  * night's seed, `?lesson=off` a night without the lesson, `?level=` its
  * difficulty and `?clock=5:40` the hour its dark begins at, `?stare=off`
- * and its seven fellows a night without one of the things above, `?act=2`
+ * and its ten fellows a night without one of the things above, `?act=2`
  * or `3` a night begun in that act, `?flare` and `?flash` a night held
- * under one, and `?ending=won` or `lost` a night that is nearly over
- * (qa.js).
+ * under one, and `?ending=won` or `lost` a night that is nearly over, with
+ * `&hold` to stop at its height (qa.js).
+ *
+ * THE SOUND CAN BE TURNED OFF AND ON AGAIN MID-NIGHT (TASKS N7): the button
+ * by the pause, or M. A night begun without sound can be given it that way
+ * too, and is then played for speakers, which is right for either.
  *
  * THE USAGE PINGS AND THEIR PROOF OF WORK COME WITH THE RELEASE (N11), as
  * they did for Ember Titans: an unlisted page that nobody plays has nothing
@@ -103,12 +107,12 @@ import { partsOf, createGusts, stepGusts } from './weather.min.js';
 import { refusal } from './brands.min.js';
 import { lossAt, morningAt, glimpseFrame } from './finale.min.js';
 import { createAudio } from './audio.min.js';
-import { cueOf, nextPop, hear, createHearing } from './sound.min.js';
+import { cueOf, nextPop, hear, createHearing, heartOf } from './sound.min.js';
 import {
     createNight, advanceNight, lightState, standing, glints, staredNow, throwStick, lightFlare, settleNight, hushNow,
     anyHeld, clockAt, levelOf
 } from './night.min.js';
-import { onFire, canFeed, hasRoom } from './fire.min.js';
+import { onFire, canFeed, hasRoom, drawnAt } from './fire.min.js';
 import { createLesson, stepLesson, promptFor } from './lesson.min.js';
 import { createCues, stepCues, bearingFrom } from './cues.min.js';
 import { nearestOf } from './watchers.min.js';
@@ -157,6 +161,8 @@ const state = {
     // showing, and when on the page's clock the night was paused and the
     // status line last spoke.
     mode: 'none',
+    // The way to listen that the sound button comes back to.
+    listen: 'speakers',
     checking: false,
     pausedAt: 0,
     saidAt: -Infinity,
@@ -202,10 +208,12 @@ let lesson = null;
 let cues = null;
 let hearing = null;
 // What the sound board has asked for: the bed's state, and voices waiting
-// for their moment, each `{ at, voice, spot }` on the page's own clock.
-const board = { off: false, wind: 0, rain: 0, gusts: null, pending: [] };
-// When the fire next cracks, on the page's own clock.
+// for their moment, each `{ at, voice, spot, draws }` on the page's own clock.
+const board = { off: false, wind: 0, rain: 0, drawn: 0, drawAt: -Infinity, gusts: null, pending: [] };
+// When the fire next cracks, and the visitor's heart next beats, on the
+// page's own clock.
 let popAt = 0;
+let beatAt = 0;
 let checkTimer = null;
 let last = 0;
 let cleanupController = null;
@@ -395,6 +403,7 @@ function lightNow() {
         ...view,
         torch: staged.torch,
         fuel: staged.fuel,
+        dip: board.drawn,
         flare: staged.flare,
         sky: staged.flash ? rules.flash.level : 0
     };
@@ -484,9 +493,9 @@ function tipWords(events) {
     if (!S.metSmall && events.some((event) => event.type === 'arrived' && event.kind === 'small')) {
         S.metSmall = true;
         words = T.small;
-    } else if (!S.metCaller && events.some((event) => event.type === 'call')) {
-        S.metCaller = true;
-        words = T.caller;
+    } else if (!S.metKnock && events.some((event) => event.type === 'call')) {
+        S.metKnock = true;
+        words = T.knock;
     } else if (!S.metFlare && flareWanted()) {
         S.metFlare = true;
         words = state.mobile ? T.flare.touch : T.flare.desktop;
@@ -713,6 +722,7 @@ function startNight() {
     state.lightsOut = false;
     state.torchShare = 1;
     popAt = 0;
+    beatAt = 0;
     staged = welcomeFrame();
     applyFrame(staged);
     // Whoever is standing out there at dusk is this night's own.
@@ -723,6 +733,7 @@ function startNight() {
     state.phase = 'playing';
     showCard(null);
     hud.show(true);
+    hud.setSound(audio.isOn());
     syncSilence();
     // The press that began it is the gesture a browser wants before it
     // hands over the mouse.
@@ -735,9 +746,21 @@ function startNight() {
 function begin(mode) {
     if (state.phase !== 'welcome' || state.card !== 'welcome') return;
     setChecking(false);
+    if (mode !== 'none') state.listen = mode;
     state.mode = mode;
     audio.setMode(mode);
     startNight();
+}
+
+/** The sound, off or on again: the button, or M. The press is the gesture a
+ *  browser wants, so a night begun in silence can be given its sound. */
+function toggleSound() {
+    if (!inNight()) return;
+    const on = !audio.isOn();
+    state.mode = on ? state.listen : 'none';
+    audio.setMode(state.mode);
+    hud.setSound(on);
+    hud.say(on ? rules.words.status.soundOn : rules.words.status.soundOff);
 }
 
 /** Stop the night, or let it go on. */
@@ -834,12 +857,14 @@ const LOSS_FRAME = 1 / 30;
 function stepEnding(delta) {
     const E = rules.ending;
     state.endedFor += state.result.won ? delta : Math.min(delta, LOSS_FRAME);
+    // A local address may stop it at its height, to be looked at (`&hold`).
+    if (qa.hold) state.endedFor = Math.min(state.endedFor, heldAt());
     // A stroke that was fading goes on fading, however the night ended.
     night.flash = storm.sync(delta);
     if (state.result.won) {
         // Whatever was still in the air dies away under the morning.
         settleNight(night, delta, rules);
-        const M = morningAt(state.endedFor, E.won, { pressed: look.state.act });
+        const M = morningAt(state.endedFor, E.won, { pressed: look.state.act && !qa.hold });
         stage.setMorning(M.rise);
         if (M.card) showEnd();
         return;
@@ -854,6 +879,14 @@ function stepEnding(delta) {
     }
     setVeil(L.veil);
     if (L.card) showEnd();
+}
+
+/** The moment an ending is held at: the day fully up, or the middle of the
+ *  glimpse (and for a visitor who is shown none, the last of the light). */
+function heldAt() {
+    const E = rules.ending;
+    if (state.result.won) return E.won.rise;
+    return state.loss.glimpse ? (E.lost.glimpse[0] + E.lost.glimpse[1]) / 2 : E.lost.quiet - 0.01;
 }
 
 /** The end card, with this night's words. */
@@ -903,6 +936,7 @@ function saveSettings() {
 /** Give the settings to everything that reads them. */
 function applySettings() {
     look.configure({ speed: state.settings.speed, invert: state.settings.invert });
+    if (audio) audio.setVolume(state.settings.volume);
     stage.setBrightness(qa.brightness !== null ? qa.brightness : state.settings.brightness);
 }
 
@@ -927,9 +961,19 @@ function setLevel(level) {
     refreshWelcome();
 }
 
+/** The volume as the card shows it and as the slider says it: "55%", and
+ *  not "0.55". */
+function showVolume() {
+    const words = `${Math.round(state.settings.volume * 100)}%`;
+    setText('volume-value', words);
+    if (el.volume) el.volume.setAttribute('aria-valuetext', words);
+}
+
 /** The settings card's controls, as the settings stand. */
 function syncSettingsCard() {
     const S = state.settings;
+    if (el.volume) el.volume.value = String(S.volume);
+    showVolume();
     if (el['look-speed']) el['look-speed'].value = String(S.speed);
     if (el['invert-look']) el['invert-look'].checked = S.invert;
     if (el['show-cues']) el['show-cues'].checked = S.cues;
@@ -955,13 +999,19 @@ function closeSettings() {
 
 function installSettings(signal) {
     const on = (id, type, go) => { if (el[id]) el[id].addEventListener(type, go, { signal }); };
-    const speed = el['look-speed'];
-    if (speed) {
-        const K = rules.settings.speed;
-        speed.min = String(K.min);
-        speed.max = String(K.max);
-        speed.step = String(K.step);
+    for (const [id, K] of [['look-speed', rules.settings.speed], ['volume', rules.settings.volume]]) {
+        if (!el[id]) continue;
+        el[id].min = String(K.min);
+        el[id].max = String(K.max);
+        el[id].step = String(K.step);
     }
+    on('volume', 'input', () => {
+        // (Nothing at all is a volume, so an empty value is not read as one.)
+        state.settings.volume = Math.max(0, Math.min(1, Number(el.volume.value)));
+        applySettings();
+        showVolume();
+    });
+    on('volume', 'change', saveSettings);
     on('look-speed', 'input', () => {
         state.settings.speed = Number(el['look-speed'].value) || rules.settings.speed.start;
         applySettings();
@@ -981,7 +1031,7 @@ function installSettings(signal) {
         // The whole of it again: the kinds are explained as they are met.
         if (!state.settings.taught) {
             state.settings.metSmall = false;
-            state.settings.metCaller = false;
+            state.settings.metKnock = false;
             state.settings.metFlare = false;
         }
         saveSettings();
@@ -1072,12 +1122,18 @@ function skyNow() {
     return { wind: board.wind, gust: board.gusts ? board.gusts.share : 0, rain: board.rain, cloud: 0 };
 }
 
+/** How far a knock has the fire down this moment, 0 to 1 of its circle. */
+function drawnNow() {
+    return inNight() && !state.lightsOut ? night.drawn : board.drawn;
+}
+
 /** The sound board's own wind: gusts on the page's clock, as the night's
- *  are on the dark's. */
+ *  are on the dark's. And its own knock, drawing the fire down. */
 function blowBoard(delta) {
     const G = rules.weather.gusts;
     if (!board.gusts) board.gusts = { ...createGusts(1, G, state.seconds), share: 0 };
     board.gusts.share = board.wind > 0 ? stepGusts(board.gusts, state.seconds, delta, G).share : 0;
+    board.drawn = drawnAt(state.seconds - board.drawAt, rules.watch.caller.draw);
 }
 
 /**
@@ -1093,7 +1149,7 @@ function frameSound() {
     const quiet = lostQuiet();
     const air = skyNow();
     audio.bed({
-        fuel, wind: air.wind, gust: air.gust, rain: air.rain, off: board.off || quiet, sudden: quiet,
+        fuel, wind: air.wind, gust: air.gust, rain: air.rain, drawn: drawnNow(), off: board.off || quiet, sudden: quiet,
         hush: state.phase === 'playing' ? hushNow(night, rules) : 0
     });
     if (!audio.isOn()) {
@@ -1110,11 +1166,22 @@ function frameSound() {
         if (popAt > 0 && !board.off && !quiet && fuel > 0) audio.play([cueOf('pop', fireSpot(), listenerNow(), S)]);
         popAt = nextPop(state.seconds, fuel, Math.random, S.bed.fire.pops);
     }
+    // THE VISITOR'S HEART, with one of them close (night.js says when).
+    if (state.phase === 'playing' && night.heart) {
+        if (state.seconds >= beatAt) {
+            const heart = heartOf(nearestOf(night.figures), S.heart);
+            audio.play([cueOf('heart', null, listenerNow(), S, { level: heart.level })]);
+            beatAt = state.seconds + heart.every;
+        }
+    } else {
+        beatAt = 0;
+    }
     if (board.pending.length) {
         const due = board.pending.filter((one) => one.at <= state.seconds);
         if (due.length) {
             board.pending = board.pending.filter((one) => one.at > state.seconds);
             audio.play(due.map((one) => cueOf(one.voice, one.spot, listenerNow(), S)));
+            if (due.some((one) => one.draws)) board.drawAt = state.seconds;
         }
     }
 }
@@ -1140,7 +1207,7 @@ async function installSoundBoard() {
         onSequence(name) {
             audio.wake();
             for (const one of boardSequence(name, rules.sound)) {
-                board.pending.push({ at: state.seconds + one.after, voice: one.voice, spot: one.at });
+                board.pending.push({ at: state.seconds + one.after, voice: one.voice, spot: one.at, draws: Boolean(one.draws) });
             }
         },
         onBed(bed) {
@@ -1177,7 +1244,7 @@ export function frame(delta) {
     // drawing it in, the lean of an unsteady hand, each burning stick where
     // it lies, a flare, and the lightning at this frame's own level.
     const lit = lightNow();
-    const shimmer = fireView.update(state.seconds, fuel, { still: state.still, gust: weather.gust });
+    const shimmer = fireView.update(state.seconds, fuel, { still: state.still, gust: weather.gust, drawn: drawnNow() });
     stage.setFire(fuel, { shimmer, dip: lit.dip || 0 });
     stage.setSway(lit.sway);
     if (inNight()) {
@@ -1188,7 +1255,7 @@ export function frame(delta) {
     }
     stage.setBrands(lightFrom(lit, rules).brands);
     brandView.update(inNight() && !state.lightsOut ? night.brands : [], state.seconds, { still: state.still });
-    if (handView) handView.update(delta, { feed: state.phase === 'playing' ? night.fire.feed : 0, fed: state.fed, fuel });
+    if (handView) handView.update(delta, { feed: state.phase === 'playing' ? night.fire.feed : 0, fed: state.fed, fuel: fuel * (1 - drawnNow()) });
     state.fed = false;
     state.motes = air.update(state.seconds, lit, { still: state.still, rain: weather.rain, gust: weather.gust, delta });
     frameSound();
@@ -1249,7 +1316,7 @@ const IDS = ['game-canvas', 'veil', 'welcome-card', 'pause-card', 'settings-card
     'begin-headphones-btn', 'begin-speakers-btn', 'begin-silent-btn', 'welcome-best', 'welcome-settings-btn',
     'level-easy', 'level-medium', 'level-hard', 'level-help', 'welcome-home-link',
     'pause-words', 'resume-btn', 'restart-btn', 'pause-settings-btn', 'pause-home-link',
-    'look-speed', 'invert-look', 'show-cues', 'teach-again', 'forget-btn', 'forget-status', 'settings-done-btn',
+    'volume', 'volume-value', 'sound-btn', 'look-speed', 'invert-look', 'show-cues', 'teach-again', 'forget-btn', 'forget-status', 'settings-done-btn',
     'end-eyebrow', 'end-title', 'end-words', 'end-best', 'again-btn', 'end-share-btn', 'end-share-status',
     'end-level-btn', 'end-home-link', 'pause-btn', 'act-btn', 'behind-btn', 'throw-btn', 'flare-btn'];
 
@@ -1278,7 +1345,8 @@ async function init() {
     const B = CONFIG.night.brightness;
     store = createStore(CONFIG.storage, {
         speed: CONFIG.settings.speed,
-        brightness: { min: B.least, max: B.most, step: B.step, start: B.start }
+        brightness: { min: B.least, max: B.most, step: B.step, start: B.start },
+        volume: CONFIG.settings.volume
     }, CONFIG.arc.clock);
     state.settings = store.settings();
     state.level = qa.level || store.level() || 'easy';
@@ -1342,6 +1410,7 @@ async function init() {
         ear: { x: 0, y: rules.seat.eyeHeight, z: 0 },
         fire: fireSpot()
     });
+    audio.setVolume(state.settings.volume);
     if (qa.listen && held) audio.setMode(qa.listen, { chosen: false });
     // A tab nobody is looking at makes no sound, and its night waits.
     document.addEventListener('visibilitychange', () => {
@@ -1359,6 +1428,12 @@ async function init() {
     press('begin-speakers-btn', () => begin('speakers'));
     press('begin-silent-btn', () => begin('none'));
     press('pause-btn', () => setPaused(true));
+    press('sound-btn', toggleSound);
+    document.addEventListener('keydown', (event) => {
+        // (Not Command and M, which is the browser's.)
+        if (event.code !== 'KeyM' || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+        toggleSound();
+    }, { signal });
     press('resume-btn', () => setPaused(false));
     press('restart-btn', () => { if (state.phase === 'paused' && state.card === 'pause') startNight(); });
     press('again-btn', () => { if (state.phase === 'over') startNight(); });
@@ -1419,6 +1494,7 @@ export function getState() {
         pile: woodsView ? woodsView.logs() : 0,
         settings: state.settings ? { ...state.settings } : null,
         result: state.result ? { ...state.result } : null,
+        endedFor: state.endedFor,
         record: state.record ? { ...state.record } : null,
         share: state.share,
         mobile: state.mobile,
@@ -1442,7 +1518,7 @@ export function getState() {
             seed: night.seed, lesson: night.lesson, level: night.level, act: night.act, clock: clockAt(night, rules),
             fuel: night.fire.fuel, logs: night.fire.logs, feed: night.fire.feed, owed: night.fire.owed,
             sway: { ...night.sway },
-            weather: { ...night.weather }, gust: night.gust, dip: night.dip, flash: night.flash,
+            weather: { ...night.weather }, gust: night.gust, dip: night.dip, drawn: night.drawn, heart: night.heart, flash: night.flash,
             strokes: night.strokes.length, thunder: night.thunder.length,
             flares: night.flares, flare: night.flare ? { ...night.flare } : null,
             brands: night.brands.map((brand) => ({ x: brand.x, z: brand.z, landed: brand.landed, left: brand.left })),
@@ -1498,9 +1574,12 @@ function dispose() {
     board.off = false;
     board.wind = 0;
     board.rain = 0;
+    board.drawn = 0;
+    board.drawAt = -Infinity;
     board.gusts = null;
     board.pending = [];
     popAt = 0;
+    beatAt = 0;
 }
 
 // ---- Boot -------------------------------------------------------------------
@@ -1553,5 +1632,5 @@ export const __test__ = {
     hasWebGL, dispose, begin, setPaused, stage: () => stage, woods: () => woods, look: () => look, audio: () => audio,
     night: () => night, lesson: () => lesson, store: () => store, woodsView: () => woodsView,
     watchers: () => watchers, brandView: () => brandView, handView: () => handView, rules: () => rules,
-    stormView: () => storm, flareView: () => flareView, air: () => air
+    fireView: () => fireView, stormView: () => storm, flareView: () => flareView, air: () => air
 };

@@ -35,17 +35,32 @@ export const SIDES = Object.freeze([
     { name: 'ahead left', degrees: -45 }
 ]);
 
-/** The voices that have a place, each with the three distances it is
- *  tried at, in meters, and the height it is made at. */
+/** EVERY VOICE THERE IS (TASKS N7), each with the distances it is tried at,
+ *  in meters, and the height it is made at. One whose only distance is 0 is
+ *  in the visitor's own hand or chest, and has no side. */
 export const PLACED = Object.freeze([
     { voice: 'step', ranges: [25, 12, 5], height: 0.05 },
     { voice: 'stepNear', ranges: [3.5, 2.5, 1.5], height: 0.05 },
     { voice: 'snap', ranges: [25, 12, 5], height: 0.1 },
+    { voice: 'stepAway', ranges: [25, 12, 5], height: 0.05 },
+    { voice: 'patter', ranges: [25, 12, 5], height: 0.05 },
     { voice: 'knock', ranges: [40, 20, 8], height: 1.4 },
+    { voice: 'creak', ranges: [25, 12, 5], height: 1.7 },
     { voice: 'tick', ranges: [25, 12, 5], height: 1.6 },
     { voice: 'breath', ranges: [3, 2, 1.2], height: 1.7 },
     { voice: 'thunder', ranges: [75, 45, 30], height: 20 },
-    { voice: 'flare', ranges: [25, 5, 1], height: 1.1 }
+    { voice: 'flare', ranges: [25, 5, 1], height: 1.1 },
+    { voice: 'owl', ranges: [40, 33, 26], height: 8 },
+    { voice: 'branch', ranges: [30, 22, 14], height: 2 },
+    { voice: 'animal', ranges: [16, 13, 10], height: 0.1 },
+    { voice: 'land', ranges: [11, 8, 4], height: 0.2 },
+    { voice: 'hiss', ranges: [11, 8, 4], height: 0.2 },
+    { voice: 'log', ranges: [1.8], height: 0.35 },
+    { voice: 'pop', ranges: [1.8], height: 0.35 },
+    { voice: 'rap', ranges: [1.3], height: 1.5 },
+    { voice: 'toss', ranges: [0], height: 1 },
+    { voice: 'click', ranges: [0], height: 1 },
+    { voice: 'heart', ranges: [0], height: 1 }
 ]);
 
 /** The pieces to listen to. */
@@ -53,7 +68,9 @@ export const SEQUENCES = Object.freeze([
     { name: 'ring', label: 'A step from each of eight sides' },
     { name: 'approach', label: 'Steps coming, from behind' },
     { name: 'stop', label: 'Steps, then the light lands' },
-    { name: 'knocks', label: 'A knock, and two answers' }
+    { name: 'knocks', label: 'A knock, and two answers' },
+    { name: 'drawn', label: 'A knock that draws the fire down' },
+    { name: 'tell', label: 'An owl, an animal, a branch, then one of them' }
 ]);
 
 /** How high a voice is made, in meters. */
@@ -63,8 +80,9 @@ export function heightOf(voice) {
 }
 
 /** Where a voice is made: `degrees` round from home and `range` meters
- *  out, as [x, y, z]. */
+ *  out, as [x, y, z], or null for one that is in the hand. */
 export function boardSpot(voice, degrees, range) {
+    if (!(range > 0)) return null;
     const ground = pointAt(degrees * DEG, range);
     return [ground.x, heightOf(voice), ground.z];
 }
@@ -76,8 +94,8 @@ function stepAt(range, S) {
 
 /**
  * A piece, as what is made and when: `[{ after, voice, at }]`, `after` in
- * seconds from its start and `at` a place in the world. `S` is the config's
- * `sound`.
+ * seconds from its start and `at` a place in the world. One marked `draws`
+ * draws the fire down as it sounds. `S` is the config's `sound`.
  */
 export function boardSequence(name, S) {
     const out = [];
@@ -104,6 +122,18 @@ export function boardSequence(name, S) {
         add(0, 'knock', -45, 40);
         add(2.6, 'knock', 135, 30);
         add(5.6, 'knock', 180, 8);
+    } else if (name === 'drawn') {
+        // From the trees to the right. The fire goes down, four of them
+        // take the one step it lets them, and the light comes back on them.
+        add(0, 'knock', 90, 23);
+        out[0].draws = true;
+        [[0.45, 160], [0.62, -120], [0.8, 75], [0.97, -30]].forEach(([after, degrees]) => add(after, 'step', degrees, 6));
+        add(1.6, 'tick', 160, 6);
+    } else if (name === 'tell') {
+        add(0, 'owl', -70, 32);
+        add(4, 'animal', 60, 13);
+        add(7, 'branch', 130, 20);
+        for (let i = 0; i < 4; i++) add(10.5 + i * 0.9, 'step', -150, 12 - i * 0.75);
     }
     return out;
 }
@@ -213,7 +243,8 @@ export function installBoard({ doc, mode = 'none', onMode, onVoice, onSequence, 
         const line = row(one.voice);
         for (const range of one.ranges) {
             // Three rows have a "12 m": each button also says whose it is.
-            button(line, `${range} m`, () => onVoice(one.voice, side, range)).setAttribute('aria-label', `${one.voice}, ${range} m`);
+            const words = range > 0 ? `${range} m` : 'in the hand';
+            button(line, words, () => onVoice(one.voice, side, range)).setAttribute('aria-label', `${one.voice}, ${words}`);
         }
     }
     doc.body.appendChild(panel);

@@ -48,7 +48,10 @@
  *   ?hand=off         a log goes on with no hand seen
  *   ?flares=off       no flares to light
  *   ?storm=off        calm air all night: no wind, rain or lightning
- *   ?play=off         all eight off at once: the night as it was
+ *   ?calls=off        a knock hurries them and leaves the fire alone
+ *   ?alarms=off       no owl, no branch, no small animal
+ *   ?heart=off        no heartbeat
+ *   ?play=off         all eleven off at once: the night as it was
  *
  * AND THE STORM'S (TASKS N5), for a look or a capture:
  *
@@ -68,6 +71,9 @@
  *   ?ending=lost      begin at 3:10 with the fire out and no lesson, so
  *                     the loss is seen: sit still, and one of them walks
  *                     in from behind
+ *   &hold             with either, the ending stops at its height and
+ *                     stays: the morning fully up with no card over it and
+ *                     the view free, or the one at the seat in the light
  *
  * (The runner-up figure, a mannequin, was drawn beside the carving in N0's
  * stills, and Steve approved the look with the carving in it. It has no
@@ -117,16 +123,19 @@ export const NO_QA = Object.freeze({
     // What a visitor can do about them, each on unless turned off, and an
     // ending to go straight to: 'won' or 'lost'.
     play: Object.freeze({
-        stare: true, kinds: true, brands: true, tremor: true, posts: true, hand: true, flares: true, storm: true
+        stare: true, kinds: true, brands: true, tremor: true, posts: true, hand: true, flares: true, storm: true, calls: true,
+        alarms: true, heart: true
     }),
     ending: null,
+    // Whether that ending stops at its height and stays there (TASKS N7).
+    hold: false,
     // The act to begin in, 1 to 3, and whether a flare or a stroke of
     // lightning is held over the night (TASKS N5).
     act: null, flare: false, flash: false
 });
 
 /** The switches of config `play`, by name. */
-export const PLAY = Object.freeze(['stare', 'kinds', 'brands', 'tremor', 'posts', 'hand', 'flares', 'storm']);
+export const PLAY = Object.freeze(['stare', 'kinds', 'brands', 'tremor', 'posts', 'hand', 'flares', 'storm', 'calls', 'alarms', 'heart']);
 
 const LISTEN = ['headphones', 'speakers'];
 
@@ -199,6 +208,7 @@ export function qaOptions(search, config) {
     const ending = params.get('ending');
     if (ending === 'won' || ending === 'lost') {
         out.ending = ending;
+        out.hold = params.has('hold');
         // On the night's clock, where an hour is under a minute: twenty
         // minutes to six is half a minute before first light, and ten
         // past three leaves time for one of them to walk in.

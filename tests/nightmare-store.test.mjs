@@ -15,7 +15,7 @@ const S = await import('../www/nightmare/js/store.js');
 const KEYS = C.storage;
 const CLOCK = C.arc.clock;
 const B = C.night.brightness;
-const LIMITS = { speed: C.settings.speed, brightness: { min: B.least, max: B.most, step: B.step, start: B.start } };
+const LIMITS = { speed: C.settings.speed, brightness: { min: B.least, max: B.most, step: B.step, start: B.start }, volume: C.settings.volume };
 
 /** A storage that is a plain object, and counts what is written. */
 function fakeStorage(start = {}) {
@@ -42,7 +42,7 @@ describe('where it is kept', () => {
         // What is kept besides the settings a visitor sets: that the lesson
         // has been had, and which kinds have been met and so explained.
         expect(Object.keys(S.defaultSettings(LIMITS)).sort())
-            .toEqual(['brightness', 'cues', 'invert', 'metCaller', 'metFlare', 'metSmall', 'speed', 'taught']);
+            .toEqual(['brightness', 'cues', 'invert', 'metFlare', 'metKnock', 'metSmall', 'speed', 'taught', 'volume']);
     });
 
     test('nothing is written until there is something to keep', () => {
@@ -79,15 +79,16 @@ describe('the difficulty chosen last', () => {
 describe('the settings', () => {
     test('a visitor with nothing kept gets the page as it is made', () => {
         expect(store(fakeStorage()).settings()).toEqual({
-            speed: C.settings.speed.start, invert: false, cues: true, brightness: B.start, taught: false,
-            metSmall: false, metCaller: false, metFlare: false
+            speed: C.settings.speed.start, invert: false, cues: true, brightness: B.start, volume: 1, taught: false,
+            metSmall: false, metKnock: false, metFlare: false
         });
         expect(C.settings.speed).toEqual({ min: 0.5, max: 2, step: 0.1, start: 1 });
+        expect(C.settings.volume).toEqual({ min: 0, max: 1, step: 0.05, start: 1 });
     });
 
     test('they come back as they were kept', () => {
         const storage = fakeStorage();
-        const wanted = { speed: 1.4, invert: true, cues: false, brightness: 1.35, taught: true, metSmall: true, metCaller: false, metFlare: true };
+        const wanted = { speed: 1.4, invert: true, cues: false, brightness: 1.35, volume: 0.45, taught: true, metSmall: true, metKnock: false, metFlare: true };
         expect(store(storage).setSettings(wanted)).toBe(true);
         expect(store(storage).settings()).toEqual(wanted);
         expect(storage.writes).toEqual([KEYS.settings]);
@@ -99,6 +100,11 @@ describe('the settings', () => {
         expect(clean({ speed: 99, brightness: -4 })).toMatchObject({ speed: C.settings.speed.max, brightness: B.least });
         expect(clean({ speed: 1.234, brightness: 1.3333 })).toMatchObject({ speed: 1.2, brightness: 1.35 });
         expect(clean({ speed: '1.5' }).speed).toBe(1.5);
+        // Silence is a volume like any other, and is kept as one.
+        expect(clean({ volume: 0 }).volume).toBe(0);
+        expect(clean({ volume: 7 }).volume).toBe(1);
+        expect(clean({ volume: -1 }).volume).toBe(0);
+        expect(clean({ volume: 'loud' }).volume).toBe(1);
         // Not a number at all: the page's own.
         for (const bad of ['fast', null, NaN, Infinity, true, '', ' ', {}, [], [1.5]]) {
             expect(`${JSON.stringify(bad)}: ${clean({ speed: bad }).speed}`).toBe(`${JSON.stringify(bad)}: ${made.speed}`);
@@ -107,11 +113,14 @@ describe('the settings', () => {
         expect(clean({ invert: 'yes', cues: 0, taught: 'true' })).toEqual(made);
         expect(clean({ invert: true, cues: false, taught: true })).toMatchObject({ invert: true, cues: false, taught: true });
         // The kinds that have been met are switches like any other.
-        expect(clean({ metSmall: 1, metCaller: 'yes', metFlare: 'true' })).toEqual(made);
-        expect(clean({ metSmall: true, metCaller: true, metFlare: true })).toMatchObject({ metSmall: true, metCaller: true, metFlare: true });
+        expect(clean({ metSmall: 1, metKnock: 'yes', metFlare: 'true' })).toEqual(made);
+        expect(clean({ metSmall: true, metKnock: true, metFlare: true })).toMatchObject({ metSmall: true, metKnock: true, metFlare: true });
         // Settings kept before there were kinds are read as nobody met.
         expect(clean({ speed: 1.5, invert: true, cues: true, brightness: 1, taught: true }))
-            .toMatchObject({ taught: true, metSmall: false, metCaller: false });
+            .toMatchObject({ taught: true, metSmall: false, metKnock: false, volume: 1 });
+        // One told what a knock did before it drew the fire down is told
+        // again: that was another thing to know.
+        expect(clean({ taught: true, metCaller: true })).toEqual({ ...made, taught: true });
         // Nothing rides along that is not a setting.
         expect(Object.keys(clean({ speed: 1, onload: 'alert(1)', __proto__: { admin: true } })).sort()).toEqual(Object.keys(made).sort());
         for (const junk of [null, undefined, 'settings', 7, [], [1, 2]]) expect(clean(junk)).toEqual(made);

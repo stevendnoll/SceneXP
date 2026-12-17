@@ -55,12 +55,13 @@
 
 import { seeded } from './woods.min.js';
 import { figureLightWith, figureBeamWith, lightFrom, held } from './light.min.js';
-import { createFire, stepFire, onFire } from './fire.min.js';
-import { createWatcher, stepWatchers, nearestOf, hushOf, kindOf, postSpots, driveBack } from './watchers.min.js';
+import { createFire, stepFire, onFire, drawnAt } from './fire.min.js';
+import { createWatcher, stepWatchers, nearestOf, hushOf, kindOf, postSpots, driveBack, stir } from './watchers.min.js';
 import { throwBrand, stepBrands, burning } from './brands.min.js';
 import { createFlare, flareShare, flareRefusal, burnFlare } from './flares.min.js';
 import { stillAir, weatherAt, createGusts, stepGusts, dipOf, strokesOf, strokeFalls, inPicture } from './weather.min.js';
 import { createGovernor, askFlash } from './comfort.min.js';
+import { createAlarms, stepAlarms } from './alarms.min.js';
 
 /** The fixed step, in seconds, and the most of them taken in one frame. */
 export const STEP = 1 / 60;
@@ -135,9 +136,22 @@ export function createNight(C, level = 'easy', { seed = 1, lesson = true, from =
         weather: stillAir(C.weather),
         gust: 0,
         dip: 0,
+        // How far a knock has drawn the fire down, 0 to 1 of its circle, and
+        // the seconds since each that still does (fire.js `drawnAt`).
+        drawn: 0,
+        draws: [],
         gusts: null,
         strokes: [],
         thunder: [],
+        // THE FALSE ALARMS to come (alarms.js), how long since any of them
+        // last made a sound, and until when none of them may.
+        alarms: null,
+        quiet: 0,
+        holdTill: 0,
+        // Whether the visitor's heart can be heard, and when that was last
+        // told of.
+        heart: false,
+        heartTold: -Infinity,
         // How bright the sky is with lightning, 0 to 1, as it is drawn.
         flash: 0,
         // Every large flash asks here first (comfort.js).
@@ -162,7 +176,7 @@ export function lightState(night, view, C = null) {
     const bolt = night.flash > 0 && C ? C.flash.level * night.flash : 0;
     return {
         yaw: view.yaw, pitch: view.pitch, sway: night.sway, torch: night.torch, fuel: night.fire.fuel,
-        dip: night.dip, flare: C ? flareNow(night, C) : 0, brands: burning(night.brands), sky: Math.max(day, bolt)
+        dip: 1 - (1 - night.dip) * (1 - night.drawn), flare: C ? flareNow(night, C) : 0, brands: burning(night.brands), sky: Math.max(day, bolt)
     };
 }
 
@@ -338,6 +352,60 @@ function stepFlare(night, dt, C, events) {
     if (burned.out) night.flare = null;
 }
 
+/**
+ * A KNOCK DRAWS THE FIRE DOWN, from this moment. It is a change to the
+ * whole picture, so it is counted as one (comfort.js). It is the rule's own
+ * light and is never refused: the lightning is what gives way.
+ */
+function drawFire(night, C) {
+    night.draws.push(0);
+    askFlash(night.governor, night.time, 'visitor', C.comfort);
+}
+
+/** The sounds that are theirs: what a false alarm keeps clear of. */
+const THEIRS = Object.freeze(['step', 'knock', 'call', 'turned', 'breath']);
+
+/** A false alarm, if one is due and nobody is making a sound, and then none
+ *  of them does for a moment after it. */
+function ring(night, C, events) {
+    const A = C.alarms;
+    if (!night.alarms) night.alarms = createAlarms(night.seed, A, night.darkTime);
+    const alarm = stepAlarms(night.alarms, {
+        time: night.darkTime, act: night.act, quiet: night.quiet,
+        figures: night.figures.filter((figure) => figure.state !== 'waiting')
+    }, A);
+    if (!alarm) return;
+    night.holdTill = night.darkTime + A.clear;
+    events.push(alarm);
+}
+
+/** The visitor's heart: heard once one of them is inside `from` meters, and
+ *  until none is inside `till`. It is told of as it begins, and not again
+ *  for a while. */
+function beat(night, nearest, C, events) {
+    const H = C.sound.heart;
+    const was = night.heart;
+    night.heart = nearest < (was ? H.till : H.from);
+    if (!night.heart || was || night.time - night.heartTold < H.again) return;
+    night.heartTold = night.time;
+    events.push({ type: 'heart', distance: nearest });
+}
+
+/** Seconds until the fire is back from the last knock, or 0. */
+function drawnFor(night, C) {
+    if (!night.draws.length) return 0;
+    const D = C.watch.caller.draw;
+    return D.fall + D.hold + D.rise - Math.min(...night.draws);
+}
+
+/** The knocks that still have the fire down, one step on. Two at once are
+ *  no deeper than one. */
+function stepDraws(night, dt, C) {
+    const D = C.watch.caller.draw;
+    night.draws = night.draws.map((age) => age + dt).filter((age) => age < D.fall + D.hold + D.rise);
+    night.drawn = night.draws.reduce((most, age) => Math.max(most, drawnAt(age, D)), 0);
+}
+
 /** What is left over when a night is won: a flare goes on burning down, and
  *  drives nobody, since the morning has them, and a gust blows itself out. */
 export function settleNight(night, dt, C) {
@@ -345,6 +413,7 @@ export function settleNight(night, dt, C) {
     const left = Math.max(0, 1 - dt / C.weather.settle);
     night.gust *= left;
     night.dip *= left;
+    night.drawn *= left;
 }
 
 /**
@@ -452,9 +521,15 @@ export function stepNight(night, input, C, woods) {
                 height: A.knock.height
             });
         }
-        while (night.knocks.length && night.darkTime >= night.knocks[0].at) {
+        while (night.knocks.length && night.darkTime >= night.knocks[0].at && night.darkTime >= night.holdTill) {
             const K = night.knocks.shift();
             events.push({ type: 'knock', at: [Math.sin(K.bearing) * K.range, K.height, -Math.cos(K.bearing) * K.range] });
+            // EVERY KNOCK DOES THE SAME THING, whoever made it. So the first
+            // of the night, with nobody yet near, shows what one does.
+            if (C.play && C.play.calls) {
+                drawFire(night, C);
+                stir(night.figures, null, true, night.rng, C.watch.caller);
+            }
         }
         const hour = Math.floor(clockAt(night, C) / 60);
         if (hour !== night.hour) {
@@ -472,6 +547,7 @@ export function stepNight(night, input, C, woods) {
     if (night.phase === 'dark') {
         if (P.storm) stepWeather(night, input, dt, C, woods, events);
         stepFlare(night, dt, C, events);
+        stepDraws(night, dt, C);
     }
     const faster = night.phase === 'dark' ? burnFasterAt(night.darkTime, L, A) : 1;
     for (const event of stepFire(night.fire, { act: Boolean(input.act), onFire: onFire(view, C) }, dt, C.fuel, { burn: L.burn, faster })) {
@@ -479,18 +555,25 @@ export function stepNight(night, input, C, woods) {
     }
     for (const event of stepBrands(night.brands, dt, C)) events.push(event);
     // AN UNSTEADY HAND, with one of them close. Part of the light, below.
+    const nearest = night.phase === 'dark' ? nearestOf(night.figures) : Infinity;
     const shaking = P.tremor && C.tremor && !input.still && night.phase === 'dark';
-    night.sway = shaking ? tremorOf(nearestOf(night.figures), night.time, C.tremor) : { x: 0, y: 0 };
+    night.sway = shaking ? tremorOf(nearest, night.time, C.tremor) : { x: 0, y: 0 };
+    if (P.heart) beat(night, nearest, C, events);
 
     if (night.phase === 'dark') {
         // The light as it is this moment, worked out once for all of them.
         const lit = lightFrom(lightState(night, view, C), C);
+        night.quiet = events.some((event) => THEIRS.includes(event.type)) ? 0 : night.quiet + dt;
+        if (P.alarms) ring(night, C, events);
         const moved = stepWatchers(night.figures, {
             time: night.darkTime,
             lightOn: (spot) => figureLightWith(spot, lit, C, woods),
             beamOn: (spot) => figureBeamWith(spot, lit, C, woods),
             dark: (level) => !held(level, C),
             stare: Boolean(P.stare) && input.stare !== false,
+            draws: Boolean(P.calls),
+            drawnFor: drawnFor(night, C),
+            hold: night.darkTime < night.holdTill,
             stepEvery: stepEveryAt(night, C),
             stopAt: stopAtFor(night, C),
             nerve: C.watch.nerveByAct[night.act],
@@ -498,6 +581,8 @@ export function stepNight(night, input, C, woods) {
         }, dt, C, woods);
         for (const event of moved) {
             events.push(event);
+            if (THEIRS.includes(event.type)) night.quiet = 0;
+            if (event.type === 'call' && P.calls) drawFire(night, C);
             if (event.type === 'caught') {
                 night.phase = 'lost';
                 night.caught = { id: event.id, at: event.at };

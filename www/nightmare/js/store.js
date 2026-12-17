@@ -7,7 +7,7 @@
  *   the longest night on each difficulty   (an hour on the night's clock,
  *                                           and nothing else)
  *   the difficulty chosen last
- *   the settings                           (brightness, look speed,
+ *   the settings                           (brightness, volume, look speed,
  *                                           inverted look, sounds shown on
  *                                           screen, and whether the lesson
  *                                           has been had)
@@ -57,20 +57,23 @@ function onStep(raw, { min, max, step }) {
 
 /**
  * The settings a visitor has not touched. `limits` is
- * `{ speed: { min, max, step, start }, brightness: { min, max, step, start } }`.
+ * `{ speed, brightness, volume }`, each `{ min, max, step, start }`.
  */
 export function defaultSettings(limits) {
     return {
-        speed: limits.speed.start, invert: false, cues: true, brightness: limits.brightness.start, taught: false,
+        speed: limits.speed.start, invert: false, cues: true, brightness: limits.brightness.start,
+        volume: limits.volume.start, taught: false,
         // Which kinds have been met, and so explained, and whether the
         // first flare has been told of (config `words.tips`).
-        metSmall: false, metCaller: false, metFlare: false
+        // (`metKnock` was `metCaller` until a knock drew the fire down,
+        // TASKS N7: it is worth telling again.)
+        metSmall: false, metKnock: false, metFlare: false
     };
 }
 
 /**
- * Stored settings as real ones: a look speed and a brightness inside their
- * limits and on their steps, and six plain switches. Anything missing or
+ * Stored settings as real ones: a look speed, a brightness and a volume
+ * inside their limits and on their steps, and six plain switches. Anything missing or
  * mangled is its default.
  */
 export function cleanSettings(raw, limits) {
@@ -80,7 +83,9 @@ export function cleanSettings(raw, limits) {
     if (speed !== null) out.speed = speed;
     const brightness = onStep(raw.brightness, limits.brightness);
     if (brightness !== null) out.brightness = brightness;
-    for (const key of ['invert', 'cues', 'taught', 'metSmall', 'metCaller', 'metFlare']) {
+    const volume = onStep(raw.volume, limits.volume);
+    if (volume !== null) out.volume = volume;
+    for (const key of ['invert', 'cues', 'taught', 'metSmall', 'metKnock', 'metFlare']) {
         if (typeof raw[key] === 'boolean') out[key] = raw[key];
     }
     return out;

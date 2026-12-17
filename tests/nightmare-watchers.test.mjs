@@ -24,7 +24,8 @@ const C = { ...quick, levels: { ...BASE.levels, easy: { ...BASE.levels.easy, arr
 const CAST = quick;
 // In still air the fire's circle is only ever drawn in by the fire. (What
 // a gust does to it is in tests/nightmare-night.)
-const CALM = { ...C, play: { ...C.play, storm: false } };
+// And a knock's doing is in tests/nightmare-knock.
+const CALM = { ...C, play: { ...C.play, storm: false, calls: false } };
 // And with everybody arriving in the first half minute, where only WHERE
 // they come from is in question: each is still far out when the next comes.
 const SOON = { ...quick, levels: { ...BASE.levels, easy: { ...BASE.levels.easy, arrivals: [0.1, 4, 8, 12, 16, 20] } } };

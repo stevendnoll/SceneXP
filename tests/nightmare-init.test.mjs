@@ -569,7 +569,7 @@ describe('the page', () => {
         expect(first).toHaveLength(5);
         // What the flashlight does, and what keeping it there does.
         expect(first[0]).toBe('Your flashlight stops the one it is pointed at. Keep it on one and it gives up and goes back to the trees for a while.');
-        expect(first[1]).toBe('Your fire stops all of them at the edge of its light, even the ones behind you.');
+        expect(first[1]).toBe('Your fire stops all of them at the edge of its light, even the ones behind you, until something knocks.');
         expect(first[2]).toMatch(/^The fire burns down\. .*keep adding wood\. If it goes out, your flashlight is all you have\.$/);
         // The stick, and that it is a trade.
         expect(first[3]).toBe('A burning stick thrown from the fire holds them back wherever it lands, for a while. It costs a little of your fire.');
@@ -581,12 +581,13 @@ describe('the page', () => {
         // The pause card has the same five, word for word, and then the
         // weather, how to find them, that they are not all alike, and every control.
         const all = lines(pause);
-        expect(all).toHaveLength(9);
+        expect(all).toHaveLength(10);
         expect(all.slice(0, 5)).toEqual(first);
         expect(all[5]).toMatch(/^The weather gets worse as the night goes on\. .*gust of wind draws your fire's light in.*rain hides the sound of their steps\.$/);
-        expect(all[6]).toMatch(/^Listen\. Every step they take is a crunch in the leaves/);
-        expect(all[7]).toBe('They are not all alike. A small one is quick, and one steady look sends it back. One that stands off and knocks is hurrying the others, so find it and keep your light on it.');
-        expect(all[8]).toBe('Controls. Face the fire and hold Space or the mouse button to add a log. Press E or the right mouse button to throw a burning stick where you are looking. Press F to light a flare, and B to look behind you. On a phone, each has a button.');
+        expect(all[6]).toBe('A knock on wood draws your fire down for a moment, and each of them takes a step in the dark. One of them stands off in the trees and keeps knocking. Find it and keep your light on it.');
+        expect(all[7]).toMatch(/^Listen\. Every step they take is a crunch in the leaves.* Some sounds are only an owl\.$/);
+        expect(all[8]).toBe('They are not all alike. A small one is quick, and one steady look sends it back.');
+        expect(all[9]).toBe('Controls. Face the fire and hold Space or the mouse button to add a log. Press E or the right mouse button to throw a burning stick where you are looking. Press F to light a flare, B to look behind you, and M to turn the sound off or on. On a phone, each has a button.');
         expect(pause).toMatch(/<details class="nm-details">\s*<summary>How this works<\/summary>/);
         // No line of it has an em-dash or a semicolon, as everywhere, and
         // none of them names what is out there.
@@ -666,8 +667,10 @@ describe('the page', () => {
         // What is kept can be forgotten, and it says when it has been.
         expect(card).toMatch(/<button id="forget-btn" class="nm-quiet" type="button">Forget my longest nights<\/button>/);
         expect(card).toContain('<p id="forget-status" class="nm-help" role="status" aria-live="polite"></p>');
-        // Volume and the gentle night are not built, so they are not offered.
-        expect(card).not.toMatch(/volume|gentle/i);
+        // The volume, said as a share and not as a fraction.
+        expect(card).toMatch(/<label for="volume" class="nm-label">Sound volume <output id="volume-value" for="volume">100%<\/output><\/label>/);
+        // The gentle night is not built, so it is not offered.
+        expect(card).not.toMatch(/gentle/i);
     });
 
     test('THE END CARD has one filled button, to try again, and its result is the card\'s name', () => {
@@ -831,6 +834,8 @@ describe('the page', () => {
 
     test('over the night there is a pause button with a name, a caption and glints for the eye only, and two polite lines for the ear', () => {
         expect(html).toMatch(/<button id="pause-btn" class="nm-round nm-pause" type="button" aria-label="Pause">/);
+        // The sound's, beside it: a toggle whose name does not change.
+        expect(html).toMatch(/<button id="sound-btn" class="nm-round nm-sound" type="button" title="Sound off \(M\)" aria-label="Sound" aria-pressed="false">/);
         expect(html).toContain('<p id="caption" class="nm-caption hidden" aria-hidden="true"></p>');
         for (const side of ['ahead', 'right', 'behind', 'left']) {
             expect(html).toContain(`<div id="glint-${side}" class="nm-glint nm-glint-${side}" aria-hidden="true"></div>`);

@@ -1056,7 +1056,7 @@ describe('THE HAND, THE UNSTEADY BEAM AND THE FIRST MEETINGS, ON THE PAGE (2026-
     test('A KIND MET FOR THE FIRST TIME IS EXPLAINED ONCE: written, said, and kept, the small one and then the one that knocks', async () => {
         said.length = 0;
         await boot({ search: late });
-        expect(S().settings).toMatchObject({ metSmall: false, metCaller: false });
+        expect(S().settings).toMatchObject({ metSmall: false, metKnock: false });
         dom.el('begin-silent-btn').click();
         until(() => S().night.phase === 'dark', CONFIG.arc.dusk + CONFIG.dusk.fall + 3, 'the light went');
         const notices = [];
@@ -1067,18 +1067,18 @@ describe('THE HAND, THE UNSTEADY BEAM AND THE FIRST MEETINGS, ON THE PAGE (2026-
         }
         // Each of them, once, in the order they were met.
         expect(notices.filter((words) => words === W.tips.small)).toHaveLength(1);
-        expect(notices.filter((words) => words === W.tips.caller)).toHaveLength(1);
-        expect(notices.indexOf(W.tips.small)).toBeLessThan(notices.indexOf(W.tips.caller));
+        expect(notices.filter((words) => words === W.tips.knock)).toHaveLength(1);
+        expect(notices.indexOf(W.tips.small)).toBeLessThan(notices.indexOf(W.tips.knock));
         // And to a screen reader, whatever else that frame had to say.
         expect(said).toContain(W.tips.small);
-        expect(said).toContain(W.tips.caller);
+        expect(said).toContain(W.tips.knock);
         expect(said.filter((words) => words === W.tips.small)).toHaveLength(1);
-        expect(said.filter((words) => words === W.tips.caller)).toHaveLength(1);
+        expect(said.filter((words) => words === W.tips.knock)).toHaveLength(1);
         // Kept, so tomorrow night does not explain them again.
-        expect(kept('settings')).toMatchObject({ metSmall: true, metCaller: true });
-        expect(S().settings).toMatchObject({ metSmall: true, metCaller: true });
+        expect(kept('settings')).toMatchObject({ metSmall: true, metKnock: true });
+        expect(S().settings).toMatchObject({ metSmall: true, metKnock: true });
         // The words name nobody and fit their line.
-        for (const words of [W.tips.small, W.tips.caller]) {
+        for (const words of [W.tips.small, W.tips.knock]) {
             expect(words.length).toBeLessThanOrEqual(84);
             expect(words).not.toMatch(/[;\u2014]/);
         }
@@ -1086,7 +1086,7 @@ describe('THE HAND, THE UNSTEADY BEAM AND THE FIRST MEETINGS, ON THE PAGE (2026-
 
     test('a visitor who has met them is not told again, and "Show the lesson on my next night" is how to be told', async () => {
         said.length = 0;
-        const settings = { taught: true, metSmall: true, metCaller: true };
+        const settings = { taught: true, metSmall: true, metKnock: true };
         await boot({ search: late, storage: { [CONFIG.storage.settings]: JSON.stringify(settings) } });
         dom.el('begin-silent-btn').click();
         until(() => S().night.phase === 'dark', CONFIG.arc.dusk + CONFIG.dusk.fall + 3, 'the light went');
@@ -1100,19 +1100,19 @@ describe('THE HAND, THE UNSTEADY BEAM AND THE FIRST MEETINGS, ON THE PAGE (2026-
         expect(S().night.figures.some((one) => one.kind === 'small')).toBe(true);
         expect(S().night.figures.some((one) => one.kind === 'caller')).toBe(true);
         expect(said).not.toContain(W.tips.small);
-        expect(said).not.toContain(W.tips.caller);
+        expect(said).not.toContain(W.tips.knock);
         expect(notices).not.toContain(W.tips.small);
-        expect(notices).not.toContain(W.tips.caller);
+        expect(notices).not.toContain(W.tips.knock);
         // Asking for the lesson again asks for these again too.
         key('keydown', 'Escape');
         key('keyup', 'Escape');
         dom.el('pause-settings-btn').click();
         choose('teach-again', true);
-        expect(kept('settings')).toMatchObject({ taught: false, metSmall: false, metCaller: false });
+        expect(kept('settings')).toMatchObject({ taught: false, metSmall: false, metKnock: false });
     });
 
     test('B TURNS TOWARD A KNOCKING TOO: the side the one that calls is on', async () => {
-        await boot({ search: late, storage: { [CONFIG.storage.settings]: JSON.stringify({ taught: true, metSmall: true, metCaller: true }) } });
+        await boot({ search: late, storage: { [CONFIG.storage.settings]: JSON.stringify({ taught: true, metSmall: true, metKnock: true }) } });
         dom.el('begin-silent-btn').click();
         until(() => S().night.phase === 'dark', CONFIG.arc.dusk + CONFIG.dusk.fall + 3, 'the light went');
         until(() => S().night.figures.some((one) => one.kind === 'caller'), 6, 'the one that knocks came');
@@ -1142,7 +1142,8 @@ describe('THE HAND, THE UNSTEADY BEAM AND THE FIRST MEETINGS, ON THE PAGE (2026-
     test('?play=off IS THE NIGHT AS IT WAS BEFORE ANY OF IT: nobody at dusk, all of them alike, nothing to throw, a steady hand and no hand', async () => {
         await boot({ search: '?seed=47&lesson=off&play=off', touch: true });
         expect(S().play).toEqual({
-            stare: false, kinds: false, brands: false, tremor: false, posts: false, hand: false, flares: false, storm: false
+            stare: false, kinds: false, brands: false, tremor: false, posts: false, hand: false, flares: false, storm: false,
+            calls: false, alarms: false, heart: false
         });
         // Nobody is standing behind the welcome card.
         expect(S().figures).toBe(0);
@@ -1168,7 +1169,8 @@ describe('THE HAND, THE UNSTEADY BEAM AND THE FIRST MEETINGS, ON THE PAGE (2026-
 
 describe('WITH SOUND: what is heard is where it is', () => {
     test('every placed sound of the night is made where something happened', async () => {
-        await boot({ search: '?seed=47&lesson=off' });
+        // (Not the owl, which is nobody: tests/nightmare-alarms.)
+        await boot({ search: '?seed=47&lesson=off&alarms=off' });
         dom.el('begin-headphones-btn').click();
         const places = new Set();
         const note = (x, z) => places.add(`${x.toFixed(3)},${z.toFixed(3)}`);
@@ -1197,7 +1199,7 @@ describe('WITH SOUND: what is heard is where it is', () => {
         dom.el('begin-speakers-btn').click();
         wait(1);
         expect(S().sound.bed.insects).toBeCloseTo(CONFIG.sound.bed.insects.level, 6);
-        until(() => S().night.figures.length === 1 && Math.hypot(figure().x, figure().z) < CONFIG.watch.hush.full + 4, 90, 'it came close');
+        until(() => S().night.figures.length === 1 && Math.hypot(figure().x, figure().z) < CONFIG.watch.hush.full + 3, 90, 'it came close');
         // (The bed glides to its level and does not jump, so it is read a
         // moment after the step that brought the figure this near. Read on
         // the very frame, it passed or failed by where that step landed.)
@@ -1838,7 +1840,7 @@ describe('THE THREE NIGHTS, AND WHAT IS KEPT', () => {
             storage: {
                 [CONFIG.storage.difficulty]: 'medium',
                 [CONFIG.storage.best]: JSON.stringify({ easy: CONFIG.arc.clock.to, medium: hourOf(2, 10), hard: null }),
-                [CONFIG.storage.settings]: JSON.stringify({ speed: 1.5, invert: true, cues: false, brightness: 1.4, taught: true })
+                [CONFIG.storage.settings]: JSON.stringify({ speed: 1.5, invert: true, cues: false, brightness: 1.4, volume: 1, taught: true })
             }
         });
         expect(S().level).toBe('medium');
@@ -1847,7 +1849,7 @@ describe('THE THREE NIGHTS, AND WHAT IS KEPT', () => {
         expect(dom.el('welcome-best').textContent).toBe('Welcome back. Your longest night on Medium so far ended at 2:10 a.m.');
         expect(shown('welcome-best')).toBe(true);
         expect(dom.el('brightness').value).toBe('1.4');
-        expect(S().settings).toEqual({ speed: 1.5, invert: true, cues: false, brightness: 1.4, taught: true, metSmall: false, metCaller: false, metFlare: false });
+        expect(S().settings).toEqual({ speed: 1.5, invert: true, cues: false, brightness: 1.4, volume: 1, taught: true, metSmall: false, metKnock: false, metFlare: false });
         choose('level-easy');
         expect(dom.el('welcome-best').textContent).toBe('Welcome back. You have made it to morning on Easy.');
         choose('level-medium');
@@ -1871,7 +1873,7 @@ describe('THE THREE NIGHTS, AND WHAT IS KEPT', () => {
         expect(S().level).toBe('easy');
         expect(shown('welcome-best')).toBe(false);
         expect(S().settings).toEqual({
-            speed: 1, invert: false, cues: true, brightness: CONFIG.night.brightness.start, taught: false, metSmall: false, metCaller: false, metFlare: false
+            speed: 1, invert: false, cues: true, brightness: CONFIG.night.brightness.start, volume: 1, taught: false, metSmall: false, metKnock: false, metFlare: false
         });
     });
 
@@ -1972,7 +1974,7 @@ describe('THE SETTINGS', () => {
         choose('show-cues', false);
         choose('teach-again', false);
         expect(kept('settings')).toEqual({
-            speed: 1.8, invert: true, cues: false, brightness: CONFIG.night.brightness.start, taught: true, metSmall: false, metCaller: false, metFlare: false
+            speed: 1.8, invert: true, cues: false, brightness: CONFIG.night.brightness.start, volume: 1, taught: true, metSmall: false, metKnock: false, metFlare: false
         });
         dom.el('settings-done-btn').click();
 
@@ -2054,7 +2056,7 @@ describe('THE SETTINGS', () => {
 
 describe('THE FLARE AND THE STORM, ON THE PAGE (TASKS N5)', () => {
     const FL = CONFIG.flare;
-    const taught = { [CONFIG.storage.settings]: JSON.stringify({ taught: true, metSmall: true, metCaller: true, metFlare: true }) };
+    const taught = { [CONFIG.storage.settings]: JSON.stringify({ taught: true, metSmall: true, metKnock: true, metFlare: true }) };
     /** Begin a night in an act, with nobody in it unless they are asked for. */
     const beginIn = async (act, { search = '', empty = true, ...options } = {}) => {
         await boot({ search: `?seed=47&level=medium&act=${act}${search}`, storage: taught, ...options });
@@ -2132,7 +2134,7 @@ describe('THE FLARE AND THE STORM, ON THE PAGE (TASKS N5)', () => {
     });
 
     test('THE FIRST TIME ONE IS CLOSE, and once only, the visitor is told they have one', async () => {
-        const unmet = { [CONFIG.storage.settings]: JSON.stringify({ taught: true, metSmall: true, metCaller: true }) };
+        const unmet = { [CONFIG.storage.settings]: JSON.stringify({ taught: true, metSmall: true, metKnock: true }) };
         await boot({ search: '?seed=47&level=medium&act=1&stare=off', storage: unmet });
         dom.el('begin-silent-btn').click();
         until(() => S().night.phase === 'dark', CONFIG.arc.dusk + CONFIG.dusk.fall + 3, 'the light went');
@@ -2168,7 +2170,7 @@ describe('THE FLARE AND THE STORM, ON THE PAGE (TASKS N5)', () => {
             step();
             dips.push(S().night.dip);
             // What the stage's fire is drawn in by is the rule's own.
-            expect(sent[sent.length - 1][1].dip).toBe(S().night.dip);
+            expect(sent[sent.length - 1][1].dip).toBeCloseTo(1 - (1 - S().night.dip) * (1 - S().night.drawn), 12);
         }
         expect(Math.max(...dips)).toBeGreaterThan(0.05);
         expect(Math.min(...dips)).toBe(0);
@@ -2264,5 +2266,189 @@ describe('THE FLARE AND THE STORM, ON THE PAGE (TASKS N5)', () => {
         expect(S().notice).toBe('');
         wait(20);
         expect(S().night).toMatchObject({ gust: 0, dip: 0, strokes: 0, weather: { rain: 0, cloud: 0 } });
+    });
+});
+
+describe('THE NIGHT BY EAR, ON THE PAGE (TASKS N7)', () => {
+    const taught = { [CONFIG.storage.settings]: JSON.stringify({ taught: true, metSmall: true, metKnock: true, metFlare: true }) };
+    const D = CONFIG.watch.caller.draw;
+    /** A night in the dark with nobody in it, begun by one of its buttons. */
+    const beginBy = async (how, { search = '', ...options } = {}) => {
+        await boot({ search: `?seed=47&lesson=off${search}`, storage: taught, ...options });
+        dom.el(`begin-${how}-btn`).click();
+        until(() => S().night.phase === 'dark', CONFIG.arc.dusk + CONFIG.dusk.fall + 3, 'the light went');
+        main.__test__.night().figures = [];
+        main.__test__.night().knocks = [];
+    };
+    /** What is played from now on, by its voice. */
+    const listen = () => {
+        const audio = main.__test__.audio();
+        const real = audio.play;
+        const heard = [];
+        audio.play = (cues) => {
+            for (const cue of cues) if (cue) heard.push({ at: S().seconds, ...cue });
+            return real(cues);
+        };
+        return heard;
+    };
+    /** One of them put `range` meters off to the right, and kept there. */
+    const put = (range) => {
+        const { createWatcher } = watchersModule;
+        main.__test__.night().figures = [Object.assign(createWatcher(0, 0, 900), { state: 'coming', x: range, z: 0, timer: 999, nerve: 999 })];
+    };
+    const pressM = (more = {}) => fire(dom.documentStub, 'keydown', { code: 'KeyM', target: dom.documentStub.body, ...more });
+    let watchersModule;
+    beforeAll(async () => { watchersModule = await import('../www/nightmare/js/watchers.min.js'); });
+
+    test('M AND THE BUTTON TURN THE SOUND OFF AND ON AGAIN, the way it was being listened to', async () => {
+        await beginBy('headphones');
+        const button = dom.el('sound-btn');
+        expect(button.getAttribute('aria-pressed')).toBe('true');
+        pressM();
+        expect(S().sound).toMatchObject({ mode: 'none', on: false });
+        expect(button.getAttribute('aria-pressed')).toBe('false');
+        step();
+        expect(S().status).toBe(W.status.soundOff);
+        button.click();
+        expect(S().sound).toMatchObject({ mode: 'headphones', on: true });
+        expect(button.getAttribute('aria-pressed')).toBe('true');
+        step();
+        expect(S().status).toBe(W.status.soundOn);
+        // A key held down is one press, and Command and M is the browser's.
+        pressM({ repeat: true });
+        pressM({ metaKey: true });
+        pressM({ ctrlKey: true });
+        expect(S().sound.on).toBe(true);
+    });
+
+    test('A NIGHT BEGUN WITHOUT SOUND CAN BE GIVEN IT, and one that has not begun cannot', async () => {
+        await boot({ storage: taught });
+        pressM();
+        expect(S().sound).toMatchObject({ on: false, built: false });
+        dom.el('begin-silent-btn').click();
+        step();
+        expect(dom.el('sound-btn').getAttribute('aria-pressed')).toBe('false');
+        expect(S().sound.built).toBe(false);
+        pressM();
+        expect(S().sound).toMatchObject({ mode: 'speakers', on: true, built: true });
+    });
+
+    test('THE VOLUME is a share, is said as one, is kept, and is heard at once', async () => {
+        await boot({ storage: taught });
+        dom.el('welcome-settings-btn').click();
+        const slider = dom.el('volume');
+        const K = CONFIG.settings.volume;
+        expect([slider.min, slider.max, slider.step, slider.value]).toEqual([String(K.min), String(K.max), String(K.step), '1']);
+        expect(dom.el('volume-value').textContent).toBe('100%');
+        slider.value = '0.55';
+        fire(slider, 'input');
+        expect(dom.el('volume-value').textContent).toBe('55%');
+        expect(slider.getAttribute('aria-valuetext')).toBe('55%');
+        expect(S().sound.volume).toBe(0.55);
+        fire(slider, 'change');
+        expect(kept('settings').volume).toBe(0.55);
+        // And it is there on the next visit, before anything is touched.
+        await boot({ storage: { [CONFIG.storage.settings]: JSON.stringify({ taught: true, volume: 0.3 }) } });
+        expect(S().sound.volume).toBe(0.3);
+        dom.el('welcome-settings-btn').click();
+        expect(dom.el('volume').value).toBe('0.3');
+        expect(dom.el('volume-value').textContent).toBe('30%');
+    });
+
+    test('A KNOCK DRAWS THE FIRE DOWN, TO THE EYE AND THE EAR: the light, the flames and the roar together', async () => {
+        await beginBy('speakers', { search: '&storm=off&alarms=off' });
+        const stage = main.__test__.stage();
+        const setFire = stage.setFire;
+        let dip = 0;
+        stage.setFire = (fuel, more) => { dip = more.dip; return setFire(fuel, more); };
+        const flames = main.__test__.fireView();
+        const update = flames.update;
+        let crouched = 0;
+        flames.update = (time, fuel, more) => { crouched = more.drawn; return update(time, fuel, more); };
+        wait(1);
+        expect(crouched).toBe(0);
+        const fed = S().sound.bed.fire;
+        const wood = S().night.fuel;
+        main.__test__.night().knocks.push({ at: 0, bearing: 1, range: 30 });
+        wait(D.fall + D.hold * 0.8);
+        expect(S().night.drawn).toBe(D.most);
+        expect(dip).toBeCloseTo(D.most, 9);
+        expect(crouched).toBe(D.most);
+        expect(S().sound.bed.fire).toBeLessThan(fed * 0.75);
+        wait(D.hold + D.rise + 1);
+        expect(S().night.drawn).toBe(0);
+        expect(dip).toBe(0);
+        expect(S().sound.bed.fire).toBeGreaterThan(fed * 0.9);
+        // It cost no wood but what burned meanwhile.
+        expect(S().night.fuel).toBeGreaterThan(wood - 0.06);
+    });
+
+    test('THE HEART IS HEARD WITH ONE OF THEM CLOSE, quicker the closer, said once, and not with the night paused', async () => {
+        await beginBy('headphones', { search: '&storm=off&alarms=off&calls=off' });
+        const heard = listen();
+        const beats = () => heard.filter((one) => one.voice === 'heart');
+        const H = CONFIG.sound.heart;
+        put(H.from + 2);
+        wait(3);
+        expect(beats()).toHaveLength(0);
+        put(H.from - 0.3);
+        tick(2);
+        expect(dom.el('caption').textContent).toBe(W.cues.heart);
+        wait(6);
+        const slow = beats().length;
+        expect(slow).toBeGreaterThan(4);
+        // It is in the visitor, and so from nowhere.
+        expect(beats().every((one) => one.at !== undefined)).toBe(true);
+        put(H.full);
+        wait(6);
+        expect(beats().length - slow).toBeGreaterThan(slow * 1.4);
+        const before = beats().length;
+        key('keydown', 'Escape');
+        key('keyup', 'Escape');
+        wait(3);
+        expect(beats().length).toBeLessThanOrEqual(before);
+    });
+
+    test('and an address can have a night without it', async () => {
+        await beginBy('headphones', { search: '&heart=off&storm=off' });
+        const heard = listen();
+        put(2);
+        wait(4);
+        expect(heard.some((one) => one.voice === 'heart')).toBe(false);
+        expect(S().night.heart).toBe(false);
+    });
+
+    test('A FALSE ALARM IS HEARD AND WRITTEN AS WHAT IT IS', async () => {
+        await beginBy('speakers', { search: '&storm=off' });
+        const heard = listen();
+        until(() => heard.some((one) => ['owl', 'animal'].includes(one.voice)), CONFIG.alarms.first[1] + 2, 'something called');
+        expect(dom.el('caption').textContent).toMatch(/^(An owl calls|A small animal runs off), /);
+    });
+
+    test('?ending=won&hold STAYS WITH THE DAY UP, and no card comes over it', async () => {
+        await boot({ search: '?seed=47&ending=won&hold', storage: taught });
+        dom.el('begin-silent-btn').click();
+        until(() => S().phase === 'ending', 60, 'morning came');
+        wait(CONFIG.ending.won.card + 4);
+        expect(S().phase).toBe('ending');
+        expect(S().endedFor).toBe(CONFIG.ending.won.rise);
+        key('keydown', 'Space');
+        wait(1);
+        key('keyup', 'Space');
+        expect(shown('end-card')).toBe(false);
+    });
+
+    test('?ending=lost&hold STAYS ON WHAT IS THERE IN THE DARK', async () => {
+        await boot({ search: '?seed=47&ending=lost&hold', storage: taught });
+        dom.el('begin-silent-btn').click();
+        until(() => S().phase === 'ending', 160, 'one of them came in');
+        wait(CONFIG.ending.lost.card + 2);
+        expect(S().phase).toBe('ending');
+        expect(S().lightsOut).toBe(true);
+        const [from, till] = CONFIG.ending.lost.glimpse;
+        expect(S().endedFor).toBeGreaterThan(from);
+        expect(S().endedFor).toBeLessThan(till);
+        expect(dom.el('veil').classList.contains('is-down')).toBe(false);
+        expect(shown('end-card')).toBe(false);
     });
 });

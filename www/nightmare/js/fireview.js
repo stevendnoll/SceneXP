@@ -21,6 +21,10 @@
  * wind blows. It is the same gust that draws the fire's circle in and that
  * is heard getting up (weather.js), so the fire is where a visitor sees it
  * coming.
+ *
+ * A KNOCK DRAWS THEM DOWN (`drawn`, TASKS N7): straight down into the logs,
+ * with the light, and up again with it. By `crouch` of their height and not
+ * all of it, so it is plainly a fire being pulled at and not one going out.
  */
 
 /**
@@ -54,7 +58,7 @@ export function blownBy(gust, W) {
 }
 
 /**
- * The fire in the scene. `update(t, fuel, { still, gust })` each frame
+ * The fire in the scene. `update(t, fuel, { still, gust, drawn })` each frame
  * returns the shimmer to give the stage's light.
  */
 export function createFireView(scene, config) {
@@ -104,10 +108,10 @@ export function createFireView(scene, config) {
         group.add(flame);
     }
 
-    function update(t, fuel, { still = false, gust = 0 } = {}) {
+    function update(t, fuel, { still = false, gust = 0, drawn = 0 } = {}) {
         const shimmer = shimmerAt(t, F, still);
         const blown = blownBy(gust, F.wind);
-        const tall = flameShare(fuel) * blown.tall;
+        const tall = flameShare(fuel) * blown.tall * (1 - F.crouch * Math.max(0, Math.min(1, drawn)));
         for (const flame of flames) {
             const U = flame.userData;
             const wave = still ? 1 : 1 + 0.16 * Math.sin(t * 7.3 + U.phase) + 0.08 * Math.sin(t * 12.1 + U.phase * 1.7);

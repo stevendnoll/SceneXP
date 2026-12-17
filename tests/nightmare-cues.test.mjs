@@ -84,11 +84,14 @@ describe('a cue', () => {
 
     test('every cued sound has words for all four sides', () => {
         expect(Q.cueFor({ type: 'snap', at: spot(9, 90) }, HOME, K, W).words).toBe('A twig snaps, to your right.');
-        for (const key of ['step', 'stepNear', 'snap', 'knock', 'knockFar', 'breath', 'patter', 'patterNear', 'turned', 'thunder']) {
+        for (const key of ['step', 'stepNear', 'snap', 'knock', 'knockFar', 'breath', 'patter', 'patterNear', 'turned', 'thunder', 'owl', 'branch', 'animal']) {
             expect(Object.keys(W[key]).sort()).toEqual([...Q.SIDES].sort());
         }
         // And there are no words nothing asks for.
-        expect(Object.keys(W).sort()).toEqual(['breath', 'knock', 'knockFar', 'patter', 'patterNear', 'snap', 'step', 'stepNear', 'thunder', 'turned']);
+        expect(Object.keys(W).sort())
+            .toEqual(['animal', 'branch', 'breath', 'heart', 'knock', 'knockFar', 'owl', 'patter', 'patterNear', 'snap', 'step', 'stepNear', 'thunder', 'turned']);
+        // A heart is in the visitor, so it has one line and no side.
+        expect(W.heart).toBe('Your heart is beating faster. One of them is close.');
     });
 
     test('A SMALL ONE\'S QUICK STEPS HAVE THEIR OWN WORDS, since they ask for a quicker answer', () => {
@@ -157,14 +160,55 @@ describe('over time', () => {
         expect(cues.glints.behind).toBeGreaterThan(strong - 0.05);
     });
 
-    test('the caption is the latest sound\'s words, for a moment', () => {
+    test('A FALSE ALARM IS SAID TO BE WHAT IT IS, and its glint is the faint one', () => {
+        // A visitor with no sound is told as much as one who can hear the
+        // difference: an owl is an owl, and is not put to them as a step.
+        for (const [kind, words] of [['owl', 'An owl calls, to your right.'], ['branch', 'A branch falls, to your right.'], ['animal', 'A small animal runs off, to your right.']]) {
+            const cue = Q.cueFor({ type: 'alarm', kind, at: spot(14, 90) }, HOME, K, W);
+            expect(cue).toMatchObject({ side: 'right', words });
+            expect(cue.strength).toBeLessThan(Q.cueFor(stepAt(14, 90), HOME, K, W).strength * 0.6);
+            expect(cue.strength).toBeGreaterThan(0.1);
+        }
+        expect(Q.cueFor({ type: 'alarm', kind: 'wolf', at: spot(14, 90) }, HOME, K, W)).toBe(null);
+    });
+
+    test('A KNOCK THAT DRAWS THE FIRE DOWN is the brightest glint there is, however far off', () => {
+        const far = Q.cueFor({ type: 'call', at: spot(27, -90) }, HOME, K, W);
+        expect(far).toMatchObject({ side: 'left', words: W.knockFar.left });
+        expect(far.strength).toBeGreaterThanOrEqual(K.call);
+        expect(far.strength).toBeGreaterThan(Q.cueFor(stepAt(6, -90), HOME, K, W).strength);
+    });
+
+    test('THE HEART IS WORDS, and no glint on any side', () => {
+        const cues = Q.createCues();
+        const out = Q.stepCues(cues, [{ type: 'heart', distance: 4.2 }], HOME, DT, K, W);
+        expect(out.caption).toBe(W.heart);
+        expect(out.say).toBe(W.heart);
+        expect(Object.values(out.glints)).toEqual([0, 0, 0, 0]);
+    });
+
+    test('THE CAPTION STAYS LONG ENOUGH TO BE READ: a farther sound waits, a nearer one and a knock do not', () => {
+        const at = (event, after) => {
+            const cues = Q.createCues();
+            Q.stepCues(cues, [stepAt(5, 180)], HOME, DT, K, W);
+            run(cues, after);
+            return Q.stepCues(cues, [event], HOME, DT, K, W).caption;
+        };
+        expect(at(stepAt(20, 90), K.hold * 0.5)).toBe('Leaves crunch, behind you.');
+        expect(at(stepAt(20, 90), K.hold + 0.1)).toBe('Leaves crunch, to your right.');
+        expect(at(stepAt(4.5, 90), K.hold * 0.2)).toBe('Leaves crunch, to your right.');
+        expect(at({ type: 'call', at: spot(27, 90) }, K.hold * 0.2)).toBe(W.knockFar.right);
+        // And nothing that is out there takes a knock's words off at once.
+        const cues = Q.createCues();
+        Q.stepCues(cues, [{ type: 'call', at: spot(27, 90) }], HOME, DT, K, W);
+        expect(Q.stepCues(cues, [stepAt(3, 180)], HOME, DT, K, W).caption).toBe(W.knockFar.right);
+    });
+
+    test('the caption is a sound\'s words, for a moment', () => {
         const cues = Q.createCues();
         expect(Q.stepCues(cues, [stepAt(8, 180)], HOME, DT, K, W).caption).toBe('Leaves crunch, behind you.');
         expect(run(cues, K.caption - 0.2).out.caption).toBe('Leaves crunch, behind you.');
         expect(run(cues, 0.4).out.caption).toBe('');
-        // A new sound replaces the old words at once.
-        Q.stepCues(cues, [stepAt(8, 180)], HOME, DT, K, W);
-        expect(Q.stepCues(cues, [stepAt(8, 90)], HOME, DT, K, W).caption).toBe('Leaves crunch, to your right.');
     });
 
     test('THE STATUS LINE IS NOT READ A STEP A SECOND: once every few seconds at most', () => {

@@ -87,7 +87,9 @@ export const HEARD = Object.freeze({
     // The storm, and a flare going out high over the seat (TASKS N5). The
     // wind and the rain are the bed's, below.
     thunder: 'thunder',
-    'flare-out': 'hiss'
+    'flare-out': 'hiss',
+    // A false alarm is the voice of whatever made it (`voiceFor`, TASKS N7).
+    alarm: 'owl'
 });
 
 /** What the visitor does that is heard: each event's voice, and where it
@@ -99,11 +101,14 @@ export const OWN = Object.freeze({
     'flare-lit': Object.freeze({ voice: 'flare', at: null })
 });
 
-/** The voices the loss asks for by name, at its own moments (finale.js,
- *  main.js): the flashlight's switch as it fails, and the one knock. And
- *  the voices a step can be besides its own (`voiceFor`). */
-export const STAGED = Object.freeze(['click', 'rap']);
+/** The voices asked for by name, at moments of their own (main.js): the
+ *  loss's two (finale.js), the flashlight's switch as it fails and the one
+ *  knock, and the visitor's own heart (`heartOf`). Then the voices a step
+ *  can be besides its own, and the three a false alarm can be
+ *  (`voiceFor`). */
+export const STAGED = Object.freeze(['click', 'rap', 'heart']);
 export const WALKED = Object.freeze(['stepNear', 'stepAway', 'patter']);
+export const WOODS = Object.freeze(['owl', 'branch', 'animal']);
 
 /** The event kinds that make a sound, and so must each be drawn or
  *  captioned too. */
@@ -175,6 +180,7 @@ export function resetHearing(hearing) {
  *  a softer voice, and a small one's step a lighter and quicker one. */
 export function voiceFor(kind, distance, S, event = null) {
     const voice = HEARD[kind] || null;
+    if (kind === 'alarm') return event && WOODS.includes(event.kind) ? event.kind : null;
     if (voice === 'step' && event && event.away) return 'stepAway';
     if (voice === 'step' && event && event.kind === 'small') return 'patter';
     if (voice === 'step' && distance < S.near) return 'stepNear';
@@ -187,15 +193,16 @@ const WALK = Object.freeze(['stepNear', 'stepAway']);
 /**
  * A cue for `voice`: what it plays, how loud, how changed, and from where.
  * Heard at the seat (`at` null) or from a point. `rng` draws the variation,
- * `after` is seconds before it is made, and `bus` sends it somewhere other
- * than its own. Null for a voice there is none of.
+ * `after` is seconds before it is made, `bus` sends it somewhere other
+ * than its own, and `level` is the share of its loudness it is at. Null for
+ * a voice there is none of.
  */
-export function cueOf(voice, at, listener, S, { rng = Math.random, after = 0, bus = null } = {}) {
+export function cueOf(voice, at, listener, S, { rng = Math.random, after = 0, bus = null, level = 1 } = {}) {
     const spec = S.voices[voice];
     if (!spec) return null;
     const vary = spec.vary || { pitch: 0, level: 0 };
     const swing = () => rng() * 2 - 1;
-    const gain = Math.max(0, 1 + swing() * vary.level);
+    const gain = Math.max(0, 1 + swing() * vary.level) * level;
     const rate = 1 + swing() * vary.pitch;
     const extra = bus ? { bus } : {};
     if (!at) {
@@ -261,11 +268,13 @@ export function listenerAxes(yaw, pitch) {
  * of it at the height of the hardest gust (`gust`, 0 to 1, weather.js
  * `gustShare`, the same number that draws the fire in). The rain is as loud
  * as it is heavy (`rain`, 0 to 1). The insects thin as something comes near
- * (`hush`, 0 to 1), and stop for the rain. `off` silences all of it (the
+ * (`hush`, 0 to 1), and stop for the rain. `drawn` is how far a knock has
+ * the fire down (0 to 1 of its circle, fire.js), and its roar falls with
+ * it, so the steps it lets in are heard. `off` silences all of it (the
  * sound board, to tell the bed from everything else).
  */
-export function bedOf({ fuel = 0, wind = 0, gust = 0, rain = 0, hush = 0, off = false } = {}, B) {
-    const f = clamp(fuel, 0, 1);
+export function bedOf({ fuel = 0, wind = 0, gust = 0, rain = 0, hush = 0, drawn = 0, off = false } = {}, B) {
+    const f = clamp(fuel, 0, 1) * (1 - clamp(drawn, 0, 0.99));
     const w = clamp(wind, 0, 1);
     const r = clamp(rain, 0, 1);
     return {
@@ -288,6 +297,17 @@ export function nextPop(from, fuel, rng, P) {
     const [soon, late] = P.every;
     // A low fire waits up to three times as long between cracks.
     return from + Math.max(P.least, (soon + rng() * (late - soon)) * (3 - 2 * f));
+}
+
+/**
+ * THE VISITOR'S OWN HEART, with the nearest of them `nearest` meters off:
+ * `{ level, every }`, the share of its loudness it is at and the seconds
+ * from one beat to the next. Louder and quicker the closer it is, from
+ * `from` meters to `full`. `H` is the config's `heart`.
+ */
+export function heartOf(nearest, H) {
+    const k = clamp((H.from - nearest) / (H.from - H.full), 0, 1);
+    return { level: H.level[0] + (H.level[1] - H.level[0]) * k, every: H.every[0] + (H.every[1] - H.every[0]) * k };
 }
 
 /** |H(f)|^2 of a Web Audio biquad at `f` hertz, as the browser builds it
