@@ -37,6 +37,11 @@
  * the same thing, how much longer to hold, and a visitor who has fed the
  * fire once already knows how to read it.
  *
+ * THE FLARES LEFT ARE COUNTED IN MARKS (`setFlares`, TASKS N5), a short red
+ * bar for each, under the hour on a desktop and on the thumb's own button on
+ * a phone. Not a number: three is taken in at a glance, and that is all the
+ * looking a visitor has to spare.
+ *
  * AND ONE LINE FOR THE EYE ALONE, the notice: the fire burning low, the
  * fire out. It sits where the lesson's line does, when the lesson has
  * nothing to say, and is `aria-hidden` because the status line has just
@@ -44,7 +49,8 @@
  */
 
 const IDS = ['night-hud', 'look-hint', 'notice', 'status-line', 'caption', 'feed-ring', 'feed-arc', 'feed-label', 'act-btn', 'behind-btn', 'pause-btn', 'clock',
-    'glint-ahead', 'glint-right', 'glint-behind', 'glint-left', 'stare-ring', 'stare-arc', 'throw-btn'];
+    'glint-ahead', 'glint-right', 'glint-behind', 'glint-left', 'stare-ring', 'stare-arc', 'throw-btn',
+    'flares', 'flare-btn'];
 
 /** The ring is kept this far inside the frame, as a share of it, so it is
  *  never half off the edge, and is moved only when it has moved this much. */
@@ -62,7 +68,8 @@ const GLINT_STEP = 0.02;
 
 /**
  * The HUD on a page. `doc` is the document. Returns `{ el, show, setPrompt,
- * setNotice, setFeed, setStare, setThrow, setClock, setCues, say, update }`.
+ * setNotice, setFeed, setStare, setThrow, setFlares, setClock, setCues, say,
+ * update }`.
  */
 export function createHud(doc) {
     const el = {};
@@ -71,7 +78,8 @@ export function createHud(doc) {
         shown: null, prompt: null, notice: null, caption: null, ring: null, ringShown: null, idle: null, x: null, y: null,
         label: null, night: null,
         ready: null, clock: null, status: '', glints: {},
-        stare: null, stareShown: null, sx: null, sy: null, throwing: null
+        stare: null, stareShown: null, sx: null, sy: null, throwing: null,
+        flares: undefined, flareReady: null
     };
     let statusFor = 0;
 
@@ -89,6 +97,7 @@ export function createHud(doc) {
             setFeed(0);
             setStare(0);
             setThrow(false);
+            setFlares(null);
             setClock('');
             setCues({ glints: {}, caption: '' });
         }
@@ -216,6 +225,30 @@ export function createHud(doc) {
     }
 
     /**
+     * The flares left, as marks, or `null` on a night that has none to
+     * count. `ready` is whether one could be lit this moment, which lights
+     * the thumb's button.
+     */
+    function setFlares(left, { ready = false } = {}) {
+        const count = left === null ? null : Math.max(0, Math.round(left));
+        if (count !== last.flares) {
+            last.flares = count;
+            for (const id of ['flares', 'flare-btn']) {
+                if (el[id]) el[id].style.setProperty('--nm-flares', String(count || 0));
+            }
+            hide(el.flares, count === null);
+            if (el['flare-btn']) {
+                el['flare-btn'].classList.toggle('is-spent', count === 0);
+                if (count !== null) el['flare-btn'].setAttribute('aria-label', `Light a flare, ${count} left`);
+            }
+        }
+        const on = Boolean(ready);
+        if (on === last.flareReady) return;
+        last.flareReady = on;
+        if (el['flare-btn']) el['flare-btn'].classList.toggle('is-ready', on);
+    }
+
+    /**
      * The hour (or "Dusk", before there is one), or nothing. `share` is
      * how much of the night has gone, 0 to 1, for the line under it.
      */
@@ -272,5 +305,5 @@ export function createHud(doc) {
         if (el['status-line']) el['status-line'].textContent = '';
     }
 
-    return { el, show, setPrompt, setNotice, setFeed, setStare, setThrow, setClock, setCues, say, update, status: () => last.status };
+    return { el, show, setPrompt, setNotice, setFeed, setStare, setThrow, setFlares, setClock, setCues, say, update, status: () => last.status };
 }

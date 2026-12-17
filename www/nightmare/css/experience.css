@@ -28,6 +28,7 @@
 :root {
     --nm-ember: #e8a35c;
     --nm-ember-strong: #f6c48e;
+    --nm-flare: #ff6a4d;
     --nm-on-ember: #1b1006;
     --nm-card: rgba(9, 11, 16, 0.94);
     --nm-veil: rgba(2, 3, 6, 0.62);
@@ -44,6 +45,8 @@
 .nm-clock.hidden,
 .nm-best.hidden,
 .nm-ring.hidden,
+.nm-flares.hidden,
+.nm-flare.hidden,
 .nm-throw.hidden {
     display: none;
 }
@@ -550,17 +553,69 @@
     height: 68px;
 }
 
-/* Under the right thumb: the one to throw, a little smaller, beside the
-   one to hold. */
-.nm-thumbs-right {
+/* Under each thumb: the one wanted most, and beside it a smaller one. */
+.nm-thumbs-side {
     display: flex;
     align-items: flex-end;
     gap: 12px;
 }
 
-.nm-throw {
+.nm-throw,
+.nm-flare {
     width: 56px;
     height: 56px;
+}
+
+/* THE FLARES LEFT, a red mark for each: one number, set from the script.
+   The same marks on the desktop's line and on the thumb's button. */
+.nm-marks {
+    display: block;
+    width: calc(var(--nm-flares, 0) * 9px - 4px);
+    height: 11px;
+    background: repeating-linear-gradient(to right, var(--nm-flare) 0 5px, transparent 5px 9px);
+}
+
+.nm-flare {
+    flex-direction: column;
+    gap: 5px;
+}
+
+.nm-flare .nm-marks {
+    height: 8px;
+}
+
+/* One can be lit. (An edge, as the stick's is.) */
+.nm-flare.is-ready {
+    border-color: var(--nm-flare);
+}
+
+/* None left. */
+.nm-flare.is-spent {
+    opacity: 0.55;
+}
+
+/* Under the hour, for a mouse and keys. */
+.nm-flares {
+    position: absolute;
+    top: calc(max(12px, env(safe-area-inset-top)) + 3.9rem);
+    left: max(12px, env(safe-area-inset-left));
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-width: 7.2rem;
+    margin: 0;
+    padding: 0.3rem 0.8rem;
+    font-size: 0.8rem;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+    color: var(--ui-title);
+    background: rgba(4, 6, 10, 0.78);
+    border: 1px solid var(--nm-hairline);
+    border-radius: 3px;
+}
+
+.is-touch .nm-flares {
+    display: none;
 }
 
 /* The fire is in view: this is the moment to hold it. */

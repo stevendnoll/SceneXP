@@ -83,7 +83,11 @@ export const HEARD = Object.freeze({
     broke: 'creak',
     thrown: 'toss',
     landed: 'land',
-    spent: 'hiss'
+    spent: 'hiss',
+    // The storm, and a flare going out high over the seat (TASKS N5). The
+    // wind and the rain are the bed's, below.
+    thunder: 'thunder',
+    'flare-out': 'hiss'
 });
 
 /** What the visitor does that is heard: each event's voice, and where it
@@ -91,7 +95,8 @@ export const HEARD = Object.freeze({
  *  has a voice, `click`, and no event: the flashlight is on from the first
  *  moment now. It is the loss's to use, N6.) */
 export const OWN = Object.freeze({
-    fed: Object.freeze({ voice: 'log', at: 'fire' })
+    fed: Object.freeze({ voice: 'log', at: 'fire' }),
+    'flare-lit': Object.freeze({ voice: 'flare', at: null })
 });
 
 /** The voices the loss asks for by name, at its own moments (finale.js,
@@ -249,19 +254,26 @@ export function listenerAxes(yaw, pitch) {
 }
 
 /**
- * The bed's levels for a moment: `{ fire, insects, wind }`. The fire is as
- * loud as it is fed (`fuel`, 0 to 1), and silent when it is out. The wind
- * rises with the weather (`wind`, 0 to 1). The insects thin as something
- * comes near (`hush`, 0 to 1). `off` silences all of it (the sound board,
- * to tell the bed from everything else).
+ * The bed's levels for a moment: `{ fire, insects, wind, gust, rain }`. The
+ * fire is as loud as it is fed (`fuel`, 0 to 1), and silent when it is out.
+ * The wind rises with the weather (`wind`, 0 to 1), and `gust` is the share
+ * of that level it is blowing at this moment: its floor in a lull, and all
+ * of it at the height of the hardest gust (`gust`, 0 to 1, weather.js
+ * `gustShare`, the same number that draws the fire in). The rain is as loud
+ * as it is heavy (`rain`, 0 to 1). The insects thin as something comes near
+ * (`hush`, 0 to 1), and stop for the rain. `off` silences all of it (the
+ * sound board, to tell the bed from everything else).
  */
-export function bedOf({ fuel = 0, wind = 0, hush = 0, off = false } = {}, B) {
+export function bedOf({ fuel = 0, wind = 0, gust = 0, rain = 0, hush = 0, off = false } = {}, B) {
     const f = clamp(fuel, 0, 1);
     const w = clamp(wind, 0, 1);
+    const r = clamp(rain, 0, 1);
     return {
         fire: off || f <= 0 ? 0 : B.fire.low + (B.fire.full - B.fire.low) * f ** 0.8,
-        insects: off ? 0 : B.insects.level * (1 - clamp(hush, 0, 1)),
-        wind: off ? 0 : B.wind.calm + (B.wind.storm - B.wind.calm) * w
+        insects: off ? 0 : B.insects.level * (1 - clamp(hush, 0, 1)) * (1 - r),
+        wind: off ? 0 : B.wind.calm + (B.wind.storm - B.wind.calm) * w,
+        gust: B.wind.floor + (1 - B.wind.floor) * clamp(gust, 0, 1),
+        rain: off ? 0 : B.rain.full * r
     };
 }
 
@@ -276,49 +288,6 @@ export function nextPop(from, fuel, rng, P) {
     const [soon, late] = P.every;
     // A low fire waits up to three times as long between cracks.
     return from + Math.max(P.least, (soon + rng() * (late - soon)) * (3 - 2 * f));
-}
-
-/**
- * The wind's next gust after `from` seconds: it waits a lull, rises to its
- * `peak` share of the wind's level, holds, and falls back to the floor.
- * Every length is drawn from the config's range with `rng`.
- * Returns `{ at, peak, rise, hold, fall, ends }`.
- */
-export function nextGust(from, rng, G) {
-    const pick = ([lo, hi]) => lo + rng() * (hi - lo);
-    const at = from + pick(G.lull);
-    const peak = pick(G.peak);
-    const rise = pick(G.rise);
-    const hold = pick(G.hold);
-    const fall = pick(G.fall);
-    return { at, peak, rise, hold, fall, ends: at + rise + hold + fall };
-}
-
-/** The gusts' events as the audio thread is given them: toward each peak
- *  from its start, and back toward the floor once it has held, each with
- *  a time constant a third of its length. */
-export function gustEvents(gusts, G) {
-    return gusts.flatMap((g) => [
-        { at: g.at, target: g.peak, tau: g.rise / 3 },
-        { at: g.at + g.rise + g.hold, target: G.floor, tau: g.fall / 3 }
-    ]);
-}
-
-/** The gusts' share of the wind at `t`, exactly as Web Audio's
- *  setTargetAtTime makes it from those events, starting at the floor. */
-export function gustLevel(gusts, t, G) {
-    let value = G.floor;
-    let target = G.floor;
-    let tau = 1;
-    let clock = 0;
-    for (const e of gustEvents(gusts, G)) {
-        if (e.at > t) break;
-        value = target + (value - target) * Math.exp(-(e.at - clock) / tau);
-        clock = e.at;
-        target = e.target;
-        tau = e.tau;
-    }
-    return target + (value - target) * Math.exp(-(Math.max(clock, t) - clock) / tau);
 }
 
 /** |H(f)|^2 of a Web Audio biquad at `f` hertz, as the browser builds it

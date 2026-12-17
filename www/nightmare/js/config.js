@@ -45,7 +45,10 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     //   tremor  the flashlight is unsteady when one is close (`tremor`)
     //   posts   they are standing out in the trees at dusk (`dusk.posts`)
     //   hand    a hand puts the log on (`hand`)
-    play: { stare: true, kinds: true, brands: true, tremor: true, posts: true, hand: true },
+    // And two of N5's, so a night can be had without either:
+    //   flares  a red light over everything, a few times a night (`flare`)
+    //   storm   the wind, the rain and the lightning (`weather`)
+    play: { stare: true, kinds: true, brands: true, tremor: true, posts: true, hand: true, flares: true, storm: true },
 
     // ---- THE N0 NUMBERS ---------------------------------------------------
 
@@ -111,6 +114,9 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         cutoff: 14,
         color: 0xff9844,
         flicker: { most: 0.06, rates: [2.3, 3.7, 6.1], shares: [0.5, 0.3, 0.2] },
+        // What the hardest gust does to the flames: the share of their
+        // height it takes, and how far it tips them.
+        wind: { low: 0.22, lean: 40 * DEG },
         // The flames, as they are drawn (fireview.js).
         flames: { count: 5, height: 0.62, radius: 0.16, spread: 0.13, colors: [0xffc45a, 0xff8a2a, 0xff5a1a] },
         stones: { count: 9, ring: 0.46, size: 0.17, color: 0x4b4a47 },
@@ -334,15 +340,158 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         reach: 1.2
     },
 
-    // STAND-INS FOR THE PROOF. The flare and the lightning are N5's. Here
-    // each is one light, so the stills can show a ring of figures and a
-    // lightning frame (PRD 18).
+    // A FLARE (PRD 5.5, TASKS N5, flares.js), and the light of a stroke of
+    // lightning. Each is one light in the scene, dark until it is wanted.
     //   flare.reach   how far from under it the flare alone holds a figure.
     //                 Its intensity is solved from that, as the fire's is.
+    //   flare.light, burn, fade   seconds to come up, at its full light,
+    //                 and to go. Steady all the way through: it is not a
+    //                 flash, and never flickers.
+    //   flare.spark   the flare itself, as it is drawn (flareview.js): it
+    //                 leaves the hand at `from`, climbs while the light
+    //                 comes up, and hangs there. Two soft dots, a pale one
+    //                 in a red one, their widths in meters, and the sparks
+    //                 it trails on its way up.
     //   flash.level   the light a full flash throws on everything.
     //   flash.skyGain how many times brighter the sky is in one.
-    flare: { height: 25, color: 0xff4630, cutoff: 80, decay: 2, reach: 45 },
-    flash: { color: 0xc8d4ff, bearing: -40 * DEG, elevation: 55 * DEG, level: 1.6, skyGain: 22 },
+    //   flash.bearing where it comes from in a proof frame. A real stroke
+    //                 comes from `aside` round from where it fell, which is
+    //                 over the visitor's shoulder on that side. Lit from the
+    //                 channel itself they would be black shapes, and a
+    //                 stroke is for counting them.
+    flare: {
+        height: 25, color: 0xff4630, cutoff: 80, decay: 2, reach: 45,
+        light: 0.6, burn: 8, fade: 0.9,
+        spark: { from: { x: -0.25, y: 1.1, z: -0.6 }, core: 1.1, halo: 5, pale: 0xffd9c4, trail: 14 }
+    },
+    flash: { color: 0xc8d4ff, bearing: -40 * DEG, elevation: 55 * DEG, aside: 125 * DEG, level: 1.6, skyGain: 22 },
+
+    // THE WEATHER (PRD 5.6, PLANNING 8, weather.js). Each act adds one
+    // pressure: the second is the wind's and the third the storm's.
+    //   ease      seconds a change of wind takes
+    //   wind      how hard it blows, 0 to 1: in the first act, from and to
+    //             across the second, in the storm, and at first light.
+    //             `toward` is the bearing it blows to. The rain slants and
+    //             the leaves go the same way.
+    //   cloud     seconds the cloud takes to close over the stars
+    //   rain      seconds to come on and to stop, and how long before first
+    //             light it has stopped
+    //   gusts     seconds of `lull` before one, then its `rise`, `hold` and
+    //             `fall`, and how hard, `peak`, at its height. WITH LULLS,
+    //             which is Steve's own note on Ember Titans' wind ("too
+    //             loud and constant"). `dip` is what one does to the fire:
+    //             the circle drawn in by up to `most` of itself, nothing in
+    //             a wind under `from`, all of it at `full`. A gust is said
+    //             to have begun from `told` up.
+    //   strokes   when each falls, as shares of the rain, moved by up to
+    //             `jitter` seconds. The first waits up to `wait` seconds
+    //             for `seen` of them to be in the picture. `distance` is
+    //             meters off, and the thunder is late by it: the storm
+    //             comes over, is nearest at the third, and goes.
+    //   thunder   heard from the stroke's side, `share` of its distance
+    //             off and `height` up: far, and low.
+    //   settle    seconds a gust takes to blow out once the night is won
+    weather: {
+        ease: 8,
+        settle: 2,
+        wind: { calm: 0.1, act: [0.3, 0.7], storm: 0.6, dawn: 0.2, toward: 115 * DEG },
+        cloud: 45,
+        rain: { rise: 6, fall: 8, ends: 15 },
+        gusts: {
+            lull: [4, 12], rise: [1.5, 3], hold: [0.5, 2.5], fall: [3, 6], peak: [0.55, 1],
+            dip: { most: 0.15, from: 0.15, full: 0.6 }, told: 0.25
+        },
+        strokes: {
+            at: [0.12, 0.34, 0.52, 0.7, 0.88], jitter: 3, wait: 10, seen: 2,
+            distance: [1300, 950, 620, 900, 1500]
+        },
+        thunder: { share: 0.05, height: 20 },
+
+        // THE RAIN, DRAWN (airview.js): `count` streaks in a shell round the
+        // seat, each falling `height` meters and beginning again. Each is
+        // as bright as the light that reaches it: `glow` of it, and at most
+        // `most`. Where there is no light there is no rain to be seen, only
+        // heard.
+        rainfall: {
+            seed: 6151, count: 1100, mobile: 500, from: 1.1, to: 9, height: 4.6,
+            fall: 9, length: 0.34, slant: 0.16, glow: 0.055, most: 0.42
+        },
+        // THE LEAVES A GUST PICKS UP (airview.js): one draw, lit by the
+        // scene's own lights like the ground they lie on.
+        leaves: {
+            seed: 3307, count: 70, mobile: 40, reach: 9, clear: 0.9, lift: [0.15, 1.1], lies: 0.02,
+            size: [0.05, 0.1], speed: 5.5, colors: [0x7a5a34, 0x5d4126, 0x8a6a3c, 0x4f3520]
+        },
+        // THE STARS (stage.js), over `low` degrees up, until the cloud
+        // closes over them. `glow` is the dimmest and the brightest, as
+        // linear levels, and most are near the dimmest. `dusk` is how much
+        // of each is out in the last light.
+        stars: { seed: 4217, count: 420, low: 12, radius: 110, size: 1.7, glow: [0.05, 0.75], color: 0xcdd8f2, dusk: 0.35 }
+    },
+
+    // HOW MUCH MAY FLASH (PRD 12, comfort.js). At most `most` large flashes
+    // of the whole picture in any `window` seconds, and each kind must leave
+    // `keep` of them free for the kinds above it.
+    comfort: { window: 1, most: 3, keep: { visitor: 0, storm: 1, background: 2 } },
+
+    // THE LIGHTNING, in the shape the shared part reads (the block under
+    // this config hands it over, stormview.js draws it). THE NIGHT DECIDES
+    // WHEN (weather.js): `rate` is nothing, so the part's own schedule never
+    // fires and every stroke is asked for. A stroke is one swell and never
+    // two (`strokeChance` 0), since a real one's flicker is the most
+    // hazardous rate there is. `reduced` is the slow glow for a visitor who
+    // asks for less motion.
+    //
+    // THE CHANNEL IS DRAWN NEAR AND IS MEANT TO BE FAR. The page sees 160
+    // meters and nothing moves the eye, so a channel a hundred meters off
+    // and one a thousand off are the same picture, and the trees are in
+    // front of it either way. How far off it IS is the night's to say
+    // (`weather.strokes.distance`), and the thunder says it.
+    lightning: {
+        rate: [{ at: 0, value: 0 }],
+        minGapSeconds: 0.5,
+        strokeChance: 0,
+        strokeGapSeconds: 0.5,
+        secondStrokePower: 0.7,
+        attackSeconds: 0.05,
+        decaySeconds: 0.42,
+        azimuthDegrees: 26,
+        boltAzimuthDegrees: 26,
+        boltFrameMarginDegrees: 3.5,
+        boltFrameMinFraction: 0.4,
+        boltChance: [{ at: 0, value: 1 }],
+        farMetres: 104,
+        nearMetres: 96,
+        approach: [{ at: 0, value: 0.5 }],
+        approachSpread: 0.5,
+        referenceMetres: 110,
+        skyGain: 1,
+        // The flash's light is the stage's, which is the rule's. None of
+        // the part's own.
+        lightIntensity: 0,
+        lightColor: 0xc8d4ff,
+        reduced: { gain: 0.3, strokeChance: 0, attackSeconds: 0.45, decaySeconds: 1.3 },
+        bolt: {
+            baseHeightMetres: 112,
+            iterations: 6,
+            jitterMetres: 9,
+            jitterDecay: 0.52,
+            branchFrom: 1,
+            branchTo: 3,
+            branchChance: 0.3,
+            branchGenerations: 2,
+            branchLength: 0.55,
+            branchSpreadDegrees: 42,
+            branchThin: 0.55,
+            branchDim: 0.52,
+            branchJitterDecay: 0.7,
+            maxSegments: 512,
+            widthRadians: 0.0034,
+            intensity: 1.5,
+            coreColor: 0xffffff,
+            glowColor: 0x8fa2e8
+        }
+    },
 
     // A BURNING STICK, THROWN FROM THE FIRE (brands.js, 2026-12-13). The
     // one thing a visitor does AHEAD of them and not in answer: a pool of
@@ -463,7 +612,15 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         //   insects  two pulsed tones, one to each ear, thinner as the fire
         //            is louder or a figure is nearer (`hush`).
         //   wind     two bands that gust and lull, as the Titans' wind was
-        //            taught to (Steve: "too loud and constant").
+        //            taught to (Steve: "too loud and constant"). THE GUSTS
+        //            ARE THE NIGHT'S (`weather.gusts`), so what is heard
+        //            getting up is what draws the fire in. `floor` is the
+        //            share of its level the wind keeps in a lull.
+        //   rain     ITS HISS HIDES THE FAR STEPS (PRD 5.6), and how far is
+        //            a number: in the band a step is heard in, the rain is
+        //            level with a step `hides` meters off
+        //            (tests/nightmare-sound). Nearer ones are over it.
+        //            The insects stop for it.
         bed: {
             fire: {
                 low: 0.0067,
@@ -479,12 +636,20 @@ export const NIGHTMARE_CONFIG = Object.freeze({
                 calm: 0.0045,
                 storm: 0.0169,
                 bands: [{ hz: 420, q: 0.6, gain: 1 }, { hz: 950, q: 0.8, gain: 0.45 }],
-                gusts: { floor: 0.3, peak: [0.7, 1], lull: [4, 12], rise: [1.5, 3], hold: [0.5, 2.5], fall: [3, 6], ahead: 30 }
+                floor: 0.3
+            },
+            rain: {
+                full: 0.0094,
+                hides: 8,
+                bands: [{ hz: 2600, q: 0.5, gain: 1 }, { hz: 5200, q: 0.6, gain: 0.5 }, { hz: 800, q: 0.6, gain: 0.35 }]
             },
             // How slowly the bed follows the fire and the weather, and a
             // change smaller than `still` is not sent at all.
             swell: 0.6,
-            still: 0.0009
+            still: 0.0009,
+            // The gusts are followed more closely, in steps of this much.
+            gustFollow: 0.12,
+            gustStep: 0.02
         },
 
         // THE VOICES, round one (TASKS N2). `bus` is which part of the mix,
@@ -641,6 +806,36 @@ export const NIGHTMARE_CONFIG = Object.freeze({
                 vary: { pitch: 0.1, level: 0.12 },
                 layers: [
                     { noise: 'bandpass', hz: 4800, q: 0.7, gain: 0.02, attack: 0.02, hold: 0.1, decay: 0.3 }
+                ]
+            },
+            // ---- The flare and the storm (TASKS N5) ---------------------
+            // A FLARE GOING UP: the thump of it leaving the hand, the rush
+            // of it climbing, and the small crack and sizzle of it
+            // catching, high over the seat.
+            flare: {
+                bus: 'world', ref: 1, wet: 0.15, gap: 0.5,
+                vary: { pitch: 0.05, level: 0.06 },
+                layers: [
+                    { noise: 'lowpass', hz: 220, q: -3, gain: 0.05, attack: 0.003, decay: 0.06 },
+                    { noise: 'bandpass', hz: 900, to: 2100, glide: 0.55, q: 0.8, gain: 0.034, attack: 0.05, hold: 0.22, decay: 0.12 },
+                    { noise: 'bandpass', hz: 2300, q: 1.1, gain: 0.032, at: 0.56, attack: 0.001, decay: 0.03 },
+                    { noise: 'bandpass', hz: 3600, q: 0.7, gain: 0.011, at: 0.58, attack: 0.05, hold: 0.7, decay: 0.3 }
+                ]
+            },
+            // THUNDER: FAR, AND LOW (PRD 8.4). Three rolls, each slow to
+            // come up and slower to go, with nothing sharp at the front of
+            // it, so it is never the thing that makes a visitor jump. A
+            // little of it is up where a phone can play it.
+            thunder: {
+                bus: 'world', ref: 32, wet: 0.3, gap: 2,
+                vary: { pitch: 0.12, level: 0.1 },
+                layers: [
+                    { noise: 'lowpass', hz: 130, q: -3, gain: 0.07, attack: 0.18, hold: 0.35, decay: 0.5 },
+                    { noise: 'bandpass', hz: 260, q: 0.7, gain: 0.034, attack: 0.14, hold: 0.25, decay: 0.45 },
+                    { noise: 'bandpass', hz: 620, q: 0.7, gain: 0.011, attack: 0.1, hold: 0.15, decay: 0.3 },
+                    { noise: 'lowpass', hz: 110, q: -3, gain: 0.055, at: 1.05, attack: 0.35, hold: 0.45, decay: 0.55 },
+                    { noise: 'bandpass', hz: 480, q: 0.7, gain: 0.008, at: 1.2, attack: 0.3, hold: 0.2, decay: 0.35 },
+                    { noise: 'lowpass', hz: 90, q: -3, gain: 0.04, at: 2.3, attack: 0.5, hold: 0.3, decay: 0.6 }
                 ]
             },
             // ---- The loss (finale.js, PRD 4.7) ---------------------------
@@ -818,11 +1013,9 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     //              it was most of a minute of nothing.
     //   stepEvery  seconds a step in the first act and in the last
     //   burn       seconds from a full fire to a dead one in calm air
-    //   weather    how much faster it burns in the second act and the
-    //              third (the wind and the rain of N5, which are heard and
-    //              seen then. The wood already burns as it will, so the
-    //              economy that is played now is the real one)
-    //   logs, flares
+    //   weather    how much faster it burns in the second act, for the
+    //              wind, and in the third, for the rain (`weather`)
+    //   logs, flares   how many of each the night begins with
     //   cast       which kind each arrival is (`watch.kinds`), in the order
     //              of `arrivals`. The first act is the tall ones alone, the
     //              second brings a small one, and the last a caller, so
@@ -965,7 +1158,10 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     // down, and `stareAfter` seconds into the dark it does whatever the
     // lesson has got to. The line about a burning stick goes when one is
     // thrown, or after `throwFor`.
-    lesson: { turn: 3.1, lookFor: 15, feedFor: 20, ruleFor: 3, steps: 2, lastFor: 7, noticeFor: 8, stareFor: 25, stareAfter: 45, throwFor: 14 },
+    // THE FIRST FLARE (PRD 10.2) is told of once ever, the first time one
+    // of them is inside `flareWithin` meters with the lesson done and a
+    // flare to light.
+    lesson: { turn: 3.1, lookFor: 15, feedFor: 20, ruleFor: 3, steps: 2, lastFor: 7, noticeFor: 8, stareFor: 25, stareAfter: 45, throwFor: 14, flareWithin: 6 },
 
     // SOUND YOU CAN SEE (PRD 8.5, cues.js). A sound is ahead within `ahead`
     // of the view and behind past `behind`. A glint lasts `glint` seconds
@@ -1022,7 +1218,12 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         // that is (store.js keeps which have been).
         tips: {
             small: 'Quick steps. That one is small and fast, and one steady look sends it back.',
-            caller: 'That knocking hurries the others. Find the one knocking and keep your light on it.'
+            caller: 'That knocking hurries the others. Find the one knocking and keep your light on it.',
+            // The first time one of them is near and a flare is left.
+            flare: {
+                desktop: 'Too close? Press F to light a flare. It stops all of them, and sends them back.',
+                touch: 'Too close? Tap Flare to light one. It stops all of them, and sends them back.'
+            }
         },
         cues: {
             step: {
@@ -1062,6 +1263,10 @@ export const NIGHTMARE_CONFIG = Object.freeze({
             turned: {
                 ahead: 'It turns back to the trees, ahead.', left: 'It turns back to the trees, on your left.',
                 right: 'It turns back to the trees, on your right.', behind: 'It turns back to the trees, behind you.'
+            },
+            thunder: {
+                ahead: 'Thunder, ahead.', left: 'Thunder, to your left.',
+                right: 'Thunder, to your right.', behind: 'Thunder, behind you.'
             }
         },
         status: {
@@ -1080,6 +1285,27 @@ export const NIGHTMARE_CONFIG = Object.freeze({
             spent: 'A burning stick has gone out.',
             tooLow: 'Your fire is too low to spare a stick.',
             tooMany: 'Two sticks are burning already.',
+            // HOW MANY OF THEM THE LIGHT SHOWS is said to a screen reader
+            // and is not written: an eye can count, and counting is what a
+            // flare and a stroke of lightning are for (ending.js `outThere`).
+            nobodyOut: 'There is nobody out there.',
+            oneOut: 'One of them is out there.',
+            manyOut: '{count} of them are out there.',
+            numbers: ['None', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'],
+            // A flare (N5).
+            flare: {
+                lit: 'A red flare is burning, and nothing can move.',
+                driven: 'They are running back to the trees.',
+                out: 'The flare has gone out.',
+                none: 'You have no flares left.',
+                dusk: 'Save your flares. You will want them after dark.'
+            },
+            // The weather, as each part of it comes: what it is, and what
+            // it does to a visitor.
+            wind: 'The wind is getting up. Each gust draws your fire in, and it burns faster.',
+            rain: 'It has started to rain. It hides their steps, and your fire burns faster.',
+            dry: 'The rain has stopped.',
+            stroke: 'Lightning.',
             dawn: 'The sky is turning gray. It is not light enough yet.',
             won: 'Morning. They cannot move now.',
             // The hour, said as it turns. `{hour}` is "11 p.m.", "1 a.m.".
@@ -1186,4 +1412,16 @@ export const NIGHTMARE_CONFIG = Object.freeze({
             }
         ]
     }
+});
+
+/**
+ * The lightning's settings in the shape the shared part reads (High
+ * Water's, www/shared/js/lightning): a story's length under
+ * `storm.seconds`, the lightning under `storm.lightning`, and the lens under
+ * `camera.fov`. A night has no fixed length there, so its "story" is a day:
+ * nothing is scheduled from it.
+ */
+export const NIGHTMARE_LIGHTNING = Object.freeze({
+    storm: Object.freeze({ seconds: 86400, lightning: NIGHTMARE_CONFIG.lightning }),
+    camera: Object.freeze({ fov: NIGHTMARE_CONFIG.lens.wideFov })
 });

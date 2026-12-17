@@ -52,6 +52,15 @@ export function hourWords(hour, words) {
 
 const DEG = Math.PI / 180;
 
+/** How many of them are out there, as a sentence: for a visitor who hears
+ *  a flare or a stroke of lightning rather than sees by it. `words` is the
+ *  config's `words.status`. */
+export function outThere(count, words) {
+    if (!(count > 0)) return words.nobodyOut;
+    if (count === 1) return words.oneOut;
+    return fill(words.manyOut, { count: words.numbers[count] || String(count) });
+}
+
 /**
  * The side a catch came from, for a bearing from the view in radians
  * (positive to the right, PI behind): `ahead`, `left`, `right`,

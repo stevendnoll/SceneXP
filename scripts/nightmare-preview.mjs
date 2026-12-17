@@ -34,6 +34,14 @@
  *                    pool with one of them stopped at its edge, the hand
  *                    with the log half way out and over the fire, the
  *                    glimpse at the loss, and the morning
+ *   storm.png        the weather and the flare (TASKS N5): the stars at
+ *                    home, the cloud half over them, a gust (the flames
+ *                    laid over, the circle drawn in, the leaves up), the
+ *                    rain in the beam and round the fire, the rain with
+ *                    the flashlight off, a flare over a ring of them, the
+ *                    flare itself overhead, and a stroke of lightning as
+ *                    it is drawn and as a visitor who asks for less motion
+ *                    has it
  *   map.png          the place from above: every trunk, the tent, the
  *                    fire's full circle, the clearing, how far the beam
  *                    holds, and the band the figures start in
@@ -69,9 +77,13 @@ const { poseOf, POSES } = await import('../www/nightmare/js/carving.js');
 const { stageProof, NO_QA } = await import('../www/nightmare/js/qa.js');
 const { createPerson } = await import('../www/shared/js/people-1.0.0.js');
 const NT = await import('../www/nightmare/js/night.js');
+const WX = await import('../www/nightmare/js/weather.js');
 const { glimpseFrame } = await import('../www/nightmare/js/finale.js');
 const { createHandView } = await import('../www/nightmare/js/handview.js');
 const { createBrandView } = await import('../www/nightmare/js/brandview.js');
+const { createFlareView } = await import('../www/nightmare/js/flareview.js');
+const { createStormView } = await import('../www/nightmare/js/stormview.js');
+const { NIGHTMARE_LIGHTNING } = await import('../www/nightmare/js/config.js');
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const OUT = path.join(ROOT, 'specs', 'nightmare', 'previews');
@@ -96,7 +108,12 @@ function buildWorld() {
     const air = createAirView(built.scene, C, { woods });
     const hand = createHandView(built.scene, C);
     const sticks = createBrandView(built.scene, C);
-    return { built, woods, woodsView, watchers, fire, air, hand, sticks };
+    const flare = createFlareView(built.scene, C);
+    const storm = createStormView(built.scene, built.camera, C, NIGHTMARE_LIGHTNING, { seed: 47 });
+    // The channel's own material is a shader this rasterizer does not run,
+    // so a plain pale one stands in for it.
+    storm.bolt.material = new THREE.MeshBasicMaterial({ color: 0xe6ecff, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false, fog: false });
+    return { built, woods, woodsView, watchers, fire, air, hand, sticks, flare, storm };
 }
 
 /** The lights in the scene, as the rasterizer takes them. */
@@ -173,13 +190,26 @@ function shoot(world, staged, w, h, { fill = true } = {}) {
     camera.fov = fovFor(w / h, C.lens);
     camera.updateProjectionMatrix();
     aimCamera(camera, staged.yaw, staged.pitch);
-    built.setFire(staged.fuel);
+    // The weather, if this frame has any: `gust` (0 to 1, in a full wind),
+    // `cloud` and `rain`.
+    const gust = staged.gust || 0;
+    const dip = WX.dipOf(gust, 1, C.weather.gusts);
+    built.setFire(staged.fuel, { dip });
+    built.setCloud(staged.cloud || 0);
     built.setTorch(staged.torch, staged.dim === undefined ? 1 : staged.dim);
     built.setFlare(staged.flare);
     built.setFill(fill);
     built.setDusk(staged.dusk || 0);
     built.setBrightness(staged.brightness === undefined ? C.night.brightness.start : staged.brightness);
-    built.setFlash(staged.flash ? 1 : 0);
+    world.flare.update(staged.flare ? { age: C.flare.light + 1 } : null);
+    // A stroke of the night's at its height, or a proof's plain flash.
+    world.storm.reset();
+    let level = staged.flash ? 1 : 0;
+    if (staged.stroke) {
+        world.storm.hold(C.lightning.attackSeconds, staged.stroke);
+        level = world.storm.sync(0) * (staged.stroke.share || 1);
+    }
+    built.setFlash(level, staged.stroke ? world.storm.bearing() : C.flash.bearing);
     // What a visitor can do (2026-12-13): burning sticks, lit by the rule
     // and drawn where they lie, the hand as far out as `hand` says, and
     // the morning as far up as `morning` says.
@@ -191,13 +221,13 @@ function shoot(world, staged, w, h, { fill = true } = {}) {
     const dawnGain = C.night.brightness.start * C.night.dusk.sky;
     built.setMorning(staged.morning || 0);
     world.watchers.place(staged.figures);
-    world.fire.update(0, staged.fuel, { still: true });
+    world.fire.update(0, staged.fuel, { still: true, gust });
     // The dust and the moths, a few seconds into their drift, lit by the
     // rule as the page lights them.
     world.air.update(3.7, {
-        yaw: staged.yaw, pitch: staged.pitch, torch: staged.torch, fuel: staged.fuel,
-        flare: staged.flare, sky: staged.flash ? C.flash.level : 0
-    });
+        yaw: staged.yaw, pitch: staged.pitch, torch: staged.torch, fuel: staged.fuel, dip,
+        flare: staged.flare, sky: level * C.flash.level
+    }, { rain: staged.rain || 0, gust, delta: gust ? 1.3 : 0 });
     built.scene.updateMatrixWorld(true);
     return render(built.scene, camera, w, h, {
         bg: skyOf(built, camera, staged.morning || 0, staged.morning ? dawnGain : null),
@@ -406,6 +436,37 @@ async function drawPlay(world) {
     console.log(`play: the posts at dusk from home, one of them ahead, the one behind / a small one beside a tall one, two that have given up (from behind), a stick's pool by its own light / the same under the flashlight, the hand half way, the hand over the fire / the glimpse, the morning, the morning half risen -> ${file}`);
 }
 
+// ---- storm.png -------------------------------------------------------------------
+
+/** The weather and the flare (TASKS N5). */
+async function drawStorm(world) {
+    const H = 420;
+    const w = Math.round(H * WIDE);
+    const home = { ...frameOf(world, 'home'), torch: true, fuel: 0.6 };
+    const ring = frameOf(world, 'ring');
+    const at = (range, degrees, extra = {}) => ({
+        x: Math.sin(degrees * DEG) * range, z: -Math.cos(degrees * DEG) * range, pose: 'stand', leg: null, seed: 1009, size: 1, away: false, ...extra
+    });
+    const three = [at(9, -16, { seed: 2027 }), at(14, 12, { pose: 'lean', seed: 3041 }), at(6.5, 24, { pose: 'tilt' })];
+    const stroke = { bearing: 0.32, side: 1 };
+    const cells = [
+        { ...home, pitch: 26 * DEG },
+        { ...home, pitch: 26 * DEG, cloud: 0.5 },
+        { ...home, pitch: -8 * DEG },
+        { ...home, pitch: -8 * DEG, gust: 1, cloud: 1 },
+        { ...home, rain: 1, cloud: 1, fuel: 0.4 },
+        { ...home, rain: 1, cloud: 1, fuel: 0.4, torch: false },
+        { ...ring, rain: 0 },
+        { ...ring, pitch: 62 * DEG },
+        { ...home, rain: 1, cloud: 1, fuel: 0.3, yaw: 0, figures: three },
+        { ...home, rain: 1, cloud: 1, fuel: 0.3, yaw: 0, figures: three, stroke },
+        { ...home, rain: 1, cloud: 1, fuel: 0.3, yaw: 0, figures: three, stroke: { ...stroke, share: C.lightning.reduced.gain } },
+        { ...home, rain: 1, cloud: 1, fuel: 0.3, yaw: 0, pitch: 16 * DEG, figures: three, stroke }
+    ].map((frame) => shoot(world, frame, w, H));
+    const file = await writeSheet('storm.png', cells, w, H, 2);
+    console.log(`storm: the stars, half clouded over / the fire in still air, in the hardest gust / the rain, the rain with the flashlight off / a flare over a ring of them, the flare overhead / three of them in the dark, the same in a stroke / the same for less motion, the stroke looking up -> ${file}`);
+}
+
 // ---- camp.png --------------------------------------------------------------------
 
 async function drawCamp(world) {
@@ -543,5 +604,6 @@ if (want('night')) await drawNight(world);
 if (want('air')) await drawAir(world);
 if (want('dusk')) await drawDusk(world);
 if (want('play')) await drawPlay(world);
+if (want('storm')) await drawStorm(world);
 if (want('full')) await drawFull(world);
 console.log(`done in ${((Date.now() - started) / 1000).toFixed(1)} s`);

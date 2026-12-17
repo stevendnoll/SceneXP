@@ -132,7 +132,8 @@ export function clipNear(corners, near) {
  *              stands, in place of the one un-placed copy drawn otherwise.
  *
  * It also draws a THREE.Points whose points are colored by their vertices,
- * each as a small square added to the frame (see below).
+ * each as a small square added to the frame, and a THREE.LineSegments
+ * colored the same way, each a hairline (see below).
  *
  * On this path a material's color is its albedo (taken to linear), a lit
  * surface is `albedo * light / PI` as three's Lambert is, plus the
@@ -538,7 +539,7 @@ export function render(object, camera, w, h, {
                 const deep = -at.z;
                 if (deep <= near) continue;
                 const [sx, sy] = toScreen({ eye: [at.x, at.y, at.z] });
-                const side = cloud.material.size * tall / deep;
+                const side = cloud.material.sizeAttenuation === false ? cloud.material.size * SS : cloud.material.size * tall / deep;
                 const share = Math.min(1, side * side);
                 const half = Math.max(0.5, side / 2);
                 let k2 = share;
@@ -551,6 +552,41 @@ export function render(object, camera, w, h, {
                         const i = py * W + px;
                         if (deep >= depth[i]) continue;
                         for (let ch = 0; ch < 3; ch++) rgb[i * 3 + ch] += toScreen8(glow[ch]) * k2;
+                    }
+                }
+            }
+        });
+    }
+
+    // LINES, the same way (2026-12-16, for the campfire's rain): each pair of
+    // vertices a line one page pixel wide, which is what WebGL draws, ADDED
+    // to the frame, its color run from one end to the other.
+    if (lights) {
+        const ends = [new THREE.Vector3(), new THREE.Vector3()];
+        object.traverse((lines) => {
+            if (!lines.isLineSegments || !shown(lines) || !lines.material.vertexColors) return;
+            const pos = lines.geometry.attributes.position;
+            const col = lines.geometry.attributes.color;
+            const { start, count } = lines.geometry.drawRange;
+            for (let k = start; k + 1 < Math.min(pos.count, start + count); k += 2) {
+                ends.forEach((end, e) => end.fromBufferAttribute(pos, k + e).applyMatrix4(lines.matrixWorld).applyMatrix4(view));
+                if (-ends[0].z <= near || -ends[1].z <= near) continue;
+                const [ax, ay] = toScreen({ eye: ends[0].toArray() });
+                const [bx, by] = toScreen({ eye: ends[1].toArray() });
+                const steps = Math.max(1, Math.ceil(Math.max(Math.abs(bx - ax), Math.abs(by - ay))));
+                for (let n = 0; n <= steps; n++) {
+                    const t = n / steps;
+                    const deep = -(ends[0].z + (ends[1].z - ends[0].z) * t);
+                    for (let wide = 0; wide < SS; wide++) {
+                        const px = Math.floor(ax + (bx - ax) * t) + wide;
+                        const py = Math.floor(ay + (by - ay) * t);
+                        if (px < 0 || py < 0 || px >= W || py >= H) continue;
+                        const i = py * W + px;
+                        if (deep >= depth[i]) continue;
+                        for (let ch = 0; ch < 3; ch++) {
+                            const from = col.getComponent(k, ch);
+                            rgb[i * 3 + ch] += toScreen8(from + (col.getComponent(k + 1, ch) - from) * t);
+                        }
                     }
                 }
             }

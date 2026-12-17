@@ -1141,7 +1141,9 @@ describe('THE HAND, THE UNSTEADY BEAM AND THE FIRST MEETINGS, ON THE PAGE (2026-
 
     test('?play=off IS THE NIGHT AS IT WAS BEFORE ANY OF IT: nobody at dusk, all of them alike, nothing to throw, a steady hand and no hand', async () => {
         await boot({ search: '?seed=47&lesson=off&play=off', touch: true });
-        expect(S().play).toEqual({ stare: false, kinds: false, brands: false, tremor: false, posts: false, hand: false });
+        expect(S().play).toEqual({
+            stare: false, kinds: false, brands: false, tremor: false, posts: false, hand: false, flares: false, storm: false
+        });
         // Nobody is standing behind the welcome card.
         expect(S().figures).toBe(0);
         expect(S().frame.figures).toEqual([]);
@@ -1453,7 +1455,7 @@ describe('HOW A NIGHT ENDS, on the page (TASKS N4)', () => {
         expect(shown('clock')).toBe(false);
         expect(shown('end-card')).toBe(false);
         expect(S().sound.live).toBe(0);
-        expect(S().sound.bed).toEqual({ fire: 0, insects: 0, wind: 0 });
+        expect(S().sound.bed).toMatchObject({ fire: 0, insects: 0, wind: 0, rain: 0 });
         // Not the long silence of a night that is over: one knock is
         // still to come.
         expect(S().sound).toMatchObject({ over: false, held: false });
@@ -1845,7 +1847,7 @@ describe('THE THREE NIGHTS, AND WHAT IS KEPT', () => {
         expect(dom.el('welcome-best').textContent).toBe('Welcome back. Your longest night on Medium so far ended at 2:10 a.m.');
         expect(shown('welcome-best')).toBe(true);
         expect(dom.el('brightness').value).toBe('1.4');
-        expect(S().settings).toEqual({ speed: 1.5, invert: true, cues: false, brightness: 1.4, taught: true, metSmall: false, metCaller: false });
+        expect(S().settings).toEqual({ speed: 1.5, invert: true, cues: false, brightness: 1.4, taught: true, metSmall: false, metCaller: false, metFlare: false });
         choose('level-easy');
         expect(dom.el('welcome-best').textContent).toBe('Welcome back. You have made it to morning on Easy.');
         choose('level-medium');
@@ -1869,7 +1871,7 @@ describe('THE THREE NIGHTS, AND WHAT IS KEPT', () => {
         expect(S().level).toBe('easy');
         expect(shown('welcome-best')).toBe(false);
         expect(S().settings).toEqual({
-            speed: 1, invert: false, cues: true, brightness: CONFIG.night.brightness.start, taught: false, metSmall: false, metCaller: false
+            speed: 1, invert: false, cues: true, brightness: CONFIG.night.brightness.start, taught: false, metSmall: false, metCaller: false, metFlare: false
         });
     });
 
@@ -1970,7 +1972,7 @@ describe('THE SETTINGS', () => {
         choose('show-cues', false);
         choose('teach-again', false);
         expect(kept('settings')).toEqual({
-            speed: 1.8, invert: true, cues: false, brightness: CONFIG.night.brightness.start, taught: true, metSmall: false, metCaller: false
+            speed: 1.8, invert: true, cues: false, brightness: CONFIG.night.brightness.start, taught: true, metSmall: false, metCaller: false, metFlare: false
         });
         dom.el('settings-done-btn').click();
 
@@ -2047,5 +2049,220 @@ describe('THE SETTINGS', () => {
         // And cannot start behind them.
         fire(dom.el('brightness'), 'input');
         expect(S().checking).toBe(false);
+    });
+});
+
+describe('THE FLARE AND THE STORM, ON THE PAGE (TASKS N5)', () => {
+    const FL = CONFIG.flare;
+    const taught = { [CONFIG.storage.settings]: JSON.stringify({ taught: true, metSmall: true, metCaller: true, metFlare: true }) };
+    /** Begin a night in an act, with nobody in it unless they are asked for. */
+    const beginIn = async (act, { search = '', empty = true, ...options } = {}) => {
+        await boot({ search: `?seed=47&level=medium&act=${act}${search}`, storage: taught, ...options });
+        dom.el('begin-silent-btn').click();
+        until(() => S().night.phase === 'dark', CONFIG.arc.dusk + CONFIG.dusk.fall + 3, 'the light went');
+        if (empty) main.__test__.night().figures = [];
+    };
+    /** What the stage is sent through one of its setters from now on. */
+    const watch = (name) => {
+        const stage = main.__test__.stage();
+        const real = stage[name];
+        const sent = [];
+        stage[name] = (...args) => { sent.push(args); return real(...args); };
+        return sent;
+    };
+    const press = (code) => { key('keydown', code); step(); key('keyup', code); };
+
+    test('F LIGHTS ONE: the count goes down, the words say what it shows, and the stage and the rule are given the same light', async () => {
+        await beginIn(1);
+        main.__test__.night().figures = [];
+        expect(S().night.flares).toBe(2);
+        expect(shown('flares')).toBe(true);
+        expect(dom.el('flares').style.getPropertyValue('--nm-flares')).toBe('2');
+        const sent = watch('setFlare');
+        press('KeyF');
+        expect(S().night.flares).toBe(1);
+        expect(dom.el('flares').style.getPropertyValue('--nm-flares')).toBe('1');
+        expect(dom.el('flare-btn').getAttribute('aria-label')).toBe('Light a flare, 1 left');
+        expect(S().status).toBe(`${W.status.flare.lit} ${W.status.nobodyOut}`);
+        wait(FL.light + 1);
+        expect(sent[sent.length - 1]).toEqual([1]);
+        expect(main.__test__.flareView().group).toBeDefined();
+        // Held down, a key lights one and not a pocketful.
+        expect(S().night.flares).toBe(1);
+        wait(FL.burn + FL.fade);
+        expect(S().night.flare).toBe(null);
+        expect(sent[sent.length - 1]).toEqual([0]);
+        expect(sent.every(([share]) => share >= 0 && share <= 1)).toBe(true);
+        // The next is the last, and after it F is answered in words.
+        press('KeyF');
+        wait(FL.light + FL.burn + FL.fade + 0.2);
+        expect(S().night.flares).toBe(0);
+        press('KeyF');
+        expect(S().notice).toBe(W.status.flare.none);
+        expect(S().status).toBe(W.status.flare.none);
+        expect(dom.el('flare-btn').classList.contains('is-spent')).toBe(true);
+        expect(dom.el('flare-btn').classList.contains('is-ready')).toBe(false);
+    });
+
+    test('they are told to a screen reader as they run, and a thumb has a button', async () => {
+        await beginIn(1, { touch: true, empty: false });
+        until(() => S().night.figures.length > 0, 60, 'one of them came');
+        expect(dom.el('flare-btn').classList.contains('is-ready')).toBe(true);
+        aim(0, 1.2);
+        dom.el('flare-btn').click();
+        step();
+        expect(S().night.flare).not.toBe(null);
+        expect(S().status).toMatch(/^A red flare is burning, and nothing can move\. \w+ of them (is|are) out there\.$/);
+        const said = [];
+        for (let i = 0; i < (FL.light + FL.burn + 1) / FRAME; i++) {
+            step();
+            said.push(S().status);
+        }
+        expect(said).toContain(W.status.flare.driven);
+        expect(S().night.figures.every((one) => one.state === 'going')).toBe(true);
+    });
+
+    test('pressed at dusk it is kept, and the line says why', async () => {
+        await boot({ search: '?seed=47&lesson=off' });
+        dom.el('begin-silent-btn').click();
+        step();
+        press('KeyF');
+        expect(S().night.flares).toBe(CONFIG.levels.easy.flares);
+        expect(S().notice).toBe(W.status.flare.dusk);
+    });
+
+    test('THE FIRST TIME ONE IS CLOSE, and once only, the visitor is told they have one', async () => {
+        const unmet = { [CONFIG.storage.settings]: JSON.stringify({ taught: true, metSmall: true, metCaller: true }) };
+        await boot({ search: '?seed=47&level=medium&act=1&stare=off', storage: unmet });
+        dom.el('begin-silent-btn').click();
+        until(() => S().night.phase === 'dark', CONFIG.arc.dusk + CONFIG.dusk.fall + 3, 'the light went');
+        const night = main.__test__.night();
+        const put = (range) => {
+            night.figures = night.figures.slice(0, 1);
+            Object.assign(night.figures[0], { state: 'coming', kind: 'tall', x: 0, z: range, timer: 99, nerve: 0 });
+        };
+        put(CONFIG.lesson.flareWithin + 1);
+        tick(3);
+        expect(S().settings.metFlare).toBe(false);
+        put(CONFIG.lesson.flareWithin - 0.5);
+        tick(2);
+        expect(S().notice).toBe(W.tips.flare.desktop);
+        expect(S().status).toBe(W.tips.flare.desktop);
+        expect(kept('settings').metFlare).toBe(true);
+        wait(CONFIG.lesson.noticeFor + 1);
+        put(3);
+        tick(3);
+        expect(S().notice).not.toBe(W.tips.flare.desktop);
+        for (const words of Object.values(W.tips.flare)) expect(words.length).toBeLessThanOrEqual(84);
+        expect(W.tips.flare.desktop).toContain('Press F');
+        expect(W.tips.flare.touch).toContain('Tap Flare');
+    });
+
+    test('EACH ACT\'S WEATHER IS TOLD OF ONCE: the first gust, and the rain, and that it has stopped', async () => {
+        await beginIn(2);
+        until(() => S().notice === W.status.wind, 45, 'the wind was told of');
+        expect(S().status).toBe(W.status.wind);
+        const dips = [];
+        const sent = watch('setFire');
+        for (let i = 0; i < 30 / FRAME; i++) {
+            step();
+            dips.push(S().night.dip);
+            // What the stage's fire is drawn in by is the rule's own.
+            expect(sent[sent.length - 1][1].dip).toBe(S().night.dip);
+        }
+        expect(Math.max(...dips)).toBeGreaterThan(0.05);
+        expect(Math.min(...dips)).toBe(0);
+        wait(CONFIG.lesson.noticeFor);
+        expect(S().notice).not.toBe(W.status.wind);
+    });
+
+    test('THE RAIN AND THE LIGHTNING: heard, said, lit by one number, and put out with the night', async () => {
+        await boot({ search: '?seed=47&level=medium&act=3', storage: taught });
+        dom.el('begin-headphones-btn').click();
+        until(() => S().night.phase === 'dark', CONFIG.arc.dusk + CONFIG.dusk.fall + 3, 'the light went');
+        main.__test__.night().figures = [];
+        until(() => S().night.weather.rain === 1, 12, 'the rain came on');
+        expect(S().notice).toBe(W.status.rain);
+        // (As near as the bed sends a level: a step too small to hear is not.)
+        expect(Math.abs(S().sound.bed.rain - CONFIG.sound.bed.rain.full)).toBeLessThanOrEqual(CONFIG.sound.bed.still);
+        const flashes = watch('setFlash');
+        const levels = [];
+        let struckAt = null;
+        for (let i = 0; i < 45 / (1 / 60) && (struckAt === null || S().seconds - struckAt < 1.5); i++) {
+            main.frame(1 / 60);
+            const now = S();
+            levels.push(now.storm.level);
+            // The sky that is drawn is the sky the rule was given.
+            expect(flashes[flashes.length - 1][0]).toBe(now.storm.level);
+            if (now.storm.level > 0 && struckAt === null) {
+                struckAt = now.seconds;
+                expect(now.status).toBe(`${W.status.stroke} ${W.status.nobodyOut}`);
+            }
+        }
+        expect(struckAt).not.toBe(null);
+        expect(Math.max(...levels)).toBeGreaterThan(0.8);
+        expect(levels[levels.length - 1]).toBe(0);
+        // Its thunder is on its way, and is captioned when it comes.
+        expect(S().night.thunder).toBe(1);
+        until(() => S().caption === W.cues.thunder.ahead || S().caption === W.cues.thunder.left || S().caption === W.cues.thunder.right, 8, 'the thunder was captioned');
+        // And a new night has none of it.
+        key('keydown', 'Escape');
+        key('keyup', 'Escape');
+        dom.el('restart-btn').click();
+        step();
+        expect(S().storm).toMatchObject({ level: 0, struck: 0 });
+    });
+
+    test('A LOST NIGHT\'S LAST SECOND HAS NO LIGHTNING IN IT AND NO RED: every light out but the glimpse', async () => {
+        await beginIn(3, { empty: false });
+        const night = main.__test__.night();
+        Object.assign(night.figures[0], { state: 'coming', kind: 'tall', x: 0, z: CONFIG.figure.reach - 0.2, timer: 0, nerve: 0, will: 1 });
+        night.phase = 'lost';
+        night.caught = { id: night.figures[0].id, at: [0, 1.4, 1] };
+        const flash = watch('setFlash');
+        const flare = watch('setFlare');
+        // A stroke not long fallen goes on fading: it does not hang there.
+        main.__test__.stormView().strike({ bearing: 0, side: 1 });
+        until(() => S().phase === 'ending', 1, 'the night ended');
+        const fading = [];
+        for (let i = 0; i < 12; i++) {
+            main.frame(1 / 60);
+            fading.push(S().storm.level);
+        }
+        expect(Math.max(...fading)).toBeGreaterThan(0);
+        expect(fading[11]).toBeLessThan(Math.max(...fading));
+        // And one at its very height as the lights go is gone with them.
+        main.__test__.stormView().hold(CONFIG.lightning.attackSeconds, { bearing: 0, side: 1 });
+        step();
+        expect(S().storm.level).toBeGreaterThan(0.9);
+        until(() => S().lightsOut, 5, 'the lights went');
+        step();
+        expect(flash[flash.length - 1][0]).toBe(0);
+        expect(flare[flare.length - 1][0]).toBe(0);
+        expect(S().storm.level).toBe(0);
+    });
+
+    test('?flare AND ?flash HOLD A NIGHT UNDER ONE, for a look', async () => {
+        await beginIn(1, { search: '&flare' });
+        wait(30);
+        expect(S().night.flare).not.toBe(null);
+        expect(main.__test__.rules().flare.burn).toBe(Infinity);
+        main.__test__.dispose();
+        dom.uninstall();
+        await beginIn(3, { search: '&flash' });
+        wait(5);
+        expect(S().storm.level).toBeGreaterThan(0.95);
+        expect(S().storm.held).not.toBe(null);
+    });
+
+    test('and a night without either is the night as it was', async () => {
+        await beginIn(3, { search: '&flares=off&storm=off' });
+        expect(shown('flares')).toBe(false);
+        expect(shown('flare-btn')).toBe(false);
+        press('KeyF');
+        expect(S().night.flare).toBe(null);
+        expect(S().notice).toBe('');
+        wait(20);
+        expect(S().night).toMatchObject({ gust: 0, dip: 0, strokes: 0, weather: { rain: 0, cloud: 0 } });
     });
 });

@@ -107,8 +107,8 @@ function envelopeAt(layer, t) {
  * 61672: an exponential average over an eighth of a second), which is how a
  * steady sound and a short one are put on one scale. `gain` scales it.
  */
-function loudnessOf(spec, { muffle = null, gain = 1, lo = 0 } = {}) {
-    const powers = spec.layers.map((layer) => heardNoise(layer.noise, layer.hz, layer.q, layer.gain * gain, { muffle, lo }));
+function loudnessOf(spec, { muffle = null, gain = 1, lo = 0, hi = 24000 } = {}) {
+    const powers = spec.layers.map((layer) => heardNoise(layer.noise, layer.hz, layer.q, layer.gain * gain, { muffle, lo, hi }));
     const window = 0.125;
     const dt = 0.0005;
     let average = 0;
@@ -135,13 +135,18 @@ function heardWind(level, gust) {
     return B.wind.bands.reduce((sum, band) => sum + heardNoise('bandpass', band.hz, band.q, level * band.gain * gust), 0);
 }
 
+/** The rain, as heard, at a share of its full weight. */
+function heardRain(rain, options) {
+    return B.rain.bands.reduce((sum, band) => sum + heardNoise('bandpass', band.hz, band.q, B.rain.full * rain * band.gain, options), 0);
+}
+
 /** A voice as heard from `range` meters straight behind, as a short sound
  *  is heard: at its loudest, or (`top` false) as it usually is. */
-function heardFrom(name, range, { top = false, lo = 0 } = {}) {
+function heardFrom(name, range, { top = false, lo = 0, hi = 24000 } = {}) {
     const spec = S.voices[name];
     const ear = K.earOf(spot(range, 180), EAR, S, { ref: spec.ref, wet: spec.wet });
     const most = top ? 1 + spec.vary.level : 1;
-    return loudnessOf(spec, { muffle: ear.muffle, gain: ear.gain * most, lo }).fast;
+    return loudnessOf(spec, { muffle: ear.muffle, gain: ear.gain * most, lo, hi }).fast;
 }
 
 // ---- The ear ---------------------------------------------------------------------
@@ -314,7 +319,7 @@ describe('what is heard of what happens', () => {
     const event = (type, range, degrees = 180) => ({ type, at: spot(range, degrees) });
 
     test('each thing that makes a sound has its voice, and every one of them is in the config', () => {
-        expect(K.SOUNDING).toEqual(['step', 'snap', 'knock', 'held', 'breath', 'pop', 'call', 'broke', 'thrown', 'landed', 'spent']);
+        expect(K.SOUNDING).toEqual(['step', 'snap', 'knock', 'held', 'breath', 'pop', 'call', 'broke', 'thrown', 'landed', 'spent', 'thunder', 'flare-out']);
         for (const voice of Object.values(K.HEARD)) expect(S.voices[voice]).toBeDefined();
         // A caller's knock is their own voice, from where it stands.
         expect(K.HEARD.call).toBe(K.HEARD.knock);
@@ -322,9 +327,10 @@ describe('what is heard of what happens', () => {
         // name: the flashlight's switch as it fails, and one knock.
         expect(K.WALKED).toEqual(['stepNear', 'stepAway', 'patter']);
         expect(K.STAGED).toEqual(['click', 'rap']);
-        // The visitor's own: a log going on. (The flashlight is on from the
-        // first moment, so its switch is not heard until the loss.)
-        expect(K.OWN).toEqual({ fed: { voice: 'log', at: 'fire' } });
+        // The visitor's own: a log going on, and a flare leaving the hand.
+        // (The flashlight is on from the first moment, so its switch is not
+        // heard until the loss.)
+        expect(K.OWN).toEqual({ fed: { voice: 'log', at: 'fire' }, 'flare-lit': { voice: 'flare', at: null } });
         // And no voice is made that nothing asks for.
         const asked = [...Object.values(K.HEARD), ...K.WALKED, ...K.STAGED, ...Object.values(K.OWN).map((own) => own.voice)];
         expect(Object.keys(S.voices).sort()).toEqual([...new Set(asked)].sort());
@@ -460,7 +466,19 @@ describe('the bed', () => {
         expect(K.bedOf({}, B).insects).toBe(B.insects.level);
         expect(K.bedOf({ hush: 0.5 }, B).insects).toBeCloseTo(B.insects.level / 2, 12);
         expect(K.bedOf({ hush: 1 }, B).insects).toBe(0);
-        expect(K.bedOf({ fuel: 1, wind: 1, off: true }, B)).toEqual({ fire: 0, insects: 0, wind: 0 });
+        expect(K.bedOf({ fuel: 1, wind: 1, rain: 1, off: true }, B)).toEqual({ fire: 0, insects: 0, wind: 0, rain: 0, gust: B.wind.floor });
+    });
+
+    test('THE GUST IS A SHARE OF THE WIND, from its floor in a lull to all of it, and the rain rises with the rain and stops the insects', () => {
+        expect(K.bedOf({}, B).gust).toBe(B.wind.floor);
+        expect(K.bedOf({ gust: 1 }, B).gust).toBe(1);
+        expect(K.bedOf({ gust: 0.5 }, B).gust).toBeCloseTo((1 + B.wind.floor) / 2, 12);
+        expect(K.bedOf({ gust: 7 }, B).gust).toBe(1);
+        expect(K.bedOf({}, B).rain).toBe(0);
+        expect(K.bedOf({ rain: 1 }, B).rain).toBe(B.rain.full);
+        expect(K.bedOf({ rain: 0.5 }, B).rain).toBeCloseTo(B.rain.full / 2, 12);
+        expect(K.bedOf({ rain: 1 }, B).insects).toBe(0);
+        expect(K.bedOf({ rain: 0.5 }, B).insects).toBeCloseTo(B.insects.level / 2, 12);
     });
 
     test('the fire cracks on no beat, oftener the better it is fed, and not at all when it is out', () => {
@@ -478,36 +496,6 @@ describe('the bed', () => {
         // No two waits the same: it is not a metronome.
         expect(new Set(full.map((wait) => wait.toFixed(3))).size).toBeGreaterThan(250);
         expect(K.nextPop(100, 0, rng, P)).toBe(Infinity);
-    });
-
-    test('the wind gusts and lulls: it is never one steady level', () => {
-        const G = B.wind.gusts;
-        let seed = 3;
-        const rng = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-        const gusts = [];
-        let from = 0;
-        for (let i = 0; i < 40; i++) {
-            const gust = K.nextGust(from, rng, G);
-            expect(gust.at - from).toBeGreaterThanOrEqual(G.lull[0]);
-            expect(gust.at - from).toBeLessThanOrEqual(G.lull[1]);
-            expect(gust.peak).toBeGreaterThanOrEqual(G.peak[0]);
-            expect(gust.peak).toBeLessThanOrEqual(G.peak[1]);
-            expect(gust.ends).toBeCloseTo(gust.at + gust.rise + gust.hold + gust.fall, 9);
-            gusts.push(gust);
-            from = gust.ends;
-        }
-        // At the height of each gust it is near its peak, and in the lull
-        // before the next it is back near the floor.
-        for (let i = 0; i + 1 < gusts.length; i++) {
-            const gust = gusts[i];
-            expect(K.gustLevel(gusts, gust.at + gust.rise + gust.hold, G)).toBeGreaterThan(G.floor + (gust.peak - G.floor) * 0.9);
-            expect(K.gustLevel(gusts, gusts[i + 1].at, G)).toBeLessThan(G.floor + 0.12);
-        }
-        expect(K.gustLevel(gusts, 0, G)).toBe(G.floor);
-        expect(K.gustEvents(gusts.slice(0, 1), G)).toEqual([
-            { at: gusts[0].at, target: gusts[0].peak, tau: gusts[0].rise / 3 },
-            { at: gusts[0].at + gusts[0].rise + gusts[0].hold, target: G.floor, tau: gusts[0].fall / 3 }
-        ]);
     });
 });
 
@@ -548,7 +536,11 @@ describe('the level arithmetic', () => {
         expect(K.layerEnd(layer)).toBeCloseTo(0.5 + 0.01 + 0.2 + 0.7, 12);
         for (const spec of Object.values(S.voices)) {
             expect(K.voiceLength(spec)).toBeCloseTo(Math.max(...spec.layers.map(K.layerEnd)), 12);
-            expect(K.voiceLength(spec)).toBeLessThan(4);
+        }
+        // Nothing lingers but the thunder, which rolls.
+        for (const [name, spec] of Object.entries(S.voices)) {
+            const most = name === 'thunder' ? 8 : 4;
+            expect(`${name} is over in ${most} seconds: ${K.voiceLength(spec) < most}`).toBe(`${name} is over in ${most} seconds: true`);
         }
     });
 });
@@ -557,6 +549,7 @@ describe('the level arithmetic', () => {
 
 describe('NOTHING IS LOUD (PRD 8.4)', () => {
     const full = heardFire(1);
+    const low = heardFire(0.2);
 
     test('the measure itself: a steady sound reads as its level, and a short one well under its peak', () => {
         // Held for a second, a band is heard at its own level.
@@ -609,19 +602,41 @@ describe('NOTHING IS LOUD (PRD 8.4)', () => {
                 .toBe(`${name} peaks at ${peaks.toFixed(1)} dB, under the limiter: true`);
         }
         // The bed is far under it even in a storm, so the master may sit
-        // above one.
-        expect(20 * Math.log10(B.fire.full + B.wind.storm) + 10).toBeLessThan(S.limiter.threshold - 8);
+        // above one. (Three noises that know nothing of each other add as
+        // power.)
+        expect(20 * Math.log10(Math.hypot(B.fire.full, B.wind.storm, B.rain.full)) + 10).toBeLessThan(S.limiter.threshold - 8);
         expect(S.master).toBeLessThan(1.5);
     });
 
     test('the fire is the loudest thing that is always there', () => {
-        expect(dB(heardWind(B.wind.calm, Math.max(...B.wind.gusts.peak)), full)).toBeLessThan(-8);
+        expect(dB(heardWind(B.wind.calm, 1), full)).toBeLessThan(-8);
         // The insects are two pulsed tones, heard at well under the fire.
         const insects = B.insects.voices.reduce((sum, one) => sum + (B.insects.level ** 2 / 2) * aWeight(one.hz) * 0.25, 0);
         expect(dB(insects, full)).toBeLessThan(-15);
         // And a low fire is still most of a fire: under ten decibels down.
         expect(dB(heardFire(0.15), full)).toBeGreaterThan(-10);
         expect(dB(heardFire(0.15), full)).toBeLessThan(-4);
+        // The rain is under a full fire and over a low one, so a visitor
+        // who lets the fire go in a storm hears less of everything.
+        expect(dB(heardRain(1), full)).toBeLessThan(-3);
+        expect(dB(heardRain(1), low)).toBeGreaterThan(0);
+    });
+
+    test('THUNDER IS FAR AND LOW (PRD 8.4): it comes up slowly, most of it is deep, and a phone can still play some', () => {
+        const thunder = S.voices.thunder;
+        for (const layer of thunder.layers) expect(layer.attack).toBeGreaterThanOrEqual(0.1);
+        // As plain power, what is under three hundred hertz and what is over.
+        const raw = (pick) => thunder.layers.filter(pick).reduce((sum, layer) => sum + layer.gain ** 2, 0);
+        expect(raw((layer) => layer.hz < 300)).toBeGreaterThan(raw((layer) => layer.hz >= 300) * 20);
+        expect(dB(loudnessOf(thunder, { lo: 500 }).fast, full)).toBeGreaterThan(-12);
+        // From as near as a stroke falls and as far, over the rain.
+        for (const distance of C.weather.strokes.distance) {
+            const at = [0, C.weather.thunder.height, -distance * C.weather.thunder.share];
+            const ear = K.earOf(at, EAR, S, { ref: thunder.ref, wet: thunder.wet });
+            const heard = loudnessOf(thunder, { gain: ear.gain, muffle: ear.muffle }).fast;
+            expect(dB(heard, heardRain(1))).toBeGreaterThan(1);
+            expect(dB(heard, full)).toBeLessThan(4);
+        }
     });
 });
 
@@ -682,12 +697,29 @@ describe('A STEP CAN BE HEARD, AND SAYS HOW FAR OFF IT IS', () => {
     });
 
     test('a storm\'s gust can cover a step at the tree line, and not one close by', () => {
-        const gust = heardWind(B.wind.storm, Math.max(...B.wind.gusts.peak));
+        const gust = heardWind(B.wind.storm, 1);
         expect(dB(gust, heardFrom('step', 30))).toBeGreaterThan(10);
         expect(dB(heardFrom('stepNear', 2), gust)).toBeGreaterThan(2);
         // In a lull the same wind is far under itself.
-        const lull = heardWind(B.wind.storm, B.wind.gusts.floor);
+        const lull = heardWind(B.wind.storm, B.wind.floor);
         expect(dB(gust, lull)).toBeGreaterThan(8);
+    });
+
+    test('THE RAIN HIDES THE FAR STEPS (PRD 5.6): in the step\'s own band it is level with one eight meters off, over the far ones and under the near', () => {
+        // Where most of a crunch is. (What is below it, the rain has little
+        // of, and covers nothing there.)
+        const band = { lo: 1500, hi: 4500 };
+        const over = (name, range) => dB(heardFrom(name, range, band), heardRain(1, band));
+        expect(B.rain.hides).toBe(8);
+        expect(Math.abs(over('step', B.rain.hides))).toBeLessThan(0.5);
+        expect(over('step', 12)).toBeLessThan(-2);
+        expect(over('step', 20)).toBeLessThan(-5);
+        expect(over('step', 5)).toBeGreaterThan(2);
+        expect(over('stepNear', 2)).toBeGreaterThan(5);
+        // A small one's patter is under it sooner, and still plain close by.
+        expect(over('patter', 3)).toBeGreaterThan(0);
+        // Their knock carries through it, since it is what a visitor turns to.
+        expect(dB(heardFrom('knock', 12), heardRain(1))).toBeGreaterThan(0);
     });
 
     test('breath is only heard very near', () => {
@@ -708,7 +740,7 @@ describe('NOTHING RINGS', () => {
         const filters = [];
         for (const spec of Object.values(S.voices)) for (const layer of spec.layers) filters.push([layer.noise, layer.q]);
         for (const band of B.fire.bands) filters.push([band.type, band.q]);
-        for (const band of B.wind.bands) filters.push(['bandpass', band.q]);
+        for (const band of [...B.wind.bands, ...B.rain.bands]) filters.push(['bandpass', band.q]);
         filters.push(['lowpass', S.air.q]);
         for (const [type, q] of filters) {
             expect(Number.isFinite(q)).toBe(true);

@@ -23,7 +23,13 @@
  * since they ask for a quicker answer. A caller's knock is a knock. One
  * that has given up is cued ONCE, as it turns to go, and its steps away
  * are not cued at all: they are good news, and a glint for each would
- * point the visitor's light at the one thing that no longer needs it.
+ * point the visitor's light at the one thing that no longer needs it. (Sent
+ * back by a flare, all at once, they are not cued one by one either. The
+ * status line says it of all of them.)
+ *
+ * THUNDER HAS WORDS AND NO GLINT (TASKS N5). It is a sound, so a visitor
+ * without sound is told of it. It says nothing about them, so nothing is
+ * lit at the edge of the view to be turned toward.
  */
 
 /** The sides a cue can be on. */
@@ -56,14 +62,16 @@ export function wordsKey(type, distance, Q, event = null) {
         return distance < Q.near ? 'stepNear' : 'step';
     }
     if (type === 'knock' || type === 'call') return distance > Q.far ? 'knockFar' : 'knock';
-    if (type === 'snap' || type === 'breath' || type === 'turned') return type;
+    if (type === 'turned' && event && event.driven) return null;
+    if (type === 'snap' || type === 'breath' || type === 'turned' || type === 'thunder') return type;
     return null;
 }
 
 /**
  * An event's cue from where the view points now: `{ type, side, words,
  * strength, distance }`, or null if the event says nothing. `strength` is 1
- * at the seat and falls to a fifth at forty meters. `words` is the config's
+ * at the seat and falls to a fifth at forty meters, and is nothing for
+ * thunder. `words` is the config's
  * `words.cues`.
  */
 export function cueFor(event, listener, Q, words) {
@@ -76,7 +84,7 @@ export function cueFor(event, listener, Q, words) {
         type: event.type,
         side,
         words: words[key][side],
-        strength: Math.max(0.2, Math.min(1, 1 - 0.8 * distance / 40)),
+        strength: event.type === 'thunder' ? 0 : Math.max(0.2, Math.min(1, 1 - 0.8 * distance / 40)),
         distance
     };
 }

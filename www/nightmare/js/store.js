@@ -62,14 +62,15 @@ function onStep(raw, { min, max, step }) {
 export function defaultSettings(limits) {
     return {
         speed: limits.speed.start, invert: false, cues: true, brightness: limits.brightness.start, taught: false,
-        // Which kinds have been met, and so explained (config `words.tips`).
-        metSmall: false, metCaller: false
+        // Which kinds have been met, and so explained, and whether the
+        // first flare has been told of (config `words.tips`).
+        metSmall: false, metCaller: false, metFlare: false
     };
 }
 
 /**
  * Stored settings as real ones: a look speed and a brightness inside their
- * limits and on their steps, and five plain switches. Anything missing or
+ * limits and on their steps, and six plain switches. Anything missing or
  * mangled is its default.
  */
 export function cleanSettings(raw, limits) {
@@ -79,7 +80,7 @@ export function cleanSettings(raw, limits) {
     if (speed !== null) out.speed = speed;
     const brightness = onStep(raw.brightness, limits.brightness);
     if (brightness !== null) out.brightness = brightness;
-    for (const key of ['invert', 'cues', 'taught', 'metSmall', 'metCaller']) {
+    for (const key of ['invert', 'cues', 'taught', 'metSmall', 'metCaller', 'metFlare']) {
         if (typeof raw[key] === 'boolean') out[key] = raw[key];
     }
     return out;

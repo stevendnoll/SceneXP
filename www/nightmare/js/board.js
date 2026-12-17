@@ -43,7 +43,9 @@ export const PLACED = Object.freeze([
     { voice: 'snap', ranges: [25, 12, 5], height: 0.1 },
     { voice: 'knock', ranges: [40, 20, 8], height: 1.4 },
     { voice: 'tick', ranges: [25, 12, 5], height: 1.6 },
-    { voice: 'breath', ranges: [3, 2, 1.2], height: 1.7 }
+    { voice: 'breath', ranges: [3, 2, 1.2], height: 1.7 },
+    { voice: 'thunder', ranges: [75, 45, 30], height: 20 },
+    { voice: 'flare', ranges: [25, 5, 1], height: 1.1 }
 ]);
 
 /** The pieces to listen to. */
@@ -120,7 +122,7 @@ export const FIRES = Object.freeze([{ name: 'full', fuel: 1 }, { name: 'low', fu
  *   onMode(mode)                   how to listen: headphones, speakers, none
  *   onVoice(voice, degrees, range) one voice, from the chosen side
  *   onSequence(name)               a piece
- *   onBed({ off, fuel, wind })     the bed's state
+ *   onBed({ off, fuel, wind, rain })   the bed's state
  * `mode` is how the visitor is listening as the board opens. Returns the
  * panel.
  */
@@ -179,7 +181,7 @@ export function installBoard({ doc, mode = 'none', onMode, onVoice, onSequence, 
         { label: 'Headphones', value: 'headphones' }, { label: 'Speakers', value: 'speakers' }, { label: 'Off', value: 'none' }
     ], mode, (value) => onMode(value));
 
-    const bed = { off: false, fuel: 1, wind: 0 };
+    const bed = { off: false, fuel: 1, wind: 0, rain: 0 };
     const bedRow = row('The bed');
     const offButton = button(bedRow, 'Bed off', () => {
         bed.off = !bed.off;
@@ -193,6 +195,11 @@ export function installBoard({ doc, mode = 'none', onMode, onVoice, onSequence, 
     const windButton = button(bedRow, 'Wind up', () => {
         bed.wind = bed.wind ? 0 : 1;
         windButton.textContent = bed.wind ? 'Wind down' : 'Wind up';
+        onBed({ ...bed });
+    });
+    const rainButton = button(bedRow, 'Rain on', () => {
+        bed.rain = bed.rain ? 0 : 1;
+        rainButton.textContent = bed.rain ? 'Rain off' : 'Rain on';
         onBed({ ...bed });
     });
 

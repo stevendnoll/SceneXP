@@ -67,8 +67,8 @@ describe('what an address asks for', () => {
             level: null, clock: null,
             // Everything a visitor can do about them is on, and no ending
             // is a minute away.
-            play: { stare: true, kinds: true, brands: true, tremor: true, posts: true, hand: true },
-            ending: null
+            play: { stare: true, kinds: true, brands: true, tremor: true, posts: true, hand: true, flares: true, storm: true },
+            ending: null, act: null, flare: false, flash: false
         });
         expect(Object.isFrozen(Q.NO_QA)).toBe(true);
         expect(Object.isFrozen(Q.NO_QA.play)).toBe(true);
@@ -87,7 +87,7 @@ describe('what an address asks for', () => {
         expect(asked).toEqual({
             proof: 1, yaw: -75, pitch: 12, fuel: 0.3, brightness: 1.5, torch: false, fill: false, shadows: false,
             stats: true, board: true, listen: 'headphones', seed: 47, lesson: false, level: null, clock: null,
-            play: Q.NO_QA.play, ending: null
+            play: Q.NO_QA.play, ending: null, act: null, flare: false, flash: false
         });
         // A seed is a whole number, and the lesson is on unless turned off.
         expect(Q.qaOptions('?seed=4.5', C).seed).toBe(null);
@@ -105,9 +105,9 @@ describe('what an address asks for', () => {
         expect(Q.qaOptions('?stats=1', C).stats).toBe(true);
     });
 
-    test('A NIGHT WITH AND WITHOUT EACH THING A VISITOR CAN DO: one address apiece, and one for all six', () => {
+    test('A NIGHT WITH AND WITHOUT EACH THING A VISITOR CAN DO: one address apiece, and one for all eight', () => {
         // Steve compares a night with a thing against a night without it.
-        expect(Q.PLAY).toEqual(['stare', 'kinds', 'brands', 'tremor', 'posts', 'hand']);
+        expect(Q.PLAY).toEqual(['stare', 'kinds', 'brands', 'tremor', 'posts', 'hand', 'flares', 'storm']);
         expect(Q.PLAY.slice().sort()).toEqual(Object.keys(C.play).sort());
         for (const name of Q.PLAY) {
             const asked = Q.qaOptions(`?${name}=off`, C).play;
@@ -116,8 +116,19 @@ describe('what an address asks for', () => {
             expect(Q.qaOptions(`?${name}=no`, C).play[name]).toBe(true);
             expect(Q.qaOptions(`?${name}`, C).play[name]).toBe(true);
         }
-        expect(Q.qaOptions('?play=off', C).play).toEqual({ stare: false, kinds: false, brands: false, tremor: false, posts: false, hand: false });
-        expect(Q.qaOptions('?stare=off&hand=off', C).play).toEqual({ stare: false, kinds: true, brands: true, tremor: true, posts: true, hand: false });
+        expect(Q.qaOptions('?play=off', C).play).toEqual({
+            stare: false, kinds: false, brands: false, tremor: false, posts: false, hand: false, flares: false, storm: false
+        });
+        expect(Q.qaOptions('?stare=off&hand=off', C).play).toEqual({ ...C.play, stare: false, hand: false });
+    });
+
+    test('THE STORM\'S OWN ADDRESSES: an act to begin in, and a light held over the night', () => {
+        for (const act of [1, 2, 3]) expect(Q.qaOptions(`?act=${act}`, C).act).toBe(act);
+        for (const bad of ['0', '4', '2.5', '-1', 'two', '']) expect(Q.qaOptions(`?act=${bad}`, C).act).toBe(null);
+        expect(Q.qaOptions('?flare', C)).toMatchObject({ flare: true, flash: false });
+        expect(Q.qaOptions('?flash', C)).toMatchObject({ flare: false, flash: true });
+        // A night with no flares in it is another thing altogether.
+        expect(Q.qaOptions('?flares=off', C)).toMatchObject({ flare: false, play: { flares: false } });
     });
 
     test('and the config as that address has it: the same but for its switches, and never more than the config has on', () => {

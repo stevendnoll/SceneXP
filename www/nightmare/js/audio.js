@@ -50,7 +50,7 @@
  * a browser with no Web Audio at all, which is simply a quiet night.
  */
 
-import { levelOf, bedOf, noiseShare, toneShare, layerEnd, holdOf, nextGust, gustEvents, cleanMode, listenerAxes, earOf } from './sound.min.js';
+import { levelOf, bedOf, noiseShare, toneShare, layerEnd, holdOf, cleanMode, listenerAxes, earOf } from './sound.min.js';
 
 // White noise drawn evenly from -1 to 1 has this RMS level.
 const NOISE_RMS = 1 / Math.sqrt(3);
@@ -131,7 +131,7 @@ export function createAudio(S, {
     let noise = null;
     const buses = {};
     let bedParts = null;
-    let bedWant = { fuel: 0, wind: 0, hush: 0, off: false };
+    let bedWant = { fuel: 0, wind: 0, gust: 0, rain: 0, hush: 0, off: false };
     let bedSent = null;
     let sleepTimer = null;
     // Where the view points, as the listener was last told.
@@ -313,8 +313,8 @@ export function createAudio(S, {
         }
     }
 
-    /** The fire, the insects and the wind: always running while the sound
-     *  is on. */
+    /** The fire, the insects, the wind and the rain: always running while
+     *  the sound is on, each at whatever level it is at. */
     function buildBed() {
         const B = S.bed;
         const now = ctx.currentTime;
@@ -372,50 +372,43 @@ export function createAudio(S, {
             sources.push(osc);
         }
 
-        // The wind, and in series with it a gain that carries the gusts,
-        // scheduled ahead on the audio clock.
-        const G = B.wind.gusts;
+        // Steady noise in bands, through one level.
+        const bands = (list, into) => {
+            for (const band of list) {
+                const source = noiseSource();
+                const f = filter('bandpass', band.hz, band.q);
+                const g = ctx.createGain();
+                g.gain.value = noiseGain('bandpass', band.hz, band.q, band.gain);
+                source.connect(f);
+                f.connect(g);
+                g.connect(into);
+                source.start(now, rng() * 1.9);
+                sources.push(source);
+            }
+        };
+
+        // The wind, and in series with it a gain that carries the gusts.
+        // THE GUSTS ARE THE NIGHT'S (TASKS N5). They were drawn here, on the
+        // audio's own clock, until the night had weather: a wind that got
+        // up when nothing else did.
         const wind = ctx.createGain();
         wind.gain.value = 0;
         const gust = ctx.createGain();
-        gust.gain.value = G.floor;
+        gust.gain.value = B.wind.floor;
         wind.connect(gust);
         gust.connect(buses.bed);
-        for (const band of B.wind.bands) {
-            const source = noiseSource();
-            const f = filter('bandpass', band.hz, band.q);
-            const g = ctx.createGain();
-            g.gain.value = noiseGain('bandpass', band.hz, band.q, band.gain);
-            source.connect(f);
-            f.connect(g);
-            g.connect(wind);
-            source.start(now, rng() * 1.9);
-            sources.push(source);
-        }
+        bands(B.wind.bands, wind);
 
-        bedParts = { fire: { level: fireLevel, place: null, kind: 'plain' }, insects, wind, gust, sources, gustsUntil: now };
+        // The rain, on everything at once and from nowhere in particular.
+        const rain = ctx.createGain();
+        rain.gain.value = 0;
+        rain.connect(buses.bed);
+        bands(B.rain.bands, rain);
+
+        bedParts = { fire: { level: fireLevel, place: null, kind: 'plain' }, insects, wind, gust, rain, sources };
         bedSent = null;
         placeFire();
-        moreGusts();
         applyBed();
-    }
-
-    /** Keep the gusts scheduled `ahead` seconds past the audio clock. Only
-     *  does anything once half of what was scheduled has been used. */
-    function moreGusts() {
-        if (!ctx || !bedParts) return;
-        const G = S.bed.wind.gusts;
-        const now = ctx.currentTime;
-        if (bedParts.gustsUntil > now + G.ahead / 2) return;
-        const gusts = [];
-        let until = Math.max(bedParts.gustsUntil, now);
-        while (until < now + G.ahead) {
-            const next = nextGust(until, rng, G);
-            gusts.push(next);
-            until = next.ends;
-        }
-        for (const e of gustEvents(gusts, G)) bedParts.gust.gain.setTargetAtTime(e.target, e.at, e.tau);
-        bedParts.gustsUntil = until;
     }
 
     /** Move a param toward `value` with time constant `tau`, from a moment
@@ -430,19 +423,24 @@ export function createAudio(S, {
         if (!ctx || !bedParts) return;
         const B = S.bed;
         const want = bedOf(bedWant, B);
-        if (!bedSent) bedSent = { fire: NaN, insects: NaN, wind: NaN };
+        if (!bedSent) bedSent = { fire: NaN, insects: NaN, wind: NaN, gust: NaN, rain: NaN };
         // NaN has never been sent, so it always counts as moved. AND
         // SILENCE IS ALWAYS SENT: a level creeping down in steps too small
         // to hear must still end at nothing, not a step short of it.
-        const moved = (key) => !(Math.abs(want[key] - bedSent[key]) <= B.still) || (want[key] === 0 && bedSent[key] !== 0);
+        // (A gust is a share and not a level, so its own step is its own.)
+        const still = { gust: B.gustStep };
+        const moved = (key) => !(Math.abs(want[key] - bedSent[key]) <= (still[key] || B.still)) || (want[key] === 0 && bedSent[key] !== 0);
         // The bed swells and settles slowly, except when it is asked to
         // stop AT ONCE (`sudden`: the moment a night is lost).
         const tau = bedWant.sudden ? S.fade : B.swell;
         if (moved('fire')) glide(bedParts.fire.level.gain, want.fire, tau);
         if (moved('insects')) glide(bedParts.insects.gain, want.insects, tau);
         if (moved('wind')) glide(bedParts.wind.gain, want.wind, tau);
-        for (const key of ['fire', 'insects', 'wind']) if (moved(key)) bedSent[key] = want[key];
-        moreGusts();
+        if (moved('rain')) glide(bedParts.rain.gain, want.rain, tau);
+        // The gust is a moving thing already, so it is followed closely:
+        // what is heard getting up is what is drawing the fire in.
+        if (moved('gust')) glide(bedParts.gust.gain, want.gust, B.gustFollow);
+        for (const key of Object.keys(bedSent)) if (moved(key)) bedSent[key] = want[key];
     }
 
     // ---- The silences -------------------------------------------------------
@@ -658,13 +656,15 @@ export function createAudio(S, {
         },
 
         /** The bed's moment: how well the fire is fed, how hard the wind
-         *  blows, how near something is, whether it is off (the sound
+         *  blows and how hard it is gusting, how heavy the rain is, how
+         *  near something is, whether it is off (the sound
          *  board, or a night just lost), and whether it gets there at once
          *  (`sudden`) and not at its own slow pace. Cheap to call every
          *  frame. */
         bed(want) {
             bedWant = {
-                fuel: want.fuel || 0, wind: want.wind || 0, hush: want.hush || 0, off: Boolean(want.off),
+                fuel: want.fuel || 0, wind: want.wind || 0, gust: want.gust || 0, rain: want.rain || 0,
+                hush: want.hush || 0, off: Boolean(want.off),
                 sudden: Boolean(want.sudden)
             };
             applyBed();

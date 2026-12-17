@@ -5539,7 +5539,7 @@ html [lang="en"]
     title
       "The Tree Line | SceneXP"
     link [as="style" href="../shared/css/styles-1.0.0.min.css?v=7" rel="preload"]
-    link [as="style" href="css/experience.min.css?v=8" rel="preload"]
+    link [as="style" href="css/experience.min.css?v=9" rel="preload"]
     link [href="../lib/three/r186/three.min.js" rel="modulepreload"]
     link [href="js/main.min.js" rel="modulepreload"]
     link [href="js/config.min.js" rel="modulepreload"]
@@ -5556,6 +5556,10 @@ html [lang="en"]
     link [href="js/light.min.js" rel="modulepreload"]
     link [href="js/brandview.min.js" rel="modulepreload"]
     link [href="js/handview.min.js" rel="modulepreload"]
+    link [href="js/flareview.min.js" rel="modulepreload"]
+    link [href="js/stormview.min.js" rel="modulepreload"]
+    link [href="js/flares.min.js" rel="modulepreload"]
+    link [href="js/weather.min.js" rel="modulepreload"]
     link [href="js/brands.min.js" rel="modulepreload"]
     link [href="js/finale.min.js" rel="modulepreload"]
     link [href="js/audio.min.js" rel="modulepreload"]
@@ -5564,6 +5568,7 @@ html [lang="en"]
     link [href="js/fire.min.js" rel="modulepreload"]
     link [href="js/lesson.min.js" rel="modulepreload"]
     link [href="js/cues.min.js" rel="modulepreload"]
+    link [href="js/watchers.min.js" rel="modulepreload"]
     link [href="js/hud.min.js" rel="modulepreload"]
     link [href="js/store.min.js" rel="modulepreload"]
     link [href="js/ending.min.js" rel="modulepreload"]
@@ -5571,10 +5576,11 @@ html [lang="en"]
     link [href="../shared/js/resolution-1.0.0.min.js" rel="modulepreload"]
     link [href="js/carving.min.js" rel="modulepreload"]
     link [href="js/air.min.js" rel="modulepreload"]
-    link [href="js/watchers.min.js" rel="modulepreload"]
+    link [href="../shared/js/lightning-1.0.0.min.js" rel="modulepreload"]
+    link [href="js/comfort.min.js" rel="modulepreload"]
     link [href="favicon.svg?v=1" rel="icon" type="image/svg+xml"]
     link [href="../shared/css/styles-1.0.0.min.css?v=7" rel="stylesheet"]
-    link [href="css/experience.min.css?v=8" rel="stylesheet"]
+    link [href="css/experience.min.css?v=9" rel="stylesheet"]
     noscript
       link [href="../shared/css/no-js-1.0.0.min.css" rel="stylesheet"]
   body
@@ -5613,6 +5619,10 @@ html [lang="en"]
       button#pause-btn.nm-round.nm-pause [aria-label="Pause" type="button"]
         span.nm-bars [aria-hidden="true"]
       p#clock.nm-clock.hidden [aria-hidden="true"]
+      p#flares.nm-flares.hidden [aria-hidden="true"]
+        span
+          "Flares (F)"
+        span.nm-marks
       div#glint-ahead.nm-glint.nm-glint-ahead [aria-hidden="true"]
       div#glint-right.nm-glint.nm-glint-right [aria-hidden="true"]
       div#glint-behind.nm-glint.nm-glint-behind [aria-hidden="true"]
@@ -5629,9 +5639,13 @@ html [lang="en"]
           circle.nm-dial-track [cx="50" cy="50" r="36"]
           circle#stare-arc.nm-dial-arc [cx="50" cy="50" r="36" stroke-dasharray="226.2" stroke-dashoffset="226.2"]
       div.nm-thumbs
-        button#behind-btn.nm-round.nm-thumb [aria-label="Look behind you" type="button"]
-          "Behind"
-        div.nm-thumbs-right
+        div.nm-thumbs-side
+          button#behind-btn.nm-round.nm-thumb [aria-label="Look behind you" type="button"]
+            "Behind"
+          button#flare-btn.nm-round.nm-thumb.nm-flare [aria-label="Light a flare" type="button"]
+            "Flare"
+            span.nm-marks [aria-hidden="true"]
+        div.nm-thumbs-side
           button#throw-btn.nm-round.nm-thumb.nm-throw [aria-label="Throw a burning stick where you are looking" type="button"]
             "Throw"
           button#act-btn.nm-round.nm-thumb.nm-act [aria-label="Hold to put a log on the fire" type="button"]
@@ -5664,8 +5678,12 @@ html [lang="en"]
             strong
               "A burning stick"
             "thrown from the fire holds them back wherever it lands, for a while. It costs a little of your fire."
+          li
+            strong
+              "A flare"
+            "stops every one of them, and as it dies they run back to the trees. You have very few."
         p.nm-note
-          "This one is meant to be frightening. Expect darkness, sudden sounds, and things that stand very still."
+          "This one is meant to be frightening. Expect darkness, sudden sounds, a thunderstorm with lightning, and things that stand very still."
         p#welcome-best.nm-best.hidden
         div.nm-field
           label.nm-label [for="brightness"]
@@ -5701,7 +5719,7 @@ html [lang="en"]
         p.nm-host
           "We suggest headphones, a dark room, and a little courage."
         p.nm-help
-          "You have found this one early. The night can be won and lost, and its storm is still on the way."
+          "You have found this one early. It can be played from dusk to morning, and it is still being built."
         button#welcome-settings-btn.nm-plain [type="button"]
           "Settings"
         a#welcome-home-link.nm-link [href="/"]
@@ -5734,6 +5752,14 @@ html [lang="en"]
               "thrown from the fire holds them back wherever it lands, for a while. It costs a little of your fire."
             li
               strong
+                "A flare"
+              "stops every one of them, and as it dies they run back to the trees. You have very few."
+            li
+              strong
+                "The weather"
+              "gets worse as the night goes on. Each gust of wind draws your fire's light in for a moment, and rain hides the sound of their steps."
+            li
+              strong
                 "Listen."
               "Every step they take is a crunch in the leaves, and it tells you where to point your light."
             li
@@ -5743,7 +5769,7 @@ html [lang="en"]
             li
               strong
                 "Controls."
-              "Face the fire and hold Space or the mouse button to add a log. Press E or the right mouse button to throw a burning stick where you are looking. Press B to look behind you. On a phone, each has a button."
+              "Face the fire and hold Space or the mouse button to add a log. Press E or the right mouse button to throw a burning stick where you are looking. Press F to light a flare, and B to look behind you. On a phone, each has a button."
         div.nm-actions.nm-stack
           button#resume-btn.nm-primary [type="button"]
             "Resume"
@@ -6686,7 +6712,7 @@ html [lang="en"]
             li
               strong
                 "Your longest nights in The Tree Line."
-              "The Tree Line keeps the hour your longest night ended on each difficulty, just a time on its own clock such as 3:12 a.m., along with the difficulty you chose last and your settings, in your browser's local storage. The settings are the brightness, the look speed, whether looking up and down is inverted, whether sounds are shown on screen, and whether you have had its opening lesson and its two later tips. How you chose to listen is never kept: it asks on every visit. The Forget my longest nights button in its settings clears the hours on the spot."
+              "The Tree Line keeps the hour your longest night ended on each difficulty, just a time on its own clock such as 3:12 a.m., along with the difficulty you chose last and your settings, in your browser's local storage. The settings are the brightness, the look speed, whether looking up and down is inverted, whether sounds are shown on screen, and whether you have had its opening lesson and its three later tips. How you chose to listen is never kept: it asks on every visit. The Forget my longest nights button in its settings clears the hours on the spot."
             li
               strong
                 "Your avatar."

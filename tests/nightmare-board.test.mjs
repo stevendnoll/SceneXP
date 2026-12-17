@@ -56,7 +56,7 @@ describe('the sides', () => {
 
 describe('the voices on it', () => {
     test('every voice with a place is there, each at three distances, nearest last', () => {
-        expect(B.PLACED.map((row) => row.voice)).toEqual(['step', 'stepNear', 'snap', 'knock', 'tick', 'breath']);
+        expect(B.PLACED.map((row) => row.voice)).toEqual(['step', 'stepNear', 'snap', 'knock', 'tick', 'breath', 'thunder', 'flare']);
         for (const row of B.PLACED) {
             expect(S.voices[row.voice]).toBeDefined();
             expect(row.ranges).toHaveLength(3);
@@ -272,17 +272,20 @@ describe('the panel', () => {
 
     test('the bed\'s buttons hand over its whole state each time', () => {
         press('Fire low');
-        expect(calls[0]).toEqual(['bed', { off: false, fuel: 0.2, wind: 0 }]);
+        expect(calls[0]).toEqual(['bed', { off: false, fuel: 0.2, wind: 0, rain: 0 }]);
         const wind = press('Wind up');
-        expect(calls[1]).toEqual(['bed', { off: false, fuel: 0.2, wind: 1 }]);
+        expect(calls[1]).toEqual(['bed', { off: false, fuel: 0.2, wind: 1, rain: 0 }]);
         expect(wind.textContent).toBe('Wind down');
         const off = press('Bed off');
-        expect(calls[2]).toEqual(['bed', { off: true, fuel: 0.2, wind: 1 }]);
+        expect(calls[2]).toEqual(['bed', { off: true, fuel: 0.2, wind: 1, rain: 0 }]);
         expect(off.textContent).toBe('Bed on');
         press('Bed on');
         press('Wind down');
         press('Fire out');
-        expect(calls[5]).toEqual(['bed', { off: false, fuel: 0, wind: 0 }]);
+        expect(calls[5]).toEqual(['bed', { off: false, fuel: 0, wind: 0, rain: 0 }]);
+        const rain = press('Rain on');
+        expect(calls[6]).toEqual(['bed', { off: false, fuel: 0, wind: 0, rain: 1 }]);
+        expect(rain.textContent).toBe('Rain off');
         expect(buttons().find((b) => b.textContent === 'Fire out').getAttribute('aria-pressed')).toBe('true');
         expect(buttons().find((b) => b.textContent === 'Fire full').getAttribute('aria-pressed')).toBe('false');
     });

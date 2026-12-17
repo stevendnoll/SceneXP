@@ -69,7 +69,7 @@ describe('dusk', () => {
         expect(night.brands).toEqual([]);
         expect(night.sway).toEqual({ x: 0, y: 0 });
         expect(N.lightState(night, { yaw: 1, pitch: 0.2 })).toEqual({
-            yaw: 1, pitch: 0.2, sway: { x: 0, y: 0 }, torch: true, fuel: C.fuel.start, dip: 0, flare: false, brands: [], sky: 0
+            yaw: 1, pitch: 0.2, sway: { x: 0, y: 0 }, torch: true, fuel: C.fuel.start, dip: 0, flare: 0, brands: [], sky: 0
         });
     });
 
@@ -686,7 +686,8 @@ describe('NOTHING SOUNDS THAT IS NOT THERE: every event that is heard is also dr
         // fire cracking, one giving up (it is in the beam, under a ring
         // that has just closed), and a stick thrown and landing, which is
         // thrown where the visitor is looking.
-        const DRAWN = ['held', 'pop', 'broke', 'thrown', 'landed'];
+        // (And a flare dying, which is the red light leaving everything.)
+        const DRAWN = ['held', 'pop', 'broke', 'thrown', 'landed', 'flare-out'];
         // And what is written for the eye where it may be out of sight: a
         // stick going out is a notice (main.js, tests/nightmare-main).
         const NOTICED = { spent: C.words.status.spent };
@@ -1149,5 +1150,322 @@ describe('AN UNSTEADY HAND (config `tremor`): the beam shakes when one of them i
             N.stepNight(dusk, ahead, C, woods);
             expect(dusk.sway).toEqual({ x: 0, y: 0 });
         }
+    });
+});
+
+// ---- N5: the flare, the gust and the stroke ---------------------------------------
+
+describe('A FLARE (PRD 5.5): everything is held, and then everything goes', () => {
+    const CALM = { ...C, play: { ...C.play, storm: false } };
+    const up = { yaw: 0, pitch: 1.2, act: false, nightfall: true };
+    /** A dark night with figures standing where they are put, all awake and
+     *  ready to step, and nobody else coming. */
+    function withFigures(places, { config = CALM, level = 'medium' } = {}) {
+        const night = N.createNight(config, level, { seed: 5, lesson: false, woods, from: 40 });
+        for (let i = 0; night.phase !== 'dark' && i < 60 * 60; i++) N.stepNight(night, up, config, woods);
+        night.figures = places.map(([range, degrees, extra = {}], i) => ({
+            ...W.createWatcher(i, 0, 1), state: 'coming', timer: 0, nerve: 0, breathAt: 1e9,
+            x: Math.sin(degrees * DEG) * range, z: -Math.cos(degrees * DEG) * range, ...extra
+        }));
+        night.fire.fuel = 0.1;
+        return night;
+    }
+    const ranges = (night) => night.figures.map((figure) => W.rangeOf(figure));
+    const step = (night, seconds, input = up, config = CALM) => {
+        const events = [];
+        for (let i = 0; i < Math.round(seconds * 60); i++) {
+            night.fire.fuel = 0.1;
+            for (const event of N.stepNight(night, input, config, woods)) events.push({ ...event, time: night.time });
+        }
+        return events;
+    };
+    const RING = [[8, 170], [12, -100], [20, 60], [33, 140]];
+
+    test('it costs one, it says how many it shows, and everything inside the tree line and past it is HELD BY THE LIGHT', () => {
+        const night = withFigures(RING);
+        const had = night.flares;
+        expect(had).toBe(C.levels.medium.flares);
+        expect(N.lightFlare(night, CALM)).toEqual([{ type: 'flare-lit', left: had - 1, seen: 4 }]);
+        expect(night.flares).toBe(had - 1);
+        // Half a second to come up, and from then on nobody moves.
+        step(night, C.flare.light);
+        const where = ranges(night);
+        expect(N.flareNow(night, C)).toBe(1);
+        const events = step(night, C.flare.burn - 0.2);
+        expect(ranges(night)).toEqual(where);
+        expect(events.filter((event) => event.type === 'step')).toEqual([]);
+        for (const figure of night.figures) {
+            expect(figure.held).toBe(true);
+            // And it is the rule's own light that does it.
+            expect(L.figureLight(figure, N.lightState(night, up, C), C, woods)).toBeGreaterThanOrEqual(C.light.hold);
+            expect(W.rangeOf(figure)).toBeLessThan(C.flare.reach);
+        }
+        // Pressed again while it burns, nothing is lost and nothing said.
+        expect(N.lightFlare(night, CALM)).toEqual([]);
+        expect(night.flares).toBe(had - 1);
+    });
+
+    test('THEN ALL OF THEM ARE DRIVEN BACK, in the dark, quickly, and heard going. None comes a step nearer', () => {
+        const night = withFigures(RING);
+        const from = ranges(night);
+        N.lightFlare(night, CALM);
+        step(night, C.flare.light + C.flare.burn - 0.1);
+        const at = ranges(night);
+        const events = step(night, 8);
+        expect(events.filter((event) => event.type === 'driven')).toEqual([expect.objectContaining({ count: 4 })]);
+        expect(events.filter((event) => event.type === 'flare-out')).toHaveLength(1);
+        expect(night.flare).toBe(null);
+        night.figures.forEach((figure, i) => {
+            const steps = events.filter((event) => event.type === 'step' && event.id === i);
+            // Either gone already, or well on its way: and every step it
+            // took was a step away.
+            expect(figure.state === 'waiting' || W.rangeOf(figure) > at[i] + 2).toBe(true);
+            for (const one of steps) {
+                expect(one.away).toBe(true);
+                expect(Math.hypot(one.at[0], one.at[2])).toBeGreaterThan(at[i] - 1e-9);
+            }
+            expect(at[i]).toBeLessThanOrEqual(from[i] + 1e-9);
+        });
+        // Twice the pace of one coming on, or better.
+        const near = events.filter((event) => event.type === 'step' && event.id === 0).map((event) => event.time);
+        expect(near.length).toBeGreaterThan(8);
+        expect((near[near.length - 1] - near[0]) / (near.length - 1)).toBeLessThan(0.5);
+        for (const event of events.filter((one) => one.type === 'turned')) expect(event.driven).toBe(true);
+    });
+
+    test('NOT ONE STEP IS TAKEN TOWARD THE SEAT WHILE IT DIES, by however quick a one, however far out', () => {
+        // The light leaves the far ones first, up to half a second before
+        // it has gone, and one with no nerve to wait out is ready at once.
+        const night = withFigures([[8, 170], [30, 60], [42, 140]]);
+        N.lightFlare(night, CALM);
+        step(night, C.flare.light + C.flare.burn - 0.1);
+        const at = ranges(night);
+        for (const figure of night.figures) Object.assign(figure, { nerve: 0, timer: 0 });
+        let released = 0;
+        for (let i = 0; i < 60 * (C.flare.fade + 0.1); i++) {
+            for (const event of step(night, 1 / 60)) {
+                if (event.type === 'released' && night.flare) released += 1;
+                if (event.type === 'step') expect(event.away).toBe(true);
+            }
+        }
+        // (It was tried: some were in the dark with it still dying.)
+        expect(released).toBeGreaterThan(0);
+        night.figures.forEach((figure, i) => {
+            if (figure.state !== 'waiting') expect(W.rangeOf(figure)).toBeGreaterThanOrEqual(at[i] - 1e-9);
+        });
+    });
+
+    test('NOTHING MOVES IN THE LIGHT, NO EXCEPTIONS: one the flashlight has stays where it is until it is let go, and goes then', () => {
+        const night = withFigures([[9, 20], [9, 200]]);
+        const onIt = { ...up, yaw: 20 * DEG, pitch: 0.02 };
+        N.lightFlare(night, CALM);
+        step(night, C.flare.light + C.flare.burn + C.flare.fade + 3, onIt);
+        expect(night.flare).toBe(null);
+        const [kept, gone] = night.figures;
+        expect(kept.state).toBe('going');
+        expect(W.rangeOf(kept)).toBeCloseTo(9, 9);
+        expect(kept.held).toBe(true);
+        expect(gone.state === 'waiting' || W.rangeOf(gone) > 11).toBe(true);
+        step(night, 3, up);
+        expect(W.rangeOf(kept)).toBeGreaterThan(10);
+    });
+
+    test('one driven back stays away a while and then comes again, as itself', () => {
+        const night = withFigures([[7, 170]]);
+        N.lightFlare(night, CALM);
+        step(night, C.flare.light + C.flare.burn + C.flare.fade);
+        let away = 0;
+        while (night.figures[0].state !== 'waiting' && away < 60) { step(night, 0.5); away += 0.5; }
+        expect(night.figures[0].state).toBe('waiting');
+        const back = night.figures[0].at - night.time;
+        expect(back).toBeGreaterThan(5);
+        for (let t = 0; night.figures[0].state !== 'coming' && t < 60; t += 1) step(night, 1);
+        expect(night.figures[0]).toMatchObject({ state: 'coming', driven: false, turned: false });
+    });
+
+    test('NONE ONCE A CATCH HAS BEGUN, none before dark, none when they are gone, and each refusal says why', () => {
+        const night = withFigures(RING);
+        night.phase = 'lost';
+        expect(N.lightFlare(night, CALM)).toEqual([]);
+        expect(night.flare).toBe(null);
+        night.phase = 'dusk';
+        expect(N.lightFlare(night, CALM)).toEqual([{ type: 'refused', why: 'dusk', of: 'flare' }]);
+        night.phase = 'dark';
+        night.flares = 0;
+        expect(N.lightFlare(night, CALM)).toEqual([{ type: 'refused', why: 'none', of: 'flare' }]);
+        expect(night.governor.flashes).toEqual([]);
+        // And a night without flares in it has nothing to press for.
+        const without = { ...CALM, play: { ...CALM.play, flares: false } };
+        expect(N.createNight(without, 'easy', { seed: 5 }).flares).toBe(0);
+        expect(N.lightFlare(withFigures(RING), without)).toEqual([]);
+    });
+
+    test('A GUST LETS ONE AT THE EDGE TAKE A STEP, and still air does not', () => {
+        // One standing just past the fire's edge to the left of the seat,
+        // on open ground, its next step a step into light.
+        const fuel = 0.6;
+        const side = { x: Math.sin(-95 * DEG), z: -Math.cos(-95 * DEG) };
+        const stood = (dip) => {
+            const night = withFigures([[5, -95]]);
+            const lit = (range) => L.figureLight({ x: side.x * range, z: side.z * range }, { yaw: 0, pitch: 1.2, torch: false, fuel }, C);
+            let range = 2;
+            while (lit(range) >= C.light.hold) range += 0.01;
+            Object.assign(night.figures[0], { x: side.x * (range + 0.05), z: side.z * (range + 0.05) });
+            for (let i = 0; i < 60 * 4; i++) {
+                night.fire.fuel = fuel;
+                night.dip = dip;
+                N.stepNight(night, up, CALM, woods);
+            }
+            return { from: range + 0.05, to: W.rangeOf(night.figures[0]) };
+        };
+        const calm = stood(0);
+        expect(calm.to).toBeCloseTo(calm.from, 9);
+        const blown = stood(C.weather.gusts.dip.most);
+        expect(blown.to).toBeLessThan(blown.from - C.watch.step * 0.5);
+        // A step or two, and not the whole way in: the circle is only
+        // fifteen hundredths smaller.
+        expect(blown.to).toBeGreaterThan(blown.from - C.watch.step * 3);
+    });
+
+    test('A STROKE HOLDS EVERYONE FOR AS LONG AS IT IS ON THE SCREEN, and not a moment longer', () => {
+        const night = withFigures(RING);
+        const before = ranges(night);
+        step(night, 1.5, { ...up, flash: 1 });
+        expect(ranges(night)).toEqual(before);
+        for (const figure of night.figures) expect(figure.held).toBe(true);
+        expect(N.lightState(night, up, C).sky).toBeCloseTo(C.flash.level, 12);
+        // Down to the least that holds, and under it.
+        const least = C.light.hold / C.flash.level;
+        step(night, 0.1, { ...up, flash: least * 1.01 });
+        for (const figure of night.figures) expect(figure.held).toBe(true);
+        step(night, 0.1, { ...up, flash: least * 0.9 });
+        expect(night.figures.some((figure) => figure.held)).toBe(false);
+        step(night, 5, up);
+        expect(ranges(night)).not.toEqual(before);
+    });
+});
+
+describe('THE WEATHER IN A NIGHT (PLANNING 8)', () => {
+    /** A whole night in an empty wood, and what the weather did in it.
+     *  (A figure is most of what a step costs here, and the weather asks
+     *  nothing of them but who is in the picture.) `place(night)` before
+     *  each step may put some there. It runs from `from` seconds into the
+     *  dark, until `until(log)` or the morning. */
+    function whole(config, { seed = 8, level = 'medium', from = 0, place = (night) => { night.figures = []; }, until = () => false } = {}) {
+        const night = N.createNight(config, level, { seed, lesson: false, woods, from });
+        const log = [];
+        const input = { yaw: 0, pitch: 0.02, act: false, nightfall: true, half: 0.6 };
+        for (let i = 0; i < 60 * 500 && night.phase !== 'won' && !until(log, night); i++) {
+            night.fire.fuel = 1;
+            place(night);
+            for (const event of N.stepNight(night, input, config, woods)) log.push({ ...event, dark: night.darkTime });
+        }
+        return { night, log };
+    }
+    const ACTS = C.arc.acts.map((share) => share * (C.levels.medium.dark - C.arc.dawn));
+    const times = (log, type) => log.filter((event) => event.type === type).map((event) => event.dark);
+    const CALM = { ...C, play: { ...C.play, storm: false } };
+    let storm;
+    beforeAll(() => { storm = whole(C); });
+
+    test('the first act is still, the second has its gusts, and the third its rain, which has stopped before first light', () => {
+        const light = C.levels.medium.dark - C.arc.dawn;
+        const gusts = times(storm.log, 'gust');
+        expect(gusts.length).toBeGreaterThan(8);
+        expect(Math.min(...gusts)).toBeGreaterThan(C.arc.acts[0] * light);
+        const rain = storm.log.filter((event) => event.type === 'rain');
+        expect(rain.map((event) => event.on)).toEqual([true, false]);
+        expect(rain[0].dark).toBeCloseTo(C.arc.acts[1] * light, 0);
+        expect(rain[1].dark).toBeCloseTo(light - C.weather.rain.ends, 0);
+    });
+
+    test('FIVE STROKES, AND AFTER EACH ITS THUNDER, late by how far off it was and from the side it fell', () => {
+        const strokes = storm.log.filter((event) => event.type === 'stroke');
+        const thunder = storm.log.filter((event) => event.type === 'thunder');
+        expect(strokes).toHaveLength(5);
+        expect(thunder).toHaveLength(5);
+        strokes.forEach((stroke, i) => {
+            expect(thunder[i].dark - stroke.dark).toBeCloseTo(stroke.distance / C.sound.speed, 1);
+            const [x, y, z] = thunder[i].at;
+            expect(Math.atan2(x, -z)).toBeCloseTo(stroke.bearing, 6);
+            expect(y).toBe(C.weather.thunder.height);
+            // In the picture: to one side of where the view pointed.
+            expect(Math.abs(stroke.bearing)).toBeLessThan(0.6);
+            expect(Math.sign(stroke.bearing)).toBe(stroke.side);
+        });
+        expect(strokes.map((stroke) => stroke.first)).toEqual([true, false, false, false, false]);
+    });
+
+    test('THE FIRST CHOOSES ITS MOMENT: it waits while nobody is in the picture, and falls when two are', () => {
+        /** Two of them behind the visitor until `t` seconds into the dark,
+         *  and in front from then on. */
+        const put = (t) => (night) => {
+            night.figures = [-10, 8].map((degrees, i) => {
+                const bearing = degrees * DEG + (night.darkTime >= t ? 0 : Math.PI);
+                return { ...W.createWatcher(i, 0, 1), state: 'coming', x: Math.sin(bearing) * 8, z: -Math.cos(bearing) * 8, timer: 9, breathAt: 1e9 };
+            });
+        };
+        const struck = (log) => log.some((event) => event.type === 'stroke');
+        const firstOf = (place) => whole(C, { place, from: ACTS[1], until: struck }).log.find((event) => event.type === 'stroke').dark;
+        const ready = firstOf(put(0));
+        const never = firstOf(put(1e9));
+        // Nobody in front: it waits as long as it may, and falls anyway.
+        expect(never - ready).toBeCloseTo(C.weather.strokes.wait, 1);
+        const during = firstOf(put(ready + 4));
+        expect(during - ready).toBeCloseTo(4, 1);
+    });
+
+    test('NO LIGHTNING UNDER A FLARE, where nobody would see it', () => {
+        const night = N.createNight(C, 'medium', { seed: 8, lesson: false, woods, from: ACTS[1] });
+        const input = { yaw: 0, pitch: 1.2, act: false, nightfall: true };
+        let under = 0;
+        for (let i = 0; i < 60 * 100; i++) {
+            night.figures = [];
+            if (night.phase === 'dark' && !night.flare) {
+                night.flares = 1;
+                N.lightFlare(night, C);
+            }
+            const events = N.stepNight(night, input, C, woods);
+            if (!night.flare) continue;
+            under += 1;
+            if (events.some((event) => event.type === 'stroke')) throw new Error('a stroke fell under a flare');
+        }
+        expect(under).toBeGreaterThan(60 * 60);
+    });
+
+    test('THE SAME SEED BRINGS THE SAME NIGHT, and the weather changes nobody in it: who comes, when, and by which road', () => {
+        expect(whole(C).log).toEqual(storm.log);
+        const calm = whole(CALM);
+        // With its own people in it, over the last of the still air and
+        // into the wind, nobody let take a step.
+        const place = (night) => { for (const figure of night.figures) if (figure.state === 'coming') figure.timer = 9; };
+        const during = (config) => {
+            const until = (log, night) => night.darkTime > ACTS[0] + 40;
+            return whole(config, { place, from: ACTS[0] - 10, until }).night.figures.map((figure) => [figure.id, figure.kind, figure.state, figure.x, figure.z]);
+        };
+        const cast = during(C);
+        expect(cast.filter((one) => one[2] === 'coming').length).toBeGreaterThan(1);
+        expect(during(CALM)).toEqual(cast);
+        for (const type of ['gust', 'rain', 'stroke', 'thunder']) expect(calm.log.some((event) => event.type === type)).toBe(false);
+        expect(calm.night.weather).toEqual({ wind: C.weather.wind.calm, rain: 0, cloud: 0 });
+    });
+
+    test('in the morning what was in the air dies away: the gust, and a flare still burning, which drives nobody', () => {
+        const night = N.createNight(C, 'medium', { seed: 8, lesson: false, woods });
+        night.phase = 'won';
+        night.gust = 1;
+        night.dip = 0.15;
+        night.flare = { age: C.flare.light + 1, dying: false };
+        const states = night.figures.map((figure) => figure.state);
+        let last = night.dip;
+        for (let i = 0; i < 60 * 12; i++) {
+            N.settleNight(night, 1 / 60, C);
+            expect(night.dip).toBeLessThanOrEqual(last);
+            last = night.dip;
+        }
+        expect(night.dip).toBeLessThan(0.001);
+        expect(night.gust).toBeLessThan(0.01);
+        expect(night.flare).toBe(null);
+        expect(night.figures.map((figure) => figure.state)).toEqual(states);
     });
 });

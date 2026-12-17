@@ -747,24 +747,48 @@ describe('the bed', () => {
         expect(audio.isOn()).toBe(true);
     });
 
-    test('the wind\'s gusts are scheduled ahead on the audio clock, and topped up as they are used', () => {
+    test('THE GUSTS ARE THE NIGHT\'S: the wind blows as hard as it is told to, and is followed closely', () => {
         const audio = make();
         audio.setMode('speakers');
-        const G = S.bed.wind.gusts;
-        const gust = record.nodes.find((n) => n.kind === 'gain' && n.gain.values[0] === G.floor);
-        const first = gust.gain.calls.filter((c) => c[0] === 'target');
-        expect(first.length).toBeGreaterThanOrEqual(2);
-        const until = Math.max(...first.map((c) => c[2]));
-        expect(until).toBeGreaterThan(ctx().currentTime + G.ahead / 2);
-        // Each gust rises toward a peak and falls back to the floor.
-        expect(first[0][1]).toBeGreaterThanOrEqual(G.peak[0]);
-        expect(first[1][1]).toBe(G.floor);
-        // Nothing more until half of it has gone by.
+        const { floor } = S.bed.wind;
+        const gust = record.nodes.find((n) => n.kind === 'gain' && n.gain.values[0] === floor);
+        // It is in series with the wind, and after it.
+        const winds = kinds(record.nodes, 'filter').filter((f) => S.bed.wind.bands.some((band) => band.hz === f.frequency.value) && f.type === 'bandpass');
+        expect(fedBy(winds).to).toContain(gust);
+        // In a lull it keeps its floor, however long the night goes on:
+        // nothing here gets up by itself.
+        audio.bed({ fuel: 1, wind: 1 });
+        ctx().currentTime += 60;
+        audio.bed({ fuel: 1, wind: 1 });
+        for (const call of gust.gain.calls.filter((c) => c[0] === 'target')) expect(call[1]).toBe(floor);
+        audio.bed({ fuel: 1, wind: 1, gust: 1 });
+        expect(lastTarget(gust.gain)[1]).toBe(1);
+        // Close behind the gust itself, which is already a slow thing.
+        expect(lastTarget(gust.gain)[3]).toBe(S.bed.gustFollow);
+        expect(S.bed.gustFollow).toBeLessThan(S.bed.swell / 3);
+        const sent = gust.gain.calls.length;
+        audio.bed({ fuel: 1, wind: 1, gust: 1 - S.bed.gustStep / 2 });
+        expect(gust.gain.calls.length).toBe(sent);
+        audio.bed({ fuel: 1, wind: 1, gust: 0 });
+        expect(lastTarget(gust.gain)[1]).toBe(floor);
+    });
+
+    test('THE RAIN is its own part of the bed, silent until it falls, and stops for the board and for a night that is lost', () => {
+        const audio = make();
+        audio.setMode('speakers');
+        const rain = fedBy(kinds(record.nodes, 'filter').filter((f) => f.type === 'bandpass' && S.bed.rain.bands.some((band) => band.hz === f.frequency.value)));
+        expect(rain).toBeDefined();
         audio.bed({ fuel: 1 });
-        expect(gust.gain.calls.length).toBe(first.length);
-        ctx().currentTime += G.ahead;
-        audio.bed({ fuel: 0.9 });
-        expect(gust.gain.calls.length).toBeGreaterThan(first.length);
+        for (const call of rain.gain.calls) expect(call[1] || 0).toBe(0);
+        audio.bed({ fuel: 1, rain: 1 });
+        expect(lastTarget(rain.gain)[1]).toBeCloseTo(S.bed.rain.full, 12);
+        audio.bed({ fuel: 1, rain: 0.00001 });
+        audio.bed({ fuel: 1, rain: 0 });
+        expect(lastTarget(rain.gain)[1]).toBe(0);
+        audio.bed({ fuel: 1, rain: 1 });
+        audio.bed({ fuel: 1, rain: 1, off: true, sudden: true });
+        expect(lastTarget(rain.gain)[1]).toBe(0);
+        expect(lastTarget(rain.gain)[3]).toBe(S.fade);
     });
 
     test('the insects are two tones, one toward each ear, pulsed and never steady', () => {

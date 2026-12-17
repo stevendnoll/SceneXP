@@ -16,6 +16,11 @@
  *
  * The flames are a few unlit cones that grow and shrink with the fuel and
  * lean with the same shimmer. Embers and sparks are N8's.
+ *
+ * A GUST LAYS THEM OVER (`gust`, TASKS N5): shorter, and leaning the way the
+ * wind blows. It is the same gust that draws the fire's circle in and that
+ * is heard getting up (weather.js), so the fire is where a visitor sees it
+ * coming.
  */
 
 /**
@@ -39,14 +44,25 @@ export function flameShare(fuel) {
 }
 
 /**
- * The fire in the scene. `update(t, fuel, { still })` each frame returns
- * the shimmer to give the stage's light.
+ * How a gust blowing `gust` hard (0 to 1) lays the flames over: `{ tall,
+ * lean }`, the share of their height they keep and the radians they tip
+ * downwind. `W` is the config's `fire.wind`.
+ */
+export function blownBy(gust, W) {
+    const k = Math.max(0, Math.min(1, gust || 0));
+    return { tall: 1 - W.low * k, lean: W.lean * k };
+}
+
+/**
+ * The fire in the scene. `update(t, fuel, { still, gust })` each frame
+ * returns the shimmer to give the stage's light.
  */
 export function createFireView(scene, config) {
     const F = config.fire;
     const group = new THREE.Group();
     group.name = 'fire';
     group.position.set(F.at.x, 0, F.at.z);
+    const toward = config.weather.wind.toward;
 
     // The ring of stones.
     const stone = new THREE.MeshLambertMaterial({ color: F.stones.color, dithering: true });
@@ -81,16 +97,17 @@ export function createFireView(scene, config) {
         const flame = new THREE.Mesh(new THREE.ConeGeometry(M.radius * share, M.height * share, 5), material);
         const a = (i / M.count) * Math.PI * 2;
         const out = i === 0 ? 0 : M.spread;
-        flame.userData = { a, out, share, phase: i * 2.1 };
+        flame.userData = { a, out, share, phase: i * 2.1, x: Math.cos(a) * out, z: Math.sin(a) * out };
         flame.position.set(Math.cos(a) * out, 0.12 + M.height * share / 2, Math.sin(a) * out);
         flame.name = `flame-${i}`;
         flames.push(flame);
         group.add(flame);
     }
 
-    function update(t, fuel, { still = false } = {}) {
+    function update(t, fuel, { still = false, gust = 0 } = {}) {
         const shimmer = shimmerAt(t, F, still);
-        const tall = flameShare(fuel);
+        const blown = blownBy(gust, F.wind);
+        const tall = flameShare(fuel) * blown.tall;
         for (const flame of flames) {
             const U = flame.userData;
             const wave = still ? 1 : 1 + 0.16 * Math.sin(t * 7.3 + U.phase) + 0.08 * Math.sin(t * 12.1 + U.phase * 1.7);
@@ -98,7 +115,13 @@ export function createFireView(scene, config) {
             flame.visible = tall > 0;
             flame.scale.set(0.6 + 0.4 * tall, h, 0.6 + 0.4 * tall);
             flame.position.y = 0.12 + M.height * U.share * h / 2;
-            flame.rotation.z = still ? 0 : 0.1 * Math.sin(t * 3.1 + U.phase);
+            // A lean toward a bearing: about the axis square to it, and the
+            // tip carried over while the foot stays in the logs.
+            const reach = Math.sin(blown.lean) * M.height * U.share * h / 2;
+            flame.position.x = U.x + Math.sin(toward) * reach;
+            flame.position.z = U.z - Math.cos(toward) * reach;
+            flame.rotation.x = -Math.cos(toward) * blown.lean;
+            flame.rotation.z = -Math.sin(toward) * blown.lean + (still ? 0 : 0.1 * Math.sin(t * 3.1 + U.phase));
         }
         return shimmer;
     }

@@ -84,11 +84,11 @@ describe('a cue', () => {
 
     test('every cued sound has words for all four sides', () => {
         expect(Q.cueFor({ type: 'snap', at: spot(9, 90) }, HOME, K, W).words).toBe('A twig snaps, to your right.');
-        for (const key of ['step', 'stepNear', 'snap', 'knock', 'knockFar', 'breath', 'patter', 'patterNear', 'turned']) {
+        for (const key of ['step', 'stepNear', 'snap', 'knock', 'knockFar', 'breath', 'patter', 'patterNear', 'turned', 'thunder']) {
             expect(Object.keys(W[key]).sort()).toEqual([...Q.SIDES].sort());
         }
         // And there are no words nothing asks for.
-        expect(Object.keys(W).sort()).toEqual(['breath', 'knock', 'knockFar', 'patter', 'patterNear', 'snap', 'step', 'stepNear', 'turned']);
+        expect(Object.keys(W).sort()).toEqual(['breath', 'knock', 'knockFar', 'patter', 'patterNear', 'snap', 'step', 'stepNear', 'thunder', 'turned']);
     });
 
     test('A SMALL ONE\'S QUICK STEPS HAVE THEIR OWN WORDS, since they ask for a quicker answer', () => {
@@ -225,13 +225,16 @@ describe('THE HOUSE STYLE, for every word the night says', () => {
      *  an hour, and the words under the dial over the fire. */
     const isLabel = (path) => path.startsWith('words.clock.') || path.startsWith('words.feed.ring.');
 
+    /** A NUMBER is a word that goes in a line. */
+    const isNumber = (path) => path.startsWith('words.status.numbers.');
+
     test('there are words, and each is a sentence', () => {
         expect(all.length).toBeGreaterThan(55);
         for (const [path, words] of all) {
-            if (isLabel(path)) continue;
+            if (isLabel(path) || isNumber(path)) continue;
             // The line a visitor shares ends by asking (PRD 4.8). Nothing
             // else the night says is a question.
-            const ending = path.startsWith('words.end.share.') ? /^[A-Z].*[.?]$/ : /^[A-Z].*\.$/;
+            const ending = path.startsWith('words.end.share.') ? /^[A-Z].*[.?]$/ : /^(?:[A-Z]|\{count\}).*\.$/;
             expect(`${path}: ${ending.test(words)}`).toBe(`${path}: true`);
         }
     });
@@ -252,7 +255,9 @@ describe('THE HOUSE STYLE, for every word the night says', () => {
     test('a place for an hour or a night\'s name is one the page fills, and no other', () => {
         const places = new Set();
         for (const [, words] of all) for (const m of words.matchAll(/\{(\w+)\}/g)) places.add(m[1]);
-        expect([...places].sort()).toEqual(['clock', 'hour', 'level']);
+        expect([...places].sort()).toEqual(['clock', 'count', 'hour', 'level']);
+        // The one that begins a line is a word with a capital.
+        for (const word of C.words.status.numbers) expect(word).toMatch(/^[A-Z][a-z]+$/);
         // And no line is left holding a brace that is not a place.
         for (const [path, words] of all) expect(`${path}: ${/[{}]/.test(words.replace(/\{\w+\}/g, ''))}`).toBe(`${path}: false`);
     });
@@ -290,5 +295,25 @@ describe('THE HOUSE STYLE, for every word the night says', () => {
         expect(C.words.feed.aim).toMatch(/ring/);
         // And night falling no longer says a flashlight came on: it was on.
         expect(C.words.status.dark).toBe('Night has fallen.');
+    });
+});
+
+describe('the storm, for a visitor without sound (TASKS N5)', () => {
+    test('THUNDER HAS WORDS AND NO GLINT: it is not one of them, and is nothing to turn toward', () => {
+        const thunder = { type: 'thunder', at: [0, C.weather.thunder.height, -40] };
+        const cue = Q.cueFor(thunder, HOME, K, W);
+        expect(cue.words).toBe('Thunder, ahead.');
+        expect(cue.strength).toBe(0);
+        const out = Q.stepCues(Q.createCues(), [thunder], HOME, 1 / 60, K, W);
+        expect(out.caption).toBe('Thunder, ahead.');
+        for (const side of Q.SIDES) expect(out.glints[side] || 0).toBe(0);
+    });
+
+    test('one staring down is told of as it turns back, and those a flare drove are not told of one by one', () => {
+        const turned = { type: 'turned', kind: 'tall', at: spot(12, 90) };
+        expect(Q.cueFor({ ...turned, driven: false }, HOME, K, W).words).toBe(W.turned.right);
+        expect(Q.cueFor({ ...turned, driven: true }, HOME, K, W)).toBe(null);
+        // The status line says it of all of them, once.
+        expect(C.words.status.flare.driven).toMatch(/^They /);
     });
 });

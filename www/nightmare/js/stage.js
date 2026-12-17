@@ -23,8 +23,11 @@
  *                   there. The visitor's brightness setting scales it and
  *                   the sky, and nothing else.
  *
- * and two that are dark until asked for: a flare high over the clearing,
- * and a flash of lightning. Both are stand-ins at N0, for the look proof.
+ * and two that are dark until asked for: a flare high over the clearing
+ * (`setFlare`, as much of it as is burning), and a flash of lightning
+ * (`setFlash`, which comes from the side the stroke fell on). Both are in
+ * the scene from the start, so the first of either does not stop the page
+ * to build every shader again.
  *
  * AND A BURNING STICK OR TWO (`setBrands`, 2026-12-13): as many point
  * lights as may burn at once, dark until one lands, each given the place
@@ -36,6 +39,12 @@
  *
  * MORNING (`setMorning`) is the last light turned all the way up: the
  * same fill, gone gray, a pale sky, and nothing fading to black.
+ *
+ * THE STARS ARE OUT UNTIL THE CLOUD CLOSES (`setCloud`, TASKS N5). Points on
+ * the dome, behind every branch, in one draw. They come out as the last
+ * light goes, and in the second act the cloud comes over them from the
+ * side the wind blows from (weather.js `starSpots`). They do not twinkle:
+ * nothing in this picture flickers that does not have to.
  *
  * THE NIGHT FADES TO BLACK WITH DISTANCE. That is three.js's fog, set to
  * pure black, and it reads as night, not as weather. Two facts about it,
@@ -59,6 +68,7 @@
 
 import { createResolution } from '../../shared/js/resolution-1.0.0.min.js';
 import { fireIntensity, flareIntensity, swayLocal } from './light.min.js';
+import { starSpots, starShare } from './weather.min.js';
 
 const DEG = Math.PI / 180;
 
@@ -186,6 +196,30 @@ function buildSky(config) {
     return dome;
 }
 
+/** The stars, as one set of points round the eye: each its own brightness,
+ *  in its own color, written by `setCloud` and the night. */
+function buildStars(config) {
+    const T = config.weather.stars;
+    const spots = starSpots(T, config.weather.wind.toward);
+    const position = new Float32Array(spots.length * 3);
+    spots.forEach((star, i) => {
+        position[i * 3] = star.x * T.radius;
+        position[i * 3 + 1] = star.y * T.radius;
+        position[i * 3 + 2] = star.z * T.radius;
+    });
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
+    const colors = new Float32Array(spots.length * 3);
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    const points = new THREE.Points(geometry, new THREE.PointsMaterial({
+        size: T.size, sizeAttenuation: false, vertexColors: true, transparent: true,
+        depthWrite: false, fog: false, blending: THREE.AdditiveBlending
+    }));
+    points.name = 'stars';
+    points.frustumCulled = false;
+    return { points, spots, colors, geometry };
+}
+
 /**
  * The scene, the camera, the lights and the night, with no renderer, so a
  * test can build all of it on real three.js and read it back.
@@ -213,6 +247,9 @@ export function buildScene(config, { aspect = 16 / 9, mobile = false, shadows = 
     const sky = buildSky(config);
     sky.position.set(0, config.seat.eyeHeight, 0);
     scene.add(sky);
+    const stars = buildStars(config);
+    stars.points.position.set(0, config.seat.eyeHeight, 0);
+    scene.add(stars.points);
 
     // The flashlight, in the hand.
     const T = config.torch;
@@ -253,7 +290,10 @@ export function buildScene(config, { aspect = 16 / 9, mobile = false, shadows = 
     const flash = new THREE.DirectionalLight(B.color, 0);
     flash.name = 'flash';
     const flat = Math.cos(B.elevation);
-    flash.position.set(Math.sin(B.bearing) * flat * 100, Math.sin(B.elevation) * 100, -Math.cos(B.bearing) * flat * 100);
+    const flashFrom = (bearing) => flash.position.set(
+        Math.sin(bearing) * flat * 100, Math.sin(B.elevation) * 100, -Math.cos(bearing) * flat * 100
+    );
+    flashFrom(B.bearing);
     scene.add(flash);
 
     // The burning sticks: as many lights as may burn at once.
@@ -277,6 +317,31 @@ export function buildScene(config, { aspect = 16 / 9, mobile = false, shadows = 
     const cold = new THREE.Color(N.fill.sky);
     const gray = new THREE.Color(N.morning.gray);
     let skyDrawn = 0;
+    // How closed the sky is, 0 to 1, and what the stars were last drawn at.
+    let cloud = 0;
+    let starsDrawn = '';
+    const starColor = new THREE.Color(config.weather.stars.color);
+
+    /** The stars, as bright as the night, the cloud and the visitor's own
+     *  screen have them. Written only when something has moved. */
+    function applyStars() {
+        const T = config.weather.stars;
+        const out = (1 - (1 - T.dusk) * dusk) * (1 - Math.min(1, morning * 3)) * brightness;
+        const key = `${out.toFixed(3)}|${cloud.toFixed(3)}`;
+        if (key === starsDrawn) return;
+        starsDrawn = key;
+        let seen = 0;
+        stars.spots.forEach((star, i) => {
+            const level = star.glow * starShare(star, cloud) * out;
+            seen += level;
+            stars.colors[i * 3] = starColor.r * level;
+            stars.colors[i * 3 + 1] = starColor.g * level;
+            stars.colors[i * 3 + 2] = starColor.b * level;
+        });
+        stars.geometry.attributes.color.needsUpdate = true;
+        // A sky that is closed is not drawn.
+        stars.points.visible = seen > 0;
+    }
 
     function applyNight() {
         const lit = filled ? brightness : 0;
@@ -313,6 +378,7 @@ export function buildScene(config, { aspect = 16 / 9, mobile = false, shadows = 
         }
         // (By day the corners carry their own brightness, above.)
         sky.material.color.setScalar(morning > 0 ? 1 : gain);
+        applyStars();
     }
 
     /** The fire for a fuel level: the rule's intensity, times `shimmer`
@@ -368,22 +434,37 @@ export function buildScene(config, { aspect = 16 / 9, mobile = false, shadows = 
         });
     }
 
-    /** A flare over the clearing, lit or not. */
-    function setFlare(on) {
-        flare.intensity = on ? flareIntensity(config) : 0;
+    /** A flare over the clearing: the `share` of its light it is giving, 0
+     *  to 1, or plain yes or no. */
+    function setFlare(share) {
+        flare.intensity = flareIntensity(config) * Math.max(0, Math.min(1, Number(share) || 0));
     }
 
-    /** A flash of lightning, from 0 (none) to 1. */
-    function setFlash(level) {
-        flashing = Math.max(0, level);
+    /** A flash of lightning, from 0 (none) to 1, and the `bearing` its
+     *  light comes from, if it is not the proof's. */
+    function setFlash(level, bearing = null) {
+        const next = Math.max(0, level);
+        if (bearing !== null && next > 0) flashFrom(bearing);
+        if (next === flashing) return;
+        flashing = next;
         flash.intensity = B.level * flashing;
         applyNight();
     }
 
+    /** How closed the sky is, 0 (every star) to 1 (none). */
+    function setCloud(share) {
+        const next = Math.max(0, Math.min(1, share));
+        // A sky that has finished closing is closed, however small the step.
+        if (Math.abs(next - cloud) < 0.004 && next !== 1 && next !== 0) return;
+        if (next === cloud) return;
+        cloud = next;
+        applyStars();
+    }
+
     applyNight();
     return {
-        scene, camera, fade, sky, torch, fire, fill, flare, flash, brands,
-        setFire, setTorch, setBrightness, setFill, setDusk, setMorning, setSway, setBrands, setFlare, setFlash
+        scene, camera, fade, sky, stars: stars.points, torch, fire, fill, flare, flash, brands,
+        setFire, setTorch, setBrightness, setFill, setDusk, setMorning, setSway, setBrands, setFlare, setFlash, setCloud
     };
 }
 

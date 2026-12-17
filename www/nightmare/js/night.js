@@ -4,7 +4,7 @@
  * sim in miniature: a fixed step of a sixtieth of a second, a seeded random
  * source, and events out.
  *
- * A WHOLE NIGHT, IN CALM AIR (TASKS N4). It opens in the last light. When
+ * A WHOLE NIGHT (TASKS N4, and N5's weather). It opens in the last light. When
  * the lesson is done (or the visitor has plainly had long enough) the light
  * goes over a few seconds, their knock is heard from far off, and they
  * start in from the trees, one after another, on the night's own schedule.
@@ -40,17 +40,36 @@
  * light record (`throwStick`, brands.js). And the flashlight's shake when
  * one is close is worked out here (`tremorOf`), once a step, and is part
  * of that record too, so the rule and the stage lean the same beam.
+ *
+ * THE WEATHER AND THE FLARES ARE THE NIGHT'S TOO (TASKS N5), and both work
+ * through that same record and nothing else. A gust is a `dip` in the fire.
+ * A flare is light over everything, and a stroke of lightning is light from
+ * the sky, so each holds whatever it lights and no rule says so.
+ *
+ * THE LIGHTNING IS ASKED FOR HERE AND SHAPED ELSEWHERE. The night says when
+ * a stroke falls, having asked the flash governor (comfort.js). How bright
+ * the sky is at each moment after that is the shared lightning part's
+ * (stormview.js), and it comes back in with the next step as `input.flash`:
+ * the level that is on the screen is the level the rule is given.
  */
 
 import { seeded } from './woods.min.js';
 import { figureLightWith, figureBeamWith, lightFrom, held } from './light.min.js';
 import { createFire, stepFire, onFire } from './fire.min.js';
-import { createWatcher, stepWatchers, nearestOf, hushOf, kindOf, postSpots } from './watchers.min.js';
+import { createWatcher, stepWatchers, nearestOf, hushOf, kindOf, postSpots, driveBack } from './watchers.min.js';
 import { throwBrand, stepBrands, burning } from './brands.min.js';
+import { createFlare, flareShare, flareRefusal, burnFlare } from './flares.min.js';
+import { stillAir, weatherAt, createGusts, stepGusts, dipOf, strokesOf, strokeFalls, inPicture } from './weather.min.js';
+import { createGovernor, askFlash } from './comfort.min.js';
 
 /** The fixed step, in seconds, and the most of them taken in one frame. */
 export const STEP = 1 / 60;
 export const MOST_STEPS = 5;
+
+/** Half of the narrowest picture there is, in radians (a phone held
+ *  upright, config `lens.minAcross`), for a caller that does not say how
+ *  wide its own is. */
+const HALF = 18 * Math.PI / 180;
 
 /** The config's record for a level by name, and Easy for anything else. */
 export function levelOf(C, level) {
@@ -110,6 +129,22 @@ export function createNight(C, level = 'easy', { seed = 1, lesson = true, from =
         act: 0,
         hour: null,
         knocks: [],
+        // THE WEATHER this moment (weather.js), how hard a gust is blowing
+        // and how far it has drawn the fire in, the gusts to come, the
+        // strokes still to fall, and the thunder on its way.
+        weather: stillAir(C.weather),
+        gust: 0,
+        dip: 0,
+        gusts: null,
+        strokes: [],
+        thunder: [],
+        // How bright the sky is with lightning, 0 to 1, as it is drawn.
+        flash: 0,
+        // Every large flash asks here first (comfort.js).
+        governor: createGovernor(),
+        // The flares left, and the one that is burning (flares.js).
+        flares: C.play && C.play.flares ? L.flares : 0,
+        flare: null,
         // The figure that ended the night, `{ id, at }`, or null.
         caught: null,
         // Simulation time not yet stepped.
@@ -120,13 +155,20 @@ export function createNight(C, level = 'easy', { seed = 1, lesson = true, from =
 }
 
 /** What the rule of light needs to know about this moment of the night,
- *  for a view `{ yaw, pitch }`. In the morning the sky holds everything. */
+ *  for a view `{ yaw, pitch }`. In the morning the sky holds everything,
+ *  and for as long as it lasts, so does a stroke of lightning. */
 export function lightState(night, view, C = null) {
-    const sky = night.phase === 'won' && C ? C.light.hold : 0;
+    const day = night.phase === 'won' && C ? C.light.hold : 0;
+    const bolt = night.flash > 0 && C ? C.flash.level * night.flash : 0;
     return {
         yaw: view.yaw, pitch: view.pitch, sway: night.sway, torch: night.torch, fuel: night.fire.fuel,
-        dip: 0, flare: false, brands: burning(night.brands), sky
+        dip: night.dip, flare: C ? flareNow(night, C) : 0, brands: burning(night.brands), sky: Math.max(day, bolt)
     };
+}
+
+/** The share of its light the flare is giving this moment, 0 to 1. */
+export function flareNow(night, C) {
+    return night.flare ? flareShare(night.flare.age, C.flare) : 0;
 }
 
 /**
@@ -258,12 +300,109 @@ export function throwStick(night, view, C, woods) {
 }
 
 /**
- * One fixed step. `input` is `{ yaw, pitch, act, nightfall, stare, still }`:
- * where the view points, whether the action is held, whether the lesson
- * has said the night may fall, whether it has got as far as staring one
- * down (anything but `false` is yes), and whether the visitor asks for
- * less motion, which is a steady hand. Returns the events. A night that
- * is over does nothing more.
+ * Light a flare (flares.js). Returns the events, as a throw does:
+ * `flare-lit`, or `refused` with its `why`. A press is a moment, so this
+ * is called when it happens. It is one of the visitor's own flashes, and
+ * is counted as one, so no lightning falls on top of it.
+ */
+export function lightFlare(night, C) {
+    if (!(C.play && C.play.flares)) return [];
+    const why = flareRefusal(night);
+    // A second press on one that is burning is not worth a word, and
+    // nothing is said to a night that is over.
+    if (why === 'over' || why === 'burning') return [];
+    if (why) return [{ type: 'refused', why, of: 'flare' }];
+    night.flares -= 1;
+    night.flare = createFlare();
+    askFlash(night.governor, night.time, 'visitor', C.comfort);
+    // How many of them it shows, for a visitor who cannot count them.
+    return [{ type: 'flare-lit', left: night.flares, seen: countOf(night) }];
+}
+
+/** How many of them are out there at all, walking or standing. */
+function countOf(night) {
+    return night.figures.filter((figure) => figure.state !== 'waiting').length;
+}
+
+/** The flare that is burning, one step on: as it begins to die every one of
+ *  them that was coming gives up (watchers.js), and then it has gone. */
+function stepFlare(night, dt, C, events) {
+    if (!night.flare) return;
+    const burned = burnFlare(night.flare, dt, C.flare);
+    if (burned.dying) {
+        askFlash(night.governor, night.time, 'visitor', C.comfort);
+        events.push({ type: 'flare-out', at: [0, C.flare.height, 0] });
+        const count = driveBack(night.figures);
+        if (count) events.push({ type: 'driven', count });
+    }
+    if (burned.out) night.flare = null;
+}
+
+/** What is left over when a night is won: a flare goes on burning down, and
+ *  drives nobody, since the morning has them, and a gust blows itself out. */
+export function settleNight(night, dt, C) {
+    if (night.flare && burnFlare(night.flare, dt, C.flare).out) night.flare = null;
+    const left = Math.max(0, 1 - dt / C.weather.settle);
+    night.gust *= left;
+    night.dip *= left;
+}
+
+/**
+ * The weather, one step on: the wind and its gusts, the rain coming on and
+ * stopping, and whatever lightning and thunder has come due. `input.half`
+ * is half of how wide the picture is, in radians.
+ */
+function stepWeather(night, input, dt, C, woods, events) {
+    const W = C.weather;
+    const L = levelOf(C, night.level);
+    const t = night.darkTime;
+    if (!night.gusts) {
+        night.gusts = createGusts(night.seed, W.gusts, t);
+        night.strokes = strokesOf(night.seed, L, C.arc, W, t);
+    }
+    const rained = night.weather.rain > 0;
+    night.weather = weatherAt(t, L, C.arc, W);
+    const raining = night.weather.rain > 0;
+    if (raining !== rained) events.push({ type: 'rain', on: raining });
+
+    const blow = stepGusts(night.gusts, t, dt, W.gusts);
+    night.gust = blow.share;
+    night.dip = dipOf(blow.share, night.weather.wind, W.gusts);
+    if (blow.began && night.weather.wind >= W.gusts.told) events.push({ type: 'gust' });
+
+    // NO LIGHTNING UNDER A FLARE, where nobody would see it, and none once
+    // the rain has gone: one that waited too long is let go.
+    const next = night.strokes[0];
+    if (next && t >= next.at && !night.flare) {
+        const seen = next.first ? inPicture(night.figures, input, input.half || HALF, C, woods) : 0;
+        if (!raining && t > next.at) {
+            night.strokes.shift();
+        } else if (strokeFalls(next, t, seen, W.strokes)) {
+            night.strokes.shift();
+            // EVERY STROKE ASKS FIRST, and one that is refused is dropped
+            // and not shown late. Nor is it heard.
+            if (askFlash(night.governor, night.time, 'storm', C.comfort)) {
+                const bearing = input.yaw + next.aside * (input.half || HALF);
+                events.push({ type: 'stroke', bearing, side: Math.sign(next.aside), distance: next.distance, first: next.first, seen: countOf(night) });
+                night.thunder.push({ at: t + next.distance / C.sound.speed, bearing, distance: next.distance });
+            }
+        }
+    }
+    while (night.thunder.length && t >= night.thunder[0].at) {
+        const roll = night.thunder.shift();
+        const range = roll.distance * W.thunder.share;
+        events.push({ type: 'thunder', at: [Math.sin(roll.bearing) * range, W.thunder.height, -Math.cos(roll.bearing) * range] });
+    }
+}
+
+/**
+ * One fixed step. `input` is `{ yaw, pitch, act, nightfall, stare, still,
+ * flash, half }`: where the view points, whether the action is held,
+ * whether the lesson has said the night may fall, whether it has got as far
+ * as staring one down (anything but `false` is yes), whether the visitor
+ * asks for less motion, which is a steady hand, how bright the sky is with
+ * lightning as it is drawn this frame (0 to 1), and half of how wide the
+ * picture is. Returns the events. A night that is over does nothing more.
  */
 export function stepNight(night, input, C, woods) {
     if (night.phase === 'won' || night.phase === 'lost') return [];
@@ -329,6 +468,11 @@ export function stepNight(night, input, C, woods) {
 
     const view = { yaw: input.yaw, pitch: input.pitch };
     const P = C.play || {};
+    night.flash = Math.max(0, Math.min(1, input.flash || 0));
+    if (night.phase === 'dark') {
+        if (P.storm) stepWeather(night, input, dt, C, woods, events);
+        stepFlare(night, dt, C, events);
+    }
     const faster = night.phase === 'dark' ? burnFasterAt(night.darkTime, L, A) : 1;
     for (const event of stepFire(night.fire, { act: Boolean(input.act), onFire: onFire(view, C) }, dt, C.fuel, { burn: L.burn, faster })) {
         events.push(event);

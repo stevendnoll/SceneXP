@@ -35,12 +35,15 @@ describe('the whole of it', () => {
         hud.setCues({ glints: { behind: 0.8 }, caption: 'Leaves crunch, behind you.' });
         hud.setStare(0.6, { x: 0.4, y: 0.5 });
         hud.setThrow(true);
+        hud.setFlares(2, { ready: true });
         hud.show(false);
         expect(shown('night-hud')).toBe(false);
         // What a visitor can do about them goes with the rest.
         expect(shown('stare-ring')).toBe(false);
         expect(Number(el('stare-arc').getAttribute('stroke-dashoffset'))).toBeCloseTo(H.ARC_ROUND, 1);
         expect(el('throw-btn').classList.contains('is-ready')).toBe(false);
+        expect(shown('flares')).toBe(false);
+        expect(el('flare-btn').classList.contains('is-ready')).toBe(false);
         expect(el('look-hint').textContent).toBe('');
         expect(shown('look-hint')).toBe(false);
         expect(el('notice').textContent).toBe('');
@@ -62,6 +65,7 @@ describe('the whole of it', () => {
             bare.setFeed(0.4, { ready: true, invite: true, spot: { x: 0.5, y: 0.7 } });
             bare.setStare(0.4, { x: 0.5, y: 0.4 });
             bare.setThrow(true);
+            bare.setFlares(2, { ready: true });
             bare.setClock('11:10 p.m.');
             bare.setCues({ glints: { left: 1 }, caption: 'A knock on wood, to your left.' });
             bare.say('The fire is out.');
@@ -416,5 +420,39 @@ describe('the status line', () => {
         el('status-line').textContent = 'touched';
         hud.update(10);
         expect(el('status-line').textContent).toBe('touched');
+    });
+});
+
+describe('the flares left', () => {
+    const marks = (id) => el(id).style.getPropertyValue('--nm-flares');
+    const has = (name) => el('flare-btn').classList.contains(name);
+
+    test('ONE MARK FOR EACH, in both places, and the thumb\'s button says how many in words', () => {
+        hud.setFlares(3, { ready: true });
+        expect(shown('flares')).toBe(true);
+        for (const id of ['flares', 'flare-btn']) expect(marks(id)).toBe('3');
+        expect(el('flare-btn').getAttribute('aria-label')).toBe('Light a flare, 3 left');
+        expect(has('is-ready')).toBe(true);
+        expect(has('is-spent')).toBe(false);
+        // One burning: still two to come, and not this moment.
+        hud.setFlares(2, { ready: false });
+        for (const id of ['flares', 'flare-btn']) expect(marks(id)).toBe('2');
+        expect(has('is-ready')).toBe(false);
+        expect(has('is-spent')).toBe(false);
+        hud.setFlares(0);
+        for (const id of ['flares', 'flare-btn']) expect(marks(id)).toBe('0');
+        expect(has('is-spent')).toBe(true);
+        // None left is still a count. A night that never had any has none.
+        expect(shown('flares')).toBe(true);
+        hud.setFlares(null);
+        expect(shown('flares')).toBe(false);
+        expect(has('is-spent')).toBe(false);
+    });
+
+    test('a page that has never been told is not left showing a count', () => {
+        const fresh = H.createHud({ getElementById: el });
+        el('flares').classList.remove('hidden');
+        fresh.setFlares(null);
+        expect(shown('flares')).toBe(false);
     });
 });

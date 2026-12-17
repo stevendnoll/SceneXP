@@ -263,9 +263,10 @@ export function brandPlace(brand, C) {
  * `{ yaw, pitch, sway, torch, fuel, dip, flare, brands, sky }`: where the
  * view points and how far an unsteady hand leans the beam off it, whether
  * the flashlight is on (it is unless `torch` is false), the fire's fuel
- * and any gust's dip, whether a flare is burning, the burning sticks that
- * have landed (`[{ x, z, left }]`), and `sky`, the light that falls
- * everywhere alike (lightning, the dawn).
+ * and any gust's dip, the share of its light a flare is giving (0 to 1, or
+ * plain yes or no), the burning sticks that have landed
+ * (`[{ x, z, left }]`), and `sky`, the light that falls everywhere alike
+ * (lightning, the dawn).
  */
 export function lightAt(point, state, C, woods = null) {
     return lightWith(point, lightFrom(state, C), C, woods);
@@ -281,7 +282,7 @@ export function lightFrom(state, C) {
     return {
         fire: fireIntensity(state.fuel || 0, C, state.dip || 0),
         beam: state.torch === false ? null : beamOf(state, C),
-        flare: state.flare ? flareIntensity(C) : 0,
+        flare: flareIntensity(C) * clamp01(Number(state.flare) || 0),
         brands: (state.brands || []).filter((brand) => brand.left > 0)
             .map((brand) => ({ ...brandPlace(brand, C), intensity: brandIntensity(brand.left, C) })),
         sky: state.sky || 0
@@ -299,6 +300,24 @@ export function lightWith(point, lit, C, woods = null) {
         for (const brand of lit.brands) brands += brand.intensity * distanceAttenuation(distance3(point, brand), C.brand.cutoff, C.brand.decay);
     }
     return fire + beam + flare + brands + lit.sky;
+}
+
+/**
+ * The same light, KEPT APART BY WHERE IT COMES FROM: `{ beam, fire, flare,
+ * sky }`, written into `out`. What a raindrop is drawn by (airview.js): it
+ * is the color of whatever is lighting it. The fire's share has the
+ * burning sticks' in it, since they are the same flame. The four add up to
+ * `lightWith`, and a test holds that they do.
+ */
+export function sharesWith(point, lit, C, woods = null, out = {}) {
+    out.beam = lit.beam ? beamFrom(point, lit.beam, C, woods) : 0;
+    out.fire = lit.fire > 0 ? lit.fire * distanceAttenuation(distance3(point, C.fire.at), C.fire.cutoff, C.fire.decay) : 0;
+    if (lit.brands) {
+        for (const brand of lit.brands) out.fire += brand.intensity * distanceAttenuation(distance3(point, brand), C.brand.cutoff, C.brand.decay);
+    }
+    out.flare = lit.flare > 0 ? lit.flare * distanceAttenuation(distance3(point, flarePlace(C)), C.flare.cutoff, C.flare.decay) : 0;
+    out.sky = lit.sky;
+    return out;
 }
 
 /** Whether this much light holds a figure. */

@@ -58,6 +58,12 @@
  *   other one in the dark and sets it stepping. Light on a caller
  *   silences it, since a knock is a movement.
  *
+ *   DRIVEN BACK (`driveBack`, TASKS N5). A flare does in one moment what
+ *   staring does slowly, to every one of them that is coming: as it dies
+ *   they have all given up, and each goes the moment it is in the dark.
+ *   One the flashlight or the fire still has stays where it is until it is
+ *   let go, because it is lit, and goes then.
+ *
  *   POSTS (`dusk.posts`). The first few are standing out there at dusk,
  *   where each will start from. A post is under the rule already: when
  *   its time comes it does not stir until there is no light on it.
@@ -91,6 +97,8 @@ export function createWatcher(id, at, seed, kind = 'tall') {
         will: 1,
         stared: false,
         turned: false,
+        // Whether it was a flare that sent it.
+        driven: false,
         // How many times it has gone back and come again, and when a
         // caller next knocks.
         returns: 0,
@@ -357,7 +365,7 @@ function goBack(figure, figures, now, dt, C, woods, events) {
         figure.turned = true;
         figure.pose = 'stand';
         figure.timer = S.away;
-        events.push({ type: 'turned', id: figure.id, kind: figure.kind, at: [figure.x, 0.05, figure.z] });
+        events.push({ type: 'turned', id: figure.id, kind: figure.kind, driven: figure.driven, at: [figure.x, 0.05, figure.z] });
         return;
     }
     figure.timer -= dt;
@@ -381,10 +389,31 @@ function goBack(figure, figures, now, dt, C, woods, events) {
     figure.returns += 1;
     figure.will = 1;
     figure.turned = false;
+    figure.driven = false;
     figure.lean = 0;
     figure.pose = 'stand';
     figure.leg = null;
     events.push({ type: 'gone', id: figure.id, kind: figure.kind, at: [figure.x, 0, figure.z] });
+}
+
+/**
+ * Every one of them that is coming gives up at once (a flare, as it begins
+ * to die). Returns how many did. NOTHING MOVES HERE: each is lit, and goes
+ * by `goBack` like any other that has given up, in the dark and a step at a
+ * time. With no nerve to wait out, they go together.
+ */
+export function driveBack(figures) {
+    let count = 0;
+    for (const figure of figures) {
+        if (figure.state !== 'coming') continue;
+        figure.state = 'going';
+        figure.driven = true;
+        figure.turned = false;
+        figure.stared = false;
+        figure.nerve = 0;
+        count += 1;
+    }
+    return count;
 }
 
 /**

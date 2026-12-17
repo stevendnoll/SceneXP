@@ -22,6 +22,9 @@ const { buildWoods, seeded } = await import('../www/nightmare/js/woods.js');
 const quick = { ...BASE, dusk: { ...BASE.dusk, fall: 0.05, short: 0.02 } };
 const C = { ...quick, levels: { ...BASE.levels, easy: { ...BASE.levels.easy, arrivals: [0.1] } } };
 const CAST = quick;
+// In still air the fire's circle is only ever drawn in by the fire. (What
+// a gust does to it is in tests/nightmare-night.)
+const CALM = { ...C, play: { ...C.play, storm: false } };
 // And with everybody arriving in the first half minute, where only WHERE
 // they come from is in question: each is still far out when the next comes.
 const SOON = { ...quick, levels: { ...BASE.levels, easy: { ...BASE.levels.easy, arrivals: [0.1, 4, 8, 12, 16, 20] } } };
@@ -230,7 +233,7 @@ describe('THE RATCHET (PRD 5.2): the fire\'s circle is light, and that is all it
             for (const figure of now.figures) {
                 if (figure.state !== 'waiting') expect(lightOn(now, input, figure)).toBeLessThan(HOLD * 1.0001);
             }
-        }, { visitor: away, fuel: 1 });
+        }, { visitor: away, fuel: 1, config: CALM });
         const figure = night.figures[0];
         // It came all the way in to the edge, and is standing there.
         const range = W.rangeOf(figure);
@@ -501,7 +504,9 @@ describe('MANY OF THEM (PRD 5.2 and 6.3): where each comes from, and who comes o
                 inside += 1;
                 const mover = before.find((one) => one.id === landed[0].id);
                 for (const other of night.figures) {
-                    if (other.id === mover.id || other.state === 'waiting') continue;
+                    // (One that has given up is on its way out, and is in
+                    // nobody's way.)
+                    if (other.id === mover.id || other.state === 'waiting' || other.state === 'going') continue;
                     const range = W.rangeOf(other);
                     if (range >= C.watch.lead || range >= W.rangeOf(mover)) continue;
                     // It is nearer, and inside: so the light is on it.

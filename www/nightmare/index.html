@@ -97,7 +97,7 @@
     <title>The Tree Line | SceneXP</title>
 
     <link rel="preload" href="../shared/css/styles-1.0.0.min.css?v=7" as="style">
-    <link rel="preload" href="css/experience.min.css?v=8" as="style">
+    <link rel="preload" href="css/experience.min.css?v=9" as="style">
     <link rel="modulepreload" href="../lib/three/r186/three.min.js">
     <!-- BEGIN generated modulepreload (npm run build): every module this page imports, fetched at once -->
     <link rel="modulepreload" href="js/main.min.js">
@@ -115,6 +115,10 @@
     <link rel="modulepreload" href="js/light.min.js">
     <link rel="modulepreload" href="js/brandview.min.js">
     <link rel="modulepreload" href="js/handview.min.js">
+    <link rel="modulepreload" href="js/flareview.min.js">
+    <link rel="modulepreload" href="js/stormview.min.js">
+    <link rel="modulepreload" href="js/flares.min.js">
+    <link rel="modulepreload" href="js/weather.min.js">
     <link rel="modulepreload" href="js/brands.min.js">
     <link rel="modulepreload" href="js/finale.min.js">
     <link rel="modulepreload" href="js/audio.min.js">
@@ -123,6 +127,7 @@
     <link rel="modulepreload" href="js/fire.min.js">
     <link rel="modulepreload" href="js/lesson.min.js">
     <link rel="modulepreload" href="js/cues.min.js">
+    <link rel="modulepreload" href="js/watchers.min.js">
     <link rel="modulepreload" href="js/hud.min.js">
     <link rel="modulepreload" href="js/store.min.js">
     <link rel="modulepreload" href="js/ending.min.js">
@@ -130,13 +135,14 @@
     <link rel="modulepreload" href="../shared/js/resolution-1.0.0.min.js">
     <link rel="modulepreload" href="js/carving.min.js">
     <link rel="modulepreload" href="js/air.min.js">
-    <link rel="modulepreload" href="js/watchers.min.js">
+    <link rel="modulepreload" href="../shared/js/lightning-1.0.0.min.js">
+    <link rel="modulepreload" href="js/comfort.min.js">
     <!-- END generated modulepreload -->
 
     <link rel="icon" type="image/svg+xml" href="favicon.svg?v=1">
 
     <link rel="stylesheet" href="../shared/css/styles-1.0.0.min.css?v=7">
-    <link rel="stylesheet" href="css/experience.min.css?v=8">
+    <link rel="stylesheet" href="css/experience.min.css?v=9">
 
     <!-- When JS is off, the 3D scene can't run: swap in a static fallback layout.
          A <noscript> <link> is CSP-safe (no inline styles). -->
@@ -215,6 +221,12 @@
              as it turns. -->
         <p id="clock" class="nm-clock hidden" aria-hidden="true"></p>
 
+        <!-- THE FLARES LEFT, a short red mark for each (js/hud.js
+             setFlares). Under the hour on a desktop. On a phone the same
+             marks are on the thumb's own button. For the eye only: the
+             status line says when one is lit, and when there are none. -->
+        <p id="flares" class="nm-flares hidden" aria-hidden="true"><span>Flares (F)</span><span class="nm-marks"></span></p>
+
         <!-- SOUND YOU CAN SEE (js/cues.js): a glint on the side a sound came
              from, and its words. For the eye only. The status line below
              says the same to a screen reader, more slowly. -->
@@ -256,11 +268,15 @@
         </div>
 
         <!-- For a thumb. Shown on touch screens only (css/experience.css).
-             One to look behind under the left thumb, and under the right
-             one to hold at the fire and one to throw a burning stick. -->
+             One to look behind and one to light a flare under the left
+             thumb, and under the right one to hold at the fire and one to
+             throw a burning stick. -->
         <div class="nm-thumbs">
-            <button id="behind-btn" class="nm-round nm-thumb" type="button" aria-label="Look behind you">Behind</button>
-            <div class="nm-thumbs-right">
+            <div class="nm-thumbs-side">
+                <button id="behind-btn" class="nm-round nm-thumb" type="button" aria-label="Look behind you">Behind</button>
+                <button id="flare-btn" class="nm-round nm-thumb nm-flare" type="button" aria-label="Light a flare">Flare<span class="nm-marks" aria-hidden="true"></span></button>
+            </div>
+            <div class="nm-thumbs-side">
                 <button id="throw-btn" class="nm-round nm-thumb nm-throw" type="button" aria-label="Throw a burning stick where you are looking">Throw</button>
                 <button id="act-btn" class="nm-round nm-thumb nm-act" type="button" aria-label="Hold to put a log on the fire">Fire</button>
             </div>
@@ -289,7 +305,7 @@
          and each says that it will.
          HOW IT WORKS is a short list (Steve, 2026-12-13: "what does the
          fire do? What happens if the fire goes out?", and later the same
-         day, "there just isn't much for the user to do", which is why two
+         day, "there just isn't much for the user to do", which is why three
          of its lines are things to DO). The pause card has the same and a
          few more, and the lesson says them again as they happen
          (js/lesson.js). -->
@@ -303,8 +319,9 @@
                 <li><strong>Your fire</strong> stops all of them at the edge of its light, even the ones behind you.</li>
                 <li><strong>The fire burns down.</strong> Its light shrinks and they come in with the dark, so keep adding wood. If it goes out, your flashlight is all you have.</li>
                 <li><strong>A burning stick</strong> thrown from the fire holds them back wherever it lands, for a while. It costs a little of your fire.</li>
+                <li><strong>A flare</strong> stops every one of them, and as it dies they run back to the trees. You have very few.</li>
             </ul>
-            <p class="nm-note">This one is meant to be frightening. Expect darkness, sudden sounds, and things that stand very still.</p>
+            <p class="nm-note">This one is meant to be frightening. Expect darkness, sudden sounds, a thunderstorm with lightning, and things that stand very still.</p>
             <p id="welcome-best" class="nm-best hidden"></p>
             <div class="nm-field">
                 <label for="brightness" class="nm-label">Brightness</label>
@@ -326,7 +343,7 @@
                 <button id="begin-silent-btn" class="nm-quiet" type="button">Begin without sound</button>
             </div>
             <p class="nm-host">We suggest headphones, a dark room, and a little courage.</p>
-            <p class="nm-help">You have found this one early. The night can be won and lost, and its storm is still on the way.</p>
+            <p class="nm-help">You have found this one early. It can be played from dusk to morning, and it is still being built.</p>
             <button id="welcome-settings-btn" class="nm-plain" type="button">Settings</button>
             <a id="welcome-home-link" class="nm-link" href="/">Back to SceneXP</a>
         </div>
@@ -345,9 +362,11 @@
                     <li><strong>Your fire</strong> stops all of them at the edge of its light, even the ones behind you.</li>
                     <li><strong>The fire burns down.</strong> Its light shrinks and they come in with the dark, so keep adding wood. If it goes out, your flashlight is all you have.</li>
                     <li><strong>A burning stick</strong> thrown from the fire holds them back wherever it lands, for a while. It costs a little of your fire.</li>
+                    <li><strong>A flare</strong> stops every one of them, and as it dies they run back to the trees. You have very few.</li>
+                    <li><strong>The weather</strong> gets worse as the night goes on. Each gust of wind draws your fire's light in for a moment, and rain hides the sound of their steps.</li>
                     <li><strong>Listen.</strong> Every step they take is a crunch in the leaves, and it tells you where to point your light.</li>
                     <li><strong>They are not all alike.</strong> A small one is quick, and one steady look sends it back. One that stands off and knocks is hurrying the others, so find it and keep your light on it.</li>
-                    <li><strong>Controls.</strong> Face the fire and hold Space or the mouse button to add a log. Press E or the right mouse button to throw a burning stick where you are looking. Press B to look behind you. On a phone, each has a button.</li>
+                    <li><strong>Controls.</strong> Face the fire and hold Space or the mouse button to add a log. Press E or the right mouse button to throw a burning stick where you are looking. Press F to light a flare, and B to look behind you. On a phone, each has a button.</li>
                 </ul>
             </details>
             <div class="nm-actions nm-stack">

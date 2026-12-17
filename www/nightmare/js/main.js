@@ -35,6 +35,17 @@
  * the welcome card too. And a night ends as the plan always had it
  * (finale.js): the staged loss, and a morning that comes up over them.
  *
+ * EACH ACT ADDS ONE PRESSURE, AND THERE IS ONE RESCUE (TASKS N5). The wind
+ * gets up in the second act and the rain comes in the third, with lightning
+ * in it (weather.js). Both are the night's, and everything here is handed
+ * the same moment of them: the flames, the leaves, the rain, the stars, the
+ * bed. A flare (F, or a thumb's button) puts a red light over everything
+ * for eight seconds and sends them back (flares.js, flareview.js).
+ *
+ * THE LIGHTNING GOES ROUND ONCE EACH FRAME: the storm says how bright the
+ * sky is (stormview.js), the night is stepped under that, and the stage is
+ * lit by it. A stroke the night calls is seen from the next frame.
+ *
  * THIS FILE DECIDES NOTHING ABOUT THE NIGHT. night.js steps it and says
  * what happened as a list of events, and that one list is handed to
  * everything: the figure's view, the sound (sound.js hear), the cues and
@@ -61,15 +72,17 @@
  * board (board.js, fetched only then), `?stats` the readout, `?seed=` the
  * night's seed, `?lesson=off` a night without the lesson, `?level=` its
  * difficulty and `?clock=5:40` the hour its dark begins at, `?stare=off`
- * and its five fellows a night without one of the things above, and
- * `?ending=won` or `lost` a night that is nearly over (qa.js).
+ * and its seven fellows a night without one of the things above, `?act=2`
+ * or `3` a night begun in that act, `?flare` and `?flash` a night held
+ * under one, and `?ending=won` or `lost` a night that is nearly over
+ * (qa.js).
  *
  * THE USAGE PINGS AND THEIR PROOF OF WORK COME WITH THE RELEASE (N11), as
  * they did for Ember Titans: an unlisted page that nobody plays has nothing
  * to report.
  */
 
-import { NIGHTMARE_CONFIG as CONFIG } from './config.min.js';
+import { NIGHTMARE_CONFIG as CONFIG, NIGHTMARE_LIGHTNING } from './config.min.js';
 import { warmShaders } from '../../shared/js/warmup-1.0.0.min.js';
 import { installCardFocusTrap, installCardScrollReset } from '../../shared/js/boot-1.0.0.min.js';
 import { buildWoods } from './woods.min.js';
@@ -83,19 +96,25 @@ import { isQaHost, qaOptions, stageProof, playFor, NO_QA, fpsOf, statsLines } fr
 import { lightFrom } from './light.min.js';
 import { createBrandView } from './brandview.min.js';
 import { createHandView } from './handview.min.js';
+import { createFlareView } from './flareview.min.js';
+import { createStormView } from './stormview.min.js';
+import { flareRefusal } from './flares.min.js';
+import { partsOf, createGusts, stepGusts } from './weather.min.js';
 import { refusal } from './brands.min.js';
 import { lossAt, morningAt, glimpseFrame } from './finale.min.js';
 import { createAudio } from './audio.min.js';
 import { cueOf, nextPop, hear, createHearing } from './sound.min.js';
 import {
-    createNight, advanceNight, lightState, standing, glints, staredNow, throwStick, hushNow, anyHeld, clockAt, levelOf
+    createNight, advanceNight, lightState, standing, glints, staredNow, throwStick, lightFlare, settleNight, hushNow,
+    anyHeld, clockAt, levelOf
 } from './night.min.js';
 import { onFire, canFeed, hasRoom } from './fire.min.js';
 import { createLesson, stepLesson, promptFor } from './lesson.min.js';
 import { createCues, stepCues, bearingFrom } from './cues.min.js';
+import { nearestOf } from './watchers.min.js';
 import { createHud } from './hud.min.js';
 import { createStore, LEVELS } from './store.min.js';
-import { clockWords, hourWords, resultOf, endWords, pauseWords, welcomeWords } from './ending.min.js';
+import { clockWords, hourWords, resultOf, endWords, pauseWords, welcomeWords, outThere } from './ending.min.js';
 import { installShare } from '../../shared/js/share-1.0.0.min.js';
 
 const DEG = Math.PI / 180;
@@ -148,6 +167,8 @@ const state = {
     fed: false,
     // A first-meeting tip not yet said to a screen reader.
     tipOwed: '',
+    // Whether this night's wind has been told of.
+    windTold: false,
     // THE LOSS, as it is staged (finale.js): whether this visitor is shown
     // the glimpse, and what of it has been done. While `lightsOut` the
     // fire and every stick are dark, and the flashlight is at `torchShare`.
@@ -164,6 +185,8 @@ let watchers = null;
 let fireView = null;
 let brandView = null;
 let handView = null;
+let flareView = null;
+let storm = null;
 let air = null;
 let look = null;
 let hud = null;
@@ -180,7 +203,7 @@ let cues = null;
 let hearing = null;
 // What the sound board has asked for: the bed's state, and voices waiting
 // for their moment, each `{ at, voice, spot }` on the page's own clock.
-const board = { off: false, wind: 0, pending: [] };
+const board = { off: false, wind: 0, rain: 0, gusts: null, pending: [] };
 // When the fire next cracks, on the page's own clock.
 let popAt = 0;
 let checkTimer = null;
@@ -335,7 +358,10 @@ function applyFrame(frame) {
     state.lastView = { yaw: look.state.yaw, pitch: look.state.pitch };
     stage.setTorch(frame.torch, frame.dim);
     stage.setFlare(frame.flare);
-    stage.setFlash(frame.flash ? 1 : 0);
+    flareView.update(frame.flare ? { age: rules.flare.light + 1 } : null);
+    stage.setFlash(frame.flash ? 1 : 0, rules.flash.bearing);
+    storm.reset();
+    stage.setCloud(0);
     stage.setFill(qa.fill);
     stage.setDusk(frame.dusk || 0);
     stage.setMorning(0);
@@ -362,7 +388,8 @@ function lightNow() {
     if (inNight()) {
         const lit = lightState(night, view, rules);
         // A lost night's last second: every light out but the glimpse.
-        return state.lightsOut ? { ...lit, torch: state.torchShare > 0, fuel: 0, brands: [], sway: null } : lit;
+        return state.lightsOut
+            ? { ...lit, torch: state.torchShare > 0, fuel: 0, brands: [], sway: null, flare: 0, sky: 0 } : lit;
     }
     return {
         ...view,
@@ -400,6 +427,12 @@ function statusWords(events) {
     const find = (type) => events.find((event) => event.type === type);
     if (find('won')) return W.won;
     if (find('dark')) return W.dark;
+    const lit = find('flare-lit');
+    if (lit) return `${W.flare.lit} ${outThere(lit.seen, W)}`;
+    const refused = find('refused');
+    if (refused && refused.of === 'flare') return W.flare[refused.why] || '';
+    if (find('driven')) return W.flare.driven;
+    if (find('flare-out')) return W.flare.out;
     const fed = find('fed');
     if (fed && fed.slow) return W.slow;
     if (fed) return fed.logs <= 0 ? W.last : W.fed;
@@ -408,14 +441,35 @@ function statusWords(events) {
     if (find('first-light')) return W.dawn;
     if (find('broke')) return W.broke;
     if (find('landed')) return W.thrown;
-    const refused = find('refused');
     if (refused && refused.why === 'low') return W.tooLow;
     if (refused && refused.why === 'many') return W.tooMany;
     if (find('spent')) return W.spent;
+    const stroke = find('stroke');
+    if (stroke) return `${W.stroke} ${outThere(stroke.seen, W)}`;
+    const told = weatherWords(events);
+    if (told) return told;
     const hour = find('hour');
     if (hour) return hourWords(hour.hour, W);
     if (find('held') && state.seconds - state.saidAt >= rules.cues.every) return W.held;
     return '';
+}
+
+/** What to say of the weather from this frame's events, or nothing: the
+ *  first gust of the night, the rain coming on, and the rain stopping. */
+function weatherWords(events) {
+    const W = rules.words.status;
+    const rain = events.find((event) => event.type === 'rain');
+    if (rain) return rain.on ? W.rain : W.dry;
+    return !state.windTold && events.some((event) => event.type === 'gust') ? W.wind : '';
+}
+
+/**
+ * Whether the first flare is worth telling of now: the lesson had, one to
+ * light, and one of them near enough to want it.
+ */
+function flareWanted() {
+    return rules.play.flares && lesson.step === 'done' && !flareRefusal(night)
+        && nearestOf(night.figures) <= rules.lesson.flareWithin;
 }
 
 /**
@@ -433,6 +487,9 @@ function tipWords(events) {
     } else if (!S.metCaller && events.some((event) => event.type === 'call')) {
         S.metCaller = true;
         words = T.caller;
+    } else if (!S.metFlare && flareWanted()) {
+        S.metFlare = true;
+        words = state.mobile ? T.flare.touch : T.flare.desktop;
     }
     if (words) saveSettings();
     return words;
@@ -484,12 +541,22 @@ const NO_CUES = Object.freeze({ glints: Object.freeze({}), caption: '' });
 /** One frame of a night under way. */
 function playNight(delta) {
     const view = { yaw: look.state.yaw, pitch: look.state.pitch };
-    // A flare is N5's. Looking behind is look.js's own. A burning stick is
-    // thrown the moment it is asked for, where the view points.
+    // Looking behind is look.js's own. A burning stick is thrown, and a
+    // flare lit, the moment it is asked for.
     const presses = look.takePresses();
     const events = presses.brand ? throwStick(night, view, rules, woods) : [];
-    const input = { ...view, act: look.state.act, nightfall: lesson.nightfall, stare: lesson.stare, still: state.still };
+    if (presses.flare) for (const event of lightFlare(night, rules)) events.push(event);
+    const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    const input = {
+        ...view, act: look.state.act, nightfall: lesson.nightfall, stare: lesson.stare, still: state.still,
+        // How bright the sky is this frame, and how wide the picture is.
+        flash: storm.sync(delta),
+        half: Math.atan(Math.tan(fovFor(aspect, rules.lens) * DEG / 2) * aspect)
+    };
     for (const event of advanceNight(night, input, delta, rules, woods)) events.push(event);
+    const stroke = events.find((event) => event.type === 'stroke');
+    if (stroke) storm.strike(stroke);
+    if (qa.flare || qa.flash) holdLights(view);
     stepLesson(lesson, {
         turned: state.turned, held: anyHeld(night), events, stare: rules.play.stare, brands: rules.play.brands
     }, delta, rules.lesson);
@@ -560,11 +627,17 @@ function playNight(delta) {
     if (events.some((event) => event.type === 'fed')) setNotice('');
     // A stick that could not be thrown is answered where it can be read.
     const refused = events.find((event) => event.type === 'refused');
-    if (refused && refused.why === 'low') setNotice(S.tooLow);
+    if (refused && refused.of === 'flare') setNotice(S.flare[refused.why]);
+    else if (refused && refused.why === 'low') setNotice(S.tooLow);
     else if (refused && refused.why === 'many') setNotice(S.tooMany);
     // A stick may go out behind the visitor, so that is written too,
     // unless something that matters more is being read.
     if (!state.notice && events.some((event) => event.type === 'spent')) setNotice(S.spent);
+    // Each act's weather is told of as it comes: what it is, and what it
+    // does. (And then the wind is not told of again.)
+    const told = weatherWords(events);
+    if (told && !state.notice) setNotice(told);
+    if (events.some((event) => event.type === 'gust')) state.windTold = true;
     if (tip) setNotice(tip);
     if (state.notice && !prompt) {
         state.noticeFor -= delta;
@@ -586,8 +659,23 @@ function playNight(delta) {
     const one = staredNow(night);
     hud.setStare(one ? 1 - one.will : 0, one ? figureOnScreen(one, view) : null);
     hud.setThrow(rules.play.brands && !refusal(night.brands, night.fire, rules));
+    hud.setFlares(rules.play.flares ? night.flares : null, { ready: !flareRefusal(night) });
 
     if (night.phase === 'won' || night.phase === 'lost') endNight();
+}
+
+/** A night held under a flare, or under a stroke of lightning at its
+ *  height, from the moment it is dark (`?flare`, `?flash`, qa.js). The
+ *  flare is one over and above the night's own. */
+function holdLights(view) {
+    if (night.phase !== 'dark') return;
+    if (qa.flare && rules.play.flares && !night.flare) {
+        night.flares += 1;
+        for (const event of lightFlare(night, rules)) hud.say(statusWords([event]));
+    }
+    if (qa.flash && storm.state().held === null) {
+        storm.hold(rules.lightning.attackSeconds, { bearing: view.yaw - 0.25, side: -1 });
+    }
 }
 
 /** Begin a night from the top: dusk, and the lesson for a visitor who has
@@ -601,8 +689,10 @@ function startNight() {
     const K = rules.arc.clock;
     // A local address may begin the dark part way through, to reach an
     // ending in a minute. That is not a night to be taught on.
-    const from = qa.clock !== null ? (qa.clock - K.from) / (K.to - K.from) * L.dark : 0;
-    const teach = qa.lesson && qa.clock === null && !state.settings.taught;
+    const parts = partsOf(L, rules.arc, rules.weather);
+    let from = qa.clock !== null ? (qa.clock - K.from) / (K.to - K.from) * L.dark : 0;
+    if (qa.act !== null) from = [0, parts.wind, parts.storm][qa.act - 1];
+    const teach = qa.lesson && qa.clock === null && qa.act === null && !state.settings.taught;
     night = createNight(rules, state.level, { seed, lesson: teach, from, fuel: qa.fuel, woods });
     lesson = createLesson({ skip: !teach });
     cues = createCues();
@@ -617,6 +707,7 @@ function startNight() {
     state.share = '';
     state.endedFor = 0;
     state.tipOwed = '';
+    state.windTold = false;
     state.fed = false;
     state.loss = null;
     state.lightsOut = false;
@@ -715,6 +806,7 @@ function endNight() {
 function lightsOut() {
     state.loss.out = true;
     state.lightsOut = true;
+    storm.reset();
     if (audio && audio.isOn()) audio.play([cueOf('click', null, listenerNow(), rules.sound)]);
     if (!state.loss.glimpse) return;
     const G = glimpseFrame({ yaw: look.state.yaw, pitch: look.state.pitch }, rules);
@@ -742,7 +834,11 @@ const LOSS_FRAME = 1 / 30;
 function stepEnding(delta) {
     const E = rules.ending;
     state.endedFor += state.result.won ? delta : Math.min(delta, LOSS_FRAME);
+    // A stroke that was fading goes on fading, however the night ended.
+    night.flash = storm.sync(delta);
     if (state.result.won) {
+        // Whatever was still in the air dies away under the morning.
+        settleNight(night, delta, rules);
         const M = morningAt(state.endedFor, E.won, { pressed: look.state.act });
         stage.setMorning(M.rise);
         if (M.card) showEnd();
@@ -886,6 +982,7 @@ function installSettings(signal) {
         if (!state.settings.taught) {
             state.settings.metSmall = false;
             state.settings.metCaller = false;
+            state.settings.metFlare = false;
         }
         saveSettings();
     });
@@ -967,6 +1064,22 @@ function installBrightness(signal) {
 
 // ---- The sound ------------------------------------------------------------------
 
+/** The weather this frame, for the flames, the leaves, the rain, the stars
+ *  and the bed: the night's, or on the sound board whatever it has asked
+ *  for. `{ wind, gust, rain, cloud }`. */
+function skyNow() {
+    if (inNight()) return { ...night.weather, gust: night.gust };
+    return { wind: board.wind, gust: board.gusts ? board.gusts.share : 0, rain: board.rain, cloud: 0 };
+}
+
+/** The sound board's own wind: gusts on the page's clock, as the night's
+ *  are on the dark's. */
+function blowBoard(delta) {
+    const G = rules.weather.gusts;
+    if (!board.gusts) board.gusts = { ...createGusts(1, G, state.seconds), share: 0 };
+    board.gusts.share = board.wind > 0 ? stepGusts(board.gusts, state.seconds, delta, G).share : 0;
+}
+
 /**
  * The frame's sound: the listener turned to the view, the bed following
  * the fire and thinning as something comes near, the fire's own cracks,
@@ -978,8 +1091,9 @@ function frameSound() {
     audio.listen(look.state.yaw, look.state.pitch);
     const fuel = fuelNow();
     const quiet = lostQuiet();
+    const air = skyNow();
     audio.bed({
-        fuel, wind: board.wind, off: board.off || quiet, sudden: quiet,
+        fuel, wind: air.wind, gust: air.gust, rain: air.rain, off: board.off || quiet, sudden: quiet,
         hush: state.phase === 'playing' ? hushNow(night, rules) : 0
     });
     if (!audio.isOn()) {
@@ -1033,6 +1147,7 @@ async function installSoundBoard() {
             audio.wake();
             board.off = bed.off;
             board.wind = bed.wind;
+            board.rain = bed.rain;
             // The fire that is heard is the fire that is drawn.
             staged.fuel = bed.fuel;
         }
@@ -1055,18 +1170,27 @@ export function frame(delta) {
     aimCamera(stage.camera, look.state.yaw, look.state.pitch);
     if (state.phase === 'playing') playNight(delta);
     else if (state.phase === 'ending') stepEnding(delta);
+    if (qa.board) blowBoard(delta);
     const fuel = fuelNow();
-    const shimmer = fireView.update(state.seconds, fuel, { still: state.still });
-    stage.setFire(fuel, { shimmer });
-    // THE REST OF THE LIGHT, from the one record the rule reads: the lean
-    // of an unsteady hand, and each burning stick where it lies.
+    const weather = skyNow();
+    // THE LIGHT, from the one record the rule reads: the fire and any gust
+    // drawing it in, the lean of an unsteady hand, each burning stick where
+    // it lies, a flare, and the lightning at this frame's own level.
     const lit = lightNow();
+    const shimmer = fireView.update(state.seconds, fuel, { still: state.still, gust: weather.gust });
+    stage.setFire(fuel, { shimmer, dip: lit.dip || 0 });
     stage.setSway(lit.sway);
+    if (inNight()) {
+        stage.setFlare(lit.flare);
+        flareView.update(state.lightsOut ? null : night.flare);
+        stage.setFlash(state.lightsOut ? 0 : storm.state().level, storm.bearing());
+        stage.setCloud(weather.cloud);
+    }
     stage.setBrands(lightFrom(lit, rules).brands);
     brandView.update(inNight() && !state.lightsOut ? night.brands : [], state.seconds, { still: state.still });
     if (handView) handView.update(delta, { feed: state.phase === 'playing' ? night.fire.feed : 0, fed: state.fed, fuel });
     state.fed = false;
-    state.motes = air.update(state.seconds, lit, { still: state.still });
+    state.motes = air.update(state.seconds, lit, { still: state.still, rain: weather.rain, gust: weather.gust, delta });
     frameSound();
     hud.update(delta);
     stage.draw(delta);
@@ -1127,7 +1251,7 @@ const IDS = ['game-canvas', 'veil', 'welcome-card', 'pause-card', 'settings-card
     'pause-words', 'resume-btn', 'restart-btn', 'pause-settings-btn', 'pause-home-link',
     'look-speed', 'invert-look', 'show-cues', 'teach-again', 'forget-btn', 'forget-status', 'settings-done-btn',
     'end-eyebrow', 'end-title', 'end-words', 'end-best', 'again-btn', 'end-share-btn', 'end-share-status',
-    'end-level-btn', 'end-home-link', 'pause-btn', 'act-btn', 'behind-btn', 'throw-btn'];
+    'end-level-btn', 'end-home-link', 'pause-btn', 'act-btn', 'behind-btn', 'throw-btn', 'flare-btn'];
 
 async function init() {
     for (const id of IDS) el[id] = document.getElementById(id);
@@ -1141,6 +1265,8 @@ async function init() {
     state.proof = qa.proof;
     state.shadows = qa.shadows;
     rules = playFor(coverFor(CONFIG, state.shadows), qa);
+    // A flare held for a look does not burn down.
+    if (qa.flare) rules = { ...rules, flare: { ...rules.flare, burn: Infinity } };
     state.nextSeed = freshSeed();
     for (const id of ['welcome-home-link', 'pause-home-link', 'end-home-link']) {
         if (el[id]) el[id].setAttribute('href', CONFIG.site.home.path);
@@ -1172,16 +1298,21 @@ async function init() {
     fireView = createFireView(stage.scene, rules);
     brandView = createBrandView(stage.scene, rules);
     handView = rules.play.hand ? createHandView(stage.scene, rules) : null;
+    flareView = createFlareView(stage.scene, rules, { still: state.still });
+    storm = createStormView(stage.scene, stage.camera, rules, NIGHTMARE_LIGHTNING, {
+        still: state.still, seed: state.nextSeed
+    });
     // A night with no sticks to throw (a local address may ask for one)
     // has no button for throwing them.
     if (el['throw-btn']) el['throw-btn'].classList.toggle('hidden', !rules.play.brands);
+    if (el['flare-btn']) el['flare-btn'].classList.toggle('hidden', !rules.play.flares);
 
     cleanupController = new AbortController();
     const signal = cleanupController.signal;
     look = createLook({
         canvas: el.canvas,
         actButton: el['act-btn'],
-        pressButtons: { behind: el['behind-btn'], brand: el['throw-btn'] },
+        pressButtons: { behind: el['behind-btn'], brand: el['throw-btn'], flare: el['flare-btn'] },
         seat: rules.seat,
         aim: rules.aim,
         signal,
@@ -1311,13 +1442,16 @@ export function getState() {
             seed: night.seed, lesson: night.lesson, level: night.level, act: night.act, clock: clockAt(night, rules),
             fuel: night.fire.fuel, logs: night.fire.logs, feed: night.fire.feed, owed: night.fire.owed,
             sway: { ...night.sway },
+            weather: { ...night.weather }, gust: night.gust, dip: night.dip, flash: night.flash,
+            strokes: night.strokes.length, thunder: night.thunder.length,
+            flares: night.flares, flare: night.flare ? { ...night.flare } : null,
             brands: night.brands.map((brand) => ({ x: brand.x, z: brand.z, landed: brand.landed, left: brand.left })),
             // Those who are walking the woods, coming or going, and those
             // still standing where they have stood since dusk.
             figures: night.figures.filter((figure) => figure.state === 'coming' || figure.state === 'going')
                 .map((figure) => ({
                     x: figure.x, z: figure.z, held: figure.held, steps: figure.steps, pose: figure.pose,
-                    kind: figure.kind, state: figure.state, will: figure.will
+                    kind: figure.kind, state: figure.state, will: figure.will, driven: figure.driven
                 })),
             posts: night.figures.filter((figure) => figure.state === 'post').map((figure) => ({ id: figure.id, x: figure.x, z: figure.z }))
         } : null,
@@ -1326,10 +1460,11 @@ export function getState() {
         lightsOut: state.lightsOut,
         torchShare: state.torchShare,
         hand: handView ? handView.state.out : 0,
+        storm: storm ? storm.state() : null,
         motes: state.motes,
         stats: stats ? [...stats.lines] : null,
         sound: audio ? audio.state() : null,
-        board: { on: qa.board, off: board.off, wind: board.wind, pending: board.pending.length },
+        board: { on: qa.board, off: board.off, wind: board.wind, rain: board.rain, pending: board.pending.length },
         frame: staged ? { ...staged, figures: staged.figures.map((figure) => ({ ...figure })) } : null,
         trunks: woods ? woods.trunks.length : 0,
         treeTriangles: woodsView ? woodsView.triangles : 0,
@@ -1362,6 +1497,8 @@ function dispose() {
     hearing = null;
     board.off = false;
     board.wind = 0;
+    board.rain = 0;
+    board.gusts = null;
     board.pending = [];
     popAt = 0;
 }
@@ -1415,5 +1552,6 @@ export { init };
 export const __test__ = {
     hasWebGL, dispose, begin, setPaused, stage: () => stage, woods: () => woods, look: () => look, audio: () => audio,
     night: () => night, lesson: () => lesson, store: () => store, woodsView: () => woodsView,
-    watchers: () => watchers, brandView: () => brandView, handView: () => handView, rules: () => rules
+    watchers: () => watchers, brandView: () => brandView, handView: () => handView, rules: () => rules,
+    stormView: () => storm, flareView: () => flareView, air: () => air
 };

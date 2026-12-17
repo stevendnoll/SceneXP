@@ -46,7 +46,19 @@
  *   ?tremor=off       a steady hand
  *   ?posts=off        nobody is standing out there at dusk
  *   ?hand=off         a log goes on with no hand seen
- *   ?play=off         all six off at once: the night as it was
+ *   ?flares=off       no flares to light
+ *   ?storm=off        calm air all night: no wind, rain or lightning
+ *   ?play=off         all eight off at once: the night as it was
+ *
+ * AND THE STORM'S (TASKS N5), for a look or a capture:
+ *
+ *   ?act=2            begin at the start of the second act (the wind) or
+ *   ?act=3            the third (the rain), on whichever night, with the
+ *                     lesson left out
+ *   ?flare            a flare over the clearing from the moment it is dark,
+ *                     and it does not burn down
+ *   ?flash            a stroke of lightning held at its height, the same
+ *                     way. Nothing can move under either, which is the rule
  *
  * AND THE ENDINGS (TASKS N6):
  *
@@ -104,12 +116,17 @@ export const NO_QA = Object.freeze({
     level: null, clock: null,
     // What a visitor can do about them, each on unless turned off, and an
     // ending to go straight to: 'won' or 'lost'.
-    play: Object.freeze({ stare: true, kinds: true, brands: true, tremor: true, posts: true, hand: true }),
-    ending: null
+    play: Object.freeze({
+        stare: true, kinds: true, brands: true, tremor: true, posts: true, hand: true, flares: true, storm: true
+    }),
+    ending: null,
+    // The act to begin in, 1 to 3, and whether a flare or a stroke of
+    // lightning is held over the night (TASKS N5).
+    act: null, flare: false, flash: false
 });
 
 /** The switches of config `play`, by name. */
-export const PLAY = Object.freeze(['stare', 'kinds', 'brands', 'tremor', 'posts', 'hand']);
+export const PLAY = Object.freeze(['stare', 'kinds', 'brands', 'tremor', 'posts', 'hand', 'flares', 'storm']);
 
 const LISTEN = ['headphones', 'speakers'];
 
@@ -170,6 +187,11 @@ export function qaOptions(search, config) {
     if (params.get('lesson') === 'off') out.lesson = false;
     if (Object.prototype.hasOwnProperty.call(config.levels, params.get('level'))) out.level = params.get('level');
     out.clock = clockOf(params.get('clock'), config.arc.clock);
+    const act = numberOf(params.get('act'));
+    if (act === 1 || act === 2 || act === 3) out.act = act;
+    // (`?flares=off` is another thing: a night with none.)
+    out.flare = params.has('flare');
+    out.flash = params.has('flash');
     const all = params.get('play') !== 'off';
     out.play = Object.fromEntries(PLAY.map((name) => [name, all && params.get(name) !== 'off']));
     // AN ENDING, A MINUTE AWAY. Each is only a clock and a fire: the night
