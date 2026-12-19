@@ -31,9 +31,11 @@
  * where the view points (E, the right button, a thumb's button), and is
  * drawn (brandview.js) and lit (stage.js `setBrands`) from the night's own
  * list. A hand puts the log on (handview.js). The beam shakes when one is
- * close (stage.js `setSway`). They are standing out there at dusk, behind
- * the welcome card too. And a night ends as the plan always had it
+ * close (stage.js `setSway`). And a night ends as the plan always had it
  * (finale.js): the staged loss, and a morning that comes up over them.
+ * (For a week the first few of them also stood out there from dusk, behind
+ * the welcome card too. They did nothing when lit, and are gone:
+ * watchers.js.)
  *
  * EACH ACT ADDS ONE PRESSURE, AND THERE IS ONE RESCUE (TASKS N5). The wind
  * gets up in the second act and the rain comes in the third, with lightning
@@ -169,8 +171,7 @@ const state = {
     checking: false,
     pausedAt: 0,
     saidAt: -Infinity,
-    // The seed of the night that comes next: its posts are the ones
-    // standing behind the welcome card.
+    // The seed of the night that comes next.
     nextSeed: 1,
     // A log went on this frame (the hand lets go of it).
     fed: false,
@@ -343,20 +344,13 @@ function freshSeed() {
     return qa.seed !== null ? qa.seed : Math.floor(Math.random() * 2147483646) + 1;
 }
 
-/** Who is standing out there at dusk on the night that comes next
- *  (config `dusk.posts`): that night's own cast, where it will begin. */
-function postsNow() {
-    if (!woods) return [];
-    return standing(createNight(rules, state.level, { seed: state.nextSeed, woods }));
-}
-
 /** The camp as the welcome card finds it: the last light, a low fire, the
- *  flashlight on, and the first of them standing out among the trees. */
+ *  flashlight on, and nobody out among the trees. */
 function welcomeFrame() {
     const home = rules.qa.home;
     return {
         name: 'welcome', yaw: home.yaw * DEG, pitch: home.pitch * DEG, fuel: rules.fuel.start,
-        torch: true, dim: 1, flare: false, flash: false, dusk: 1, figures: postsNow()
+        torch: true, dim: 1, flare: false, flash: false, dusk: 1, figures: []
     };
 }
 
@@ -385,13 +379,11 @@ function applyFrame(frame) {
 }
 
 /** The eyes of whoever is standing in a frame held for a look, by the same
- *  rule as a night's: what light too weak to hold them is on them now. A
- *  post has none. */
+ *  rule as a night's: what light too weak to hold them is on them now. */
 function shineStaged(lit) {
     if (!rules.play.shine || !staged || !staged.figures.length) return;
     const L = lightFrom(lit, rules);
-    watchers.glint(staged.figures.map((figure) => (figure.pose === 'post' ? 0
-        : figureShineWith(figure, figureLightWith(figure, L, rules, woods), L, rules, woods))));
+    watchers.glint(staged.figures.map((figure) => figureShineWith(figure, figureLightWith(figure, L, rules, woods), L, rules, woods)));
 }
 
 /** Throw sparks up off the fire, or from where a stick has come down. */
@@ -718,8 +710,7 @@ function holdLights(view) {
 /** Begin a night from the top: dusk, and the lesson for a visitor who has
  *  not had it. */
 function startNight() {
-    // The night whose posts were standing behind the card, and a new seed
-    // for the one after it.
+    // This night's seed, and a new one for the night after it.
     const seed = state.nextSeed;
     state.nextSeed = freshSeed();
     const L = levelOf(rules, state.level);
@@ -730,7 +721,7 @@ function startNight() {
     let from = qa.clock !== null ? (qa.clock - K.from) / (K.to - K.from) * L.dark : 0;
     if (qa.act !== null) from = [0, parts.wind, parts.storm][qa.act - 1];
     const teach = qa.lesson && qa.clock === null && qa.act === null && !state.settings.taught;
-    night = createNight(rules, state.level, { seed, lesson: teach, from, fuel: qa.fuel, woods });
+    night = createNight(rules, state.level, { seed, lesson: teach, from, fuel: qa.fuel });
     lesson = createLesson({ skip: !teach });
     cues = createCues();
     hearing = createHearing();
@@ -753,7 +744,7 @@ function startNight() {
     beatAt = 0;
     staged = welcomeFrame();
     applyFrame(staged);
-    // Whoever is standing out there at dusk is this night's own.
+    // Nobody is out there yet.
     watchers.place(standing(night));
     if (handView) handView.reset();
     emberView.clear();
@@ -1570,14 +1561,12 @@ export function getState() {
             strokes: night.strokes.length, thunder: night.thunder.length,
             flares: night.flares, flare: night.flare ? { ...night.flare } : null,
             brands: night.brands.map((brand) => ({ x: brand.x, z: brand.z, landed: brand.landed, left: brand.left })),
-            // Those who are walking the woods, coming or going, and those
-            // still standing where they have stood since dusk.
+            // Those who are walking the woods, coming or going.
             figures: night.figures.filter((figure) => figure.state === 'coming' || figure.state === 'going')
                 .map((figure) => ({
                     x: figure.x, z: figure.z, held: figure.held, steps: figure.steps, pose: figure.pose,
                     kind: figure.kind, state: figure.state, will: figure.will, driven: figure.driven
-                })),
-            posts: night.figures.filter((figure) => figure.state === 'post').map((figure) => ({ id: figure.id, x: figure.x, z: figure.z }))
+                }))
         } : null,
         play: { ...rules.play },
         loss: state.loss ? { ...state.loss } : null,

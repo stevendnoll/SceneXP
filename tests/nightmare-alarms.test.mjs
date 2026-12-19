@@ -114,7 +114,7 @@ describe('IN A NIGHT', () => {
     const sky = { yaw: 0, pitch: 1.2, act: false, nightfall: true };
     const THEIRS = ['step', 'knock', 'call', 'turned', 'breath'];
     function night(config, seconds) {
-        const one = N.createNight(config, 'easy', { seed: 5, lesson: false, woods });
+        const one = N.createNight(config, 'easy', { seed: 5, lesson: false });
         const log = [];
         for (let i = 0; i < 60 * (C.arc.dusk + seconds) && one.phase !== 'lost'; i++) {
             one.fire.fuel = 1;

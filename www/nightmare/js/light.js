@@ -396,18 +396,23 @@ export function figureShineWith(figure, level, lit, C, woods = null) {
  * trunk has its head a forearm out past the bark, in plain sight of the
  * flashlight, while its feet are behind it. Measured as if it stood
  * straight it would be dark to the rule and lit on the screen, so each
- * place above its hips is measured where the lean has put it.
+ * place above its hips is measured where the lean has put it. AND ONE BENT
+ * OVER THE CAMP (2026-12-19) has its head a forearm nearer the fire than
+ * its feet are, so that is where its head is measured too.
  */
 export function figurePoints(figure, C) {
     const P = C.figure.points;
     const k = figure.size > 0 ? figure.size : 1;
     const range = Math.hypot(figure.x, figure.z) || 1;
-    // Across the line from the seat to the figure, toward its own left.
+    // Across the line from the seat to the figure, toward its own left,
+    // and along it toward the seat, which is its front.
     const ax = -figure.z / range;
     const az = figure.x / range;
+    const fx = -figure.x / range;
+    const fz = -figure.z / range;
     const place = (side, y) => {
         const at = leaned(side, y, figure.pose, C.figure.height);
-        return { x: figure.x + ax * at.side * k, y: at.y * k, z: figure.z + az * at.side * k };
+        return { x: figure.x + (ax * at.side + fx * at.fore) * k, y: at.y * k, z: figure.z + (az * at.side + fz * at.fore) * k };
     };
     const points = [place(0, P.head), place(P.half, P.shoulder), place(-P.half, P.shoulder)];
     for (const [y, half] of P.body) points.push(place(0, y), place(half, y), place(-half, y));

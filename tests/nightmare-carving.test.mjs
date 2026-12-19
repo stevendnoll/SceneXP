@@ -141,18 +141,45 @@ describe('the cut', () => {
         }
         // The face's own cuts and the fingers are the only fine ones.
         expect(K.BLOCKS.filter((block) => block.face).map((block) => block.name).sort())
-            .toEqual(['brow', 'eye-left', 'eye-right', 'hollow-left', 'hollow-right', 'nose']);
+            .toEqual(['brow', 'eye-left', 'eye-right', 'hollow-left', 'hollow-right', 'mouth', 'nose']);
         expect(K.BLOCKS.filter((block) => block.fine).map((block) => block.name).sort()).toEqual([
             'index-left', 'index-right', 'little-left', 'little-right', 'middle-left', 'middle-right',
             'ring-left', 'ring-right', 'thumb-left', 'thumb-right'
         ]);
     });
 
-    test('it has no mouth, and the glint in each eye is the only thing not cut from wood or shadow', () => {
-        expect(K.BLOCKS.some((block) => /mouth|lip|teeth/.test(block.name))).toBe(false);
+    test('THREE HOLES IN A MASK (Steve, 2026-12-19: "still don\'t look scary"): two hollows that are not a pair, a mouth under the nose, and the glint in each eye the only thing not cut from wood or shadow', () => {
+        const named = (name) => K.BLOCKS.find((block) => block.name === name);
+        const dark = K.BLOCKS.filter((block) => block.tone === 'dark');
+        expect(dark.map((block) => block.name).sort()).toEqual(['hollow-left', 'hollow-right', 'mouth']);
+        for (const block of dark) expect(block.part).toBe('head');
         expect(K.BLOCKS.filter((block) => block.tone === 'eye')).toHaveLength(2);
-        expect(K.BLOCKS.filter((block) => block.tone === 'dark')).toHaveLength(2);
         expect([...new Set(K.BLOCKS.map((block) => block.tone))].sort()).toEqual(['dark', 'eye', 'mask', 'wood']);
+        // NOT A PAIR OF GOGGLES: one hollow is a good deal longer than the
+        // other and wider at the brow, and each still has its eye in it.
+        const tall = (block) => block.sections[block.sections.length - 1][0] - block.sections[0][0];
+        const wide = (block) => block.sections[block.sections.length - 1][1];
+        expect(tall(named('hollow-left'))).toBeGreaterThan(tall(named('hollow-right')) * 1.3);
+        expect(wide(named('hollow-left'))).toBeGreaterThan(wide(named('hollow-right')) + 0.005);
+        for (const side of ['left', 'right']) {
+            const hollow = named(`hollow-${side}`);
+            const eye = named(`eye-${side}`);
+            expect(Math.abs(eye.x - hollow.x)).toBeLessThan(0.005);
+            expect(eye.sections[0][0]).toBeGreaterThan(hollow.sections[0][0]);
+            expect(eye.sections[1][0]).toBeLessThan(hollow.sections[1][0]);
+        }
+        // THE MOUTH is on the middle line, under a nose that stops short of
+        // it, inside the mask's own width, and narrower at the bottom.
+        const mouth = named('mouth');
+        const head = named('head');
+        expect(mouth.x).toBe(0);
+        expect(mouth.sections[1][0]).toBeLessThan(named('nose').sections[0][0] - 0.02);
+        expect(mouth.sections[0][0]).toBeGreaterThan(head.sections[0][0] + 0.03);
+        expect(mouth.sections[1][1]).toBeLessThan(head.sections[1][1] * 0.5);
+        expect(mouth.sections[0][1]).toBeLessThan(mouth.sections[1][1]);
+        // And it is the last block there is, so every block cut before it
+        // is cut by the same numbers of its figure's seed as it was.
+        expect(K.BLOCKS[K.BLOCKS.length - 1]).toBe(mouth);
         // THE MASK IS THE HEAD AND NOTHING ELSE (2026-12-13): the face is a
         // paler wood than the body, so the light finds a face first.
         const masked = K.BLOCKS.filter((block) => block.tone === 'mask');
@@ -247,7 +274,7 @@ describe('the cut', () => {
                 // taken it.)
                 const over = K.leaned(a[0], a[1], name, F.height);
                 const b = topOf(posed, `arm-${side}`);
-                expect(`${name} ${side} ${Math.hypot(over.side - b[0], over.y - b[1], a[2] - b[2]) < 0.09}`).toBe(`${name} ${side} true`);
+                expect(`${name} ${side} ${Math.hypot(over.side - b[0], over.y - b[1], a[2] + over.fore - b[2]) < 0.09}`).toBe(`${name} ${side} true`);
             }
         }
     });
@@ -441,6 +468,125 @@ describe('the poses', () => {
         expect(topOf(reaching, 'head')[2]).toBeGreaterThan(topOf(standing, 'head')[2] + 0.05);
     });
 
+    test('ITS MOUTH OPENS, AND THE FACE GROWS LONGER AS IT DOES: the chin and the bottom of the mouth go down together, and nothing else of it moves', () => {
+        const cut = (gape) => K.piecesOf(1009, { ...K.poseOf('post'), gape }, { height: F.height, cut: F.cut });
+        const shut = cut(0);
+        const open = cut(1);
+        const tall = (pieces, name) => { const box = boxOf(blockOf(pieces, name)); return box.max[1] - box.min[1]; };
+        for (const name of ['head', 'mouth']) {
+            expect(tall(open, name)).toBeCloseTo(tall(shut, name) + K.GAPE.drop, 9);
+            // The top of it stays where it is.
+            expect(boxOf(blockOf(open, name)).max[1]).toBeCloseTo(boxOf(blockOf(shut, name)).max[1], 9);
+        }
+        // Half open, half as far.
+        expect(tall(cut(0.5), 'mouth')).toBeCloseTo(tall(shut, 'mouth') + K.GAPE.drop / 2, 9);
+        // SHUT IT IS A NOTCH, shorter than the smaller eye. OPEN IT IS THE
+        // LARGEST HOLE IN THE FACE, and the mask is a quarter longer.
+        expect(tall(shut, 'mouth')).toBeLessThan(tall(shut, 'hollow-right'));
+        expect(tall(open, 'mouth')).toBeGreaterThan(tall(open, 'hollow-left') * 1.25);
+        expect(tall(open, 'head')).toBeGreaterThan(tall(shut, 'head') * 1.22);
+        // The chin comes a little forward as it drops, so a head looking
+        // down does not put it through the neck.
+        expect(footOf(open, 'head')[2]).toBeCloseTo(footOf(shut, 'head')[2] + K.GAPE.forward, 9);
+        // Nothing else is touched: every other block is the block it was.
+        for (const piece of shut) {
+            if (piece.block === 'head' || piece.block === 'mouth') continue;
+            expect(open.find((one) => one.name === piece.name)).toEqual(piece);
+        }
+        // And the mouth is still on the face, proud of the mask in front
+        // of it all the way down, shut or open.
+        for (const pieces of [shut, open]) {
+            const mouth = blockOf(pieces, 'mouth')[0];
+            const chin = blockOf(pieces, 'head')[0];
+            for (const end of [0, 4]) {
+                const front = Math.max(...mouth.corners.slice(end, end + 4).map((c) => c[2]));
+                const y = mouth.corners[end][1];
+                // The mask's ridge at that height, between its two rings.
+                const low = Math.max(...chin.corners.slice(0, 5).map((c) => c[2]));
+                const high = Math.max(...chin.corners.slice(5).map((c) => c[2]));
+                const y0 = chin.corners[0][1];
+                const y1 = chin.corners[5][1];
+                const ridge = low + (high - low) * (y - y0) / (y1 - y0);
+                expect(front).toBeGreaterThan(ridge);
+                expect(front).toBeLessThan(ridge + 0.04);
+            }
+        }
+    });
+
+    test('EVERY POSE SAYS HOW FAR ITS MOUTH IS OPEN, ITS BACK BENT AND ITS HANDS OPEN, and a post is shut, straight and closed', () => {
+        for (const name of POSES) {
+            const pose = K.POSES[name];
+            for (const key of ['gape', 'stoop', 'splay']) {
+                expect(`${name}.${key} ${typeof pose[key] === 'number' && pose[key] >= 0 && pose[key] <= 1}`).toBe(`${name}.${key} true`);
+            }
+        }
+        expect(K.POSES.post).toMatchObject({ gape: 0, stoop: 0, splay: 0 });
+        // The poses it takes from far off to the seat, each with its mouth
+        // wider than the last.
+        const order = ['stand', 'tilt', 'crook', 'loom', 'reach'].map((name) => K.POSES[name].gape);
+        for (let i = 1; i < order.length; i++) expect(order[i]).toBeGreaterThan(order[i - 1]);
+        expect(K.POSES.reach.gape).toBe(1);
+    });
+
+    test('crooked, its head is right over on its shoulder, farther than a tilt, and its feet have not moved', () => {
+        const crooked = cutOf(1009, 'crook');
+        const tilted = cutOf(1009, 'tilt');
+        expect(topOf(crooked, 'head')[0]).toBeGreaterThan(topOf(tilted, 'head')[0] + 0.08);
+        // The top of its head is hardly higher than where its neck begins.
+        expect(topOf(crooked, 'head')[1]).toBeLessThan(topOf(standing, 'head')[1] - 0.06);
+        for (const side of ['left', 'right']) expect(blockOf(crooked, `foot-${side}`)).toEqual(blockOf(standing, `foot-${side}`));
+    });
+
+    test('LOOMING, it is bent forward over the camp from the hips, its arms out from its sides and its hands open, and its legs are planted', () => {
+        const looming = cutOf(1009, 'loom');
+        // Head and shoulders forward of where they stood, and lower.
+        expect(topOf(looming, 'body')[2]).toBeGreaterThan(topOf(standing, 'body')[2] + 0.15);
+        expect(topOf(looming, 'head')[2]).toBeGreaterThan(topOf(standing, 'head')[2] + 0.2);
+        expect(topOf(looming, 'head')[1]).toBeLessThan(topOf(standing, 'head')[1]);
+        // The legs are the legs it stood on.
+        const planted = K.piecesOf(1009, { ...K.poseOf('stand'), apart: K.POSES.loom.apart }, { height: F.height, cut: F.cut });
+        for (const side of ['left', 'right']) {
+            expect(blockOf(looming, `leg-${side}`)).toEqual(blockOf(planted, `leg-${side}`));
+            // Each hand is well out from the body (which is 0.15 m to a
+            // side), forward of the feet, and nowhere near the seat.
+            const wrist = footOf(looming, `arm-${side}`);
+            expect(Math.abs(wrist[0])).toBeGreaterThan(0.3);
+            expect(wrist[2]).toBeGreaterThan(0.3);
+            expect(wrist[2]).toBeLessThan(1.2);
+            expect(wrist[1]).toBeGreaterThan(0.7);
+        }
+        // Wider across the hands than it is anywhere else.
+        const across = (pieces) => { const box = boxOf(pieces); return box.max[0] - box.min[0]; };
+        expect(across(looming)).toBeGreaterThan(across(standing) * 2.2);
+    });
+
+    test('A HAND OPENS: with `splay` each finger turns from its knuckle, so the tips are farther apart than the knuckles and the knuckles have not moved', () => {
+        const cut = (splay) => K.piecesOf(1009, { ...K.poseOf('post'), splay }, { height: F.height, cut: 0 });
+        const closed = cut(0);
+        const open = cut(1);
+        for (const side of ['left', 'right']) {
+            const tip = (pieces, name) => footOf(pieces, `${name}-${side}`);
+            const knuckle = (pieces, name) => topOf(pieces, `${name}-${side}`);
+            const spread = (pieces, at) => Math.abs(at(pieces, 'little')[0] - at(pieces, 'index')[0]);
+            expect(spread(open, tip)).toBeGreaterThan(spread(closed, tip) + 0.1);
+            expect(Math.abs(spread(open, knuckle) - spread(closed, knuckle))).toBeLessThan(0.012);
+            // The little finger goes outward and the first inward, on
+            // either hand, and no finger is any longer than it was.
+            const out = side === 'left' ? 1 : -1;
+            expect((tip(open, 'little')[0] - tip(closed, 'little')[0]) * out).toBeGreaterThan(0.04);
+            expect((tip(open, 'index')[0] - tip(closed, 'index')[0]) * out).toBeLessThan(-0.04);
+            for (const name of ['index', 'middle', 'ring', 'little', 'thumb']) {
+                const long = (pieces) => { const a = tip(pieces, name); const b = knuckle(pieces, name); return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); };
+                expect(long(open)).toBeCloseTo(long(closed), 6);
+            }
+            // In order across the hand still: no two of them have crossed.
+            const xs = ['index', 'middle', 'ring', 'little'].map((name) => tip(open, name)[0] * out);
+            for (let i = 1; i < xs.length; i++) expect(xs[i]).toBeGreaterThan(xs[i - 1] + 0.02);
+        }
+        // The arm and the hand itself are untouched.
+        for (const name of ['arm-left', 'hand-left', 'body', 'head']) expect(blockOf(open, name)).toEqual(blockOf(closed, name));
+    });
+
     test('leaning, everything above the hips goes over and the feet stay planted', () => {
         const leaning = cutOf(1009, 'lean');
         const feet = boxOf([...blockOf(leaning, 'foot-left'), ...blockOf(leaning, 'foot-right')]);
@@ -594,9 +740,26 @@ describe('the triangles', () => {
         }
         // Below the hips nothing goes over, and a pose that does not lean
         // moves nothing.
-        expect(K.leaned(0.1, 0.4, 'lean', F.height)).toEqual({ side: 0.1, y: 0.4 });
-        expect(K.leaned(0.1, 2, 'stand', F.height)).toEqual({ side: 0.1, y: 2 });
-        expect(K.leaned(0.1, 2, 'no such pose', F.height)).toEqual({ side: 0.1, y: 2 });
+        expect(K.leaned(0.1, 0.4, 'lean', F.height)).toEqual({ side: 0.1, y: 0.4, fore: 0 });
+        expect(K.leaned(0.1, 2, 'stand', F.height)).toEqual({ side: 0.1, y: 2, fore: 0 });
+        expect(K.leaned(0.1, 2, 'no such pose', F.height)).toEqual({ side: 0.1, y: 2, fore: 0 });
+        expect(K.leaned(0.1, 2, 'lean', F.height).fore).toBe(0);
+    });
+
+    test('AND ONE THAT IS BENT OVER THE CAMP: every pose\'s shoulders are where `leaned` says, forward as well as over', () => {
+        const post = cutOf(1009, 'post');
+        const shoulders = topOf(post, 'body');
+        for (const name of POSES) {
+            const drawn = topOf(cutOf(1009, name), 'body');
+            const at = K.leaned(shoulders[0], shoulders[1], name, F.height);
+            expect(`${name} ${Math.hypot(at.side - drawn[0], at.y - drawn[1], shoulders[2] + at.fore - drawn[2]) < 0.02}`).toBe(`${name} true`);
+        }
+        // Stooped, they are well forward of where they were, and no higher.
+        const loom = K.leaned(0, C.figure.points.head, 'loom', F.height);
+        expect(loom.fore).toBeGreaterThan(0.25);
+        expect(loom.y).toBeLessThan(C.figure.points.head);
+        expect(loom.y).toBeGreaterThan(C.figure.points.head - 0.12);
+        expect(K.leaned(0, 0.9, 'loom', F.height)).toEqual({ side: 0, y: 0.9, fore: 0 });
     });
 
     test('built on three.js, the geometry is that figure', async () => {

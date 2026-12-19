@@ -108,22 +108,17 @@ describe('main.js, booted without a browser', () => {
         expect(dom.el('pause-card').classList.contains('hidden')).toBe(true);
         expect(dom.el('night-hud').classList.contains('hidden')).toBe(true);
         expect(dom.el('load-status').textContent).toBe('Ready');
-        // The woods are all there. AND SOME OF THEM ARE STANDING OUT IN
-        // THEM ALREADY, behind the card, as posts (config `dusk.posts`,
-        // PRD 4.6): one behind the seat, the rest ahead and to the sides.
+        // The woods are all there, AND NOBODY IS STANDING OUT IN THEM
+        // (Steve, 2026-12-19: figures seen from the first moment that the
+        // flashlight did nothing to).
         expect(state.trunks).toBe(CONFIG.woods.near.count + CONFIG.woods.far.count);
         expect(state.treeTriangles).toBeGreaterThan(10000);
-        expect(state.figures).toBe(CONFIG.dusk.posts.count);
+        expect(state.figures).toBe(0);
         // Dusk: the fire low, THE FLASHLIGHT ON (it is the look that was
         // approved, and the card is the first thing a visitor sees it
         // behind), and no night yet.
         expect(state.frame).toMatchObject({ name: 'welcome', fuel: CONFIG.fuel.start, torch: true, dusk: 1 });
-        expect(state.frame.figures).toHaveLength(CONFIG.dusk.posts.count);
-        for (const post of state.frame.figures) {
-            expect(post).toMatchObject({ pose: 'post', size: 1, away: false });
-            expect(Math.hypot(post.x, post.z)).toBeGreaterThan(CONFIG.fire.circle.most + 6);
-        }
-        expect(state.frame.figures.filter((post) => post.z > 0)).toHaveLength(1);
+        expect(state.frame.figures).toEqual([]);
         expect(state.night).toBe(null);
         // Only the welcome is up, and the picture is not blacked out.
         expect(state.card).toBe('welcome');
@@ -147,14 +142,12 @@ describe('main.js, booted without a browser', () => {
         expect(dom.el('end-home-link').getAttribute('href')).toBe(CONFIG.site.home.path);
     });
 
-    test('THE ONES STANDING BEHIND THE CARD ARE THE COMING NIGHT\'S OWN: begun, it has them where they stood, and nobody is seen to move', async () => {
+    test('NOBODY IS OUT THERE AS A NIGHT BEGINS: not behind the card, and not at dusk', async () => {
         await boot();
-        const stood = main.getState().frame.figures.map((post) => [post.x, post.z]);
         dom.el('begin-silent-btn').click();
         const night = main.getState().night;
-        expect(night.posts.map((post) => [post.x, post.z])).toEqual(stood);
         expect(night.figures).toEqual([]);
-        expect(main.getState().figures).toBe(CONFIG.dusk.posts.count);
+        expect(main.getState().figures).toBe(0);
         // A visitor's night is one nobody chose: its seed is drawn, and is
         // a number the night's sources can take.
         expect(Number.isInteger(night.seed)).toBe(true);
@@ -192,13 +185,12 @@ describe('main.js, booted without a browser', () => {
     });
 
     test('a visitor\'s address never stages a proof frame or shows a readout, whatever it asks for', async () => {
-        await boot({ search: '?proof=3&shadows=off&fuel=0&stats&yaw=90&play=off&posts=off&stare=off&ending=lost' });
+        await boot({ search: '?proof=3&shadows=off&fuel=0&stats&yaw=90&play=off&stare=off&ending=lost' });
         const state = main.getState();
         expect(state.proof).toBe(null);
         expect(state.phase).toBe('welcome');
-        // The posts are out there, and everything a visitor can do is on:
-        // none of that is theirs to turn off.
-        expect(state.figures).toBe(CONFIG.dusk.posts.count);
+        // Everything a visitor can do is on: none of that is theirs to
+        // turn off.
         expect(state.play).toEqual(CONFIG.play);
         expect(state.shadows).toBe(true);
         expect(state.frame.fuel).toBe(CONFIG.fuel.start);

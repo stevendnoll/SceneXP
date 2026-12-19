@@ -160,6 +160,97 @@ describe('over time', () => {
         expect(cues.glints.behind).toBeGreaterThan(strong - 0.05);
     });
 
+    describe('ONLY THE NEAREST SOUND LIGHTS THE EDGE OF THE VIEW (Steve, 2026-12-19)', () => {
+        const lit = (glints) => Object.keys(glints).filter((side) => glints[side] > 0);
+        // Two of them walking, a step each every `every` seconds: one near
+        // and behind, one farther off and to the right, half a beat apart.
+        const walk = (cues, seconds, { near = true, far = true, every = 1.3 } = {}) => {
+            const seen = new Set();
+            let most = 0;
+            const frames = Math.round(seconds / DT);
+            const beat = Math.round(every / DT);
+            for (let i = 0; i < frames; i++) {
+                const events = [];
+                if (near && i % beat === 0) events.push(stepAt(7, 180));
+                if (far && i % beat === Math.round(beat / 2)) events.push(stepAt(15, 90));
+                const out = Q.stepCues(cues, events, HOME, DT, K, W);
+                for (const side of lit(out.glints)) seen.add(side);
+                most = Math.max(most, lit(out.glints).length);
+            }
+            return { sides: [...seen], most };
+        };
+
+        test('with two of them walking, the light is on the nearer one\'s side and on no other', () => {
+            const both = walk(Q.createCues(), 12);
+            expect(both.sides).toEqual(['behind']);
+            expect(both.most).toBe(1);
+            // The slowest step there is (a tall one's, in the first act)
+            // is the one it has to outlast.
+            const slowest = Math.max(...Object.values(C.levels).map((level) => level.stepEvery[0]));
+            expect(K.keep).toBeGreaterThan(slowest);
+            expect(walk(Q.createCues(), 12, { every: slowest }).sides).toEqual(['behind']);
+        });
+
+        test('the farther one has it when the nearer has been quiet for a moment, and not before', () => {
+            const cues = Q.createCues();
+            Q.stepCues(cues, [stepAt(7, 180)], HOME, DT, K, W);
+            run(cues, K.keep - 0.2);
+            expect(Q.stepCues(cues, [stepAt(15, 90)], HOME, DT, K, W).glints.right).toBe(0);
+            run(cues, 0.3);
+            const out = Q.stepCues(cues, [stepAt(15, 90)], HOME, DT, K, W);
+            expect(out.glints.right).toBeGreaterThan(0.5);
+            expect(lit(out.glints)).toEqual(['right']);
+            // And a farther one walking alone is lit at every step.
+            expect(walk(Q.createCues(), 6, { near: false }).sides).toEqual(['right']);
+        });
+
+        test('a nearer sound takes it at once, and what was fading on another side goes out', () => {
+            const cues = Q.createCues();
+            Q.stepCues(cues, [stepAt(15, 90)], HOME, DT, K, W);
+            expect(cues.glints.right).toBeGreaterThan(0.5);
+            const out = Q.stepCues(cues, [stepAt(7, 180)], HOME, DT, K, W);
+            expect(lit(out.glints)).toEqual(['behind']);
+            expect(out.glints.behind).toBeGreaterThan(0.8);
+            // Two sounds in one moment: the nearer, whichever came first.
+            for (const events of [[stepAt(15, 90), stepAt(7, 180)], [stepAt(7, 180), stepAt(15, 90)]]) {
+                expect(lit(Q.stepCues(Q.createCues(), events, HOME, DT, K, W).glints)).toEqual(['behind']);
+            }
+        });
+
+        test('one of them followed round by the view has one side lit at a time', () => {
+            const cues = Q.createCues();
+            Q.stepCues(cues, [stepAt(9, 180)], HOME, DT, K, W);
+            const turned = Q.stepCues(cues, [stepAt(8.25, 180)], { x: 0, z: 0, yaw: 100 * DEG }, DT, K, W);
+            expect(lit(turned.glints)).toEqual(['right']);
+        });
+
+        test('a knock to be answered takes the light from anything, and no step takes it back', () => {
+            const cues = Q.createCues();
+            Q.stepCues(cues, [stepAt(3, 180)], HOME, DT, K, W);
+            const knock = Q.stepCues(cues, [{ type: 'call', at: spot(27, -90) }], HOME, DT, K, W);
+            expect(lit(knock.glints)).toEqual(['left']);
+            expect(lit(Q.stepCues(cues, [stepAt(3, 180)], HOME, DT, K, W).glints)).toEqual(['left']);
+        });
+
+        test('what has no glint takes nobody\'s: thunder, and the heart', () => {
+            const cues = Q.createCues();
+            Q.stepCues(cues, [stepAt(15, 90)], HOME, DT, K, W);
+            const out = Q.stepCues(cues, [{ type: 'thunder', at: spot(2, 180) }, { type: 'heart', distance: 1 }], HOME, DT, K, W);
+            expect(lit(out.glints)).toEqual(['right']);
+            // And the walker is still the one that has it.
+            expect(Q.stepCues(cues, [stepAt(20, -90)], HOME, DT, K, W).glints.left).toBe(0);
+        });
+
+        test('EVERY ONE OF THEM STILL HAS ITS TURN AT THE WORDS: the caption is not the glint\'s', () => {
+            const cues = Q.createCues();
+            Q.stepCues(cues, [stepAt(7, 180)], HOME, DT, K, W);
+            run(cues, K.hold + 0.1);
+            const out = Q.stepCues(cues, [stepAt(15, 90)], HOME, DT, K, W);
+            expect(out.caption).toBe('Leaves crunch, to your right.');
+            expect(out.glints.right).toBe(0);
+        });
+    });
+
     test('A FALSE ALARM IS SAID TO BE WHAT IT IS, and its glint is the faint one', () => {
         // A visitor with no sound is told as much as one who can hear the
         // difference: an owl is an owl, and is not put to them as a step.

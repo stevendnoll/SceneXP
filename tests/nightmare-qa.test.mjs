@@ -14,7 +14,7 @@ const { NIGHTMARE_CONFIG: C } = await import('../www/nightmare/js/config.js');
 const Q = await import('../www/nightmare/js/qa.js');
 const L = await import('../www/nightmare/js/light.js');
 const W = await import('../www/nightmare/js/woods.js');
-const { leanFor } = await import('../www/nightmare/js/watchers.js');
+const { leanFor, posesAt } = await import('../www/nightmare/js/watchers.js');
 
 const DEG = Math.PI / 180;
 const woods = W.buildWoods(C.woods, C.camp);
@@ -69,7 +69,7 @@ describe('what an address asks for', () => {
             // Everything a visitor can do about them is on, and no ending
             // is a minute away.
             play: {
-                stare: true, kinds: true, brands: true, tremor: true, posts: true, hand: true, flares: true, storm: true,
+                stare: true, kinds: true, brands: true, tremor: true, hand: true, flares: true, storm: true,
                 calls: true, alarms: true, heart: true, shine: true, lean: true
             },
             ending: null, hold: false, act: null, flare: false, flash: false
@@ -111,7 +111,7 @@ describe('what an address asks for', () => {
 
     test('A NIGHT WITH AND WITHOUT EACH THING A VISITOR CAN DO: one address apiece, and one for all thirteen', () => {
         // Steve compares a night with a thing against a night without it.
-        expect(Q.PLAY).toEqual(['stare', 'kinds', 'brands', 'tremor', 'posts', 'hand', 'flares', 'storm', 'calls', 'alarms', 'heart', 'shine', 'lean']);
+        expect(Q.PLAY).toEqual(['stare', 'kinds', 'brands', 'tremor', 'hand', 'flares', 'storm', 'calls', 'alarms', 'heart', 'shine', 'lean']);
         expect(Q.PLAY.slice().sort()).toEqual(Object.keys(C.play).sort());
         for (const name of Q.PLAY) {
             const asked = Q.qaOptions(`?${name}=off`, C).play;
@@ -121,7 +121,7 @@ describe('what an address asks for', () => {
             expect(Q.qaOptions(`?${name}`, C).play[name]).toBe(true);
         }
         expect(Q.qaOptions('?play=off', C).play).toEqual({
-            stare: false, kinds: false, brands: false, tremor: false, posts: false, hand: false, flares: false, storm: false,
+            stare: false, kinds: false, brands: false, tremor: false, hand: false, flares: false, storm: false,
             calls: false, alarms: false, heart: false, shine: false, lean: false
         });
         expect(Q.qaOptions('?stare=off&hand=off', C).play).toEqual({ ...C.play, stare: false, hand: false });
@@ -281,6 +281,14 @@ describe('the proof\'s frames, in the woods as they are', () => {
             });
             // Each is cut its own way.
             expect(new Set(shot.figures.map((figure) => figure.seed)).size).toBe(shot.figures.length);
+            // AND EACH IS AS A NIGHT WOULD HAVE IT AT THAT DISTANCE
+            // (`watch.poses`, 2026-12-19): reaching close in, and otherwise
+            // one of the poses of its band, or looking round a trunk. A frame
+            // staged otherwise is a look no visitor is ever shown.
+            for (const figure of frame.figures) {
+                const allowed = figure.range < C.watch.reachWithin ? ['reach'] : [...posesAt(figure.range, C.watch), 'lean', 'leanRight'];
+                expect(`${frame.name} at ${figure.range} m: ${figure.pose} ${allowed.includes(figure.pose)}`).toBe(`${frame.name} at ${figure.range} m: ${figure.pose} true`);
+            }
         }
     });
 

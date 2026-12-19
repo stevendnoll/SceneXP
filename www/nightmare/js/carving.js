@@ -9,8 +9,8 @@
  * THE POLYGONS ARE THE FICTION (PRD principle 8). These are figures somebody
  * cut out of wood with an axe: a head taller than it is wide under a heavy
  * brow, a narrow body, arms hung from the shoulders that reach too far
- * down, two legs. No mouth. Every face of every block is a flat cut, and no
- * two figures are cut quite alike, because each corner is pulled about a
+ * down, two legs. Every face of every block is a flat cut, and no two
+ * figures are cut quite alike, because each corner is pulled about a
  * little by the figure's own seed.
  *
  * A BLOCK IS A COLUMN: a stack of rectangles, each with its own width and
@@ -59,6 +59,29 @@
  * than the hand itself, hooked at the last joint, and a thumb. A figure
  * always faces the seat, so the fingers are spread across what the visitor
  * sees. The face is as it was.
+ *
+ * AND A WEEK ON IT WAS STILL NOT FRIGHTENING (Steve, 2026-12-19: "The
+ * figures still don't look scary"). Tall, thin, dark and clawed, it was a
+ * shop mannequin: a small calm face with two neat hollows and no mouth, held
+ * level on a straight back, and the same whether it stood at thirty meters
+ * or at four. Three things, and each is only ever seen changed, never
+ * changing, because a pose is still taken in the dark:
+ *
+ *   A FACE WITH THREE HOLES IN IT. The hollows are long, black and unalike,
+ *   one of them dragged down the cheek. Under them is a MOUTH, a hole cut
+ *   straight down the mask, and it is the one part of a figure that is
+ *   not the same from pose to pose: `gape` drops the chin and the bottom of
+ *   the mouth with it, so the face grows longer as it opens (`GAPE`).
+ *
+ *   A BACK THAT BENDS. `stoop` puts everything above the hips forward, over
+ *   whoever is sitting, and the arms come away from the sides.
+ *
+ *   FINGERS THAT OPEN. `splay` fans each finger from its knuckle.
+ *
+ * So the nearer one has come, the worse it is to find (config
+ * `watch.poses`, watchers.js `poseAfter`): far off it stands as it always
+ * did, and by the fire's edge it is bent over the camp with its hands open
+ * and its mouth down to its chest.
  */
 
 import { seeded } from './woods.min.js';
@@ -118,11 +141,24 @@ const BONE = 4;
  * are two or three times as long as the hand they hang from.
  */
 const FINGERS = Object.freeze([
-    { name: 'index', at: -0.024, y: 0.872, long: 0.27, fan: -0.004 },
-    { name: 'middle', at: -0.008, y: 0.866, long: 0.305, fan: 0.003 },
-    { name: 'ring', at: 0.008, y: 0.868, long: 0.28, fan: 0.009 },
-    { name: 'little', at: 0.022, y: 0.876, long: 0.215, fan: 0.014 }
+    { name: 'index', at: -0.024, y: 0.872, long: 0.27, fan: -0.004, open: -1 },
+    { name: 'middle', at: -0.008, y: 0.866, long: 0.305, fan: 0.003, open: -0.3 },
+    { name: 'ring', at: 0.008, y: 0.868, long: 0.28, fan: 0.009, open: 0.4 },
+    { name: 'little', at: 0.022, y: 0.876, long: 0.215, fan: 0.014, open: 1.1 }
 ]);
+
+/** How far the outermost finger turns from its knuckle in a hand fully
+ *  open (a pose's `splay` of 1), in radians. `open` above is each finger's
+ *  share of it: outward for the little finger, inward for the first. */
+const SPLAY = 0.34;
+
+/**
+ * THE MOUTH OPENING, at the drawn height: with a pose's `gape` at 1 the chin
+ * and the bottom of the mouth are this much lower (`drop`) and a little
+ * farther forward (`forward`, so a head that is looking down does not put
+ * its chin through its own neck).
+ */
+export const GAPE = Object.freeze({ drop: 0.115, forward: 0.022 });
 
 /** How far out from the arm's own line the hand hangs: the forearm drifts
  *  away from the thigh on its way down, so the hand clears it. */
@@ -183,8 +219,10 @@ function sideBlocks(side) {
                 name: `hand-${which}`, part: arm, tone: 'wood', round: ROUND, x: 0.17 * side,
                 sections: out([[0.865, 0.066, 0.03, 0.01, CARRY], [0.93, 0.072, 0.036, 0.012, CARRY], [1.005, 0.05, 0.046, 0.014, CARRY]])
             },
+            // Each finger opens from its own knuckle (`open`, `knuckle`).
             ...FINGERS.map((finger) => ({
                 name: `${finger.name}-${which}`, part: arm, tone: 'wood', round: BONE, fine: true, x: 0.17 * side,
+                open: finger.open * side, knuckle: { x: (0.17 + CARRY + finger.at) * side, y: finger.y },
                 sections: out(fingerSections(finger))
             })),
             // The thumb, from the inner edge of the hand, forward and in
@@ -192,6 +230,7 @@ function sideBlocks(side) {
             // not through it.
             {
                 name: `thumb-${which}`, part: arm, tone: 'wood', round: BONE, fine: true, x: 0.17 * side,
+                open: -1.5 * side, knuckle: { x: (0.17 - 0.022) * side, y: 0.985 },
                 sections: out([[0.85, 0.005, 0.005, 0.052, -0.048], [0.912, 0.016, 0.017, 0.05, -0.042], [0.985, 0.022, 0.022, 0.018, -0.022]])
             }
         ]
@@ -222,21 +261,32 @@ export const BLOCKS = Object.freeze([
     { name: 'neck', part: 'body', tone: 'wood', round: ROUND, x: 0, sections: [[2.18, 0.105, 0.11, 0.062], [2.3, 0.092, 0.1, 0.085]] },
     // The head: a long mask, narrow at the chin and widest at the brow,
     // its two halves meeting along the line of the nose. No bigger than a
-    // person's, which at this height is small.
+    // person's, which at this height is small. ITS CHIN DROPS (`jaw`: the
+    // lowest ring of it goes down with a pose's `gape`), so the mask is
+    // longer the wider the mouth in it is open.
     {
-        name: 'head', part: 'head', tone: 'mask', x: 0, ridge: 0.028,
+        name: 'head', part: 'head', tone: 'mask', x: 0, ridge: 0.028, jaw: 1,
         sections: [[2.26, 0.1, 0.125, 0.09], [2.39, 0.165, 0.185, 0.095], [2.525, 0.192, 0.205, 0.1], [2.635, 0.17, 0.185, 0.088], [2.7, 0.1, 0.115, 0.076]]
     },
     { name: 'brow', part: 'head', tone: 'mask', x: 0, face: true, ridge: 0.026, sections: [[2.515, 0.2, 0.07, 0.188], [2.562, 0.19, 0.056, 0.182]] },
-    { name: 'nose', part: 'head', tone: 'mask', x: 0, face: true, ridge: 0.018, sections: [[2.35, 0.028, 0.028, 0.212], [2.52, 0.046, 0.054, 0.226]] },
-    // Two long hollows under the brow, and what is in them.
-    { name: 'hollow-left', part: 'head', tone: 'dark', x: 0.058, face: true, sections: [[2.425, 0.046, 0.02, 0.2], [2.515, 0.064, 0.02, 0.209]] },
-    { name: 'hollow-right', part: 'head', tone: 'dark', x: -0.058, face: true, sections: [[2.425, 0.046, 0.02, 0.2], [2.515, 0.064, 0.02, 0.209]] },
+    // A short nose, ending well above the mouth.
+    { name: 'nose', part: 'head', tone: 'mask', x: 0, face: true, ridge: 0.018, sections: [[2.412, 0.026, 0.026, 0.215], [2.52, 0.046, 0.054, 0.226]] },
+    // TWO LONG HOLLOWS UNDER THE BROW, AND THEY ARE NOT A PAIR: its own left
+    // one is wider and runs down onto the cheek. Two alike were a pair of
+    // goggles. And what is in them.
+    { name: 'hollow-left', part: 'head', tone: 'dark', x: 0.057, face: true, sections: [[2.398, 0.036, 0.02, 0.2], [2.515, 0.076, 0.02, 0.209]] },
+    { name: 'hollow-right', part: 'head', tone: 'dark', x: -0.058, face: true, sections: [[2.432, 0.04, 0.02, 0.202], [2.515, 0.066, 0.02, 0.209]] },
     { name: 'eye-left', part: 'head', tone: 'eye', x: 0.058, face: true, sections: [[2.468, 0.015, 0.01, 0.2155], [2.483, 0.015, 0.01, 0.2155]] },
     { name: 'eye-right', part: 'head', tone: 'eye', x: -0.058, face: true, sections: [[2.468, 0.015, 0.01, 0.2155], [2.483, 0.015, 0.01, 0.2155]] },
     // Arms that lie against the body and hang past the knee, and at the
     // end of each a hand.
-    ...LEFT.arms, ...RIGHT.arms
+    ...LEFT.arms, ...RIGHT.arms,
+    // THE MOUTH: a hole cut straight down the mask under the nose, narrower
+    // at the bottom, and its bottom goes down with the chin. Shut, it is a
+    // notch. Open, it is longer than either eye. (Last in the list, so
+    // every block cut before 2026-12-19 is still cut by the same numbers
+    // of its figure's seed, and is the block it was.)
+    { name: 'mouth', part: 'head', tone: 'dark', x: 0, face: true, jaw: 1, sections: [[2.318, 0.034, 0.02, 0.197], [2.372, 0.06, 0.02, 0.209]] }
 ]);
 
 /** The corners of a block's ring, each `[x, z, proud]`: where it is on a
@@ -281,8 +331,11 @@ export const JOINTS = Object.freeze({
  *   lean   everything above the hips toward its own left: how it looks
  *          round a trunk. `leanRight` is the same pose, the other way.
  *   apart  each leg out from the other.
+ *   gape   how far the mouth is open, 0 (a notch) to 1 (`GAPE`).
+ *   stoop  everything above the hips forward, over the seat.
+ *   splay  how far the fingers are open, 0 to 1 (`SPLAY`).
  */
-const LEANING = Object.freeze({ tilt: -0.24, turn: -0.1, nod: 0.1, left: [0.04, 0.16], right: [0.02, 0.01], lean: 0.27, apart: 0.012 });
+const LEANING = Object.freeze({ tilt: -0.24, turn: -0.1, nod: 0.1, left: [0.04, 0.16], right: [0.02, 0.01], lean: 0.27, apart: 0.012, gape: 0.35, stoop: 0, splay: 0.3 });
 
 /** A pose as it is in a mirror. */
 function mirrored(pose) {
@@ -290,35 +343,54 @@ function mirrored(pose) {
 }
 
 export const POSES = Object.freeze({
-    // As a post: everything straight and close.
-    post: { tilt: 0, turn: 0, nod: 0, left: [0, 0], right: [0, 0], lean: 0, apart: 0 },
-    stand: { tilt: 0, turn: 0, nod: 0.1, left: [0.02, 0.015], right: [0.03, 0.015], lean: 0, apart: 0.012 },
-    tilt: { tilt: 0.4, turn: 0.08, nod: 0.1, left: [0.02, 0.015], right: [0.04, 0.02], lean: 0, apart: 0.012 },
-    lift: { tilt: -0.13, turn: 0, nod: 0.14, left: [0.03, 0.015], right: [0.9, 0.1], lean: 0, apart: 0.012 },
+    // As a post: everything straight and close, and the mouth shut.
+    post: { tilt: 0, turn: 0, nod: 0, left: [0, 0], right: [0, 0], lean: 0, apart: 0, gape: 0, stoop: 0, splay: 0 },
+    // FAR OFF, as it always stood.
+    stand: { tilt: 0, turn: 0, nod: 0.1, left: [0.02, 0.015], right: [0.03, 0.015], lean: 0, apart: 0.012, gape: 0.12, stoop: 0, splay: 0 },
+    tilt: { tilt: 0.4, turn: 0.08, nod: 0.1, left: [0.02, 0.015], right: [0.04, 0.02], lean: 0, apart: 0.012, gape: 0.3, stoop: 0, splay: 0 },
+    lift: { tilt: -0.13, turn: 0, nod: 0.14, left: [0.03, 0.015], right: [0.9, 0.1], lean: 0, apart: 0.012, gape: 0.4, stoop: 0, splay: 0.7 },
+    // NEARER. Its head right over on one shoulder, as no neck goes, one
+    // arm coming away from its side.
+    crook: { tilt: 0.7, turn: 0.2, nod: 0.14, left: [0.13, 0.02], right: [0.26, 0.09], lean: 0, apart: 0.012, gape: 0.65, stoop: 0.1, splay: 0.5 },
+    // AND NEARER. Bent forward over the camp from the hips, looking up from
+    // under its brow, both arms out from its sides and coming forward, with
+    // the hands open. (AN ARM TURNS WITH THE BACK IT HANGS FROM: bent
+    // forward by `stoop`, an arm left at nothing points behind it by as
+    // much. So each arm's own swing here is the stoop and then what is
+    // wanted past plumb, a third of a radian and a half.)
+    loom: { tilt: -0.22, turn: 0, nod: -0.04, left: [0.62, 0.3], right: [0.78, 0.22], lean: 0, apart: 0.02, gape: 0.85, stoop: 0.3, splay: 1 },
     // Down toward somebody sitting, one hand ahead of the other. The arms
     // are a meter and a half long, so they are let down and not held out:
     // at the nearest it can be seen (1.25 m) the nearer hand stops a
     // forearm short of the seat (0.3 m), below the eye and out of a level
     // view, and it is there to be found by looking down.
-    reach: { tilt: 0.1, turn: 0, nod: 0.36, left: [0.66, 0.05], right: [0.46, 0.09], lean: 0, apart: 0.02 },
+    reach: { tilt: 0.1, turn: 0, nod: 0.36, left: [0.66, 0.05], right: [0.46, 0.09], lean: 0, apart: 0.02, gape: 1, stoop: 0, splay: 1 },
     lean: LEANING,
     leanRight: mirrored(LEANING)
 });
 
 /**
- * Where a point of a standing figure is once it leans, for a pose by name:
- * `{ side, y }`, meters to its own left and up, of a figure `height` tall.
- * Everything above the hips goes over and the legs stay put, exactly as
- * `piecesOf` cuts it. What the rule of light measures a leaning figure by
- * (light.js figurePoints), so the light it asks about is the light on the
- * figure that is drawn.
+ * Where a point of a standing figure is once it leans or stoops, for a pose
+ * by name: `{ side, y, fore }`, meters to its own left, up, and toward its
+ * front (which is toward the seat), of a figure `height` tall. Everything
+ * above the hips goes over and the legs stay put, exactly as `piecesOf`
+ * cuts it. What the rule of light measures a figure by (light.js
+ * figurePoints), so the light it asks about is the light on the figure
+ * that is drawn.
  */
 export function leaned(side, y, name, height = DRAWN_HEIGHT) {
     const pose = POSES[name];
-    const hips = JOINTS.hips.y * height / DRAWN_HEIGHT;
-    if (!pose || !pose.lean || y <= hips) return { side, y };
-    const [x, up] = roll([side, y, 0], { x: 0, y: hips }, pose.lean);
-    return { side: x, y: up };
+    const hips = { x: 0, y: JOINTS.hips.y * height / DRAWN_HEIGHT, z: 0 };
+    if (!pose || !(pose.lean || pose.stoop) || y <= hips.y) return { side, y, fore: 0 };
+    const [x, up, fore] = bent([side, y, 0], hips, pose);
+    return { side: x, y: up, fore };
+}
+
+/** A point above the hips, bent as a pose bends the back: forward by its
+ *  `stoop`, and then over to the side by its `lean`. */
+function bent(p, hips, pose) {
+    const q = pose.stoop ? swing(p, hips, -pose.stoop) : p;
+    return pose.lean ? roll(q, hips, pose.lean) : q;
 }
 
 /** How far a leg swings forward and the other back, in a step. */
@@ -367,9 +439,13 @@ function spin(p, pivot, angle) {
     return [pivot.x + x * c + z * s, p[1], pivot.z - x * s + z * c];
 }
 
-/** A point of one part, put where the pose has it. */
-function posed(p, part, pose) {
+/** A point of one block, put where the pose has it. */
+function posed(p, block, pose) {
+    const part = block.part;
     let q = p;
+    // A finger opens from its knuckle, in the flat of the hand, before the
+    // arm it is on goes anywhere.
+    if (block.open && pose.splay) q = roll(q, block.knuckle, -block.open * SPLAY * pose.splay);
     if (part === 'head') {
         const J = JOINTS.head;
         q = swing(q, J, -pose.nod);
@@ -386,9 +462,9 @@ function posed(p, part, pose) {
         q = swing(q, J, pose[part]);
         q = roll(q, J, part === 'legLeft' ? -pose.apart : pose.apart);
     }
-    // A lean bends at the hips: the legs stay where they are planted.
+    // A back bends at the hips: the legs stay where they are planted.
     const legs = part === 'legLeft' || part === 'legRight';
-    return pose.lean && !legs ? roll(q, JOINTS.hips, pose.lean) : q;
+    return legs ? q : bent(q, JOINTS.hips, pose);
 }
 
 /**
@@ -416,14 +492,16 @@ export function piecesOf(seed, pose, { height = DRAWN_HEIGHT, cut = 0.07 } = {})
             const next = block.sections[Math.min(block.sections.length - 1, level + 1)];
             const before = block.sections[Math.max(0, level - 1)];
             const tall = Math.max(next[0] - y, y - before[0]);
+            // The chin, and the bottom of the mouth, go down as it opens.
+            const open = block.jaw && level < block.jaw ? (pose.gape || 0) : 0;
             return round.map(([sx, sz, proud]) => {
                 // Three draws a corner, always, so every figure spends the
                 // same numbers and one block's cut never moves another's.
                 const jx = (random() * 2 - 1) * cut * w * loose;
                 const jy = (random() * 2 - 1) * cut * Math.min(tall, 0.25) * loose;
                 const jz = (random() * 2 - 1) * cut * d * loose;
-                const p = [block.x + dx + sx * w / 2 + jx, y <= 0 ? 0 : y + jy, z + sz * d / 2 + proud + jz];
-                const q = posed(p, block.part, pose);
+                const p = [block.x + dx + sx * w / 2 + jx, (y <= 0 ? 0 : y + jy) - open * GAPE.drop, z + sz * d / 2 + proud + jz + open * GAPE.forward];
+                const q = posed(p, block, pose);
                 return [q[0] * scale, Math.max(0, q[1]) * scale, q[2] * scale];
             });
         });

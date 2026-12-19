@@ -64,16 +64,20 @@
  *   One the flashlight or the fire still has stays where it is until it is
  *   let go, because it is lit, and goes then.
  *
- *   POSTS (`dusk.posts`). The first few are standing out there at dusk,
- *   where each will start from. A post is under the rule already: when
- *   its time comes it does not stir until there is no light on it.
+ * NOBODY STANDS OUT THERE BEFORE ITS TIME. For a week the first few of them
+ * stood among the trees from dusk, as posts, in plain sight and doing
+ * nothing until each one's hour. Steve, 2026-12-19: they were "visible -
+ * but non-interactable (shining the flashlight at them doesn't do
+ * anything)". A night teaches one thing about them, that light stops them,
+ * and a figure the light does nothing to unteaches it. So one of them is
+ * in the woods only from the moment it is coming.
  *
  * AND TWO THINGS THAT ARE ONLY SEEN (TASKS N8). One whose step lands it
  * behind a trunk LOOKS ROUND IT (`leanFor`), and the light on it is asked
  * about where it leans, so a head put out into the beam is a step it does
  * not take. And its EYES catch what light there is while that is too
- * little to hold it (`shine`, light.js figureShineWith): never a post's, and never
- * one's that has turned its back.
+ * little to hold it (`shine`, light.js figureShineWith): never one's that
+ * has turned its back.
  */
 
 import { standable, bearingOf, blocked } from './woods.min.js';
@@ -87,8 +91,8 @@ export function createWatcher(id, at, seed, kind = 'tall') {
         // Of the carved figure, and of where its light is measured. The
         // night sets it from the kind.
         size: 1,
-        // 'waiting' (not in the woods), 'post' (standing where it will
-        // start from), 'coming', and 'going' (it has given up).
+        // 'waiting' (not in the woods), 'coming', and 'going' (it has
+        // given up).
         state: 'waiting',
         x: 0, z: 0,
         pose: 'stand', leg: null,
@@ -278,52 +282,11 @@ export function arrivalFor(figure, others, C, woods, rng, lightOn, dark) {
     return null;
 }
 
-const DEG = Math.PI / 180;
-
 /** Whether the seat can see one standing at `spot`: its head and both its
  *  shoulders, past every trunk. */
 export function inSight(spot, C, woods) {
     const eye = { x: 0, y: C.seat.eyeHeight, z: 0 };
     return figurePoints(spot, C).slice(0, 3).every((point) => !blocked(eye, point, woods));
-}
-
-/**
- * WHERE THEY STAND AT DUSK (config `dusk.posts`): `count` places, each
- * `{ x, z }` or null where none could be found. The first is the first
- * arrival's, behind the seat and near, as `arrivalFor` would have it. Each
- * one after stands on one of the config's bearings, moved a little for
- * the night's seed and then the least it takes, half a degree at a time
- * to either side, to be on ground it can stand on, clear of the others,
- * and IN PLAIN SIGHT OF THE SEAT: its head and both its shoulders seen
- * past every trunk. A post that cannot be seen is not there.
- */
-export function postSpots(count, C, woods, rng) {
-    const W = C.watch;
-    const P = C.dusk.posts;
-    const spots = [];
-    const placed = () => spots.filter(Boolean);
-    const clear = (x, z) => standable(x, z, woods, W.margin)
-        && placed().every((spot) => Math.hypot(x - spot.x, z - spot.z) >= W.apart * 3);
-    const seen = (x, z) => inSight({ x, z }, C, woods);
-    for (let i = 0; i < count; i++) {
-        const first = i === 0;
-        const band = first ? W.first : P.band;
-        // Two draws a post, always, so one post's luck never moves another.
-        const a = rng() * 2 - 1;
-        const b = rng();
-        const base = first ? Math.PI + a * W.rear : (P.ahead[(i - 1) % P.ahead.length] + a * P.jitter) * DEG;
-        const range = band[0] + b * (band[1] - band[0]);
-        let found = null;
-        for (let k = 0; k <= 56 && !found; k++) {
-            const turn = Math.ceil(k / 2) * 0.5 * DEG * (k % 2 ? 1 : -1);
-            const x = Math.sin(base + turn) * range;
-            const z = -Math.cos(base + turn) * range;
-            // The first is behind, past the tent, and is found by ear.
-            if (clear(x, z) && (first || seen(x, z))) found = { x, z };
-        }
-        spots.push(found);
-    }
-    return spots;
 }
 
 /**
@@ -381,17 +344,29 @@ export function leanFor(spot, C, woods) {
     return pose;
 }
 
-/** How a figure holds itself after its `steps`th step, `range` meters off. */
-export function poseAfter(figure, range, W) {
-    if (range < W.reachWithin) return 'reach';
-    // It was a post until it stirred, or it has come out from its trunk.
-    if (figure.pose === 'post' || LEANS.includes(figure.pose)) return 'stand';
-    if (figure.steps % W.poseEvery !== 0) return figure.pose;
-    return W.poses[Math.floor(figure.steps / W.poseEvery) % W.poses.length];
+/** The poses one `range` meters off takes in turn: the first of the
+ *  config's `poses` it is `within`, nearest first. */
+export function posesAt(range, W) {
+    return (W.poses.find((band) => range < band.within) || W.poses[W.poses.length - 1]).of;
 }
 
-/** A figure begins: from where it has just been put, or from where it
- *  has stood since dusk. */
+/**
+ * How a figure holds itself after its `steps`th step, `range` meters off.
+ * THE NEARER IT HAS COME, THE WORSE IT IS TO FIND (`poses`): far off it
+ * stands, nearer its head is over on its shoulder, and by the fire's edge
+ * it is bent over the camp with its hands open. So a visitor who looks
+ * away from one and back does not find the same thing a step closer.
+ */
+export function poseAfter(figure, range, W) {
+    if (range < W.reachWithin) return 'reach';
+    const poses = posesAt(range, W);
+    // It has come out from its trunk.
+    if (LEANS.includes(figure.pose)) return poses[0];
+    if (figure.steps % W.poseEvery !== 0) return figure.pose;
+    return poses[Math.floor(figure.steps / W.poseEvery) % poses.length];
+}
+
+/** A figure begins, from where it has just been put. */
 function arrive(figure, now, K, W, events) {
     figure.state = 'coming';
     figure.timer = now.stepEvery * K.pace;
@@ -548,13 +523,6 @@ export function stepWatchers(figures, now, dt, C, woods) {
             arrive(figure, now, K, W, events);
             continue;
         }
-        if (figure.state === 'post') {
-            // A POST IS UNDER THE RULE ALREADY: with the light on it when
-            // its time comes, it is a post for as long as the light stays.
-            if (now.time < figure.at || !now.dark(now.lightOn(figure))) continue;
-            arrive(figure, now, K, W, events);
-            continue;
-        }
         const range = rangeOf(figure);
         const high = C.figure.points.shoulder * figure.size;
         // Breath is a sound and not a movement: it is there held or not.
@@ -638,7 +606,10 @@ export function stepWatchers(figures, now, dt, C, woods) {
         figure.z = footing.z;
         figure.steps += 1;
         figure.leg = figure.leg === 'left' ? 'right' : 'left';
-        figure.pose = leaning || poseAfter(figure, rangeOf(figure), W);
+        // NOR TO BEND INTO IT: a pose that would put its head forward into
+        // light it is not standing in is not taken, and it stands.
+        const pose = leaning || poseAfter(figure, rangeOf(figure), W);
+        figure.pose = pose === leaning || dark(pose) ? pose : 'stand';
         // ONE KNOCK, ONE STEP: one that has stepped while the fire is drawn
         // down waits until it is back, however quick it is.
         figure.timer = Math.max(now.stepEvery * K.pace, now.drawnFor || 0);

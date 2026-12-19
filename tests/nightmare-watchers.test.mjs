@@ -15,6 +15,7 @@ const N = await import('../www/nightmare/js/night.js');
 const W = await import('../www/nightmare/js/watchers.js');
 const L = await import('../www/nightmare/js/light.js');
 const { buildWoods, seeded } = await import('../www/nightmare/js/woods.js');
+const { POSES } = await import('../www/nightmare/js/carving.js');
 
 // Dusk is another file's business: here the night is dark at once. ONE of
 // them comes, at once, so a manner can be followed on one figure. `CAST`
@@ -649,11 +650,94 @@ describe('the grace, the nerve and the breath', () => {
         }
         expect(legs.slice(0, 4)).toEqual(['left', 'right', 'left', 'right']);
         expect(new Set(poses).size).toBeGreaterThan(1);
-        for (const pose of poses) expect(C.watch.poses).toContain(pose);
+        const every = C.watch.poses.flatMap((band) => band.of);
+        for (const pose of poses) expect(every).toContain(pose);
         // A pose is kept for a few steps at a time.
         expect(poses[0]).toBe(poses[1]);
         expect(W.poseAfter({ steps: 5, pose: 'tilt' }, C.watch.reachWithin - 0.1, C.watch)).toBe('reach');
         expect(W.poseAfter({ steps: 5, pose: 'tilt' }, C.watch.reachWithin + 0.1, C.watch)).toBe('tilt');
+    });
+
+    describe('THE NEARER IT HAS COME, THE WORSE IT IS TO FIND (Steve, 2026-12-19: "The figures still don\'t look scary")', () => {
+        const P = C.watch.poses;
+        // A wood with nothing in it, so nothing but the distance decides.
+        const open = { trunks: [], tent: null };
+        const gapeOf = (name) => POSES[name].gape;
+        const mean = (names) => names.reduce((sum, name) => sum + gapeOf(name), 0) / names.length;
+
+        test('the poses are in bands by distance, nearest first, the last of them without end, and every one is a pose there is', () => {
+            expect(P.length).toBeGreaterThanOrEqual(3);
+            for (let i = 1; i < P.length; i++) expect(P[i].within).toBeGreaterThan(P[i - 1].within);
+            expect(P[P.length - 1].within).toBe(Infinity);
+            expect(P[0].within).toBeGreaterThan(C.watch.reachWithin + 3);
+            for (const band of P) {
+                expect(band.of.length).toBeGreaterThan(0);
+                for (const name of band.of) expect(Object.keys(POSES)).toContain(name);
+            }
+            expect(W.posesAt(P[0].within - 0.1, C.watch)).toBe(P[0].of);
+            expect(W.posesAt(P[0].within + 0.1, C.watch)).toBe(P[1].of);
+            expect(W.posesAt(500, C.watch)).toBe(P[P.length - 1].of);
+        });
+
+        test('FAR OFF IT STANDS AS IT ALWAYS DID, and each band nearer has its mouth wider, until it is bent over the camp with its hands open', () => {
+            expect(P[P.length - 1].of).toEqual(['stand', 'tilt', 'stand', 'lift']);
+            for (const name of P[P.length - 1].of) expect(POSES[name].stoop).toBe(0);
+            for (let i = 1; i < P.length; i++) expect(mean(P[i - 1].of)).toBeGreaterThan(mean(P[i].of) + 0.1);
+            // The nearest band is never a plain stand, and one of its
+            // poses is bent well over with its hands fully open.
+            expect(P[0].of).not.toContain('stand');
+            expect(P[0].of.some((name) => POSES[name].stoop >= 0.25 && POSES[name].splay === 1)).toBe(true);
+            // And reaching, inside that, it is wide open.
+            expect(mean(P[0].of)).toBeLessThan(gapeOf('reach'));
+        });
+
+        test('WALKING IN FROM THE TREES IN THE DARK, one of them is never calmer than it was a band ago, and by the fire it is one of the near poses', () => {
+            const one = { ...W.createWatcher(0, 0, 1), state: 'coming', x: 0, z: 30, timer: 0 };
+            const now = { time: 0, lightOn: () => 0, dark: () => true, stepEvery: 0.001, stopAt: 1.2, rng: seeded(4) };
+            const seen = [];
+            while (W.rangeOf(one) > C.watch.reachWithin + C.watch.step) {
+                one.timer = 0;
+                W.stepWatchers([one], now, 1 / 60, C, open);
+                seen.push({ range: W.rangeOf(one), pose: one.pose, steps: one.steps });
+            }
+            // A pose taken is one of the band it was taken in, and it is
+            // kept until the next change, a few steps on.
+            for (const at of seen) {
+                if (at.steps % C.watch.poseEvery !== 0) continue;
+                expect(W.posesAt(at.range, C.watch)).toContain(at.pose);
+            }
+            const within = (near, far) => seen.filter((at) => at.range < near && at.range >= far).map((at) => at.pose);
+            const settled = within(P[0].within - C.watch.step * C.watch.poseEvery, C.watch.reachWithin);
+            expect(settled.length).toBeGreaterThan(2);
+            for (const pose of settled) expect(P[0].of).toContain(pose);
+            // More than one of them is seen on the way in.
+            expect(new Set(seen.map((at) => at.pose)).size).toBeGreaterThanOrEqual(4);
+        });
+
+        test('NEVER BENT FORWARD INTO LIGHT: where stooping would put its head in light its feet are not in, it stands', () => {
+            // Light that begins a forearm nearer the seat than its footing:
+            // the head of one bent over is in it, and one standing is not.
+            const edge = 6;
+            const lit = (spot) => (Math.max(...L.figurePoints(spot, C).map((point) => -point.z)) > -edge + 0.2 ? 1 : 0) * HOLD;
+            const one = { ...W.createWatcher(0, 0, 1), state: 'coming', x: 0, z: edge + C.watch.step, timer: 0, steps: C.watch.poseEvery * P[0].of.length - 1, pose: 'tilt' };
+            const now = { time: 0, lightOn: lit, dark: (level) => level < HOLD, stepEvery: 1, stopAt: 1.2, rng: seeded(4) };
+            // The footing is dark for one that stands, and not for one bent over.
+            expect(lit({ x: 0, z: edge, size: 1, pose: 'stand' })).toBe(0);
+            expect(lit({ x: 0, z: edge, size: 1, pose: 'loom' })).toBe(HOLD);
+            const events = W.stepWatchers([one], now, 1 / 60, C, open);
+            expect(events.map((event) => event.type)).toEqual(['step']);
+            expect(one.z).toBeCloseTo(edge, 9);
+            // (Its step count has it at the first pose of the nearest band.)
+            expect(P[0].of[0]).toBe('loom');
+            expect(W.poseAfter(one, W.rangeOf(one), C.watch)).toBe('loom');
+            expect(one.pose).toBe('stand');
+            // And so the light it is in is light it is free in.
+            expect(now.dark(now.lightOn(one))).toBe(true);
+            // In the dark, the same step is the stoop.
+            const other = { ...W.createWatcher(0, 0, 1), state: 'coming', x: 0, z: edge + C.watch.step, timer: 0, steps: C.watch.poseEvery * P[0].of.length - 1, pose: 'tilt' };
+            W.stepWatchers([other], { ...now, lightOn: () => 0 }, 1 / 60, C, open);
+            expect(other.pose).toBe('loom');
+        });
     });
 
     test('the insects thin as one comes near', () => {
@@ -1125,7 +1209,7 @@ describe('THEY ARE NOT ALL ALIKE (config `watch.kinds`)', () => {
                 expect(at[i] - at[i - 1]).toBeLessThanOrEqual(A.every[1] + 0.02);
             }
             // And an arrival sets its first knock by the night's clock.
-            const fresh = { ...W.createWatcher(2, 50, 3, 'caller'), state: 'post', x: 22, z: 0 };
+            const fresh = W.createWatcher(2, 50, 3, 'caller');
             const events = W.stepWatchers([fresh], moment({ time: 50 }), 1 / 60, C, open);
             expect(events.map((event) => event.type)).toEqual(['arrived']);
             expect(fresh.knockAt).toBeCloseTo(50 + A.first, 9);
@@ -1241,7 +1325,7 @@ describe('LOOKING ROUND A TRUNK (TASKS N8, config `watch.lean`)', () => {
         }
     });
 
-    test('OVER WHOLE NIGHTS it happens, only behind a trunk, never into light, and it stands up straight again as it comes on', () => {
+    test('OVER WHOLE NIGHTS it happens, only behind a trunk, never into light, and it comes out from behind it as it comes on', () => {
         let leans = 0;
         let after = 0;
         for (const seed of SEEDS) {
@@ -1257,7 +1341,9 @@ describe('LOOKING ROUND A TRUNK (TASKS N8, config `watch.lean`)', () => {
                         expect(lightOn(night, input, now)).toBeLessThan(HOLD);
                     } else if (/^lean/.test(was.pose)) {
                         after += 1;
-                        expect(['stand', 'reach']).toContain(now.pose);
+                        // Out from behind it, as it is at that distance
+                        // (or standing, where that would bend it into light).
+                        expect([W.posesAt(W.rangeOf(now), CAST.watch)[0], 'stand', 'reach']).toContain(now.pose);
                     }
                 }
             }, { config: CAST, fuel: 0.6 });
@@ -1301,7 +1387,7 @@ const round = by(0.1, -8);
 });
 
 describe('EYES IN THE DARK, over whole nights (TASKS N8)', () => {
-    test('THEY MEAN ONE THING: it can still step. None for one that is held, gone, a post, or has turned its back', () => {
+    test('THEY MEAN ONE THING: it can still step. None for one that is held, gone, or has turned its back', () => {
         let shone = 0;
         let wrong = 0;
         for (const seed of SEEDS) {
@@ -1314,7 +1400,7 @@ describe('EYES IN THE DARK, over whole nights (TASKS N8)', () => {
                     held[figure.id] = bright ? (held[figure.id] || 0) + 1 / 60 : 0;
                     if (figure.shine > 0.02) {
                         shone += 1;
-                        if (held[figure.id] > 0.6 || figure.state === 'waiting' || figure.state === 'post') wrong += 1;
+                        if (held[figure.id] > 0.6 || figure.state === 'waiting') wrong += 1;
                     }
                 }
             }, { config: CAST, fuel: 0.6 });

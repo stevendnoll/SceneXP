@@ -34,6 +34,17 @@
  * (`hold`). It was the latest sound's, and with four of them walking the
  * line changed faster than it could be read.
  *
+ * ONLY THE NEAREST SOUND LIGHTS THE EDGE OF THE VIEW, AND ONE SIDE AT A
+ * TIME (Steve, 2026-12-19: with two or more of them walking "the screen
+ * starts flashing on multiple sides" and "it gets a little overwhelming").
+ * Every step is still heard, and still has its turn at the words. The light
+ * is the nearest one's: a sound farther off than the last one to light a
+ * side lights nothing until that one has been quiet for a moment (`keep`,
+ * a little longer than the slowest of them takes between two steps, so one
+ * that is walking keeps it and one that has been stopped gives it up). A
+ * nearer sound takes it at once, and whatever was still fading on another
+ * side goes out as it does. A knock to be answered is nearer than anything.
+ *
  * A FALSE ALARM SAYS WHAT IT IS, as it does to the ear: an owl, a branch,
  * something small running off. Its glint is a faint one.
  *
@@ -113,8 +124,8 @@ function strengthOf(type, distance, Q) {
     return type === 'alarm' ? near * Q.alarm : near;
 }
 
-/** What a cue's words give way to: anything nearer. A knock to be answered
- *  gives way to nothing. */
+/** What a cue's words, and its glint, give way to: anything nearer. A knock
+ *  to be answered gives way to nothing. */
 const weightOf = (cue) => (cue.type === 'call' ? 0 : cue.distance);
 
 /** The cues' state: each side's glint, the caption, and what the status
@@ -127,6 +138,10 @@ export function createCues() {
         // How near the sound it is for was, and how long it has been up.
         weight: Infinity,
         shownFor: 0,
+        // How near the sound that has the glint was, and the seconds it
+        // still keeps it.
+        lit: Infinity,
+        litFor: 0,
         // Seconds since the status line spoke, what it said, and what is
         // waiting to be said.
         quiet: Infinity,
@@ -143,6 +158,8 @@ export function createCues() {
  */
 export function stepCues(cues, events, listener, dt, Q, words) {
     for (const side of SIDES) cues.glints[side] = Math.max(0, cues.glints[side] - dt / Q.glint);
+    cues.litFor = Math.max(0, cues.litFor - dt);
+    if (cues.litFor <= 0) cues.lit = Infinity;
     cues.captionFor = Math.max(0, cues.captionFor - dt);
     cues.shownFor += dt;
     if (cues.captionFor <= 0) {
@@ -155,7 +172,13 @@ export function stepCues(cues, events, listener, dt, Q, words) {
     for (const event of events) {
         const cue = cueFor(event, listener, Q, words);
         if (!cue) continue;
-        if (cue.side) cues.glints[cue.side] = Math.max(cues.glints[cue.side], cue.strength);
+        // THE GLINT IS THE NEAREST SOUND'S, on its side and no other.
+        if (cue.side && cue.strength > 0 && weightOf(cue) <= cues.lit) {
+            for (const side of SIDES) if (side !== cue.side) cues.glints[side] = 0;
+            cues.glints[cue.side] = Math.max(cues.glints[cue.side], cue.strength);
+            cues.lit = weightOf(cue);
+            cues.litFor = Q.keep;
+        }
         if (weightOf(cue) <= cues.weight || cues.shownFor >= Q.hold) {
             cues.caption = cue.words;
             cues.captionFor = Q.caption;

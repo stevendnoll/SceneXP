@@ -448,10 +448,15 @@ describe('what a number draws', () => {
         const body = L.drawnLevel(woodGreen, C.light.hold);
         expect(body).toBeGreaterThan(27);
         expect(body).toBeLessThan(face - 5);
-        // And the hollows are the darkest of it, without being holes.
+        // AND THE HOLLOWS ARE HOLES (2026-12-19). They were the darkest wood
+        // of it, 0x453f36, and a flashlight made a pair of brown patches of
+        // them. Now there is next to nothing in them at the edge of being
+        // held, and with ten times that light on them (a flashlight at three
+        // meters) they are still darker than the body is at the edge.
         const hollow = L.drawnLevel(channel(C.figure.dark, 8), C.light.hold);
-        expect(hollow).toBeGreaterThan(8);
-        expect(hollow).toBeLessThan(body * 0.6);
+        expect(hollow).toBeLessThan(3);
+        expect(L.drawnLevel(channel(C.figure.dark, 8), C.light.hold * 10)).toBeLessThan(body * 0.6);
+        expect(L.drawnLevel(channel(C.figure.dark, 8), C.light.hold * 10)).toBeLessThan(L.drawnLevel(channel(C.figure.mask, 8), C.light.hold * 10) * 0.2);
     });
 
     test('the same figure by the night\'s fill alone is barely there', () => {
@@ -706,6 +711,36 @@ describe('ONE THAT LEANS IS LIT WHERE IT LEANS (TASKS N8)', () => {
             expect(low(one)).toEqual(low(stood));
             // And it has not come any nearer or gone any farther.
             one.forEach((p) => expect(Math.abs((p.x - spot.x) * spot.x + (p.z - spot.z) * spot.z)).toBeLessThan(1e-9));
+        }
+    });
+
+    test('AND ONE BENT OVER THE CAMP (2026-12-19) is measured where its head is: nearer the seat than its feet, from whichever side it has come', () => {
+        for (const bearing of [0, 70, 200, 310]) {
+            for (const size of [1, C.watch.kinds.small.size]) {
+                const spot = { ...pointAt(bearing * DEG, 7), size };
+                // How far toward the seat a place is from where it stands,
+                // and how far to the side.
+                const fore = (p) => -((p.x - spot.x) * spot.x + (p.z - spot.z) * spot.z) / 7;
+                const side = (p) => (p.x - spot.x) * (-spot.z / 7) + (p.z - spot.z) * (spot.x / 7);
+                const stood = L.figurePoints({ ...spot, pose: 'stand' }, C);
+                const bent = L.figurePoints({ ...spot, pose: 'loom' }, C);
+                expect(bent).toHaveLength(stood.length);
+                // Its head is a forearm nearer and a little lower, and no
+                // more to one side than it was.
+                expect(fore(bent[0])).toBeGreaterThan(0.25 * size);
+                expect(fore(bent[0])).toBeLessThan(0.45 * size);
+                expect(bent[0].y).toBeLessThan(stood[0].y);
+                expect(bent[0].y).toBeGreaterThan(stood[0].y - 0.12 * size);
+                expect(side(bent[0])).toBeCloseTo(side(stood[0]), 9);
+                // Less of it the lower down, and its legs not at all.
+                expect(fore(bent[1])).toBeLessThan(fore(bent[0]));
+                expect(fore(bent[1])).toBeGreaterThan(0.1 * size);
+                const low = (points) => points.filter((p) => p.y < 0.6 * size);
+                expect(low(stood).length).toBeGreaterThan(0);
+                expect(low(bent)).toEqual(low(stood));
+                // One that stands is not measured forward of itself at all.
+                stood.forEach((p) => expect(Math.abs(fore(p))).toBeLessThan(1e-9));
+            }
         }
     });
 });

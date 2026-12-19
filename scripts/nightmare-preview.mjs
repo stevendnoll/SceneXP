@@ -28,7 +28,7 @@
  *                    home, the beam swung a quarter turn, across the fire,
  *                    and up into the branches
  *   play.png         what a visitor can do about them, and the endings
- *                    (2026-12-13): who stands out there at dusk, ahead
+ *                    (2026-12-13): dusk with nobody out there, ahead
  *                    and behind, a small one beside a tall one, one that
  *                    has given up seen from behind, a burning stick's
  *                    pool with one of them stopped at its edge, the hand
@@ -41,6 +41,9 @@
  *   eyes.png         eyes where the firelight gives out, the same with none,
  *                    a lower fire, eyes just outside the circle of the beam,
  *                    and one of them looking round a trunk, lit and not
+ *   nearer.png       the nearer it has come, the worse it is to find
+ *                    (2026-12-19): one of them under the flashlight from
+ *                    24 m in to 3.4 m, in a pose it takes at each
  *   storm.png        the weather and the flare (TASKS N5): the stars at
  *                    home, the cloud half over them, a gust (the flames
  *                    laid over, the circle drawn in, the leaves up), the
@@ -85,7 +88,6 @@ const { createAirView } = await import('../www/nightmare/js/airview.js');
 const { poseOf, POSES } = await import('../www/nightmare/js/carving.js');
 const { stageProof, NO_QA } = await import('../www/nightmare/js/qa.js');
 const { createPerson } = await import('../www/shared/js/people-1.0.0.js');
-const NT = await import('../www/nightmare/js/night.js');
 const WX = await import('../www/nightmare/js/weather.js');
 const { glimpseFrame } = await import('../www/nightmare/js/finale.js');
 const { createHandView } = await import('../www/nightmare/js/handview.js');
@@ -240,7 +242,7 @@ function shoot(world, staged, w, h, { fill = true } = {}) {
         flare: staged.flare, sky: level * C.flash.level, brands: sticks.filter((stick) => stick.landed)
     }, C);
     world.watchers.glint(staged.shine === false || staged.dusk || staged.morning ? null : staged.figures.map((figure) => (
-        figure.pose === 'post' ? 0 : LT.figureShineWith(figure, LT.figureLightWith(figure, lit, C, world.woods), lit, C, world.woods)
+        LT.figureShineWith(figure, LT.figureLightWith(figure, lit, C, world.woods), lit, C, world.woods)
     )));
     // A log that came down `landed` seconds ago: the flames up, and sparks.
     world.embers.clear();
@@ -421,11 +423,8 @@ async function drawPlay(world) {
     const H = 420;
     const w = Math.round(H * WIDE);
     const home = { ...frameOf(world, 'home'), fuel: C.fuel.start, torch: true };
-    // The night's own posts, for a seed, as the welcome card has them.
-    const night = NT.createNight(C, 'easy', { seed: 47, woods: world.woods });
-    const posts = NT.standing(night);
-    const ahead = posts[1];
-    const dusk = { ...home, dusk: 1, figures: posts };
+    // Dusk, as the welcome card has it: nobody out there (2026-12-19).
+    const dusk = { ...home, dusk: 1, figures: [] };
     const at = (range, degrees, extra = {}) => ({
         x: Math.sin(degrees * DEG) * range, z: -Math.cos(degrees * DEG) * range, pose: 'stand', leg: null, seed: 1009, size: 1, away: false, ...extra
     });
@@ -442,8 +441,8 @@ async function drawPlay(world) {
     const camp = [at(3.2, -28, { pose: 'reach', seed: 1009 }), at(5.5, 22, { pose: 'lean', seed: 2027 }), at(8, -4, { pose: 'tilt', seed: 3041, size: C.watch.kinds.small.size })];
     const cells = [
         dusk,
-        { ...dusk, yaw: Math.atan2(ahead.x, -ahead.z), pitch: 2 * DEG },
-        { ...dusk, yaw: Math.atan2(posts[0].x, -posts[0].z), pitch: 2 * DEG },
+        { ...dusk, yaw: -21 * DEG, pitch: 2 * DEG },
+        { ...dusk, yaw: 170 * DEG, pitch: 2 * DEG },
         { ...dark, yaw: 60 * DEG, pitch: 0, figures: [at(9, 56), at(9, 65, { size: C.watch.kinds.small.size, seed: 3041 })] },
         { ...dark, yaw: 60 * DEG, pitch: 0, figures: [at(9, 56, { away: true }), at(13, 66, { away: true, pose: 'lean', seed: 2027 })] },
         { ...dark, yaw: -40 * DEG, pitch: -6 * DEG, torch: false, sticks: [stick], figures: [stopped] },
@@ -455,7 +454,7 @@ async function drawPlay(world) {
         { ...home, dusk: 1, morning: 0.5, fuel: 0.3, figures: camp }
     ].map((frame) => shoot(world, frame, w, H));
     const file = await writeSheet('play.png', cells, w, H, 3);
-    console.log(`play: the posts at dusk from home, one of them ahead, the one behind / a small one beside a tall one, two that have given up (from behind), a stick's pool by its own light / the same under the flashlight, the hand half way, the hand over the fire / the glimpse, the morning, the morning half risen -> ${file}`);
+    console.log(`play: dusk from home with nobody out there, a little to the left, behind / a small one beside a tall one, two that have given up (from behind), a stick's pool by its own light / the same under the flashlight, the hand half way, the hand over the fire / the glimpse, the morning, the morning half risen -> ${file}`);
 }
 
 // ---- storm.png -------------------------------------------------------------------
@@ -565,6 +564,24 @@ async function drawEyes(world) {
     ].map((frame) => shoot(world, frame, w, H));
     const file = await writeSheet('eyes.png', cells, w, H, 2);
     console.log(`eyes: where the firelight gives out, the same with no eyes / a lower fire, four of them just outside the beam / one looking round a trunk with the beam on it, and with the beam off to one side -> ${file}`);
+}
+
+// ---- nearer.png ------------------------------------------------------------------
+
+/** THE NEARER IT HAS COME, THE WORSE IT IS TO FIND (2026-12-19): one of them
+ *  under the flashlight at each distance, in a pose it takes there. */
+async function drawNearer(world) {
+    const H = 420;
+    const w = Math.round(H * WIDE);
+    const shots = [[24, 'stand'], [18, 'tilt'], [13, 'crook'], [11, 'lift'], [8, 'loom'], [6.5, 'crook'], [5, 'loom'], [3.4, 'reach']];
+    const cells = shots.map(([range, pose]) => {
+        // Aimed at its chest, so the whole of it is in the picture.
+        const pitch = Math.atan2(1.75 - C.seat.eyeHeight, range) / DEG;
+        const frame = stageProof({ name: 'nearer', follow: true, yaw: 18, pitch, fuel: 0.3, figures: [{ bearing: 18, range, pose }] }, world.woods, C);
+        return shoot(world, frame, w, H);
+    });
+    const file = await writeSheet('nearer.png', cells, w, H, 4);
+    console.log(`nearer: ${shots.map(([range, pose]) => `${pose} at ${range} m`).join(', ')} -> ${file}`);
 }
 
 // ---- camp.png --------------------------------------------------------------------
@@ -700,6 +717,7 @@ if (want('proof')) {
     await drawProof(world, 'tall', TALL, 520, 8);
 }
 if (want('camp')) await drawCamp(world);
+if (want('nearer')) await drawNearer(world);
 if (want('night')) await drawNight(world);
 if (want('air')) await drawAir(world);
 if (want('dusk')) await drawDusk(world);

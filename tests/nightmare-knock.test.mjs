@@ -48,7 +48,7 @@ describe('the fire, drawn down', () => {
 /** A dark night with one of them at each [range, degrees], on open ground,
  *  and nobody else to come. */
 function withFigures(places, config = still) {
-    const night = N.createNight(config, 'easy', { seed: 5, lesson: false, woods });
+    const night = N.createNight(config, 'easy', { seed: 5, lesson: false });
     let guard = 0;
     while (night.phase !== 'dark') {
         N.stepNight(night, up, config, woods);
@@ -248,7 +248,7 @@ function byFire() {
 }
 
 function play(visitor, config) {
-    const night = N.createNight(config, 'easy', { seed: 3, lesson: false, woods });
+    const night = N.createNight(config, 'easy', { seed: 3, lesson: false });
     let knocks = 0;
     let guard = 0;
     while (night.phase !== 'won' && night.phase !== 'lost') {

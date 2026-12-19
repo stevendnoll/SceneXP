@@ -43,7 +43,6 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     //   kinds   they are not all alike (`watch.kinds`, each level's `cast`)
     //   brands  a burning stick thrown from the fire (`brand`)
     //   tremor  the flashlight is unsteady when one is close (`tremor`)
-    //   posts   they are standing out in the trees at dusk (`dusk.posts`)
     //   hand    a hand puts the log on (`hand`)
     // And two of N5's, so a night can be had without either:
     //   flares  a red light over everything, a few times a night (`flare`)
@@ -52,7 +51,7 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     //   shine   their eyes catch light too weak to hold them (`figure.shine`)
     //   lean    one behind a trunk looks round it (`watch.lean`)
     play: {
-        stare: true, kinds: true, brands: true, tremor: true, posts: true, hand: true, flares: true, storm: true, calls: true, alarms: true, heart: true,
+        stare: true, kinds: true, brands: true, tremor: true, hand: true, flares: true, storm: true, calls: true, alarms: true, heart: true,
         shine: true, lean: true
     },
 
@@ -390,7 +389,10 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         height: 2.7,
         wood: 0x857e70,
         mask: 0xaea696,
-        dark: 0x453f36,
+        // The hollows of its eyes and its mouth. It was a brown, 0x453f36,
+        // and with a flashlight on it a hollow was a patch of darker wood.
+        // Nearly black, it is a hole.
+        dark: 0x120f0c,
         eye: 0xdfe6f2,
         cut: 0.11,
         points: {
@@ -405,7 +407,7 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         // the beam, there is too little of it to see one by and enough for
         // its eyes to catch. SO EYES SHINING IN THE DARK MEAN ONE THING: it can
         // still step. With light enough to hold it they go out, and what
-        // is seen is the whole of it. A post has none until it stirs.
+        // is seen is the whole of it.
         //   from, full  where they begin to show and where they are at
         //               `most`, as shares of the holding level
         //   ease        seconds a change takes
@@ -1120,8 +1122,21 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         nerveByAct: [1, 0.8, 0.6],
         // One step in this many also changes how it holds itself, and
         // inside `reachWithin` meters it reaches.
+        //
+        // THE NEARER IT HAS COME, THE WORSE IT IS TO FIND (Steve,
+        // 2026-12-19: "The figures still don't look scary"). It was the
+        // same four poses at any distance, so the one at the fire's edge
+        // was the one from thirty meters, larger. `poses` is which of them
+        // it takes in turn `within` each distance, nearest first
+        // (carving.js POSES): bent over the camp with its hands open,
+        // then its head over on its shoulder, and far off as it always
+        // stood. Its mouth is wider open in each.
         poseEvery: 3,
-        poses: ['stand', 'tilt', 'stand', 'lift'],
+        poses: [
+            { within: 9, of: ['loom', 'crook'] },
+            { within: 16, of: ['crook', 'tilt', 'lift'] },
+            { within: Infinity, of: ['stand', 'tilt', 'stand', 'lift'] }
+        ],
         reachWithin: 4,
         // ONE BEHIND A TRUNK LOOKS ROUND IT (PRD 6.2, TASKS N8): a step
         // that lands it within `near` meters of a trunk that is between it
@@ -1328,17 +1343,15 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     // visitors would leave before they saw one. A night after the first
     // is dark nine seconds in.
     //
-    // THEY ARE STANDING OUT THERE AT DUSK (PRD 4.2, PLANNING 13, config
-    // `play.posts`): the first `count` of the tall ones, as posts, where
-    // each will start from when its time comes. The first is behind the
-    // seat, as ever, and the others stand `band` meters out on the
-    // bearings in `ahead` (degrees, each moved by up to `jitter` for the
-    // night's seed and then the least it takes to stand clear and in
-    // plain sight). Two of them are in the view the night opens on, and
-    // behind the welcome card too. Nothing points them out. They are
-    // under the rule like any other: one with the light on it when its
-    // time comes stays a post until the light goes.
-    dusk: { fall: 6, latest: 40, short: 3, posts: { count: 4, band: [19, 25], ahead: [-21, 17, 64, -72], jitter: 6 } },
+    // AND NOBODY IS OUT THERE IN IT. From 2026-12-13 the first four tall
+    // ones stood among the trees from dusk, as posts, two of them in the
+    // view the night opens on, each doing nothing until its hour. Steve,
+    // 2026-12-19: "figures/monsters visible - but non-interactable (shining
+    // the flashlight at them doesn't do anything) - as soon as the game
+    // starts", and "ideally the figures wouldn't be visible until the
+    // first walking/creeping one shows up and can be stopped with the
+    // flashlight". The first of them a visitor sees is one the light stops.
+    dusk: { fall: 6, latest: 40, short: 3 },
 
     // Nobody is caught in the first `seconds` of a first night: a figure
     // stops `distance` meters off until it passes (PRD 4.2).
@@ -1375,9 +1388,15 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     // A caption gives way to a nearer sound's at once and to any other's
     // after `hold` seconds. The glint of a knock that is drawing the fire
     // down is at least `call`, and a false alarm's is `alarm` of itself.
+    // ONLY THE NEAREST SOUND HAS A GLINT (Steve, 2026-12-19): one farther
+    // off lights nothing until the nearer has been quiet for `keep` seconds.
+    // That is longer than the slowest of them takes between two steps (1.3 s,
+    // `levels.easy.stepEvery`), or one walking farther off would have the
+    // light between each of a nearer one's steps, and longer than a glint
+    // lasts, so the light is on one side at a time.
     cues: {
         ahead: 30 * DEG, behind: 150 * DEG, glint: 1.4, caption: 2.6, every: 3, again: 8, near: 4, far: 25,
-        hold: 1.2, call: 0.9, alarm: 0.5
+        hold: 1.2, keep: 1.6, call: 0.9, alarm: 0.5
     },
 
     // EVERY WORD A VISITOR READS OR IS READ ONCE THE NIGHT HAS BEGUN, in one
@@ -1610,30 +1629,32 @@ export const NIGHTMARE_CONFIG = Object.freeze({
             { name: 'thirty', follow: true, yaw: 18, pitch: 1, fuel: 0.7, figures: [{ bearing: 18, range: 30, pose: 'tilt' }] },
             // 2. At the fire's edge, by firelight: the beam is on the
             //    ground in front of it.
-            { name: 'edge', follow: true, yaw: -140, pitch: -20, fuel: 1, figures: [{ bearing: -140, range: 9.1, pose: 'stand' }] },
+            { name: 'edge', follow: true, yaw: -140, pitch: -20, fuel: 1, figures: [{ bearing: -140, range: 9.1, pose: 'crook' }] },
             // 3. At 3 m, in the camp, as it is when the view is on it.
-            { name: 'near', follow: true, yaw: 158, pitch: 20, fuel: 1, figures: [{ bearing: 158, range: 3, pose: 'lift' }] },
+            { name: 'near', follow: true, yaw: 158, pitch: 20, fuel: 1, figures: [{ bearing: 158, range: 3, pose: 'reach' }] },
             // 4. At arm's length, in the beam alone: the glimpse (PRD 4.7).
             //    The view is turned and raised so that the BEAM, which comes
             //    from the hand, is on its face, and the flashlight is at half
             //    its strength (`dim`), as it is when it comes back.
             { name: 'glimpse', follow: true, yaw: 50.5, pitch: 52, fuel: 0, dim: 0.5, figures: [{ bearing: 60, range: 1.3, pose: 'reach' }] },
-            // 5. The ring, under a flare.
+            // 5. The ring, under a flare. EACH AS A NIGHT WOULD HAVE IT AT
+            //    THAT DISTANCE (`watch.poses`, 2026-12-19): the frame was
+            //    staged when a pose had nothing to do with how near it was.
             {
                 name: 'ring', yaw: 0, pitch: -2, fuel: 0.35, flare: true,
                 figures: [
-                    { bearing: -24, range: 7.4, pose: 'stand' }, { bearing: 9, range: 9.2, pose: 'tilt' },
-                    { bearing: 33, range: 6.6, pose: 'lift' }, { bearing: -52, range: 5.2, pose: 'tilt' },
-                    { bearing: 78, range: 4.4, pose: 'stand' }, { bearing: 126, range: 3.6, pose: 'reach' },
-                    { bearing: -110, range: 4.1, pose: 'lift' }, { bearing: -164, range: 3.2, pose: 'stand' },
-                    { bearing: 172, range: 6.4, pose: 'tilt' }
+                    { bearing: -24, range: 7.4, pose: 'loom' }, { bearing: 9, range: 9.2, pose: 'tilt' },
+                    { bearing: 33, range: 6.6, pose: 'crook' }, { bearing: -52, range: 5.2, pose: 'loom' },
+                    { bearing: 78, range: 4.4, pose: 'crook' }, { bearing: 126, range: 3.6, pose: 'reach' },
+                    { bearing: -110, range: 4.1, pose: 'loom' }, { bearing: -164, range: 3.2, pose: 'reach' },
+                    { bearing: 172, range: 6.4, pose: 'crook' }
                 ]
             },
             // 6. Among the trees, in a flash of lightning.
             {
                 name: 'flash', yaw: 62, pitch: 3, fuel: 0.5, flash: true,
                 figures: [
-                    { bearing: 44, range: 13.5, pose: 'stand' }, { bearing: 58, range: 19, pose: 'tilt' },
+                    { bearing: 44, range: 13.5, pose: 'crook' }, { bearing: 58, range: 19, pose: 'tilt' },
                     { bearing: 71, range: 12.2, pose: 'lean' }, { bearing: 83, range: 24, pose: 'stand' },
                     { bearing: 96, range: 15.5, pose: 'lift' }
                 ]
@@ -1643,8 +1664,8 @@ export const NIGHTMARE_CONFIG = Object.freeze({
             {
                 name: 'eyes', yaw: 14, pitch: 3, fuel: 0.42,
                 figures: [
-                    { bearing: -30, range: 7.4, pose: 'stand' }, { bearing: -13, range: 8.3, pose: 'tilt' },
-                    { bearing: 34, range: 7.9, pose: 'lift' }, { bearing: 46, range: 6.6, pose: 'tilt' }
+                    { bearing: -30, range: 7.4, pose: 'loom' }, { bearing: -13, range: 8.3, pose: 'crook' },
+                    { bearing: 34, range: 7.9, pose: 'loom' }, { bearing: 46, range: 6.6, pose: 'crook' }
                 ]
             },
             // 8. One of them looking round a trunk (TASKS N8): the trunk is

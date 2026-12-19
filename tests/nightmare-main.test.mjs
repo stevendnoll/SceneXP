@@ -112,8 +112,6 @@ const kept = (name) => {
     try { return JSON.parse(raw); } catch (e) { return raw; }
 };
 const hourOf = (h, m = 0) => (h < 12 ? h + 24 : h) * 60 + m;
-/** How many of them stand out there at dusk. */
-const POSTS = CONFIG.dusk.posts.count;
 /** How much of the ring on one of them is still undrawn, of 226.2. */
 const ringLeft = () => Number(dom.el('stare-arc').getAttribute('stroke-dashoffset'));
 /** Tick a box, or choose a radio button, as a press would. */
@@ -133,10 +131,8 @@ describe('beginning', () => {
         expect(shown('welcome-card')).toBe(false);
         expect(shown('night-hud')).toBe(true);
         expect(S().night).toMatchObject({ phase: 'dusk', dark: 0, torch: true, seed: 47, lesson: true, level: 'easy', fuel: CONFIG.fuel.start, logs: CONFIG.levels.easy.logs, figures: [] });
-        // Nobody is walking. But some of them are standing out there, and
-        // they are drawn from the first frame.
-        expect(S().night.posts).toHaveLength(POSTS);
-        expect(S().figures).toBe(POSTS);
+        // NOBODY IS OUT THERE, walking or standing (Steve, 2026-12-19).
+        expect(S().figures).toBe(0);
         tick();
         // The fire is heard as low as it is.
         expect(S().sound.bed.fire).toBeGreaterThan(0);
@@ -268,10 +264,8 @@ describe('THE LESSON, START TO FINISH, as a visitor with the keys alone meets it
         expect(S().prompt).toBe(W.listen);
         expect(S().caption).toMatch(/^Leaves crunch, (behind you|to your left|to your right)\.$/);
         expect(S().night.figures).toHaveLength(1);
-        // It is the one that stood behind the seat at dusk, and the
-        // others are standing yet.
-        expect(S().night.posts).toHaveLength(POSTS - 1);
-        expect(S().figures).toBe(POSTS);
+        // It is the only one out there, and it is behind the seat.
+        expect(S().figures).toBe(1);
         expect(figure().z).toBeGreaterThan(0);
         const side = ['behind', 'left', 'right'].find((name) => Number(dom.el(`glint-${name}`).style.getPropertyValue('--nm-glint')) > 0.1);
         expect(side).toBeDefined();
@@ -331,8 +325,8 @@ describe('THE LESSON, START TO FINISH, as a visitor with the keys alone meets it
         until(() => /^It turns back to the trees/.test(S().caption), 6, 'it turned to go');
         expect(S().caption).toBe('It turns back to the trees, behind you.');
         until(() => S().night.figures.length === 0, 12, 'it went back to the trees');
-        // One fewer is drawn: the three still standing.
-        expect(S().figures).toBe(POSTS - 1);
+        // And then nobody is drawn.
+        expect(S().figures).toBe(0);
         until(() => S().lesson === 'leaves', CONFIG.lesson.ruleFor + 1, 'the line was read');
         expect(S().prompt).toBe('Listen for the leaves. That is how you will find them.');
         expect(S().taught).toBe(false);
@@ -899,7 +893,10 @@ describe('A BURNING STICK, ON THE PAGE (2026-12-13)', () => {
     test('IT IS LIGHT, BY THE RULE: one of them walking in stops at the edge of it with the flashlight nowhere near', async () => {
         await boot({ search: '?seed=47&lesson=off&fuel=1&stare=off' });
         dom.el('begin-silent-btn').click();
-        until(() => S().night.figures.length === 1 && figure().steps >= 4, 45, 'the first of them is walking');
+        // Walking, and come near enough that a stick can be thrown that far:
+        // from where it begins, the farthest throw there is can land well
+        // short of its light reaching it.
+        until(() => S().night.figures.length === 1 && figure().steps >= 4 && Math.hypot(figure().x, figure().z) < K.far + 2, 45, 'the first of them is walking, within a throw');
         // Thrown at its feet, a little short of it, with the view then
         // turned right away.
         const range = Math.hypot(figure().x, figure().z);
@@ -1142,15 +1139,13 @@ describe('THE HAND, THE UNSTEADY BEAM AND THE FIRST MEETINGS, ON THE PAGE (2026-
     test('?play=off IS THE NIGHT AS IT WAS BEFORE ANY OF IT: nobody at dusk, all of them alike, nothing to throw, a steady hand and no hand', async () => {
         await boot({ search: '?seed=47&lesson=off&play=off', touch: true });
         expect(S().play).toEqual({
-            stare: false, kinds: false, brands: false, tremor: false, posts: false, hand: false, flares: false, storm: false,
+            stare: false, kinds: false, brands: false, tremor: false, hand: false, flares: false, storm: false,
             calls: false, alarms: false, heart: false, shine: false, lean: false
         });
-        // Nobody is standing behind the welcome card.
         expect(S().figures).toBe(0);
         expect(S().frame.figures).toEqual([]);
         expect(shown('throw-btn')).toBe(false);
         dom.el('begin-silent-btn').click();
-        expect(S().night.posts).toEqual([]);
         expect(S().figures).toBe(0);
         expect(main.__test__.handView()).toBe(null);
         expect(main.__test__.night().figures.every((one) => one.kind === 'tall' && one.size === 1 && one.state === 'waiting')).toBe(true);
@@ -1334,9 +1329,8 @@ describe('THE PAUSE: four things stop the night, and it makes no sound and does 
         expect(S().night).toMatchObject({ phase: 'dusk', dark: 0, torch: true, lesson: true, figures: [] });
         expect(S().night.time).toBeLessThan(0.2);
         expect(S().lesson).toBe('look');
-        // Nobody walking, and a new night's own posts standing.
-        expect(S().figures).toBe(POSTS);
-        expect(S().night.posts).toHaveLength(POSTS);
+        // Nobody is out there.
+        expect(S().figures).toBe(0);
         expect(S().sound.level).toBe(CONFIG.sound.master);
         // And it only works from the pause.
         const time = S().night.time;
@@ -1568,7 +1562,7 @@ describe('HOW A NIGHT ENDS, on the page (TASKS N4)', () => {
         expect(S().night).toMatchObject({ phase: 'dusk', dark: 0, time: 0, level: 'easy', logs: CONFIG.levels.easy.logs, figures: [] });
         expect(S().pile).toBe(CONFIG.levels.easy.logs);
         expect(S().result).toBe(null);
-        expect(S().figures).toBe(POSTS);
+        expect(S().figures).toBe(0);
         // Every light is as a night begins with it.
         expect(S()).toMatchObject({ lightsOut: false, torchShare: 1, loss: null });
         expect(S().sound).toMatchObject({ over: false, held: false });
@@ -1749,10 +1743,10 @@ describe('HOW A NIGHT ENDS, on the page (TASKS N4)', () => {
         expect(shown('end-card')).toBe(false);
         expect(dom.el('veil').classList.contains('is-down')).toBe(false);
         expect(S().night).toBe(null);
-        // The ones standing behind the card are the next night's.
-        expect(S().figures).toBe(POSTS);
+        // Nobody is standing behind the card.
+        expect(S().figures).toBe(0);
         expect(S().frame).toMatchObject({ name: 'welcome', torch: true, dusk: 1 });
-        expect(S().frame.figures.every((one) => one.pose === 'post')).toBe(true);
+        expect(S().frame.figures).toEqual([]);
         // Nothing plays behind the welcome a visitor has come back to.
         expect(S().sound.held).toBe(true);
         expect(dom.el('welcome-best').textContent).toBe('Welcome back. You have made it to morning on Easy.');
@@ -2563,7 +2557,7 @@ describe('THE DRESSING, ON THE PAGE (TASKS N8)', () => {
         }
     });
 
-    test('a frame held for a look has the same eyes by the same rule, and a post behind the welcome has none', async () => {
+    test('a frame held for a look has the same eyes by the same rule, and there are none behind the welcome', async () => {
         await boot({ search: '?proof=7' });
         tick(3);
         expect(S().eyes).toHaveLength(4);
@@ -2572,7 +2566,7 @@ describe('THE DRESSING, ON THE PAGE (TASKS N8)', () => {
         dom.uninstall();
         await boot();
         tick(3);
-        expect(S().figures).toBe(POSTS);
-        expect(S().eyes.every((level) => level === 0)).toBe(true);
+        expect(S().figures).toBe(0);
+        expect(S().eyes).toEqual([]);
     });
 });

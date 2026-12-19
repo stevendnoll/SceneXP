@@ -71,7 +71,7 @@ describe('and it is asked', () => {
     /** A night in its storm, with a flash asked for by nobody yet. */
     const inStorm = (seed = 11) => {
         const from = C.arc.acts[1] * (C.levels.medium.dark - C.arc.dawn);
-        const night = N.createNight(C, 'medium', { seed, from, woods, lesson: false });
+        const night = N.createNight(C, 'medium', { seed, from, lesson: false });
         for (let i = 0; night.phase !== 'dark' && i < 60 * 60; i++) N.stepNight(night, view, C, woods);
         expect(night.phase).toBe('dark');
         return night;

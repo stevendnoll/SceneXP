@@ -31,9 +31,7 @@
  * SEEDED: the same seed and the same inputs give the same night, which is
  * what lets the manners be tested over many nights.
  *
- * WHAT A VISITOR CAN DO ABOUT THEM (2026-12-13, config `play`). The cast
- * is made as the night is, not as the dark falls, because the first few
- * of them are standing out in the trees at dusk (`dusk.posts`). The
+ * WHAT A VISITOR CAN DO ABOUT THEM (2026-12-13, config `play`). The
  * flashlight's own light on a figure is handed to the figures' rules
  * beside all the light on it, since that is what wears one down
  * (watchers.js). Burning sticks are stepped here and are part of the one
@@ -56,7 +54,7 @@
 import { seeded } from './woods.min.js';
 import { figureLightWith, figureBeamWith, figureShineWith, lightFrom, held } from './light.min.js';
 import { createFire, stepFire, onFire, drawnAt } from './fire.min.js';
-import { createWatcher, stepWatchers, nearestOf, hushOf, kindOf, postSpots, driveBack, stir } from './watchers.min.js';
+import { createWatcher, stepWatchers, nearestOf, hushOf, kindOf, driveBack, stir } from './watchers.min.js';
 import { throwBrand, stepBrands, burning } from './brands.min.js';
 import { createFlare, flareShare, flareRefusal, burnFlare } from './flares.min.js';
 import { stillAir, weatherAt, createGusts, stepGusts, dipOf, strokesOf, strokeFalls, inPicture } from './weather.min.js';
@@ -87,11 +85,14 @@ export function levelName(C, level) {
  * A night, about to begin. `level` names one of the config's `levels`.
  * `lesson` is whether this visitor is being taught: without it dusk is
  * short and there is no grace. `from` starts the dark that many seconds
- * in, and `fuel` sets the fire, both for a local address (qa.js). `woods`
- * (woods.js buildWoods) is what the posts at dusk are stood among: leave
- * it out and nobody is out there until the dark.
+ * in, and `fuel` sets the fire, both for a local address (qa.js).
+ *
+ * NOBODY IS OUT THERE UNTIL THE DARK. Each of them comes when its time
+ * does, far out and unlit (watchers.js `arrivalFor`), and is under the rule
+ * from its first moment: the first thing a visitor sees of one is a thing
+ * the light stops.
  */
-export function createNight(C, level = 'easy', { seed = 1, lesson = true, from = 0, fuel = null, woods = null } = {}) {
+export function createNight(C, level = 'easy', { seed = 1, lesson = true, from = 0, fuel = null } = {}) {
     const which = levelName(C, level);
     const L = C.levels[which];
     const fire = createFire(C.fuel, L.logs);
@@ -164,7 +165,7 @@ export function createNight(C, level = 'easy', { seed = 1, lesson = true, from =
         // Simulation time not yet stepped.
         owed: 0
     };
-    night.figures = castOf(night, L, C, woods);
+    night.figures = castOf(night, L, C);
     return night;
 }
 
@@ -268,32 +269,16 @@ export function stopAtFor(night, C) {
 /**
  * Everyone who will come tonight: one for each of the level's arrivals,
  * of the kind its `cast` says (all of them tall with `play.kinds` off). A
- * night begun part way through has them a little apart. With `woods`, and
- * `play.posts`, THE FIRST FEW TALL ONES ARE ALREADY STANDING OUT THERE, as
- * posts, where each will start from (watchers.js `postSpots`). Their
- * places are drawn from the night's seed by a source of their own, so
- * standing them changes nothing else about the night.
+ * night begun part way through has them a little apart.
  */
-function castOf(night, L, C, woods) {
+function castOf(night, L, C) {
     const P = C.play || {};
-    const figures = L.arrivals.map((at, i) => {
+    return L.arrivals.map((at, i) => {
         const kind = P.kinds && L.cast && L.cast[i] ? L.cast[i] : 'tall';
         const figure = createWatcher(i, Math.max(at, night.darkFrom + i * 0.5), 1009 + i * 7919, kind);
         figure.size = kindOf(figure, C.watch).size;
         return figure;
     });
-    if (P.posts && woods && C.dusk.posts) {
-        const posts = figures.filter((figure) => figure.kind === 'tall').slice(0, C.dusk.posts.count);
-        const spots = postSpots(posts.length, C, woods, seeded(night.seed + 9973));
-        posts.forEach((figure, i) => {
-            if (!spots[i]) return;
-            figure.x = spots[i].x;
-            figure.z = spots[i].z;
-            figure.state = 'post';
-            figure.pose = 'post';
-        });
-    }
-    return figures;
 }
 
 /** Whether a night is one a stick can be thrown in: under way. */

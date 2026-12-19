@@ -46,7 +46,6 @@
  *   ?kinds=off        every one of them is a tall one
  *   ?brands=off       no burning sticks
  *   ?tremor=off       a steady hand
- *   ?posts=off        nobody is standing out there at dusk
  *   ?hand=off         a log goes on with no hand seen
  *   ?flares=off       no flares to light
  *   ?storm=off        calm air all night: no wind, rain or lightning
@@ -55,7 +54,7 @@
  *   ?heart=off        no heartbeat
  *   ?shine=off        no eyes in light too weak to hold them
  *   ?lean=off         nobody looks round a trunk
- *   ?play=off         all thirteen off at once: the night as it was
+ *   ?play=off         all twelve off at once: the night as it was
  *
  * AND THE STORM'S (TASKS N5), for a look or a capture:
  *
@@ -128,7 +127,7 @@ export const NO_QA = Object.freeze({
     // What a visitor can do about them, each on unless turned off, and an
     // ending to go straight to: 'won' or 'lost'.
     play: Object.freeze({
-        stare: true, kinds: true, brands: true, tremor: true, posts: true, hand: true, flares: true, storm: true, calls: true,
+        stare: true, kinds: true, brands: true, tremor: true, hand: true, flares: true, storm: true, calls: true,
         alarms: true, heart: true, shine: true, lean: true
     }),
     ending: null,
@@ -140,7 +139,7 @@ export const NO_QA = Object.freeze({
 });
 
 /** The switches of config `play`, by name. */
-export const PLAY = Object.freeze(['stare', 'kinds', 'brands', 'tremor', 'posts', 'hand', 'flares', 'storm', 'calls', 'alarms', 'heart', 'shine', 'lean']);
+export const PLAY = Object.freeze(['stare', 'kinds', 'brands', 'tremor', 'hand', 'flares', 'storm', 'calls', 'alarms', 'heart', 'shine', 'lean']);
 
 const LISTEN = ['headphones', 'speakers'];
 
