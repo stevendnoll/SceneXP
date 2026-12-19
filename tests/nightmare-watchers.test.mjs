@@ -14,7 +14,7 @@ const { NIGHTMARE_CONFIG: BASE } = await import('../www/nightmare/js/config.js')
 const N = await import('../www/nightmare/js/night.js');
 const W = await import('../www/nightmare/js/watchers.js');
 const L = await import('../www/nightmare/js/light.js');
-const { buildWoods, seeded } = await import('../www/nightmare/js/woods.js');
+const { buildWoods, seeded, tentSpan, tentBlocks, tentHeightAt, turnBetween, behindTent } = await import('../www/nightmare/js/woods.js');
 const { POSES } = await import('../www/nightmare/js/carving.js');
 
 // Dusk is another file's business: here the night is dark at once. ONE of
@@ -379,6 +379,61 @@ describe('MANY OF THEM (PRD 5.2 and 6.3): where each comes from, and who comes o
         expect(nearestGap).toBeGreaterThan(15 * DEG);
         // And over the nights they have come from every side, ahead too.
         expect([...sides].sort((a, b) => a - b)).toEqual([-2, -1, 0, 1, 2]);
+    });
+
+    test('NOBODY COMES FROM BEHIND THE TENT (Steve, 2026-12-19: they "usually get blocked by the tent"): the cloth is between the seat and none of any arrival, and the first still comes from behind', () => {
+        const span = tentSpan(woods.tent);
+        const eye = { x: 0, y: C.seat.eyeHeight, z: 0 };
+        // The same nights with the rule taken away, to show these nights
+        // are ones that would have sent somebody there.
+        const before = { ...SOON, watch: { ...SOON.watch, tentClear: -Math.PI } };
+        const count = (config, each) => {
+            let behind = 0;
+            for (let seed = 1; seed <= 40; seed++) {
+                let first = true;
+                runNight(seed, 21, (night, input, events) => {
+                    for (const event of events) {
+                        if (event.type !== 'arrived') continue;
+                        const figure = night.figures.find((one) => one.id === event.id);
+                        if (turnBetween(bearing(figure), span.bearing) < span.half) behind += 1;
+                        each(figure, first);
+                        first = false;
+                    }
+                }, { visitor: away, fuel: 1, config });
+            }
+            return behind;
+        };
+        let arrivals = 0;
+        const firsts = { left: 0, right: 0 };
+        const none = count(SOON, (figure, first) => {
+            arrivals += 1;
+            const off = turnBetween(bearing(figure), span.bearing);
+            // Outside the tent's own span, by the room the config asks for.
+            expect(off).toBeGreaterThanOrEqual(span.half + C.watch.tentClear - 1e-9);
+            // WHAT THAT IS FOR, asked of the cloth itself: from its feet to
+            // the top of its head, nothing of it has the tent in front of it.
+            for (const point of L.figurePoints(figure, C)) expect(tentBlocks(eye, point, woods.tent)).toBe(false);
+            expect(tentBlocks(eye, { x: figure.x, y: 0.05, z: figure.z }, woods.tent)).toBe(false);
+            if (!first) return;
+            // The first is still one to turn round for: behind, on one
+            // side of the tent or the other.
+            expect(turn(bearing(figure), Math.PI)).toBeLessThanOrEqual(C.watch.rear + 1e-9);
+            firsts[figure.x < 0 ? 'right' : 'left'] += 1;
+        });
+        expect(none).toBe(0);
+        expect(arrivals).toBe(40 * SOON.levels.easy.arrivals.length);
+        expect(firsts.left).toBeGreaterThan(8);
+        expect(firsts.right).toBeGreaterThan(8);
+        // And as it was: a good share of first arrivals alone were there.
+        let firstBehind = 0;
+        const some = count(before, (figure, first) => {
+            if (first && behindTent(bearing(figure), woods.tent)) firstBehind += 1;
+        });
+        expect(some).toBeGreaterThan(8);
+        expect(firstBehind).toBeGreaterThan(4);
+        // The room asked for is real room: a body's width past the corner.
+        expect(C.watch.tentClear).toBeGreaterThanOrEqual(5 * DEG);
+        expect(span.half + C.watch.tentClear).toBeLessThan(C.watch.rear / 2);
     });
 
     test('they arrive when the level says, in its order, and a busy night has more of them', () => {
@@ -861,6 +916,153 @@ describe('finding its footing', () => {
         expect(W.footingFor(figure, [figure, waiting], C, open, 1.2).x).toBeCloseTo(0, 9);
         const wall = { trunks: [{ x: 0, z: 0, radius: 2.4 }], tent: null };
         expect(W.footingFor({ ...figure, z: 3 }, [figure], C, wall, 1.2)).toBe(null);
+    });
+
+    describe('ROUND THE CAMP, AND NOT STOPPED BY IT (Steve, 2026-12-19: they "usually get blocked by the tent")', () => {
+        /** Walk one in from a spot with no light anywhere and nobody else
+         *  out there, as the night steps it. Every step it takes. */
+        const walkIn = (x, z, seed = 1009, most = 120) => {
+            const figure = { ...W.createWatcher(0, 0, seed), state: 'coming', x, z };
+            const steps = [];
+            for (let i = 0; i < most; i++) {
+                const footing = W.footingFor(figure, [figure], C, woods, C.watch.touch);
+                if (!footing) break;
+                // A step to the side is one that brings it no nearer, and
+                // `lean` here is which side it was to: 1 or -1.
+                const aside = Math.hypot(footing.x, footing.z) >= Math.hypot(figure.x, figure.z);
+                steps.push({ from: { x: figure.x, z: figure.z }, to: footing, lean: aside ? Math.sign(footing.x * figure.z - footing.z * figure.x) : 0 });
+                figure.x = footing.x;
+                figure.z = footing.z;
+            }
+            return { figure, steps };
+        };
+        const at = (degrees, range) => [Math.sin(degrees * DEG) * range, -Math.cos(degrees * DEG) * range];
+
+        test('FROM EVERY SIDE IT COMES ALL THE WAY: walked in from each degree of the circle, in the dark, not one is left standing behind a thing', () => {
+            const stopped = [];
+            for (let degrees = -180; degrees < 180; degrees++) {
+                for (const range of [30, 20.3]) {
+                    const { figure, steps } = walkIn(...at(degrees, range));
+                    if (W.rangeOf(figure) >= C.figure.reach) stopped.push(`${degrees} from ${range}: ${W.rangeOf(figure).toFixed(2)} m off`);
+                    let aside = 0;
+                    for (const step of steps) {
+                        // One step, no longer than a step, onto ground it can stand on.
+                        expect(Math.hypot(step.to.x - step.from.x, step.to.z - step.from.z)).toBeLessThanOrEqual(C.watch.step + 1e-9);
+                        expect(W.inThePlace(step.to.x, step.to.z, C, woods)).toBe(false);
+                        if (step.lean) aside += 1;
+                        // A step to the side is square to the line to the
+                        // seat, so it costs a hand's breadth and no more.
+                        const gain = Math.hypot(step.to.x, step.to.z) - Math.hypot(step.from.x, step.from.z);
+                        expect(gain).toBeLessThan(0.2);
+                        if (step.lean) expect((step.to.x - step.from.x) * step.from.x + (step.to.z - step.from.z) * step.from.z).toBeCloseTo(0, 9);
+                    }
+                    // It is a way round, not a walk round the camp.
+                    expect(aside).toBeLessThanOrEqual(4);
+                    expect(steps.length).toBeLessThan(range / C.watch.step + 10);
+                }
+            }
+            expect(stopped).toEqual([]);
+        });
+
+        test('STRAIGHT BEHIND THE TENT IT GOES ROUND IT: to the side, once, and then in along the cloth, never under it', () => {
+            const tent = woods.tent;
+            const sides = new Set();
+            for (const seed of [1009, 1010, 8928, 16847]) {
+                const { figure, steps } = walkIn(0, 9, seed);
+                expect(W.rangeOf(figure)).toBeLessThan(C.figure.reach);
+                const aside = steps.filter((step) => step.lean);
+                expect(aside.length).toBeGreaterThanOrEqual(1);
+                expect(aside.length).toBeLessThanOrEqual(2);
+                // It was at the tent's back when it turned aside.
+                expect(aside[0].from.z).toBeGreaterThan(tent.z + tent.halfLength);
+                expect(aside[0].from.z).toBeLessThan(tent.z + tent.halfLength + C.watch.step);
+                // One side, all the way.
+                expect(new Set(aside.map((step) => step.lean)).size).toBe(1);
+                sides.add(aside[0].lean);
+                for (const step of steps) expect(tentHeightAt(step.to.x, step.to.z, tent)).toBe(0);
+                // Past the tent it is beside it, not through it.
+                const beside = steps.filter((step) => Math.abs(step.to.z - tent.z) < tent.halfLength);
+                expect(beside.length).toBeGreaterThanOrEqual(2);
+                for (const step of beside) expect(Math.abs(step.to.x)).toBeGreaterThan(tent.halfWidth);
+            }
+            // Dead center is as near by either side, and each has its own.
+            expect([...sides].sort()).toEqual([-1, 1]);
+        });
+
+        test('IT TAKES THE SHORTER WAY, AND NEVER STEPS TO AND FRO BEHIND A THING', () => {
+            const tent = woods.tent;
+            const back = tent.z + tent.halfLength + 0.2;
+            const stand = (x, seed = 1009) => ({ ...W.createWatcher(0, 0, seed), state: 'coming', x, z: back });
+            // Off the middle, it goes the way it is already off.
+            const left = W.footingRound(stand(-0.3), [], C, woods);
+            const right = W.footingRound(stand(0.3), [], C, woods);
+            expect(Math.sign(left.x - -0.3)).toBe(-1);
+            expect(Math.sign(right.x - 0.3)).toBe(1);
+            // (Nearer the corner there is a step in past it, and so nothing
+            // to go round.)
+            expect(W.footingRound(stand(0.7), [], C, woods)).toBe(null);
+            expect(W.footingFor(stand(0.7), [], C, woods, C.watch.touch)).not.toBe(null);
+            // A step to the side: square to the line to the seat, a whole step.
+            for (const [from, to] of [[stand(-0.3), left], [stand(0.3), right]]) {
+                expect(Math.hypot(to.x - from.x, to.z - from.z)).toBeCloseTo(C.watch.step, 9);
+                expect((to.x - from.x) * from.x + (to.z - from.z) * from.z).toBeCloseTo(0, 9);
+            }
+            // Where the two ways are as short, in whole steps, it is its
+            // own seed that says which: they do not all file round one end.
+            const odd = W.footingRound(stand(0.15, 1009), [], C, woods);
+            const even = W.footingRound(stand(0.15, 1010), [], C, woods);
+            expect(Math.sign(odd.x - 0.15)).toBe(-Math.sign(even.x - 0.15));
+            // AND IT NEVER TURNS BACK. Walked all the way in from behind
+            // the tent, from anywhere along its back wall and for either
+            // seed: every step it takes to the side is to the same side,
+            // they are few, and then it is past and comes on in. (It has no
+            // memory of the side it took, and needs none: a step that way
+            // leaves that way shorter.)
+            for (const seed of [1009, 1010]) {
+                for (let x = -0.6; x <= 0.601; x += 0.15) {
+                    const figure = stand(x, seed);
+                    const sides = [];
+                    let steps = 0;
+                    for (; steps < 60; steps++) {
+                        const before = Math.hypot(figure.x, figure.z);
+                        const next = W.footingFor(figure, [], C, woods, C.watch.touch);
+                        if (!next) break;
+                        if (Math.hypot(next.x, next.z) >= before) sides.push(Math.sign(next.x * figure.z - next.z * figure.x));
+                        figure.x = next.x;
+                        figure.z = next.z;
+                    }
+                    expect(new Set(sides).size).toBeLessThanOrEqual(1);
+                    expect(sides.length).toBeLessThanOrEqual(3);
+                    expect(Math.hypot(figure.x, figure.z)).toBeLessThan(C.watch.touch + C.watch.step);
+                    expect(steps).toBeLessThan(20);
+                }
+            }
+        });
+
+        test('IT IS THE PLACE THAT IS GONE ROUND, NOT ONE OF THEM: with another in its way it waits, as it always did', () => {
+            const open = { trunks: [], tent: null };
+            const figure = { ...W.createWatcher(0, 0, 1), state: 'coming', x: 0, z: 6 };
+            // Three of them shoulder to shoulder across its way.
+            const row = [-1, 0, 1].map((k, i) => ({ ...W.createWatcher(i + 1, 0, 2), state: 'coming', x: k * 0.8, z: 6 - C.watch.step }));
+            expect(W.footingFor(figure, [figure, ...row], C, open, 1.2)).toBe(null);
+            expect(W.footingRound(figure, [figure, ...row], C, open)).toBe(null);
+            // And with the way open there is nothing to go round.
+            expect(W.footingRound(figure, [figure], C, open)).toBe(null);
+            // One of them standing where the step to the side would land:
+            // it waits for that too.
+            const behind = { ...W.createWatcher(0, 0, 1009), state: 'coming', x: 0.3, z: woods.tent.z + woods.tent.halfLength + 0.2 };
+            const free = W.footingRound(behind, [behind], C, woods);
+            const inWay = { ...W.createWatcher(9, 0, 3), state: 'coming', x: free.x, z: free.z };
+            expect(W.footingRound(behind, [behind, inWay], C, woods)).toBe(null);
+        });
+
+        test('OVER WHOLE NIGHTS WITH NO LIGHT AT ALL, the first of every night reaches the seat: none is lost behind the camp', () => {
+            const away = () => ({ yaw: 0, pitch: 1, act: false });
+            for (let seed = 1; seed <= 24; seed++) {
+                const night = runNight(seed, 90, () => {}, { visitor: away, fuel: 0 });
+                expect(`${seed}: ${night.phase}`).toBe(`${seed}: lost`);
+            }
+        });
     });
 });
 

@@ -721,9 +721,22 @@ describe('the figure, on the page', () => {
         await boot({ search: '?seed=47&lesson=off&stare=off' });
         dom.el('begin-silent-btn').click();
         until(() => S().night.figures.length === 1 && figure().steps >= 2, 45, 'the first of them is walking');
-        // Past whatever the cues last said.
+        // Past whatever the cues last said: until the line has been empty
+        // long enough that the next thing is said at once. (A step heard
+        // with the view turned away is said too, and when that falls
+        // depends on where this night's first one came from, which moved
+        // when they stopped coming from behind the tent, 2026-12-19. A
+        // plain wait here was right by luck.)
         aimAwayFromFigure();
-        wait(CONFIG.cues.every + 0.5);
+        let quiet = false;
+        for (let tries = 0; tries < 8 && !quiet; tries++) {
+            until(() => S().status === '', 8, 'the line emptied');
+            // The line empties 2.5 s after it speaks, and speaks again
+            // no sooner than `every` after that.
+            wait(CONFIG.cues.every - 2.5 + 0.2);
+            quiet = S().status === '';
+        }
+        expect(quiet).toBe(true);
         aimAtFigure();
         tick(2);
         expect(S().status).toBe(W.status.held);

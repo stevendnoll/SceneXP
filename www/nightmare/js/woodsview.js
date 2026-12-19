@@ -1,7 +1,8 @@
 // © 2026 Continuum Commerce LLC. MIT licensed.
 /**
- * woodsview.js - the place, drawn: the ground, the trees, the tent's cloth
- * and the woodpile. (Everything else in the camp is campview.js's.)
+ * woodsview.js - the place, drawn: the ground, the trees, the deep woods
+ * behind them, the tent's cloth and the woodpile. (Everything else in the
+ * camp is campview.js's.)
  *
  * EVERYTHING HERE IS DRAWN FROM woods.js's RECORDS, the same ones the rule
  * of light tests its sightlines against, so a trunk that is seen is a trunk
@@ -187,6 +188,127 @@ export function litterPixels(G, seed) {
     return data;
 }
 
+/**
+ * THE DEEP WOODS, PAINTED (config `woods.deep`, Steve 2026-12-19: "fill in
+ * the distant background with a thick canopy/forest"): `texels[0]` by
+ * `texels[1]` RGBA bytes, its first row the ground. Bare trees in the bark's
+ * own color, hundreds of them one behind another: the far ones smaller and
+ * darker and painted first, so the near ones stand in front of them. Solid
+ * low down, where trunk is behind trunk, and lace at the top, where it is
+ * limbs against the sky. Where nothing is painted the alpha is 0.
+ *
+ * IT GOES ROUND: a tree that leaves one side comes in at the other, so the
+ * picture has no seam where it meets itself. Made in code, so nothing is
+ * downloaded, and the same every time for the same seed.
+ */
+export function deepWoodsPixels(D, bark) {
+    const [wide, tall] = D.texels;
+    const data = new Uint8Array(wide * tall * 4);
+    // A texel in meters, side to side and bottom to top.
+    const across = (2 * Math.PI * D.radius / D.repeat) / wide;
+    const up = D.height / tall;
+    const rgb = [(bark >> 16) & 255, (bark >> 8) & 255, bark & 255];
+    const put = (x, y, tone) => {
+        if (y < 0 || y >= tall) return;
+        const o = (y * wide + (((x % wide) + wide) % wide)) * 4;
+        data[o] = rgb[0] * tone;
+        data[o + 1] = rgb[1] * tone;
+        data[o + 2] = rgb[2] * tone;
+        data[o + 3] = 255;
+    };
+    const between = ([least, most], k) => least + (most - least) * k;
+
+    // The undergrowth: a ragged band along the ground, darkest of all, so
+    // no sky is seen under the trees.
+    const random = seeded(D.seed);
+    let brush = between(D.brush, random());
+    for (let x = 0; x < wide; x++) {
+        brush = Math.max(D.brush[0], Math.min(D.brush[1], brush + (random() - 0.5) * 0.5));
+        // (Coming back to where it began, so the band has no step in it.)
+        const home = x > wide - 64 ? (x - (wide - 64)) / 64 : 0;
+        const top = (brush * (1 - home) + D.brush[0] * home + (x < 64 ? (D.brush[0] - brush) * (1 - x / 64) : 0)) / up;
+        // Ragged: a bush here and there stands above the rest.
+        const bush = top + (random() < 0.3 ? random() * random() * 1.8 / up : 0);
+        for (let y = 0; y <= bush; y++) put(x, y, D.tone[0] * (0.85 + random() * 0.3));
+    }
+
+    // The trees, the farthest first.
+    const trees = [];
+    for (let i = 0; i < D.trees; i++) {
+        // More of them far than near: a wood is deeper than it is wide.
+        const depth = random() ** D.far;
+        trees.push({ x: random() * wide * across, depth, tall: between(D.tall, random()), girth: between(D.girth, random()), seed: Math.floor(random() * 1e9) });
+    }
+    trees.sort((a, b) => a.depth - b.depth);
+    for (const tree of trees) {
+        const own = seeded(tree.seed);
+        const size = between(D.scale, tree.depth);
+        const tone = between(D.tone, tree.depth);
+        /** A limb from (x, y), in meters, leaning `lean` off straight up. */
+        const limb = (x, y, lean, reach, girth, forks) => {
+            // No limb is cut off by the top of the picture: it stops short
+            // of it, so the wall has no edge to it.
+            const length = Math.min(reach, (D.height - D.clear - y) / Math.max(0.2, Math.cos(lean)));
+            if (length <= 0) return;
+            const dx = Math.sin(lean) * length;
+            const dy = Math.cos(lean) * length;
+            const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx) / across, Math.abs(dy) / up)));
+            for (let i = 0; i <= steps; i++) {
+                const k = i / steps;
+                const half = Math.max(0.5, girth * (1 - (1 - D.taper) * k) / across / 2);
+                const middle = (x + dx * k) / across;
+                const from = Math.round(middle - half);
+                const to = Math.max(from, Math.round(middle + half) - 1);
+                const shade = tone * (0.9 + own() * 0.14);
+                for (let c = from; c <= to; c++) put(c, Math.round((y + dy * k) / up), shade);
+            }
+            const thinner = girth * D.taper;
+            if (forks <= 0 || thinner < D.twig) return;
+            const count = 2 + (own() < D.third ? 1 : 0);
+            for (let j = 0; j < count; j++) {
+                // To one side and the other, and a third up the middle.
+                const side = j === 0 ? -1 : j === 1 ? 1 : (own() - 0.5);
+                limb(x + dx, y + dy, lean * 0.5 + side * between(D.spread, own()), length * between(D.length, own()), thinner * (0.8 + own() * 0.2), forks - 1);
+            }
+        };
+        const height = tree.tall * size;
+        limb(tree.x, 0, (own() * 2 - 1) * D.lean, height * between(D.trunk, own()), tree.girth * size, D.forks);
+    }
+    return data;
+}
+
+/**
+ * The wall the deep woods are painted on, as `{ position, normal, uv,
+ * index, triangles }`: `sides` flat pieces round the seat, `radius` out,
+ * from the ground to `height`, EVERY ONE FACING IN. The picture goes round
+ * `repeat` times, by the wall's own coordinates and not by the texture's
+ * repeat, so anything that reads the geometry (the preview) lays it the
+ * way the page does.
+ */
+export function deepWoodsArrays(D) {
+    const position = new Float32Array((D.sides + 1) * 2 * 3);
+    const normal = new Float32Array((D.sides + 1) * 2 * 3);
+    const uv = new Float32Array((D.sides + 1) * 2 * 2);
+    const index = [];
+    for (let i = 0; i <= D.sides; i++) {
+        const a = (i / D.sides) * Math.PI * 2;
+        const x = Math.sin(a);
+        const z = -Math.cos(a);
+        for (const [k, y] of [[0, 0], [1, D.height]]) {
+            const v = i * 2 + k;
+            position.set([x * D.radius, y, z * D.radius], v * 3);
+            normal.set([-x, 0, -z], v * 3);
+            uv.set([(i / D.sides) * D.repeat, k], v * 2);
+        }
+        if (i < D.sides) {
+            const low = i * 2;
+            // Wound to face the seat.
+            index.push(low, low + 2, low + 1, low + 1, low + 2, low + 3);
+        }
+    }
+    return { position, normal, uv, index, triangles: index.length / 3 };
+}
+
 /** One log, lying along its own y axis, as a geometry: the pile's, and the
  *  one in the hand (handview.js). Its bark and its sawn ends are colors in
  *  its corners (camp.js), so whatever draws it draws it white. */
@@ -201,7 +323,8 @@ function matte(color, extra = {}) {
 
 /**
  * The place in the scene. `woods` is woods.js `buildWoods`'s. Returns
- * `{ group, ground, trees, tent, woodpile, setLogs, logs, triangles }`:
+ * `{ group, ground, trees, deep, tent, woodpile, setLogs, logs, triangles }`:
+ * `deep` is the wall of woods past the last trunk,
  * `setLogs(n)` draws that many logs in the pile, `logs()` says how many
  * that is, and `triangles` is how many the trees come to, for the budget.
  */
@@ -266,6 +389,22 @@ export function createWoodsView(scene, config, woods) {
         }
     }
 
+    // The deep woods: a wall of them past the last trunk, all the way
+    // round. Drawn with the trees, so where it is painted it hides the
+    // stars and the sky, and where it is not they are seen through it.
+    const D = W.deep;
+    const painted = new THREE.DataTexture(deepWoodsPixels(D, W.bark), D.texels[0], D.texels[1]);
+    painted.wrapS = THREE.RepeatWrapping;
+    painted.colorSpace = THREE.SRGBColorSpace;
+    painted.magFilter = THREE.LinearFilter;
+    painted.minFilter = THREE.LinearMipmapLinearFilter;
+    painted.generateMipmaps = true;
+    painted.needsUpdate = true;
+    const deep = new THREE.Mesh(geometryOf(deepWoodsArrays(D)), matte(0xffffff, { map: painted, alphaTest: D.cutout }));
+    deep.name = 'deep-woods';
+    deep.frustumCulled = false;
+    group.add(deep);
+
     // The tent.
     const T = config.camp.tent;
     const cloth = tentArrays(woods.tent);
@@ -322,5 +461,5 @@ export function createWoodsView(scene, config, woods) {
     }
 
     scene.add(group);
-    return { group, ground, trees, tent, woodpile, setLogs, logs: () => drawn, triangles };
+    return { group, ground, trees, deep, tent, woodpile, setLogs, logs: () => drawn, triangles };
 }

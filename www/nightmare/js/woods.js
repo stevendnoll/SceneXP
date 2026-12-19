@@ -79,6 +79,43 @@ export function tentHeightAt(x, z, tent) {
     return tent.ridge * (1 - Math.abs(across) / tent.halfWidth);
 }
 
+/** The least turn between two bearings, in radians, 0 to PI. */
+export function turnBetween(a, b) {
+    const turn = Math.PI * 2;
+    const d = (((a - b) % turn) + turn) % turn;
+    return d > Math.PI ? turn - d : d;
+}
+
+/**
+ * The part of the circle the tent stands in, as the seat has it: the
+ * `bearing` of its middle and the `half` angle its floor takes up either
+ * side of that, or null where there is no tent. Anything farther off than
+ * the tent and inside that span has the cloth between it and the seat, and
+ * is seen, if at all, over the ridge.
+ */
+export function tentSpan(tent) {
+    if (!tent) return null;
+    const bearing = bearingOf(tent.x, tent.z);
+    let half = 0;
+    for (const along of [-tent.halfLength, tent.halfLength]) {
+        for (const across of [-tent.halfWidth, tent.halfWidth]) {
+            const x = tent.x + tent.along.x * along + tent.across.x * across;
+            const z = tent.z + tent.along.z * along + tent.across.z * across;
+            half = Math.max(half, turnBetween(bearingOf(x, z), bearing));
+        }
+    }
+    return { bearing, half };
+}
+
+/**
+ * Whether the tent is in the way of a bearing: whether that line from the
+ * seat crosses its floor, or passes within `clear` radians of doing so.
+ */
+export function behindTent(bearing, tent, clear = 0) {
+    const span = tentSpan(tent);
+    return Boolean(span) && turnBetween(bearing, span.bearing) < span.half + clear;
+}
+
 /** How many places along a line the tent is tested at. Its floor is a
  *  little over two meters, so on a line of any length in the camp these are
  *  never more than a hand apart across it. */

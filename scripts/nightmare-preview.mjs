@@ -44,6 +44,14 @@
  *   nearer.png       the nearer it has come, the worse it is to find
  *                    (2026-12-19): one of them under the flashlight from
  *                    24 m in to 3.4 m, in a pose it takes at each
+ *   hand.png         the arm that puts the log on (2026-12-19), as far out
+ *   hand-tall.png    as the hold has it, from the view a visitor feeding
+ *                    the fire has, looking lower, and by a low and a full
+ *                    fire; and on a phone held upright
+ *   woods.png        how deep the woods look (2026-12-19): the tree line at
+ *   woods-tall.png   dusk ahead, to the left, behind and looking up, with
+ *                    dusk half gone, at night, in lightning and in the
+ *                    morning; and on a phone held upright
  *   tallest.png      the tallest one (2026-12-19): beside a tall one and a
  *                    small one, coming nearer, and the glimpse at the loss
  *                    as a small one, a tall one and the tallest get it
@@ -419,6 +427,32 @@ async function drawDusk(world) {
     console.log(`dusk: home at dusk, behind at dusk, half gone, night (the flashlight on in all four), then the brightness check at its least, its start, half way up and its most -> ${file}`);
 }
 
+// ---- woods.png -------------------------------------------------------------------
+
+/** How deep the woods look (2026-12-19): the tree line, all the way round
+ *  and at every hour it is seen by. */
+async function drawWoods(world) {
+    const H = 420;
+    const w = Math.round(H * WIDE);
+    const home = { ...frameOf(world, 'home'), fuel: C.fuel.start, torch: true, figures: [] };
+    const level = { ...home, pitch: 6 * DEG };
+    const cells = [
+        { ...level, dusk: 1 },
+        { ...level, dusk: 1, yaw: -90 * DEG },
+        { ...level, dusk: 1, yaw: 150 * DEG },
+        { ...level, dusk: 1, yaw: 60 * DEG, pitch: 24 * DEG },
+        { ...level, dusk: 0.5 },
+        { ...level, dusk: 0 },
+        { ...level, dusk: 0, flash: true },
+        { ...level, dusk: 0, morning: 1, torch: false }
+    ].map((frame) => shoot(world, frame, w, H));
+    const file = await writeSheet('woods.png', cells, w, H, 2);
+    const tw = Math.round(640 * TALL);
+    const tall = [{ ...level, dusk: 1 }, { ...level, dusk: 0, flash: true }].map((frame) => shoot(world, frame, tw, 640));
+    const other = await writeSheet('woods-tall.png', tall, tw, 640, 2);
+    console.log(`woods: dusk ahead, to the left / behind, up to the right / dusk half gone, night / lightning, morning -> ${file}, and upright at dusk and in lightning -> ${other}`);
+}
+
 // ---- play.png --------------------------------------------------------------------
 
 /** What a visitor can do about them, and the two endings (2026-12-13). */
@@ -623,6 +657,37 @@ async function drawTallest(world) {
     console.log(`tallest: a tall one with a small one and the tallest either side of it at 9 m, the tallest at ${coming.map(([range, pose]) => `${range} m (${pose})`).join(', ')} / the tallest at 5.5 m with the view level, then the glimpse of a small one, of a tall one, of the tallest -> ${file}`);
 }
 
+// ---- hand.png --------------------------------------------------------------------
+
+/** The arm that puts the log on, as far out as the hold has it, from the
+ *  view a visitor feeding the fire has, and from a little off it. */
+async function drawHand(world) {
+    const H = 420;
+    const w = Math.round(H * WIDE);
+    const home = { ...frameOf(world, 'home'), fuel: 0.35, torch: true, dusk: 0, figures: [] };
+    const aim = { ...home, yaw: 0, pitch: -24 * DEG };
+    const cells = [
+        // From home, which is where a visitor who has not looked down is.
+        { ...home, hand: 1 },
+        { ...aim, hand: 0.6 },
+        { ...aim, hand: 0.85 },
+        { ...aim, hand: 1 },
+        // Looking lower, and a little to the left, which is where most of
+        // the arm is.
+        { ...aim, pitch: -40 * DEG, hand: 1 },
+        { ...aim, yaw: -14 * DEG, pitch: -34 * DEG, hand: 1 },
+        // By a fire that is nearly out, and one that is full.
+        { ...aim, fuel: 0.04, hand: 1 },
+        { ...aim, fuel: 1, hand: 1 }
+    ].map((frame) => shoot(world, frame, w, H));
+    const file = await writeSheet('hand.png', cells, w, H, 2);
+    // And on a phone held upright.
+    const tw = Math.round(640 * TALL);
+    const tall = [{ ...home, hand: 1 }, { ...aim, hand: 1 }].map((frame) => shoot(world, frame, tw, 640));
+    const other = await writeSheet('hand-tall.png', tall, tw, 640, 2);
+    console.log(`hand: all the way out from home, the hold at 0.6 / 0.85, 1 / looking lower, lower and left / a fire nearly out, a full one -> ${file}, and upright from home and at the fire -> ${other}`);
+}
+
 // ---- camp.png --------------------------------------------------------------------
 
 async function drawCamp(world) {
@@ -758,6 +823,8 @@ if (want('proof')) {
 if (want('camp')) await drawCamp(world);
 if (want('nearer')) await drawNearer(world);
 if (want('tallest')) await drawTallest(world);
+if (want('hand')) await drawHand(world);
+if (want('woods')) await drawWoods(world);
 if (want('night')) await drawNight(world);
 if (want('air')) await drawAir(world);
 if (want('dusk')) await drawDusk(world);

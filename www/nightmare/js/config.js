@@ -215,31 +215,70 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     // THE HAND THAT PUTS THE LOG ON (handview.js, 2026-12-13). Until now a
     // ring filled and the fire grew: nobody was seen to do anything. The
     // flashlight is in the right hand, so it is the LEFT that feeds the
-    // fire: a sleeve and a hand holding a log, reaching from `rest` (low
-    // on the visitor's left, and hidden there) to `over` as the hold goes
-    // on, both in the world's own meters. The fire is farther off than an
-    // arm is long, so the hold ends with a toss: the log leaves the hand
-    // and falls to the flames over `toss` seconds, rising `arc` on the
-    // way. Let go early and the hand goes back, over `back` seconds, with
-    // the log still in it. `anchor` is where the sleeve comes from: the
-    // visitor's own side, under every view.
+    // fire: an arm in a sleeve and a hand holding a log, the wrist going
+    // from `rest` (low on the visitor's left, and hidden there) to `over`
+    // as the hold goes on, both in the world's own meters. The fire is
+    // farther off than an arm is long, so the hold ends with a toss: the
+    // log leaves the hand and falls to the flames over `toss` seconds,
+    // rising `arc` on the way. Let go early and the hand goes back, over
+    // `back` seconds, with the log still in it.
+    //
+    // AN ARM, AND NOT A POLE (Steve, 2026-12-19: "It's a little too long
+    // and straight"). It was one tube a meter long from the visitor's side.
+    // Now it hangs from `shoulder`, which is beside the eye and a hand
+    // below it, and is an `upper` arm and a `fore` arm of a person's own
+    // lengths, bent at an elbow that hangs the way `elbow` points: down and
+    // out. `lean` is how far the shoulder comes forward as the arm goes
+    // out, since anybody leans in to reach a fire. `over` is inside what
+    // that arm reaches with the elbow still bent (tests/nightmare-stage).
+    // `wrist` is how far the hand turns from the forearm's line toward the
+    // fire, 0 to 1, `under` how far below the wrist's own line the log's
+    // middle is held, and `grip` how far along the palm. `hold` is how far
+    // from the log's own middle it is held, in meters toward the end that
+    // is nearer the visitor: held by its middle, half of it lay across the
+    // fire it was going on.
     hand: {
-        anchor: { x: -0.3, y: 0.8, z: 0.02 },
-        rest: { x: -0.36, y: 0.52, z: -0.3 },
-        over: { x: -0.1, y: 0.8, z: -0.95 },
-        lift: 0.06,
-        sleeve: { radius: [0.055, 0.04], color: 0x2a2f38 },
-        palm: { width: 0.085, thick: 0.034, length: 0.105, color: 0xb98d6e },
+        shoulder: { x: -0.2, y: 0.93, z: 0.05 },
+        lean: { x: 0, y: -0.03, z: -0.1 },
+        rest: { x: -0.3, y: 0.62, z: -0.18 },
+        over: { x: -0.05, y: 0.9, z: -0.5 },
+        lift: 0.03,
+        upper: 0.3,
+        fore: 0.27,
+        elbow: { x: -0.9, y: -0.4, z: 0.1 },
+        wrist: 0.5,
+        under: 0.075,
+        grip: 0.75,
+        hold: 0.11,
+        // The sleeve: its radius at the shoulder, the elbow and the wrist,
+        // and the cuff it ends in. It begins `back` meters behind the
+        // shoulder, which is behind the eye: an arm that ended at its
+        // shoulder showed its cut end to a visitor looking down and left.
+        sleeve: { radius: [0.055, 0.047, 0.035], sides: 7, back: 0.25, color: 0x2a2f38, worn: 0.07, cuff: { length: 0.03, radius: 0.04, color: 0x3d444f } },
+        palm: { width: 0.085, thick: 0.03, length: 0.095, color: 0xb98d6e, worn: 0.05 },
+        // Four fingers, from the one beside the thumb: how far round the
+        // log each goes, in radians from straight over it, and how wide
+        // and thick each is. Every other one is cut `shade` darker, so
+        // four fingers are told apart at the size they are seen.
+        fingers: { reach: [1.5, 1.62, 1.55, 1.36], width: [0.018, 0.018, 0.017, 0.015], thick: [0.019, 0.019, 0.018, 0.016], shade: 0.14 },
+        // The thumb's middle line, in the palm's own width, thickness and
+        // length, and its radius along it.
+        thumb: { path: [[-0.34, -0.05, 0.16], [-0.63, -0.12, 0.48], [-0.73, -0.2, 0.82], [-0.69, -0.52, 1.1]], radius: [0.0125, 0.012, 0.011, 0.009] },
         back: 0.35,
-        toss: 0.4,
-        arc: 0.25,
+        toss: 0.5,
+        arc: 0.3,
         // How much of its own color each part shows by the fire's glow,
         // and how little with the fire out. The hand is over the fire and
         // seen from above, so no light of the scene's reaches the side
         // that is looked at: the first preview was a black shape. `warm`
         // is how far that glow is the fire's own color, as the woodpile
         // beside it is lit: untinted, the log was a gray plank.
-        glow: { sleeve: 1.5, palm: 0.9, log: 1.7, least: 0.12, warm: 0.7 }
+        glow: { sleeve: 2.4, palm: 1, log: 1.5, least: 0.12, warm: 0.7 },
+        // And the shape it has by that glow (handview.js `formOf`): every
+        // face shows `base` of its color, and up to `fire` more as it is
+        // turned to the fire and `sky` more as it is turned up. With one
+        // flat glow the whole arm was one flat stripe.
+        form: { base: 0.72, fire: 0.6, sky: 0.3 }
     },
 
     // LOOKING ROUND (look.js, TASKS N1). The view turns all the way round
@@ -326,6 +365,34 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         },
         sides: [7, 5, 4, 3, 3],
         bark: 0x74695c,
+        // THE DEEP WOODS (woodsview.js, Steve 2026-12-19: "fill in the
+        // distant background with a thick canopy/forest"). Past the last
+        // trunk the sky came down between a few bare poles to a flat line
+        // where the ground stops. Now the woods go on: a wall of them, all
+        // the way round, standing `radius` meters out and `height` tall.
+        //
+        // IT IS A PICTURE OF TREES AND NOT TREES. The seat never moves, so
+        // nothing out there is ever seen from another side, and a phone is
+        // at its budget with the trees it has (tests/nightmare-budget).
+        // It is painted once, in code, `texels` across and up, and goes
+        // round `repeat` times: `trees` of them, the far ones smaller and
+        // darker (`scale`, `tone`) and more of them far than near (`far`),
+        // over `brush` meters of undergrowth.
+        // Each is a trunk of `girth` meters to `trunk` of its `tall`
+        // meters, then limbs that fork `forks` times, `spread` radians
+        // apart, each `length` and `taper` of the one it left, and none
+        // nearer the top of the picture than `clear` meters, so the wall
+        // has no edge. Where it is not painted the sky and the stars are
+        // seen through it (`cutout`).
+        //
+        // IT IS NO PART OF THE RULE OF LIGHT. Nothing begins out there,
+        // nothing hides behind it and no beam reaches it.
+        deep: {
+            radius: 74, height: 34, clear: 0.6, sides: 48, repeat: 2, texels: [2048, 256], seed: 7411, cutout: 0.4,
+            trees: 1300, far: 1.7, tall: [15, 28], girth: [0.3, 0.8], scale: [0.55, 1], tone: [0.4, 1],
+            trunk: [0.3, 0.5], lean: 0.05, forks: 5, third: 0.4, spread: [0.2, 0.62], length: [0.52, 0.8], taper: 0.64, twig: 0.07,
+            brush: [1.2, 3]
+        },
         ground: { radius: 90, color: 0x6e5a3c, litter: [0x7a6442, 0x5d4a30, 0x8a7048, 0x4f3f2a], repeat: 46 }
     },
 
@@ -1155,6 +1222,16 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         apart: 0.9,
         firePit: 0.9,
         veer: [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05],
+        // THE TENT AND THE CAMP ARE GONE ROUND, AND NOT COME THROUGH (Steve,
+        // 2026-12-19: figures "from the other side of the tent usually get
+        // blocked by the tent"). Nobody begins on a line from the seat the
+        // tent is in the way of, or within `tentClear` of one: out there
+        // the cloth hides all of it and stops the beam. And one that has no
+        // step toward the seat because of a thing in the camp steps to the
+        // side, looking `round` steps ahead for the shorter way past it
+        // (watchers.js `footingRound`).
+        tentClear: 8 * DEG,
+        round: 8,
         // THE FIRST OF THEM BEGINS NEARER, `first` meters out and not
         // `from` (Steve, 2026-12-13: "it currently takes too long for the
         // first figure to show up, I'm worried people will quit the game

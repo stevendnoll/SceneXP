@@ -74,6 +74,21 @@
  * and a figure the light does nothing to unteaches it. So one of them is
  * in the woods only from the moment it is coming.
  *
+ * NOBODY COMES FROM BEHIND THE TENT, AND NOBODY IS STOPPED BY THE CAMP
+ * (Steve, 2026-12-19: "figures/monsters that walk from the other side of
+ * the tent usually get blocked by the tent"). Two faults, and he had met
+ * both. The first of every night was sent from straight behind the seat,
+ * which is where the tent is, so the first thing a visitor was told to
+ * find was a thing the cloth hid and the beam could not reach. And one
+ * that walked up to the tent's back wall had no step: every veer it knew
+ * landed it nearer the seat, and so in the tent. It stood there, unseen,
+ * for the rest of the night. Now no arrival is on a line the tent is in
+ * the way of (`arrivalFor`, woods.js `behindTent`), and one with no step
+ * toward the seat because of a thing that never moves (the tent, the
+ * fire, the woodpile, the pack, a trunk) goes round it, a step at a time,
+ * by the shorter way (`footingRound`). One of THEM in its way it still
+ * waits for.
+ *
  * AND TWO THINGS THAT ARE ONLY SEEN (TASKS N8). One whose step lands it
  * behind a trunk LOOKS ROUND IT (`leanFor`), and the light on it is asked
  * about where it leans, so a head put out into the beam is a step it does
@@ -82,7 +97,7 @@
  * has turned its back.
  */
 
-import { standable, bearingOf, blocked } from './woods.min.js';
+import { standable, bearingOf, blocked, behindTent, turnBetween } from './woods.min.js';
 import { figurePoints } from './light.min.js';
 
 /** A figure, not yet in the woods. It arrives at `at` seconds. `kind` is
@@ -135,12 +150,18 @@ export function rangeOf(figure) {
     return Math.hypot(figure.x, figure.z);
 }
 
+/** Whether a ground spot is taken up by the place itself: a trunk, the
+ *  tent, a thing in the camp, or the fire. None of these ever moves. */
+export function inThePlace(x, z, C, woods) {
+    const W = C.watch;
+    return !standable(x, z, woods, W.margin) || Math.hypot(x - C.fire.at.x, z - C.fire.at.z) < W.firePit;
+}
+
 /** Whether a ground spot is free to stand on for `figure`: clear of the
  *  trunks and the tent, the fire, and every other figure in the woods. */
 export function clearAt(x, z, figure, others, C, woods) {
     const W = C.watch;
-    if (!standable(x, z, woods, W.margin)) return false;
-    if (Math.hypot(x - C.fire.at.x, z - C.fire.at.z) < W.firePit) return false;
+    if (inThePlace(x, z, C, woods)) return false;
     for (const other of others) {
         if (other === figure || other.state === 'waiting') continue;
         if (Math.hypot(x - other.x, z - other.z) < W.apart) return false;
@@ -148,31 +169,108 @@ export function clearAt(x, z, figure, others, C, woods) {
     return true;
 }
 
+/** One step toward the seat from `from`, eased round whatever is in the
+ *  way by trying each veer in turn: the first that lands nearer the seat
+ *  on ground `free(x, z)` allows, or null. */
+function stepIn(from, W, free) {
+    const range = Math.hypot(from.x, from.z);
+    if (range <= 0) return null;
+    const ux = -from.x / range;
+    const uz = -from.z / range;
+    for (const veer of W.veer) {
+        const c = Math.cos(veer);
+        const s = Math.sin(veer);
+        const x = from.x + (ux * c - uz * s) * W.step;
+        const z = from.z + (ux * s + uz * c) * W.step;
+        // Sideways is for getting round something, never for backing off.
+        if (Math.hypot(x, z) >= range) continue;
+        if (free(x, z)) return { x, z };
+    }
+    return null;
+}
+
+/** One step straight to the side from `from`, `way` 1 or -1: square to the
+ *  line to the seat, so it is along the back of whatever faces the seat. */
+function stepAside(from, W, way) {
+    const range = Math.hypot(from.x, from.z) || 1;
+    return { x: from.x - (from.z / range) * W.step * way, z: from.z + (from.x / range) * W.step * way };
+}
+
 /**
  * Where a figure's next step would land: one step toward the seat, eased
- * round whatever is in the way by trying each veer in turn. Null if it is
- * boxed in, or if the step would bring it inside `stopAt` meters.
+ * round whatever is in the way by trying each veer in turn, and failing
+ * that a step round a thing in the camp (`footingRound`). `{ x, z }`, or
+ * null if it is boxed in, or if the step would bring it inside `stopAt`
+ * meters.
  */
 export function footingFor(figure, others, C, woods, stopAt) {
     const W = C.watch;
     const range = rangeOf(figure);
     if (range <= 0) return null;
     // AT THE LINE IT STANDS. A step straight in would cross it, so there is
-    // no step: sideways is for getting round a trunk, and a figure that
+    // no step: sideways is for getting round a thing, and a figure that
     // sidled along the line would be circling the seat.
     if (range - W.step < stopAt) return null;
-    const ux = -figure.x / range;
-    const uz = -figure.z / range;
-    for (const veer of W.veer) {
-        const c = Math.cos(veer);
-        const s = Math.sin(veer);
-        const x = figure.x + (ux * c - uz * s) * W.step;
-        const z = figure.z + (ux * s + uz * c) * W.step;
-        // Sideways is for getting round something, never for backing off.
-        if (Math.hypot(x, z) >= range) continue;
-        if (clearAt(x, z, figure, others, C, woods)) return { x, z };
-    }
-    return null;
+    return stepIn(figure, W, (x, z) => clearAt(x, z, figure, others, C, woods)) || footingRound(figure, others, C, woods);
+}
+
+/**
+ * ROUND A THING IN THE CAMP. Where a figure goes that has no step toward
+ * the seat because the place itself is in its way: one step straight to
+ * the side, `{ x, z }`, toward whichever side it is past the thing in the
+ * fewest steps (it looks `watch.round` of them ahead).
+ *
+ * IT NEEDS NO MEMORY OF THE SIDE IT TOOK, and has none. A step taken to
+ * one side leaves that side a step shorter and the other a step longer, so
+ * it goes along a wall and never steps to and fro behind it. (It was given
+ * a memory at first. No test could tell it from none, 2026-12-19, because
+ * it never changed a step, and so it was taken out.)
+ *
+ * A SIDE LEADS ROUND ONLY IF IT LEADS NEARER: from there, walking in must
+ * bring it a whole step closer to the seat than it stands now. A thing
+ * with no way past it (a wall right round the seat, which the camp has
+ * none of) is not circled. It stands.
+ *
+ * NULL IF IT IS NOT THE PLACE THAT STOPS IT. One of them standing in its
+ * way is waited for, as it always was: they do not walk round each other
+ * to queue at the seat. Null too if neither side leads round, or if
+ * another of them stands where this step would land.
+ */
+export function footingRound(figure, others, C, woods) {
+    const W = C.watch;
+    const open = (x, z) => !inThePlace(x, z, C, woods);
+    if (stepIn(figure, W, open)) return null;
+    const nearer = rangeOf(figure) - W.step;
+    // Whether walking in from there brings it a step nearer than it is.
+    const leadsIn = (from) => {
+        let at = from;
+        for (let i = 0; i < W.round; i++) {
+            at = stepIn(at, W, open);
+            if (!at) return false;
+            if (Math.hypot(at.x, at.z) < nearer) return true;
+        }
+        return false;
+    };
+    // How many steps to that side before it is past the thing.
+    const stepsRound = (way) => {
+        let at = figure;
+        for (let k = 1; k <= W.round; k++) {
+            at = stepAside(at, W, way);
+            if (!open(at.x, at.z)) return Infinity;
+            if (leadsIn(at)) return k;
+        }
+        return Infinity;
+    };
+    const one = stepsRound(1);
+    const other = stepsRound(-1);
+    let way = 0;
+    if (one < other) way = 1;
+    else if (other < one) way = -1;
+    // As near by either side: each of them has its own.
+    else if (one < Infinity) way = figure.seed % 2 ? 1 : -1;
+    if (!way) return null;
+    const at = stepAside(figure, W, way);
+    return clearAt(at.x, at.z, figure, others, C, woods) ? at : null;
 }
 
 /**
@@ -220,13 +318,6 @@ export function footingAway(figure, others, C, woods) {
     return null;
 }
 
-/** The least turn between two bearings, in radians, 0 to PI. */
-function turnBetween(a, b) {
-    const turn = Math.PI * 2;
-    const d = (((a - b) % turn) + turn) % turn;
-    return d > Math.PI ? turn - d : d;
-}
-
 /**
  * How much room a bearing has from the figures already in the woods
  * (`here`): the turn to the nearest of them, a half turn at most, counted
@@ -254,6 +345,11 @@ export function roomAt(bearing, here, W) {
  * takes the widest gap and the full distance like any other. A CALLER
  * stands nearer than the rest begin (`caller.from`), since it is not
  * coming any closer and has to be found.
+ *
+ * NONE OF THEM BEGINS BEHIND THE TENT (2026-12-19): no place is taken on a
+ * line from the seat that the tent is in the way of, or within
+ * `tentClear` of one. The first still comes from behind, to one side of
+ * the tent or the other, where turning round finds it.
  */
 export function arrivalFor(figure, others, C, woods, rng, lightOn, dark) {
     const W = C.watch;
@@ -271,6 +367,7 @@ export function arrivalFor(figure, others, C, woods, rng, lightOn, dark) {
     // The most room first. (With nobody out there every place is as good.)
     tries.sort((a, b) => b.room - a.room);
     for (const one of tries) {
+        if (woods && behindTent(one.bearing, woods.tent, W.tentClear || 0)) continue;
         const x = Math.sin(one.bearing) * one.range;
         const z = -Math.cos(one.bearing) * one.range;
         if (!clearAt(x, z, figure, others, C, woods)) continue;

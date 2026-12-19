@@ -22,6 +22,7 @@ const WV = await import('../www/nightmare/js/woodsview.js');
 const FV = await import('../www/nightmare/js/fireview.js');
 const { createWatcherView, facingOf, eyeWidth } = await import('../www/nightmare/js/watcherview.js');
 const HV = await import('../www/nightmare/js/handview.js');
+const FR = await import('../www/nightmare/js/fire.js');
 const { createEmberView } = await import('../www/nightmare/js/emberview.js');
 const BV = await import('../www/nightmare/js/brandview.js');
 const B = await import('../www/nightmare/js/brands.js');
@@ -418,7 +419,9 @@ describe('what is built into the scene', () => {
             for (const material of [].concat(object.material)) seen.add(material);
         });
         const lit = [...seen].filter((material) => !material.isMeshBasicMaterial);
-        expect(lit.length).toBeGreaterThan(6);
+        // (The arm that feeds the fire is no longer among them: it is
+        // drawn in the colors cut into it, handview.js, and held below.)
+        expect(lit.length).toBeGreaterThan(5);
         for (const material of lit) {
             expect(material.isMeshLambertMaterial).toBe(true);
             expect(material.dithering).toBe(true);
@@ -863,12 +866,291 @@ describe('WHAT A VISITOR CAN DO ABOUT THEM, IN THE SCENE (2026-12-13)', () => {
     });
 });
 
+describe('THE DEEP WOODS (Steve, 2026-12-19: "fill in the distant background with a thick canopy/forest")', () => {
+    const D = C.woods.deep;
+    const [wide, tall] = D.texels;
+    const up = D.height / tall;
+    let pixels;
+    const painted = (x, y) => pixels[(y * wide + x) * 4 + 3] > 0;
+    /** The share of the picture that is painted between two heights, in meters. */
+    const cover = (from, to) => {
+        let on = 0;
+        let all = 0;
+        for (let y = Math.floor(from / up); y < Math.min(tall, Math.floor(to / up)); y++) {
+            for (let x = 0; x < wide; x++) {
+                all += 1;
+                if (painted(x, y)) on += 1;
+            }
+        }
+        return on / all;
+    };
+
+    beforeAll(() => {
+        pixels = WV.deepWoodsPixels(D, C.woods.bark);
+    });
+
+    test('IT STANDS PAST THE LAST TRUNK, all the way round, and inside everything that would cut it off', () => {
+        const farthest = Math.max(...woods.trunks.map((trunk) => Math.hypot(trunk.x, trunk.z)));
+        expect(farthest).toBeLessThanOrEqual(C.woods.far.to);
+        expect(D.radius).toBeGreaterThan(C.woods.far.to + 10);
+        // On the ground, in front of the sky and the stars, inside what
+        // the lens draws, and nearer than where the night has gone black.
+        expect(D.radius).toBeLessThan(C.woods.ground.radius - 10);
+        expect(D.radius).toBeLessThan(C.weather.stars.radius);
+        expect(D.radius).toBeLessThan(C.night.sky.radius);
+        expect(D.radius).toBeLessThan(C.lens.far);
+        expect(D.radius).toBeLessThan(C.night.fade.far);
+        // The wall as it is built: every corner on the ring, on the ground
+        // or at its top, and EVERY PIECE FACING THE SEAT.
+        const arrays = WV.deepWoodsArrays(D);
+        expect(arrays.triangles).toBe(D.sides * 2);
+        expect(arrays.index).toHaveLength(D.sides * 6);
+        for (let v = 0; v < arrays.position.length / 3; v++) {
+            const [x, y, z] = arrays.position.slice(v * 3, v * 3 + 3);
+            expect(Math.hypot(x, z)).toBeCloseTo(D.radius, 3);
+            expect([0, D.height]).toContain(y);
+            const [nx, ny, nz] = arrays.normal.slice(v * 3, v * 3 + 3);
+            expect(ny).toBe(0);
+            expect((nx * x + nz * z) / D.radius).toBeCloseTo(-1, 5);
+        }
+        for (let t = 0; t < arrays.index.length; t += 3) {
+            const [a, b, c] = [0, 1, 2].map((k) => [...arrays.position.slice(arrays.index[t + k] * 3, arrays.index[t + k] * 3 + 3)]);
+            const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+            const w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+            const facing = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+            // Toward the middle: against the way out to it.
+            expect(facing[0] * a[0] + facing[2] * a[2]).toBeLessThan(0);
+        }
+        // Round enough that its flat pieces are not seen as flat.
+        expect(D.radius * (1 - Math.cos(Math.PI / D.sides))).toBeLessThan(0.25);
+        // The picture goes round a whole number of times, by the wall's
+        // own coordinates, and from the ground to the top once.
+        const us = [];
+        for (let v = 0; v < arrays.uv.length / 2; v++) us.push(arrays.uv[v * 2]);
+        expect(Math.min(...us)).toBe(0);
+        expect(Math.max(...us)).toBe(D.repeat);
+        expect(Number.isInteger(D.repeat)).toBe(true);
+        expect(arrays.uv[1]).toBe(0);
+        expect(arrays.uv[3]).toBe(1);
+    });
+
+    test('IT IS A PICTURE OF TREES AND NOT TREES: one draw, two triangles a side, and no part of the rule of light', () => {
+        const deep = woodsView.deep;
+        expect(deep.name).toBe('deep-woods');
+        expect(deep.parent).toBe(woodsView.group);
+        expect(deep.geometry.index.count / 3).toBe(D.sides * 2);
+        expect(deep.castShadow).toBe(false);
+        expect(deep.frustumCulled).toBe(false);
+        const material = deep.material;
+        expect(material.isMeshLambertMaterial).toBe(true);
+        // Where it is not painted, the sky and the stars are seen through
+        // it. DRAWN WITH THE TREES and not blended over them, so where it
+        // is painted it hides the stars behind it.
+        expect(material.alphaTest).toBe(D.cutout);
+        expect(material.transparent).toBe(false);
+        expect(material.depthWrite).toBe(true);
+        expect(material.map.isDataTexture).toBe(true);
+        expect(material.map.image.width).toBe(wide);
+        expect(material.map.image.height).toBe(tall);
+        expect(material.map.image.data).toHaveLength(wide * tall * 4);
+        expect(material.map.wrapS).toBe(THREE.RepeatWrapping);
+        expect(material.map.colorSpace).toBe(THREE.SRGBColorSpace);
+        expect(material.map.generateMipmaps).toBe(true);
+        // NOTHING BEGINS OUT THERE AND NO BEAM REACHES IT. The woods the
+        // rule knows are the trunks, exactly as many as before.
+        expect(woods.trunks).toHaveLength(C.woods.near.count + C.woods.far.count);
+        expect(woods.deep).toBeUndefined();
+        expect(C.torch.reach).toBeLessThan(D.radius);
+        expect(Math.max(...C.watch.from)).toBeLessThan(D.radius - 30);
+        expect(C.first.knock.range).toBeLessThan(D.radius);
+        // And the trees Steve approved are as they were: the same meshes,
+        // the same bark, in front of it.
+        expect(woodsView.trees.reduce((sum, mesh) => sum + mesh.count, 0)).toBe(woods.trunks.length);
+        for (const mesh of woodsView.trees) expect(mesh.material.color.getHex()).toBe(C.woods.bark);
+    });
+
+    test('THICK LOW DOWN AND LACE AT THE TOP: no sky under the trees, most of it painted to the height of a tall tree, and thinning out to nothing', () => {
+        expect(pixels).toHaveLength(wide * tall * 4);
+        expect(D.trees).toBeGreaterThan(800);
+        // Along the ground it is solid: the line where the ground stops is
+        // never seen.
+        expect(cover(0, 1)).toBe(1);
+        expect(cover(0, 2)).toBeGreaterThan(0.97);
+        // A WALL OF WOODS: four parts in five of it painted, up to 14 m.
+        expect(cover(2, 6)).toBeGreaterThan(0.8);
+        expect(cover(6, 10)).toBeGreaterThan(0.8);
+        expect(cover(10, 14)).toBeGreaterThan(0.8);
+        // Then limbs against the sky, fewer the higher: lace, and no edge.
+        const bands = [cover(14, 18), cover(18, 22), cover(22, 26), cover(26, 30), cover(30, D.height)];
+        for (let i = 1; i < bands.length; i++) expect(bands[i]).toBeLessThan(bands[i - 1]);
+        expect(bands[1]).toBeGreaterThan(0.3);
+        expect(bands[1]).toBeLessThan(0.8);
+        expect(bands[4]).toBeLessThan(0.06);
+        // NOTHING IS CUT OFF BY THE TOP OF THE PICTURE: its last rows are
+        // clear all the way along.
+        const clear = Math.floor(D.clear / up);
+        expect(clear).toBeGreaterThanOrEqual(3);
+        for (let y = tall - clear + 1; y < tall; y++) for (let x = 0; x < wide; x += 1) if (painted(x, y)) throw new Error(`painted at the top: ${x}, ${y}`);
+        // And few trees reach that high at all.
+        let reaching = 0;
+        const under = Math.floor((D.height - D.clear - 1.5) / up);
+        for (let x = 0; x < wide; x++) {
+            for (let y = under; y < tall; y++) {
+                if (painted(x, y)) {
+                    reaching += 1;
+                    break;
+                }
+            }
+        }
+        expect(reaching / wide).toBeLessThan(0.12);
+    });
+
+    test('A TREE LINE AND NOT A HEDGE: where the woods give way to sky is higher here and lower there, by many meters', () => {
+        // Where half of it is still painted, for each stretch of 16
+        // texels, which is under two meters of wall.
+        const ends = [];
+        for (let from = 0; from < wide; from += 16) {
+            let end = 0;
+            for (let y = 0; y < tall; y++) {
+                let on = 0;
+                for (let x = from; x < from + 16; x++) if (painted(x, y)) on += 1;
+                if (on >= 8) end = y;
+            }
+            ends.push(end * up);
+        }
+        ends.sort((a, b) => a - b);
+        const at = (share) => ends[Math.floor((ends.length - 1) * share)];
+        expect(at(0.9) - at(0.1)).toBeGreaterThan(5);
+        // Nowhere is it lower than a tree, and nowhere is it a flat top.
+        expect(at(0)).toBeGreaterThan(10);
+        expect(at(1)).toBeLessThan(D.height - D.clear);
+    });
+
+    test('IT GOES ROUND WITH NO SEAM, in the bark\'s own color, the far ones darker, and the same every time', () => {
+        // The first column beside the last is like any column beside its
+        // neighbor.
+        const differ = (a, b) => {
+            let rows = 0;
+            for (let y = 0; y < tall; y++) if (painted(a, y) !== painted(b, y)) rows += 1;
+            return rows;
+        };
+        let usual = 0;
+        for (let x = 200; x < 1200; x++) usual += differ(x, x + 1) / 1000;
+        expect(differ(wide - 1, 0)).toBeLessThan(usual * 2);
+        expect(usual).toBeGreaterThan(10);
+        // The bark's color, never brighter than a trunk is, and as dark as
+        // the farthest of them.
+        const bark = [(C.woods.bark >> 16) & 255, (C.woods.bark >> 8) & 255, C.woods.bark & 255];
+        let most = 0;
+        let least = 255;
+        let tones = 0;
+        const seen = new Set();
+        const [low, high] = [{ red: 0, count: 0 }, { red: 0, count: 0 }];
+        const [lowFrom, lowTo, highFrom] = [Math.floor(3 / up), Math.floor(10 / up), Math.floor(27 / up)];
+        for (let i = 0; i < pixels.length; i += 4) {
+            if (!pixels[i + 3]) {
+                if (pixels[i] || pixels[i + 1] || pixels[i + 2]) throw new Error('a color where nothing is painted');
+                continue;
+            }
+            if (pixels[i + 3] !== 255) throw new Error('half painted');
+            most = Math.max(most, pixels[i]);
+            least = Math.min(least, pixels[i]);
+            // Warm gray, as the bark is: red over green over blue.
+            if (pixels[i] < pixels[i + 1] || pixels[i + 1] < pixels[i + 2]) throw new Error('not the bark\'s color');
+            seen.add(pixels[i]);
+            tones += 1;
+            const row = Math.floor(i / 4 / wide);
+            const band = row >= highFrom ? high : row >= lowFrom && row < lowTo ? low : null;
+            if (band) {
+                band.red += pixels[i];
+                band.count += 1;
+            }
+        }
+        expect(tones).toBeGreaterThan(wide * tall * 0.4);
+        expect(most).toBeLessThanOrEqual(Math.ceil(bark[0] * 1.05));
+        expect(most).toBeGreaterThan(bark[0] * 0.9);
+        expect(least).toBeLessThan(bark[0] * D.tone[0]);
+        expect(least).toBeGreaterThan(bark[0] * D.tone[0] * 0.7);
+        // Many tones between: it has depth, and is not one flat cutout.
+        expect(seen.size).toBeGreaterThan(50);
+        // THE NEAR ONES STAND IN FRONT. Low down, where trunk is behind
+        // trunk, what is seen is the nearer and the lighter: painted the
+        // other way round, the dark far ones were on top and this was 59
+        // of the bark's 116.
+        expect(low.count).toBeGreaterThan(1000);
+        expect(low.red / low.count).toBeGreaterThan(bark[0] * 0.62);
+        // AND THE FAR ONES ARE SMALLER AS WELL AS DARKER: what reaches
+        // highest is the nearest, so the top of it is lighter than the
+        // body of it.
+        expect(high.count).toBeGreaterThan(1000);
+        expect(high.red / high.count).toBeGreaterThan(low.red / low.count + 10);
+        // A TREE THAT LEAVES ONE SIDE COMES IN AT THE OTHER. A strip of
+        // the same woods a few meters wide, which no crown fits in, is as
+        // thick with limbs as the whole of it. (Cut off at its sides it
+        // had half of them.)
+        const lace = (deep) => {
+            const data = WV.deepWoodsPixels(deep, C.woods.bark);
+            const across = deep.texels[0];
+            let on = 0;
+            let all = 0;
+            for (let y = Math.floor(14 / up); y < Math.floor(26 / up); y++) {
+                for (let x = 0; x < across; x++) {
+                    all += 1;
+                    if (data[(y * across + x) * 4 + 3]) on += 1;
+                }
+            }
+            return on / all;
+        };
+        const strips = [0, 1, 2, 3, 4].map((k) => lace({ ...D, texels: [32, tall], repeat: D.repeat * wide / 32, trees: Math.round(D.trees * 32 / wide), seed: D.seed + k }));
+        expect(strips.reduce((sum, share) => sum + share, 0) / strips.length).toBeGreaterThan(lace(D) * 0.8);
+        // The same every time, and another wood for another seed.
+        expect(Buffer.from(WV.deepWoodsPixels(D, C.woods.bark)).equals(Buffer.from(pixels))).toBe(true);
+        expect(Buffer.from(WV.deepWoodsPixels({ ...D, seed: D.seed + 1 }, C.woods.bark)).equals(Buffer.from(pixels))).toBe(false);
+    });
+
+    test('AS IT IS SEEN FROM THE SEAT: it fills what was empty, and every near tree still stands above it', () => {
+        const eye = C.seat.eyeHeight;
+        const rise = (height, range) => Math.atan((height - eye) / range) / DEG;
+        // The wall of it: from under the horizon to well up the view.
+        expect(rise(0, D.radius)).toBeLessThan(0);
+        expect(rise(14, D.radius)).toBeGreaterThan(8);
+        // (Past the last trunk the ground ran on to its edge, which was a
+        // flat line under the sky. The wall is in front of that line.)
+        expect(D.radius).toBeLessThan(C.woods.ground.radius);
+        // Its topmost twig is lower in the view than the top of any tree
+        // near the camp.
+        let top = 0;
+        for (let y = tall - 1; y >= 0 && !top; y--) for (let x = 0; x < wide; x++) if (painted(x, y)) top = y;
+        const wall = rise((top + 1) * up, D.radius);
+        const near = woods.trunks.filter((trunk) => trunk.near);
+        expect(near.length).toBe(C.woods.near.count);
+        for (const trunk of near) expect(rise(trunk.height, Math.hypot(trunk.x, trunk.z))).toBeGreaterThan(wall);
+        expect(wall).toBeGreaterThan(15);
+        expect(wall).toBeLessThan(30);
+    });
+});
+
 describe('THE HAND THAT PUTS THE LOG ON (handview.js)', () => {
     const H = C.hand;
     const P = C.camp.woodpile;
-    const under = P.radius + H.palm.thick / 2;
+    const fire = C.fire.at;
+    const between = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+    /** Every corner of a cut shape, `[x, y, z]`. */
+    const cornersOf = (shape) => Array.from({ length: shape.position.length / 3 }, (_, i) => [...shape.position.slice(i * 3, i * 3 + 3)]);
+    /** Every view a log can go on from: inside the feeding cone. */
+    const feedingViews = () => {
+        const views = [];
+        for (let yaw = -24; yaw <= 24; yaw += 3) {
+            for (let pitch = -48; pitch <= 0; pitch += 3) {
+                const view = { yaw: yaw * DEG, pitch: pitch * DEG };
+                if (FR.onFire(view, C)) views.push(view);
+            }
+        }
+        return views;
+    };
+    const inView = (ndc) => ndc.z < 1 && ndc.z > -1 && Math.abs(ndc.x) < 1 && Math.abs(ndc.y) < 1;
 
-    test('it goes from the visitor\'s left side out toward the fire, eased, lifted a little on the way, and stops short of it', () => {
+    test('the wrist goes from the visitor\'s left side out toward the fire, eased, lifted a little on the way, and stops short of it', () => {
         expect(HV.handAt(0, H)).toEqual(H.rest);
         const out = HV.handAt(1, H);
         expect(out.x).toBeCloseTo(H.over.x, 12);
@@ -890,12 +1172,222 @@ describe('THE HAND THAT PUTS THE LOG ON (handview.js)', () => {
         expect(H.over.z - HV.handAt(0.9, H).z).toBeGreaterThan((H.over.z - H.rest.z) * 0.05);
         // AN ARM'S LENGTH AND NO MORE: the fire is farther off than that,
         // which is why the hold ends with a toss.
-        const reach = Math.hypot(H.over.x - H.anchor.x, H.over.y - H.anchor.y, H.over.z - H.anchor.z);
-        expect(reach).toBeLessThan(1.05);
-        expect(reach).toBeGreaterThan(0.6);
         expect(Math.hypot(C.fire.at.x - H.over.x, C.fire.at.z - H.over.z)).toBeGreaterThan(0.5);
         // At rest it is under the view: low, and behind where the eye looks.
         expect(H.rest.y).toBeLessThan(C.seat.eyeHeight - 0.5);
+    });
+
+    test('AN ARM, AND NOT A POLE (Steve, 2026-12-19: "It\'s a little too long and straight"): two bones of a person\'s own lengths, and an elbow that is always bent', () => {
+        // A person's: the upper arm and the forearm, hung from a shoulder
+        // that is beside the eye and a hand below it. (It was one tube a
+        // meter long, from the visitor's side to the hand.)
+        expect(H.upper).toBeGreaterThan(0.26);
+        expect(H.upper).toBeLessThan(0.34);
+        expect(H.fore).toBeGreaterThan(0.23);
+        expect(H.fore).toBeLessThan(H.upper);
+        expect(C.seat.eyeHeight - H.shoulder.y).toBeGreaterThan(0.15);
+        expect(C.seat.eyeHeight - H.shoulder.y).toBeLessThan(0.3);
+        expect(-H.shoulder.x).toBeGreaterThan(0.15);
+        expect(-H.shoulder.x).toBeLessThan(0.26);
+        for (let out = 0.02; out <= 1.0001; out += 0.02) {
+            const arm = HV.armAt(out, H, fire);
+            // THE BONES DO NOT STRETCH, wherever the hold has the hand.
+            expect(between(arm.shoulder, arm.elbow)).toBeCloseTo(H.upper, 9);
+            expect(between(arm.elbow, arm.wrist)).toBeCloseTo(H.fore, 9);
+            // And the wrist is where the hold has it: nothing in the
+            // config asks the arm for more than it reaches.
+            expect(between(arm.wrist, HV.handAt(out, H))).toBeLessThan(1e-9);
+            // NEVER STRAIGHT, and never folded shut.
+            expect(arm.bend).toBeLessThan(135 * DEG);
+            expect(arm.bend).toBeGreaterThan(60 * DEG);
+            // The elbow hangs down and out: to the visitor's left of the
+            // line from the shoulder to the wrist, and below it.
+            const middle = { x: (arm.shoulder.x + arm.wrist.x) / 2, y: (arm.shoulder.y + arm.wrist.y) / 2 };
+            expect(arm.elbow.x).toBeLessThan(middle.x - 0.03);
+            expect(arm.elbow.y).toBeLessThan(middle.y);
+            // The hand points on from the forearm toward the fire, and
+            // the log is under it.
+            expect(Math.hypot(arm.aim.x, arm.aim.y, arm.aim.z)).toBeCloseTo(1, 9);
+            const fore = { x: (arm.wrist.x - arm.elbow.x) / H.fore, y: (arm.wrist.y - arm.elbow.y) / H.fore, z: (arm.wrist.z - arm.elbow.z) / H.fore };
+            const toFire = between(fire, arm.wrist);
+            const onward = (way) => (way.x * (fire.x - arm.wrist.x) + way.y * (fire.y - arm.wrist.y) + way.z * (fire.z - arm.wrist.z)) / toFire;
+            expect(onward(arm.aim)).toBeGreaterThan(onward(fore));
+            expect(arm.grip.y).toBeLessThan(arm.wrist.y);
+        }
+        // All the way out, the bend is plain: nearer a right angle than a
+        // straight line.
+        const full = HV.armAt(1, H, fire);
+        expect(full.bend).toBeGreaterThan(95 * DEG);
+        expect(full.bend).toBeLessThan(125 * DEG);
+        // The visitor leans in as they reach, and by no more than a lean.
+        expect(full.shoulder.z).toBeLessThan(HV.armAt(0, H, fire).shoulder.z);
+        expect(Math.hypot(H.lean.x, H.lean.y, H.lean.z)).toBeLessThan(0.15);
+        // The whole of it, shoulder to fingertip, is an arm's length.
+        expect(H.upper + H.fore + H.palm.length + 0.1).toBeLessThan(0.8);
+        // ASKED FOR MORE THAN IT REACHES, it reaches as far as it can and
+        // the bones still do not stretch.
+        const far = HV.armAt(1, { ...H, over: { x: 0, y: 0.8, z: -1.5 } }, fire);
+        expect(between(far.shoulder, far.elbow)).toBeCloseTo(H.upper, 9);
+        expect(between(far.elbow, far.wrist)).toBeCloseTo(H.fore, 9);
+        expect(between(far.shoulder, far.wrist)).toBeLessThan(H.upper + H.fore);
+        expect(far.wrist.z).toBeGreaterThan(-1);
+    });
+
+    test('WHAT A VISITOR SEES OF IT: the hand from where they sit, a bend at the elbow, and never the end of the sleeve', () => {
+        const full = HV.armAt(1, H, fire);
+        const aim = FR.fireAim(C);
+        const home = { yaw: C.qa.home.yaw * DEG, pitch: C.qa.home.pitch * DEG };
+        expect(FR.onFire(home, C)).toBe(true);
+        for (const aspect of [16 / 9, 21 / 9, 4 / 3, 9 / 19.5]) {
+            const { camera } = S.buildScene(C, { aspect });
+            const see = (p, view) => {
+                S.aimCamera(camera, view.yaw, view.pitch);
+                camera.updateMatrixWorld(true);
+                return new THREE.Vector3(p.x, p.y, p.z).project(camera);
+            };
+            // THE HAND IS SEEN from home, which is where a visitor who has
+            // not looked down is, and looking straight at the fire.
+            for (const view of [home, aim]) {
+                expect(inView(see(full.wrist, view))).toBe(true);
+                expect(inView(see(full.grip, view))).toBe(true);
+            }
+            if (aspect < 1) continue;
+            // THE BEND IS ON THE SCREEN (a line down the line of sight is a
+            // point): looking at the fire, the upper arm's line and the
+            // forearm's are a plain angle apart as they are drawn.
+            const elbow = see(full.elbow, aim);
+            const wrist = see(full.wrist, aim);
+            const above = see({
+                x: full.elbow.x + (full.shoulder.x - full.elbow.x) * 0.3,
+                y: full.elbow.y + (full.shoulder.y - full.elbow.y) * 0.3,
+                z: full.elbow.z + (full.shoulder.z - full.elbow.z) * 0.3
+            }, aim);
+            expect(inView(elbow)).toBe(true);
+            const forearm = Math.atan2(wrist.y - elbow.y, (wrist.x - elbow.x) * aspect);
+            const upper = Math.atan2(elbow.y - above.y, (elbow.x - above.x) * aspect);
+            expect(Math.abs(forearm - upper)).toBeGreaterThan(15 * DEG);
+        }
+
+        // THE SLEEVE'S END IS NEVER SEEN. It begins behind the shoulder,
+        // which is behind the eye. Its own corners, from every view a log
+        // can go on from, on a wide screen, a very wide one and a phone.
+        const endSeen = (view3d) => {
+            const scene = new THREE.Scene();
+            const drawn = HV.createHandView(scene, view3d);
+            const S3 = view3d.hand.sleeve;
+            let seen = 0;
+            for (const aspect of [16 / 9, 21 / 9, 32 / 9, 9 / 19.5]) {
+                const { camera } = S.buildScene(C, { aspect });
+                for (const out of [0.1, 0.25, 0.5, 0.75, 1]) {
+                    drawn.reset();
+                    drawn.update(0, { feed: out });
+                    scene.updateMatrixWorld(true);
+                    const at = drawn.upper.geometry.attributes.position;
+                    const ends = [];
+                    for (let i = 0; i < at.count; i++) {
+                        if (at.getZ(i) < -S3.back + 0.005) ends.push(new THREE.Vector3(at.getX(i), at.getY(i), at.getZ(i)).applyMatrix4(drawn.upper.matrixWorld));
+                    }
+                    if (!ends.length) throw new Error('the sleeve has no end');
+                    for (const view of feedingViews()) {
+                        S.aimCamera(camera, view.yaw, view.pitch);
+                        camera.updateMatrixWorld(true);
+                        if (ends.some((corner) => inView(corner.clone().project(camera)))) seen += 1;
+                    }
+                }
+            }
+            return seen;
+        };
+        expect(feedingViews().length).toBeGreaterThan(100);
+        expect(endSeen(C)).toBe(0);
+        // (An arm that began at its shoulder showed its cut end to a
+        // visitor looking down and to the left, which is how this was
+        // found.)
+        expect(endSeen({ ...C, hand: { ...H, sleeve: { ...H.sleeve, back: 0.04 } } })).toBeGreaterThan(0);
+    });
+
+    test('A HAND, WITH FINGERS: palm down on the log, four fingers bent over the far side of it, and the thumb on the visitor\'s right', () => {
+        const shapes = HV.armShapes(H, P, fire);
+        const A = H.palm;
+        const corners = cornersOf(shapes.hand);
+        // The palm lies on the bark: the log's middle is its own radius
+        // and half the palm under the wrist's line.
+        expect(H.under).toBeCloseTo(P.radius + A.thick / 2, 9);
+        const zc = A.length * H.grip;
+        const fromLog = ([, y, z]) => Math.hypot(z - zc, y + H.under);
+        // NOTHING OF IT IS CUT THROUGH THE LOG: no corner is inside the
+        // bark by more than a hair.
+        expect(Math.min(...corners.map(fromLog))).toBeGreaterThan(P.radius - 0.004);
+        // THE FINGERS GO ROUND IT: past the log's far side and down it,
+        // below its middle's own height, and still against the bark.
+        const round = corners.filter(([, y, z]) => z > zc + P.radius * 0.9 && y < -H.under + P.radius * 0.3);
+        expect(round.length).toBeGreaterThan(8);
+        for (const corner of round) expect(fromLog(corner)).toBeLessThan(P.radius + 0.03);
+        // A PALM, FOUR FINGERS AND A THUMB: six solid pieces, none joined
+        // to another at a corner, and four of them go round the log.
+        const key = (corner) => corner.map((n) => n.toFixed(5)).join(',');
+        const piece = new Map();
+        const find = (k) => {
+            while (piece.get(k) !== k) k = piece.get(k);
+            return k;
+        };
+        for (let i = 0; i < corners.length; i += 3) {
+            const keys = [corners[i], corners[i + 1], corners[i + 2]].map(key);
+            for (const k of keys) if (!piece.has(k)) piece.set(k, k);
+            piece.set(find(keys[1]), find(keys[0]));
+            piece.set(find(keys[2]), find(keys[0]));
+        }
+        expect(new Set(corners.map((corner) => find(key(corner)))).size).toBe(6);
+        const fingers = [...new Set(round.map((corner) => find(key(corner))))];
+        expect(fingers).toHaveLength(4);
+        expect(H.fingers.reach).toHaveLength(4);
+        // Side by side with a gap between, across the palm and no wider.
+        const spans = fingers.map((finger) => {
+            const xs = corners.filter((corner) => find(key(corner)) === finger).map(([x]) => x);
+            return [Math.min(...xs), Math.max(...xs)];
+        }).sort((a, b) => a[0] - b[0]);
+        for (let i = 1; i < spans.length; i++) expect(spans[i][0] - spans[i - 1][1]).toBeGreaterThan(0.002);
+        expect(spans[0][0]).toBeGreaterThan(-A.width / 2 - 1e-9);
+        expect(spans[3][1]).toBeLessThan(A.width / 2 + 1e-9);
+        // Each is a finger's length: longer than it is wide, and no
+        // longer than the palm.
+        H.fingers.reach.forEach((reach, i) => {
+            const length = (P.radius + H.fingers.thick[i] / 2) * reach;
+            expect(length).toBeGreaterThan(H.fingers.width[i] * 3);
+            expect(length).toBeLessThan(A.length * 1.25);
+        });
+        // THE THUMB IS ON -x, the visitor's right: it is a left hand, palm
+        // down. Nothing sticks out of the other side.
+        expect(Math.min(...corners.map(([x]) => x))).toBeLessThan(-A.width / 2 - 0.015);
+        expect(Math.max(...corners.map(([x]) => x))).toBeLessThan(A.width / 2 + 0.002);
+        // It is the size of a hand.
+        const reach = Math.max(...corners.map(([, , z]) => z));
+        expect(reach).toBeGreaterThan(0.12);
+        expect(reach).toBeLessThan(0.2);
+        // THE SLEEVE narrows from the shoulder to the wrist and ends in a
+        // cuff that stands proud of it. It begins behind the shoulder.
+        const S3 = H.sleeve;
+        expect(S3.radius[0]).toBeGreaterThan(S3.radius[1]);
+        expect(S3.radius[1]).toBeGreaterThan(S3.radius[2]);
+        expect(S3.cuff.radius).toBeGreaterThan(S3.radius[2]);
+        const wide = (shape, from, to) => Math.max(...cornersOf(shape).filter(([, , z]) => z >= from && z <= to).map(([x, y]) => Math.hypot(x, y)));
+        expect(wide(shapes.fore, H.fore - S3.cuff.length - 1e-4, H.fore)).toBeCloseTo(S3.cuff.radius, 3);
+        expect(wide(shapes.fore, H.fore * 0.5, H.fore - S3.cuff.length - 0.004)).toBeLessThan(S3.cuff.radius - 0.002);
+        expect(Math.min(...cornersOf(shapes.upper).map(([, , z]) => z))).toBeCloseTo(-S3.back, 9);
+        expect(Math.max(...cornersOf(shapes.fore).map(([, , z]) => z))).toBeLessThan(H.fore + 0.01);
+        // The log lies along x, across the hand, and is the pile's own.
+        const log = cornersOf(shapes.log);
+        expect(Math.max(...log.map(([x]) => x)) - Math.min(...log.map(([x]) => x))).toBeCloseTo(P.length, 2);
+        expect(Math.max(...log.map(([, y, z]) => Math.hypot(y, z)))).toBeLessThan(P.radius * 1.1);
+        // And all of it is cheap: a few hundred triangles.
+        const triangles = shapes.upper.triangles + shapes.fore.triangles + shapes.hand.triangles + shapes.log.triangles;
+        expect(triangles).toBeGreaterThan(200);
+        expect(triangles).toBeLessThan(800);
+        for (const shape of Object.values(shapes)) {
+            expect(shape.position).toHaveLength(shape.triangles * 9);
+            expect(shape.color).toHaveLength(shape.triangles * 9);
+            expect(shape.position.every(Number.isFinite)).toBe(true);
+            expect(shape.color.every((share) => share >= 0 && Number.isFinite(share))).toBe(true);
+        }
     });
 
     test('the toss is an arc from the hand to the fire, and it ends in the fire', () => {
@@ -911,35 +1403,56 @@ describe('THE HAND THAT PUTS THE LOG ON (handview.js)', () => {
         expect(H.toss).toBeLessThanOrEqual(0.6);
     });
 
-    test('IT IS THE HOLD, DRAWN: out as far as the log has got, with the log under it and the sleeve back to the visitor', () => {
+    test('IT IS THE HOLD, DRAWN: each part at its own joint and pointing at the next, with the log under the palm', () => {
         hand.reset();
         expect(hand.group.visible).toBe(false);
         expect(hand.log.visible).toBe(false);
         expect(hand.update(1 / 60, { feed: 0 })).toBe(0);
         expect(hand.group.visible).toBe(false);
+        const put = (mesh, z) => new THREE.Vector3(0, 0, z).applyMatrix4(mesh.matrixWorld);
+        const same = (v, p) => expect(v.distanceTo(new THREE.Vector3(p.x, p.y, p.z))).toBeLessThan(1e-9);
         for (const feed of [0.2, 0.5, 0.85]) {
             expect(hand.update(1 / 60, { feed })).toBe(feed);
-            const at = HV.handAt(feed, H);
+            const arm = HV.armAt(feed, H, fire);
             expect(hand.group.visible).toBe(true);
-            expect(hand.group.position.toArray()).toEqual([at.x, at.y, at.z]);
             expect(hand.state.holding).toBe(true);
-            // The log is in it: under the palm, across the hand.
-            expect(hand.log.visible).toBe(true);
-            expect(hand.log.position.x).toBe(at.x);
-            expect(hand.log.position.y).toBeCloseTo(at.y - under, 12);
-            expect(hand.log.position.z).toBeCloseTo(at.z + H.palm.length / 2, 12);
-            // The sleeve runs from the wrist to the visitor's own side.
             built.scene.updateMatrixWorld(true);
-            const end = new THREE.Vector3(0, 0, -1).applyMatrix4(hand.sleeve.matrixWorld);
-            expect(end.x).toBeCloseTo(H.anchor.x, 9);
-            expect(end.y).toBeCloseTo(H.anchor.y, 9);
-            expect(end.z).toBeCloseTo(H.anchor.z, 9);
-            // And the palm is ahead of the wrist, toward the fire.
-            const palm = hand.palm.getWorldPosition(new THREE.Vector3());
-            expect(palm.distanceTo(new THREE.Vector3(H.anchor.x, H.anchor.y, H.anchor.z))).toBeGreaterThan(end.distanceTo(hand.group.position));
+            // The upper arm from the shoulder to the elbow, the forearm
+            // from the elbow to the wrist, and the hand on from there.
+            same(put(hand.upper, 0), arm.shoulder);
+            same(put(hand.upper, H.upper), arm.elbow);
+            same(put(hand.fore, 0), arm.elbow);
+            same(put(hand.fore, H.fore), arm.wrist);
+            same(put(hand.palm, 0), arm.wrist);
+            same(put(hand.palm, 1), { x: arm.wrist.x + arm.aim.x, y: arm.wrist.y + arm.aim.y, z: arm.wrist.z + arm.aim.z });
+            // `frameOf` IS THE SCENE'S OWN TURN: what is cut in a part's
+            // measure is drawn where the rule says it is. The back of the
+            // hand is up, and its +x is the visitor's left.
+            const frame = HV.frameOf(arm.aim);
+            for (const [axis, way] of [[new THREE.Vector3(1, 0, 0), frame.x], [new THREE.Vector3(0, 1, 0), frame.y], [new THREE.Vector3(0, 0, 1), frame.z]]) {
+                same(axis.transformDirection(hand.palm.matrixWorld), way);
+            }
+            expect(frame.y.y).toBeGreaterThan(0.9);
+            expect(frame.x.x).toBeLessThan(-0.5);
+            // The log is in it: under the palm, held nearer one end.
+            expect(hand.log.visible).toBe(true);
+            same(hand.log.position, arm.grip);
+            const own = hand.palm.worldToLocal(hand.log.position.clone());
+            expect(own.x).toBeCloseTo(H.hold, 9);
+            expect(own.y).toBeCloseTo(-H.under, 9);
+            expect(own.z).toBeCloseTo(H.palm.length * H.grip, 9);
+            // And it lies across the hand, level: the way the fingers
+            // bend round it.
+            const along = new THREE.Vector3(1, 0, 0).transformDirection(hand.log.matrixWorld);
+            expect(Math.abs(along.y)).toBeLessThan(1e-9);
+            expect(Math.abs(along.x * arm.aim.x + along.z * arm.aim.z)).toBeLessThan(1e-9);
         }
+        // Held nearer the end that is toward the visitor, and still by
+        // the log itself: the hand is on it.
+        expect(H.hold).toBeGreaterThan(0);
+        expect(H.hold + H.palm.width / 2).toBeLessThan(P.length / 2);
         // It is a picture: it throws no shadow into the beam.
-        for (const part of [hand.sleeve, hand.palm, hand.log]) expect(part.castShadow).toBe(false);
+        for (const part of [hand.upper, hand.fore, hand.palm, hand.log]) expect(part.castShadow).toBe(false);
     });
 
     test('LET GO EARLY AND IT COMES BACK WITH THE LOG STILL IN IT, and a hold begun again does not jerk it', () => {
@@ -978,10 +1491,9 @@ describe('THE HAND THAT PUTS THE LOG ON (handview.js)', () => {
         expect(hand.state.holding).toBe(false);
         expect(hand.log.visible).toBe(true);
         const from = hand.log.position.clone();
-        const over = HV.handAt(1, H);
         // It leaves from under the palm with the hand all the way out, and
         // is one frame on its way already.
-        const left = { x: over.x, y: over.y - under, z: over.z + H.palm.length / 2 };
+        const left = HV.armAt(1, H, C.fire.at).grip;
         const first = HV.tossAt(1 / 60, left, C.fire.at, H);
         expect(from.distanceTo(new THREE.Vector3(first.x, first.y, first.z))).toBeLessThan(1e-9);
         const dt = 1 / 60;
@@ -1032,30 +1544,75 @@ describe('THE HAND THAT PUTS THE LOG ON (handview.js)', () => {
         expect(G.least).toBeLessThan(0.3);
         hand.reset();
         hand.update(1 / 60, { feed: 0.5, fuel: 1 });
-        const parts = [[hand.sleeve.material, H.sleeve.color, G.sleeve], [hand.palm.material, H.palm.color, G.palm], [hand.log.material, P.color, G.log]];
+        // The two halves of the sleeve are one cloth.
+        expect(hand.upper.material).toBe(hand.fore.material);
+        const parts = [[hand.fore, G.sleeve], [hand.palm, G.palm], [hand.log, G.log]];
         const tint = new THREE.Color(0xffffff).lerp(new THREE.Color(C.fire.color), G.warm);
-        const full = parts.map(([material, color, share]) => {
-            const own = new THREE.Color(color);
-            expect(material.isMeshLambertMaterial).toBe(true);
-            expect(material.emissive.r).toBeCloseTo(own.r * tint.r * share, 9);
-            expect(material.emissive.g).toBeCloseTo(own.g * tint.g * share, 9);
-            expect(material.emissive.b).toBeCloseTo(own.b * tint.b * share, 9);
-            // Warmer than its own color: it is firelight.
-            expect(material.emissive.r / material.emissive.b).toBeGreaterThan((own.r / own.b) * 1.5);
-            // Seen, and never a lamp: under the brightness of a lit thing.
-            expect(material.emissive.r).toBeGreaterThan(0.02);
-            expect(material.emissive.r).toBeLessThan(0.6);
-            return material.emissive.r;
+        const full = parts.map(([mesh, share]) => {
+            const material = mesh.material;
+            // DRAWN IN THE COLORS CUT INTO IT, and as bright as the fire
+            // has it: unlit, its own color being the glow.
+            expect(material.isMeshBasicMaterial).toBe(true);
+            expect(material.vertexColors).toBe(true);
+            expect(material.fog).toBe(true);
+            expect(material.color.r).toBeCloseTo(tint.r * share, 9);
+            expect(material.color.g).toBeCloseTo(tint.g * share, 9);
+            expect(material.color.b).toBeCloseTo(tint.b * share, 9);
+            // Warm: it is firelight.
+            expect(material.color.r / material.color.b).toBeGreaterThan(1.5);
+            // Seen, and never a lamp: its brightest face is under white
+            // and its dimmest is still a color.
+            const cut = mesh.geometry.attributes.color;
+            let most = 0;
+            let least = Infinity;
+            for (let i = 0; i < cut.count; i++) {
+                most = Math.max(most, cut.getX(i) * material.color.r);
+                least = Math.min(least, cut.getX(i) * material.color.r);
+            }
+            expect(most).toBeLessThan(0.9);
+            expect(least).toBeGreaterThan(0.02);
+            return material.color.r;
         });
         // A low fire shows less of it, and a dead one the least.
         hand.update(1 / 60, { feed: 0.5, fuel: 0.25 });
-        parts.forEach(([material], i) => expect(material.emissive.r).toBeCloseTo(full[i] * HV.glowOf(0.25, H), 2));
+        parts.forEach(([mesh], i) => expect(mesh.material.color.r).toBeCloseTo(full[i] * HV.glowOf(0.25, H), 2));
         hand.update(1 / 60, { feed: 0.5, fuel: 0 });
-        parts.forEach(([material], i) => {
-            expect(material.emissive.r).toBeCloseTo(full[i] * G.least, 9);
-            expect(material.emissive.r).toBeGreaterThan(0);
+        parts.forEach(([mesh], i) => {
+            expect(mesh.material.color.r).toBeCloseTo(full[i] * G.least, 9);
+            expect(mesh.material.color.r).toBeGreaterThan(0);
         });
         hand.reset();
+    });
+
+    test('AND IT HAS A SHAPE BY THAT GLOW: a face turned to the fire or the sky is cut brighter, so the arm is not one flat stripe', () => {
+        const M = H.form;
+        // Turned away from both, a face still shows most of its color.
+        expect(HV.formOf([0, 0, 1], [0, 0, -1], M)).toBe(M.base);
+        expect(M.base).toBeGreaterThan(0.5);
+        // Square to the fire, and square to the sky.
+        expect(HV.formOf([0, 0, -1], [0, 0, -1], M)).toBeCloseTo(M.base + M.fire, 12);
+        expect(HV.formOf([0, 1, 0], [0, 0, -1], M)).toBeCloseTo(M.base + M.sky, 12);
+        expect(HV.formOf([0, -1, 0], [0, 0, -1], M)).toBe(M.base);
+        // The top of the arm, which is what is seen, is about its own
+        // color: neither a shade nor a lamp.
+        expect(M.base + M.sky).toBeGreaterThan(0.9);
+        expect(M.base + M.sky).toBeLessThan(1.15);
+        // IN THE SHAPES AS THEY ARE CUT: the sleeve's faces are not one
+        // color. The brightest is half as bright again as the dimmest,
+        // which is more than the wear in the cloth could do.
+        const shapes = HV.armShapes(H, P, fire);
+        for (const [shape, worn] of [[shapes.upper, H.sleeve.worn], [shapes.fore, H.sleeve.worn], [shapes.hand, H.palm.worn + H.fingers.shade]]) {
+            const faces = [];
+            for (let i = 0; i < shape.color.length; i += 9) faces.push(shape.color[i] + shape.color[i + 1] + shape.color[i + 2]);
+            const spread = Math.max(...faces) / Math.min(...faces);
+            expect(spread).toBeGreaterThan(1.5);
+            expect(spread).toBeGreaterThan(((1 + worn) / (1 - worn)) * 1.2);
+        }
+        // And flat it is flat: with no form, only the wear is left.
+        const flat = HV.armShapes({ ...H, form: { base: 1, fire: 0, sky: 0 } }, P, fire).upper;
+        const tones = [];
+        for (let i = 0; i < flat.color.length; i += 9) tones.push(flat.color[i]);
+        expect(Math.max(...tones) / Math.min(...tones)).toBeLessThan((1 + H.sleeve.worn) / (1 - H.sleeve.worn) + 1e-6);
     });
 });
 

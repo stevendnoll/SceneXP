@@ -169,6 +169,56 @@ describe('the tent', () => {
     });
 });
 
+describe('THE PART OF THE CIRCLE THE TENT STANDS IN (2026-12-19)', () => {
+    const tent = W.tentOf(C.camp.tent);
+    const T = C.camp.tent;
+
+    test('it is where the tent is, and as wide as its nearer end looks from the seat', () => {
+        const span = W.tentSpan(tent);
+        expect(W.turnBetween(span.bearing, T.bearing)).toBeCloseTo(0, 9);
+        // The corners nearest the seat are the ones farthest round.
+        expect(span.half).toBeCloseTo(Math.atan2(T.width / 2, T.front), 9);
+        expect(span.half).toBeGreaterThan(Math.atan2(T.width / 2, T.front + T.length));
+        expect(W.tentSpan(null)).toBe(null);
+        // A tent pitched somewhere else has its span there.
+        const moved = W.tentSpan(W.tentOf({ ...T, bearing: 90 * DEG, front: 7 }));
+        expect(W.turnBetween(moved.bearing, 90 * DEG)).toBeCloseTo(0, 9);
+        expect(moved.half).toBeCloseTo(Math.atan2(T.width / 2, 7), 9);
+    });
+
+    test('a bearing is behind it exactly when the line from the seat crosses its floor, and `clear` widens that', () => {
+        const span = W.tentSpan(tent);
+        const crosses = (bearing) => {
+            for (let range = 0.1; range < 12; range += 0.02) {
+                const at = W.pointAt(bearing, range);
+                if (W.tentHeightAt(at.x, at.z, tent) > 0) return true;
+            }
+            return false;
+        };
+        for (let degrees = -180; degrees < 180; degrees += 0.5) {
+            const bearing = degrees * DEG;
+            // (Not within a hair of its edge, where a walked line may miss.)
+            if (Math.abs(W.turnBetween(bearing, span.bearing) - span.half) < 0.5 * DEG) continue;
+            expect(`${degrees}: ${W.behindTent(bearing, tent)}`).toBe(`${degrees}: ${crosses(bearing)}`);
+        }
+        const edge = span.bearing + span.half;
+        expect(W.behindTent(edge + 3 * DEG, tent)).toBe(false);
+        expect(W.behindTent(edge + 3 * DEG, tent, 5 * DEG)).toBe(true);
+        expect(W.behindTent(edge + 6 * DEG, tent, 5 * DEG)).toBe(false);
+        expect(W.behindTent(span.bearing - span.half - 3 * DEG, tent, 5 * DEG)).toBe(true);
+        // Nothing is behind a tent that is not there.
+        expect(W.behindTent(span.bearing, null, 1)).toBe(false);
+    });
+
+    test('the least turn between two bearings, the short way round', () => {
+        expect(W.turnBetween(0, 0)).toBe(0);
+        expect(W.turnBetween(170 * DEG, -170 * DEG)).toBeCloseTo(20 * DEG, 9);
+        expect(W.turnBetween(-170 * DEG, 170 * DEG)).toBeCloseTo(20 * DEG, 9);
+        expect(W.turnBetween(0, Math.PI)).toBeCloseTo(Math.PI, 9);
+        expect(W.turnBetween(7 * Math.PI, 0)).toBeCloseTo(Math.PI, 9);
+    });
+});
+
 describe('what stands between two points', () => {
     const trunk = { x: 0, z: -10, radius: 0.3 };
     const at = (x, z, y = 1.2) => ({ x, y, z });
