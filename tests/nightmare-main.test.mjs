@@ -1499,7 +1499,8 @@ describe('HOW A NIGHT ENDS, on the page (TASKS N4)', () => {
         expect(Math.hypot(gx - CONFIG.fire.at.x, gz - CONFIG.fire.at.z)).toBeGreaterThan(CONFIG.watch.firePit);
 
         // 3. THE GLIMPSE: the flashlight back at half its strength, for a
-        //    fifth of a second. Seen on several frames, on any machine.
+        //    third of a second (a fifth until 2026-12-19). Seen on about
+        //    ten frames, on any machine.
         ending(E.glimpse[0] - E.quiet - 0.1 - 0.05);
         expect(S().torchShare).toBe(0);
         let seen = 0;
@@ -1511,8 +1512,8 @@ describe('HOW A NIGHT ENDS, on the page (TASKS N4)', () => {
             }
             step();
         }
-        expect(seen).toBeGreaterThanOrEqual(5);
-        expect(seen).toBeLessThanOrEqual(7);
+        expect(seen).toBeGreaterThanOrEqual(9);
+        expect(seen).toBeLessThanOrEqual(12);
 
         // 4. One knock, close, and then black.
         ending(0.1);
@@ -1855,7 +1856,7 @@ describe('THE THREE NIGHTS, AND WHAT IS KEPT', () => {
         expect(dom.el('welcome-best').textContent).toBe('Welcome back. Your longest night on Medium so far ended at 2:10 a.m.');
         expect(shown('welcome-best')).toBe(true);
         expect(dom.el('brightness').value).toBe('1.4');
-        expect(S().settings).toEqual({ speed: 1.5, invert: true, cues: false, brightness: 1.4, volume: 1, taught: true, metSmall: false, metKnock: false, metFlare: false });
+        expect(S().settings).toEqual({ speed: 1.5, invert: true, cues: false, brightness: 1.4, volume: 1, taught: true, metSmall: false, metGiant: false, metKnock: false, metFlare: false });
         choose('level-easy');
         expect(dom.el('welcome-best').textContent).toBe('Welcome back. You have made it to morning on Easy.');
         choose('level-medium');
@@ -1879,7 +1880,7 @@ describe('THE THREE NIGHTS, AND WHAT IS KEPT', () => {
         expect(S().level).toBe('easy');
         expect(shown('welcome-best')).toBe(false);
         expect(S().settings).toEqual({
-            speed: 1, invert: false, cues: true, brightness: CONFIG.night.brightness.start, volume: 1, taught: false, metSmall: false, metKnock: false, metFlare: false
+            speed: 1, invert: false, cues: true, brightness: CONFIG.night.brightness.start, volume: 1, taught: false, metSmall: false, metGiant: false, metKnock: false, metFlare: false
         });
     });
 
@@ -1980,7 +1981,7 @@ describe('THE SETTINGS', () => {
         choose('show-cues', false);
         choose('teach-again', false);
         expect(kept('settings')).toEqual({
-            speed: 1.8, invert: true, cues: false, brightness: CONFIG.night.brightness.start, volume: 1, taught: true, metSmall: false, metKnock: false, metFlare: false
+            speed: 1.8, invert: true, cues: false, brightness: CONFIG.night.brightness.start, volume: 1, taught: true, metSmall: false, metGiant: false, metKnock: false, metFlare: false
         });
         dom.el('settings-done-btn').click();
 
@@ -2568,5 +2569,246 @@ describe('THE DRESSING, ON THE PAGE (TASKS N8)', () => {
         tick(3);
         expect(S().figures).toBe(0);
         expect(S().eyes).toEqual([]);
+    });
+});
+
+describe('FOUND CLOSE, THE BREATH, THE TALLEST AND THE LONGER GLIMPSE, ON THE PAGE (2026-12-19)', () => {
+    const met = { taught: true, metSmall: true, metGiant: true, metKnock: true, metFlare: true };
+    const taught = { [CONFIG.storage.settings]: JSON.stringify(met) };
+    const K = CONFIG.watch.kinds;
+    let watchersModule;
+    let finale;
+    beforeAll(async () => {
+        watchersModule = await import('../www/nightmare/js/watchers.min.js');
+        finale = await import('../www/nightmare/js/finale.js');
+    });
+    /** A night in the dark with a low fire and nobody in it, and nothing
+     *  else in it that makes a sound. */
+    const begin = async ({ search = '', fuel = 0.2, how = 'headphones', ...options } = {}) => {
+        await boot({ search: `?seed=47&lesson=off&storm=off&alarms=off&calls=off&fuel=${fuel}${search}`, storage: taught, ...options });
+        dom.el(`begin-${how}-btn`).click();
+        until(() => S().night.phase === 'dark', CONFIG.arc.dusk + CONFIG.dusk.fall + 3, 'the light went');
+        main.__test__.night().figures = [];
+        main.__test__.night().knocks = [];
+    };
+    /** What is played from now on. */
+    const listen = () => {
+        const audio = main.__test__.audio();
+        const real = audio.play;
+        const heard = [];
+        audio.play = (cues) => {
+            for (const cue of cues) if (cue) heard.push(cue);
+            return real(cues);
+        };
+        return heard;
+    };
+    /** One of them stood at a spot, and kept there. */
+    const stand = (x, z, id = 0, extra = {}) => Object.assign(watchersModule.createWatcher(id, 0, 900 + id), {
+        state: 'coming', x, z, timer: 999, nerve: 0, breathAt: 1e9, ...extra
+    });
+    const bearing = (one) => Math.atan2(one.x, -one.z);
+
+    test('THE FLASHLIGHT FINDING ONE INSIDE NINE METERS IS HEARD AS A RATTLE, from where it stands, and finding one far off is a tick', async () => {
+        await begin();
+        const near = stand(7, 2);
+        const far = stand(-20, 3, 1);
+        main.__test__.night().figures = [near, far];
+        // The view on neither of them.
+        aim(0, 0.5);
+        tick(3);
+        expect(near.held).toBe(false);
+        const heard = listen();
+        // The beam lands on the near one.
+        aim(bearing(near), 0.1);
+        until(() => near.held, 1, 'the light caught the near one');
+        tick(2);
+        const voices = () => heard.map((cue) => cue.voice).filter((voice) => voice === 'rattle' || voice === 'tick');
+        expect(voices()).toEqual(['rattle']);
+        const rattle = heard.find((cue) => cue.voice === 'rattle');
+        expect(rattle.at[0]).toBeCloseTo(near.x, 9);
+        expect(rattle.at[2]).toBeCloseTo(near.z, 9);
+        // And then on the far one: the small tick it always was.
+        aim(bearing(far), 0.05);
+        until(() => far.held, 1, 'the light caught the far one');
+        tick(2);
+        expect(voices()).toEqual(['rattle', 'tick']);
+        // NO WORDS FOR IT: what it says is on the screen, in the beam.
+        expect(S().caption).toBe('');
+    });
+
+    test('A BEAM SHAKING ON AND OFF ONE DOES NOT CHATTER: it is not heard again inside its gap, and is heard after it', async () => {
+        await begin();
+        const near = stand(6, 2);
+        main.__test__.night().figures = [near];
+        aim(bearing(near) + Math.PI, 0.5);
+        tick(3);
+        const heard = listen();
+        const rattles = () => heard.filter((cue) => cue.voice === 'rattle').length;
+        const flick = () => {
+            aim(bearing(near), 0.1);
+            until(() => near.held, 1, 'the light caught it');
+            aim(bearing(near) + Math.PI, 0.5);
+            until(() => !near.held, 1, 'the light left it');
+        };
+        flick();
+        expect(rattles()).toBe(1);
+        flick();
+        flick();
+        expect(rattles()).toBe(1);
+        wait(CONFIG.sound.voices.rattle.gap + 0.2);
+        flick();
+        expect(rattles()).toBe(2);
+    });
+
+    test('ONE THE FIRE HAS CAUGHT IS NOT "FOUND": it ticks, however near, and the flashlight crossing it afterward says nothing', async () => {
+        // A full fire: its light holds one most of the way to nine meters.
+        await begin({ fuel: 1 });
+        const near = stand(5, -3);
+        const heard = listen();
+        aim(bearing(near) + Math.PI, 0.5);
+        main.__test__.night().figures = [near];
+        until(() => near.held, 1, 'the fire caught it');
+        tick(2);
+        aim(bearing(near), 0.1);
+        tick(6);
+        const voices = heard.map((cue) => cue.voice).filter((voice) => voice === 'rattle' || voice === 'tick');
+        expect(voices).toEqual(['tick']);
+    });
+
+    test('THE NEAREST ONE BREATHES, FROM FIVE METERS, and it is said to be: heard from its side, captioned, and nobody farther breathes with it', async () => {
+        await begin();
+        const near = stand(4.2, 0.5, 0, { breathAt: 0 });
+        const other = stand(-4.6, 1, 1, { breathAt: 0 });
+        main.__test__.night().figures = [near, other];
+        // Looking ahead, at neither.
+        aim(0, 0.6);
+        const heard = listen();
+        const captions = new Set();
+        for (let i = 0; i < 12 / FRAME; i++) {
+            step();
+            if (S().caption) captions.add(S().caption);
+        }
+        const breaths = heard.filter((cue) => cue.voice === 'breath');
+        expect(breaths.length).toBeGreaterThanOrEqual(2);
+        // Every one of them from the nearer one, to the right.
+        for (const cue of breaths) {
+            expect(cue.at[0]).toBeCloseTo(near.x, 9);
+            expect(cue.bearing).toBeGreaterThan(0);
+        }
+        expect(captions.has(W.cues.breath.right)).toBe(true);
+        expect(captions.has(W.cues.breath.left)).toBe(false);
+        // Inside five and outside three: this is the ground it was silent on.
+        expect(Math.hypot(near.x, near.z)).toBeGreaterThan(3);
+        expect(Math.hypot(near.x, near.z)).toBeLessThan(CONFIG.watch.breath.within);
+    });
+
+    test('THE TALLEST ONE IS EXPLAINED ONCE, KNOWN BY ITS STEP, AND DRAWN AT ITS SIZE: heavy steps heard and written, and a third taller on the stage', async () => {
+        const unmet = { [CONFIG.storage.settings]: JSON.stringify({ ...met, metGiant: false }) };
+        await begin({ storage: unmet });
+        const night = main.__test__.night();
+        // It comes now, from the trees, as a night would send it.
+        const giant = Object.assign(watchersModule.createWatcher(0, 0, 4051, 'giant'), { size: K.giant.size, at: 0 });
+        night.figures = [giant];
+        const heard = listen();
+        const notices = [];
+        const said = [];
+        const captions = new Set();
+        aim(0, 0.6);
+        for (let i = 0; i < 14 / FRAME && S().phase === 'playing'; i++) {
+            // Keep the light off it, so it walks.
+            if (giant.state === 'coming') aim(bearing(giant) + Math.PI, 0.6);
+            step();
+            if (S().notice && notices[notices.length - 1] !== S().notice) notices.push(S().notice);
+            if (S().status && said[said.length - 1] !== S().status) said.push(S().status);
+            if (S().caption) captions.add(S().caption);
+        }
+        expect(giant.state).toBe('coming');
+        // Told of once, to the eye and to a screen reader, and kept.
+        expect(notices.filter((words) => words === W.tips.giant)).toHaveLength(1);
+        expect(said.filter((words) => words === W.tips.giant)).toHaveLength(1);
+        expect(kept('settings')).toMatchObject({ metGiant: true });
+        expect(W.tips.giant.length).toBeLessThanOrEqual(84);
+        expect(W.tips.giant).not.toMatch(/[;\u2014]/);
+        // Its steps are the tread, and no tall one's step is heard for it.
+        const steps = heard.map((cue) => cue.voice).filter((voice) => ['step', 'stepNear', 'tread', 'patter'].includes(voice));
+        expect(steps.length).toBeGreaterThanOrEqual(4);
+        expect(new Set(steps)).toEqual(new Set(['tread']));
+        // And they are written as heavy ones.
+        expect([...captions].some((words) => Object.values(W.cues.tread).includes(words))).toBe(true);
+        expect([...captions].some((words) => Object.values(W.cues.step).includes(words))).toBe(false);
+        // Drawn a third taller than a tall one.
+        expect(S().night.figures[0]).toMatchObject({ kind: 'giant' });
+        expect(giant.size).toBe(K.giant.size);
+
+        // "Show the lesson on my next night" asks for this again too.
+        key('keydown', 'Escape');
+        key('keyup', 'Escape');
+        dom.el('pause-settings-btn').click();
+        choose('teach-again', true);
+        expect(kept('settings')).toMatchObject({ taught: false, metGiant: false });
+    });
+
+    test('A VISITOR WHO HAS MET IT IS NOT TOLD AGAIN', async () => {
+        await begin();
+        const giant = Object.assign(watchersModule.createWatcher(0, 0, 4051, 'giant'), { size: K.giant.size, at: 0 });
+        main.__test__.night().figures = [giant];
+        const notices = [];
+        for (let i = 0; i < 6 / FRAME; i++) {
+            if (giant.state === 'coming') aim(bearing(giant) + Math.PI, 0.6);
+            step();
+            if (S().notice) notices.push(S().notice);
+        }
+        expect(giant.state).toBe('coming');
+        expect(notices).not.toContain(W.tips.giant);
+    });
+
+    test('EVERY NIGHT HAS ONE, LATE, and with ?kinds=off it has none', async () => {
+        for (const level of ['easy', 'medium', 'hard']) {
+            await boot({ search: `?seed=47&lesson=off&level=${level}`, storage: taught });
+            dom.el('begin-silent-btn').click();
+            tick(2);
+            const cast = main.__test__.night().figures;
+            const giants = cast.filter((one) => one.kind === 'giant');
+            expect(`${level}: ${giants.length}`).toBe(`${level}: 1`);
+            expect(giants[0].size).toBe(K.giant.size);
+            // After every tall one of the night.
+            const talls = cast.filter((one) => one.kind === 'tall');
+            for (const tall of talls) expect(tall.at).toBeLessThan(giants[0].at);
+            main.__test__.dispose();
+            dom.uninstall();
+            dom = null;
+        }
+        await boot({ search: '?seed=47&lesson=off&kinds=off', storage: taught });
+        dom.el('begin-silent-btn').click();
+        tick(2);
+        expect(main.__test__.night().figures.every((one) => one.kind === 'tall' && one.size === 1)).toBe(true);
+    });
+
+    test('THE GLIMPSE IS AIMED AT THE ONE THAT CAME: a small one\'s face is level with the eye, the tallest one\'s a long way up, and each is stood where its size puts it', async () => {
+        const E = CONFIG.ending.lost;
+        for (const kind of ['small', 'tall', 'giant']) {
+            await begin({ how: 'silent' });
+            const night = main.__test__.night();
+            const one = stand(0, CONFIG.figure.reach - 0.2, 0, { kind, size: K[kind].size });
+            night.figures = [one];
+            night.phase = 'lost';
+            night.caught = { id: one.id, at: [0, 1.4, 1] };
+            // Looking away from the fire and the woodpile.
+            aim(-110 * DEG, 0);
+            until(() => S().phase === 'ending', 1, 'the night ended');
+            until(() => S().lightsOut, 3, 'the lights went');
+            const want = finale.glimpseAim(K[kind].size, CONFIG);
+            expect(`${kind}: ${S().view.pitch.toFixed(6)}`).toBe(`${kind}: ${want.pitch.toFixed(6)}`);
+            const [gx, , gz] = S().loss.at;
+            expect(Math.hypot(gx, gz)).toBeCloseTo(want.range, 9);
+            main.__test__.dispose();
+            dom.uninstall();
+            dom = null;
+        }
+        // They are not one angle: that was the fault.
+        const pitch = (kind) => finale.glimpseAim(K[kind].size, CONFIG).pitch;
+        expect(pitch('small')).toBeLessThan(pitch('tall') - 20 * DEG);
+        expect(pitch('giant')).toBeGreaterThan(pitch('tall'));
+        expect(pitch('tall')).toBe(E.pitch);
     });
 });

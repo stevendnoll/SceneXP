@@ -508,6 +508,9 @@ function tipWords(events) {
     if (!S.metSmall && events.some((event) => event.type === 'arrived' && event.kind === 'small')) {
         S.metSmall = true;
         words = T.small;
+    } else if (!S.metGiant && events.some((event) => event.type === 'arrived' && event.kind === 'giant')) {
+        S.metGiant = true;
+        words = T.giant;
     } else if (!S.metKnock && events.some((event) => event.type === 'call')) {
         S.metKnock = true;
         words = T.knock;
@@ -855,7 +858,10 @@ function lightsOut() {
     watchers.glint(null);
     if (audio && audio.isOn()) audio.play([cueOf('click', null, listenerNow(), rules.sound)]);
     if (!state.loss.glimpse) return;
-    const G = glimpseFrame({ yaw: look.state.yaw, pitch: look.state.pitch }, rules);
+    // Aimed at the one that came, whatever its size: a small one's face is
+    // level with the eye, and the tallest one's a long way up.
+    const one = night.caught ? night.figures.find((figure) => figure.id === night.caught.id) : null;
+    const G = glimpseFrame({ yaw: look.state.yaw, pitch: look.state.pitch }, rules, one ? one.size : 1);
     look.set(G.yaw, G.pitch);
     state.lastView = { yaw: look.state.yaw, pitch: look.state.pitch };
     // Everyone where they stood, but the one that ended it.
@@ -868,7 +874,7 @@ function lightsOut() {
 }
 
 /** The most of a lost night's last seconds that one frame may play: a
- *  thirtieth of a second. THE GLIMPSE IS A FIFTH OF A SECOND LONG, and a
+ *  thirtieth of a second. THE GLIMPSE IS A THIRD OF A SECOND LONG, and a
  *  slow frame that stepped over it would leave a visitor with a click, a
  *  knock and nothing seen. So the loss plays out frame by frame, a little
  *  slower on a page that is struggling, and whole on every one. */
@@ -1057,6 +1063,7 @@ function installSettings(signal) {
         // The whole of it again: the kinds are explained as they are met.
         if (!state.settings.taught) {
             state.settings.metSmall = false;
+            state.settings.metGiant = false;
             state.settings.metKnock = false;
             state.settings.metFlare = false;
         }

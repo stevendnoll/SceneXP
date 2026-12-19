@@ -22,8 +22,8 @@
  * THE MANNERS (PRD 6.3) are promises to the visitor and are tests
  * (tests/nightmare-watchers): no movement of any kind while held, every
  * change of place is one step with its sound, no step is longer than a
- * step, nobody begins near or in the light, and inside three meters there
- * is breath. Nobody is caught without warning.
+ * step, nobody begins near or in the light, and inside five meters the
+ * nearest of them is heard to breathe. Nobody is caught without warning.
  *
  * THE END IS ALWAYS READABLE (PRD 5.2). Inside three meters only one of
  * them comes on at a time: the nearest that is not held. The others wait
@@ -53,7 +53,9 @@
  *   win the night alone.
  *
  *   KINDS (`watch.kinds`). A SMALL one is half the height and twice as
- *   quick, and gives up to one steady look. A CALLER never comes in: it
+ *   quick, and gives up to one steady look. THE TALLEST (`giant`,
+ *   2026-12-19) is a third taller again, slow and heavy, and takes a longer
+ *   look than any of them. A CALLER never comes in: it
  *   stands off and knocks, and each knock takes the wait away from every
  *   other one in the dark and sets it stepping. Light on a caller
  *   silences it, since a knock is a movement.
@@ -503,8 +505,10 @@ function call(figure, figures, now, C, events) {
  * Returns the events: `arrived`, `held`, `released`, `step` (with `away`
  * for one that is going back), `breath`, `broke`, `turned`, `gone`, `call`
  * and `caught`, each with the figure's `id`, its `kind`, and its place
- * `at` as `[x, y, z]`. A `caught` is the last event there is: nothing
- * moves after it.
+ * `at` as `[x, y, z]`. A `held` also says whether the flashlight alone
+ * would have caught it (`beam`) and how far off it stands (`range`), which
+ * is what one found close is heard by (sound.js). A `caught` is the last
+ * event there is: nothing moves after it.
  */
 export function stepWatchers(figures, now, dt, C, woods) {
     const W = C.watch;
@@ -512,6 +516,8 @@ export function stepWatchers(figures, now, dt, C, woods) {
     const events = [];
     const nerve = now.nerve === undefined ? 1 : now.nerve;
     const staring = Boolean(now.stare && now.beamOn && S);
+    // Who breathes this moment: the nearest of them, as the moment began.
+    const closest = nearestIn(figures);
     for (const figure of figures) {
         const K = kindOf(figure, W);
         if (figure.state === 'waiting') {
@@ -526,7 +532,10 @@ export function stepWatchers(figures, now, dt, C, woods) {
         const range = rangeOf(figure);
         const high = C.figure.points.shoulder * figure.size;
         // Breath is a sound and not a movement: it is there held or not.
-        if (range < W.breath.within && now.time >= figure.breathAt) {
+        // IT IS THE NEAREST ONE'S ALONE (2026-12-19): with two of them
+        // inside five meters, two breaths from two sides said nothing a
+        // visitor could turn to. The one to turn to is the nearer.
+        if (figure === closest && range < W.breath.within && now.time >= figure.breathAt) {
             figure.breathAt = now.time + W.breath.every[0] + now.rng() * (W.breath.every[1] - W.breath.every[0]);
             events.push({ type: 'breath', id: figure.id, kind: figure.kind, at: [figure.x, W.breath.height * figure.size, figure.z] });
         }
@@ -561,7 +570,12 @@ export function stepWatchers(figures, now, dt, C, woods) {
                 figure.held = true;
                 // Its nerve goes, once, as the light lands.
                 figure.nerve = (W.nerve[0] + now.rng() * (W.nerve[1] - W.nerve[0])) * nerve * K.nerve;
-                events.push({ type: 'held', id: figure.id, kind: figure.kind, at: [figure.x, high, figure.z] });
+                events.push({
+                    type: 'held', id: figure.id, kind: figure.kind, at: [figure.x, high, figure.z],
+                    // Whether it was the flashlight that found it, and how
+                    // far off it stands.
+                    beam: Boolean(now.beamOn) && !now.dark(now.beamOn(figure)), range
+                });
             }
             continue;
         }
@@ -621,6 +635,22 @@ export function stepWatchers(figures, now, dt, C, woods) {
         }
     }
     return events;
+}
+
+/** The figure in the woods nearest the seat, or null with nobody out
+ *  there. Of two as near as each other, the one that came first. */
+export function nearestIn(figures) {
+    let nearest = null;
+    let least = Infinity;
+    for (const figure of figures) {
+        if (figure.state === 'waiting') continue;
+        const range = rangeOf(figure);
+        if (range < least) {
+            least = range;
+            nearest = figure;
+        }
+    }
+    return nearest;
 }
 
 /** The nearest figure in the woods to the seat, in meters, or Infinity. */

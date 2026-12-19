@@ -617,7 +617,7 @@ describe('the grace, the nerve and the breath', () => {
         expect(types).toEqual(['held', 'released']);
     });
 
-    test('INSIDE THREE METERS THERE IS BREATH, held or not, and none outside', () => {
+    test('INSIDE FIVE METERS THERE IS BREATH, held or not, and none outside', () => {
         const breaths = (z, lit) => {
             const figure = { ...W.createWatcher(0, 0, 1), state: 'coming', x: 0, z, timer: 99 };
             const rng = seeded(8);
@@ -633,8 +633,80 @@ describe('the grace, the nerve and the breath', () => {
         expect(breaths(2.5, false)).toBeGreaterThanOrEqual(4);
         expect(breaths(2.5, false)).toBeLessThanOrEqual(8);
         expect(breaths(2.5, true)).toBeGreaterThanOrEqual(4);
-        expect(breaths(3.5, false)).toBe(0);
-        expect(C.watch.breath.within).toBe(3);
+        // It was three meters until 2026-12-19: from four and a half it is
+        // heard now, and from five and a half it is not.
+        expect(breaths(4.5, false)).toBeGreaterThanOrEqual(4);
+        expect(breaths(4.5, true)).toBeGreaterThanOrEqual(4);
+        expect(breaths(5.5, false)).toBe(0);
+        // Five is where a fed fire stops holding them, and where the
+        // visitor's own heart begins.
+        expect(C.watch.breath.within).toBe(5);
+        expect(C.watch.breath.within).toBe(C.sound.heart.from);
+    });
+
+    test('IT IS THE NEAREST ONE\'S ALONE (2026-12-19): of two inside five meters only the nearer is heard, from where it stands', () => {
+        const at = (id, x, z, extra = {}) => ({ ...W.createWatcher(id, 0, 1 + id), state: 'coming', x, z, timer: 99, ...extra });
+        const heard = (figures, seconds = 20) => {
+            const rng = seeded(8);
+            const out = [];
+            for (let i = 0; i < 60 * seconds; i++) {
+                out.push(...W.stepWatchers(figures, {
+                    time: i / 60, lightOn: () => 0, dark: (level) => level < HOLD, stepEvery: 99, stopAt: 1.2, rng
+                }, 1 / 60, C, woods).filter((event) => event.type === 'breath'));
+            }
+            return out;
+        };
+        // One behind at four meters, one to the right at two and a half.
+        const far = at(0, 0, 4);
+        const near = at(1, 2.5, 0);
+        const both = heard([far, near]);
+        expect(both.length).toBeGreaterThanOrEqual(4);
+        expect(new Set(both.map((event) => event.id))).toEqual(new Set([1]));
+        // From its head, where it stands.
+        for (const event of both) expect(event.at).toEqual([2.5, C.watch.breath.height, 0]);
+        // In whichever order they came.
+        expect(new Set(heard([at(0, 2.5, 0), at(1, 0, 4)]).map((event) => event.id))).toEqual(new Set([0]));
+        // THE OTHER IS HEARD WHEN IT IS THE NEAREST: the near one gone back
+        // to the trees, the one behind is the one breathing.
+        const left = heard([at(0, 0, 4), at(1, 2.5, 0, { state: 'waiting', at: 1e9 })]);
+        expect(left.length).toBeGreaterThanOrEqual(4);
+        expect(new Set(left.map((event) => event.id))).toEqual(new Set([0]));
+        // And the nearest of them outside five meters is nobody breathing,
+        // however many there are.
+        expect(heard([at(0, 0, 6), at(1, 7, 0), at(2, -8, 0)])).toHaveLength(0);
+
+        // WHO THE NEAREST IS: the one closest to the seat that is in the
+        // woods, the earlier of two as near, and nobody when nobody is out.
+        expect(W.nearestIn([far, near])).toBe(near);
+        expect(W.nearestIn([at(0, 3, 0), at(1, 0, -3)]).id).toBe(0);
+        expect(W.nearestIn([at(0, 1, 0, { state: 'waiting' }), far])).toBe(far);
+        expect(W.nearestIn([at(0, 1, 0, { state: 'waiting' })])).toBe(null);
+        expect(W.nearestIn([])).toBe(null);
+        expect(W.nearestOf([far, near])).toBeCloseTo(W.rangeOf(W.nearestIn([far, near])), 12);
+    });
+
+    test('ONE CAUGHT BY THE LIGHT SAYS WHOSE LIGHT, AND HOW FAR OFF IT STANDS (2026-12-19): the flashlight\'s is told from the fire\'s', () => {
+        const figure = (z) => ({ ...W.createWatcher(0, 0, 1), state: 'coming', x: 0, z, timer: 99 });
+        const caught = (z, now) => W.stepWatchers([figure(z)], {
+            time: 0, dark: (level) => level < HOLD, stepEvery: 99, stopAt: 1.2, rng: seeded(4), ...now
+        }, 1 / 60, C, woods).find((event) => event.type === 'held');
+        // The flashlight on it: its own light would hold it.
+        expect(caught(-7, { lightOn: () => 1, beamOn: () => 1 })).toMatchObject({ beam: true, range: 7 });
+        // The fire on it and the flashlight elsewhere: lit, held, and not found.
+        expect(caught(-7, { lightOn: () => 1, beamOn: () => 0 })).toMatchObject({ beam: false, range: 7 });
+        // The flashlight's edge on one the fire is holding: too little of
+        // the beam to hold it by itself is not the beam finding it.
+        expect(caught(-7, { lightOn: () => 1, beamOn: () => HOLD * 0.9 })).toMatchObject({ beam: false });
+        expect(caught(-7, { lightOn: () => 1, beamOn: () => HOLD })).toMatchObject({ beam: true });
+        // A night that does not say what the flashlight is doing finds nobody.
+        expect(caught(-7, { lightOn: () => 1 })).toMatchObject({ beam: false, range: 7 });
+        // How far off is along the ground, from the seat, wherever it stands.
+        const aside = { ...figure(0), x: 6, z: -8 };
+        const [event] = W.stepWatchers([aside], {
+            time: 0, lightOn: () => 1, beamOn: () => 1, dark: (level) => level < HOLD, stepEvery: 99, stopAt: 1.2, rng: seeded(4)
+        }, 1 / 60, C, woods).filter((one) => one.type === 'held');
+        expect(event.range).toBeCloseTo(10, 12);
+        expect(event.at).toEqual([6, C.figure.points.shoulder, -8]);
     });
 
     test('a step swaps the leg, a pose changes every few steps, and close in it reaches', () => {
@@ -1107,24 +1179,106 @@ describe('THEY ARE NOT ALL ALIKE (config `watch.kinds`)', () => {
         return events;
     };
 
-    test('three kinds, and a thing it does not know is a tall one', () => {
-        expect(Object.keys(K).sort()).toEqual(['caller', 'small', 'tall']);
+    test('four kinds, and a thing it does not know is a tall one', () => {
+        expect(Object.keys(K).sort()).toEqual(['caller', 'giant', 'small', 'tall']);
         expect(K.tall).toEqual({ size: 1, pace: 1, will: 1, nerve: 1 });
         expect(W.kindOf({ kind: 'small' }, C.watch)).toBe(K.small);
-        expect(W.kindOf({ kind: 'giant' }, C.watch)).toBe(K.tall);
+        expect(W.kindOf({ kind: 'giant' }, C.watch)).toBe(K.giant);
+        expect(W.kindOf({ kind: 'ghost' }, C.watch)).toBe(K.tall);
         expect(W.kindOf({}, C.watch)).toBe(K.tall);
         expect(W.createWatcher(3, 9, 1).kind).toBe('tall');
         expect(W.createWatcher(3, 9, 1, 'small').kind).toBe('small');
         // Every level's cast is as long as its arrivals, of these kinds,
-        // begins with a tall one (the lesson's), and is mostly tall.
+        // begins with a tall one (the lesson's), and is mostly the ones
+        // that walk in at full height.
         for (const [name, level] of Object.entries(BASE.levels)) {
             expect(`${name}: ${level.cast.length}`).toBe(`${name}: ${level.arrivals.length}`);
             for (const kind of level.cast) expect(Object.keys(K)).toContain(kind);
             expect(level.cast[0]).toBe('tall');
-            expect(level.cast.filter((kind) => kind === 'tall').length).toBeGreaterThanOrEqual(level.cast.length / 2);
+            expect(level.cast.filter((kind) => kind === 'tall' || kind === 'giant').length).toBeGreaterThanOrEqual(level.cast.length / 2);
             expect(level.cast).toContain('small');
             expect(level.cast).toContain('caller');
         }
+    });
+
+    test('THE TALLEST IS ONE, AND LATE (2026-12-19): every night has exactly one, in its last act, in a tall one\'s place', () => {
+        // The casts as they were before it, a tall one where it is now.
+        const before = {
+            easy: ['tall', 'tall', 'small', 'tall', 'caller', 'tall'],
+            medium: ['tall', 'tall', 'tall', 'small', 'tall', 'small', 'caller', 'tall', 'small'],
+            hard: ['tall', 'tall', 'tall', 'small', 'tall', 'caller', 'small', 'tall', 'small', 'caller', 'tall', 'small']
+        };
+        for (const [name, level] of Object.entries(BASE.levels)) {
+            const giants = level.cast.map((kind, i) => (kind === 'giant' ? i : -1)).filter((i) => i >= 0);
+            expect(`${name}: ${giants.length}`).toBe(`${name}: 1`);
+            // IT ADDS NOBODY: the same arrivals, at the same times, and a
+            // tall one's place taken.
+            expect(level.cast.map((kind) => (kind === 'giant' ? 'tall' : kind))).toEqual(before[name]);
+            // The last tall one of the night, well into its last act, with
+            // time left to walk in before the morning.
+            expect(giants[0]).toBe(before[name].lastIndexOf('tall'));
+            const last = (level.dark - BASE.arc.dawn) * BASE.arc.acts[1];
+            expect(level.arrivals[giants[0]]).toBeGreaterThan(last);
+            expect(level.dark - level.arrivals[giants[0]]).toBeGreaterThan(60);
+        }
+    });
+
+    test('IT IS A THIRD TALLER AGAIN, AND MEASURED WHERE IT IS: its face is over three meters up, and looked up at from the seat', () => {
+        expect(K.giant.size).toBeGreaterThanOrEqual(1.25);
+        expect(K.giant.size).toBeLessThanOrEqual(1.4);
+        expect(C.figure.height * K.giant.size).toBeGreaterThan(3.3);
+        const at = { x: 3, z: -10 };
+        const tall = L.figurePoints({ ...at, size: 1 }, C);
+        const giant = L.figurePoints({ ...at, size: K.giant.size }, C);
+        expect(giant).toHaveLength(tall.length);
+        for (let i = 0; i < tall.length; i++) expect(giant[i].y).toBeCloseTo(tall[i].y * K.giant.size, 9);
+        expect(giant[0].y).toBeGreaterThan(3);
+        // A BEAM ON A TALL ONE'S FACE IS ON ITS CHEST: at six meters, the
+        // light square on where a tall one's head would be holds it, by its
+        // body, and a light over a tall one's head has still got it.
+        const up = (y, range) => Math.atan2(y - C.seat.eyeHeight, range);
+        const lit = (pitch) => L.lightFrom({ yaw: 0, pitch, torch: true, fuel: 0 }, C);
+        const figure = { x: 0, z: -6, size: K.giant.size };
+        expect(L.figureLightWith(figure, lit(up(C.figure.points.head, 6)), C)).toBeGreaterThan(HOLD);
+        expect(L.figureLightWith(figure, lit(up(C.figure.points.head * K.giant.size, 6)), C)).toBeGreaterThan(HOLD);
+        // Its face is found well above where a tall one's is.
+        expect(up(C.figure.points.head * K.giant.size, 6) - up(C.figure.points.head, 6)).toBeGreaterThan(5 * Math.PI / 180);
+    });
+
+    test('IT IS SLOW, AND TAKES A LONGER LOOK THAN ANY OF THEM: fewer steps in the same dark, and half as long again to stare down', () => {
+        const stepsOf = (kind) => runFor([one(40, kind)], moment(), 12).filter((event) => event.type === 'step');
+        const tall = stepsOf('tall');
+        const giant = stepsOf('giant');
+        expect(giant.length).toBeLessThan(tall.length);
+        expect(giant.length).toBeGreaterThanOrEqual(Math.floor(tall.length / K.giant.pace) - 1);
+        expect(giant.length).toBeLessThanOrEqual(Math.ceil(tall.length / K.giant.pace) + 1);
+        // Each of its steps says whose it is, which is what it is heard by.
+        for (const event of giant) expect(event.kind).toBe('giant');
+        // Its step is the same length: it is slower, not longer of leg.
+        const walked = one(40, 'giant');
+        const taken = runFor([walked], moment(), 12).filter((event) => event.type === 'step').length;
+        expect(40 - W.rangeOf(walked)).toBeCloseTo(taken * C.watch.step, 6);
+
+        const timeFor = (kind) => {
+            const figure = one(20, kind);
+            const now = moment({ beam: 1 });
+            for (let i = 1; i <= 60 * 30; i++) {
+                W.stepWatchers([figure], { ...now, time: i / 60 }, 1 / 60, C, open);
+                if (figure.state === 'going') return i / 60;
+            }
+            return Infinity;
+        };
+        expect(timeFor('giant')).toBeCloseTo(S.seconds * K.giant.will, 1);
+        expect(timeFor('giant')).toBeGreaterThan(timeFor('tall') * 1.4);
+        for (const kind of ['tall', 'small', 'caller']) expect(K.giant.will).toBeGreaterThan(K[kind].will);
+        // It is not made bolder as well: caught by the light it waits as
+        // long as a tall one does.
+        expect(K.giant.nerve).toBe(K.tall.nerve);
+        // And it is stopped by light like every one of them: held, it does
+        // not take a step.
+        const held = one(12, 'giant');
+        expect(runFor([held], moment({ beam: 1 }), 4).filter((event) => event.type === 'step')).toHaveLength(0);
+        expect(W.rangeOf(held)).toBe(12);
     });
 
     test('A SMALL ONE IS QUICK: twice the steps of a tall one in the same dark', () => {

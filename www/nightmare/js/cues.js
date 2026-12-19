@@ -17,10 +17,13 @@
  *
  * WHAT IS CUED: a step, a twig going, their knock, breath. Not the tick of
  * a figure caught by the light, which is drawn: it is standing in the beam.
+ * (Nor the rattle of one found close, for the same reason: what it says is
+ * that the one in the beam is near, and it is, on the screen.)
  * Not the fire's own cracking, which says nothing.
  *
  * AND, FROM 2026-12-13: a small one's quick steps have words of their own,
- * since they ask for a quicker answer. A caller's knock is a knock. One
+ * since they ask for a quicker answer. (So have the tallest one's heavy
+ * ones, 2026-12-19, since it asks for a longer look.) A caller's knock is a knock. One
  * that has given up is cued ONCE, as it turns to go, and its steps away
  * are not cued at all: they are good news, and a glint for each would
  * point the visitor's light at the one thing that no longer needs it. (Sent
@@ -48,7 +51,13 @@
  * A FALSE ALARM SAYS WHAT IT IS, as it does to the ear: an owl, a branch,
  * something small running off. Its glint is a faint one.
  *
- * THE VISITOR'S HEART HAS WORDS AND NO SIDE. It is in the chest.
+ * THE VISITOR'S HEART HAS WORDS AND NO SIDE. It is in the chest. ITS WORDS
+ * ARE SAID ONCE, AS IT BEGINS, AND SO THEY ARE NOT TALKED OVER: from
+ * 2026-12-19 the nearest one's breath begins at the same five meters, in the
+ * same moment, and whichever of the two came second in the list had the
+ * caption. The breath comes again in three seconds and the heart's line
+ * does not, so the line has the caption for its moment (`hold`), as a knock
+ * to be answered has. The breath still lights its side of the view at once.
  *
  * THUNDER HAS WORDS AND NO GLINT (TASKS N5). It is a sound, so a visitor
  * without sound is told of it. It says nothing about them, so nothing is
@@ -82,6 +91,7 @@ export function wordsKey(type, distance, Q, event = null) {
     if (type === 'step') {
         if (event && event.away) return null;
         if (event && event.kind === 'small') return distance < Q.near ? 'patterNear' : 'patter';
+        if (event && event.kind === 'giant') return distance < Q.near ? 'treadNear' : 'tread';
         return distance < Q.near ? 'stepNear' : 'step';
     }
     if (type === 'knock' || type === 'call') return distance > Q.far ? 'knockFar' : 'knock';
@@ -125,8 +135,9 @@ function strengthOf(type, distance, Q) {
 }
 
 /** What a cue's words, and its glint, give way to: anything nearer. A knock
- *  to be answered gives way to nothing. */
-const weightOf = (cue) => (cue.type === 'call' ? 0 : cue.distance);
+ *  to be answered gives way to nothing, and nor do the heart's words, which
+ *  are said once. (The heart has no side, so no glint is its to keep.) */
+const weightOf = (cue) => (cue.type === 'call' || cue.type === 'heart' ? 0 : cue.distance);
 
 /** The cues' state: each side's glint, the caption, and what the status
  *  line last said. */

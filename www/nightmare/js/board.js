@@ -44,10 +44,14 @@ export const PLACED = Object.freeze([
     { voice: 'snap', ranges: [25, 12, 5], height: 0.1 },
     { voice: 'stepAway', ranges: [25, 12, 5], height: 0.05 },
     { voice: 'patter', ranges: [25, 12, 5], height: 0.05 },
+    { voice: 'tread', ranges: [25, 12, 5], height: 0.05 },
     { voice: 'knock', ranges: [40, 20, 8], height: 1.4 },
     { voice: 'creak', ranges: [25, 12, 5], height: 1.7 },
     { voice: 'tick', ranges: [25, 12, 5], height: 1.6 },
-    { voice: 'breath', ranges: [3, 2, 1.2], height: 1.7 },
+    // One found close is only ever inside nine meters (`sound.close`), and
+    // breath only inside five (`watch.breath`).
+    { voice: 'rattle', ranges: [8.5, 6, 3], height: 1.6 },
+    { voice: 'breath', ranges: [5, 3, 1.5], height: 1.7 },
     { voice: 'thunder', ranges: [75, 45, 30], height: 20 },
     { voice: 'flare', ranges: [25, 5, 1], height: 1.1 },
     { voice: 'owl', ranges: [40, 33, 26], height: 8 },
@@ -70,7 +74,10 @@ export const SEQUENCES = Object.freeze([
     { name: 'stop', label: 'Steps, then the light lands' },
     { name: 'knocks', label: 'A knock, and two answers' },
     { name: 'drawn', label: 'A knock that draws the fire down' },
-    { name: 'tell', label: 'An owl, an animal, a branch, then one of them' }
+    { name: 'tell', label: 'An owl, an animal, a branch, then one of them' },
+    // 2026-12-19: the two new sounds where a night makes them.
+    { name: 'found', label: 'Steps close, then the light finds it' },
+    { name: 'tallest', label: 'The tallest one coming, and its breath' }
 ]);
 
 /** How high a voice is made, in meters. */
@@ -134,6 +141,19 @@ export function boardSequence(name, S) {
         add(4, 'animal', 60, 13);
         add(7, 'branch', 130, 20);
         for (let i = 0; i < 4; i++) add(10.5 + i * 0.9, 'step', -150, 12 - i * 0.75);
+    } else if (name === 'found') {
+        // Behind and to the right, coming, already inside the distance at
+        // which one is bent over the camp. Then the flashlight finds it:
+        // not a tick, the whole of it stopping.
+        const steps = 4;
+        for (let i = 0; i < steps; i++) add(i * 0.9, stepAt(8.5 - i * 0.75, S), 135, 8.5 - i * 0.75);
+        add((steps - 1) * 0.9 + 0.6, 'rattle', 135, 8.5 - (steps - 1) * 0.75);
+    } else if (name === 'tallest') {
+        // Behind and to the left: six slow heavy steps in from the dark,
+        // and then, inside five meters, its breath.
+        const steps = 6;
+        for (let i = 0; i < steps; i++) add(i * 1.2, 'tread', -135, 12 - i * 1.5);
+        add((steps - 1) * 1.2 + 1.4, 'breath', -135, 12 - (steps - 1) * 1.5);
     }
     return out;
 }

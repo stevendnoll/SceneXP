@@ -58,6 +58,20 @@ describe('a cue', () => {
         expect(Q.cueFor(stepAt(K.near + 0.1, 180), HOME, K, W).words).toBe('Leaves crunch, behind you.');
     });
 
+    test('THE TALLEST ONE\'S STEPS ARE SAID TO BE HEAVY (2026-12-19), near and far, and are not when it is going away', () => {
+        const tread = (range, degrees, extra = {}) => Q.cueFor({ ...stepAt(range, degrees), kind: 'giant', ...extra }, HOME, K, W);
+        expect(tread(20, 180).words).toBe('Heavy steps, behind you.');
+        expect(tread(20, -90).words).toBe('Heavy steps, to your left.');
+        expect(tread(K.near - 0.1, 90).words).toBe('Heavy steps, close on your right.');
+        expect(tread(K.near + 0.1, 5).words).toBe('Heavy steps, ahead.');
+        // One that has given up is not cued, whatever its size.
+        expect(tread(20, 180, { away: true })).toBe(null);
+        // Its glint is a step's: by its distance, and it is the nearest's.
+        expect(tread(12, 180).strength).toBe(Q.cueFor(stepAt(12, 180), HOME, K, W).strength);
+        // And a tall one's step is still the leaves.
+        expect(Q.cueFor({ ...stepAt(20, 180), kind: 'tall' }, HOME, K, W).words).toBe('Leaves crunch, behind you.');
+    });
+
     test('their knock is far when it is far, and breath is breath', () => {
         const knock = (range) => Q.cueFor({ type: 'knock', at: spot(range, -90) }, HOME, K, W).words;
         expect(knock(40)).toBe('A knock on wood, far to your left.');
@@ -84,12 +98,12 @@ describe('a cue', () => {
 
     test('every cued sound has words for all four sides', () => {
         expect(Q.cueFor({ type: 'snap', at: spot(9, 90) }, HOME, K, W).words).toBe('A twig snaps, to your right.');
-        for (const key of ['step', 'stepNear', 'snap', 'knock', 'knockFar', 'breath', 'patter', 'patterNear', 'turned', 'thunder', 'owl', 'branch', 'animal']) {
+        for (const key of ['step', 'stepNear', 'snap', 'knock', 'knockFar', 'breath', 'patter', 'patterNear', 'tread', 'treadNear', 'turned', 'thunder', 'owl', 'branch', 'animal']) {
             expect(Object.keys(W[key]).sort()).toEqual([...Q.SIDES].sort());
         }
         // And there are no words nothing asks for.
         expect(Object.keys(W).sort())
-            .toEqual(['animal', 'branch', 'breath', 'heart', 'knock', 'knockFar', 'owl', 'patter', 'patterNear', 'snap', 'step', 'stepNear', 'thunder', 'turned']);
+            .toEqual(['animal', 'branch', 'breath', 'heart', 'knock', 'knockFar', 'owl', 'patter', 'patterNear', 'snap', 'step', 'stepNear', 'thunder', 'tread', 'treadNear', 'turned']);
         // A heart is in the visitor, so it has one line and no side.
         expect(W.heart).toBe('Your heart is beating faster. One of them is close.');
     });
@@ -184,9 +198,13 @@ describe('over time', () => {
             const both = walk(Q.createCues(), 12);
             expect(both.sides).toEqual(['behind']);
             expect(both.most).toBe(1);
-            // The slowest step there is (a tall one's, in the first act)
-            // is the one it has to outlast.
-            const slowest = Math.max(...Object.values(C.levels).map((level) => level.stepEvery[0]));
+            // The slowest step there is (the slowest kind's, in the first
+            // act) is the one it has to outlast: the tallest one is slower
+            // than a tall one, and it must keep its own glint from one of
+            // its steps to the next.
+            const pace = Math.max(...Object.values(C.watch.kinds).map((kind) => kind.pace));
+            expect(pace).toBe(C.watch.kinds.giant.pace);
+            const slowest = Math.max(...Object.values(C.levels).map((level) => level.stepEvery[0])) * pace;
             expect(K.keep).toBeGreaterThan(slowest);
             expect(walk(Q.createCues(), 12, { every: slowest }).sides).toEqual(['behind']);
         });
@@ -276,6 +294,29 @@ describe('over time', () => {
         expect(out.caption).toBe(W.heart);
         expect(out.say).toBe(W.heart);
         expect(Object.values(out.glints)).toEqual([0, 0, 0, 0]);
+    });
+
+    test('THE HEART\'S WORDS ARE NOT TALKED OVER BY THE BREATH THAT BEGINS WITH IT (2026-12-19): said once, they have their moment, and then the breath has the line', () => {
+        // Both begin at five meters, in the same frame, in either order.
+        const breath = { type: 'breath', at: spot(4.7, 90) };
+        const heart = { type: 'heart', distance: 4.7 };
+        for (const events of [[heart, breath], [breath, heart]]) {
+            const cues = Q.createCues();
+            const out = Q.stepCues(cues, events, HOME, DT, K, W);
+            expect(out.caption).toBe(W.heart);
+            // The breath still lights its side at once.
+            expect(out.glints.right).toBeGreaterThan(0);
+            // A breath a moment later does not take the line either...
+            for (let t = 0; t < K.hold - 0.2; t += DT) Q.stepCues(cues, [], HOME, DT, K, W);
+            expect(Q.stepCues(cues, [breath], HOME, DT, K, W).caption).toBe(W.heart);
+            // ...and the next one, three seconds on, does.
+            for (let t = 0; t < 0.4; t += DT) Q.stepCues(cues, [], HOME, DT, K, W);
+            expect(Q.stepCues(cues, [breath], HOME, DT, K, W).caption).toBe(W.breath.right);
+        }
+        // A knock to be answered is not kept waiting by it.
+        const cues = Q.createCues();
+        Q.stepCues(cues, [heart], HOME, DT, K, W);
+        expect(Q.stepCues(cues, [{ type: 'call', at: spot(27, -90) }], HOME, DT, K, W).caption).toBe(W.knockFar.left);
     });
 
     test('THE CAPTION STAYS LONG ENOUGH TO BE READ: a farther sound waits, a nearer one and a knock do not', () => {

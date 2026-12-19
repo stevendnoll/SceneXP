@@ -367,7 +367,9 @@ describe('what is heard of what happens', () => {
         // What a step can be besides itself, what a false alarm can be, and
         // what is asked for by name: the flashlight's switch as it fails,
         // one knock, and the visitor's own heart.
-        expect(K.WALKED).toEqual(['stepNear', 'stepAway', 'patter']);
+        expect(K.WALKED).toEqual(['stepNear', 'stepAway', 'patter', 'tread']);
+        // And what one caught by the light can be besides a tick.
+        expect(K.FOUND).toEqual(['rattle']);
         expect(K.STAGED).toEqual(['click', 'rap', 'heart']);
         expect(K.WOODS).toEqual(Object.keys(C.alarms.kinds));
         // The visitor's own: a log going on, and a flare leaving the hand.
@@ -375,7 +377,7 @@ describe('what is heard of what happens', () => {
         // heard until the loss.)
         expect(K.OWN).toEqual({ fed: { voice: 'log', at: 'fire' }, 'flare-lit': { voice: 'flare', at: null } });
         // And no voice is made that nothing asks for.
-        const asked = [...Object.values(K.HEARD), ...K.WALKED, ...K.WOODS, ...K.STAGED, ...Object.values(K.OWN).map((own) => own.voice)];
+        const asked = [...Object.values(K.HEARD), ...K.WALKED, ...K.FOUND, ...K.WOODS, ...K.STAGED, ...Object.values(K.OWN).map((own) => own.voice)];
         expect(Object.keys(S.voices).sort()).toEqual([...new Set(asked)].sort());
     });
 
@@ -408,6 +410,76 @@ describe('what is heard of what happens', () => {
         expect(K.hear(hearing, [{ ...small, at }], EAR, S, { time: 5.02, rng: still }).map((cue) => cue.voice)).toEqual(['patter']);
         expect(K.hear(hearing, [{ ...away, at }], EAR, S, { time: 5.5, rng: still }).map((cue) => cue.voice)).toEqual(['stepAway']);
         expect(S.voices.patter.gap).toBeLessThan(S.voices.step.gap);
+    });
+
+    test('THE TALLEST ONE IS KNOWN BY ITS STEP (2026-12-19): slow and heavy at any distance, and plainly not a tall one\'s', () => {
+        const giant = { type: 'step', kind: 'giant' };
+        // Near or far it is the tread, and going away it is anyone's step away.
+        expect(K.voiceFor('step', 30, S, giant)).toBe('tread');
+        expect(K.voiceFor('step', S.near - 1, S, giant)).toBe('tread');
+        expect(K.voiceFor('step', 12, S, { ...giant, away: true })).toBe('stepAway');
+        // BY EAR. It carries: at twelve meters it is well over a tall one's
+        // step, and close in it is over even the heavy one.
+        expect(dB(heardFrom('tread', 12), heardFrom('step', 12))).toBeGreaterThan(2.5);
+        expect(dB(heardFrom('tread', 12), heardFrom('step', 12))).toBeLessThan(6);
+        expect(dB(heardFrom('tread', 3), heardFrom('stepNear', 3))).toBeGreaterThan(0);
+        // It is the same leaves, lower: every part of it is under the same
+        // part of a step, and there is more weight under it, lasting longer.
+        const T = S.voices.tread.layers;
+        const N = S.voices.stepNear.layers;
+        expect(T).toHaveLength(N.length);
+        T.forEach((layer, i) => expect(layer.hz).toBeLessThan(N[i].hz));
+        const weight = (layers) => layers.find((layer) => layer.noise === 'lowpass');
+        expect(weight(T).gain).toBeGreaterThan(weight(N).gain);
+        expect(weight(T).decay).toBeGreaterThan(weight(N).decay);
+        // A PHONE STILL PLAYS MOST OF IT, though its weight is for bigger speakers.
+        expect(heardFrom('tread', 12, { lo: 500 }) / heardFrom('tread', 12)).toBeGreaterThan(0.8);
+        // ITS OWN WALK: it does not wait on a tall one's steps, nor they on it.
+        const hearing = K.createHearing();
+        const at = spot(12, 180);
+        expect(K.hear(hearing, [{ type: 'step', at }], EAR, S, { time: 5, rng: still }).map((cue) => cue.voice)).toEqual(['step']);
+        expect(K.hear(hearing, [{ ...giant, at }], EAR, S, { time: 5.01, rng: still }).map((cue) => cue.voice)).toEqual(['tread']);
+        expect(K.hear(hearing, [{ ...giant, at }], EAR, S, { time: 5.02, rng: still })).toHaveLength(0);
+        expect(S.voices.tread.bus).toBe('figures');
+    });
+
+    test('ONE FOUND CLOSE IS HEARD TO STOP (2026-12-19): caught by the flashlight inside nine meters it rattles, and anything else caught by light is a tick', () => {
+        const held = (extra) => ({ type: 'held', ...extra });
+        // The distance is the one inside which it is bent over the camp.
+        expect(S.close).toBe(C.watch.poses[0].within);
+        expect(C.watch.poses[0].of).toContain('loom');
+        // The flashlight, inside it.
+        expect(K.voiceFor('held', 7, S, held({ beam: true, range: 7 }))).toBe('rattle');
+        expect(K.voiceFor('held', 2, S, held({ beam: true, range: 2 }))).toBe('rattle');
+        // Just outside it, and far off: a tick, as it always was.
+        expect(K.voiceFor('held', S.close + 0.01, S, held({ beam: true, range: S.close + 0.01 }))).toBe('tick');
+        expect(K.voiceFor('held', S.close - 0.01, S, held({ beam: true, range: S.close - 0.01 }))).toBe('rattle');
+        expect(K.voiceFor('held', 25, S, held({ beam: true, range: 25 }))).toBe('tick');
+        // THE FIRE'S LIGHT FINDS NOBODY: one the fire catches as it is fed,
+        // or a flare, or a stroke of lightning, is a tick however near.
+        expect(K.voiceFor('held', 6, S, held({ beam: false, range: 6 }))).toBe('tick');
+        expect(K.voiceFor('held', 6, S, held({ range: 6 }))).toBe('tick');
+        expect(K.voiceFor('held', 6, S)).toBe('tick');
+        // HOW FAR IT STANDS IS THE EVENT'S TO SAY (the distance its poses go
+        // by, along the ground), and the ear's own only where it does not.
+        expect(K.voiceFor('held', 9.3, S, held({ beam: true, range: 8.9 }))).toBe('rattle');
+        expect(K.voiceFor('held', 8.9, S, held({ beam: true, range: 9.3 }))).toBe('tick');
+        expect(K.voiceFor('held', 8.9, S, held({ beam: true }))).toBe('rattle');
+        expect(K.voiceFor('held', 9.3, S, held({ beam: true }))).toBe('tick');
+        // Nothing else rattles.
+        for (const kind of ['step', 'broke', 'call', 'snap']) expect(K.voiceFor(kind, 6, S, { type: kind, beam: true, range: 6 })).not.toBe('rattle');
+
+        // HEARD WHERE IT STANDS, and not again while a shaking beam comes
+        // on and off it. One farther off, caught in that time, still ticks.
+        const hearing = K.createHearing();
+        const at = spot(7, 150, 2.1);
+        const [cue] = K.hear(hearing, [held({ at, beam: true, range: 7 })], EAR, S, { time: 20, rng: still });
+        expect(cue).toMatchObject({ voice: 'rattle', at });
+        expect(K.hear(hearing, [held({ at, beam: true, range: 7 })], EAR, S, { time: 20 + S.voices.rattle.gap - 0.1, rng: still })).toHaveLength(0);
+        expect(K.hear(hearing, [held({ at: spot(20, 10, 2.1), beam: true, range: 20 })], EAR, S, { time: 21, rng: still }).map((one) => one.voice)).toEqual(['tick']);
+        expect(K.hear(hearing, [held({ at, beam: true, range: 7 })], EAR, S, { time: 20 + S.voices.rattle.gap + 0.1, rng: still }).map((one) => one.voice)).toEqual(['rattle']);
+        expect(S.voices.rattle.gap).toBeGreaterThanOrEqual(2);
+        expect(S.voices.rattle.bus).toBe('figures');
     });
 
     test('WHAT A VISITOR DOES IS HEARD WHERE IT HAPPENS: a caller\'s knock, one giving up, a stick thrown, landing and going out', () => {
@@ -765,10 +837,88 @@ describe('A STEP CAN BE HEARD, AND SAYS HOW FAR OFF IT IS', () => {
         expect(dB(heardFrom('knock', 12), heardRain(1))).toBeGreaterThan(0);
     });
 
-    test('breath is only heard very near', () => {
-        expect(dB(heardFrom('breath', 1.2), full)).toBeGreaterThan(-4);
-        expect(dB(heardFrom('breath', 8), full)).toBeLessThan(-12);
+    test('BREATH IS HEARD FROM WHERE IT BEGINS (2026-12-19): faint by a fed fire at five meters, plain by a low one, and level with a full fire at arm\'s length', () => {
+        const B5 = C.watch.breath.within;
+        // It begins where the visitor's own heart does.
+        expect(B5).toBe(S.heart.from);
+        // Where it begins: under a fed fire, and there.
+        expect(dB(heardFrom('breath', B5), full)).toBeLessThan(-5);
+        expect(dB(heardFrom('breath', B5), full)).toBeGreaterThan(-9);
+        // One that near has usually come in over a low fire, and by that
+        // it is plain.
+        expect(dB(heardFrom('breath', B5), low)).toBeGreaterThan(-1);
+        // Nearer is louder, all the way in, and at arm's length it is
+        // level with a full fire. (It was nearly ten decibels under one at
+        // three meters, which is where it began.)
+        expect(dB(heardFrom('breath', 3), heardFrom('breath', B5))).toBeGreaterThan(2);
+        expect(dB(heardFrom('breath', 3), full)).toBeGreaterThan(-5);
+        expect(dB(heardFrom('breath', 1.5), full)).toBeGreaterThan(-2);
+        expect(dB(heardFrom('breath', 1.5), full)).toBeLessThan(2);
         expect(S.voices.breath.ref).toBeLessThan(2);
+        // It never covers the step that matters: the heavy one, as close.
+        expect(dB(heardFrom('stepNear', 2), heardFrom('breath', 2))).toBeGreaterThan(3);
+        // Past where anything breathes it is nearly gone.
+        expect(dB(heardFrom('breath', 12), full)).toBeLessThan(-10);
+        // THE AIR OF IT: in, and out, each has a thin top over its body,
+        // which is what a breath has beside the ear and not across a camp.
+        const parts = [0, 1.2].map((at) => S.voices.breath.layers.filter((layer) => (layer.at || 0) === at));
+        for (const [body, air] of parts) {
+            expect(body.hz).toBeLessThan(1000);
+            expect(air.hz).toBeGreaterThan(1800);
+            expect(air.gain).toBeLessThan(body.gain * 0.4);
+        }
+        // Nothing in it is sudden: it comes up over a third of a second.
+        for (const layer of S.voices.breath.layers) expect(layer.attack).toBeGreaterThanOrEqual(0.3);
+    });
+
+    test('THE RATTLE OF ONE FOUND CLOSE: more than a tick, never more than a step beside the seat, and not the creak of one giving up', () => {
+        // Over the tick it takes the place of, by a long way.
+        expect(dB(heardFrom('rattle', 6), heardFrom('tick', 6))).toBeGreaterThan(8);
+        // At the far end of where it is made it is a little over a step
+        // from there, so it is not lost under one.
+        expect(dB(heardFrom('rattle', S.close - 0.5), heardFrom('step', S.close - 0.5))).toBeGreaterThan(0);
+        expect(dB(heardFrom('rattle', S.close - 0.5), heardFrom('step', S.close - 0.5))).toBeLessThan(4);
+        // And beside the seat it is under the heavy step: the step is the
+        // one that costs a visitor the night.
+        expect(dB(heardFrom('rattle', 3), heardFrom('stepNear', 3))).toBeLessThan(-1);
+        // It is level with a full fire or under it, wherever it is made.
+        expect(dB(heardFrom('rattle', 3), full)).toBeLessThan(0);
+        expect(dB(heardFrom('rattle', S.close - 0.5), full)).toBeGreaterThan(-6);
+
+        // ONE KNOCK, THEN ITS FINGERS: the first thing in it is its lowest,
+        // and what follows is a handful of ticks, each softer than the last.
+        const R = S.voices.rattle.layers;
+        const first = R.filter((layer) => !layer.at);
+        const fingers = R.filter((layer) => layer.at);
+        expect(Math.min(...first.map((layer) => layer.hz))).toBeLessThan(600);
+        expect(fingers.length).toBeGreaterThanOrEqual(5);
+        for (let i = 1; i < fingers.length; i++) {
+            expect(fingers[i].at).toBeGreaterThan(fingers[i - 1].at);
+            expect(fingers[i].gain).toBeLessThan(fingers[i - 1].gain);
+        }
+        // ON NO BEAT: no two gaps between them are alike.
+        const gaps = fingers.map((layer, i) => Math.round((layer.at - (i ? fingers[i - 1].at : 0)) * 1000));
+        expect(new Set(gaps).size).toBe(gaps.length);
+        // And it is over in a third of a second.
+        expect(K.voiceLength(S.voices.rattle)).toBeLessThan(0.35);
+
+        // NOT THE CREAK. One that gives up is a run of LOW ticks going
+        // down, and is good news. Every finger here is high, and they do
+        // not go down: nobody takes one for the other.
+        const run = S.voices.creak.layers.slice(0, -1);
+        expect(Math.max(...run.map((layer) => layer.hz))).toBeLessThan(700);
+        expect(Math.min(...fingers.map((layer) => layer.hz))).toBeGreaterThan(2000);
+        const falls = fingers.every((layer, i) => !i || layer.hz < fingers[i - 1].hz);
+        expect(falls).toBe(false);
+        // NOR A SMALL ANIMAL RUNNING OFF, which is higher, has no knock in
+        // it, and takes twice as long.
+        expect(Math.max(...fingers.map((layer) => layer.hz))).toBeLessThan(Math.min(...S.voices.animal.layers.map((layer) => layer.hz)));
+        expect(K.voiceLength(S.voices.animal)).toBeGreaterThan(K.voiceLength(S.voices.rattle) * 2);
+        // It is the tick's own family: dry, narrow, and over at once.
+        for (const layer of fingers) {
+            expect(layer.q).toBeGreaterThanOrEqual(S.voices.tick.layers[0].q);
+            expect(layer.decay).toBeLessThanOrEqual(S.voices.tick.layers[0].decay);
+        }
     });
 });
 
@@ -823,7 +973,7 @@ describe('NOTHING RINGS', () => {
 
     test('THE THREE FALSE ALARMS CAN BE TOLD FROM A STEP by how many sounds each is, and how they go', () => {
         const parts = (name) => new Set(S.voices[name].layers.map((one) => one.at || 0)).size;
-        for (const step of ['step', 'stepNear', 'stepAway', 'patter']) {
+        for (const step of ['step', 'stepNear', 'stepAway', 'patter', 'tread']) {
             for (const kind of K.WOODS) expect(`${kind} against ${step}: ${parts(kind) > parts(step)}`).toBe(`${kind} against ${step}: true`);
         }
         // The small animal is many feet, each softer than the last.

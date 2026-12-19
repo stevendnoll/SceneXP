@@ -4,7 +4,7 @@
  *
  * THE LOSS IS THE ONE EARNED SHOCK IN THE PIECE, AND NOTHING IN IT IS
  * LOUD. What is held here is its order, to the moment: silence first, with
- * the picture still lit, then the dark, then a fifth of a second of the
+ * the picture still lit, then the dark, then a third of a second of the
  * flashlight on the one that reached the seat, then one knock, then black,
  * then the card. And that a visitor who asks for less motion gets none of
  * the flash: the lights go out, the picture fades, and the knock comes in
@@ -31,9 +31,13 @@ describe('THE LOSS (PRD 4.7)', () => {
         // Just under a second of silence with the picture still lit.
         expect(E.quiet).toBeGreaterThanOrEqual(0.8);
         expect(E.quiet).toBeLessThan(1);
-        // The glimpse is a fifth of a second: long enough to be seen on
-        // any screen, and far too short to study.
-        expect(E.glimpse[1] - E.glimpse[0]).toBeCloseTo(0.2, 9);
+        // THE GLIMPSE IS A THIRD OF A SECOND (2026-12-19, it was a fifth):
+        // long enough for the eye to get from its eyes to its mouth and its
+        // hands, and still far too short to study.
+        expect(E.glimpse[1] - E.glimpse[0]).toBeCloseTo(0.35, 9);
+        // The knock and the black follow it as closely as they did.
+        expect(E.knock - E.glimpse[1]).toBeCloseTo(0.05, 9);
+        expect(E.black - E.knock).toBeCloseTo(0.05, 9);
         // The dark before it is long enough to be dark.
         expect(E.glimpse[0] - E.quiet).toBeGreaterThanOrEqual(0.15);
         // The black is looked at before the card comes.
@@ -55,7 +59,7 @@ describe('THE LOSS (PRD 4.7)', () => {
         }
     });
 
-    test('THE GLIMPSE: the flashlight back at half its strength, for a fifth of a second, and it does not fade', () => {
+    test('THE GLIMPSE: the flashlight back at half its strength, for a third of a second, and it does not fade', () => {
         for (const t of [E.glimpse[0], (E.glimpse[0] + E.glimpse[1]) / 2, E.glimpse[1] - 0.001]) {
             expect(F.lossAt(t, E)).toEqual({ quiet: true, lights: false, torch: E.dim, staged: true, knock: false, veil: false, card: false });
         }
@@ -93,8 +97,10 @@ describe('THE LOSS (PRD 4.7)', () => {
                     if (now.torch === E.dim) shown += 1;
                     was = now;
                 }
-                // At thirty frames a second the glimpse is still several frames.
-                if (glimpse) expect(shown).toBeGreaterThanOrEqual(Math.floor(0.2 / dt) - 1);
+                // At thirty frames a second the glimpse is ten frames, and
+                // it is one stretch of light: it never comes back.
+                if (glimpse) expect(shown).toBeGreaterThanOrEqual(Math.floor(0.35 / dt) - 1);
+                if (glimpse) expect(shown).toBeLessThanOrEqual(Math.ceil(0.35 / dt) + 1);
                 else expect(shown).toBe(0);
             }
         }
@@ -158,6 +164,61 @@ describe('THE GLIMPSE\'S FRAME: where it is stood, and where the view is put', (
             expect(L.lightWith(head, lit, C) * E.dim).toBeGreaterThan(C.light.hold * 4);
             expect(L.lightWith(shoulder, lit, C) * E.dim).toBeGreaterThan(C.light.hold * 4);
         }
+    });
+
+    test('IT IS AIMED AT THE ONE THAT CAME, WHATEVER ITS SIZE (2026-12-19): the beam is on a small one\'s face and on the tallest one\'s, as it is on a tall one\'s', () => {
+        const K = C.watch.kinds;
+        const face = C.figure.points.head - 0.25;
+        const lightOn = (frame, size) => {
+            const lit = L.lightFrom({ yaw: frame.yaw, pitch: frame.pitch, torch: true, fuel: 0 }, C);
+            return L.lightWith({ x: frame.figure.x, y: face * size, z: frame.figure.z }, lit, C) * E.dim;
+        };
+        // A TALL ONE IS AS IT WAS: the config's own range and pitch, exactly.
+        expect(F.glimpseAim(1, C)).toEqual({ range: E.range, pitch: E.pitch });
+        expect(F.glimpseFrame({ yaw: 1, pitch: 0 }, C)).toEqual(F.glimpseFrame({ yaw: 1, pitch: 0 }, C, 1));
+        expect(F.glimpseAim(0, C)).toEqual(F.glimpseAim(1, C));
+        expect(F.glimpseAim(undefined, C)).toEqual(F.glimpseAim(1, C));
+
+        for (const degrees of [-110, 150, 80]) {
+            const view = { yaw: degrees * DEG, pitch: 0 };
+            // WHAT WAS WRONG: at a tall one's angle a small one's face had
+            // no light on it at all. The view looked over its head.
+            const old = { ...F.glimpseFrame(view, C), pitch: E.pitch };
+            expect(lightOn(old, K.small.size)).toBe(0);
+            for (const kind of ['tall', 'small', 'giant']) {
+                const size = K[kind].size;
+                const frame = F.glimpseFrame(view, C, size);
+                // Well over the holding level even at half: it is SEEN.
+                expect(`${kind}: ${lightOn(frame, size) > C.light.hold * 4}`).toBe(`${kind}: true`);
+                // Reaching, and in the frame: its face is within a quarter
+                // of the view's height of the middle of it.
+                expect(frame.figure.pose).toBe('reach');
+                const range = Math.hypot(frame.figure.x, frame.figure.z);
+                const up = Math.atan2(face * size - C.seat.eyeHeight, range);
+                expect(Math.abs(frame.pitch - up)).toBeLessThan(C.lens.wideFov * DEG / 4);
+                // Inside what the seat allows, and never looking down at one.
+                expect(frame.pitch).toBeLessThanOrEqual(C.seat.pitchUp);
+                expect(frame.pitch).toBeGreaterThan(0);
+            }
+        }
+        // A small one is at arm's length like a tall one, its face nearly
+        // level with the eye. The tallest stands back by its own size, as
+        // its arms are that much longer, and is looked a long way up at.
+        const small = F.glimpseAim(K.small.size, C);
+        const giant = F.glimpseAim(K.giant.size, C);
+        expect(small.range).toBe(E.range);
+        expect(small.pitch).toBeLessThan(25 * DEG);
+        expect(giant.range).toBeCloseTo(E.range * K.giant.size, 12);
+        expect(giant.pitch).toBeGreaterThan(E.pitch);
+        // THE SAME PLACE ON EVERY FACE: where the middle of the beam falls
+        // is as high up one of them as it is up a tall one.
+        const tallAt = F.beamHeightAt(E.range, E.pitch, C);
+        expect(tallAt).toBeGreaterThan(C.figure.points.shoulder);
+        expect(tallAt).toBeLessThan(C.figure.points.head);
+        expect(F.beamHeightAt(small.range, small.pitch, C)).toBeCloseTo(tallAt * K.small.size, 6);
+        expect(F.beamHeightAt(giant.range, giant.pitch, C)).toBeCloseTo(tallAt * K.giant.size, 6);
+        // And the beam is the hand's: it is under the middle of the view.
+        expect(tallAt).toBeLessThan(C.seat.eyeHeight + E.range * Math.tan(E.pitch));
     });
 
     test('THE VIEW IS TURNED THE LEAST IT TAKES: a visitor who lost looking at the fire is not shown one standing in it', () => {

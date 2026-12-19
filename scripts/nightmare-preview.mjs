@@ -44,6 +44,9 @@
  *   nearer.png       the nearer it has come, the worse it is to find
  *                    (2026-12-19): one of them under the flashlight from
  *                    24 m in to 3.4 m, in a pose it takes at each
+ *   tallest.png      the tallest one (2026-12-19): beside a tall one and a
+ *                    small one, coming nearer, and the glimpse at the loss
+ *                    as a small one, a tall one and the tallest get it
  *   storm.png        the weather and the flare (TASKS N5): the stars at
  *                    home, the cloud half over them, a gust (the flames
  *                    laid over, the circle drawn in, the leaves up), the
@@ -584,6 +587,42 @@ async function drawNearer(world) {
     console.log(`nearer: ${shots.map(([range, pose]) => `${pose} at ${range} m`).join(', ')} -> ${file}`);
 }
 
+// ---- tallest.png -----------------------------------------------------------------
+
+/** The tallest one (2026-12-19), beside the others and coming nearer, and
+ *  the glimpse at the loss as each size of them gets it. */
+async function drawTallest(world) {
+    const H = 420;
+    const w = Math.round(H * WIDE);
+    const K = C.watch.kinds;
+    const E = C.ending.lost;
+    // A proof frame finds each of them a gap in the trunks. Their sizes
+    // are put on afterward, by their order.
+    const staged = (figures, sizes, pitch, fuel = 0.3) => {
+        const frame = stageProof({ name: 'tallest', follow: true, yaw: figures[0].bearing, pitch, fuel, figures }, world.woods, C);
+        frame.figures.forEach((figure, i) => { figure.size = sizes[i]; });
+        return frame;
+    };
+    const up = (height, range) => Math.atan2(height - C.seat.eyeHeight, range) / DEG;
+    const coming = [[16, 'tilt'], [9, 'crook'], [5.5, 'loom']];
+    const glimpse = (size) => {
+        const G = glimpseFrame({ yaw: -100 * DEG, pitch: 0 }, C, size);
+        return { ...frameOf(world, 'home'), dusk: 0, torch: true, yaw: G.yaw, pitch: G.pitch, fuel: 0, dim: E.dim, figures: [{ ...G.figure, leg: null, seed: 1009, size, away: false }] };
+    };
+    const cells = [
+        // The three sizes of them in one beam, nine meters off.
+        staged([{ bearing: 18, range: 9, pose: 'stand' }, { bearing: 9, range: 9, pose: 'stand' }, { bearing: 27, range: 9, pose: 'stand' }], [1, K.small.size, K.giant.size], up(2.2, 9)),
+        ...coming.map(([range, pose]) => staged([{ bearing: 18, range, pose }], [K.giant.size], up(1.75 * K.giant.size, range))),
+        // The same three, as the view a visitor is likely to have: level.
+        staged([{ bearing: 18, range: 5.5, pose: 'loom' }], [K.giant.size], 4),
+        glimpse(K.small.size),
+        glimpse(1),
+        glimpse(K.giant.size)
+    ].map((frame) => shoot(world, frame, w, H));
+    const file = await writeSheet('tallest.png', cells, w, H, 2);
+    console.log(`tallest: a tall one with a small one and the tallest either side of it at 9 m, the tallest at ${coming.map(([range, pose]) => `${range} m (${pose})`).join(', ')} / the tallest at 5.5 m with the view level, then the glimpse of a small one, of a tall one, of the tallest -> ${file}`);
+}
+
 // ---- camp.png --------------------------------------------------------------------
 
 async function drawCamp(world) {
@@ -718,6 +757,7 @@ if (want('proof')) {
 }
 if (want('camp')) await drawCamp(world);
 if (want('nearer')) await drawNearer(world);
+if (want('tallest')) await drawTallest(world);
 if (want('night')) await drawNight(world);
 if (want('air')) await drawAir(world);
 if (want('dusk')) await drawDusk(world);

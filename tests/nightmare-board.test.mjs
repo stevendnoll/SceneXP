@@ -114,8 +114,44 @@ describe('the pieces', () => {
         for (let i = 1; i < ranges.length; i++) expect(ranges[i]).toBeLessThan(ranges[i - 1]);
     });
 
-    test('there are six, each with words for its button', () => {
-        expect(B.SEQUENCES.map((one) => one.name)).toEqual(['ring', 'approach', 'stop', 'knocks', 'drawn', 'tell']);
+    test('ONE FOUND CLOSE, AND THE TALLEST ONE COMING (2026-12-19): each new sound where a night makes it', () => {
+        // Steps that come on inside the distance one is bent over the camp
+        // at, and then the flashlight finds it: the rattle, from where the
+        // last step was.
+        const found = B.boardSequence('found', S);
+        const steps = found.slice(0, -1);
+        const last = found[found.length - 1];
+        expect(steps.length).toBeGreaterThanOrEqual(3);
+        for (const one of steps) {
+            expect(['step', 'stepNear']).toContain(one.voice);
+            expect(rangeOf(one.at)).toBeLessThan(S.close);
+        }
+        for (let i = 1; i < steps.length; i++) expect(rangeOf(steps[i].at)).toBeCloseTo(rangeOf(steps[i - 1].at) - C.watch.step, 9);
+        expect(last.voice).toBe('rattle');
+        expect(rangeOf(last.at)).toBeCloseTo(rangeOf(steps[steps.length - 1].at), 9);
+        expect(bearingOf(last.at)).toBeCloseTo(bearingOf(steps[0].at), 6);
+        expect(last.after).toBeGreaterThan(steps[steps.length - 1].after + 0.3);
+        // Its buttons are where it is ever made, and breath's where breath is.
+        for (const range of B.PLACED.find((row) => row.voice === 'rattle').ranges) expect(range).toBeLessThan(S.close);
+        for (const range of B.PLACED.find((row) => row.voice === 'breath').ranges) expect(range).toBeLessThanOrEqual(C.watch.breath.within);
+
+        // The tallest one: slow heavy steps in from the dark, slower than
+        // any tall one walks, and then its breath from inside five meters.
+        const tallest = B.boardSequence('tallest', S);
+        const treads = tallest.filter((one) => one.voice === 'tread');
+        expect(treads.length).toBeGreaterThanOrEqual(5);
+        for (let i = 1; i < treads.length; i++) {
+            expect(rangeOf(treads[i].at)).toBeLessThan(rangeOf(treads[i - 1].at));
+            expect(treads[i].after - treads[i - 1].after).toBeGreaterThan(1);
+        }
+        const breath = tallest[tallest.length - 1];
+        expect(breath.voice).toBe('breath');
+        expect(rangeOf(breath.at)).toBeLessThan(C.watch.breath.within);
+        expect(bearingOf(breath.at)).toBeCloseTo(bearingOf(treads[0].at), 6);
+    });
+
+    test('there are eight, each with words for its button', () => {
+        expect(B.SEQUENCES.map((one) => one.name)).toEqual(['ring', 'approach', 'stop', 'knocks', 'drawn', 'tell', 'found', 'tallest']);
         for (const one of B.SEQUENCES) {
             expect(one.label.length).toBeGreaterThan(8);
             expect(B.boardSequence(one.name, S).length).toBeGreaterThan(2);

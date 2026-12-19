@@ -51,6 +51,13 @@
  *
  * NOT EVERYTHING MAY SPEAK EVERY TIME. A voice's `gap` is the least time
  * between two of it.
+ *
+ * ONE FOUND CLOSE IS HEARD TO STOP (2026-12-19, `voiceFor`). A figure the
+ * light catches makes one small tick, anywhere. One the FLASHLIGHT catches
+ * inside `close` meters, where it is bent over the camp, makes the whole
+ * sound of something that size stopping at once (`rattle`). It is still the
+ * honest sound of the same event, and still under the ceiling: what is new
+ * is that finding the near one is something heard.
  */
 
 import { aimDirection, turnByAim } from './light.min.js';
@@ -107,8 +114,11 @@ export const OWN = Object.freeze({
  *  can be besides its own, and the three a false alarm can be
  *  (`voiceFor`). */
 export const STAGED = Object.freeze(['click', 'rap', 'heart']);
-export const WALKED = Object.freeze(['stepNear', 'stepAway', 'patter']);
+export const WALKED = Object.freeze(['stepNear', 'stepAway', 'patter', 'tread']);
 export const WOODS = Object.freeze(['owl', 'branch', 'animal']);
+/** And what one caught by the light can be besides a tick: found close,
+ *  by the flashlight. */
+export const FOUND = Object.freeze(['rattle']);
 
 /** The event kinds that make a sound, and so must each be drawn or
  *  captioned too. */
@@ -177,13 +187,21 @@ export function resetHearing(hearing) {
 /** The voice an event is at this distance: a step is the heavier one
  *  inside `near` meters, and everything else is what `HEARD` says.
  *  `event` is the event itself, where there is one: a step going AWAY is
- *  a softer voice, and a small one's step a lighter and quicker one. */
+ *  a softer voice, a small one's step a lighter and quicker one, and the
+ *  tallest one's a slow heavy one. ONE CAUGHT BY THE FLASHLIGHT (`beam`)
+ *  INSIDE `close` METERS RATTLES: by how far it stands from the seat
+ *  (`range`, as its poses count it) where the event says, and by ear if not. */
 export function voiceFor(kind, distance, S, event = null) {
     const voice = HEARD[kind] || null;
     if (kind === 'alarm') return event && WOODS.includes(event.kind) ? event.kind : null;
     if (voice === 'step' && event && event.away) return 'stepAway';
     if (voice === 'step' && event && event.kind === 'small') return 'patter';
+    if (voice === 'step' && event && event.kind === 'giant') return 'tread';
     if (voice === 'step' && distance < S.near) return 'stepNear';
+    if (kind === 'held' && event && event.beam) {
+        const range = Number.isFinite(event.range) ? event.range : distance;
+        if (range < S.close) return 'rattle';
+    }
     return voice;
 }
 
