@@ -664,9 +664,11 @@
     bottom: calc(max(18px, env(safe-area-inset-bottom)) + 84px);
 }
 
-/* A SOUND, SEEN: light at the edge of the view on the side it came from,
-   cold so that it is never taken for the fire. Its strength is one number,
-   set from the script. */
+/* A SOUND, SEEN: light at the left or the right edge of the view, whichever
+   is the way to turn to it, cold so that it is never taken for the fire.
+   Its strength is one number, set from the script. NEVER ALONG THE TOP OR
+   THE BOTTOM (Steve, 2026-12-20): those two edges said "ahead" and
+   "behind", and neither is a way a visitor can turn. */
 .nm-glint {
     position: absolute;
     opacity: var(--nm-glint, 0);
@@ -687,25 +689,6 @@
 .nm-glint-right {
     right: 0;
     background: linear-gradient(to left, rgba(206, 220, 244, 0.5), rgba(206, 220, 244, 0));
-}
-
-.nm-glint-behind,
-.nm-glint-ahead {
-    left: 14%;
-    right: 14%;
-    height: min(14vh, 110px);
-}
-
-.nm-glint-behind {
-    bottom: 0;
-    background: linear-gradient(to top, rgba(206, 220, 244, 0.5), rgba(206, 220, 244, 0));
-}
-
-/* Ahead is where the visitor is already looking, so it is the faintest. */
-.nm-glint-ahead {
-    top: 0;
-    height: min(6vh, 48px);
-    background: linear-gradient(to bottom, rgba(206, 220, 244, 0.28), rgba(206, 220, 244, 0));
 }
 
 /* The sound's words, at the top so they never sit on the lesson's line. */

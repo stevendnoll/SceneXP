@@ -149,6 +149,9 @@ export function createNight(C, level = 'easy', { seed = 1, lesson = true, from =
         alarms: null,
         quiet: 0,
         holdTill: 0,
+        // Until when the woods may stay empty: a flare's quiet is not cut
+        // short (watchers.js `fillLull`).
+        calmTill: 0,
         // Whether the visitor's heart can be heard, and when that was last
         // told of.
         heart: false,
@@ -333,6 +336,9 @@ function stepFlare(night, dt, C, events) {
         events.push({ type: 'flare-out', at: [0, C.flare.height, 0] });
         const count = driveBack(night.figures);
         if (count) events.push({ type: 'driven', count });
+        // THE QUIET A FLARE BUYS IS KEPT: nobody is brought on early into
+        // woods that a flare has just emptied.
+        if (C.watch.lull) night.calmTill = night.darkTime + C.watch.lull.flare;
     }
     if (burned.out) night.flare = null;
 }
@@ -561,6 +567,7 @@ export function stepNight(night, input, C, woods) {
             shineOn: P.shine ? (figure, level) => figureShineWith(figure, level, lit, C, woods) : null,
             lean: Boolean(P.lean),
             hold: night.darkTime < night.holdTill,
+            lull: Boolean(P.lull) && night.darkTime >= night.calmTill,
             stepEvery: stepEveryAt(night, C),
             stopAt: stopAtFor(night, C),
             nerve: C.watch.nerveByAct[night.act],

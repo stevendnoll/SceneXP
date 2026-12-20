@@ -92,6 +92,36 @@ describe('the lens', () => {
         expect(S.fovFor(0, C.lens)).toBe(C.lens.wideFov);
     });
 
+    test('ZOOMED, THE PICTURE IS THAT MANY TIMES AS LARGE (Steve, 2026-12-20): the lens narrows by its tangent, and by nothing for no zoom', () => {
+        const Z = C.lens.zoom;
+        for (const aspect of [16 / 9, 4 / 3, 9 / 19.5]) {
+            const whole = S.fovFor(aspect, C.lens);
+            expect(S.zoomedFov(whole, 1)).toBeCloseTo(whole, 12);
+            for (const zoom of Z.stops) {
+                const fov = S.zoomedFov(whole, zoom);
+                expect(Math.tan(whole * DEG / 2) / Math.tan(fov * DEG / 2)).toBeCloseTo(zoom, 9);
+                // A thing a little off the middle of the view is that many
+                // times as far from the middle of the picture.
+                const eye = { x: 0, y: C.seat.eyeHeight, z: 0 };
+                const point = { x: 0.6, y: C.seat.eyeHeight + 0.3, z: -20 };
+                const view = { yaw: 0, pitch: 0 };
+                const plain = S.screenSpot(point, eye, view, whole, aspect);
+                const near = S.screenSpot(point, eye, view, fov, aspect);
+                expect((near.x - 0.5) / (plain.x - 0.5)).toBeCloseTo(zoom, 6);
+                expect((near.y - 0.5) / (plain.y - 0.5)).toBeCloseTo(zoom, 6);
+            }
+            // As far in as it goes it is still a view and not a keyhole:
+            // over twenty degrees from top to bottom, and over a dozen
+            // across on the tallest phone (where the whole frame is then
+            // inside the beam, which is 26 degrees wide).
+            const least = S.zoomedFov(whole, Z.max);
+            expect(least).toBeGreaterThan(20);
+            expect(S.acrossFor(aspect, least)).toBeGreaterThan(12);
+        }
+        // Nonsense is the whole view.
+        for (const zoom of [0, -2, NaN, undefined, null]) expect(S.zoomedFov(60, zoom)).toBeCloseTo(60, 12);
+    });
+
     test('the eye is a seated one, and the view turns right for a yaw and up for a pitch', () => {
         expect(built.camera.position.toArray()).toEqual([0, C.seat.eyeHeight, 0]);
         expect(C.seat.eyeHeight).toBeLessThan(C.figure.height * 0.6);

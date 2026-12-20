@@ -3,7 +3,7 @@
  * cues.js - sound you can see (PRD 8.5, PLANNING 10.5). Pure.
  *
  * EVERY SOUND THAT CARRIES INFORMATION HAS A TWIN. A step behind the seat
- * is also a soft glint along the bottom of the screen and the words "Leaves
+ * is also a soft glint down one side of the screen and the words "Leaves
  * crunch, behind you." This is what makes the night playable on a muted
  * phone, and by a visitor who cannot hear. The same words go to a polite
  * status line for a screen reader, the nearest thing first, and never more
@@ -11,9 +11,21 @@
  * second and nobody can listen to that read aloud.
  *
  * A SIDE IS A SIDE OF THE VIEW: ahead within thirty degrees of where it
- * points, behind past a hundred and fifty, and left or right between. So
- * as the visitor turns toward a sound its glint comes round to the front
- * and is gone, which is the same thing the headphones say.
+ * points, behind past a hundred and fifty, and left or right between. That
+ * is what the WORDS say.
+ *
+ * THE GLINT IS ONLY EVER ON THE LEFT OR THE RIGHT (Steve, 2026-12-20:
+ * "could we only have the left and right sides of the screen flash? Having
+ * the top and bottom edges of the screen flash seems a little strange").
+ * It was four edges, the bottom for behind and the top for ahead, and
+ * neither says anything a visitor can do: nobody turns down to face what
+ * is behind them. So a glint is THE WAY TO TURN (`edgeOf`): the side the
+ * sound is on, and for one behind, the shorter way round to it, which is
+ * the same way the look-behind button goes. One within `front` of the
+ * middle of the view lights nothing: it is where the beam already is, and
+ * its words say "ahead". So as the visitor turns toward a sound its glint
+ * stays on that side until the light is nearly on it and is gone, which
+ * is the same thing the headphones say.
  *
  * WHAT IS CUED: a step, a twig going, their knock, breath. Not the tick of
  * a figure caught by the light, which is drawn: it is standing in the beam.
@@ -37,7 +49,7 @@
  * (`hold`). It was the latest sound's, and with four of them walking the
  * line changed faster than it could be read.
  *
- * ONLY THE NEAREST SOUND LIGHTS THE EDGE OF THE VIEW, AND ONE SIDE AT A
+ * ONLY THE NEAREST SOUND LIGHTS AN EDGE OF THE VIEW, AND ONE SIDE AT A
  * TIME (Steve, 2026-12-19: with two or more of them walking "the screen
  * starts flashing on multiple sides" and "it gets a little overwhelming").
  * Every step is still heard, and still has its turn at the words. The light
@@ -64,8 +76,11 @@
  * lit at the edge of the view to be turned toward.
  */
 
-/** The sides a cue can be on. */
+/** The sides a cue's words can name. */
 export const SIDES = Object.freeze(['ahead', 'right', 'behind', 'left']);
+
+/** The edges of the view a glint can light. */
+export const EDGES = Object.freeze(['left', 'right']);
 
 /** Where a point is from the view, in radians: positive to the right, and
  *  PI behind. `listener` is `{ x, z, yaw }`. */
@@ -85,6 +100,16 @@ export function sideOf(bearing, Q) {
     return bearing > 0 ? 'right' : 'left';
 }
 
+/**
+ * The edge of the view a bearing lights: the way to turn to face it, or
+ * null for one already within `front` of the middle of the view. One
+ * straight behind is to the right, as a look behind turns (main.js).
+ */
+export function edgeOf(bearing, Q) {
+    if (Math.abs(bearing) <= Q.front) return null;
+    return bearing < 0 ? 'left' : 'right';
+}
+
 /** Which set of words an event has at a distance, or null if it is not
  *  cued. */
 export function wordsKey(type, distance, Q, event = null) {
@@ -102,23 +127,27 @@ export function wordsKey(type, distance, Q, event = null) {
 }
 
 /**
- * An event's cue from where the view points now: `{ type, side, words,
- * strength, distance }`, or null if the event says nothing. `strength` is 1
- * at the seat and falls to a fifth at forty meters (`strengthOf`). `side` is
- * null for what has none. `words` is the config's `words.cues`.
+ * An event's cue from where the view points now: `{ type, side, edge,
+ * words, strength, distance }`, or null if the event says nothing.
+ * `strength` is 1 at the seat and falls to a fifth at forty meters
+ * (`strengthOf`). `side` is null for what has none, and `edge` is the edge
+ * of the view its glint lights, or null. `words` is the config's
+ * `words.cues`.
  */
 export function cueFor(event, listener, Q, words) {
     if (event && event.type === 'heart') {
-        return { type: 'heart', side: null, words: words.heart, strength: 0, distance: event.distance || 0 };
+        return { type: 'heart', side: null, edge: null, words: words.heart, strength: 0, distance: event.distance || 0 };
     }
     if (!event || !event.at) return null;
     const distance = Math.hypot(event.at[0] - listener.x, event.at[2] - listener.z);
     const key = wordsKey(event.type, distance, Q, event);
     if (!key || !words[key]) return null;
-    const side = sideOf(bearingFrom(event.at, listener), Q);
+    const bearing = bearingFrom(event.at, listener);
+    const side = sideOf(bearing, Q);
     return {
         type: event.type,
         side,
+        edge: edgeOf(bearing, Q),
         words: words[key][side],
         strength: strengthOf(event.type, distance, Q),
         distance
@@ -139,11 +168,11 @@ function strengthOf(type, distance, Q) {
  *  are said once. (The heart has no side, so no glint is its to keep.) */
 const weightOf = (cue) => (cue.type === 'call' || cue.type === 'heart' ? 0 : cue.distance);
 
-/** The cues' state: each side's glint, the caption, and what the status
+/** The cues' state: each edge's glint, the caption, and what the status
  *  line last said. */
 export function createCues() {
     return {
-        glints: { ahead: 0, right: 0, behind: 0, left: 0 },
+        glints: { left: 0, right: 0 },
         caption: '',
         captionFor: 0,
         // How near the sound it is for was, and how long it has been up.
@@ -163,12 +192,12 @@ export function createCues() {
 }
 
 /**
- * One frame. Returns `{ glints, caption, say }`: each side's glint from 0
- * to 1, the caption to show (or ''), and words for the status line this
- * frame (or '').
+ * One frame. Returns `{ glints, caption, say }`: the glint at the left and
+ * at the right of the view, each from 0 to 1, the caption to show (or ''),
+ * and words for the status line this frame (or '').
  */
 export function stepCues(cues, events, listener, dt, Q, words) {
-    for (const side of SIDES) cues.glints[side] = Math.max(0, cues.glints[side] - dt / Q.glint);
+    for (const edge of EDGES) cues.glints[edge] = Math.max(0, cues.glints[edge] - dt / Q.glint);
     cues.litFor = Math.max(0, cues.litFor - dt);
     if (cues.litFor <= 0) cues.lit = Infinity;
     cues.captionFor = Math.max(0, cues.captionFor - dt);
@@ -183,10 +212,12 @@ export function stepCues(cues, events, listener, dt, Q, words) {
     for (const event of events) {
         const cue = cueFor(event, listener, Q, words);
         if (!cue) continue;
-        // THE GLINT IS THE NEAREST SOUND'S, on its side and no other.
+        // THE GLINT IS THE NEAREST SOUND'S, on its side and no other. (And
+        // when the nearest is dead ahead, where nothing is lit, one farther
+        // off still lights nothing: the light would say to turn away.)
         if (cue.side && cue.strength > 0 && weightOf(cue) <= cues.lit) {
-            for (const side of SIDES) if (side !== cue.side) cues.glints[side] = 0;
-            cues.glints[cue.side] = Math.max(cues.glints[cue.side], cue.strength);
+            for (const edge of EDGES) if (edge !== cue.edge) cues.glints[edge] = 0;
+            if (cue.edge) cues.glints[cue.edge] = Math.max(cues.glints[cue.edge], cue.strength);
             cues.lit = weightOf(cue);
             cues.litFor = Q.keep;
         }

@@ -54,7 +54,9 @@
  *   ?heart=off        no heartbeat
  *   ?shine=off        no eyes in light too weak to hold them
  *   ?lean=off         nobody looks round a trunk
- *   ?play=off         all twelve off at once: the night as it was
+ *   ?lull=off         the woods are left empty between one of them and the
+ *                     next, as they were (2026-12-20)
+ *   ?play=off         all thirteen off at once: the night as it was
  *
  * AND THE STORM'S (TASKS N5), for a look or a capture:
  *
@@ -128,7 +130,7 @@ export const NO_QA = Object.freeze({
     // ending to go straight to: 'won' or 'lost'.
     play: Object.freeze({
         stare: true, kinds: true, brands: true, tremor: true, hand: true, flares: true, storm: true, calls: true,
-        alarms: true, heart: true, shine: true, lean: true
+        alarms: true, heart: true, shine: true, lean: true, lull: true
     }),
     ending: null,
     // Whether that ending stops at its height and stays there (TASKS N7).
@@ -139,7 +141,7 @@ export const NO_QA = Object.freeze({
 });
 
 /** The switches of config `play`, by name. */
-export const PLAY = Object.freeze(['stare', 'kinds', 'brands', 'tremor', 'hand', 'flares', 'storm', 'calls', 'alarms', 'heart', 'shine', 'lean']);
+export const PLAY = Object.freeze(['stare', 'kinds', 'brands', 'tremor', 'hand', 'flares', 'storm', 'calls', 'alarms', 'heart', 'shine', 'lean', 'lull']);
 
 const LISTEN = ['headphones', 'speakers'];
 

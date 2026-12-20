@@ -549,39 +549,68 @@ describe('the page', () => {
         }
     });
 
-    test('WHAT THE TWO LIGHTS DO, AND WHAT A VISITOR CAN DO WITH THEM, is on the welcome card in five lines, and behind one tap on the pause card', async () => {
+    test('WHAT THE TWO LIGHTS DO, AND WHAT A VISITOR CAN DO WITH THEM, is behind one tap on the welcome card and on the pause card, the same ten lines', async () => {
         const look = await import('../www/nightmare/js/look.js');
         // Steve, 2026-12-13, after two milestones of play: "the figures
         // can't advance if I shine a flashlight on them, but what does the
         // fire do? What happens if the fire goes out?" And later that day,
         // after whole nights: "There just isn't much for the user to do."
+        // AND ON 2026-12-20: "The welcome card text is way too long and
+        // verbose. Could we please collapse some of the text into a
+        // collapsible section". Five of these lines stood open on the
+        // welcome card. Now all of them are folded away on both.
         const lines = (card) => [...card.matchAll(/<li><strong>([^<]+)<\/strong>([^<]+)<\/li>/g)].map((m) => `${m[1]}${m[2]}`);
         const welcome = html.slice(html.indexOf('<div id="welcome-card"'), html.indexOf('<div id="pause-card"'));
         const pause = html.slice(html.indexOf('<div id="pause-card"'), html.indexOf('<div id="settings-card"'));
-        const first = lines(welcome);
-        expect(first).toHaveLength(5);
-        // What the flashlight does, and what keeping it there does.
-        expect(first[0]).toBe('Your flashlight stops the one it is pointed at. Keep it on one and it gives up and goes back to the trees for a while.');
-        expect(first[1]).toBe('Your fire stops all of them at the edge of its light, even the ones behind you, until something knocks.');
-        expect(first[2]).toMatch(/^The fire burns down\. .*keep adding wood\. If it goes out, your flashlight is all you have\.$/);
-        // The stick, and that it is a trade.
-        expect(first[3]).toBe('A burning stick thrown from the fire holds them back wherever it lands, for a while. It costs a little of your fire.');
-        // The flare, what it does, and that there are not many.
-        expect(first[4]).toBe('A flare stops every one of them, and as it dies they run back to the trees. You have very few.');
-        // The list comes before anything to press, so it is read first.
-        expect(welcome.indexOf('class="nm-how"')).toBeLessThan(welcome.indexOf('<button'));
-        expect(welcome.indexOf('class="nm-how"')).toBeGreaterThan(welcome.indexOf('id="welcome-premise"'));
-        // The pause card has the same five, word for word, and then the
-        // weather, how to find them, that they are not all alike, and every control.
         const all = lines(pause);
         expect(all).toHaveLength(10);
-        expect(all.slice(0, 5)).toEqual(first);
+        // What the flashlight does, and what keeping it there does.
+        expect(all[0]).toBe('Your flashlight stops the one it is pointed at. Keep it on one and it gives up and goes back to the trees for a while.');
+        expect(all[1]).toBe('Your fire stops all of them at the edge of its light, even the ones behind you, until something knocks.');
+        expect(all[2]).toMatch(/^The fire burns down\. .*keep adding wood\. If it goes out, your flashlight is all you have\.$/);
+        // The stick, and that it is a trade.
+        expect(all[3]).toBe('A burning stick thrown from the fire holds them back wherever it lands, for a while. It costs a little of your fire.');
+        // The flare, what it does, and that there are not many.
+        expect(all[4]).toBe('A flare stops every one of them, and as it dies they run back to the trees. You have very few.');
+        // Then the weather, how to find them, that they are not all alike,
+        // and every control.
         expect(all[5]).toMatch(/^The weather gets worse as the night goes on\. .*gust of wind draws your fire's light in.*rain hides the sound of their steps\.$/);
         expect(all[6]).toBe('A knock on wood draws your fire down for a moment, and each of them takes a step in the dark. One of them stands off in the trees and keeps knocking. Find it and keep your light on it.');
         expect(all[7]).toMatch(/^Listen\. Every step they take is a crunch in the leaves.* Some sounds are only an owl\.$/);
         expect(all[8]).toBe('They are not all alike. A small one is quick, and one steady look sends it back.');
-        expect(all[9]).toBe('Controls. Face the fire and hold Space or the mouse button to add a log. Press E or the right mouse button to throw a burning stick where you are looking. Press F to light a flare, B to look behind you, and M to turn the sound off or on. On a phone, each has a button.');
+        expect(all[9]).toBe('Controls. Face the fire and hold Space or the mouse button to add a log. Press E or the right mouse button to throw a burning stick where you are looking. Press F to light a flare, B to look behind you, and M to turn the sound off or on. On a phone, each has a button. To zoom, use the plus and minus keys, the mouse wheel, or a pinch with two fingers.');
         expect(pause).toMatch(/<details class="nm-details">\s*<summary>How this works<\/summary>/);
+
+        // THE WELCOME HAS THE SAME TEN, WORD FOR WORD, AND SHUT. A real
+        // <details>, as the pause card's is, so the keys, the focus and
+        // whether it is open are the browser's.
+        expect(lines(welcome)).toEqual(all);
+        const fold = welcome.match(/<details id="welcome-how" class="nm-details">\s*<summary>How this works<\/summary>\s*<ul class="nm-how">[\s\S]*?<\/ul>\s*<\/details>/);
+        expect(fold).not.toBeNull();
+        expect(lines(fold[0])).toEqual(all);
+        expect(welcome).not.toMatch(/<details[^>]*\bopen\b/);
+        expect(pause).not.toMatch(/<details[^>]*\bopen\b/);
+        expect(welcome.match(/<details/g)).toHaveLength(1);
+        // After the premise and before anything to press.
+        expect(welcome.indexOf('<details')).toBeGreaterThan(welcome.indexOf('id="welcome-premise"'));
+        expect(welcome.indexOf('<details')).toBeLessThan(welcome.indexOf('<button'));
+        // Space on its summary opens it, and is not the fire's (look.js).
+        expect(look.pressable({ tagName: 'SUMMARY' })).toBe(true);
+        expect(look.keyBelongsElsewhere({ tagName: 'SUMMARY', getAttribute: () => null }, 'act')).toBe(true);
+
+        // WHAT IS LEFT TO READ BEFORE A NIGHT CAN BEGIN IS SHORT: well under
+        // half of what the card was, which had these five lines open on it.
+        const words = (text) => text.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length;
+        const open = words(welcome.replace(fold[0], ''));
+        const folded = words(fold[0]);
+        const wasOpen = all.slice(0, 5).join(' ').split(/\s+/).length;
+        expect(folded).toBeGreaterThan(200);
+        expect(open).toBeLessThan(125);
+        expect(open).toBeLessThan((open + wasOpen) * 0.6);
+        // And the premise is three short sentences.
+        const premise = welcome.match(/<p id="welcome-premise" class="nm-premise">([^<]+)<\/p>/)[1];
+        expect(premise).toBe('Something in the trees would like to come closer, and it cannot move while there is light on it. You have a flashlight and a fire. Stay until morning.');
+
         // No line of it has an em-dash or a semicolon, as everywhere, and
         // none of them names what is out there.
         for (const line of all) {
@@ -593,6 +622,10 @@ describe('the page', () => {
         expect(look.pressOf('KeyB')).toBe('behind');
         expect(look.pressOf('KeyF')).toBe('flare');
         expect(look.keyOf('Space')).toBe('act');
+        // The zoom's too: plus and minus, on the row and on the number pad.
+        expect(['Equal', 'NumpadAdd'].map(look.zoomKeyOf)).toEqual([1, 1]);
+        expect(['Minus', 'NumpadSubtract'].map(look.zoomKeyOf)).toEqual([-1, -1]);
+        expect(CONFIG.lens.zoom.max).toBeGreaterThan(1);
     });
 
     test('THE RING ON ONE OF THEM is the dial\'s own mark, smaller and with no disc, and the thumbs have a button to throw', async () => {
@@ -727,7 +760,7 @@ describe('the page', () => {
         // So the layer has its own, and everything over the night is in it.
         expect(html).not.toMatch(/\bid="hud"/);
         const layer = html.slice(html.indexOf('<div id="night-hud" class="nm-hud hidden">'), html.indexOf('<p id="look-hint"'));
-        for (const id of ['pause-btn', 'clock', 'caption', 'feed-ring', 'stare-ring', 'stare-arc', 'glint-ahead', 'glint-behind', 'act-btn', 'behind-btn', 'throw-btn']) {
+        for (const id of ['pause-btn', 'clock', 'caption', 'feed-ring', 'stare-ring', 'stare-arc', 'glint-left', 'glint-right', 'act-btn', 'behind-btn', 'throw-btn']) {
             expect(layer).toContain(`id="${id}"`);
         }
         // AND THE SAME FOR ITS CLASSES: the only house classes here are the
@@ -809,7 +842,7 @@ describe('the page', () => {
         expect(card).toContain('Expect darkness, sudden sounds, a thunderstorm with lightning, and things that stand very still.');
         expect(card.indexOf('thunderstorm with lightning')).toBeLessThan(card.indexOf('begin-headphones-btn'));
         expect(card).not.toContain('still on the way');
-        expect(card).toContain('It can be played from dusk to morning, and it is still being built.');
+        expect(card).toContain('<p class="nm-help">You have found this one early, and it is still being built.</p>');
         // Nobody is welcomed back until the script knows they have been here.
         expect(card).toContain('<p id="welcome-best" class="nm-best hidden"></p>');
         // The slider has a name and says what it is for.
@@ -825,14 +858,23 @@ describe('the page', () => {
         expect(text).not.toMatch(/look round|way round|colour|grey\b|towards/i);
     });
 
-    test('over the night there is a pause button with a name, a caption and glints for the eye only, and two polite lines for the ear', () => {
+    test('over the night there is a pause button with a name, a caption and glints for the eye only, and two polite lines for the ear', async () => {
         expect(html).toMatch(/<button id="pause-btn" class="nm-round nm-pause" type="button" aria-label="Pause">/);
         // The sound's, beside it: a toggle whose name does not change.
         expect(html).toMatch(/<button id="sound-btn" class="nm-round nm-sound" type="button" title="Sound off \(M\)" aria-label="Sound" aria-pressed="false">/);
         expect(html).toContain('<p id="caption" class="nm-caption hidden" aria-hidden="true"></p>');
-        for (const side of ['ahead', 'right', 'behind', 'left']) {
+        // AT THE LEFT AND THE RIGHT, AND NOWHERE ELSE (Steve, 2026-12-20:
+        // "could we only have the left and right sides of the screen
+        // flash? Having the top and bottom edges of the screen flash seems
+        // a little strange").
+        for (const side of ['right', 'left']) {
             expect(html).toContain(`<div id="glint-${side}" class="nm-glint nm-glint-${side}" aria-hidden="true"></div>`);
         }
+        expect(html.match(/class="nm-glint /g)).toHaveLength(2);
+        expect(html).not.toMatch(/glint-(ahead|behind)/);
+        const sheet = (await readFile(new URL('../www/nightmare/css/experience.css', import.meta.url), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
+        expect(sheet).toMatch(/\.nm-glint-left,\s*\.nm-glint-right\s*\{/);
+        expect(sheet).not.toMatch(/nm-glint-(ahead|behind)/);
         expect(html).toContain('<p id="status-line" class="sr-only" role="status" aria-live="polite"></p>');
         expect(html).toMatch(/<button id="act-btn"[^>]*aria-label="Hold to put a log on the fire">/);
         expect(html).toMatch(/<button id="behind-btn"[^>]*aria-label="Look behind you">/);

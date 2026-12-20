@@ -858,11 +858,18 @@ describe('STARING ONE DOWN, IN A NIGHT: the ring on it, its eyes, and who may do
         }
         expect(turned).toBe(true);
         expect(N.standing(night)[0].away).toBe(true);
-        // Then it walks off, and is gone from the picture.
+        // Then it walks off, and is gone from the picture. (The next of
+        // them is on its way by then, the woods never being left empty for
+        // long, so it is this one's steps that are asked about.)
         const after = run(night, 12, { ...home });
         expect(after.map((one) => one.event.type)).toContain('gone');
-        expect(after.filter((one) => one.event.type === 'step').every((one) => one.event.away)).toBe(true);
-        expect(N.standing(night)).toEqual([]);
+        const own = after.filter((one) => one.event.type === 'step' && one.event.id === figure.id);
+        expect(own.length).toBeGreaterThan(3);
+        expect(own.every((one) => one.event.away)).toBe(true);
+        // Back in the trees, it is not one of those standing in the woods.
+        expect(figure.state).toBe('waiting');
+        expect(N.standing(night)).toHaveLength(night.figures.filter((one) => one.state !== 'waiting').length);
+        expect(N.standing(night).some((one) => one.seed === figure.seed)).toBe(false);
     });
 
     test('THE FIRE ALONE WEARS NOTHING DOWN: one standing at the edge of its light all night has all its will', () => {
@@ -1073,6 +1080,70 @@ describe('AN UNSTEADY HAND (config `tremor`): the beam shakes when one of them i
     });
 });
 
+describe('THE WOODS ARE NEVER EMPTY FOR LONG, in a night (config `watch.lull`, Steve, 2026-12-20)', () => {
+    // "On medium difficulty there's too much of a lull between the first
+    // figure and the next group. By 11:00pm on the game clock I had only
+    // seen one figure." Eleven is 47 seconds into a Medium dark.
+    const OFF = { ...C, play: { ...C.play, lull: false } };
+    /** The dark second the first of them and the second each FIRST arrive
+     *  at, on a night whose first is stared down whenever it comes, and
+     *  then let go. (The first comes again after its rest, and that is not
+     *  the second of them.) */
+    function firstTwo(config, level) {
+        const night = N.createNight(config, level, { seed: 5, lesson: false });
+        const at = [null, null];
+        let guard = 0;
+        while (at[1] === null) {
+            night.fire.fuel = 1;
+            const first = night.figures.find((figure) => figure.id === 0 && figure.state === 'coming');
+            const view = first ? { yaw: Math.atan2(first.x, -first.z), pitch: 0.02, act: false, nightfall: false } : { ...home };
+            for (const event of N.stepNight(night, view, config, woods)) {
+                if (event.type === 'arrived' && event.id < 2 && at[event.id] === null) at[event.id] = night.darkTime;
+            }
+            if (guard++ > 60 * 200) throw new Error('the second never came');
+        }
+        return at;
+    }
+
+    test('the hour Steve named: on Medium, eleven is 47 seconds in, and the second of them was not due until after it', () => {
+        const hour = C.levels.medium.dark / 8;
+        expect(hour).toBeCloseTo(46.9, 1);
+        expect(C.levels.medium.arrivals[1]).toBeGreaterThan(hour);
+        // (The night's hours are as they were: the rule is not a schedule.)
+        expect(C.levels.medium.arrivals.slice(0, 3)).toEqual([2.5, 50, 80]);
+        expect(C.levels.easy.arrivals.slice(0, 3)).toEqual([2.5, 50, 95]);
+    });
+
+    test('WITH THE FIRST SENT BACK, THE SECOND COMES IN THE FIRST HALF MINUTE, on every level, and at its hour without the rule', () => {
+        for (const level of ['easy', 'medium', 'hard']) {
+            const due = C.levels[level].arrivals[1];
+            const [first, second] = firstTwo(C, level);
+            expect(first).toBeLessThan(4);
+            // A stare, a few seconds for it to give up, and the rule's few.
+            expect(second).toBeGreaterThan(first + C.watch.lull.seconds);
+            expect(second).toBeLessThan(26);
+            expect(second).toBeLessThan(due - 8);
+            const [, late] = firstTwo(OFF, level);
+            expect(late).toBeGreaterThanOrEqual(due);
+            expect(late).toBeLessThan(due + 1);
+        }
+    });
+
+    test('LEFT ALONE, THE NIGHT IS ON ITS OWN HOURS: with the first of them still coming, the second is not hurried', () => {
+        const night = N.createNight(C, 'medium', { seed: 5, lesson: false });
+        const at = [];
+        // The fire kept high and the light kept off them: the first comes
+        // to the edge of the fire's light and stands there, coming.
+        for (let i = 0; i < 60 * 70 && at.length < 2; i++) {
+            night.fire.fuel = 1;
+            for (const event of N.stepNight(night, { ...home }, C, woods)) if (event.type === 'arrived') at.push(night.darkTime);
+        }
+        expect(at).toHaveLength(2);
+        expect(at[1]).toBeGreaterThanOrEqual(C.levels.medium.arrivals[1]);
+        expect(at[1]).toBeLessThan(C.levels.medium.arrivals[1] + 1);
+    });
+});
+
 // ---- N5: the flare, the gust and the stroke ---------------------------------------
 
 describe('A FLARE (PRD 5.5): everything is held, and then everything goes', () => {
@@ -1151,6 +1222,55 @@ describe('A FLARE (PRD 5.5): everything is held, and then everything goes', () =
         expect(near.length).toBeGreaterThan(8);
         expect((near[near.length - 1] - near[0]) / (near.length - 1)).toBeLessThan(0.5);
         for (const event of events.filter((one) => one.type === 'turned')) expect(event.driven).toBe(true);
+    });
+
+    test('THE QUIET A FLARE BUYS IS KEPT (config `watch.lull`, 2026-12-20): nobody is brought on early into woods a flare has just emptied', () => {
+        const U = C.watch.lull;
+        /** A night with one of them near the trees, and one more that is
+         *  not due for a long while. */
+        const begin = () => {
+            const night = withFigures([[26, 170]]);
+            const late = { ...W.createWatcher(1, night.darkTime + 200, 2) };
+            night.figures.push(late);
+            return { night, late, due: late.at };
+        };
+        /** Whoever has gone back to the trees stays there, so the woods
+         *  stay empty and only the late one is in question. */
+        const keepOut = (night) => {
+            for (const figure of night.figures) if (figure.id === 0 && figure.state === 'waiting') figure.at = night.darkTime + 500;
+        };
+        const { night, late, due } = begin();
+        N.lightFlare(night, CALM);
+        let died = null;
+        for (let i = 0; i < 60 * 20 && died === null; i++) {
+            if (step(night, 1 / 60).some((event) => event.type === 'flare-out')) died = night.darkTime;
+        }
+        expect(died).not.toBe(null);
+        expect(night.calmTill).toBeCloseTo(died + U.flare, 6);
+        // All through the quiet the late one keeps its hour, with nobody
+        // coming at all for most of it.
+        let empty = 0;
+        while (night.darkTime < night.calmTill - 0.1) {
+            step(night, 1 / 60);
+            keepOut(night);
+            if (!night.figures.some((figure) => figure.state === 'coming')) empty += 1;
+            expect(late).toMatchObject({ state: 'waiting', at: due });
+        }
+        expect(empty / 60).toBeGreaterThan(U.flare * 0.6);
+        // And then the rule has it again: a few seconds from the quiet's end.
+        step(night, 0.2);
+        expect(late.at).toBeLessThan(due - 100);
+        expect(late.at - night.calmTill).toBeGreaterThanOrEqual(U.seconds - 1e-6);
+        expect(late.at - night.calmTill).toBeLessThan(U.seconds + 0.05);
+        // WITHOUT A FLARE the same woods have the late one at once.
+        const plain = begin();
+        plain.night.figures[0].state = 'going';
+        step(plain.night, 1 / 60);
+        expect(plain.late.at).toBeLessThan(plain.night.darkTime + U.seconds + 1e-6);
+        // And a quiet is longer than the rule's wait by a good deal, and
+        // no longer than a flare burns and the walk back.
+        expect(U.flare).toBeGreaterThan(U.seconds * 3);
+        expect(U.flare).toBeLessThanOrEqual(30);
     });
 
     test('NOT ONE STEP IS TAKEN TOWARD THE SEAT WHILE IT DIES, by however quick a one, however far out', () => {

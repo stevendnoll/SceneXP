@@ -44,6 +44,14 @@
  * bed. A flare (F, or a thumb's button) puts a red light over everything
  * for eight seconds and sends them back (flares.js, flareview.js).
  *
+ * THE VIEW ZOOMS, AND THE WIND IS IN THE BRANCHES (2026-12-20). The wheel,
+ * plus and minus, and a pinch narrow the lens (look.js, stage.js
+ * `setZoom`), and everything that puts a mark on the picture asks for the
+ * lens as it is this frame (`fovNow`). A night begins on the whole view,
+ * putting a log on eases back to it, since the arm that does it is drawn
+ * for that lens, and the loss is staged on it. The trees swing in the
+ * night's own wind (woodsview.js `blow`), behind the cards too.
+ *
  * THE LIGHTNING GOES ROUND ONCE EACH FRAME: the storm says how bright the
  * sky is (stormview.js), the night is stepped under that, and the stage is
  * lit by it. A stroke the night calls is seen from the next frame.
@@ -92,7 +100,7 @@ import { NIGHTMARE_CONFIG as CONFIG, NIGHTMARE_LIGHTNING } from './config.min.js
 import { warmShaders } from '../../shared/js/warmup-1.0.0.min.js';
 import { installCardFocusTrap, installCardScrollReset } from '../../shared/js/boot-1.0.0.min.js';
 import { buildWoods } from './woods.min.js';
-import { createStage, aimCamera, screenSpot, fovFor } from './stage.min.js';
+import { createStage, aimCamera, screenSpot, fovFor, zoomedFov } from './stage.min.js';
 import { createWoodsView } from './woodsview.min.js';
 import { createWatcherView } from './watcherview.min.js';
 import { createFireView } from './fireview.min.js';
@@ -363,6 +371,8 @@ function checkFrame() {
  *  whoever is out there. The view starts where the frame points. */
 function applyFrame(frame) {
     look.set(frame.yaw, frame.pitch);
+    // On the whole view: a frame is composed for it.
+    look.zoomTo(1);
     // Being pointed somewhere is not the visitor turning.
     state.lastView = { yaw: look.state.yaw, pitch: look.state.pitch };
     stage.setTorch(frame.torch, frame.dim);
@@ -522,13 +532,19 @@ function tipWords(events) {
     return words;
 }
 
+/** The lens as it is this frame: the frame's own, narrowed by the zoom. In
+ *  degrees, top to bottom. */
+function fovNow(aspect) {
+    return zoomedFov(fovFor(aspect, rules.lens), look ? look.state.zoomNow : 1);
+}
+
 /** Where one of them is on the screen, as shares of the frame: its chest,
  *  so a ring drawn there leaves its face to be seen. */
 function figureOnScreen(figure, view) {
     const aspect = window.innerWidth / Math.max(1, window.innerHeight);
     const eye = { x: 0, y: rules.seat.eyeHeight, z: 0 };
     const chest = { x: figure.x, y: rules.figure.points.shoulder * 0.8 * figure.size, z: figure.z };
-    return screenSpot(chest, eye, view, fovFor(aspect, rules.lens), aspect);
+    return screenSpot(chest, eye, view, fovNow(aspect), aspect);
 }
 
 /** The events at which the figures' view has something to redraw. */
@@ -549,7 +565,7 @@ function fireOnScreen(view) {
     const eye = { x: 0, y: rules.seat.eyeHeight, z: 0 };
     const F = rules.fire.at;
     const over = { x: F.x, y: F.y + rules.fuel.feed.ring, z: F.z };
-    return screenSpot(over, eye, view, fovFor(aspect, rules.lens), aspect);
+    return screenSpot(over, eye, view, fovNow(aspect), aspect);
 }
 
 /** How much of the night has gone, 0 to 1: nothing until the dark. */
@@ -578,7 +594,7 @@ function playNight(delta) {
         ...view, act: look.state.act, nightfall: lesson.nightfall, stare: lesson.stare, still: state.still,
         // How bright the sky is this frame, and how wide the picture is.
         flash: storm.sync(delta),
-        half: Math.atan(Math.tan(fovFor(aspect, rules.lens) * DEG / 2) * aspect)
+        half: Math.atan(Math.tan(fovNow(aspect) * DEG / 2) * aspect)
     };
     for (const event of advanceNight(night, input, delta, rules, woods)) events.push(event);
     const stroke = events.find((event) => event.type === 'stroke');
@@ -681,6 +697,9 @@ function playNight(delta) {
     // this view and none of it would be wasted, and filling while it does.
     // Not while looking is still being taught, one thing at a time.
     const fire = night.fire;
+    // PUTTING A LOG ON IS DONE ON THE WHOLE VIEW. The arm is drawn for
+    // that lens: zoomed in, the hand and the log are off the picture.
+    if (fire.feed > 0) look.zoomTo(1, true);
     const ready = canFeed(fire, view, rules);
     const invite = ready && lesson.step !== 'look' && hasRoom(fire, rules.fuel);
     hud.setFeed(fire.feed, {
@@ -863,6 +882,9 @@ function lightsOut() {
     const one = night.caught ? night.figures.find((figure) => figure.id === night.caught.id) : null;
     const G = glimpseFrame({ yaw: look.state.yaw, pitch: look.state.pitch }, rules, one ? one.size : 1);
     look.set(G.yaw, G.pitch);
+    // And on the whole view, which the glimpse is aimed for.
+    look.zoomTo(1);
+    stage.setZoom(1);
     state.lastView = { yaw: look.state.yaw, pitch: look.state.pitch };
     // Everyone where they stood, but the one that ended it.
     const here = night.figures.filter((figure) => figure.state !== 'waiting');
@@ -1268,6 +1290,7 @@ export function frame(delta) {
     state.turned += Math.abs(wrapYaw(look.state.yaw - was.yaw)) + Math.abs(look.state.pitch - was.pitch);
     state.lastView = { yaw: look.state.yaw, pitch: look.state.pitch };
     aimCamera(stage.camera, look.state.yaw, look.state.pitch);
+    stage.setZoom(look.state.zoomNow);
     if (state.phase === 'playing') playNight(delta);
     else if (state.phase === 'ending') stepEnding(delta);
     if (qa.board) blowBoard(delta);
@@ -1278,6 +1301,8 @@ export function frame(delta) {
     // it lies, a flare, and the lightning at this frame's own level.
     const lit = lightNow();
     const shimmer = fireView.update(state.seconds, fuel, { still: state.still, gust: weather.gust, drawn: drawnNow() });
+    // The same wind is in the branches.
+    woodsView.blow(delta, weather, { still: state.still });
     stage.setFire(fuel, { shimmer, dip: lit.dip || 0 });
     stage.setSway(lit.sway);
     if (inNight()) {
@@ -1424,6 +1449,7 @@ async function init() {
         canvas: el.canvas,
         actButton: el['act-btn'],
         pressButtons: { behind: el['behind-btn'], brand: el['throw-btn'], flare: el['flare-btn'] },
+        sight: rules.lens.zoom,
         seat: rules.seat,
         aim: rules.aim,
         signal,
@@ -1549,7 +1575,7 @@ export function getState() {
         cover: rules.torch.cover,
         proof: state.proof,
         seconds: state.seconds,
-        view: look ? { yaw: look.state.yaw, pitch: look.state.pitch, locked: look.state.locked } : null,
+        view: look ? { yaw: look.state.yaw, pitch: look.state.pitch, locked: look.state.locked, zoom: look.state.zoom, zoomNow: look.state.zoomNow } : null,
         turned: state.turned,
         mode: state.mode,
         checking: state.checking,
@@ -1571,7 +1597,7 @@ export function getState() {
             // Those who are walking the woods, coming or going.
             figures: night.figures.filter((figure) => figure.state === 'coming' || figure.state === 'going')
                 .map((figure) => ({
-                    x: figure.x, z: figure.z, held: figure.held, steps: figure.steps, pose: figure.pose,
+                    id: figure.id, x: figure.x, z: figure.z, held: figure.held, steps: figure.steps, pose: figure.pose,
                     kind: figure.kind, state: figure.state, will: figure.will, driven: figure.driven
                 }))
         } : null,
@@ -1591,6 +1617,8 @@ export function getState() {
         sound: audio ? audio.state() : null,
         board: { on: qa.board, off: board.off, wind: board.wind, rain: board.rain, pending: board.pending.length },
         frame: staged ? { ...staged, figures: staged.figures.map((figure) => ({ ...figure })) } : null,
+        // The wind in the branches: how far a treetop swings and leans.
+        sway: woodsView ? { swing: woodsView.sway.swing, lean: woodsView.sway.lean } : null,
         trunks: woods ? woods.trunks.length : 0,
         treeTriangles: woodsView ? woodsView.triangles : 0,
         figures: watchers ? watchers.count() : 0

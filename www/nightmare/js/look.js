@@ -30,7 +30,23 @@
  *   several swipes, and the sound will often say "behind you" (PRD 9). With
  *   `still`, for a visitor who asks for less motion, it is a cut.
  *
- *   NO ZOOM, and no taps.
+ *   THE VIEW ZOOMS (Steve, 2026-12-20: "Could we please enable a zooming
+ *   (with the +/- keys, mouse scroll wheel, and pinch gestures)? Maybe we
+ *   could borrow the zoom logic from the www/titan scene"). It is the
+ *   Titans' sight, as written there: the wheel zooms smoothly, a
+ *   trackpad's pinch is a wheel to the browser and does the same, plus and
+ *   minus (or Z and X) step in and out through the lens's `stops`, and two
+ *   fingers on the canvas pinch. What comes of it is one number,
+ *   `state.zoom`, from the lens's `min` (the whole view, where every night
+ *   begins) to its `max`, and `state.zoomNow`, which eases toward it so
+ *   the view glides (and does not, for a visitor who asks for less
+ *   motion). THE VIEW TURNS MORE SLOWLY ZOOMED IN, by exactly the zoom, so
+ *   the same sweep of the hand crosses the same share of the frame. A look
+ *   behind is still half a turn. NOTHING OF THE RULE ZOOMS: the flashlight
+ *   is as wide as it was and points where the view points, so what a
+ *   closer look costs is the edges of the picture, and nothing else.
+ *
+ *   No taps.
  *
  * Three ways in, and any of them alone is enough.
  *
@@ -104,6 +120,59 @@ export function pressOf(code) {
     return PRESS_KEYS[code] || null;
 }
 
+const ZOOM_KEYS = {
+    Equal: 1, NumpadAdd: 1, KeyZ: 1,
+    Minus: -1, NumpadSubtract: -1, KeyX: -1
+};
+
+/** Which way a key code zooms: 1 in, -1 out, or 0. */
+export function zoomKeyOf(code) {
+    return ZOOM_KEYS[code] || 0;
+}
+
+/** A zoom held inside the lens's limits. Anything that is not a number is
+ *  the whole view. */
+export function clampZoom(value, sight) {
+    if (!Number.isFinite(value)) return sight.min;
+    return Math.max(sight.min, Math.min(sight.max, value));
+}
+
+/**
+ * The stop a step `way` (1 in, -1 out) from `zoom` reaches: the next of the
+ * lens's `stops` that way, and the last one at either end.
+ */
+export function nextStop(zoom, way, sight) {
+    const stops = sight.stops;
+    const slack = 0.02;
+    if (way > 0) {
+        const next = stops.find((stop) => stop > zoom + slack);
+        return next !== undefined ? next : stops[stops.length - 1];
+    }
+    const before = [...stops].reverse().find((stop) => stop < zoom - slack);
+    return before !== undefined ? before : stops[0];
+}
+
+/**
+ * The zoom after a turn of the wheel: `deltaY` in pixels (lines and pages
+ * are made into pixels), away from the hand zooms in. Each notch multiplies,
+ * so a notch feels the same at either end of the range.
+ */
+export function wheelZoom(zoom, deltaY, deltaMode, sight) {
+    const pixels = deltaY * (deltaMode === 1 ? 33 : deltaMode === 2 ? 400 : 1);
+    // One event is never worth more than a notch and a half: some mice send
+    // a single enormous one.
+    const held = Math.max(-150, Math.min(150, pixels));
+    return clampZoom(zoom * Math.exp(-held * sight.wheel), sight);
+}
+
+/** `now` eased toward `want` over `delta` seconds, at the lens's `rate`.
+ *  With `snap` it is there at once, which is what less motion asks for. */
+export function easedZoom(now, want, delta, sight, snap = false) {
+    if (snap || !(delta > 0)) return snap ? want : now;
+    const next = now + (want - now) * (1 - Math.exp(-sight.rate * delta));
+    return Math.abs(want - next) < 0.002 ? want : next;
+}
+
 /** Whether Space presses `target`: a button, a link, or a box to tick. */
 export function pressable(target) {
     const tag = target && target.tagName ? String(target.tagName).toUpperCase() : '';
@@ -145,23 +214,28 @@ export function turnShare(t, seconds) {
  * behind a card), and nothing turns, holds or presses while it is not.
  *
  * Returns `{ state, update(delta), lock(), canLock(), reset(),
- * set(yaw, pitch), configure({ speed, invert, still }), setSide(side),
- * lookBehind(), takePresses() }`. `state` is
- * `{ yaw, pitch, act, locked, turning }`, read after `update`.
+ * set(yaw, pitch), zoomTo(zoom, glide), configure({ speed, invert, still }),
+ * setSide(side), lookBehind(), takePresses() }`. `state` is
+ * `{ yaw, pitch, act, locked, turning, zoom, zoomNow }`, read after
+ * `update`.
  *
  * `actButton` is the touch button that is held, and `pressButtons` is
  * `{ flare, behind, brand }`, the touch buttons that are pressed. `seat` is the
- * config's (`pitchUp`, `pitchDown`) and `aim` its `aim`. `still` makes a
- * look behind a cut. `onLockError` is told when the browser refuses the
+ * config's (`pitchUp`, `pitchDown`) and `aim` its `aim`. `sight` is the
+ * zoom's settings (`{ min, max, stops, wheel, rate }`, the config's
+ * `lens.zoom`), without which the view has no zoom at all. `still` makes a
+ * look behind a cut, and a zoom one too. `onLockError` is told when the browser refuses the
  * mouse. `relock` asks for the mouse again on a click of the canvas while
  * the view is live without it.
  */
 export function createLook({
-    canvas, actButton = null, pressButtons = {}, seat, aim, signal, still = false,
+    canvas, actButton = null, pressButtons = {}, sight = null, seat, aim, signal, still = false,
     isActive = () => true, onLock = () => {}, onLockError = () => {}, relock = false,
     doc = document, win = window
 } = {}) {
-    const state = { yaw: 0, pitch: 0, act: false, locked: false, turning: false };
+    const state = { yaw: 0, pitch: 0, act: false, locked: false, turning: false, zoom: 1, zoomNow: 1 };
+    // The second finger of a pinch, and how far apart the two were.
+    const pinch = { id: null, x: 0, y: 0, gap: 0 };
     // The visitor's settings: every way of turning is scaled by `speed`,
     // `invert` swaps up and down, and `still` cuts where it would ease.
     const feel = { speed: 1, invert: false, still: Boolean(still) };
@@ -181,8 +255,10 @@ export function createLook({
 
     function turnBy(dYaw, dPitch) {
         const up = feel.invert ? -dPitch : dPitch;
-        state.yaw = wrapYaw(state.yaw + dYaw * feel.speed);
-        state.pitch = clampPitch(state.pitch + up * feel.speed, seat);
+        // Slower by the zoom, so a sweep crosses the same share of the frame.
+        const rate = feel.speed / state.zoomNow;
+        state.yaw = wrapYaw(state.yaw + dYaw * rate);
+        state.pitch = clampPitch(state.pitch + up * rate, seat);
     }
 
     /** Begin a look behind, unless one is under way. */
@@ -207,6 +283,17 @@ export function createLook({
             if (keyBelongsElsewhere(event.target, pressed)) return;
             event.preventDefault();
             ask(pressed);
+            return;
+        }
+        const way = sight ? zoomKeyOf(event.code) : 0;
+        if (way) {
+            // A step a press. Not with a modifier: Ctrl and plus is the
+            // browser's own zoom, and stays the browser's.
+            if (event.defaultPrevented || event.repeat || !isActive()) return;
+            if (event.ctrlKey || event.metaKey || event.altKey) return;
+            if (keyBelongsElsewhere(event.target, 'zoom')) return;
+            event.preventDefault();
+            state.zoom = nextStop(state.zoom, way, sight);
             return;
         }
         const key = keyOf(event.code);
@@ -262,6 +349,17 @@ export function createLook({
     // The right button throws a burning stick, and is not a menu.
     on(canvas, 'contextmenu', (event) => event.preventDefault());
 
+    // The wheel, and a trackpad's pinch, which a browser sends as a wheel
+    // with Ctrl held. Not passive: left alone, that pinch zooms the page.
+    // Behind a card it is the card's, to scroll with.
+    on(doc, 'wheel', (event) => {
+        if (!sight || !isActive()) return;
+        if (event.cancelable) event.preventDefault();
+        // A pinch's wheel is small numbers for a large gesture.
+        const scale = event.ctrlKey ? 4 : 1;
+        state.zoom = wheelZoom(state.zoom, (event.deltaY || 0) * scale, event.deltaMode || 0, sight);
+    }, { passive: false });
+
     // ---- Touch --------------------------------------------------------------
 
     // A FINGER HELD ON THE VIEW OR A BUTTON STARTS NOTHING OF THE BROWSER'S
@@ -278,7 +376,20 @@ export function createLook({
     on(actButton, 'touchstart', keepTouch, { passive: false });
 
     on(canvas, 'pointerdown', (event) => {
-        if (event.pointerType === 'mouse' || !isActive() || drag.id !== null) return;
+        if (event.pointerType === 'mouse' || !isActive()) return;
+        if (drag.id !== null) {
+            // A second finger: the two of them pinch the lens, and for as
+            // long as they do the first one does not turn the view.
+            if (!sight || pinch.id !== null || event.pointerId === drag.id) return;
+            pinch.id = event.pointerId;
+            pinch.x = event.clientX;
+            pinch.y = event.clientY;
+            pinch.gap = Math.hypot(pinch.x - drag.x, pinch.y - drag.y);
+            if (canvas.setPointerCapture) {
+                try { canvas.setPointerCapture(event.pointerId); } catch (e) { /* not capturable */ }
+            }
+            return;
+        }
         drag.id = event.pointerId;
         drag.x = event.clientX;
         drag.y = event.clientY;
@@ -287,17 +398,47 @@ export function createLook({
         }
     });
     on(canvas, 'pointermove', (event) => {
+        if (pinch.id !== null && (event.pointerId === pinch.id || event.pointerId === drag.id)) {
+            const mine = event.pointerId === pinch.id ? pinch : drag;
+            mine.x = event.clientX;
+            mine.y = event.clientY;
+            const gap = Math.hypot(pinch.x - drag.x, pinch.y - drag.y);
+            // Fingers apart zooms in, by as much as they have spread.
+            if (isActive() && pinch.gap > 8 && gap > 8) state.zoom = clampZoom(state.zoom * (gap / pinch.gap), sight);
+            pinch.gap = gap;
+            return;
+        }
         if (event.pointerId !== drag.id) return;
         if (isActive()) turnBy((event.clientX - drag.x) * aim.touch, -(event.clientY - drag.y) * aim.touch);
         drag.x = event.clientX;
         drag.y = event.clientY;
     });
-    const endDrag = (event) => {
-        if (event.pointerId === drag.id) drag.id = null;
-    };
-    on(canvas, 'pointerup', endDrag);
-    // A touch the browser took away (a system gesture) ends the drag too.
-    on(canvas, 'pointercancel', endDrag);
+    on(canvas, 'pointerup', (event) => {
+        if (event.pointerId === pinch.id) {
+            pinch.id = null;
+            return;
+        }
+        if (event.pointerId !== drag.id) return;
+        if (pinch.id !== null) {
+            // The first finger of a pinch has lifted: the one still down
+            // carries on as the finger that turns the view.
+            drag.id = pinch.id;
+            drag.x = pinch.x;
+            drag.y = pinch.y;
+            pinch.id = null;
+            return;
+        }
+        drag.id = null;
+    });
+    // A touch the browser took away (a system gesture) ends the drag too,
+    // and a pinch with it.
+    on(canvas, 'pointercancel', (event) => {
+        if (event.pointerId === pinch.id) pinch.id = null;
+        if (event.pointerId === drag.id) {
+            drag.id = null;
+            pinch.id = null;
+        }
+    });
 
     // The presses, as buttons. A click, so a thumb, a mouse and Enter on a
     // focused button are all the same press.
@@ -328,10 +469,12 @@ export function createLook({
 
     // ---- The frame ----------------------------------------------------------
 
-    /** Spend the held keys and any look behind into this frame's turn, and
-     *  say whether the action is held. */
+    /** Spend the held keys and any look behind into this frame's turn, move
+     *  the lens toward the zoom asked for, and say whether the action is
+     *  held. */
     function update(delta) {
         const live = isActive();
+        if (sight) state.zoomNow = easedZoom(state.zoomNow, state.zoom, delta, sight, feel.still);
         const x = (held.right ? 1 : 0) - (held.left ? 1 : 0);
         const y = (held.up ? 1 : 0) - (held.down ? 1 : 0);
         ramp.x = x && live ? ramp.x + delta : 0;
@@ -392,11 +535,12 @@ export function createLook({
 
     /** Let go of everything held: behind a card, and when the window loses
      *  focus. A look behind already under way is finished, not left half
-     *  done. */
+     *  done. THE ZOOM IS KEPT: a pause is not a reason to lose one's place. */
     function reset() {
         held.left = held.right = held.up = held.down = held.act = false;
         press.mouse = press.touch = false;
         drag.id = null;
+        pinch.id = null;
         actId = null;
         ramp.x = ramp.y = 0;
         state.act = false;
@@ -414,5 +558,12 @@ export function createLook({
         state.pitch = clampPitch(pitch, seat);
     }
 
-    return { state, update, lock, canLock, reset, set, configure, setSide, lookBehind, takePresses };
+    /** Set the zoom, inside the lens's limits. At once, unless `glide`:
+     *  a night begins on the whole view, and comes back to it gently. */
+    function zoomTo(zoom, glide = false) {
+        state.zoom = sight ? clampZoom(zoom, sight) : 1;
+        if (!glide) state.zoomNow = state.zoom;
+    }
+
+    return { state, update, lock, canLock, reset, set, zoomTo, configure, setSide, lookBehind, takePresses };
 }

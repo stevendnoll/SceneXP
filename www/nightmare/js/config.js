@@ -50,9 +50,11 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     // And two of N8's, in what is seen of them:
     //   shine   their eyes catch light too weak to hold them (`figure.shine`)
     //   lean    one behind a trunk looks round it (`watch.lean`)
+    // And one of 2026-12-20's, in when they come:
+    //   lull    with nobody coming, the next of them is not long (`watch.lull`)
     play: {
         stare: true, kinds: true, brands: true, tremor: true, hand: true, flares: true, storm: true, calls: true, alarms: true, heart: true,
-        shine: true, lean: true
+        shine: true, lean: true, lull: true
     },
 
     // ---- THE N0 NUMBERS ---------------------------------------------------
@@ -202,7 +204,19 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         pitchUp: 60 * DEG,
         pitchDown: 50 * DEG
     },
-    lens: { wideFov: 60, tallFov: 70, minAcross: 36, near: 0.05, far: 160 },
+    //
+    // THE VIEW ZOOMS (look.js, stage.js zoomedFov, Steve 2026-12-20). `min`
+    // is the whole view, where every night begins. The wheel and a pinch
+    // move it smoothly (`wheel` is how much one pixel of wheel multiplies
+    // it by), plus and minus step through `stops`, and it glides to where
+    // it was sent at `rate` a second. NOT AS FAR AS THE TITANS' THREE: the
+    // far trees are a trunk and a first fork and the deep woods are a
+    // picture, both made for this lens, and past two and a half the picture
+    // is seen to be one.
+    lens: {
+        wideFov: 60, tallFov: 70, minAcross: 36, near: 0.05, far: 160,
+        zoom: { min: 1, max: 2.5, stops: [1, 1.5, 2, 2.5], wheel: 0.002, rate: 10 }
+    },
 
     // AN UNSTEADY HAND (2026-12-13). With one of them inside `from` meters
     // the flashlight begins to shake, and by `full` it shakes by `most`:
@@ -365,6 +379,30 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         },
         sides: [7, 5, 4, 3, 3],
         bark: 0x74695c,
+        // THE WIND IN THE BRANCHES (woodsview.js `stepSway`, Steve
+        // 2026-12-20: "have some of the tree branches and background
+        // forest canopy sway in the wind"). Every tree swings above its
+        // first fork, and never at it or under it: the trunk is the rule's.
+        //   curve    how the bend grows from the fork to the top. Over 1,
+        //            so the heavy limbs are stiffer than the twigs.
+        //   swing    meters a treetop swings to either side, in no wind
+        //            at all and in the hardest
+        //   lean     meters it leans downwind in the hardest, and next to
+        //            nothing in light air
+        //   gust     how much of a gust counts on top of the wind
+        //            (`weather.wind`, `weather.gusts`): the first act's
+        //            air is light, and its gusts still lay the flames over
+        //   rate     turns a second, in no wind and in the hardest
+        //   second   the second turn's rate as a multiple of the first:
+        //            not a whole one, so the swing never repeats itself
+        //   deep     the deep woods' picture: `from` is how far up the
+        //            wall its sway begins (the trunks out there stand
+        //            too), and `gain` how much more it sways than a near
+        //            tree, being far off and all tops
+        sway: {
+            curve: 1.6, swing: [0.05, 0.4], lean: 0.5, gust: 0.6, rate: [0.14, 0.3], second: 1.37,
+            deep: { from: 0.3, gain: 1.6 }
+        },
         // THE DEEP WOODS (woodsview.js, Steve 2026-12-19: "fill in the
         // distant background with a thick canopy/forest"). Past the last
         // trunk the sky came down between a few bare poles to a flat line
@@ -1233,13 +1271,34 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         tentClear: 8 * DEG,
         round: 8,
         // THE FIRST OF THEM BEGINS NEARER, `first` meters out and not
-        // `from` (Steve, 2026-12-13: "it currently takes too long for the
+        // `from`, and so does any that comes with nobody else coming (see
+        // `lull`) (Steve, 2026-12-13: "it currently takes too long for the
         // first figure to show up, I'm worried people will quit the game
         // before they even see a figure"). At thirty meters it is a thin
         // dark shape among the trunks and a long walk from mattering. At
         // twenty it is plainly a figure the moment the beam crosses it,
         // and still well outside any light the fire can throw.
         first: [18, 22],
+        // THE WOODS ARE NEVER EMPTY FOR LONG (Steve, 2026-12-20: "there's
+        // too much of a lull between the first figure and the next group.
+        // By 11:00pm on the game clock I had only seen one figure", and a
+        // new visitor "is likely to get bored and quit the game after a few
+        // seconds of inactivity"). The first one is stared down in a few
+        // seconds and goes back to rest, and the next was due at 50
+        // seconds, which is 11:04 on the clock. Measured over six seeds
+        // with a visitor who answers what can be heard: 30 to 41 seconds
+        // at a stretch with nobody coming inside 24 meters, on every level.
+        // Moving the hours alone left 12 to 31.
+        //   seconds   with NOBODY COMING, whoever is due soonest (one
+        //             resting after being sent back, or the next arrival)
+        //             comes within this long, and begins `first` meters
+        //             out like the first of the night (watchers.js
+        //             `fillLull`, `arrivalFor`). Nobody is added, and one
+        //             alone is the gentlest thing a night asks.
+        //   flare     and not for this long after a flare has driven them
+        //             back: the longest rest there is (`stare.rest`), so a
+        //             flare still buys all the quiet it did.
+        lull: { seconds: 6, flare: 24 },
         // WHERE A NEW ONE COMES FROM (PLANNING 6): of `tries` places round
         // the circle, the one with the most room from every figure already
         // out there, with a place straight behind the seat counting
@@ -1544,7 +1603,11 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     lesson: { turn: 3.1, lookFor: 15, feedFor: 20, ruleFor: 3, steps: 2, lastFor: 7, noticeFor: 8, stareFor: 25, stareAfter: 45, throwFor: 14, flareWithin: 6 },
 
     // SOUND YOU CAN SEE (PRD 8.5, cues.js). A sound is ahead within `ahead`
-    // of the view and behind past `behind`. A glint lasts `glint` seconds
+    // of the view and behind past `behind`, in its words. ITS GLINT IS AT
+    // THE LEFT OR THE RIGHT OF THE VIEW AND NOWHERE ELSE (Steve,
+    // 2026-12-20): the way to turn to it, and nothing at all for one within
+    // `front` of the middle of the view, which is inside the bright middle
+    // of the beam (`torch.angle` is 13 degrees). A glint lasts `glint` seconds
     // and a caption `caption`. The status line speaks at most once every
     // `every` seconds, and the same words not again within `again`. A step
     // inside `near` meters is said to be close, and a knock past `far` far.
@@ -1558,7 +1621,7 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     // light between each of a nearer one's steps, and longer than a glint
     // lasts, so the light is on one side at a time.
     cues: {
-        ahead: 30 * DEG, behind: 150 * DEG, glint: 1.4, caption: 2.6, every: 3, again: 8, near: 4, far: 25,
+        ahead: 30 * DEG, behind: 150 * DEG, front: 8 * DEG, glint: 1.4, caption: 2.6, every: 3, again: 8, near: 4, far: 25,
         hold: 1.2, keep: 1.6, call: 0.9, alarm: 0.5
     },
 

@@ -23,6 +23,36 @@
  *
  * Every lit material is matte, takes the night's fade, and sets three's
  * `dithering`, so the dark gradients do not band (PLANNING 4.6).
+ *
+ * THE WIND IS IN THE BRANCHES (Steve, 2026-12-20: "Would it be possible to
+ * have some of the tree branches and background forest canopy sway in the
+ * wind?"). Nothing in these woods moved but the fire, the leaves on the
+ * ground and whatever was coming. Now every tree swings above its first
+ * fork, a little in still air and a good deal in a gust, and it is THE
+ * NIGHT'S OWN WIND that does it (`stepSway`): the same number that lays
+ * the flames over and lifts the leaves, blowing the same way.
+ *
+ * THE TRUNK DOES NOT MOVE, AND THAT IS THE RULE'S. A trunk is what shelters
+ * one of them from the beam (woods.js, light.js), and the trunk that is
+ * tested is the trunk that is drawn. So the bend is nothing at the first
+ * fork and below it (`bendAt`), and grows to the top. It is a number at
+ * each corner of the tree (`nmBend`) and a few lines in the vertex shader,
+ * so it costs no triangle and no draw: a phone is at its budget. Both ends
+ * of a limb take the bend of their own height, and a limb begins where its
+ * parent ends, so no joint opens.
+ *
+ * THE SHADOWS SWING WITH THEM. The beam's shadow pass is given the same
+ * few lines (`customDepthMaterial`), or a limb would swing and its shadow
+ * on the next trunk would stand still.
+ *
+ * THE DEEP WOODS SWAY IN THE PICTURE. They are a painting on a wall, so
+ * there is nothing to bend: the picture is read a little to one side,
+ * more the higher up it is, and not the same all the way round
+ * (`DEEP_SWAY`). It goes round a whole number of times, so the wall still
+ * has no seam.
+ *
+ * A VISITOR WHO ASKS FOR LESS MOTION HAS STILL WOODS, as they have a
+ * steady hand and no leaves in the air.
  */
 
 import { treeOf, seeded, pointAt } from './woods.min.js';
@@ -41,7 +71,7 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
  * `sides` how many sides a tube has at each depth, and `limbs` the deepest
  * limbs to draw (a far tree stops at its first fork).
  */
-export function treeArrays(tree, T, sides, limbs = Infinity) {
+export function treeArrays(tree, T, sides, limbs = Infinity, curve = 1) {
     const H = T.reference.height;
     const R = T.reference.radius;
     const kept = tree.segments.filter((s) => s.depth <= limbs);
@@ -50,10 +80,14 @@ export function treeArrays(tree, T, sides, limbs = Infinity) {
     for (const s of kept) count += sidesOf(s);
     const position = new Float32Array(count * 2 * 3);
     const normal = new Float32Array(count * 2 * 3);
+    // How much of the wind each corner takes (`bendAt`): one number for
+    // the whole ring at each end of a limb, so a ring moves as one.
+    const bend = new Float32Array(count * 2);
     const index = [];
     let v = 0;
     for (const s of kept) {
         const n = sidesOf(s);
+        const bends = [bendAt(s.from[1], tree.fork, curve), bendAt(s.to[1], tree.fork, curve)];
         const from = [s.from[0] * H, s.from[1] * H, s.from[2] * H];
         const to = [s.to[0] * H, s.to[1] * H, s.to[2] * H];
         const dir = unit([to[0] - from[0], to[1] - from[1], to[2] - from[2]]);
@@ -67,9 +101,10 @@ export function treeArrays(tree, T, sides, limbs = Infinity) {
                 side[1] * Math.cos(a) + other[1] * Math.sin(a),
                 side[2] * Math.cos(a) + other[2] * Math.sin(a)
             ];
-            for (const [end, radius] of [[from, s.r0 * R], [to, s.r1 * R]]) {
+            for (const [end, radius, taken] of [[from, s.r0 * R, bends[0]], [to, s.r1 * R, bends[1]]]) {
                 position.set([end[0] + out[0] * radius, end[1] + out[1] * radius, end[2] + out[2] * radius], v * 3);
                 normal.set(out, v * 3);
+                bend[v] = taken;
                 v += 1;
             }
         }
@@ -84,7 +119,154 @@ export function treeArrays(tree, T, sides, limbs = Infinity) {
             index.push(a, c, b, b, c, d);
         }
     }
-    return { position, normal, index, triangles: index.length / 3 };
+    return { position, normal, bend, index, triangles: index.length / 3 };
+}
+
+// ---- The wind in the branches -------------------------------------------------
+
+const TURN = Math.PI * 2;
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+
+/**
+ * How much of the wind a point of a tree takes, 0 to 1. `y` is its height
+ * and `fork` the first fork's, both as shares of the tree's own height.
+ * NOTHING AT THE FORK OR UNDER IT: the trunk is the rule's, and stands.
+ * All of it at the top, and `curve` (over 1) keeps the heavy limbs near
+ * the fork stiffer than the twigs.
+ */
+export function bendAt(y, fork, curve) {
+    if (!(fork < 1)) return 0;
+    return clamp01((y - fork) / (1 - fork)) ** curve;
+}
+
+/** The wind in the branches, about to blow: two slow turns, in radians,
+ *  how far a treetop swings and how far it leans downwind, in meters. */
+export function createSway() {
+    return { a: 0, b: 0, swing: 0, lean: 0 };
+}
+
+/**
+ * The wind in the branches, `dt` seconds on. `air` is the night's weather
+ * this frame (`{ wind, gust }`, each 0 to 1) and `S` the config's
+ * `woods.sway`. A gust counts for `gust` of itself on top of the wind.
+ * The swing is `swing[0]` meters in no wind at all and `swing[1]` in the
+ * hardest, the lean is `lean` meters in the hardest and next to nothing in
+ * light air, and the trees swing faster as it blows harder (`rate`, in
+ * turns a second). THE TURNS ARE ADDED UP, not worked out from the clock,
+ * so a change of wind changes how fast they go and never where they are.
+ * With `still` nothing moves, and nothing is leaning.
+ */
+export function stepSway(sway, air, dt, S, still = false) {
+    const blow = still ? 0 : clamp01((air.wind || 0) + S.gust * (air.gust || 0));
+    const rate = S.rate[0] + (S.rate[1] - S.rate[0]) * blow;
+    const step = still ? 0 : Math.max(0, dt) * rate * TURN;
+    sway.a = (sway.a + step) % TURN;
+    sway.b = (sway.b + step * S.second) % TURN;
+    sway.swing = still ? 0 : S.swing[0] + (S.swing[1] - S.swing[0]) * blow;
+    sway.lean = still ? 0 : S.lean * blow * blow;
+    return sway;
+}
+
+/** What the vertex shader is told: every tree's, and the shadow pass's. */
+export const TREE_SWAY_PARS = [
+    'attribute float nmBend;',
+    'uniform vec2 nmSwayTurn;',
+    'uniform vec2 nmSwayWind;',
+    'uniform float nmSwaySwing;',
+    'uniform float nmSwayLean;'
+].join('\n');
+
+/**
+ * A TREE'S SWING, in the vertex shader, on its own corners before anything
+ * is made of them, so the picture, the light and the shadow all have the
+ * limb in the same place. The push is worked out in the world, where the
+ * wind blows one way for every tree, and turned back into the tree's own
+ * frame: each is one shape turned and scaled (`instanceMatrix`), upright,
+ * so its x and z axes are square to each other and the turn back is two
+ * dot products. WHERE IT STANDS IS ITS PHASE, so no two swing together.
+ * Whole multiples of each turn only: a turn is kept under one whole turn,
+ * and comes round without a jump.
+ */
+export const TREE_SWAY = [
+    '#ifdef USE_INSTANCING',
+    '\tfloat nmPlace = dot( instanceMatrix[ 3 ].xz, vec2( 0.31, 0.17 ) );',
+    '\tfloat nmA = nmSwayTurn.x + nmPlace;',
+    '\tfloat nmB = nmSwayTurn.y + nmPlace * 1.7;',
+    '\tvec2 nmAcross = vec2( - nmSwayWind.y, nmSwayWind.x );',
+    '\tvec2 nmPush = nmSwayWind * ( nmSwayLean + nmSwaySwing * sin( nmA ) ) + nmAcross * ( nmSwaySwing * 0.45 * sin( nmB ) );',
+    '\tnmPush += nmSwaySwing * 0.16 * nmBend * vec2( sin( 3.0 * nmA + 9.0 * nmBend ), cos( 4.0 * nmB + 7.0 * nmBend ) );',
+    '\tnmPush *= nmBend;',
+    '\tvec3 nmAxisX = instanceMatrix[ 0 ].xyz;',
+    '\tvec3 nmAxisZ = instanceMatrix[ 2 ].xyz;',
+    '\ttransformed.x += ( nmPush.x * nmAxisX.x + nmPush.y * nmAxisX.z ) / dot( nmAxisX, nmAxisX );',
+    '\ttransformed.z += ( nmPush.x * nmAxisZ.x + nmPush.y * nmAxisZ.z ) / dot( nmAxisZ, nmAxisZ );',
+    '#endif'
+].join('\n');
+
+/** The two lines of three's own shaders the swing is written after. */
+export const SWAY_AFTER = Object.freeze({ pars: '#include <common>', corners: '#include <begin_vertex>' });
+
+/**
+ * Give a tree's shader its swing. `wind` is the uniforms, shared by every
+ * tree's material and the shadow pass's, so one frame's wind is one wind.
+ * Returns false, having changed nothing, if either line it is written
+ * after is not there, which is what a three.js that reworded them would
+ * look like, and a test holds that both are.
+ */
+export function swayTrees(shader, wind) {
+    const text = shader && shader.vertexShader;
+    if (typeof text !== 'string' || !text.includes(SWAY_AFTER.pars) || !text.includes(SWAY_AFTER.corners)) return false;
+    shader.vertexShader = text
+        .replace(SWAY_AFTER.pars, `${SWAY_AFTER.pars}\n${TREE_SWAY_PARS}`)
+        .replace(SWAY_AFTER.corners, `${SWAY_AFTER.corners}\n${TREE_SWAY}`);
+    Object.assign(shader.uniforms, {
+        nmSwayTurn: wind.turn, nmSwayWind: wind.toward, nmSwaySwing: wind.swing, nmSwayLean: wind.lean
+    });
+    return true;
+}
+
+/** three's own lines that read the picture off a painted thing, which the
+ *  deep woods' swaying ones are put in place of. */
+export const DEEP_MAP = '#include <map_fragment>';
+export const DEEP_READS = 'vec4 sampledDiffuseColor = texture2D( map, vMapUv );';
+
+export const DEEP_SWAY_PARS = [
+    'uniform vec2 nmSwayTurn;',
+    'uniform vec4 nmDeep;',
+    'uniform vec2 nmDeepPush;'
+].join('\n');
+
+/**
+ * THE DEEP WOODS' SWAY, in the fragment shader: the picture read a little
+ * to one side. `nmDeep` is where up the wall it begins, how many times the
+ * wall goes round the picture in radians (so a place on it is a bearing),
+ * and the bearing the wind blows toward. `nmDeepPush` is the swing and the
+ * lean, as shares of the picture's width. (Read to the LEFT of a place, the
+ * picture there is seen to have moved to the right.) THE LEAN IS BY WHERE ON THE WALL
+ * IT IS: downwind the trees lean away and are seen to lean neither way,
+ * and across the wind they lean all of it. The swing's two waves go round
+ * the picture 7 and 17 whole times, so there is no seam.
+ */
+export const DEEP_SWAY = [
+    '#ifdef USE_MAP',
+    '\tfloat nmHigh = smoothstep( nmDeep.x, 1.0, vMapUv.y );',
+    '\tfloat nmSide = nmDeepPush.y * sin( nmDeep.z - vMapUv.x * nmDeep.y );',
+    '\tnmSide += nmDeepPush.x * ( sin( nmSwayTurn.x + vMapUv.x * 43.9822972 ) + 0.45 * sin( nmSwayTurn.y + vMapUv.x * 106.8141502 ) );',
+    '\tvec4 sampledDiffuseColor = texture2D( map, vec2( vMapUv.x - nmSide * nmHigh * nmHigh, vMapUv.y ) );',
+    '\tdiffuseColor *= sampledDiffuseColor;',
+    '#endif'
+].join('\n');
+
+/** Give the deep woods' shader its sway. Returns false, having changed
+ *  nothing, if three's line is not there to be replaced. */
+export function swayDeep(shader, wind) {
+    const text = shader && shader.fragmentShader;
+    if (typeof text !== 'string' || !text.includes(SWAY_AFTER.pars) || !text.includes(DEEP_MAP)) return false;
+    shader.fragmentShader = text
+        .replace(SWAY_AFTER.pars, `${SWAY_AFTER.pars}\n${DEEP_SWAY_PARS}`)
+        .replace(DEEP_MAP, DEEP_SWAY);
+    Object.assign(shader.uniforms, { nmSwayTurn: wind.turn, nmDeep: wind.deep, nmDeepPush: wind.deepPush });
+    return true;
 }
 
 /** A three.js geometry from `{ position, normal, index }`. */
@@ -94,6 +276,7 @@ function geometryOf(arrays) {
     geometry.setAttribute('normal', new THREE.BufferAttribute(arrays.normal, 3));
     if (arrays.color) geometry.setAttribute('color', new THREE.BufferAttribute(arrays.color, 3));
     if (arrays.uv) geometry.setAttribute('uv', new THREE.BufferAttribute(arrays.uv, 2));
+    if (arrays.bend) geometry.setAttribute('nmBend', new THREE.BufferAttribute(arrays.bend, 1));
     if (arrays.index) geometry.setIndex(arrays.index);
     return geometry;
 }
@@ -323,10 +506,12 @@ function matte(color, extra = {}) {
 
 /**
  * The place in the scene. `woods` is woods.js `buildWoods`'s. Returns
- * `{ group, ground, trees, deep, tent, woodpile, setLogs, logs, triangles }`:
- * `deep` is the wall of woods past the last trunk,
+ * `{ group, ground, trees, deep, tent, woodpile, setLogs, logs, blow, sway,
+ * wind, triangles }`: `deep` is the wall of woods past the last trunk,
  * `setLogs(n)` draws that many logs in the pile, `logs()` says how many
- * that is, and `triangles` is how many the trees come to, for the budget.
+ * that is, `blow(delta, air, { still })` is the wind in the branches for
+ * one frame, `sway` what came of it and `wind` what the shaders are told,
+ * and `triangles` is how many the trees come to, for the budget.
  */
 export function createWoodsView(scene, config, woods) {
     const W = config.woods;
@@ -355,8 +540,30 @@ export function createWoodsView(scene, config, woods) {
     ground.receiveShadow = true;
     group.add(ground);
 
+    // THE WIND, as the shaders are told it: plain numbers in plain
+    // records, so what a frame set can be read back without three.js.
+    const Y = W.sway;
+    const toward = config.weather.wind.toward;
+    const round = TURN * W.deep.radius / W.deep.repeat;
+    const sway = createSway();
+    const wind = {
+        turn: { value: [0, 0] },
+        toward: { value: [Math.sin(toward), -Math.cos(toward)] },
+        swing: { value: 0 },
+        lean: { value: 0 },
+        deep: { value: [Y.deep.from, TURN / W.deep.repeat, toward, 0] },
+        deepPush: { value: [0, 0] }
+    };
+
     // The trees: each variant once in full and once as a far trunk.
     const bark = matte(W.bark);
+    bark.onBeforeCompile = (shader) => { swayTrees(shader, wind); };
+    bark.customProgramCacheKey = () => 'nightmare-tree-sway';
+    // THE SHADOW PASS SWINGS TOO: three's own depth material (as
+    // WebGLShadowMap makes it), with the same lines.
+    const shade = new THREE.MeshDepthMaterial();
+    shade.onBeforeCompile = (shader) => { swayTrees(shader, wind); };
+    shade.customProgramCacheKey = () => 'nightmare-tree-sway-shade';
     const trees = [];
     let triangles = 0;
     const turned = new THREE.Object3D();
@@ -365,8 +572,9 @@ export function createWoodsView(scene, config, woods) {
         for (const near of [true, false]) {
             const mine = woods.trunks.filter((t) => t.variant === variant && t.near === near);
             if (!mine.length) continue;
-            const arrays = treeArrays(tree, W.tree, W.sides, near ? Infinity : 1);
+            const arrays = treeArrays(tree, W.tree, W.sides, near ? Infinity : 1, Y.curve);
             const mesh = new THREE.InstancedMesh(geometryOf(arrays), bark, mine.length);
+            mesh.customDepthMaterial = shade;
             mesh.name = `trees-${variant}-${near ? 'near' : 'far'}`;
             mine.forEach((trunk, i) => {
                 turned.position.set(trunk.x, 0, trunk.z);
@@ -400,7 +608,10 @@ export function createWoodsView(scene, config, woods) {
     painted.minFilter = THREE.LinearMipmapLinearFilter;
     painted.generateMipmaps = true;
     painted.needsUpdate = true;
-    const deep = new THREE.Mesh(geometryOf(deepWoodsArrays(D)), matte(0xffffff, { map: painted, alphaTest: D.cutout }));
+    const wall = matte(0xffffff, { map: painted, alphaTest: D.cutout });
+    wall.onBeforeCompile = (shader) => { swayDeep(shader, wind); };
+    wall.customProgramCacheKey = () => 'nightmare-deep-sway';
+    const deep = new THREE.Mesh(geometryOf(deepWoodsArrays(D)), wall);
     deep.name = 'deep-woods';
     deep.frustumCulled = false;
     group.add(deep);
@@ -460,6 +671,20 @@ export function createWoodsView(scene, config, woods) {
         woodpile.count = drawn;
     }
 
+    /** The wind in the branches, one frame on (`stepSway`). */
+    function blow(delta, air, { still = false } = {}) {
+        stepSway(sway, air || {}, delta, Y, still);
+        wind.turn.value[0] = sway.a;
+        wind.turn.value[1] = sway.b;
+        wind.swing.value = sway.swing;
+        wind.lean.value = sway.lean;
+        // The picture's are shares of its width, and a little more of
+        // each: the deep woods are far off, and it is all tops out there.
+        wind.deepPush.value[0] = sway.swing * Y.deep.gain / round;
+        wind.deepPush.value[1] = sway.lean * Y.deep.gain / round;
+        return sway;
+    }
+
     scene.add(group);
-    return { group, ground, trees, deep, tent, woodpile, setLogs, logs: () => drawn, triangles };
+    return { group, ground, trees, deep, tent, woodpile, setLogs, logs: () => drawn, blow, sway, wind, triangles };
 }

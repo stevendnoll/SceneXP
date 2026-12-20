@@ -5539,7 +5539,7 @@ html [lang="en"]
     title
       "The Tree Line | SceneXP"
     link [as="style" href="../shared/css/styles-1.0.0.min.css?v=7" rel="preload"]
-    link [as="style" href="css/experience.min.css?v=10" rel="preload"]
+    link [as="style" href="css/experience.min.css?v=11" rel="preload"]
     link [href="../lib/three/r186/three.min.js" rel="modulepreload"]
     link [href="js/main.min.js" rel="modulepreload"]
     link [href="js/config.min.js" rel="modulepreload"]
@@ -5585,7 +5585,7 @@ html [lang="en"]
     link [href="js/alarms.min.js" rel="modulepreload"]
     link [href="favicon.svg?v=2" rel="icon" type="image/svg+xml"]
     link [href="../shared/css/styles-1.0.0.min.css?v=7" rel="stylesheet"]
-    link [href="css/experience.min.css?v=10" rel="stylesheet"]
+    link [href="css/experience.min.css?v=11" rel="stylesheet"]
     noscript
       link [href="../shared/css/no-js-1.0.0.min.css" rel="stylesheet"]
   body
@@ -5633,9 +5633,7 @@ html [lang="en"]
         span
           "Flares (F)"
         span.nm-marks
-      div#glint-ahead.nm-glint.nm-glint-ahead [aria-hidden="true"]
       div#glint-right.nm-glint.nm-glint-right [aria-hidden="true"]
-      div#glint-behind.nm-glint.nm-glint-behind [aria-hidden="true"]
       div#glint-left.nm-glint.nm-glint-left [aria-hidden="true"]
       p#caption.nm-caption.hidden [aria-hidden="true"]
       div#feed-ring.nm-ring.hidden [aria-hidden="true"]
@@ -5670,28 +5668,51 @@ html [lang="en"]
         h2#welcome-title.nm-title
           "The Tree Line"
         p#welcome-premise.nm-premise
-          "Something in the trees would like to come closer, and it cannot move while there is light on it. You have two lights. Stay until morning."
-        ul#welcome-how.nm-how
-          li
-            strong
-              "Your flashlight"
-            "stops the one it is pointed at. Keep it on one and it gives up and goes back to the trees for a while."
-          li
-            strong
-              "Your fire"
-            "stops all of them at the edge of its light, even the ones behind you, until something knocks."
-          li
-            strong
-              "The fire burns down."
-            "Its light shrinks and they come in with the dark, so keep adding wood. If it goes out, your flashlight is all you have."
-          li
-            strong
-              "A burning stick"
-            "thrown from the fire holds them back wherever it lands, for a while. It costs a little of your fire."
-          li
-            strong
-              "A flare"
-            "stops every one of them, and as it dies they run back to the trees. You have very few."
+          "Something in the trees would like to come closer, and it cannot move while there is light on it. You have a flashlight and a fire. Stay until morning."
+        details#welcome-how.nm-details
+          summary
+            "How this works"
+          ul.nm-how
+            li
+              strong
+                "Your flashlight"
+              "stops the one it is pointed at. Keep it on one and it gives up and goes back to the trees for a while."
+            li
+              strong
+                "Your fire"
+              "stops all of them at the edge of its light, even the ones behind you, until something knocks."
+            li
+              strong
+                "The fire burns down."
+              "Its light shrinks and they come in with the dark, so keep adding wood. If it goes out, your flashlight is all you have."
+            li
+              strong
+                "A burning stick"
+              "thrown from the fire holds them back wherever it lands, for a while. It costs a little of your fire."
+            li
+              strong
+                "A flare"
+              "stops every one of them, and as it dies they run back to the trees. You have very few."
+            li
+              strong
+                "The weather"
+              "gets worse as the night goes on. Each gust of wind draws your fire's light in for a moment, and rain hides the sound of their steps."
+            li
+              strong
+                "A knock on wood"
+              "draws your fire down for a moment, and each of them takes a step in the dark. One of them stands off in the trees and keeps knocking. Find it and keep your light on it."
+            li
+              strong
+                "Listen."
+              "Every step they take is a crunch in the leaves, and it tells you where to point your light. Some sounds are only an owl."
+            li
+              strong
+                "They are not all alike."
+              "A small one is quick, and one steady look sends it back."
+            li
+              strong
+                "Controls."
+              "Face the fire and hold Space or the mouse button to add a log. Press E or the right mouse button to throw a burning stick where you are looking. Press F to light a flare, B to look behind you, and M to turn the sound off or on. On a phone, each has a button. To zoom, use the plus and minus keys, the mouse wheel, or a pinch with two fingers."
         p.nm-note
           "This one is meant to be frightening. Expect darkness, sudden sounds, a thunderstorm with lightning, and things that stand very still."
         p#welcome-best.nm-best.hidden
@@ -5729,7 +5750,7 @@ html [lang="en"]
         p.nm-host
           "We suggest headphones, a dark room, and a little courage."
         p.nm-help
-          "You have found this one early. It can be played from dusk to morning, and it is still being built."
+          "You have found this one early, and it is still being built."
         button#welcome-settings-btn.nm-plain [type="button"]
           "Settings"
         a#welcome-home-link.nm-link [href="/"]
@@ -5783,7 +5804,7 @@ html [lang="en"]
             li
               strong
                 "Controls."
-              "Face the fire and hold Space or the mouse button to add a log. Press E or the right mouse button to throw a burning stick where you are looking. Press F to light a flare, B to look behind you, and M to turn the sound off or on. On a phone, each has a button."
+              "Face the fire and hold Space or the mouse button to add a log. Press E or the right mouse button to throw a burning stick where you are looking. Press F to light a flare, B to look behind you, and M to turn the sound off or on. On a phone, each has a button. To zoom, use the plus and minus keys, the mouse wheel, or a pinch with two fingers."
         div.nm-actions.nm-stack
           button#resume-btn.nm-primary [type="button"]
             "Resume"

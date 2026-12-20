@@ -48,6 +48,75 @@ describe('a side is a side of the view', () => {
     });
 });
 
+describe('THE GLINT IS ONLY EVER AT THE LEFT OR THE RIGHT OF THE VIEW (Steve, 2026-12-20)', () => {
+    // "could we only have the left and right sides of the screen flash?
+    // Having the top and bottom edges of the screen flash seems a little
+    // strange." There were four: the bottom for behind, the top for ahead.
+    test('there are two edges, and a night keeps a glint for each and for nothing else', () => {
+        expect(Q.EDGES).toEqual(['left', 'right']);
+        expect(Object.keys(Q.createCues().glints).sort()).toEqual(['left', 'right']);
+        // The words still name four sides.
+        expect(Q.SIDES).toEqual(['ahead', 'right', 'behind', 'left']);
+    });
+
+    test('an edge is the way to turn: the side a sound is on, and for one behind the shorter way round', () => {
+        expect(Q.edgeOf(90 * DEG, K)).toBe('right');
+        expect(Q.edgeOf(-90 * DEG, K)).toBe('left');
+        // Behind, in its words, and still one edge or the other.
+        expect(Q.sideOf(170 * DEG, K)).toBe('behind');
+        expect(Q.edgeOf(170 * DEG, K)).toBe('right');
+        expect(Q.edgeOf(-170 * DEG, K)).toBe('left');
+        // Straight behind is to the right, as a look behind turns for it
+        // (main.js gives look.js the same answer for the same bearing).
+        expect(Q.edgeOf(Math.PI, K)).toBe('right');
+        expect(Q.edgeOf(Q.bearingFrom(spot(9, 180), HOME), K)).toBe('right');
+    });
+
+    test('nothing is lit for one in the middle of the view, where the beam already is', () => {
+        expect(K.front).toBeGreaterThan(0);
+        // Inside the bright middle of the beam, and well inside "ahead".
+        expect(K.front).toBeLessThan(C.torch.angle);
+        expect(K.front).toBeLessThan(K.ahead);
+        expect(Q.edgeOf(0, K)).toBe(null);
+        expect(Q.edgeOf(K.front - 0.001, K)).toBe(null);
+        expect(Q.edgeOf(-(K.front - 0.001), K)).toBe(null);
+        expect(Q.edgeOf(K.front + 0.001, K)).toBe('right');
+        expect(Q.edgeOf(-(K.front + 0.001), K)).toBe('left');
+        const cues = Q.createCues();
+        const out = Q.stepCues(cues, [stepAt(9, 2)], HOME, 1 / 60, K, W);
+        expect(out.glints).toEqual({ left: 0, right: 0 });
+        // It is still said.
+        expect(out.caption).toBe('Leaves crunch, ahead.');
+    });
+
+    test('one a little off the middle is "ahead" in its words, and its glint says which way to turn', () => {
+        const cue = Q.cueFor(stepAt(9, -20), HOME, K, W);
+        expect(cue).toMatchObject({ side: 'ahead', edge: 'left', words: 'Leaves crunch, ahead.' });
+        const out = Q.stepCues(Q.createCues(), [stepAt(9, -20)], HOME, 1 / 60, K, W);
+        expect(out.glints.left).toBeGreaterThan(0.5);
+        expect(out.glints.right).toBe(0);
+    });
+
+    test('every cue that has a side has an edge or none, and what has no side has none', () => {
+        for (let degrees = -180; degrees <= 180; degrees += 5) {
+            const cue = Q.cueFor(stepAt(12, degrees), HOME, K, W);
+            expect([null, 'left', 'right']).toContain(cue.edge);
+            if (Math.abs(degrees) > K.front / DEG) expect(cue.edge).toBe(degrees < 0 ? 'left' : 'right');
+        }
+        expect(Q.cueFor({ type: 'heart', distance: 3 }, HOME, K, W).edge).toBe(null);
+    });
+
+    test('THE NEAREST SOUND DEAD AHEAD LIGHTS NOTHING, and puts out a farther one\'s: the light never says to turn away from it', () => {
+        const cues = Q.createCues();
+        Q.stepCues(cues, [stepAt(15, -90)], HOME, 1 / 60, K, W);
+        expect(cues.glints.left).toBeGreaterThan(0.5);
+        const out = Q.stepCues(cues, [stepAt(6, 0)], HOME, 1 / 60, K, W);
+        expect(out.glints).toEqual({ left: 0, right: 0 });
+        // And the farther one does not have it back at its next step.
+        expect(Q.stepCues(cues, [stepAt(14.25, -90)], HOME, 1 / 60, K, W).glints.left).toBe(0);
+    });
+});
+
 describe('a cue', () => {
     test('a step says where it is, and that it is close when it is', () => {
         expect(Q.cueFor(stepAt(20, 180), HOME, K, W)).toMatchObject({ type: 'step', side: 'behind', words: 'Leaves crunch, behind you.' });
@@ -156,28 +225,30 @@ describe('over time', () => {
 
     test('a glint is on the sound\'s side, and fades', () => {
         const cues = Q.createCues();
-        const first = { ...Q.stepCues(cues, [stepAt(8, 180)], HOME, DT, K, W).glints };
-        expect(first.behind).toBeGreaterThan(0.8);
-        expect(first.left).toBe(0);
+        // Behind, and so at the edge that is the shorter way round to it.
+        const first = { ...Q.stepCues(cues, [stepAt(8, -170)], HOME, DT, K, W).glints };
+        expect(first.left).toBeGreaterThan(0.8);
         expect(first.right).toBe(0);
         const half = run(cues, K.glint / 2).out;
-        expect(half.glints.behind).toBeGreaterThan(0.3);
-        expect(half.glints.behind).toBeLessThan(first.behind * 0.6);
-        expect(run(cues, K.glint).out.glints.behind).toBe(0);
+        expect(half.glints.left).toBeGreaterThan(0.3);
+        expect(half.glints.left).toBeLessThan(first.left * 0.6);
+        expect(run(cues, K.glint).out.glints.left).toBe(0);
     });
 
     test('a nearer sound on the same side is not dimmed by a farther one after it', () => {
         const cues = Q.createCues();
         Q.stepCues(cues, [stepAt(3, 180)], HOME, DT, K, W);
-        const strong = cues.glints.behind;
+        const strong = cues.glints.right;
+        expect(strong).toBeGreaterThan(0.8);
         Q.stepCues(cues, [stepAt(30, 180)], HOME, DT, K, W);
-        expect(cues.glints.behind).toBeGreaterThan(strong - 0.05);
+        expect(cues.glints.right).toBeGreaterThan(strong - 0.05);
     });
 
     describe('ONLY THE NEAREST SOUND LIGHTS THE EDGE OF THE VIEW (Steve, 2026-12-19)', () => {
         const lit = (glints) => Object.keys(glints).filter((side) => glints[side] > 0);
         // Two of them walking, a step each every `every` seconds: one near
-        // and behind, one farther off and to the right, half a beat apart.
+        // and behind (which is the right edge's, the shorter way round),
+        // one farther off and to the left, half a beat apart.
         const walk = (cues, seconds, { near = true, far = true, every = 1.3 } = {}) => {
             const seen = new Set();
             let most = 0;
@@ -186,7 +257,7 @@ describe('over time', () => {
             for (let i = 0; i < frames; i++) {
                 const events = [];
                 if (near && i % beat === 0) events.push(stepAt(7, 180));
-                if (far && i % beat === Math.round(beat / 2)) events.push(stepAt(15, 90));
+                if (far && i % beat === Math.round(beat / 2)) events.push(stepAt(15, -90));
                 const out = Q.stepCues(cues, events, HOME, DT, K, W);
                 for (const side of lit(out.glints)) seen.add(side);
                 most = Math.max(most, lit(out.glints).length);
@@ -196,7 +267,7 @@ describe('over time', () => {
 
         test('with two of them walking, the light is on the nearer one\'s side and on no other', () => {
             const both = walk(Q.createCues(), 12);
-            expect(both.sides).toEqual(['behind']);
+            expect(both.sides).toEqual(['right']);
             expect(both.most).toBe(1);
             // The slowest step there is (the slowest kind's, in the first
             // act) is the one it has to outlast: the tallest one is slower
@@ -206,40 +277,42 @@ describe('over time', () => {
             expect(pace).toBe(C.watch.kinds.giant.pace);
             const slowest = Math.max(...Object.values(C.levels).map((level) => level.stepEvery[0])) * pace;
             expect(K.keep).toBeGreaterThan(slowest);
-            expect(walk(Q.createCues(), 12, { every: slowest }).sides).toEqual(['behind']);
+            expect(walk(Q.createCues(), 12, { every: slowest }).sides).toEqual(['right']);
         });
 
         test('the farther one has it when the nearer has been quiet for a moment, and not before', () => {
             const cues = Q.createCues();
             Q.stepCues(cues, [stepAt(7, 180)], HOME, DT, K, W);
             run(cues, K.keep - 0.2);
-            expect(Q.stepCues(cues, [stepAt(15, 90)], HOME, DT, K, W).glints.right).toBe(0);
+            expect(Q.stepCues(cues, [stepAt(15, -90)], HOME, DT, K, W).glints.left).toBe(0);
             run(cues, 0.3);
-            const out = Q.stepCues(cues, [stepAt(15, 90)], HOME, DT, K, W);
-            expect(out.glints.right).toBeGreaterThan(0.5);
-            expect(lit(out.glints)).toEqual(['right']);
+            const out = Q.stepCues(cues, [stepAt(15, -90)], HOME, DT, K, W);
+            expect(out.glints.left).toBeGreaterThan(0.5);
+            expect(lit(out.glints)).toEqual(['left']);
             // And a farther one walking alone is lit at every step.
-            expect(walk(Q.createCues(), 6, { near: false }).sides).toEqual(['right']);
+            expect(walk(Q.createCues(), 6, { near: false }).sides).toEqual(['left']);
         });
 
         test('a nearer sound takes it at once, and what was fading on another side goes out', () => {
             const cues = Q.createCues();
-            Q.stepCues(cues, [stepAt(15, 90)], HOME, DT, K, W);
-            expect(cues.glints.right).toBeGreaterThan(0.5);
+            Q.stepCues(cues, [stepAt(15, -90)], HOME, DT, K, W);
+            expect(cues.glints.left).toBeGreaterThan(0.5);
             const out = Q.stepCues(cues, [stepAt(7, 180)], HOME, DT, K, W);
-            expect(lit(out.glints)).toEqual(['behind']);
-            expect(out.glints.behind).toBeGreaterThan(0.8);
+            expect(lit(out.glints)).toEqual(['right']);
+            expect(out.glints.right).toBeGreaterThan(0.8);
             // Two sounds in one moment: the nearer, whichever came first.
-            for (const events of [[stepAt(15, 90), stepAt(7, 180)], [stepAt(7, 180), stepAt(15, 90)]]) {
-                expect(lit(Q.stepCues(Q.createCues(), events, HOME, DT, K, W).glints)).toEqual(['behind']);
+            for (const events of [[stepAt(15, -90), stepAt(7, 180)], [stepAt(7, 180), stepAt(15, -90)]]) {
+                expect(lit(Q.stepCues(Q.createCues(), events, HOME, DT, K, W).glints)).toEqual(['right']);
             }
         });
 
         test('one of them followed round by the view has one side lit at a time', () => {
             const cues = Q.createCues();
-            Q.stepCues(cues, [stepAt(9, 180)], HOME, DT, K, W);
-            const turned = Q.stepCues(cues, [stepAt(8.25, 180)], { x: 0, z: 0, yaw: 100 * DEG }, DT, K, W);
-            expect(lit(turned.glints)).toEqual(['right']);
+            expect(lit(Q.stepCues(cues, [stepAt(9, 180)], HOME, DT, K, W).glints)).toEqual(['right']);
+            // Turned to the left, and past it: it is the left's now, and
+            // the right has gone out.
+            const turned = Q.stepCues(cues, [stepAt(8.25, 180)], { x: 0, z: 0, yaw: -100 * DEG }, DT, K, W);
+            expect(lit(turned.glints)).toEqual(['left']);
         });
 
         test('a knock to be answered takes the light from anything, and no step takes it back', () => {
@@ -263,9 +336,9 @@ describe('over time', () => {
             const cues = Q.createCues();
             Q.stepCues(cues, [stepAt(7, 180)], HOME, DT, K, W);
             run(cues, K.hold + 0.1);
-            const out = Q.stepCues(cues, [stepAt(15, 90)], HOME, DT, K, W);
-            expect(out.caption).toBe('Leaves crunch, to your right.');
-            expect(out.glints.right).toBe(0);
+            const out = Q.stepCues(cues, [stepAt(15, -90)], HOME, DT, K, W);
+            expect(out.caption).toBe('Leaves crunch, to your left.');
+            expect(out.glints.left).toBe(0);
         });
     });
 
@@ -293,7 +366,7 @@ describe('over time', () => {
         const out = Q.stepCues(cues, [{ type: 'heart', distance: 4.2 }], HOME, DT, K, W);
         expect(out.caption).toBe(W.heart);
         expect(out.say).toBe(W.heart);
-        expect(Object.values(out.glints)).toEqual([0, 0, 0, 0]);
+        expect(out.glints).toEqual({ left: 0, right: 0 });
     });
 
     test('THE HEART\'S WORDS ARE NOT TALKED OVER BY THE BREATH THAT BEGINS WITH IT (2026-12-19): said once, they have their moment, and then the breath has the line', () => {

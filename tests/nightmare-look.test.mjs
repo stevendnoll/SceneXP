@@ -18,6 +18,7 @@ const K = await import('../www/nightmare/js/look.js');
 
 const SEAT = CONFIG.seat;
 const AIM = CONFIG.aim;
+const SIGHT = CONFIG.lens.zoom;
 const PI = Math.PI;
 
 describe('the pure rules', () => {
@@ -107,6 +108,92 @@ describe('the pure rules', () => {
         expect(K.pressable({ tagName: 'INPUT', type: 'range' })).toBe(false);
         expect(K.pressable({ tagName: 'CANVAS' })).toBe(false);
         expect(K.pressable(null)).toBe(false);
+    });
+
+    describe('the zoom (Steve, 2026-12-20, as the Titans have it)', () => {
+        test('the lens: from the whole view to two and a half times, in stops a key press apart', () => {
+            expect(SIGHT.min).toBe(1);
+            // Not the Titans' three: the far trees are a trunk and a fork,
+            // and the deep woods a picture, and neither bears a closer look.
+            expect(SIGHT.max).toBe(2.5);
+            expect(SIGHT.stops[0]).toBe(SIGHT.min);
+            expect(SIGHT.stops[SIGHT.stops.length - 1]).toBe(SIGHT.max);
+            for (let i = 1; i < SIGHT.stops.length; i++) expect(SIGHT.stops[i]).toBeGreaterThan(SIGHT.stops[i - 1] + 0.2);
+            expect(SIGHT.wheel).toBeGreaterThan(0);
+            expect(SIGHT.rate).toBeGreaterThan(0);
+        });
+
+        test('plus and minus, on the row and on the number pad, and nothing else of the page\'s', () => {
+            expect(['Equal', 'NumpadAdd'].map(K.zoomKeyOf)).toEqual([1, 1]);
+            expect(['Minus', 'NumpadSubtract'].map(K.zoomKeyOf)).toEqual([-1, -1]);
+            // Z and X as well, where the Titans have them, for a hand
+            // that is on the letters.
+            expect(['KeyZ', 'KeyX'].map(K.zoomKeyOf)).toEqual([1, -1]);
+            for (const code of ['Space', 'KeyF', 'KeyB', 'KeyE', 'KeyM', 'ArrowUp', 'KeyW', 'Escape', 'Digit1', undefined]) {
+                expect(K.zoomKeyOf(code)).toBe(0);
+            }
+            // No key does two things.
+            for (const code of ['Equal', 'NumpadAdd', 'Minus', 'NumpadSubtract', 'KeyZ', 'KeyX']) {
+                expect(K.keyOf(code)).toBeNull();
+                expect(K.pressOf(code)).toBeNull();
+            }
+        });
+
+        test('a zoom is held inside the lens, and nonsense is the whole view', () => {
+            expect(K.clampZoom(1.7, SIGHT)).toBe(1.7);
+            expect(K.clampZoom(0.2, SIGHT)).toBe(SIGHT.min);
+            expect(K.clampZoom(40, SIGHT)).toBe(SIGHT.max);
+            expect(K.clampZoom(NaN, SIGHT)).toBe(SIGHT.min);
+            expect(K.clampZoom(undefined, SIGHT)).toBe(SIGHT.min);
+            expect(K.clampZoom(Infinity, SIGHT)).toBe(SIGHT.min);
+        });
+
+        test('a step goes to the next stop that way, from anywhere between two, and stays at either end', () => {
+            expect(K.nextStop(1, 1, SIGHT)).toBe(1.5);
+            expect(K.nextStop(1.5, 1, SIGHT)).toBe(2);
+            expect(K.nextStop(2.5, 1, SIGHT)).toBe(2.5);
+            expect(K.nextStop(2.5, -1, SIGHT)).toBe(2);
+            expect(K.nextStop(1, -1, SIGHT)).toBe(1);
+            // From where the wheel left it.
+            expect(K.nextStop(1.8, 1, SIGHT)).toBe(2);
+            expect(K.nextStop(1.8, -1, SIGHT)).toBe(1.5);
+            // A hair off a stop is that stop: the step goes a whole one on.
+            expect(K.nextStop(1.51, 1, SIGHT)).toBe(2);
+            expect(K.nextStop(1.49, -1, SIGHT)).toBe(1);
+        });
+
+        test('the wheel multiplies, so a notch feels the same at either end, and one event is never worth more than a notch and a half', () => {
+            const once = K.wheelZoom(1, -100, 0, SIGHT);
+            expect(once).toBeCloseTo(Math.exp(100 * SIGHT.wheel), 12);
+            expect(K.wheelZoom(2, -100, 0, SIGHT) / 2).toBeCloseTo(once, 12);
+            // Toward the hand comes out.
+            expect(K.wheelZoom(2, 100, 0, SIGHT)).toBeCloseTo(2 / once, 12);
+            // Lines and pages are made into pixels.
+            expect(K.wheelZoom(1, -3, 1, SIGHT)).toBeCloseTo(Math.exp(99 * SIGHT.wheel), 12);
+            expect(K.wheelZoom(1, -1, 2, SIGHT)).toBeCloseTo(Math.exp(150 * SIGHT.wheel), 12);
+            // One enormous event is a notch and a half, and no more.
+            expect(K.wheelZoom(1, -9000, 0, SIGHT)).toBeCloseTo(Math.exp(150 * SIGHT.wheel), 12);
+            expect(K.wheelZoom(1, -9000, 0, SIGHT)).toBeLessThan(SIGHT.stops[1]);
+            // And it stops at the ends.
+            expect(K.wheelZoom(SIGHT.max, -100, 0, SIGHT)).toBe(SIGHT.max);
+            expect(K.wheelZoom(SIGHT.min, 100, 0, SIGHT)).toBe(SIGHT.min);
+        });
+
+        test('the lens eases toward what was asked for and arrives, the same over one long frame as over many short ones', () => {
+            const one = K.easedZoom(1, 2, 0.1, SIGHT);
+            expect(one).toBeGreaterThan(1);
+            expect(one).toBeLessThan(2);
+            let many = 1;
+            for (let i = 0; i < 10; i++) many = K.easedZoom(many, 2, 0.01, SIGHT);
+            expect(many).toBeCloseTo(one, 9);
+            let now = 1;
+            for (let i = 0; i < 90; i++) now = K.easedZoom(now, 2, 1 / 60, SIGHT);
+            expect(now).toBe(2);
+            // No time, no change. And with `snap` it is there.
+            expect(K.easedZoom(1.3, 2, 0, SIGHT)).toBe(1.3);
+            expect(K.easedZoom(1.3, 2, 1 / 60, SIGHT, true)).toBe(2);
+            expect(K.easedZoom(1.3, 2, 0, SIGHT, true)).toBe(2);
+        });
     });
 
     test('a look behind eases at both ends, and takes no time when it is given none', () => {
@@ -612,5 +699,255 @@ describe('the wiring', () => {
         look.update(0.2);
         expect(look.state.yaw).toBe(0);
         expect(locks).toEqual([]);
+    });
+
+    describe('THE VIEW ZOOMS (Steve, 2026-12-20): plus and minus, the wheel, and a pinch', () => {
+        const wheel = (deltaY, extra = {}) => fire(dom.documentStub, 'wheel', { deltaY, deltaMode: 0, cancelable: true, ...extra });
+        /** Let the lens come to rest. */
+        const settle = () => { for (let i = 0; i < 120; i++) look.update(1 / 60); };
+        beforeEach(() => {
+            controller.abort();
+            controller = new AbortController();
+            look = make({ sight: SIGHT });
+        });
+
+        test('a night begins on the whole view, and plus goes in a stop a press, to the last and no farther', () => {
+            expect(look.state).toMatchObject({ zoom: 1, zoomNow: 1 });
+            const seen = [];
+            for (let i = 0; i < SIGHT.stops.length; i++) {
+                const down = key('keydown', 'Equal');
+                expect(down.defaultPrevented).toBe(true);
+                seen.push(look.state.zoom);
+            }
+            expect(seen).toEqual([...SIGHT.stops.slice(1), SIGHT.max]);
+            // And minus comes back out, on the number pad as well.
+            key('keydown', 'Minus');
+            expect(look.state.zoom).toBe(SIGHT.stops[SIGHT.stops.length - 2]);
+            key('keydown', 'NumpadSubtract');
+            key('keydown', 'NumpadSubtract');
+            key('keydown', 'NumpadSubtract');
+            key('keydown', 'NumpadSubtract');
+            expect(look.state.zoom).toBe(SIGHT.min);
+            key('keydown', 'NumpadAdd');
+            expect(look.state.zoom).toBe(SIGHT.stops[1]);
+        });
+
+        test('THE LENS GLIDES to what was asked for, and is there at once for a visitor who wants less motion', () => {
+            key('keydown', 'Equal');
+            expect(look.state.zoomNow).toBe(1);
+            look.update(1 / 60);
+            expect(look.state.zoomNow).toBeGreaterThan(1);
+            expect(look.state.zoomNow).toBeLessThan(SIGHT.stops[1]);
+            settle();
+            expect(look.state.zoomNow).toBe(SIGHT.stops[1]);
+            // Still: no glide at all.
+            look.configure({ still: true });
+            key('keydown', 'Equal');
+            look.update(1 / 60);
+            expect(look.state.zoomNow).toBe(SIGHT.stops[2]);
+        });
+
+        test('THE BROWSER KEEPS ITS OWN ZOOM: Ctrl or Command with plus is left alone, and so is a key that repeats', () => {
+            for (const held of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }, { repeat: true }]) {
+                const down = key('keydown', 'Equal', body, held);
+                expect(down.defaultPrevented).toBe(false);
+                expect(look.state.zoom).toBe(1);
+            }
+            // Live: the plain key zooms.
+            key('keydown', 'Equal');
+            expect(look.state.zoom).toBe(SIGHT.stops[1]);
+        });
+
+        test('a zoom key is a card\'s while a card has the keys, a text box\'s while one is typed in, and nobody\'s while the night is stopped', () => {
+            const card = { tagName: 'DIV', getAttribute: (k) => (k === 'aria-modal' ? 'true' : null) };
+            const inside = { tagName: 'BUTTON', parentElement: card, getAttribute: () => null };
+            expect(key('keydown', 'Equal', inside).defaultPrevented).toBe(false);
+            expect(key('keydown', 'Minus', { tagName: 'INPUT', getAttribute: () => null }).defaultPrevented).toBe(false);
+            expect(look.state.zoom).toBe(1);
+            live = false;
+            expect(key('keydown', 'Equal').defaultPrevented).toBe(false);
+            expect(look.state.zoom).toBe(1);
+            live = true;
+            // But a button on the page is no reason to refuse it: plus is
+            // not a key that presses anything.
+            key('keydown', 'Equal', { tagName: 'BUTTON', getAttribute: () => null });
+            expect(look.state.zoom).toBe(SIGHT.stops[1]);
+        });
+
+        test('THE WHEEL zooms smoothly, away from the hand to go in, and the page does not scroll under it', () => {
+            const turned = wheel(-100);
+            expect(turned.defaultPrevented).toBe(true);
+            expect(look.state.zoom).toBeCloseTo(Math.exp(100 * SIGHT.wheel), 9);
+            expect(look.state.zoom).toBeGreaterThan(1.1);
+            const there = look.state.zoom;
+            wheel(100);
+            expect(look.state.zoom).toBeCloseTo(1, 9);
+            expect(there).toBeLessThan(SIGHT.stops[1]);
+            // Never past either end, however far it is turned.
+            for (let i = 0; i < 40; i++) wheel(-100);
+            expect(look.state.zoom).toBe(SIGHT.max);
+            for (let i = 0; i < 80; i++) wheel(100);
+            expect(look.state.zoom).toBe(SIGHT.min);
+        });
+
+        test('a trackpad\'s pinch is a wheel with Ctrl held, worth four times as much, and never the page\'s own zoom', () => {
+            const pinched = wheel(-10, { ctrlKey: true });
+            expect(pinched.defaultPrevented).toBe(true);
+            expect(look.state.zoom).toBeCloseTo(Math.exp(40 * SIGHT.wheel), 9);
+        });
+
+        test('BEHIND A CARD THE WHEEL IS THE CARD\'S, to scroll with: nothing zooms and nothing is canceled', () => {
+            live = false;
+            const turned = wheel(-100);
+            expect(turned.defaultPrevented).toBe(false);
+            expect(look.state.zoom).toBe(1);
+            live = true;
+            wheel(-100);
+            expect(look.state.zoom).toBeGreaterThan(1);
+        });
+
+        test('TWO FINGERS PINCH: apart to go in, by as much as they spread, and the view does not turn while they do', () => {
+            touch(canvas, 'pointerdown', 1, 100, 300);
+            touch(canvas, 'pointerdown', 2, 200, 300);
+            touch(canvas, 'pointermove', 2, 300, 300);
+            expect(look.state.zoom).toBeCloseTo(2, 9);
+            expect(look.state.yaw).toBe(0);
+            // The first finger moves too, and it is still a pinch.
+            touch(canvas, 'pointermove', 1, 140, 300);
+            expect(look.state.zoom).toBeCloseTo(2 * 160 / 200, 9);
+            expect(look.state.yaw).toBe(0);
+            expect(look.state.pitch).toBe(0);
+            // Together again, and never under the whole view.
+            touch(canvas, 'pointermove', 2, 150, 300);
+            expect(look.state.zoom).toBe(SIGHT.min);
+            // Apart as far as fingers go, and never past the most.
+            touch(canvas, 'pointermove', 2, 150 + 10 * 400, 300);
+            expect(look.state.zoom).toBe(SIGHT.max);
+        });
+
+        test('the finger left down after a pinch turns the view again, from where it is, with no jump', () => {
+            touch(canvas, 'pointerdown', 1, 100, 300);
+            touch(canvas, 'pointerdown', 2, 200, 300);
+            touch(canvas, 'pointermove', 2, 250, 300);
+            // The FIRST lifts: the second is the one that turns it now.
+            touch(canvas, 'pointerup', 1, 100, 300);
+            expect(look.state.yaw).toBe(0);
+            look.zoomTo(1);
+            touch(canvas, 'pointermove', 2, 260, 300);
+            expect(look.state.yaw).toBeCloseTo(10 * AIM.touch, 12);
+            touch(canvas, 'pointerup', 2, 260, 300);
+            // The SECOND lifts: the first carries on.
+            look.set(0, 0);
+            touch(canvas, 'pointerdown', 3, 100, 300);
+            touch(canvas, 'pointerdown', 4, 200, 300);
+            touch(canvas, 'pointerup', 4, 200, 300);
+            touch(canvas, 'pointermove', 3, 120, 300);
+            expect(look.state.yaw).toBeCloseTo(20 * AIM.touch, 12);
+        });
+
+        test('a third finger is nobody\'s, and a touch the browser takes away ends the pinch', () => {
+            touch(canvas, 'pointerdown', 1, 100, 300);
+            touch(canvas, 'pointerdown', 2, 200, 300);
+            touch(canvas, 'pointerdown', 3, 900, 300);
+            touch(canvas, 'pointermove', 3, 100, 900);
+            expect(look.state.zoom).toBe(1);
+            fire(canvas, 'pointercancel', { pointerId: 1, pointerType: 'touch' });
+            touch(canvas, 'pointermove', 2, 400, 300);
+            expect(look.state.zoom).toBe(1);
+            expect(look.state.yaw).toBe(0);
+            // And a new touch begins again as one finger.
+            touch(canvas, 'pointerdown', 5, 100, 300);
+            touch(canvas, 'pointermove', 5, 110, 300);
+            expect(look.state.yaw).toBeCloseTo(10 * AIM.touch, 12);
+        });
+
+        test('ZOOMED IN, THE VIEW TURNS MORE SLOWLY, by exactly the zoom: mouse, keys and thumb alike', () => {
+            lock();
+            fire(dom.documentStub, 'mousemove', { movementX: 100, movementY: 0 });
+            const whole = look.state.yaw;
+            expect(whole).toBeCloseTo(100 * AIM.mouse, 12);
+            look.set(0, 0);
+            look.zoomTo(2);
+            fire(dom.documentStub, 'mousemove', { movementX: 100, movementY: 0 });
+            expect(look.state.yaw).toBeCloseTo(whole / 2, 12);
+            // A held key.
+            look.set(0, 0);
+            look.zoomTo(1);
+            key('keydown', 'ArrowRight');
+            look.update(0.2);
+            const keyed = look.state.yaw;
+            key('keyup', 'ArrowRight');
+            // (A frame with nothing held, so the next hold builds from the
+            // floor as this one did.)
+            look.update(1 / 60);
+            look.set(0, 0);
+            look.zoomTo(2);
+            key('keydown', 'ArrowRight');
+            look.update(0.2);
+            expect(look.state.yaw).toBeCloseTo(keyed / 2, 9);
+            key('keyup', 'ArrowRight');
+            // And a thumb.
+            look.set(0, 0);
+            touch(canvas, 'pointerdown', 7, 100, 300);
+            touch(canvas, 'pointermove', 7, 140, 300);
+            expect(look.state.yaw).toBeCloseTo(40 * AIM.touch / 2, 12);
+        });
+
+        test('A LOOK BEHIND STILL LANDS BEHIND, however far in the view is', () => {
+            look.zoomTo(SIGHT.max);
+            look.lookBehind();
+            finishTurn();
+            expect(Math.abs(look.state.yaw)).toBeCloseTo(PI, 9);
+        });
+
+        test('`zoomTo` puts the lens somewhere: at once, or gliding, and never outside its limits', () => {
+            look.zoomTo(2);
+            expect(look.state).toMatchObject({ zoom: 2, zoomNow: 2 });
+            look.zoomTo(1, true);
+            expect(look.state).toMatchObject({ zoom: 1, zoomNow: 2 });
+            look.update(1 / 60);
+            expect(look.state.zoomNow).toBeLessThan(2);
+            expect(look.state.zoomNow).toBeGreaterThan(1);
+            settle();
+            expect(look.state.zoomNow).toBe(1);
+            look.zoomTo(99);
+            expect(look.state.zoom).toBe(SIGHT.max);
+            look.zoomTo(-4);
+            expect(look.state.zoom).toBe(SIGHT.min);
+            look.zoomTo(NaN);
+            expect(look.state.zoom).toBe(SIGHT.min);
+        });
+
+        test('A PAUSE KEEPS THE ZOOM, and lets go of a pinch half made', () => {
+            look.zoomTo(2);
+            touch(canvas, 'pointerdown', 1, 100, 300);
+            touch(canvas, 'pointerdown', 2, 200, 300);
+            look.reset();
+            expect(look.state).toMatchObject({ zoom: 2, zoomNow: 2 });
+            // The fingers are still down, and move: nothing is pinched.
+            touch(canvas, 'pointermove', 2, 400, 300);
+            expect(look.state.zoom).toBe(2);
+        });
+
+        test('what a frame is handed says how far in the view is', () => {
+            look.zoomTo(1.5);
+            expect(look.update(1 / 60)).toMatchObject({ zoom: 1.5, zoomNow: 1.5 });
+        });
+    });
+
+    test('A VIEW GIVEN NO LENS HAS NO ZOOM AT ALL: the keys, the wheel and two fingers are left as they were', () => {
+        // (`look` here is made without `sight`.)
+        expect(key('keydown', 'Equal').defaultPrevented).toBe(false);
+        const turned = fire(dom.documentStub, 'wheel', { deltaY: -100, deltaMode: 0, cancelable: true });
+        expect(turned.defaultPrevented).toBe(false);
+        touch(canvas, 'pointerdown', 1, 100, 300);
+        touch(canvas, 'pointerdown', 2, 200, 300);
+        touch(canvas, 'pointermove', 2, 300, 300);
+        look.zoomTo(2);
+        look.update(1 / 60);
+        expect(look.state).toMatchObject({ zoom: 1, zoomNow: 1 });
+        // And the first finger still turns the view.
+        touch(canvas, 'pointermove', 1, 110, 300);
+        expect(look.state.yaw).toBeCloseTo(10 * AIM.touch, 12);
     });
 });

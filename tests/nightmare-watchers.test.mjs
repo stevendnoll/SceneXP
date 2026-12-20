@@ -550,7 +550,10 @@ describe('MANY OF THEM (PRD 5.2 and 6.3): where each comes from, and who comes o
         let pastAHeldOne = 0;
         // Some nights with the light swept about, some with it kept on the
         // nearest of them once it is close.
-        for (const seed of [3, 11, 29, 47, -3, -11, -29]) {
+        // (Two more of the second kind since 2026-12-20: with the woods
+        // never left empty, one that is held gives up and the next is not
+        // long behind it, and three nights tried the promise three times.)
+        for (const seed of [3, 11, 29, 47, -3, -11, -29, -47, -13]) {
             const visitor = seed < 0 ? holder() : sweeper(seed * 7 + 1);
             runNight(Math.abs(seed), 300, (night, input, events, before) => {
                 if (visitor.watch) visitor.watch(night);
@@ -1205,7 +1208,7 @@ describe('STARING ONE DOWN (config `watch.stare`): the flashlight kept on one of
         expect([...new Set(types(events))].sort()).toEqual(['gone', 'released', 'step', 'turned']);
     });
 
-    test('GONE IS FOR A WHILE: it comes again, whole, from far out, and not as the first of the night does', () => {
+    test('GONE IS FOR A WHILE: it comes again, whole, and from far out while another of them is coming', () => {
         const figure = one(26);
         const now = moment({ beam: 1 });
         runFor([figure], now, S.seconds + 0.2);
@@ -1221,10 +1224,12 @@ describe('STARING ONE DOWN (config `watch.stare`): the flashlight kept on one of
         // Nothing of it until then.
         const until = figure.at;
         expect(runFor([figure], dark, until - dark.time - 0.1)).toEqual([]);
-        const back = runFor([figure], dark, 0.3);
+        // Another of them is out there by now, and not about to step.
+        const other = { ...one(14, 'tall', 1), timer: 5 };
+        const back = runFor([figure, other], dark, 0.3);
         expect(types(back)).toEqual(['arrived']);
-        // Alone out there, and still not "the first": that one begins
-        // near, behind, and this one begins where any other does.
+        // So it begins where any other does. (With the woods empty it
+        // begins nearer: THE WOODS ARE NEVER EMPTY FOR LONG, below.)
         const range = W.rangeOf(figure);
         expect(range).toBeGreaterThanOrEqual(C.watch.from[0]);
         expect(range).toBeLessThanOrEqual(C.watch.from[1]);
@@ -1359,6 +1364,206 @@ describe('STARING ONE DOWN (config `watch.stare`): the flashlight kept on one of
         expect(W.mayLead(next, [going, next], C.watch)).toBe(true);
         // (Were it still coming, it would lead.)
         expect(W.mayLead(next, [{ ...going, state: 'coming' }, next], C.watch)).toBe(false);
+    });
+});
+
+describe('THE WOODS ARE NEVER EMPTY FOR LONG (config `watch.lull`, Steve, 2026-12-20)', () => {
+    // "On medium difficulty there's too much of a lull between the first
+    // figure and the next group. By 11:00pm on the game clock I had only
+    // seen one figure." The first was stared down in a few seconds, went
+    // off to rest, and the next was most of a minute away.
+    const U = C.watch.lull;
+    const open = { trunks: [], tent: null };
+    const waiting = (id, at, extra = {}) => ({ ...W.createWatcher(id, at, 1 + id), ...extra });
+    const out = (id, state = 'coming') => ({ ...W.createWatcher(id, 0, 1 + id), state, x: 0, z: -15, timer: 5 });
+    const bearing = (figure) => Math.atan2(figure.x, -figure.z);
+
+    test('the numbers: a few seconds, and a flare\'s quiet is longer than that and shorter than the flare bought', () => {
+        expect(U.seconds).toBeGreaterThanOrEqual(3);
+        expect(U.seconds).toBeLessThanOrEqual(10);
+        // Shorter than the shortest rest, or it would cut nothing short.
+        expect(U.seconds).toBeLessThan(C.watch.stare.rest[0]);
+        expect(U.flare).toBeGreaterThan(U.seconds * 2);
+        expect(C.play.lull).toBe(true);
+    });
+
+    test('WITH NOBODY COMING, whoever is due soonest is due in a few seconds', () => {
+        const figures = [out(0, 'going'), waiting(1, 50), waiting(2, 80)];
+        expect(W.fillLull(figures, 12, C.watch)).toBe(figures[1]);
+        expect(figures[1].at).toBeCloseTo(12 + U.seconds, 9);
+        // And only that one: the one after keeps its hour.
+        expect(figures[2].at).toBe(80);
+        // Asked again, there is nothing more to cut.
+        expect(W.fillLull(figures, 12.5, C.watch)).toBe(null);
+        expect(figures[1].at).toBeCloseTo(12 + U.seconds, 9);
+    });
+
+    test('it is the soonest that comes, whichever it is: one resting, or the next of the night\'s', () => {
+        // One sent back and resting is due before the next arrival.
+        const rested = [waiting(0, 31, { returns: 1 }), waiting(1, 50)];
+        expect(W.fillLull(rested, 20, C.watch)).toBe(rested[0]);
+        expect(rested.map((figure) => figure.at)).toEqual([20 + U.seconds, 50]);
+        // And the next arrival is, when the rest is the longer.
+        const late = [waiting(0, 70, { returns: 1 }), waiting(1, 50)];
+        expect(W.fillLull(late, 20, C.watch)).toBe(late[1]);
+        expect(late.map((figure) => figure.at)).toEqual([70, 20 + U.seconds]);
+    });
+
+    test('NOTHING IS CUT SHORT WHILE ONE OF THEM IS COMING, or when the next is that near anyway, or with nobody left', () => {
+        const busy = [out(0), waiting(1, 50)];
+        expect(W.fillLull(busy, 12, C.watch)).toBe(null);
+        expect(busy[1].at).toBe(50);
+        const soon = [waiting(1, 12 + U.seconds - 0.5)];
+        expect(W.fillLull(soon, 12, C.watch)).toBe(null);
+        expect(soon[0].at).toBe(12 + U.seconds - 0.5);
+        expect(W.fillLull([], 12, C.watch)).toBe(null);
+        expect(W.fillLull([out(0, 'going')], 12, C.watch)).toBe(null);
+        // And a config without the rule has none.
+        const none = [waiting(1, 50)];
+        expect(W.fillLull(none, 12, { ...C.watch, lull: null })).toBe(null);
+        expect(none[0].at).toBe(50);
+    });
+
+    test('NOBODY IS EVER MADE LATER, over every wait there could be', () => {
+        for (let at = 0; at <= 60; at += 0.5) {
+            const figures = [waiting(0, at), waiting(1, at + 7)];
+            W.fillLull(figures, 20, C.watch);
+            expect(figures[0].at).toBeLessThanOrEqual(at);
+            expect(figures[0].at).toBe(Math.min(at, 20 + U.seconds));
+            expect(figures[1].at).toBe(at + 7);
+        }
+    });
+
+    describe('in the woods, a moment at a time', () => {
+        const moment = (extra = {}) => ({
+            time: 0, lightOn: () => 0, beamOn: () => 0, dark: () => true, stepEvery: 1, stopAt: C.figure.reach, rng: seeded(4), ...extra
+        });
+        const arrivalOf = (figures, now, seconds) => {
+            for (let i = 0; i < Math.round(seconds * 60); i++) {
+                const time = now.time + i / 60;
+                if (W.stepWatchers(figures, { ...now, time }, 1 / 60, C, open).some((event) => event.type === 'arrived')) return time;
+            }
+            return null;
+        };
+
+        test('THE NIGHT HAS TO ASK FOR IT (`now.lull`): asked, the next comes in a few seconds, and unasked at its hour', () => {
+            const asked = [waiting(0, 40)];
+            const came = arrivalOf(asked, moment({ lull: true, time: 10 }), 40);
+            expect(came).toBeGreaterThanOrEqual(10 + U.seconds - 1e-6);
+            expect(came).toBeLessThan(10 + U.seconds + 0.1);
+            const unasked = [waiting(0, 40)];
+            const late = arrivalOf(unasked, moment({ time: 10 }), 40);
+            expect(late).toBeGreaterThanOrEqual(40 - 1e-6);
+            expect(late).toBeLessThan(40.1);
+        });
+
+        test('with one of them coming the next keeps its hour, and has it cut the moment that one gives up', () => {
+            const figures = [out(0), waiting(1, 40)];
+            const now = moment({ lull: true, time: 10 });
+            for (let i = 0; i < 120; i++) W.stepWatchers(figures, { ...now, time: 10 + i / 60 }, 1 / 60, C, open);
+            expect(figures[1]).toMatchObject({ state: 'waiting', at: 40 });
+            figures[0].state = 'going';
+            W.stepWatchers(figures, { ...now, time: 12 }, 1 / 60, C, open);
+            expect(figures[1].at).toBeCloseTo(12 + U.seconds, 9);
+        });
+    });
+
+    describe('AND IT BEGINS WHERE IT CAN BE HEARD: one that comes with nobody else coming begins as near as the first of a night', () => {
+        const band = (figure, others, seed) => {
+            const spot = W.arrivalFor(figure, [figure, ...others], C, open, seeded(seed), () => 0, () => true);
+            return spot && { range: Math.hypot(spot.x, spot.z), bearing: Math.atan2(spot.x, -spot.z) };
+        };
+        const inBand = (range, [near, far]) => range >= near - 1e-9 && range <= far + 1e-9;
+
+        test('alone, a returning one begins near, and from any side: only the first of a night is from behind', () => {
+            let ahead = 0;
+            for (let seed = 1; seed <= 40; seed++) {
+                const first = band(waiting(0, 0), [], seed);
+                expect(inBand(first.range, C.watch.first)).toBe(true);
+                expect(turnBetween(first.bearing, Math.PI)).toBeLessThanOrEqual(C.watch.rear + 1e-9);
+                const again = band(waiting(0, 0, { returns: 1 }), [], seed);
+                expect(inBand(again.range, C.watch.first)).toBe(true);
+                if (Math.abs(again.bearing) < Math.PI / 2) ahead += 1;
+            }
+            expect(ahead).toBeGreaterThan(5);
+        });
+
+        test('the next of a night\'s does too, when the one before it has given up and is walking off or resting', () => {
+            for (let seed = 1; seed <= 20; seed++) {
+                expect(inBand(band(waiting(1, 0), [out(0, 'going')], seed).range, C.watch.first)).toBe(true);
+                expect(inBand(band(waiting(1, 0), [waiting(0, 90, { returns: 1 })], seed).range, C.watch.first)).toBe(true);
+            }
+        });
+
+        test('WITH ANOTHER COMING it begins far out, as it always did: nobody is put down where it can already be seen', () => {
+            for (let seed = 1; seed <= 20; seed++) {
+                expect(inBand(band(waiting(1, 0), [out(0)], seed).range, C.watch.from)).toBe(true);
+                expect(inBand(band(waiting(0, 0, { returns: 2 }), [out(1)], seed).range, C.watch.from)).toBe(true);
+            }
+            // The two bands do not meet, so the checks above tell them apart.
+            expect(C.watch.first[1]).toBeLessThan(C.watch.from[0]);
+        });
+
+        test('and one that stands off and knocks stands where it always did, alone or not', () => {
+            for (let seed = 1; seed <= 20; seed++) {
+                for (const others of [[], [out(1)]]) {
+                    const spot = band({ ...W.createWatcher(5, 0, 6, 'caller') }, others, seed);
+                    if (spot) expect(inBand(spot.range, C.watch.caller.from)).toBe(true);
+                }
+            }
+        });
+    });
+
+    test('OVER WHOLE NIGHTS: with the light answering each of them, the woods are not left empty, and without the rule they are', () => {
+        /** A visitor who turns to whoever is coming and nearest, once it
+         *  can be heard, and keeps the light on it until it gives up. */
+        const answerer = () => {
+            const view = { yaw: 0, pitch: 0.02 };
+            let target = null;
+            const visitor = () => {
+                const want = target ? bearing(target) : 0;
+                const turnTo = Math.atan2(Math.sin(want - view.yaw), Math.cos(want - view.yaw));
+                view.yaw += Math.max(-0.06, Math.min(0.06, turnTo));
+                return { yaw: view.yaw, pitch: view.pitch, act: false, nightfall: false };
+            };
+            visitor.watch = (night) => {
+                target = null;
+                for (const figure of night.figures) {
+                    if (figure.state !== 'coming' || W.rangeOf(figure) > 20) continue;
+                    if (!target || W.rangeOf(figure) < W.rangeOf(target)) target = figure;
+                }
+            };
+            return visitor;
+        };
+        /** The longest stretch, in the first two minutes of a night's dark,
+         *  with none of them coming and inside twenty-four meters. */
+        const emptiest = (config, seed) => {
+            let longest = 0;
+            let since = null;
+            const visitor = answerer();
+            runNight(seed, 125, (night) => {
+                visitor.watch(night);
+                if (night.phase !== 'dark' || night.darkTime < 3) return;
+                const near = night.figures.some((figure) => figure.state === 'coming' && W.rangeOf(figure) < 24);
+                if (near) since = null;
+                else {
+                    if (since === null) since = night.darkTime;
+                    longest = Math.max(longest, night.darkTime - since);
+                }
+            }, { config, level: 'medium', fuel: 0.9, visitor });
+            return longest;
+        };
+        const OFF = { ...CAST, play: { ...CAST.play, lull: false } };
+        // Measured here over six seeds (3, 5, 13, 34, 89, 144): 19 to 26
+        // seconds without the rule, and 6 to 8 with it. Two of them are
+        // kept, the best of the first and the worst of the second.
+        for (const seed of [5, 13]) {
+            const without = emptiest(OFF, seed);
+            const withIt = emptiest(CAST, seed);
+            expect(without).toBeGreaterThan(16);
+            expect(withIt).toBeLessThan(U.seconds + 4);
+            expect(withIt).toBeGreaterThanOrEqual(U.seconds - 0.1);
+        }
     });
 });
 

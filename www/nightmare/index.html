@@ -97,7 +97,7 @@
     <title>The Tree Line | SceneXP</title>
 
     <link rel="preload" href="../shared/css/styles-1.0.0.min.css?v=7" as="style">
-    <link rel="preload" href="css/experience.min.css?v=10" as="style">
+    <link rel="preload" href="css/experience.min.css?v=11" as="style">
     <link rel="modulepreload" href="../lib/three/r186/three.min.js">
     <!-- BEGIN generated modulepreload (npm run build): every module this page imports, fetched at once -->
     <link rel="modulepreload" href="js/main.min.js">
@@ -147,7 +147,7 @@
     <link rel="icon" type="image/svg+xml" href="favicon.svg?v=2">
 
     <link rel="stylesheet" href="../shared/css/styles-1.0.0.min.css?v=7">
-    <link rel="stylesheet" href="css/experience.min.css?v=10">
+    <link rel="stylesheet" href="css/experience.min.css?v=11">
 
     <!-- When JS is off, the 3D scene can't run: swap in a static fallback layout.
          A <noscript> <link> is CSP-safe (no inline styles). -->
@@ -242,12 +242,12 @@
              status line says when one is lit, and when there are none. -->
         <p id="flares" class="nm-flares hidden" aria-hidden="true"><span>Flares (F)</span><span class="nm-marks"></span></p>
 
-        <!-- SOUND YOU CAN SEE (js/cues.js): a glint on the side a sound came
-             from, and its words. For the eye only. The status line below
-             says the same to a screen reader, more slowly. -->
-        <div id="glint-ahead" class="nm-glint nm-glint-ahead" aria-hidden="true"></div>
+        <!-- SOUND YOU CAN SEE (js/cues.js): a glint at the left or the right
+             of the view, whichever is the way to turn to the sound, and its
+             words. Never along the top or the bottom (Steve, 2026-12-20).
+             For the eye only. The status line below says the same to a
+             screen reader, more slowly. -->
         <div id="glint-right" class="nm-glint nm-glint-right" aria-hidden="true"></div>
-        <div id="glint-behind" class="nm-glint nm-glint-behind" aria-hidden="true"></div>
         <div id="glint-left" class="nm-glint nm-glint-left" aria-hidden="true"></div>
         <p id="caption" class="nm-caption hidden" aria-hidden="true"></p>
 
@@ -321,21 +321,36 @@
          HOW IT WORKS is a short list (Steve, 2026-12-13: "what does the
          fire do? What happens if the fire goes out?", and later the same
          day, "there just isn't much for the user to do", which is why three
-         of its lines are things to DO). The pause card has the same and a
-         few more, and the lesson says them again as they happen
-         (js/lesson.js). -->
+         of its lines are things to DO).
+         AND IT IS FOLDED AWAY (Steve, 2026-12-20: "The welcome card text is
+         way too long and verbose. Could we please collapse some of the text
+         into a collapsible section"). The card is the premise in three
+         short sentences and the ways to begin. The list is behind one tap,
+         word for word the pause card's (tests/nightmare-init holds the two
+         together), in a details element as the pause card's is, so the
+         browser gives it its keys, its focus and its open or shut for
+         nothing. Nobody has to open it to play: a first night teaches each
+         line of it as it is first true (js/lesson.js). -->
     <div id="welcome-card" class="nm-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="welcome-title" aria-describedby="welcome-premise">
         <div class="nm-card">
             <p class="nm-eyebrow">A night in the woods</p>
             <h2 id="welcome-title" class="nm-title">The Tree Line</h2>
-            <p id="welcome-premise" class="nm-premise">Something in the trees would like to come closer, and it cannot move while there is light on it. You have two lights. Stay until morning.</p>
-            <ul id="welcome-how" class="nm-how">
-                <li><strong>Your flashlight</strong> stops the one it is pointed at. Keep it on one and it gives up and goes back to the trees for a while.</li>
-                <li><strong>Your fire</strong> stops all of them at the edge of its light, even the ones behind you, until something knocks.</li>
-                <li><strong>The fire burns down.</strong> Its light shrinks and they come in with the dark, so keep adding wood. If it goes out, your flashlight is all you have.</li>
-                <li><strong>A burning stick</strong> thrown from the fire holds them back wherever it lands, for a while. It costs a little of your fire.</li>
-                <li><strong>A flare</strong> stops every one of them, and as it dies they run back to the trees. You have very few.</li>
-            </ul>
+            <p id="welcome-premise" class="nm-premise">Something in the trees would like to come closer, and it cannot move while there is light on it. You have a flashlight and a fire. Stay until morning.</p>
+            <details id="welcome-how" class="nm-details">
+                <summary>How this works</summary>
+                <ul class="nm-how">
+                    <li><strong>Your flashlight</strong> stops the one it is pointed at. Keep it on one and it gives up and goes back to the trees for a while.</li>
+                    <li><strong>Your fire</strong> stops all of them at the edge of its light, even the ones behind you, until something knocks.</li>
+                    <li><strong>The fire burns down.</strong> Its light shrinks and they come in with the dark, so keep adding wood. If it goes out, your flashlight is all you have.</li>
+                    <li><strong>A burning stick</strong> thrown from the fire holds them back wherever it lands, for a while. It costs a little of your fire.</li>
+                    <li><strong>A flare</strong> stops every one of them, and as it dies they run back to the trees. You have very few.</li>
+                    <li><strong>The weather</strong> gets worse as the night goes on. Each gust of wind draws your fire's light in for a moment, and rain hides the sound of their steps.</li>
+                    <li><strong>A knock on wood</strong> draws your fire down for a moment, and each of them takes a step in the dark. One of them stands off in the trees and keeps knocking. Find it and keep your light on it.</li>
+                    <li><strong>Listen.</strong> Every step they take is a crunch in the leaves, and it tells you where to point your light. Some sounds are only an owl.</li>
+                    <li><strong>They are not all alike.</strong> A small one is quick, and one steady look sends it back.</li>
+                    <li><strong>Controls.</strong> Face the fire and hold Space or the mouse button to add a log. Press E or the right mouse button to throw a burning stick where you are looking. Press F to light a flare, B to look behind you, and M to turn the sound off or on. On a phone, each has a button. To zoom, use the plus and minus keys, the mouse wheel, or a pinch with two fingers.</li>
+                </ul>
+            </details>
             <p class="nm-note">This one is meant to be frightening. Expect darkness, sudden sounds, a thunderstorm with lightning, and things that stand very still.</p>
             <p id="welcome-best" class="nm-best hidden"></p>
             <div class="nm-field">
@@ -358,7 +373,7 @@
                 <button id="begin-silent-btn" class="nm-quiet" type="button">Begin without sound</button>
             </div>
             <p class="nm-host">We suggest headphones, a dark room, and a little courage.</p>
-            <p class="nm-help">You have found this one early. It can be played from dusk to morning, and it is still being built.</p>
+            <p class="nm-help">You have found this one early, and it is still being built.</p>
             <button id="welcome-settings-btn" class="nm-plain" type="button">Settings</button>
             <a id="welcome-home-link" class="nm-link" href="/">Back to SceneXP</a>
         </div>
@@ -382,7 +397,7 @@
                     <li><strong>A knock on wood</strong> draws your fire down for a moment, and each of them takes a step in the dark. One of them stands off in the trees and keeps knocking. Find it and keep your light on it.</li>
                     <li><strong>Listen.</strong> Every step they take is a crunch in the leaves, and it tells you where to point your light. Some sounds are only an owl.</li>
                     <li><strong>They are not all alike.</strong> A small one is quick, and one steady look sends it back.</li>
-                    <li><strong>Controls.</strong> Face the fire and hold Space or the mouse button to add a log. Press E or the right mouse button to throw a burning stick where you are looking. Press F to light a flare, B to look behind you, and M to turn the sound off or on. On a phone, each has a button.</li>
+                    <li><strong>Controls.</strong> Face the fire and hold Space or the mouse button to add a log. Press E or the right mouse button to throw a burning stick where you are looking. Press F to light a flare, B to look behind you, and M to turn the sound off or on. On a phone, each has a button. To zoom, use the plus and minus keys, the mouse wheel, or a pinch with two fingers.</li>
                 </ul>
             </details>
             <div class="nm-actions nm-stack">

@@ -83,6 +83,16 @@ export function fovFor(aspect, lens) {
     return Math.min(lens.tallFov, Math.max(lens.wideFov, need));
 }
 
+/**
+ * The vertical field of view at a zoom (the Titans' `zoomedFov`): the
+ * picture is `zoom` times as large, which is its tangent that many times
+ * as small. Anything that is not a zoom is the whole view.
+ */
+export function zoomedFov(fov, zoom) {
+    const k = zoom > 0 ? zoom : 1;
+    return 2 * Math.atan(Math.tan(fov * DEG / 2) / k) / DEG;
+}
+
 /** The horizontal field of view, in degrees, that goes with a vertical one. */
 export function acrossFor(aspect, fov) {
     return 2 * Math.atan(Math.tan(fov * DEG / 2) * aspect) / DEG;
@@ -487,13 +497,24 @@ export function createStage(canvas, config, { mobile = false, shadows = true } =
     const resolution = createResolution({ renderer, ceiling, quality: config.quality });
 
     const built = buildScene(config, { aspect: window.innerWidth / window.innerHeight, mobile, shadows });
+    let zoom = 1;
 
     function resize() {
         const aspect = window.innerWidth / window.innerHeight;
         built.camera.aspect = aspect;
-        built.camera.fov = fovFor(aspect, config.lens);
+        built.camera.fov = zoomedFov(fovFor(aspect, config.lens), zoom);
         built.camera.updateProjectionMatrix();
         resolution.apply();
+    }
+
+    /** Zoom the view: the lens narrows, and nothing else changes. The
+     *  flashlight is as wide as it was. */
+    function setZoom(next) {
+        const want = next > 0 ? next : 1;
+        if (want === zoom) return;
+        zoom = want;
+        built.camera.fov = zoomedFov(fovFor(built.camera.aspect, config.lens), zoom);
+        built.camera.updateProjectionMatrix();
     }
 
     function draw(delta) {
@@ -502,5 +523,5 @@ export function createStage(canvas, config, { mobile = false, shadows = true } =
     }
 
     resize();
-    return { ...built, renderer, resolution, resize, draw };
+    return { ...built, renderer, resolution, resize, draw, setZoom };
 }

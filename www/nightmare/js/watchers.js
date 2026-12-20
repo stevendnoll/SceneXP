@@ -89,6 +89,22 @@
  * by the shorter way (`footingRound`). One of THEM in its way it still
  * waits for.
  *
+ * THE WOODS ARE NEVER EMPTY FOR LONG (`watch.lull`, Steve, 2026-12-20: "too
+ * much of a lull between the first figure and the next group. By 11:00pm on
+ * the game clock I had only seen one figure."). The first of a night was
+ * stared down in a few seconds, went back to the trees to rest, and the
+ * next was not due for most of a minute: measured, thirty to forty seconds
+ * with nobody coming inside twenty-four meters, on every level. Now, with
+ * NOBODY COMING, whoever is due soonest (one resting after being sent back,
+ * or the next of the night's arrivals) comes within `lull.seconds`, and
+ * begins as near as the first of the night does, where it is heard and can
+ * be found. Nobody is added, and the level's own hours (`arrivals`) are as
+ * they were: a visitor who never sends one back meets each of them at its
+ * hour. It only cuts short a wait that nobody was watching, which brings
+ * the early part of a night on sooner for a visitor who is good with the
+ * light. A FLARE'S QUIET IS LEFT ALONE (`now.lull` is false for a while
+ * after one): that quiet was paid for.
+ *
  * AND TWO THINGS THAT ARE ONLY SEEN (TASKS N8). One whose step lands it
  * behind a trunk LOOKS ROUND IT (`leanFor`), and the light on it is asked
  * about where it leans, so a head put out into the beam is a step it does
@@ -342,9 +358,12 @@ export function roomAt(bearing, here, W) {
  * is on the only good one, say), and it is asked again.
  *
  * ONE THAT HAS BEEN SENT BACK AND COMES AGAIN is never "the first": it
- * takes the widest gap and the full distance like any other. A CALLER
- * stands nearer than the rest begin (`caller.from`), since it is not
- * coming any closer and has to be found.
+ * takes the widest gap like any other, and the full distance too unless
+ * the woods are empty. ANY OF THEM THAT COMES WITH NOBODY ELSE COMING
+ * BEGINS AS NEAR AS THE FIRST DOES (`watch.first`, 2026-12-20): thirty
+ * meters out it is ten steps from being heard, and that was ten more
+ * seconds of nothing. A CALLER stands nearer than the rest begin
+ * (`caller.from`), since it is not coming any closer and has to be found.
  *
  * NONE OF THEM BEGINS BEHIND THE TENT (2026-12-19): no place is taken on a
  * line from the seat that the tent is in the way of, or within
@@ -356,11 +375,14 @@ export function arrivalFor(figure, others, C, woods, rng, lightOn, dark) {
     const here = others.filter((other) => other !== figure && other.state !== 'waiting');
     const caller = figure.kind === 'caller';
     const first = !here.length && !figure.returns && !caller;
+    // Whether it comes into woods with nobody coming: the first of a night
+    // always does, and so does one that the lull has brought on.
+    const alone = !caller && !others.some((other) => other !== figure && other.state === 'coming');
     const tries = [];
     for (let i = 0; i < W.tries; i++) {
         const bearing = first ? Math.PI + (rng() * 2 - 1) * W.rear : (rng() * 2 - 1) * Math.PI;
-        // The first of them begins nearer than the rest (see the config).
-        const band = caller ? W.caller.from : (first ? W.first : W.from);
+        // One that comes alone begins nearer than the rest (see the config).
+        const band = caller ? W.caller.from : (alone ? W.first : W.from);
         const range = band[0] + rng() * (band[1] - band[0]);
         tries.push({ bearing, range, room: here.length ? roomAt(bearing, here, W) : 0 });
     }
@@ -525,6 +547,24 @@ function goBack(figure, figures, now, dt, C, woods, events) {
 }
 
 /**
+ * THE WOODS ARE NEVER EMPTY FOR LONG (see the header). With nobody coming,
+ * the one of them due soonest is due within `lull.seconds` from now. Returns
+ * that one if its wait was cut short, or null. Asked every moment, it binds
+ * once: as the woods empty.
+ */
+export function fillLull(figures, time, W) {
+    const L = W.lull;
+    if (!L || figures.some((figure) => figure.state === 'coming')) return null;
+    let next = null;
+    for (const figure of figures) {
+        if (figure.state === 'waiting' && (!next || figure.at < next.at)) next = figure;
+    }
+    if (!next || next.at <= time + L.seconds) return null;
+    next.at = time + L.seconds;
+    return next;
+}
+
+/**
  * Every one of them that is coming gives up at once (a flare, as it begins
  * to die). Returns how many did. NOTHING MOVES HERE: each is lit, and goes
  * by `goBack` like any other that has given up, in the dark and a step at a
@@ -615,6 +655,8 @@ export function stepWatchers(figures, now, dt, C, woods) {
     const staring = Boolean(now.stare && now.beamOn && S);
     // Who breathes this moment: the nearest of them, as the moment began.
     const closest = nearestIn(figures);
+    // With nobody coming, the next of them is not long.
+    if (now.lull) fillLull(figures, now.time, W);
     for (const figure of figures) {
         const K = kindOf(figure, W);
         if (figure.state === 'waiting') {

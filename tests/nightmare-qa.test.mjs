@@ -70,7 +70,7 @@ describe('what an address asks for', () => {
             // is a minute away.
             play: {
                 stare: true, kinds: true, brands: true, tremor: true, hand: true, flares: true, storm: true,
-                calls: true, alarms: true, heart: true, shine: true, lean: true
+                calls: true, alarms: true, heart: true, shine: true, lean: true, lull: true
             },
             ending: null, hold: false, act: null, flare: false, flash: false
         });
@@ -109,9 +109,9 @@ describe('what an address asks for', () => {
         expect(Q.qaOptions('?stats=1', C).stats).toBe(true);
     });
 
-    test('A NIGHT WITH AND WITHOUT EACH THING A VISITOR CAN DO: one address apiece, and one for all thirteen', () => {
+    test('A NIGHT WITH AND WITHOUT EACH THING A VISITOR CAN DO: one address apiece, and one for all of them', () => {
         // Steve compares a night with a thing against a night without it.
-        expect(Q.PLAY).toEqual(['stare', 'kinds', 'brands', 'tremor', 'hand', 'flares', 'storm', 'calls', 'alarms', 'heart', 'shine', 'lean']);
+        expect(Q.PLAY).toEqual(['stare', 'kinds', 'brands', 'tremor', 'hand', 'flares', 'storm', 'calls', 'alarms', 'heart', 'shine', 'lean', 'lull']);
         expect(Q.PLAY.slice().sort()).toEqual(Object.keys(C.play).sort());
         for (const name of Q.PLAY) {
             const asked = Q.qaOptions(`?${name}=off`, C).play;
@@ -122,7 +122,7 @@ describe('what an address asks for', () => {
         }
         expect(Q.qaOptions('?play=off', C).play).toEqual({
             stare: false, kinds: false, brands: false, tremor: false, hand: false, flares: false, storm: false,
-            calls: false, alarms: false, heart: false, shine: false, lean: false
+            calls: false, alarms: false, heart: false, shine: false, lean: false, lull: false
         });
         expect(Q.qaOptions('?stare=off&hand=off', C).play).toEqual({ ...C.play, stare: false, hand: false });
     });

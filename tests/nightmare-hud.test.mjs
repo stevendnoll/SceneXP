@@ -32,7 +32,8 @@ describe('the whole of it', () => {
         hud.setNotice('Your fire is out. Only your flashlight can stop them now.');
         hud.setFeed(0.5, { ready: true });
         hud.setClock('2:40 a.m.');
-        hud.setCues({ glints: { behind: 0.8 }, caption: 'Leaves crunch, behind you.' });
+        hud.setCues({ glints: { right: 0.8 }, caption: 'Leaves crunch, behind you.' });
+        expect(el('glint-right').style.getPropertyValue('--nm-glint')).toBe('0.80');
         hud.setStare(0.6, { x: 0.4, y: 0.5 });
         hud.setThrow(true);
         hud.setFlares(2, { ready: true });
@@ -52,7 +53,7 @@ describe('the whole of it', () => {
         expect(shown('clock')).toBe(false);
         expect(el('clock').textContent).toBe('');
         expect(shown('caption')).toBe(false);
-        expect(el('glint-behind').style.getPropertyValue('--nm-glint')).toBe('0.00');
+        expect(el('glint-right').style.getPropertyValue('--nm-glint')).toBe('0.00');
         expect(el('act-btn').classList.contains('is-ready')).toBe(false);
     });
 
@@ -375,24 +376,37 @@ describe('the hour', () => {
 describe('a sound, seen', () => {
     const glint = (side) => el(`glint-${side}`).style.getPropertyValue('--nm-glint');
 
-    test('each side has its own glint, and its strength is one property', () => {
-        hud.setCues({ glints: { ahead: 0, right: 0.4, behind: 1, left: 0 }, caption: '' });
+    test('the left and the right each have a glint, and its strength is one property', () => {
+        hud.setCues({ glints: { right: 0.4, left: 1 }, caption: '' });
         expect(glint('right')).toBe('0.40');
-        expect(glint('behind')).toBe('1.00');
+        expect(glint('left')).toBe('1.00');
+        hud.setCues({ glints: { right: 0, left: 0 }, caption: '' });
+        expect(glint('right')).toBe('0.00');
         expect(glint('left')).toBe('0.00');
-        expect(glint('ahead')).toBe('0.00');
+    });
+
+    test('THERE IS NO GLINT ALONG THE TOP OR THE BOTTOM (Steve, 2026-12-20), whatever is asked for', () => {
+        // A side that is not an edge is not looked for, so an old caller's
+        // "behind" lights nothing and writes to nothing. (That the page has
+        // no such element is tests/nightmare-init's.)
+        hud.setCues({ glints: { right: 0, left: 0 }, caption: '' });
+        hud.setCues({ glints: { behind: 1, ahead: 1 }, caption: '' });
+        expect(glint('right')).toBe('0.00');
+        expect(glint('left')).toBe('0.00');
+        expect(glint('behind')).toBe('');
+        expect(glint('ahead')).toBe('');
     });
 
     test('a glint is not redrawn for a change too small to see, and always goes fully out', () => {
-        hud.setCues({ glints: { behind: 0.5 } });
-        hud.setCues({ glints: { behind: 0.49 } });
-        expect(glint('behind')).toBe('0.50');
-        hud.setCues({ glints: { behind: 0.4 } });
-        expect(glint('behind')).toBe('0.40');
+        hud.setCues({ glints: { left: 0.5 } });
+        hud.setCues({ glints: { left: 0.49 } });
+        expect(glint('left')).toBe('0.50');
+        hud.setCues({ glints: { left: 0.4 } });
+        expect(glint('left')).toBe('0.40');
         // Down to nearly nothing, and then nothing: the last step is taken.
-        hud.setCues({ glints: { behind: 0.01 } });
-        hud.setCues({ glints: { behind: 0 } });
-        expect(glint('behind')).toBe('0.00');
+        hud.setCues({ glints: { left: 0.01 } });
+        hud.setCues({ glints: { left: 0 } });
+        expect(glint('left')).toBe('0.00');
     });
 
     test('the caption is the sound\'s words, shown while there are any', () => {

@@ -324,9 +324,18 @@ describe('THE LESSON, START TO FINISH, as a visitor with the keys alone meets it
         aimAwayFromFigure();
         until(() => /^It turns back to the trees/.test(S().caption), 6, 'it turned to go');
         expect(S().caption).toBe('It turns back to the trees, behind you.');
-        until(() => S().night.figures.length === 0, 12, 'it went back to the trees');
-        // And then nobody is drawn.
-        expect(S().figures).toBe(0);
+        until(() => !S().night.figures.some((one) => one.id === 0), 12, 'it went back to the trees');
+        // AND THE WOODS ARE NOT LEFT EMPTY (Steve, 2026-12-20: "By 11:00pm
+        // on the game clock I had only seen one figure... the user is new
+        // ... and is likely to get bored and quit"). The next of them is
+        // on its way within a few seconds of the first giving up, long
+        // before its hour, and the leaves the next line is about are its.
+        until(() => S().night.figures.some((one) => one.id === 1), CONFIG.watch.lull.seconds + 1, 'the next of them came');
+        expect(S().night.figures.map((one) => one.id)).toEqual([1]);
+        expect(S().night.darkTime).toBeLessThan(CONFIG.levels.easy.arrivals[1] - 10);
+        // It is the only one drawn.
+        tick();
+        expect(S().figures).toBe(1);
         until(() => S().lesson === 'leaves', CONFIG.lesson.ruleFor + 1, 'the line was read');
         expect(S().prompt).toBe('Listen for the leaves. That is how you will find them.');
         expect(S().taught).toBe(false);
@@ -693,10 +702,14 @@ describe('the figure, on the page', () => {
         expect([figure().x, figure().z, figure().steps, figure().state]).toEqual([stood.x, stood.z, stood.steps, 'going']);
         // Looked away from, it goes back to the trees.
         aimAwayFromFigure();
-        until(() => S().night.figures.length === 0, 15, 'it went back to the trees');
+        until(() => !S().night.figures.some((one) => one.id === 0), 15, 'it went back to the trees');
+        // (The next of them is out there by now: the woods are not left
+        // empty, tests/nightmare-watchers.)
+        expect(S().night.figures.map((one) => one.id)).toEqual([1]);
+        expect(S().night.darkTime).toBeLessThan(CONFIG.levels.easy.arrivals[1]);
         // AND IT COMES AGAIN, whole.
-        until(() => S().night.figures.length >= 1, CONFIG.watch.stare.rest[1] + 2, 'it came again');
-        expect(S().night.figures.some((one) => one.will === 1 && one.state === 'coming')).toBe(true);
+        until(() => S().night.figures.some((one) => one.id === 0), CONFIG.watch.stare.rest[1] + 2, 'it came again');
+        expect(S().night.figures.find((one) => one.id === 0)).toMatchObject({ will: 1, state: 'coming' });
     });
 
     test('A LOOK NOT KEPT UP IS A LOOK WASTED: let go part way, the ring is gone and it has its will back', async () => {
@@ -1153,7 +1166,7 @@ describe('THE HAND, THE UNSTEADY BEAM AND THE FIRST MEETINGS, ON THE PAGE (2026-
         await boot({ search: '?seed=47&lesson=off&play=off', touch: true });
         expect(S().play).toEqual({
             stare: false, kinds: false, brands: false, tremor: false, hand: false, flares: false, storm: false,
-            calls: false, alarms: false, heart: false, shine: false, lean: false
+            calls: false, alarms: false, heart: false, shine: false, lean: false, lull: false
         });
         expect(S().figures).toBe(0);
         expect(S().frame.figures).toEqual([]);
@@ -1172,6 +1185,167 @@ describe('THE HAND, THE UNSTEADY BEAM AND THE FIRST MEETINGS, ON THE PAGE (2026-
         expect(figure()).toMatchObject({ held: true, will: 1, state: 'coming' });
         expect(shown('stare-ring')).toBe(false);
         expect(S().night.sway).toEqual({ x: 0, y: 0 });
+    });
+});
+
+describe('THE VIEW ZOOMS, AND THE WIND IS IN THE BRANCHES, ON THE PAGE (Steve, 2026-12-20)', () => {
+    const Z = CONFIG.lens.zoom;
+    const wheel = (deltaY, extra = {}) => fire(dom.documentStub, 'wheel', { deltaY, deltaMode: 0, cancelable: true, ...extra });
+    /** Every zoom the stage is told, from now on. */
+    const lensOf = () => {
+        const stage = main.__test__.stage();
+        const told = [];
+        const tell = stage.setZoom;
+        stage.setZoom = (zoom) => { told.push(zoom); tell(zoom); };
+        return told;
+    };
+    const ringAt = (id) => ['x', 'y'].map((axis) => parseFloat(dom.el(id).style.getPropertyValue(`--nm-ring-${axis}`)));
+
+    test('plus goes in a stop, the lens glides there, and the stage is told every frame', async () => {
+        await boot({ search: '?seed=47&lesson=off' });
+        dom.el('begin-silent-btn').click();
+        tick();
+        expect(S().view).toMatchObject({ zoom: 1, zoomNow: 1 });
+        const told = lensOf();
+        const down = key('keydown', 'Equal');
+        expect(down.defaultPrevented).toBe(true);
+        expect(S().view.zoom).toBe(Z.stops[1]);
+        tick();
+        expect(S().view.zoomNow).toBeGreaterThan(1);
+        expect(told[told.length - 1]).toBe(S().view.zoomNow);
+        wait(1);
+        expect(S().view.zoomNow).toBe(Z.stops[1]);
+        expect(told[told.length - 1]).toBe(Z.stops[1]);
+        // The wheel, away from the hand, goes farther in. The page does
+        // not scroll under it.
+        expect(wheel(-100).defaultPrevented).toBe(true);
+        expect(S().view.zoom).toBeGreaterThan(Z.stops[1]);
+        // And minus comes back out to the whole view.
+        key('keydown', 'Minus');
+        key('keydown', 'Minus');
+        wait(1);
+        expect(S().view).toMatchObject({ zoom: 1, zoomNow: 1 });
+        expect(told[told.length - 1]).toBe(1);
+    });
+
+    test('WHAT IS MARKED ON THE PICTURE STAYS ON THE THING: zoomed in, the ring on the fire is that much farther from the middle', async () => {
+        await boot({ search: '?seed=47&lesson=off' });
+        dom.el('begin-silent-btn').click();
+        tick();
+        main.__test__.night().fire.fuel = 0.3;
+        // A view with the fire in it and a little off the middle.
+        const at = fireAim(CONFIG);
+        aim(at.yaw + 2 * DEG, at.pitch + 1.5 * DEG);
+        tick(2);
+        expect(shown('feed-ring')).toBe(true);
+        const whole = ringAt('feed-ring');
+        main.__test__.look().zoomTo(2);
+        tick(2);
+        expect(shown('feed-ring')).toBe(true);
+        const near = ringAt('feed-ring');
+        expect(Math.abs(whole[0] - 50)).toBeGreaterThan(0.5);
+        expect((near[0] - 50) / (whole[0] - 50)).toBeCloseTo(2, 1);
+        expect((near[1] - 50) / (whole[1] - 50)).toBeCloseTo(2, 1);
+    });
+
+    test('PUTTING A LOG ON IS DONE ON THE WHOLE VIEW: the arm is drawn for that lens, so the view eases back out as it begins', async () => {
+        await boot({ search: '?seed=47&lesson=off' });
+        dom.el('begin-silent-btn').click();
+        tick();
+        main.__test__.night().fire.fuel = 0.3;
+        main.__test__.look().zoomTo(Z.max);
+        aimAtFire();
+        tick();
+        expect(S().view.zoomNow).toBe(Z.max);
+        key('keydown', 'Space');
+        until(() => S().night.feed > 0, 2, 'a log is going on');
+        tick();
+        expect(S().view.zoom).toBe(1);
+        // It glides out, and is there well before the log is on.
+        expect(S().view.zoomNow).toBeLessThan(Z.max);
+        wait(0.8);
+        expect(S().view.zoomNow).toBe(1);
+        expect(S().night.feed).toBeGreaterThan(0);
+        key('keyup', 'Space');
+    });
+
+    test('A PAUSE KEEPS THE ZOOM AND TAKES THE WHEEL BACK FOR THE CARD, and a new night begins on the whole view', async () => {
+        await boot({ search: '?seed=47&lesson=off' });
+        dom.el('begin-silent-btn').click();
+        tick();
+        key('keydown', 'Equal');
+        key('keydown', 'Equal');
+        wait(1);
+        expect(S().view.zoomNow).toBe(Z.stops[2]);
+        main.__test__.setPaused(true);
+        tick();
+        expect(S().card).toBe('pause');
+        // Behind the card the wheel scrolls the card, and plus is no zoom.
+        expect(wheel(-100).defaultPrevented).toBe(false);
+        expect(key('keydown', 'Equal').defaultPrevented).toBe(false);
+        expect(S().view.zoom).toBe(Z.stops[2]);
+        main.__test__.setPaused(false);
+        tick();
+        expect(S().view).toMatchObject({ zoom: Z.stops[2], zoomNow: Z.stops[2] });
+        // Home, and a night begun again: the whole view.
+        main.__test__.setPaused(true);
+        tick();
+        dom.el('restart-btn').click();
+        tick();
+        expect(S().view).toMatchObject({ zoom: 1, zoomNow: 1 });
+    });
+
+    test('A VISITOR WHO ASKS FOR LESS MOTION HAS NO GLIDE AND STILL WOODS', async () => {
+        await boot({ search: '?seed=47&lesson=off', still: true });
+        dom.el('begin-silent-btn').click();
+        tick();
+        key('keydown', 'Equal');
+        tick();
+        expect(S().view).toMatchObject({ zoom: Z.stops[1], zoomNow: Z.stops[1] });
+        wait(3);
+        expect(S().sway).toEqual({ swing: 0, lean: 0 });
+        const wind = main.__test__.woodsView().wind;
+        expect(wind.swing.value).toBe(0);
+        expect(wind.lean.value).toBe(0);
+        expect(wind.turn.value).toEqual([0, 0]);
+        expect(wind.deepPush.value).toEqual([0, 0]);
+    });
+
+    test('THE TREES SWING IN THE NIGHT\'S OWN WIND: behind the welcome card already, more as it blows, and most in a gust', async () => {
+        await boot({ search: '?seed=47&lesson=off' });
+        tick(3);
+        // Behind the welcome card, in air that is nearly still.
+        const Y = CONFIG.woods.sway;
+        expect(S().phase).toBe('welcome');
+        expect(S().sway.swing).toBeGreaterThanOrEqual(Y.swing[0]);
+        const wind = main.__test__.woodsView().wind;
+        expect(wind.swing.value).toBe(S().sway.swing);
+        const first = [...wind.turn.value];
+        tick(3);
+        expect(wind.turn.value[0]).toBeGreaterThan(first[0]);
+        // In the night it is the night's.
+        dom.el('begin-silent-btn').click();
+        until(() => S().night.phase === 'dark', CONFIG.dusk.fall + 4, 'the light went');
+        const night = main.__test__.night();
+        tick();
+        const blow = Math.min(1, night.weather.wind + Y.gust * night.gust);
+        expect(S().sway.swing).toBeCloseTo(Y.swing[0] + (Y.swing[1] - Y.swing[0]) * blow, 9);
+        expect(S().sway.lean).toBeCloseTo(Y.lean * blow * blow, 9);
+        // A gust is in the branches as it is in the flames: over a
+        // minute of the first act, the most they swing is well over what
+        // the act's light air alone would do.
+        let most = 0;
+        let gusted = 0;
+        for (let i = 0; i < Math.ceil(60 / FRAME); i++) {
+            night.fire.fuel = 1;
+            step();
+            most = Math.max(most, S().sway.swing);
+            gusted = Math.max(gusted, S().night.gust);
+        }
+        expect(gusted).toBeGreaterThan(0.4);
+        const calm = Y.swing[0] + (Y.swing[1] - Y.swing[0]) * CONFIG.weather.wind.act[0];
+        expect(most).toBeGreaterThan(calm * 1.5);
+        expect(most).toBeLessThanOrEqual(Y.swing[1] + 1e-9);
     });
 });
 

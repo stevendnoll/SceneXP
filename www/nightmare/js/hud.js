@@ -49,7 +49,7 @@
  */
 
 const IDS = ['night-hud', 'look-hint', 'notice', 'status-line', 'caption', 'feed-ring', 'feed-arc', 'feed-label', 'act-btn', 'behind-btn', 'pause-btn', 'clock',
-    'glint-ahead', 'glint-right', 'glint-behind', 'glint-left', 'stare-ring', 'stare-arc', 'throw-btn',
+    'glint-right', 'glint-left', 'stare-ring', 'stare-arc', 'throw-btn',
     'flares', 'flare-btn', 'sound-btn'];
 
 /** The ring is kept this far inside the frame, as a share of it, so it is
@@ -282,9 +282,10 @@ export function createHud(doc) {
         hide(node, !text);
     }
 
-    /** Each side's glint, 0 to 1, and the caption's words. */
+    /** The glint at the left and at the right of the view, 0 to 1, and the
+     *  caption's words. */
     function setCues({ glints = {}, caption = '' }) {
-        for (const side of ['ahead', 'right', 'behind', 'left']) {
+        for (const side of ['left', 'right']) {
             const node = el[`glint-${side}`];
             if (!node) continue;
             const level = Math.max(0, Math.min(1, glints[side] || 0));
