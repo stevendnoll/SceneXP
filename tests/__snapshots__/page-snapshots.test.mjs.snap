@@ -5483,7 +5483,7 @@ html [lang="en"]
     meta [content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'" http-equiv="Content-Security-Policy"]
     meta [content="strict-origin-when-cross-origin" name="referrer"]
     meta [content="noindex, nofollow" name="robots"]
-    meta [content="A night alone at a campfire in deep woods, with a flashlight, a little firewood, and something standing among the trees. A 3D experience in your browser, still being built." name="description"]
+    meta [content="A night alone at a campfire in deep woods, with a flashlight, a little firewood, and something standing among the trees. A 3D experience in your browser." name="description"]
     meta [content="#05070c" name="theme-color"]
     meta [content="Steve Noll" name="author"]
     link [href="https://www.scenexp.com/nightmare/" rel="canonical"]
@@ -5510,7 +5510,7 @@ html [lang="en"]
         "@id": "https://www.scenexp.com/nightmare/#webpage",
         "url": "https://www.scenexp.com/nightmare/",
         "name": "The Tree Line",
-        "description": "A 3D experience in the browser, still being built. The visitor sits at a campfire in deep woods at night with a flashlight and a little firewood, and carved figures stand among the trees.",
+        "description": "A 3D experience in the browser. The visitor sits at a campfire in deep woods at night with a flashlight and a little firewood, and carved figures stand among the trees.",
         "inLanguage": "en-US",
         "isPartOf": {
           "@type": "WebSite",
@@ -5594,9 +5594,9 @@ html [lang="en"]
         h1
           "The Tree Line"
         p
-          "This is a 3D experience, and it needs JavaScript to run. You sit at a small campfire in deep woods at night, with a flashlight, a little firewood, and bare trees all around you. It is still being built, and it is meant to be frightening when it is done."
+          "This is a 3D experience, and it needs JavaScript to run. You sit at a small campfire in deep woods at night, with a flashlight, a little firewood, and bare trees all around you. It is meant to be frightening."
         p
-          "SceneXP is a home for 3D experiences that run right in your browser, and there are plenty of finished ones to visit in the meantime."
+          "SceneXP is a home for 3D experiences that run right in your browser, and there are plenty more to visit."
         nav [aria-label="Site sections"]
           ul
             li
@@ -5719,8 +5719,6 @@ html [lang="en"]
             "Settings"
           a#welcome-home-link.nm-link [href="/"]
             "Back to SceneXP"
-        p.nm-help
-          "You have found this one early, and it is still being built."
     div#pause-card.nm-dialog.hidden [aria-describedby="pause-words" aria-labelledby="pause-title" aria-modal="true" role="dialog"]
       div.nm-card
         h2#pause-title.nm-title

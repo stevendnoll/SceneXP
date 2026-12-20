@@ -969,7 +969,17 @@ describe('the page', () => {
             ['pause-help-btn', 'nm-plain', 'How to play'],
             ['pause-settings-btn', 'nm-plain', 'Settings']
         ]);
-        expect(card).toContain('<p class="nm-help">You have found this one early, and it is still being built.</p>');
+        // NOTHING A VISITOR OR A CRAWLER READS SAYS THE SCENE IS UNFINISHED
+        // (Steve, 2026-12-20: "an unfinished scene will never get released
+        // to the public"). The card said "You have found this one early,
+        // and it is still being built", and the description, the
+        // structured data and the no-JavaScript words said the same. (The
+        // page's own comments may: they are for whoever builds it.)
+        // (Words on a page break across lines, so the lines are joined first.)
+        const read = html.replace(/<!--[\s\S]*?-->/g, '').replace(/\s+/g, ' ');
+        expect(read).not.toMatch(/being built|found this one early|when it is done|in the meantime|early look/i);
+        // The comments are where it is still said, so the search can find it.
+        expect(html).toMatch(/STILL BEING BUILT/);
     });
 
     test('the page\'s own words keep the house style', () => {
