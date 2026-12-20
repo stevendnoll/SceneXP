@@ -4,7 +4,7 @@
  * DOM and THREE stubs with a recording AudioContext.
  *
  * THIS IS THE NIGHT AS A STRANGER MEETS IT, start to finish: the welcome,
- * the three ways to begin, the lesson line by line, the fall of the light,
+ * its one button and the three ways to listen, the lesson line by line, the fall of the light,
  * the first figure found, held and let go, the pause, and both of the ways
  * it ends. What each rule does is held in its own suite. What is held here
  * is that the page puts them together in the right order and says the
@@ -119,12 +119,59 @@ const choose = (id, on = true) => {
     dom.el(id).checked = on;
     fire(dom.el(id), 'change');
 };
+/** Begin a night as a visitor does: say how to listen on the welcome's
+ *  sound row ('speakers', 'headphones' or 'none'), and press the one
+ *  button. Most nights here are silent, which is quickest. */
+const beginWith = (sound) => {
+    choose(`sound-${sound}`);
+    dom.el('begin-btn').click();
+};
 
 describe('beginning', () => {
+    // Steve, 2026-12-20: "we need to assume that any user that shows up to
+    // play has a very short attention span and we need to make things as
+    // easy as possible." The card had three buttons to begin with, and the
+    // filled one was for headphones, which most visitors are not wearing.
+    test('ONE BUTTON, AND NOTHING TO CHOOSE FIRST: Begin, pressed on the card as it opens, is a night with sound for speakers', async () => {
+        await boot();
+        // The visitor is put on it, and the row under it is already chosen.
+        expect(dom.el('begin-btn').focused).toBe(true);
+        expect(S().soundChosen).toBe('speakers');
+        expect(['speakers', 'headphones', 'none'].map((sound) => dom.el(`sound-${sound}`).checked)).toEqual([true, false, false]);
+        // Nothing has made a sound, or could.
+        expect(dom.audio.contexts).toHaveLength(0);
+        dom.el('begin-btn').click();
+        expect(dom.audio.contexts).toHaveLength(1);
+        expect(S()).toMatchObject({ phase: 'playing', mode: 'speakers' });
+        expect(S().sound).toMatchObject({ mode: 'speakers', on: true, built: true, fire: 'stereo' });
+        expect(S().night).toMatchObject({ phase: 'dusk', level: 'easy', lesson: true });
+        expect(shown('welcome-card')).toBe(false);
+    });
+
+    test('HOW TO LISTEN IS ONE OF THREE, under the button, and it is never kept', async () => {
+        await boot();
+        choose('sound-headphones');
+        expect(S().soundChosen).toBe('headphones');
+        // One of three: choosing one lets go of the others.
+        expect(['speakers', 'headphones', 'none'].map((sound) => dom.el(`sound-${sound}`).checked)).toEqual([false, true, false]);
+        choose('sound-none');
+        expect(['speakers', 'headphones', 'none'].map((sound) => dom.el(`sound-${sound}`).checked)).toEqual([false, false, true]);
+        // Choosing makes no sound, and nothing is written down
+        // (www/privacy.html: "How you chose to listen is never kept").
+        expect(dom.audio.contexts).toHaveLength(0);
+        for (const name of Object.values(CONFIG.storage)) expect(globalThis.localStorage.getItem(name)).toBe(null);
+        // So the next visit is speakers again.
+        await boot();
+        expect(S().soundChosen).toBe('speakers');
+        expect(dom.el('sound-speakers').checked).toBe(true);
+    });
+
     test('with headphones: the sound is made at that press, the fire is placed, and the night begins at dusk', async () => {
         await boot();
         expect(dom.audio.contexts).toHaveLength(0);
-        dom.el('begin-headphones-btn').click();
+        choose('sound-headphones');
+        expect(dom.audio.contexts).toHaveLength(0);
+        dom.el('begin-btn').click();
         expect(dom.audio.contexts).toHaveLength(1);
         expect(S()).toMatchObject({ phase: 'playing', mode: 'headphones' });
         expect(S().sound).toMatchObject({ mode: 'headphones', on: true, built: true, fire: 'placed' });
@@ -141,7 +188,7 @@ describe('beginning', () => {
 
     test('with speakers: the same night, left and right', async () => {
         await boot();
-        dom.el('begin-speakers-btn').click();
+        beginWith('speakers');
         expect(S().sound).toMatchObject({ mode: 'speakers', on: true, fire: 'stereo' });
         expect(dom.audio.nodes.filter((node) => node.kind === 'panner3d')).toHaveLength(0);
         expect(S().phase).toBe('playing');
@@ -149,7 +196,7 @@ describe('beginning', () => {
 
     test('without sound: the same night, and no audio context ever', async () => {
         await boot();
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         expect(S()).toMatchObject({ phase: 'playing', mode: 'none' });
         toTheDark();
         wait(20);
@@ -160,17 +207,17 @@ describe('beginning', () => {
     test('a desktop is asked for its mouse by the press, and a phone never is', async () => {
         await boot({ lockable: true });
         expect(dom.asked).toBe(0);
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         expect(dom.asked).toBe(1);
         await boot({ lockable: true, touch: true });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         expect(dom.asked).toBe(0);
         expect(dom.documentStub.body.classList.contains('is-touch')).toBe(true);
     });
 
     test('a visitor\'s address cannot fix the seed or skip the lesson', async () => {
         await boot({ hostname: 'www.scenexp.com', search: '?seed=47&lesson=off' });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         expect(S().night.seed).not.toBe(47);
         expect(S().night.lesson).toBe(true);
         expect(S().lesson).toBe('look');
@@ -180,7 +227,7 @@ describe('beginning', () => {
 describe('THE LESSON, START TO FINISH, as a visitor with the keys alone meets it', () => {
     test('look, feed, the fall of the light, a knock, steps, the four lines, and what the fire is for', async () => {
         await boot();
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         tick();
 
         // 1. Looking.
@@ -370,7 +417,7 @@ describe('THE LESSON, START TO FINISH, as a visitor with the keys alone meets it
 
     test('the words for looking are for what is in the hand: a mouse that is theirs, or a finger', async () => {
         await boot({ lockable: true });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         tick();
         expect(S().prompt).toBe(W.look.lockable);
         lock();
@@ -382,7 +429,7 @@ describe('THE LESSON, START TO FINISH, as a visitor with the keys alone meets it
         expect(S().turned).toBeCloseTo(500 * CONFIG.aim.mouse, 6);
 
         await boot({ touch: true });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         tick();
         expect(S().prompt).toBe(W.look.touch);
         until(() => S().lesson === 'feed', CONFIG.lesson.lookFor + 1, 'the look line gave up');
@@ -391,7 +438,7 @@ describe('THE LESSON, START TO FINISH, as a visitor with the keys alone meets it
 
     test('a visitor who does nothing at all still gets the night', async () => {
         await boot();
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         until(() => S().night.phase === 'falling', CONFIG.lesson.lookFor + CONFIG.lesson.feedFor + 2, 'night fell anyway');
         expect(S().night.logs).toBe(CONFIG.levels.easy.logs);
         until(() => S().night.phase === 'dark', CONFIG.dusk.fall + 1, 'the light went');
@@ -403,7 +450,7 @@ describe('FEEDING THE FIRE, AS A VISITOR DOES IT (Steve, 2026-12-13: "nothing ha
 
     test('FROM THE VIEW THE NIGHT OPENS ON, WITHOUT TURNING: hold Space, and a log goes on', async () => {
         await boot({ search: '?seed=47&lesson=off' });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         tick();
         // Nobody has touched the view. It is the one the card was over.
         expect(S().view.yaw).toBeCloseTo(CONFIG.qa.home.yaw * DEG, 9);
@@ -419,7 +466,7 @@ describe('FEEDING THE FIRE, AS A VISITOR DOES IT (Steve, 2026-12-13: "nothing ha
 
     test('and with the mouse button, held on the view', async () => {
         await boot({ search: '?seed=47&lesson=off', lockable: true });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         lock();
         tick();
         fire(dom.el('game-canvas'), 'mousedown', { button: 0 });
@@ -429,7 +476,7 @@ describe('FEEDING THE FIRE, AS A VISITOR DOES IT (Steve, 2026-12-13: "nothing ha
 
     test('THE RING IS ON THE FIRE BEFORE ANYTHING IS HELD, where the fire is in the view, and goes when the view leaves it', async () => {
         await boot({ search: '?seed=47&lesson=off' });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         tick();
         expect(shown('feed-ring')).toBe(true);
         expect(dom.el('feed-ring').classList.contains('is-idle')).toBe(true);
@@ -458,7 +505,7 @@ describe('FEEDING THE FIRE, AS A VISITOR DOES IT (Steve, 2026-12-13: "nothing ha
     test('THE DIAL SAYS HOW LONG TO HOLD: its arc goes round once with the log, and the word under it changes', async () => {
         const { ARC_ROUND } = await import('../www/nightmare/js/hud.js');
         await boot({ search: '?seed=47&lesson=off' });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         tick();
         const left = () => Number(dom.el('feed-arc').getAttribute('stroke-dashoffset'));
         const label = () => dom.el('feed-label').textContent;
@@ -487,7 +534,7 @@ describe('FEEDING THE FIRE, AS A VISITOR DOES IT (Steve, 2026-12-13: "nothing ha
         expect(label()).toBe('');
         // LET GO EARLY, IT EMPTIES: a hold cut short puts nothing on.
         await boot({ search: '?seed=47&lesson=off' });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         tick();
         key('keydown', 'Space');
         wait(CONFIG.fuel.feed.seconds / 2);
@@ -500,7 +547,7 @@ describe('FEEDING THE FIRE, AS A VISITOR DOES IT (Steve, 2026-12-13: "nothing ha
 
     test('a fire with no room for a whole log is not offered one, and still takes one if it is given', async () => {
         await boot({ search: '?seed=47&lesson=off&fuel=0.9' });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         tick();
         expect(shown('feed-ring')).toBe(false);
         key('keydown', 'Space');
@@ -515,7 +562,7 @@ describe('FEEDING THE FIRE, AS A VISITOR DOES IT (Steve, 2026-12-13: "nothing ha
 
     test('while looking is still being taught, the ring waits its turn: one thing at a time', async () => {
         await boot();
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         tick();
         expect(S().lesson).toBe('look');
         expect(shown('feed-ring')).toBe(false);
@@ -531,7 +578,8 @@ describe('FEEDING THE FIRE, AS A VISITOR DOES IT (Steve, 2026-12-13: "nothing ha
         // (look.js), and one pressed inside a dialog is the dialog's. So
         // Space did nothing at the fire, and the arrows did not turn.
         await boot({ search: '?seed=47&lesson=off' });
-        const begin = dom.el('begin-silent-btn');
+        choose('sound-none');
+        const begin = dom.el('begin-btn');
         const card = { getAttribute: (name) => (name === 'aria-modal' ? 'true' : null), parentElement: null };
         begin.focus();
         expect(begin.focused).toBe(true);
@@ -552,7 +600,7 @@ describe('FEEDING THE FIRE, AS A VISITOR DOES IT (Steve, 2026-12-13: "nothing ha
 
     test('and the same after a pause: Resume is let go of too', async () => {
         await boot({ search: '?seed=47&lesson=off' });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         wait(1);
         key('keydown', 'Escape');
         const resume = dom.el('resume-btn');
@@ -568,7 +616,7 @@ describe('FEEDING THE FIRE, AS A VISITOR DOES IT (Steve, 2026-12-13: "nothing ha
         const pile = () => S().pile;
         expect(pile()).toBe(CONFIG.levels.easy.logs);
         expect(main.__test__.woodsView().logs()).toBe(CONFIG.levels.easy.logs);
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         key('keydown', 'Space');
         until(() => S().night.logs === CONFIG.levels.easy.logs - 1, CONFIG.fuel.feed.seconds + 0.3, 'a log went on');
         key('keyup', 'Space');
@@ -577,7 +625,7 @@ describe('FEEDING THE FIRE, AS A VISITOR DOES IT (Steve, 2026-12-13: "nothing ha
 
     test('WHAT THE FIRE IS DOING IS SAID WHERE IT CAN BE READ (Steve: "what does the fire do?"): low, and a log answers it', async () => {
         await boot({ search: '?seed=47&lesson=off&fuel=0.27' });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         tick();
         expect(S().notice).toBe('');
         expect(shown('notice')).toBe(false);
@@ -604,7 +652,7 @@ describe('FEEDING THE FIRE, AS A VISITOR DOES IT (Steve, 2026-12-13: "nothing ha
 
     test('and OUT: what is left to the visitor is said, for its seconds, and then the line goes', async () => {
         await boot({ search: '?seed=47&lesson=off&fuel=0.02' });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         aim(0, 0.6);
         until(() => S().notice === W.status.out, 10, 'the fire went out');
         expect(W.status.out).toBe('Your fire is out. Only your flashlight can stop them now.');
@@ -622,7 +670,7 @@ describe('FEEDING THE FIRE, AS A VISITOR DOES IT (Steve, 2026-12-13: "nothing ha
 
     test('it waits its turn behind the lesson\'s line, and a night started over starts without it', async () => {
         await boot({ search: '?seed=47&fuel=0.27' });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         tick();
         expect(S().lesson).toBe('look');
         until(() => S().notice !== '', 12, 'the fire burned low while looking was being taught');
@@ -648,7 +696,7 @@ describe('FEEDING THE FIRE, AS A VISITOR DOES IT (Steve, 2026-12-13: "nothing ha
 describe('the figure, on the page', () => {
     test('held, it does not move however long the light stays, and let go it comes on (the night as it was: ?stare=off)', async () => {
         await boot({ search: '?seed=47&lesson=off&stare=off' });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         expect(S().lesson).toBe('done');
         expect(S().play).toMatchObject({ stare: false, kinds: true, brands: true });
         until(() => S().night.figures.length === 1 && figure().steps >= 3, 45, 'the first of them is walking');
@@ -670,7 +718,7 @@ describe('the figure, on the page', () => {
 
     test('THE LIGHT KEPT ON IT WEARS IT DOWN: a ring closes on it, it gives up where it stands, and looked away from it goes', async () => {
         await boot({ search: '?seed=47&lesson=off' });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         until(() => S().night.figures.length === 1 && figure().steps >= 3, 45, 'the first of them is walking');
         expect(shown('stare-ring')).toBe(false);
         aimAtFigure();
@@ -714,7 +762,7 @@ describe('the figure, on the page', () => {
 
     test('A LOOK NOT KEPT UP IS A LOOK WASTED: let go part way, the ring is gone and it has its will back', async () => {
         await boot({ search: '?seed=47&lesson=off' });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         until(() => S().night.figures.length === 1 && figure().steps >= 3, 45, 'the first of them is walking');
         aimAtFigure();
         wait(0.6);
@@ -732,7 +780,7 @@ describe('the figure, on the page', () => {
         // (With staring off, so the light can be left on it while the line
         // empties: one that gives up is said too, and is another test.)
         await boot({ search: '?seed=47&lesson=off&stare=off' });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         until(() => S().night.figures.length === 1 && figure().steps >= 2, 45, 'the first of them is walking');
         // Past whatever the cues last said: until the line has been empty
         // long enough that the next thing is said at once. (A step heard
@@ -769,7 +817,7 @@ describe('the figure, on the page', () => {
 
     test('B turns to look behind, toward the side the last sound came from', async () => {
         await boot({ search: '?seed=47&lesson=off', still: true });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         until(() => S().night.figures.length === 1 && figure().steps >= 1, 45, 'a step was heard');
         aim(0, 0);
         tick();
@@ -793,7 +841,7 @@ describe('A BURNING STICK, ON THE PAGE (2026-12-13)', () => {
 
     test('E THROWS ONE WHERE THE VIEW MEETS THE GROUND: it costs some fire, lands, is said, burns down and is said to have gone out', async () => {
         await boot({ search: '?seed=47&lesson=off' });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         tick();
         expect(S().night.brands).toEqual([]);
         // The fire has one to spare, and the button says so.
@@ -837,7 +885,7 @@ describe('A BURNING STICK, ON THE PAGE (2026-12-13)', () => {
 
     test('NO MORE THAN TWO AT ONCE, and the answer to a third is written where it can be read', async () => {
         await boot({ search: '?seed=47&lesson=off&fuel=1' });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         aim(-0.6, -0.2);
         tick();
         throwOne();
@@ -862,7 +910,7 @@ describe('A BURNING STICK, ON THE PAGE (2026-12-13)', () => {
 
     test('A FIRE TOO LOW HAS NONE TO SPARE: said, and the fire is left as it was', async () => {
         await boot({ search: `?seed=47&lesson=off&fuel=${K.least - 0.04}` });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         tick();
         expect(lit()).toBe(false);
         const fuel = S().night.fuel;
@@ -883,7 +931,7 @@ describe('A BURNING STICK, ON THE PAGE (2026-12-13)', () => {
 
     test('the right mouse button throws one too, once the mouse is the view\'s, and it is not a menu', async () => {
         await boot({ search: '?seed=47&lesson=off&fuel=1', lockable: true });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         aim(0.4, -0.2);
         tick();
         // Before the mouse is theirs a click on the view is how to take it.
@@ -901,7 +949,7 @@ describe('A BURNING STICK, ON THE PAGE (2026-12-13)', () => {
 
     test('on a phone it is the smaller button under the right thumb', async () => {
         await boot({ search: '?seed=47&lesson=off&fuel=1', touch: true });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         aim(-0.4, -0.2);
         tick();
         expect(shown('throw-btn')).toBe(true);
@@ -918,7 +966,7 @@ describe('A BURNING STICK, ON THE PAGE (2026-12-13)', () => {
 
     test('IT IS LIGHT, BY THE RULE: one of them walking in stops at the edge of it with the flashlight nowhere near', async () => {
         await boot({ search: '?seed=47&lesson=off&fuel=1&stare=off' });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         // Walking, and come near enough that a stick can be thrown that far:
         // from where it begins, the farthest throw there is can land well
         // short of its light reaching it.
@@ -954,7 +1002,7 @@ describe('A BURNING STICK, ON THE PAGE (2026-12-13)', () => {
     test('?brands=off is the night as it was: no stick, no word about one, and no button for one', async () => {
         await boot({ search: '?seed=47&lesson=off&fuel=1&brands=off', touch: true });
         expect(shown('throw-btn')).toBe(false);
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         expect(S().play).toMatchObject({ brands: false, stare: true, kinds: true, hand: true });
         aim(0.3, -0.25);
         tick();
@@ -973,7 +1021,7 @@ describe('A BURNING STICK, ON THE PAGE (2026-12-13)', () => {
 describe('THE HAND, THE UNSTEADY BEAM AND THE FIRST MEETINGS, ON THE PAGE (2026-12-13)', () => {
     test('THE HAND IS THE HOLD, DRAWN: out with the log as the ring fills, back with it if let go, and back empty once it is on', async () => {
         await boot({ search: '?seed=47&lesson=off' });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         tick();
         expect(S().hand).toBe(0);
         aimAtFire();
@@ -1004,7 +1052,7 @@ describe('THE HAND, THE UNSTEADY BEAM AND THE FIRST MEETINGS, ON THE PAGE (2026-
 
     test('?hand=off is the night as it was: the ring fills, the log goes on, and no hand is built', async () => {
         await boot({ search: '?seed=47&lesson=off&hand=off' });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         expect(main.__test__.handView()).toBe(null);
         expect(S().play.hand).toBe(false);
         const logs = S().night.logs;
@@ -1020,7 +1068,7 @@ describe('THE HAND, THE UNSTEADY BEAM AND THE FIRST MEETINGS, ON THE PAGE (2026-
 
     test('THE BEAM IS STEADY UNTIL ONE OF THEM IS CLOSE, and then it is not: a tremble, and never more than the config\'s', async () => {
         await boot({ search: '?seed=47&lesson=off&stare=off' });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         until(() => S().night.figures.length === 1 && figure().steps >= 2, 45, 'the first of them is walking');
         aimAwayFromFigure();
         const T = CONFIG.tremor;
@@ -1050,7 +1098,7 @@ describe('THE HAND, THE UNSTEADY BEAM AND THE FIRST MEETINGS, ON THE PAGE (2026-
         for (const options of [{ search: '?seed=47&lesson=off&stare=off', still: true }, { search: '?seed=47&lesson=off&stare=off&tremor=off' }]) {
             if (main) { main.__test__.dispose(); dom.uninstall(); }
             await boot(options);
-            dom.el('begin-silent-btn').click();
+            beginWith('none');
             until(() => S().night.figures.length === 1 && figure().steps >= 2, 45, 'the first of them is walking');
             aimAwayFromFigure();
             let close = 0;
@@ -1080,7 +1128,7 @@ describe('THE HAND, THE UNSTEADY BEAM AND THE FIRST MEETINGS, ON THE PAGE (2026-
         said.length = 0;
         await boot({ search: late });
         expect(S().settings).toMatchObject({ metSmall: false, metKnock: false });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         until(() => S().night.phase === 'dark', CONFIG.arc.dusk + CONFIG.dusk.fall + 3, 'the light went');
         const notices = [];
         for (let i = 0; i < 14 / FRAME && S().phase === 'playing'; i++) {
@@ -1111,7 +1159,7 @@ describe('THE HAND, THE UNSTEADY BEAM AND THE FIRST MEETINGS, ON THE PAGE (2026-
         said.length = 0;
         const settings = { taught: true, metSmall: true, metKnock: true };
         await boot({ search: late, storage: { [CONFIG.storage.settings]: JSON.stringify(settings) } });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         until(() => S().night.phase === 'dark', CONFIG.arc.dusk + CONFIG.dusk.fall + 3, 'the light went');
         const notices = [];
         for (let i = 0; i < 14 / FRAME && S().phase === 'playing'; i++) {
@@ -1136,7 +1184,7 @@ describe('THE HAND, THE UNSTEADY BEAM AND THE FIRST MEETINGS, ON THE PAGE (2026-
 
     test('B TURNS TOWARD A KNOCKING TOO: the side the one that calls is on', async () => {
         await boot({ search: late, storage: { [CONFIG.storage.settings]: JSON.stringify({ taught: true, metSmall: true, metKnock: true }) } });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         until(() => S().night.phase === 'dark', CONFIG.arc.dusk + CONFIG.dusk.fall + 3, 'the light went');
         until(() => S().night.figures.some((one) => one.kind === 'caller'), 6, 'the one that knocks came');
         const caller = () => S().night.figures.find((one) => one.kind === 'caller');
@@ -1171,7 +1219,7 @@ describe('THE HAND, THE UNSTEADY BEAM AND THE FIRST MEETINGS, ON THE PAGE (2026-
         expect(S().figures).toBe(0);
         expect(S().frame.figures).toEqual([]);
         expect(shown('throw-btn')).toBe(false);
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         expect(S().figures).toBe(0);
         expect(main.__test__.handView()).toBe(null);
         expect(main.__test__.night().figures.every((one) => one.kind === 'tall' && one.size === 1 && one.state === 'waiting')).toBe(true);
@@ -1203,7 +1251,7 @@ describe('THE VIEW ZOOMS, AND THE WIND IS IN THE BRANCHES, ON THE PAGE (Steve, 2
 
     test('plus goes in a stop, the lens glides there, and the stage is told every frame', async () => {
         await boot({ search: '?seed=47&lesson=off' });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         tick();
         expect(S().view).toMatchObject({ zoom: 1, zoomNow: 1 });
         const told = lensOf();
@@ -1230,7 +1278,7 @@ describe('THE VIEW ZOOMS, AND THE WIND IS IN THE BRANCHES, ON THE PAGE (Steve, 2
 
     test('WHAT IS MARKED ON THE PICTURE STAYS ON THE THING: zoomed in, the ring on the fire is that much farther from the middle', async () => {
         await boot({ search: '?seed=47&lesson=off' });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         tick();
         main.__test__.night().fire.fuel = 0.3;
         // A view with the fire in it and a little off the middle.
@@ -1250,7 +1298,7 @@ describe('THE VIEW ZOOMS, AND THE WIND IS IN THE BRANCHES, ON THE PAGE (Steve, 2
 
     test('PUTTING A LOG ON IS DONE ON THE WHOLE VIEW: the arm is drawn for that lens, so the view eases back out as it begins', async () => {
         await boot({ search: '?seed=47&lesson=off' });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         tick();
         main.__test__.night().fire.fuel = 0.3;
         main.__test__.look().zoomTo(Z.max);
@@ -1271,7 +1319,7 @@ describe('THE VIEW ZOOMS, AND THE WIND IS IN THE BRANCHES, ON THE PAGE (Steve, 2
 
     test('A PAUSE KEEPS THE ZOOM AND TAKES THE WHEEL BACK FOR THE CARD, and a new night begins on the whole view', async () => {
         await boot({ search: '?seed=47&lesson=off' });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         tick();
         key('keydown', 'Equal');
         key('keydown', 'Equal');
@@ -1297,7 +1345,7 @@ describe('THE VIEW ZOOMS, AND THE WIND IS IN THE BRANCHES, ON THE PAGE (Steve, 2
 
     test('A VISITOR WHO ASKS FOR LESS MOTION HAS NO GLIDE AND STILL WOODS', async () => {
         await boot({ search: '?seed=47&lesson=off', still: true });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         tick();
         key('keydown', 'Equal');
         tick();
@@ -1324,7 +1372,7 @@ describe('THE VIEW ZOOMS, AND THE WIND IS IN THE BRANCHES, ON THE PAGE (Steve, 2
         tick(3);
         expect(wind.turn.value[0]).toBeGreaterThan(first[0]);
         // In the night it is the night's.
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         until(() => S().night.phase === 'dark', CONFIG.dusk.fall + 4, 'the light went');
         const night = main.__test__.night();
         tick();
@@ -1353,7 +1401,7 @@ describe('WITH SOUND: what is heard is where it is', () => {
     test('every placed sound of the night is made where something happened', async () => {
         // (Not the owl, which is nobody: tests/nightmare-alarms.)
         await boot({ search: '?seed=47&lesson=off&alarms=off' });
-        dom.el('begin-headphones-btn').click();
+        beginWith('headphones');
         const places = new Set();
         const note = (x, z) => places.add(`${x.toFixed(3)},${z.toFixed(3)}`);
         note(CONFIG.fire.at.x, CONFIG.fire.at.z);
@@ -1378,7 +1426,7 @@ describe('WITH SOUND: what is heard is where it is', () => {
 
     test('the insects thin as it comes near, and the fire is heard as it burns', async () => {
         await boot({ search: '?seed=47&lesson=off' });
-        dom.el('begin-speakers-btn').click();
+        beginWith('speakers');
         wait(1);
         expect(S().sound.bed.insects).toBeCloseTo(CONFIG.sound.bed.insects.level, 6);
         until(() => S().night.figures.length === 1 && Math.hypot(figure().x, figure().z) < CONFIG.watch.hush.full + 3, 90, 'it came close');
@@ -1394,7 +1442,7 @@ describe('WITH SOUND: what is heard is where it is', () => {
 describe('THE PAUSE: four things stop the night, and it makes no sound and does not move', () => {
     async function playing(options) {
         await boot(options);
-        dom.el('begin-headphones-btn').click();
+        beginWith('headphones');
         wait(2);
         return S().night.time;
     }
@@ -1527,11 +1575,17 @@ describe('THE PAUSE: four things stop the night, and it makes no sound and does 
     });
 });
 
+// THE SLIDER IS IN THE SETTINGS (2026-12-20). It was on the welcome card,
+// above the buttons, in a box of its own: a hundred and fifty pixels
+// between a visitor and beginning (Steve: "On short screens the primary
+// button is below the fold"), and out of reach once a night was under way,
+// which is when a visitor finds out that it is too dark.
 describe('the brightness check', () => {
     const slide = (value) => {
         dom.el('brightness').value = String(value);
         fire(dom.el('brightness'), 'input');
     };
+    const checking = () => dom.el('settings-card').classList.contains('is-checking');
 
     test('the slider starts at the night as it was made, within its range', async () => {
         await boot();
@@ -1541,11 +1595,12 @@ describe('the brightness check', () => {
         expect(dom.el('brightness').max).toBe(String(B.most));
     });
 
-    test('moving it shows the night it is judged by, and the card gets out of the way', async () => {
+    test('FROM THE WELCOME: moving it shows the night it is judged by, and the settings get out of the way', async () => {
         await boot();
+        dom.el('welcome-settings-btn').click();
         slide(1.6);
         expect(S().checking).toBe(true);
-        expect(dom.el('welcome-card').classList.contains('is-checking')).toBe(true);
+        expect(checking()).toBe(true);
         // Night, no fire, no flashlight, and looking up into the trees.
         expect(S().frame).toMatchObject({ name: 'calibrate', fuel: 0, torch: false, dusk: 0, figures: [] });
         expect(S().view.pitch).toBeCloseTo(CONFIG.qa.calibrate.pitch * DEG, 9);
@@ -1555,13 +1610,15 @@ describe('the brightness check', () => {
         expect(S().checking).toBe(true);
         jest.advanceTimersByTime(200);
         expect(S().checking).toBe(false);
-        expect(dom.el('welcome-card').classList.contains('is-checking')).toBe(false);
+        expect(checking()).toBe(false);
+        expect(S().card).toBe('settings');
         expect(S().frame).toMatchObject({ name: 'welcome', fuel: CONFIG.fuel.start, dusk: 1 });
         expect(S().view.pitch).toBeCloseTo(CONFIG.qa.home.pitch * DEG, 9);
     });
 
     test('held, it stays for as long as the thumb does, and leaving the slider ends it at once', async () => {
         await boot();
+        dom.el('welcome-settings-btn').click();
         fire(dom.el('brightness'), 'pointerdown');
         expect(S().checking).toBe(true);
         jest.advanceTimersByTime(10000);
@@ -1579,19 +1636,78 @@ describe('the brightness check', () => {
         expect(S().checking).toBe(false);
     });
 
-    test('beginning in the middle of it begins at dusk, not in the check\'s night', async () => {
+    test('Done, or Escape, in the middle of it puts the dusk back, and a night begun then begins at dusk', async () => {
         await boot();
+        dom.el('welcome-settings-btn').click();
         slide(2);
-        dom.el('begin-silent-btn').click();
+        expect(S().frame.name).toBe('calibrate');
+        dom.el('settings-done-btn').click();
         expect(S().checking).toBe(false);
-        expect(dom.el('welcome-card').classList.contains('is-checking')).toBe(false);
+        expect(checking()).toBe(false);
+        expect(S().card).toBe('welcome');
         expect(S().frame).toMatchObject({ name: 'welcome', dusk: 1 });
-        expect(S().night.phase).toBe('dusk');
-        // And the slider does nothing more once the night is under way.
+        // The timer that would have ended it has nothing left to do.
         jest.advanceTimersByTime(2000);
-        slide(1.1);
+        expect(S().frame.name).toBe('welcome');
+        dom.el('welcome-settings-btn').click();
+        slide(1.8);
+        key('keydown', 'Escape');
         expect(S().checking).toBe(false);
         expect(S().frame.name).toBe('welcome');
+        beginWith('none');
+        expect(S().night.phase).toBe('dusk');
+        expect(S().frame).toMatchObject({ name: 'welcome', dusk: 1 });
+    });
+
+    test('IT IS THE SETTINGS\' OWN: with them shut the slider shows nothing, behind the welcome or in a night', async () => {
+        await boot({ search: '?seed=47&lesson=off' });
+        slide(1.5);
+        expect(S().checking).toBe(false);
+        expect(S().frame.name).toBe('welcome');
+        beginWith('none');
+        wait(1);
+        slide(1.1);
+        fire(dom.el('brightness'), 'pointerdown');
+        expect(S().checking).toBe(false);
+        expect(checking()).toBe(false);
+        expect(S().phase).toBe('playing');
+    });
+
+    test('FROM THE PAUSE: the night that was stopped is the one judged, and nothing of it moves', async () => {
+        await boot({ search: '?seed=47&lesson=off' });
+        beginWith('none');
+        aim(0.7, 0.12);
+        wait(3);
+        key('keydown', 'Escape');
+        dom.el('pause-settings-btn').click();
+        const before = S();
+        slide(1.9);
+        expect(S().checking).toBe(true);
+        expect(checking()).toBe(true);
+        // No other night is put in its place, and the view is where it was.
+        expect(S().frame.name).toBe('welcome');
+        expect(S().view).toMatchObject({ yaw: before.view.yaw, pitch: before.view.pitch });
+        wait(2);
+        expect(S().phase).toBe('paused');
+        expect(S().night.time).toBe(before.night.time);
+        expect(S().night.fuel).toBe(before.night.fuel);
+        // Let go, and kept.
+        fire(dom.el('brightness'), 'change');
+        expect(kept('settings').brightness).toBe(1.9);
+        jest.advanceTimersByTime(1300);
+        expect(S().checking).toBe(false);
+        expect(checking()).toBe(false);
+        expect(S().card).toBe('settings');
+        // Back to the pause, and on with the same night.
+        slide(1.7);
+        key('keydown', 'Escape');
+        expect(S().checking).toBe(false);
+        expect(S().card).toBe('pause');
+        dom.el('resume-btn').click();
+        expect(S().phase).toBe('playing');
+        expect(S().view).toMatchObject({ yaw: before.view.yaw, pitch: before.view.pitch });
+        wait(0.5);
+        expect(S().night.time).toBeGreaterThan(before.night.time);
     });
 });
 
@@ -1605,7 +1721,7 @@ describe('HOW A NIGHT ENDS, on the page (TASKS N4)', () => {
      *  and a half. The view is put on the sky, so the light is on nothing. */
     async function lose(options = {}) {
         await boot({ search: '?seed=47&lesson=off&fuel=0.05', ...options });
-        dom.el('begin-headphones-btn').click();
+        beginWith('headphones');
         aim(0, 0.6);
         until(() => S().phase === 'ending', 120, 'the night ended');
     }
@@ -1617,7 +1733,7 @@ describe('HOW A NIGHT ENDS, on the page (TASKS N4)', () => {
     /** A night begun ten minutes before morning, by the clock. */
     async function nearMorning(options = {}) {
         await boot({ search: '?seed=47&lesson=off&clock=5:50', ...options });
-        dom.el('begin-headphones-btn').click();
+        beginWith('headphones');
     }
 
     test('LOST, AS IT IS STAGED (PRD 4.7): silence, the lights out, a glimpse of it, one knock, black, the card, and TRY AGAIN is a new night', async () => {
@@ -1793,7 +1909,7 @@ describe('HOW A NIGHT ENDS, on the page (TASKS N4)', () => {
 
     test('A STICK STILL BURNING GOES OUT WITH THE REST: in that dark nothing is lit but the glimpse', async () => {
         await boot({ search: '?seed=47&lesson=off&fuel=0.05' });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         aim(0, 0.6);
         const E = CONFIG.ending.lost;
         const close = () => S().night.figures.find((one) => Math.hypot(one.x, one.z) < 4);
@@ -1945,8 +2061,11 @@ describe('HOW A NIGHT ENDS, on the page (TASKS N4)', () => {
         expect(dom.el('level-help').textContent).toBe(CONFIG.levels.hard.note);
         expect(shown('welcome-best')).toBe(false);
         expect(S().pile).toBe(CONFIG.levels.hard.logs);
+        // The sound row is as they left it, for this visit.
+        expect(S().soundChosen).toBe('headphones');
+        expect(dom.el('sound-headphones').checked).toBe(true);
         // And it may be begun another way than the last was.
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         expect(S().night).toMatchObject({ phase: 'dusk', level: 'hard', logs: CONFIG.levels.hard.logs });
         expect(S().mode).toBe('none');
         expect(S().sound.on).toBe(false);
@@ -1954,7 +2073,7 @@ describe('HOW A NIGHT ENDS, on the page (TASKS N4)', () => {
 
     test('the hour is said as it turns and shown to the ten minutes, and first light is said when it comes', async () => {
         await boot({ search: '?seed=47&lesson=off&clock=10:58' });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         until(() => S().night.phase === 'dark', 30, 'the light went');
         tick();
         expect(dom.el('clock').textContent).toBe('10:50 p.m.');
@@ -1963,7 +2082,7 @@ describe('HOW A NIGHT ENDS, on the page (TASKS N4)', () => {
         expect(dom.el('clock').textContent).toBe('11:00 p.m.');
 
         await boot({ search: '?seed=47&lesson=off&clock=5:10' });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         until(() => S().night.phase === 'dark', 30, 'the light went');
         expect(S().night.dawn).toBe(0);
         until(() => S().status === W.status.dawn, 8, 'first light was said');
@@ -1977,7 +2096,7 @@ describe('HOW A NIGHT ENDS, on the page (TASKS N4)', () => {
         const line = () => Number(dom.el('clock').style.getPropertyValue('--nm-night'));
         // Behind the welcome there is no night, and no hour.
         expect(shown('night-hud')).toBe(false);
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         tick();
         expect(shown('night-hud')).toBe(true);
         expect(shown('clock')).toBe(true);
@@ -2003,7 +2122,7 @@ describe('HOW A NIGHT ENDS, on the page (TASKS N4)', () => {
     test('a visitor\'s address cannot name the hour or the fire: the night is the night', async () => {
         await boot({ hostname: 'www.scenexp.com', search: '?clock=5:50&fuel=0.05&level=hard' });
         expect(S().level).toBe('easy');
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         expect(S().night).toMatchObject({ level: 'easy', fuel: CONFIG.fuel.start });
         toTheDark();
         tick();
@@ -2022,7 +2141,7 @@ describe('THE THREE NIGHTS, AND WHAT IS KEPT', () => {
         expect(globalThis.localStorage.getItem(CONFIG.storage.difficulty)).toBe('medium');
         // The pile behind the card is that night's.
         expect(S().pile).toBe(CONFIG.levels.medium.logs);
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         expect(S().night).toMatchObject({ level: 'medium', logs: CONFIG.levels.medium.logs });
         // Not once the night is under way.
         choose('level-hard');
@@ -2048,7 +2167,7 @@ describe('THE THREE NIGHTS, AND WHAT IS KEPT', () => {
         expect(dom.el('welcome-best').textContent).toBe('Welcome back. You have made it to morning on Easy.');
         choose('level-medium');
         // They have had the lesson: the night comes without it.
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         expect(S().night).toMatchObject({ level: 'medium', lesson: false });
         expect(S().lesson).toBe('done');
         tick();
@@ -2073,6 +2192,7 @@ describe('THE THREE NIGHTS, AND WHAT IS KEPT', () => {
 
     test('the brightness is kept once the slider is let go', async () => {
         await boot();
+        dom.el('welcome-settings-btn').click();
         dom.el('brightness').value = '1.6';
         fire(dom.el('brightness'), 'input');
         expect(kept('settings')).toBe(null);
@@ -2086,7 +2206,7 @@ describe('THE THREE NIGHTS, AND WHAT IS KEPT', () => {
             search: '?seed=47&lesson=off',
             storage: { [CONFIG.storage.settings]: JSON.stringify({ cues: false, taught: true }) }
         });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         until(() => S().night.phase === 'dark', 30, 'the light went');
         let said = '';
         for (let i = 0; i < Math.ceil((CONFIG.first.knock.after + 2) / FRAME); i++) {
@@ -2108,7 +2228,7 @@ describe('THE SETTINGS', () => {
         expect(shown('welcome-card')).toBe(false);
         expect(dom.el('settings-done-btn').focused).toBe(true);
         // The night cannot be begun from behind it.
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         expect(S().phase).toBe('welcome');
         dom.el('settings-done-btn').click();
         expect(S().card).toBe('welcome');
@@ -2123,7 +2243,7 @@ describe('THE SETTINGS', () => {
 
     test('from the pause and back to the pause: the night stays stopped the whole time', async () => {
         await boot({ search: '?seed=47&lesson=off' });
-        dom.el('begin-headphones-btn').click();
+        beginWith('headphones');
         wait(2);
         key('keydown', 'Escape');
         const time = S().night.time;
@@ -2173,7 +2293,7 @@ describe('THE SETTINGS', () => {
         dom.el('settings-done-btn').click();
 
         // The look is faster, and upside down: the up arrow looks down.
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         expect(S().night.lesson).toBe(false);
         const before = S().view;
         key('keydown', 'ArrowRight');
@@ -2187,7 +2307,7 @@ describe('THE SETTINGS', () => {
 
         // Against the page as it is made, over the same third of a second.
         await boot({ storage: { [CONFIG.storage.settings]: JSON.stringify({ taught: true }) } });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         const plain = S().view;
         key('keydown', 'ArrowRight');
         key('keydown', 'ArrowUp');
@@ -2205,7 +2325,7 @@ describe('THE SETTINGS', () => {
         choose('teach-again', true);
         expect(kept('settings').taught).toBe(false);
         dom.el('settings-done-btn').click();
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         expect(S().night.lesson).toBe(true);
         expect(S().lesson).toBe('look');
     });
@@ -2234,17 +2354,95 @@ describe('THE SETTINGS', () => {
         expect(dom.el('forget-status').textContent).toBe('');
     });
 
-    test('the brightness check does not stay up behind the settings', async () => {
-        await boot();
-        dom.el('brightness').value = '1.5';
-        fire(dom.el('brightness'), 'input');
-        expect(S().checking).toBe(true);
+    test('they open with the brightness as it stands', async () => {
+        await boot({ storage: { [CONFIG.storage.settings]: JSON.stringify({ brightness: 1.35 }) } });
+        // Moved, and not let go of where it would be kept.
+        dom.el('brightness').value = '2';
         dom.el('welcome-settings-btn').click();
-        expect(S().checking).toBe(false);
-        expect(S().frame.name).toBe('welcome');
-        // And cannot start behind them.
-        fire(dom.el('brightness'), 'input');
-        expect(S().checking).toBe(false);
+        expect(dom.el('brightness').value).toBe('1.35');
+    });
+});
+
+// Steve, 2026-12-20: "Maybe we create a separate help/how-to-play card
+// that the welcome card can link to? This would free up some space in the
+// welcome card." It was a list folded into the welcome card and again
+// into the pause card.
+describe('HOW TO PLAY, a card of its own', () => {
+    test('from the welcome and back: Done, or Escape, and the focus is where they left it', async () => {
+        await boot();
+        dom.el('welcome-help-btn').click();
+        expect(S().card).toBe('help');
+        expect(S().phase).toBe('welcome');
+        expect(shown('help-card')).toBe(true);
+        expect(shown('welcome-card')).toBe(false);
+        expect(dom.el('help-done-btn').focused).toBe(true);
+        // The night cannot be begun from behind it, and the settings do not
+        // open over it.
+        beginWith('none');
+        expect(S().phase).toBe('welcome');
+        dom.el('welcome-settings-btn').click();
+        expect(S().card).toBe('help');
+        expect(shown('settings-card')).toBe(false);
+        dom.el('help-done-btn').click();
+        expect(S().card).toBe('welcome');
+        expect(shown('welcome-card')).toBe(true);
+        expect(shown('help-card')).toBe(false);
+        expect(dom.el('welcome-help-btn').focused).toBe(true);
+        dom.el('welcome-help-btn').click();
+        key('keydown', 'Escape');
+        expect(S().card).toBe('welcome');
+        expect(S().phase).toBe('welcome');
+        expect(dom.el('welcome-help-btn').focused).toBe(true);
+        // Reading it made no sound and began nothing.
+        expect(dom.audio.contexts).toHaveLength(0);
+        expect(S().night).toBe(null);
+        // And the settings still go back to their own button.
+        dom.el('welcome-settings-btn').click();
+        dom.el('settings-done-btn').click();
+        expect(dom.el('welcome-settings-btn').focused).toBe(true);
+    });
+
+    test('from the pause and back to the pause: the night stays stopped the whole time', async () => {
+        await boot({ search: '?seed=47&lesson=off' });
+        beginWith('headphones');
+        wait(2);
+        key('keydown', 'Escape');
+        const time = S().night.time;
+        dom.el('pause-help-btn').click();
+        expect(S().card).toBe('help');
+        expect(S().phase).toBe('paused');
+        expect(shown('help-card')).toBe(true);
+        expect(shown('pause-card')).toBe(false);
+        wait(2);
+        expect(S().night.time).toBe(time);
+        expect(S().sound.level).toBe(0);
+        // Neither Resume nor Start over does anything from behind it.
+        dom.el('restart-btn').click();
+        expect(S().night.time).toBe(time);
+        // Escape closes it. It does not resume the night.
+        key('keydown', 'Escape');
+        expect(S().card).toBe('pause');
+        expect(S().phase).toBe('paused');
+        expect(shown('pause-card')).toBe(true);
+        expect(dom.el('pause-help-btn').focused).toBe(true);
+        dom.el('pause-help-btn').click();
+        dom.el('help-done-btn').click();
+        expect(S().card).toBe('pause');
+        wait(0.5);
+        key('keydown', 'Escape');
+        expect(S().phase).toBe('playing');
+        expect(S().card).toBe(null);
+    });
+
+    test('it is not there to be opened in the middle of a night', async () => {
+        await boot({ search: '?seed=47&lesson=off' });
+        beginWith('none');
+        wait(1);
+        dom.el('welcome-help-btn').click();
+        dom.el('pause-help-btn').click();
+        expect(S().card).toBe(null);
+        expect(S().phase).toBe('playing');
+        expect(shown('help-card')).toBe(false);
     });
 });
 
@@ -2254,7 +2452,7 @@ describe('THE FLARE AND THE STORM, ON THE PAGE (TASKS N5)', () => {
     /** Begin a night in an act, with nobody in it unless they are asked for. */
     const beginIn = async (act, { search = '', empty = true, ...options } = {}) => {
         await boot({ search: `?seed=47&level=medium&act=${act}${search}`, storage: taught, ...options });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         until(() => S().night.phase === 'dark', CONFIG.arc.dusk + CONFIG.dusk.fall + 3, 'the light went');
         if (empty) main.__test__.night().figures = [];
     };
@@ -2320,7 +2518,7 @@ describe('THE FLARE AND THE STORM, ON THE PAGE (TASKS N5)', () => {
 
     test('pressed at dusk it is kept, and the line says why', async () => {
         await boot({ search: '?seed=47&lesson=off' });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         step();
         press('KeyF');
         expect(S().night.flares).toBe(CONFIG.levels.easy.flares);
@@ -2330,7 +2528,7 @@ describe('THE FLARE AND THE STORM, ON THE PAGE (TASKS N5)', () => {
     test('THE FIRST TIME ONE IS CLOSE, and once only, the visitor is told they have one', async () => {
         const unmet = { [CONFIG.storage.settings]: JSON.stringify({ taught: true, metSmall: true, metKnock: true }) };
         await boot({ search: '?seed=47&level=medium&act=1&stare=off', storage: unmet });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         until(() => S().night.phase === 'dark', CONFIG.arc.dusk + CONFIG.dusk.fall + 3, 'the light went');
         const night = main.__test__.night();
         const put = (range) => {
@@ -2374,7 +2572,7 @@ describe('THE FLARE AND THE STORM, ON THE PAGE (TASKS N5)', () => {
 
     test('THE RAIN AND THE LIGHTNING: heard, said, lit by one number, and put out with the night', async () => {
         await boot({ search: '?seed=47&level=medium&act=3', storage: taught });
-        dom.el('begin-headphones-btn').click();
+        beginWith('headphones');
         until(() => S().night.phase === 'dark', CONFIG.arc.dusk + CONFIG.dusk.fall + 3, 'the light went');
         main.__test__.night().figures = [];
         until(() => S().night.weather.rain === 1, 12, 'the rain came on');
@@ -2466,10 +2664,11 @@ describe('THE FLARE AND THE STORM, ON THE PAGE (TASKS N5)', () => {
 describe('THE NIGHT BY EAR, ON THE PAGE (TASKS N7)', () => {
     const taught = { [CONFIG.storage.settings]: JSON.stringify({ taught: true, metSmall: true, metKnock: true, metFlare: true }) };
     const D = CONFIG.watch.caller.draw;
-    /** A night in the dark with nobody in it, begun by one of its buttons. */
+    /** A night in the dark with nobody in it, listened to one of the three
+     *  ways ('speakers', 'headphones', 'none'). */
     const beginBy = async (how, { search = '', ...options } = {}) => {
         await boot({ search: `?seed=47&lesson=off${search}`, storage: taught, ...options });
-        dom.el(`begin-${how}-btn`).click();
+        beginWith(how);
         until(() => S().night.phase === 'dark', CONFIG.arc.dusk + CONFIG.dusk.fall + 3, 'the light went');
         main.__test__.night().figures = [];
         main.__test__.night().knocks = [];
@@ -2519,7 +2718,7 @@ describe('THE NIGHT BY EAR, ON THE PAGE (TASKS N7)', () => {
         await boot({ storage: taught });
         pressM();
         expect(S().sound).toMatchObject({ on: false, built: false });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         step();
         expect(dom.el('sound-btn').getAttribute('aria-pressed')).toBe('false');
         expect(S().sound.built).toBe(false);
@@ -2621,7 +2820,7 @@ describe('THE NIGHT BY EAR, ON THE PAGE (TASKS N7)', () => {
 
     test('?ending=won&hold STAYS WITH THE DAY UP, and no card comes over it', async () => {
         await boot({ search: '?seed=47&ending=won&hold', storage: taught });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         until(() => S().phase === 'ending', 60, 'morning came');
         wait(CONFIG.ending.won.card + 4);
         expect(S().phase).toBe('ending');
@@ -2634,7 +2833,7 @@ describe('THE NIGHT BY EAR, ON THE PAGE (TASKS N7)', () => {
 
     test('?ending=lost&hold STAYS ON WHAT IS THERE IN THE DARK', async () => {
         await boot({ search: '?seed=47&ending=lost&hold', storage: taught });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         until(() => S().phase === 'ending', 160, 'one of them came in');
         wait(CONFIG.ending.lost.card + 2);
         expect(S().phase).toBe('ending');
@@ -2652,7 +2851,7 @@ describe('THE DRESSING, ON THE PAGE (TASKS N8)', () => {
 
     test('A LOG THAT LANDS THROWS UP SPARKS WHEN IT COMES DOWN, not when the ring fills, and they are gone again', async () => {
         await boot({ search: '?seed=47&lesson=off' });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         tick(4);
         expect(S().sparks).toBe(0);
         expect(S().embers).toBeGreaterThan(0);
@@ -2673,7 +2872,7 @@ describe('THE DRESSING, ON THE PAGE (TASKS N8)', () => {
 
     test('with no hand to throw it, the sparks are there as soon as the log is', async () => {
         await boot({ search: '?seed=47&lesson=off&hand=off' });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         tick(4);
         const logs = S().night.logs;
         aimAtFire();
@@ -2685,7 +2884,7 @@ describe('THE DRESSING, ON THE PAGE (TASKS N8)', () => {
 
     test('a burning stick pulled out throws up a few, and a few more where it comes down', async () => {
         await boot({ search: '?seed=47&lesson=off' });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         tick(4);
         aim(1, -0.3);
         key('keydown', 'KeyE');
@@ -2703,7 +2902,7 @@ describe('THE DRESSING, ON THE PAGE (TASKS N8)', () => {
 
     test('A NEW NIGHT HAS NONE OF THE LAST ONE\'S SPARKS', async () => {
         await boot({ search: '?seed=47&lesson=off&hand=off' });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         tick(4);
         aimAtFire();
         key('keydown', 'Space');
@@ -2717,7 +2916,7 @@ describe('THE DRESSING, ON THE PAGE (TASKS N8)', () => {
 
     test('A VISITOR WHO ASKS FOR LESS MOTION has no embers and no sparks', async () => {
         await boot({ search: '?seed=47&lesson=off&hand=off', still: true });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         tick(4);
         expect(S().embers).toBe(0);
         aimAtFire();
@@ -2731,7 +2930,7 @@ describe('THE DRESSING, ON THE PAGE (TASKS N8)', () => {
     test('THEIR EYES ARE DRAWN AS THE NIGHT HAS THEM, and not at all with ?shine=off', async () => {
         for (const [search, some] of [['?seed=47&lesson=off', true], ['?seed=47&lesson=off&shine=off', false]]) {
             await boot({ search });
-            dom.el('begin-silent-btn').click();
+            beginWith('none');
             let most = 0;
             for (let i = 0; i < 60 / FRAME && S().night.phase !== 'lost'; i++) {
                 if (figure() && figure().state === 'coming') aim(Math.atan2(figure().x, -figure().z) + CONFIG.torch.angle + 3 * DEG, 0.02);
@@ -2773,7 +2972,7 @@ describe('FOUND CLOSE, THE BREATH, THE TALLEST AND THE LONGER GLIMPSE, ON THE PA
      *  else in it that makes a sound. */
     const begin = async ({ search = '', fuel = 0.2, how = 'headphones', ...options } = {}) => {
         await boot({ search: `?seed=47&lesson=off&storm=off&alarms=off&calls=off&fuel=${fuel}${search}`, storage: taught, ...options });
-        dom.el(`begin-${how}-btn`).click();
+        beginWith(how);
         until(() => S().night.phase === 'dark', CONFIG.arc.dusk + CONFIG.dusk.fall + 3, 'the light went');
         main.__test__.night().figures = [];
         main.__test__.night().knocks = [];
@@ -2952,7 +3151,7 @@ describe('FOUND CLOSE, THE BREATH, THE TALLEST AND THE LONGER GLIMPSE, ON THE PA
     test('EVERY NIGHT HAS ONE, LATE, and with ?kinds=off it has none', async () => {
         for (const level of ['easy', 'medium', 'hard']) {
             await boot({ search: `?seed=47&lesson=off&level=${level}`, storage: taught });
-            dom.el('begin-silent-btn').click();
+            beginWith('none');
             tick(2);
             const cast = main.__test__.night().figures;
             const giants = cast.filter((one) => one.kind === 'giant');
@@ -2966,7 +3165,7 @@ describe('FOUND CLOSE, THE BREATH, THE TALLEST AND THE LONGER GLIMPSE, ON THE PA
             dom = null;
         }
         await boot({ search: '?seed=47&lesson=off&kinds=off', storage: taught });
-        dom.el('begin-silent-btn').click();
+        beginWith('none');
         tick(2);
         expect(main.__test__.night().figures.every((one) => one.kind === 'tall' && one.size === 1)).toBe(true);
     });
@@ -2974,7 +3173,7 @@ describe('FOUND CLOSE, THE BREATH, THE TALLEST AND THE LONGER GLIMPSE, ON THE PA
     test('THE GLIMPSE IS AIMED AT THE ONE THAT CAME: a small one\'s face is level with the eye, the tallest one\'s a long way up, and each is stood where its size puts it', async () => {
         const E = CONFIG.ending.lost;
         for (const kind of ['small', 'tall', 'giant']) {
-            await begin({ how: 'silent' });
+            await begin({ how: 'none' });
             const night = main.__test__.night();
             const one = stand(0, CONFIG.figure.reach - 0.2, 0, { kind, size: K[kind].size });
             night.figures = [one];

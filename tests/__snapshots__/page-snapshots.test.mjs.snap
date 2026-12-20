@@ -5539,7 +5539,7 @@ html [lang="en"]
     title
       "The Tree Line | SceneXP"
     link [as="style" href="../shared/css/styles-1.0.0.min.css?v=7" rel="preload"]
-    link [as="style" href="css/experience.min.css?v=11" rel="preload"]
+    link [as="style" href="css/experience.min.css?v=12" rel="preload"]
     link [href="../lib/three/r186/three.min.js" rel="modulepreload"]
     link [href="js/main.min.js" rel="modulepreload"]
     link [href="js/config.min.js" rel="modulepreload"]
@@ -5585,7 +5585,7 @@ html [lang="en"]
     link [href="js/alarms.min.js" rel="modulepreload"]
     link [href="favicon.svg?v=2" rel="icon" type="image/svg+xml"]
     link [href="../shared/css/styles-1.0.0.min.css?v=7" rel="stylesheet"]
-    link [href="css/experience.min.css?v=11" rel="stylesheet"]
+    link [href="css/experience.min.css?v=12" rel="stylesheet"]
     noscript
       link [href="../shared/css/no-js-1.0.0.min.css" rel="stylesheet"]
   body
@@ -5669,155 +5669,86 @@ html [lang="en"]
           "The Tree Line"
         p#welcome-premise.nm-premise
           "Something in the trees would like to come closer, and it cannot move while there is light on it. You have a flashlight and a fire. Stay until morning."
-        details#welcome-how.nm-details
-          summary
-            "How this works"
-          ul.nm-how
-            li
-              strong
-                "Your flashlight"
-              "stops the one it is pointed at. Keep it on one and it gives up and goes back to the trees for a while."
-            li
-              strong
-                "Your fire"
-              "stops all of them at the edge of its light, even the ones behind you, until something knocks."
-            li
-              strong
-                "The fire burns down."
-              "Its light shrinks and they come in with the dark, so keep adding wood. If it goes out, your flashlight is all you have."
-            li
-              strong
-                "A burning stick"
-              "thrown from the fire holds them back wherever it lands, for a while. It costs a little of your fire."
-            li
-              strong
-                "A flare"
-              "stops every one of them, and as it dies they run back to the trees. You have very few."
-            li
-              strong
-                "The weather"
-              "gets worse as the night goes on. Each gust of wind draws your fire's light in for a moment, and rain hides the sound of their steps."
-            li
-              strong
-                "A knock on wood"
-              "draws your fire down for a moment, and each of them takes a step in the dark. One of them stands off in the trees and keeps knocking. Find it and keep your light on it."
-            li
-              strong
-                "Listen."
-              "Every step they take is a crunch in the leaves, and it tells you where to point your light. Some sounds are only an owl."
-            li
-              strong
-                "They are not all alike."
-              "A small one is quick, and one steady look sends it back."
-            li
-              strong
-                "Controls."
-              "Face the fire and hold Space or the mouse button to add a log. Press E or the right mouse button to throw a burning stick where you are looking. Press F to light a flare, B to look behind you, and M to turn the sound off or on. On a phone, each has a button. To zoom, use the plus and minus keys, the mouse wheel, or a pinch with two fingers."
         p.nm-note
-          "This one is meant to be frightening. Expect darkness, sudden sounds, a thunderstorm with lightning, and things that stand very still."
+          "This one is meant to frighten. Expect darkness, sudden sounds, and lightning."
         p#welcome-best.nm-best.hidden
-        div.nm-field
-          label.nm-label [for="brightness"]
-            "Brightness"
-          input#brightness.nm-slider [aria-describedby="brightness-help" max="2.2" min="0.5" step="0.05" type="range" value="1"]
-          p#brightness-help.nm-help
-            "Raise this until you can just make out the trees against the sky."
-        div.nm-group [aria-describedby="level-help" aria-labelledby="level-label" role="radiogroup"]
-          p#level-label.nm-label
-            "Difficulty"
-          div.nm-levels
-            label.nm-level
-              input#level-easy [checked name="level" type="radio" value="easy"]
-              span
-                "Easy"
-            label.nm-level
-              input#level-medium [name="level" type="radio" value="medium"]
-              span
-                "Medium"
-            label.nm-level
-              input#level-hard [name="level" type="radio" value="hard"]
-              span
-                "Hard"
-          p#level-help.nm-help
-            "A long fire and plenty of wood."
         div.nm-actions.nm-stack
-          button#begin-headphones-btn.nm-primary [type="button"]
-            "Begin with headphones"
-          button#begin-speakers-btn.nm-quiet [type="button"]
-            "Begin with speakers"
-          button#begin-silent-btn.nm-quiet [type="button"]
-            "Begin without sound"
-        p.nm-host
-          "We suggest headphones, a dark room, and a little courage."
+          button#begin-btn.nm-primary.nm-begin [type="button"]
+            "Begin"
+        div.nm-options
+          div.nm-option [aria-describedby="level-help" aria-labelledby="level-label" role="radiogroup"]
+            p#level-label.nm-label
+              "Difficulty"
+            div.nm-levels
+              label.nm-level
+                input#level-easy [checked name="level" type="radio" value="easy"]
+                span
+                  "Easy"
+              label.nm-level
+                input#level-medium [name="level" type="radio" value="medium"]
+                span
+                  "Medium"
+              label.nm-level
+                input#level-hard [name="level" type="radio" value="hard"]
+                span
+                  "Hard"
+            p#level-help.nm-help
+              "A long fire and plenty of wood."
+          div.nm-option [aria-describedby="sound-help" aria-labelledby="sound-label" role="radiogroup"]
+            p#sound-label.nm-label
+              "Sound"
+            div.nm-levels.nm-levels-fit
+              label.nm-level
+                input#sound-speakers [checked name="sound" type="radio" value="speakers"]
+                span
+                  "Speakers"
+              label.nm-level
+                input#sound-headphones [name="sound" type="radio" value="headphones"]
+                span
+                  "Headphones"
+              label.nm-level
+                input#sound-none [name="sound" type="radio" value="none"]
+                span
+                  "Off"
+            p#sound-help.nm-help
+              "We suggest headphones, a dark room, and a little courage."
+        div.nm-more
+          button#welcome-help-btn.nm-plain [type="button"]
+            "How to play"
+          button#welcome-settings-btn.nm-plain [type="button"]
+            "Settings"
+          a#welcome-home-link.nm-link [href="/"]
+            "Back to SceneXP"
         p.nm-help
           "You have found this one early, and it is still being built."
-        button#welcome-settings-btn.nm-plain [type="button"]
-          "Settings"
-        a#welcome-home-link.nm-link [href="/"]
-          "Back to SceneXP"
     div#pause-card.nm-dialog.hidden [aria-describedby="pause-words" aria-labelledby="pause-title" aria-modal="true" role="dialog"]
       div.nm-card
         h2#pause-title.nm-title
           "Paused"
         p#pause-words.nm-premise
           "The night will wait for you."
-        details.nm-details
-          summary
-            "How this works"
-          ul.nm-how
-            li
-              strong
-                "Your flashlight"
-              "stops the one it is pointed at. Keep it on one and it gives up and goes back to the trees for a while."
-            li
-              strong
-                "Your fire"
-              "stops all of them at the edge of its light, even the ones behind you, until something knocks."
-            li
-              strong
-                "The fire burns down."
-              "Its light shrinks and they come in with the dark, so keep adding wood. If it goes out, your flashlight is all you have."
-            li
-              strong
-                "A burning stick"
-              "thrown from the fire holds them back wherever it lands, for a while. It costs a little of your fire."
-            li
-              strong
-                "A flare"
-              "stops every one of them, and as it dies they run back to the trees. You have very few."
-            li
-              strong
-                "The weather"
-              "gets worse as the night goes on. Each gust of wind draws your fire's light in for a moment, and rain hides the sound of their steps."
-            li
-              strong
-                "A knock on wood"
-              "draws your fire down for a moment, and each of them takes a step in the dark. One of them stands off in the trees and keeps knocking. Find it and keep your light on it."
-            li
-              strong
-                "Listen."
-              "Every step they take is a crunch in the leaves, and it tells you where to point your light. Some sounds are only an owl."
-            li
-              strong
-                "They are not all alike."
-              "A small one is quick, and one steady look sends it back."
-            li
-              strong
-                "Controls."
-              "Face the fire and hold Space or the mouse button to add a log. Press E or the right mouse button to throw a burning stick where you are looking. Press F to light a flare, B to look behind you, and M to turn the sound off or on. On a phone, each has a button. To zoom, use the plus and minus keys, the mouse wheel, or a pinch with two fingers."
         div.nm-actions.nm-stack
           button#resume-btn.nm-primary [type="button"]
             "Resume"
           button#restart-btn.nm-quiet [type="button"]
             "Start over"
-          button#pause-settings-btn.nm-quiet [type="button"]
+        div.nm-more
+          button#pause-help-btn.nm-plain [type="button"]
+            "How to play"
+          button#pause-settings-btn.nm-plain [type="button"]
             "Settings"
-        a#pause-home-link.nm-link [href="/"]
-          "Back to SceneXP"
+          a#pause-home-link.nm-link [href="/"]
+            "Back to SceneXP"
     div#settings-card.nm-dialog.hidden [aria-labelledby="settings-title" aria-modal="true" role="dialog"]
-      div.nm-card
+      div.nm-card.nm-long
         h2#settings-title.nm-title
           "Settings"
+        div.nm-field.nm-bright
+          label.nm-label [for="brightness"]
+            "Brightness"
+          input#brightness.nm-slider [aria-describedby="brightness-help" max="2.2" min="0.5" step="0.05" type="range" value="1"]
+          p#brightness-help.nm-help
+            "Raise this until you can just make out the trees against the sky."
         div.nm-field
           label.nm-label [for="volume"]
             "Sound volume"
@@ -5842,11 +5773,131 @@ html [lang="en"]
             span
               "Show the lesson on my next night"
         div.nm-actions.nm-stack
-          button#settings-done-btn.nm-primary [type="button"]
-            "Done"
           button#forget-btn.nm-quiet [type="button"]
             "Forget my longest nights"
         p#forget-status.nm-help [aria-live="polite" role="status"]
+        div.nm-foot
+          button#settings-done-btn.nm-primary [type="button"]
+            "Done"
+    div#help-card.nm-dialog.hidden [aria-describedby="help-words" aria-labelledby="help-title" aria-modal="true" role="dialog"]
+      div.nm-card.nm-long
+        h2#help-title.nm-title
+          "How to play"
+        p#help-words.nm-premise
+          "Keep your light on them, keep your fire fed, and stay until morning."
+        h3.nm-sub
+          "Your lights"
+        ul.nm-how
+          li
+            strong
+              "Your flashlight"
+            "stops the one it is pointed at. Keep it on one and it gives up and goes back to the trees for a while."
+          li
+            strong
+              "Your fire"
+            "stops all of them at the edge of its light, even the ones behind you, until something knocks."
+          li
+            strong
+              "The fire burns down."
+            "Its light shrinks and they come in with the dark, so keep adding wood. If it goes out, your flashlight is all you have."
+          li
+            strong
+              "A burning stick"
+            "thrown from the fire holds them back wherever it lands, for a while. It costs a little of your fire."
+          li
+            strong
+              "A flare"
+            "stops every one of them, and as it dies they run back to the trees. You have very few."
+        h3.nm-sub
+          "The night"
+        ul.nm-how
+          li
+            strong
+              "Listen."
+            "Every step they take is a crunch in the leaves, and it tells you where to point your light. Some sounds are only an owl."
+          li
+            strong
+              "A knock on wood"
+            "draws your fire down for a moment, and each of them takes a step in the dark. One of them stands off in the trees and keeps knocking. Find it and keep your light on it."
+          li
+            strong
+              "The weather"
+            "gets worse as the night goes on. Each gust of wind draws your fire's light in for a moment, and rain hides the sound of their steps."
+          li
+            strong
+              "They are not all alike."
+            "A small one is quick, and one steady look sends it back."
+        h3.nm-sub
+          "Controls"
+        dl.nm-keys.nm-for-keys
+          dt
+            "Look"
+          dd
+            "Move the mouse, or use the arrow keys"
+          dt
+            "Add a log"
+          dd
+            "Face the fire and hold Space or the mouse button"
+          dt
+            "Throw a stick"
+          dd
+            "E or the right mouse button, where you are looking"
+          dt
+            "Light a flare"
+          dd
+            "F"
+          dt
+            "Look behind"
+          dd
+            "B"
+          dt
+            "Zoom"
+          dd
+            "The plus and minus keys, or the mouse wheel"
+          dt
+            "Sound"
+          dd
+            "M turns it off or on"
+          dt
+            "Pause"
+          dd
+            "Escape"
+        dl.nm-keys.nm-for-touch
+          dt
+            "Look"
+          dd
+            "Drag a finger across the picture"
+          dt
+            "Add a log"
+          dd
+            "Face the fire and hold the Fire button"
+          dt
+            "Throw a stick"
+          dd
+            "The Throw button, where you are looking"
+          dt
+            "Light a flare"
+          dd
+            "The Flare button"
+          dt
+            "Look behind"
+          dd
+            "The Behind button"
+          dt
+            "Zoom"
+          dd
+            "Pinch with two fingers"
+          dt
+            "Sound"
+          dd
+            "The speaker button at the top"
+          dt
+            "Pause"
+          dd
+            "The button in the top corner"
+        div.nm-foot
+          button#help-done-btn.nm-primary [type="button"]
+            "Done"
     div#end-card.nm-dialog.hidden [aria-describedby="end-words" aria-labelledby="end-title" aria-modal="true" role="dialog"]
       div.nm-card
         p#end-eyebrow.nm-eyebrow
@@ -6753,7 +6804,7 @@ html [lang="en"]
             li
               strong
                 "Your longest nights in The Tree Line."
-              "The Tree Line keeps the hour your longest night ended on each difficulty, just a time on its own clock such as 3:12 a.m., along with the difficulty you chose last and your settings, in your browser's local storage. The settings are the brightness, the sound volume, the look speed, whether looking up and down is inverted, whether sounds are shown on screen, and whether you have had its opening lesson and its four later tips. How you chose to listen is never kept: it asks on every visit. The Forget my longest nights button in its settings clears the hours on the spot."
+              "The Tree Line keeps the hour your longest night ended on each difficulty, just a time on its own clock such as 3:12 a.m., along with the difficulty you chose last and your settings, in your browser's local storage. The settings are the brightness, the sound volume, the look speed, whether looking up and down is inverted, whether sounds are shown on screen, and whether you have had its opening lesson and its four later tips. How you chose to listen is never kept: the sound starts on Speakers on every visit. The Forget my longest nights button in its settings clears the hours on the spot."
             li
               strong
                 "Your avatar."
@@ -6803,7 +6854,7 @@ html [lang="en"]
             ". We are happy to explain anything in more detail."
           p
             em
-              "Last updated December 19, 2026."
+              "Last updated December 20, 2026."
     footer.site-footer
       div.container.site-footer-inner
         div.footer-brand

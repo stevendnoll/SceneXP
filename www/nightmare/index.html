@@ -97,7 +97,7 @@
     <title>The Tree Line | SceneXP</title>
 
     <link rel="preload" href="../shared/css/styles-1.0.0.min.css?v=7" as="style">
-    <link rel="preload" href="css/experience.min.css?v=11" as="style">
+    <link rel="preload" href="css/experience.min.css?v=12" as="style">
     <link rel="modulepreload" href="../lib/three/r186/three.min.js">
     <!-- BEGIN generated modulepreload (npm run build): every module this page imports, fetched at once -->
     <link rel="modulepreload" href="js/main.min.js">
@@ -147,7 +147,7 @@
     <link rel="icon" type="image/svg+xml" href="favicon.svg?v=2">
 
     <link rel="stylesheet" href="../shared/css/styles-1.0.0.min.css?v=7">
-    <link rel="stylesheet" href="css/experience.min.css?v=11">
+    <link rel="stylesheet" href="css/experience.min.css?v=12">
 
     <!-- When JS is off, the 3D scene can't run: swap in a static fallback layout.
          A <noscript> <link> is CSP-safe (no inline styles). -->
@@ -316,105 +316,110 @@
     <!-- THE WELCOME (PRD 10.1). A real dialog, hidden with display:none
          until the scene is built (css/experience.css), and not shown at all
          over a frame held for a capture on a local address (js/qa.js).
-         NOTHING MAKES A SOUND until one of the first two buttons is pressed,
-         and each says that it will.
-         HOW IT WORKS is a short list (Steve, 2026-12-13: "what does the
-         fire do? What happens if the fire goes out?", and later the same
-         day, "there just isn't much for the user to do", which is why three
-         of its lines are things to DO).
-         AND IT IS FOLDED AWAY (Steve, 2026-12-20: "The welcome card text is
-         way too long and verbose. Could we please collapse some of the text
-         into a collapsible section"). The card is the premise in three
-         short sentences and the ways to begin. The list is behind one tap,
-         word for word the pause card's (tests/nightmare-init holds the two
-         together), in a details element as the pause card's is, so the
-         browser gives it its keys, its focus and its open or shut for
-         nothing. Nobody has to open it to play: a first night teaches each
-         line of it as it is first true (js/lesson.js). -->
+
+         ONE THING TO PRESS, AND NOTHING TO DECIDE FIRST (Steve, 2026-12-20:
+         "On short screens the primary button is below the fold", and "we
+         need to assume that any user that shows up to play has a very short
+         attention span and we need to make things as easy as possible").
+         The card was a premise, a folded list, a warning, a brightness
+         slider in a box, three nights in a box, and three buttons to begin
+         with, each asking what the visitor had on their ears. Now it is the
+         premise, the warning, and BEGIN. Everything that can be chosen is
+         UNDER the button and already chosen: the gentlest night, and sound
+         for speakers, which is right for headphones too. So the button
+         comes straight after the words at any size of screen, and a visitor
+         who reads nothing can still begin.
+
+         NOTHING MAKES A SOUND UNTIL BEGIN IS PRESSED, the warning above it
+         says there will be some, and the row under it turns it off. How it
+         was chosen is not kept: it is Speakers again on the next visit.
+
+         HOW TO PLAY IS A CARD OF ITS OWN (the same day: "Maybe we create a
+         separate help/how-to-play card that the welcome card can link
+         to?"), reached from here and from the pause, so the words are
+         written once. Nobody has to open it: a first night teaches each
+         line of it as it is first true (js/lesson.js). The brightness is in
+         the settings, where it can also be reached in the middle of a
+         night, which is when a visitor finds out that it is too dark. -->
     <div id="welcome-card" class="nm-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="welcome-title" aria-describedby="welcome-premise">
         <div class="nm-card">
             <p class="nm-eyebrow">A night in the woods</p>
             <h2 id="welcome-title" class="nm-title">The Tree Line</h2>
             <p id="welcome-premise" class="nm-premise">Something in the trees would like to come closer, and it cannot move while there is light on it. You have a flashlight and a fire. Stay until morning.</p>
-            <details id="welcome-how" class="nm-details">
-                <summary>How this works</summary>
-                <ul class="nm-how">
-                    <li><strong>Your flashlight</strong> stops the one it is pointed at. Keep it on one and it gives up and goes back to the trees for a while.</li>
-                    <li><strong>Your fire</strong> stops all of them at the edge of its light, even the ones behind you, until something knocks.</li>
-                    <li><strong>The fire burns down.</strong> Its light shrinks and they come in with the dark, so keep adding wood. If it goes out, your flashlight is all you have.</li>
-                    <li><strong>A burning stick</strong> thrown from the fire holds them back wherever it lands, for a while. It costs a little of your fire.</li>
-                    <li><strong>A flare</strong> stops every one of them, and as it dies they run back to the trees. You have very few.</li>
-                    <li><strong>The weather</strong> gets worse as the night goes on. Each gust of wind draws your fire's light in for a moment, and rain hides the sound of their steps.</li>
-                    <li><strong>A knock on wood</strong> draws your fire down for a moment, and each of them takes a step in the dark. One of them stands off in the trees and keeps knocking. Find it and keep your light on it.</li>
-                    <li><strong>Listen.</strong> Every step they take is a crunch in the leaves, and it tells you where to point your light. Some sounds are only an owl.</li>
-                    <li><strong>They are not all alike.</strong> A small one is quick, and one steady look sends it back.</li>
-                    <li><strong>Controls.</strong> Face the fire and hold Space or the mouse button to add a log. Press E or the right mouse button to throw a burning stick where you are looking. Press F to light a flare, B to look behind you, and M to turn the sound off or on. On a phone, each has a button. To zoom, use the plus and minus keys, the mouse wheel, or a pinch with two fingers.</li>
-                </ul>
-            </details>
-            <p class="nm-note">This one is meant to be frightening. Expect darkness, sudden sounds, a thunderstorm with lightning, and things that stand very still.</p>
+            <p class="nm-note">This one is meant to frighten. Expect darkness, sudden sounds, and lightning.</p>
             <p id="welcome-best" class="nm-best hidden"></p>
-            <div class="nm-field">
-                <label for="brightness" class="nm-label">Brightness</label>
-                <input id="brightness" class="nm-slider" type="range" min="0.5" max="2.2" step="0.05" value="1" aria-describedby="brightness-help">
-                <p id="brightness-help" class="nm-help">Raise this until you can just make out the trees against the sky.</p>
-            </div>
-            <div class="nm-group" role="radiogroup" aria-labelledby="level-label" aria-describedby="level-help">
-                <p id="level-label" class="nm-label">Difficulty</p>
-                <div class="nm-levels">
-                    <label class="nm-level"><input id="level-easy" type="radio" name="level" value="easy" checked><span>Easy</span></label>
-                    <label class="nm-level"><input id="level-medium" type="radio" name="level" value="medium"><span>Medium</span></label>
-                    <label class="nm-level"><input id="level-hard" type="radio" name="level" value="hard"><span>Hard</span></label>
-                </div>
-                <p id="level-help" class="nm-help">A long fire and plenty of wood.</p>
-            </div>
             <div class="nm-actions nm-stack">
-                <button id="begin-headphones-btn" class="nm-primary" type="button">Begin with headphones</button>
-                <button id="begin-speakers-btn" class="nm-quiet" type="button">Begin with speakers</button>
-                <button id="begin-silent-btn" class="nm-quiet" type="button">Begin without sound</button>
+                <button id="begin-btn" class="nm-primary nm-begin" type="button">Begin</button>
             </div>
-            <p class="nm-host">We suggest headphones, a dark room, and a little courage.</p>
+            <div class="nm-options">
+                <div class="nm-option" role="radiogroup" aria-labelledby="level-label" aria-describedby="level-help">
+                    <p id="level-label" class="nm-label">Difficulty</p>
+                    <div class="nm-levels">
+                        <label class="nm-level"><input id="level-easy" type="radio" name="level" value="easy" checked><span>Easy</span></label>
+                        <label class="nm-level"><input id="level-medium" type="radio" name="level" value="medium"><span>Medium</span></label>
+                        <label class="nm-level"><input id="level-hard" type="radio" name="level" value="hard"><span>Hard</span></label>
+                    </div>
+                    <p id="level-help" class="nm-help">A long fire and plenty of wood.</p>
+                </div>
+                <div class="nm-option" role="radiogroup" aria-labelledby="sound-label" aria-describedby="sound-help">
+                    <p id="sound-label" class="nm-label">Sound</p>
+                    <div class="nm-levels nm-levels-fit">
+                        <label class="nm-level"><input id="sound-speakers" type="radio" name="sound" value="speakers" checked><span>Speakers</span></label>
+                        <label class="nm-level"><input id="sound-headphones" type="radio" name="sound" value="headphones"><span>Headphones</span></label>
+                        <label class="nm-level"><input id="sound-none" type="radio" name="sound" value="none"><span>Off</span></label>
+                    </div>
+                    <p id="sound-help" class="nm-help">We suggest headphones, a dark room, and a little courage.</p>
+                </div>
+            </div>
+            <div class="nm-more">
+                <button id="welcome-help-btn" class="nm-plain" type="button">How to play</button>
+                <button id="welcome-settings-btn" class="nm-plain" type="button">Settings</button>
+                <a id="welcome-home-link" class="nm-link" href="/">Back to SceneXP</a>
+            </div>
             <p class="nm-help">You have found this one early, and it is still being built.</p>
-            <button id="welcome-settings-btn" class="nm-plain" type="button">Settings</button>
-            <a id="welcome-home-link" class="nm-link" href="/">Back to SceneXP</a>
         </div>
     </div>
 
     <!-- THE PAUSE. Escape, the button at the top, letting the mouse go, or
-         leaving the tab all bring it. -->
+         leaving the tab all bring it. One filled button to go on, one to
+         start over, and under them the same three quiet ways out as the
+         welcome has: how to play, the settings, and home. -->
     <div id="pause-card" class="nm-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title" aria-describedby="pause-words">
         <div class="nm-card">
             <h2 id="pause-title" class="nm-title">Paused</h2>
             <p id="pause-words" class="nm-premise">The night will wait for you.</p>
-            <details class="nm-details">
-                <summary>How this works</summary>
-                <ul class="nm-how">
-                    <li><strong>Your flashlight</strong> stops the one it is pointed at. Keep it on one and it gives up and goes back to the trees for a while.</li>
-                    <li><strong>Your fire</strong> stops all of them at the edge of its light, even the ones behind you, until something knocks.</li>
-                    <li><strong>The fire burns down.</strong> Its light shrinks and they come in with the dark, so keep adding wood. If it goes out, your flashlight is all you have.</li>
-                    <li><strong>A burning stick</strong> thrown from the fire holds them back wherever it lands, for a while. It costs a little of your fire.</li>
-                    <li><strong>A flare</strong> stops every one of them, and as it dies they run back to the trees. You have very few.</li>
-                    <li><strong>The weather</strong> gets worse as the night goes on. Each gust of wind draws your fire's light in for a moment, and rain hides the sound of their steps.</li>
-                    <li><strong>A knock on wood</strong> draws your fire down for a moment, and each of them takes a step in the dark. One of them stands off in the trees and keeps knocking. Find it and keep your light on it.</li>
-                    <li><strong>Listen.</strong> Every step they take is a crunch in the leaves, and it tells you where to point your light. Some sounds are only an owl.</li>
-                    <li><strong>They are not all alike.</strong> A small one is quick, and one steady look sends it back.</li>
-                    <li><strong>Controls.</strong> Face the fire and hold Space or the mouse button to add a log. Press E or the right mouse button to throw a burning stick where you are looking. Press F to light a flare, B to look behind you, and M to turn the sound off or on. On a phone, each has a button. To zoom, use the plus and minus keys, the mouse wheel, or a pinch with two fingers.</li>
-                </ul>
-            </details>
             <div class="nm-actions nm-stack">
                 <button id="resume-btn" class="nm-primary" type="button">Resume</button>
                 <button id="restart-btn" class="nm-quiet" type="button">Start over</button>
-                <button id="pause-settings-btn" class="nm-quiet" type="button">Settings</button>
             </div>
-            <a id="pause-home-link" class="nm-link" href="/">Back to SceneXP</a>
+            <div class="nm-more">
+                <button id="pause-help-btn" class="nm-plain" type="button">How to play</button>
+                <button id="pause-settings-btn" class="nm-plain" type="button">Settings</button>
+                <a id="pause-home-link" class="nm-link" href="/">Back to SceneXP</a>
+            </div>
         </div>
     </div>
 
     <!-- THE SETTINGS (PRD 10.3), from the welcome or from the pause, and
          kept in this browser for the next visit (js/store.js). Done, or
-         Escape, goes back to the card they were opened from. -->
+         Escape, goes back to the card they were opened from.
+
+         THE BRIGHTNESS IS HERE NOW, and first. While its slider is moved
+         the card gets out of the way (css/experience.css, `is-checking`),
+         so what is judged is the night behind it: from the welcome, a
+         night with nothing lit, and from the pause, the very night the
+         visitor has stopped.
+
+         DONE STAYS IN VIEW however short the screen is: it is the foot of
+         the card, and the rest scrolls above it. -->
     <div id="settings-card" class="nm-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-        <div class="nm-card">
+        <div class="nm-card nm-long">
             <h2 id="settings-title" class="nm-title">Settings</h2>
+            <div class="nm-field nm-bright">
+                <label for="brightness" class="nm-label">Brightness</label>
+                <input id="brightness" class="nm-slider" type="range" min="0.5" max="2.2" step="0.05" value="1" aria-describedby="brightness-help">
+                <p id="brightness-help" class="nm-help">Raise this until you can just make out the trees against the sky.</p>
+            </div>
             <div class="nm-field">
                 <label for="volume" class="nm-label">Sound volume <output id="volume-value" for="volume">100%</output></label>
                 <input id="volume" class="nm-slider" type="range" min="0" max="1" step="0.05" value="1">
@@ -429,10 +434,87 @@
                 <label class="nm-check"><input id="teach-again" type="checkbox"><span>Show the lesson on my next night</span></label>
             </div>
             <div class="nm-actions nm-stack">
-                <button id="settings-done-btn" class="nm-primary" type="button">Done</button>
                 <button id="forget-btn" class="nm-quiet" type="button">Forget my longest nights</button>
             </div>
             <p id="forget-status" class="nm-help" role="status" aria-live="polite"></p>
+            <div class="nm-foot">
+                <button id="settings-done-btn" class="nm-primary" type="button">Done</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- HOW TO PLAY, from the welcome or from the pause, and back to the
+         card it was opened from by Done or Escape, as the settings are.
+         (It was a list folded into each of those two cards, word for word
+         twice, and opening it on the welcome pushed the buttons a screen
+         further down.)
+
+         THE WHOLE NIGHT IS ITS FIRST SENTENCE, for a visitor who reads one.
+         Then what each light does, what the night does, and the controls
+         as a table to be glanced at and not a paragraph to be read: the
+         keys for a mouse and keys, and the thumb's own buttons on a touch
+         screen, whichever this is (css/experience.css, `is-touch`). The
+         nine lines are the ones Steve has read since 2026-12-13 ("what
+         does the fire do? What happens if the fire goes out?"). -->
+    <div id="help-card" class="nm-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="help-title" aria-describedby="help-words">
+        <div class="nm-card nm-long">
+            <h2 id="help-title" class="nm-title">How to play</h2>
+            <p id="help-words" class="nm-premise">Keep your light on them, keep your fire fed, and stay until morning.</p>
+            <h3 class="nm-sub">Your lights</h3>
+            <ul class="nm-how">
+                <li><strong>Your flashlight</strong> stops the one it is pointed at. Keep it on one and it gives up and goes back to the trees for a while.</li>
+                <li><strong>Your fire</strong> stops all of them at the edge of its light, even the ones behind you, until something knocks.</li>
+                <li><strong>The fire burns down.</strong> Its light shrinks and they come in with the dark, so keep adding wood. If it goes out, your flashlight is all you have.</li>
+                <li><strong>A burning stick</strong> thrown from the fire holds them back wherever it lands, for a while. It costs a little of your fire.</li>
+                <li><strong>A flare</strong> stops every one of them, and as it dies they run back to the trees. You have very few.</li>
+            </ul>
+            <h3 class="nm-sub">The night</h3>
+            <ul class="nm-how">
+                <li><strong>Listen.</strong> Every step they take is a crunch in the leaves, and it tells you where to point your light. Some sounds are only an owl.</li>
+                <li><strong>A knock on wood</strong> draws your fire down for a moment, and each of them takes a step in the dark. One of them stands off in the trees and keeps knocking. Find it and keep your light on it.</li>
+                <li><strong>The weather</strong> gets worse as the night goes on. Each gust of wind draws your fire's light in for a moment, and rain hides the sound of their steps.</li>
+                <li><strong>They are not all alike.</strong> A small one is quick, and one steady look sends it back.</li>
+            </ul>
+            <h3 class="nm-sub">Controls</h3>
+            <dl class="nm-keys nm-for-keys">
+                <dt>Look</dt>
+                <dd>Move the mouse, or use the arrow keys</dd>
+                <dt>Add a log</dt>
+                <dd>Face the fire and hold Space or the mouse button</dd>
+                <dt>Throw a stick</dt>
+                <dd>E or the right mouse button, where you are looking</dd>
+                <dt>Light a flare</dt>
+                <dd>F</dd>
+                <dt>Look behind</dt>
+                <dd>B</dd>
+                <dt>Zoom</dt>
+                <dd>The plus and minus keys, or the mouse wheel</dd>
+                <dt>Sound</dt>
+                <dd>M turns it off or on</dd>
+                <dt>Pause</dt>
+                <dd>Escape</dd>
+            </dl>
+            <dl class="nm-keys nm-for-touch">
+                <dt>Look</dt>
+                <dd>Drag a finger across the picture</dd>
+                <dt>Add a log</dt>
+                <dd>Face the fire and hold the Fire button</dd>
+                <dt>Throw a stick</dt>
+                <dd>The Throw button, where you are looking</dd>
+                <dt>Light a flare</dt>
+                <dd>The Flare button</dd>
+                <dt>Look behind</dt>
+                <dd>The Behind button</dd>
+                <dt>Zoom</dt>
+                <dd>Pinch with two fingers</dd>
+                <dt>Sound</dt>
+                <dd>The speaker button at the top</dd>
+                <dt>Pause</dt>
+                <dd>The button in the top corner</dd>
+            </dl>
+            <div class="nm-foot">
+                <button id="help-done-btn" class="nm-primary" type="button">Done</button>
+            </div>
         </div>
     </div>
 

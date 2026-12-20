@@ -92,6 +92,13 @@ describe('main.js, booted without a browser', () => {
         expect(`the board has one button saying "${words}": ${found.length === 1}`).toBe(`the board has one button saying "${words}": true`);
         found[0].click();
     };
+    /** Begin a night with the sound off, as a visitor does: the row under
+     *  the button, then the button. */
+    const beginSilent = () => {
+        dom.el('sound-none').checked = true;
+        fire(dom.el('sound-none'), 'change');
+        dom.el('begin-btn').click();
+    };
     /** Tell the page its tab is hidden, or back. */
     const hideTab = (hidden) => {
         dom.documentStub.hidden = hidden;
@@ -122,7 +129,12 @@ describe('main.js, booted without a browser', () => {
         expect(state.night).toBe(null);
         // Only the welcome is up, and the picture is not blacked out.
         expect(state.card).toBe('welcome');
-        for (const other of ['settings-card', 'end-card']) expect(dom.el(other).classList.contains('hidden')).toBe(true);
+        for (const other of ['settings-card', 'help-card', 'end-card']) expect(dom.el(other).classList.contains('hidden')).toBe(true);
+        // The visitor is on the one button, and the row under it says
+        // speakers: nothing has to be chosen to begin.
+        expect(dom.el('begin-btn').focused).toBe(true);
+        expect(state.soundChosen).toBe('speakers');
+        expect(dom.el('sound-speakers').checked).toBe(true);
         expect(dom.el('veil').classList.contains('is-down')).toBe(false);
         // A first visit: the gentlest night, and nobody is welcomed back.
         expect(state.level).toBe('easy');
@@ -144,7 +156,7 @@ describe('main.js, booted without a browser', () => {
 
     test('NOBODY IS OUT THERE AS A NIGHT BEGINS: not behind the card, and not at dusk', async () => {
         await boot();
-        dom.el('begin-silent-btn').click();
+        beginSilent();
         const night = main.getState().night;
         expect(night.figures).toEqual([]);
         expect(main.getState().figures).toBe(0);
@@ -276,12 +288,12 @@ describe('main.js, booted without a browser', () => {
 
     // ---- The sound (N2) -----------------------------------------------------
 
-    test('A VISITOR HEARS NOTHING UNTIL THEY ASK: no audio context behind the card, and none at all for "Begin without sound"', async () => {
+    test('A VISITOR HEARS NOTHING UNTIL THEY BEGIN: no audio context behind the card, and none at all for a night begun with the sound off', async () => {
         await boot({ search: '?board&listen=headphones' });
         key('keydown', 'ArrowRight');
         tick(120);
         expect(dom.audio.contexts).toHaveLength(0);
-        dom.el('begin-silent-btn').click();
+        beginSilent();
         key('keydown', 'ArrowRight');
         tick(240);
         expect(main.getState().phase).toBe('playing');
@@ -543,27 +555,36 @@ describe('the page', () => {
             const card = html.slice(from, html.indexOf('<!--', from + 1) > 0 ? html.indexOf('<!--', from + 1) : undefined);
             expect(card).toMatch(new RegExp(`^<div id="${name}-card" class="nm-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="${name}-title" aria-describedby="${name}-\\w+">`));
             expect(card).toContain(`id="${name}-title"`);
-            expect(card.match(/class="nm-primary"/g)).toHaveLength(1);
+            expect(card.match(/class="nm-primary[ "]/g)).toHaveLength(1);
             expect(card).toMatch(new RegExp(`<a id="${name}-home-link" class="nm-link" href="/">`));
             for (const button of card.match(/<button[^>]*>/g)) expect(button).toContain('type="button"');
         }
     });
 
-    test('WHAT THE TWO LIGHTS DO, AND WHAT A VISITOR CAN DO WITH THEM, is behind one tap on the welcome card and on the pause card, the same ten lines', async () => {
+    test('HOW TO PLAY IS A CARD OF ITS OWN: what the two lights do, what the night does and every control, written once', async () => {
         const look = await import('../www/nightmare/js/look.js');
+        const css = (await readFile(new URL('../www/nightmare/css/experience.css', import.meta.url), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
         // Steve, 2026-12-13, after two milestones of play: "the figures
         // can't advance if I shine a flashlight on them, but what does the
         // fire do? What happens if the fire goes out?" And later that day,
         // after whole nights: "There just isn't much for the user to do."
-        // AND ON 2026-12-20: "The welcome card text is way too long and
-        // verbose. Could we please collapse some of the text into a
-        // collapsible section". Five of these lines stood open on the
-        // welcome card. Now all of them are folded away on both.
+        // On 2026-12-20: "The welcome card text is way too long and
+        // verbose", so the list was folded away on the welcome and on the
+        // pause, word for word twice. AND LATER THAT DAY: "Maybe we create
+        // a separate help/how-to-play card that the welcome card can link
+        // to? This would free up some space in the welcome card."
         const lines = (card) => [...card.matchAll(/<li><strong>([^<]+)<\/strong>([^<]+)<\/li>/g)].map((m) => `${m[1]}${m[2]}`);
-        const welcome = html.slice(html.indexOf('<div id="welcome-card"'), html.indexOf('<div id="pause-card"'));
-        const pause = html.slice(html.indexOf('<div id="pause-card"'), html.indexOf('<div id="settings-card"'));
-        const all = lines(pause);
-        expect(all).toHaveLength(10);
+        const from = html.indexOf('<div id="help-card"');
+        expect(from).toBeGreaterThan(0);
+        const help = html.slice(from, html.indexOf('<!--', from + 1));
+        expect(help).toMatch(/^<div id="help-card" class="nm-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="help-title" aria-describedby="help-words">/);
+        expect(help).toContain('<h2 id="help-title" class="nm-title">How to play</h2>');
+        // THE WHOLE NIGHT IS ITS FIRST SENTENCE, for a visitor who reads one.
+        expect(help).toContain('<p id="help-words" class="nm-premise">Keep your light on them, keep your fire fed, and stay until morning.</p>');
+        expect(help.indexOf('id="help-words"')).toBeLessThan(help.indexOf('<ul'));
+
+        const all = lines(help);
+        expect(all).toHaveLength(9);
         // What the flashlight does, and what keeping it there does.
         expect(all[0]).toBe('Your flashlight stops the one it is pointed at. Keep it on one and it gives up and goes back to the trees for a while.');
         expect(all[1]).toBe('Your fire stops all of them at the edge of its light, even the ones behind you, until something knocks.');
@@ -572,60 +593,94 @@ describe('the page', () => {
         expect(all[3]).toBe('A burning stick thrown from the fire holds them back wherever it lands, for a while. It costs a little of your fire.');
         // The flare, what it does, and that there are not many.
         expect(all[4]).toBe('A flare stops every one of them, and as it dies they run back to the trees. You have very few.');
-        // Then the weather, how to find them, that they are not all alike,
-        // and every control.
-        expect(all[5]).toMatch(/^The weather gets worse as the night goes on\. .*gust of wind draws your fire's light in.*rain hides the sound of their steps\.$/);
+        // Then the night: how to find them, the knock, the weather, and
+        // that they are not all alike.
+        expect(all[5]).toMatch(/^Listen\. Every step they take is a crunch in the leaves.* Some sounds are only an owl\.$/);
         expect(all[6]).toBe('A knock on wood draws your fire down for a moment, and each of them takes a step in the dark. One of them stands off in the trees and keeps knocking. Find it and keep your light on it.');
-        expect(all[7]).toMatch(/^Listen\. Every step they take is a crunch in the leaves.* Some sounds are only an owl\.$/);
+        expect(all[7]).toMatch(/^The weather gets worse as the night goes on\. .*gust of wind draws your fire's light in.*rain hides the sound of their steps\.$/);
         expect(all[8]).toBe('They are not all alike. A small one is quick, and one steady look sends it back.');
-        expect(all[9]).toBe('Controls. Face the fire and hold Space or the mouse button to add a log. Press E or the right mouse button to throw a burning stick where you are looking. Press F to light a flare, B to look behind you, and M to turn the sound off or on. On a phone, each has a button. To zoom, use the plus and minus keys, the mouse wheel, or a pinch with two fingers.');
-        expect(pause).toMatch(/<details class="nm-details">\s*<summary>How this works<\/summary>/);
+        // Under three small headings, the lights first.
+        expect([...help.matchAll(/<h3 class="nm-sub">([^<]+)<\/h3>/g)].map((m) => m[1])).toEqual(['Your lights', 'The night', 'Controls']);
+        expect(lines(help.slice(0, help.indexOf('>The night<')))).toEqual(all.slice(0, 5));
 
-        // THE WELCOME HAS THE SAME TEN, WORD FOR WORD, AND SHUT. A real
-        // <details>, as the pause card's is, so the keys, the focus and
-        // whether it is open are the browser's.
-        expect(lines(welcome)).toEqual(all);
-        const fold = welcome.match(/<details id="welcome-how" class="nm-details">\s*<summary>How this works<\/summary>\s*<ul class="nm-how">[\s\S]*?<\/ul>\s*<\/details>/);
-        expect(fold).not.toBeNull();
-        expect(lines(fold[0])).toEqual(all);
-        expect(welcome).not.toMatch(/<details[^>]*\bopen\b/);
-        expect(pause).not.toMatch(/<details[^>]*\bopen\b/);
-        expect(welcome.match(/<details/g)).toHaveLength(1);
-        // After the premise and before anything to press.
-        expect(welcome.indexOf('<details')).toBeGreaterThan(welcome.indexOf('id="welcome-premise"'));
-        expect(welcome.indexOf('<details')).toBeLessThan(welcome.indexOf('<button'));
-        // Space on its summary opens it, and is not the fire's (look.js).
-        expect(look.pressable({ tagName: 'SUMMARY' })).toBe(true);
-        expect(look.keyBelongsElsewhere({ tagName: 'SUMMARY', getAttribute: () => null }, 'act')).toBe(true);
-
-        // WHAT IS LEFT TO READ BEFORE A NIGHT CAN BEGIN IS SHORT: well under
-        // half of what the card was, which had these five lines open on it.
-        const words = (text) => text.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length;
-        const open = words(welcome.replace(fold[0], ''));
-        const folded = words(fold[0]);
-        const wasOpen = all.slice(0, 5).join(' ').split(/\s+/).length;
-        expect(folded).toBeGreaterThan(200);
-        expect(open).toBeLessThan(125);
-        expect(open).toBeLessThan((open + wasOpen) * 0.6);
-        // And the premise is three short sentences.
-        const premise = welcome.match(/<p id="welcome-premise" class="nm-premise">([^<]+)<\/p>/)[1];
-        expect(premise).toBe('Something in the trees would like to come closer, and it cannot move while there is light on it. You have a flashlight and a fire. Stay until morning.');
-
-        // No line of it has an em-dash or a semicolon, as everywhere, and
-        // none of them names what is out there.
-        for (const line of all) {
-            expect(line).not.toMatch(/[—;]/);
-            expect(line).not.toMatch(/figure|watcher|monster|creature|statue/i);
-        }
+        // THE CONTROLS ARE A TABLE TO GLANCE AT, and there are two of it:
+        // the keys, and what a thumb has on a touch screen. The same eight
+        // things to do, in the same order.
+        const table = (name) => {
+            const block = help.match(new RegExp(`<dl class="nm-keys ${name}">([\\s\\S]*?)</dl>`));
+            expect(`${name}: ${block !== null}`).toBe(`${name}: true`);
+            return [...block[1].matchAll(/<dt>([^<]+)<\/dt>\s*<dd>([^<]+)<\/dd>/g)].map((m) => [m[1], m[2]]);
+        };
+        const keys = table('nm-for-keys');
+        const touch = table('nm-for-touch');
+        expect(keys).toEqual([
+            ['Look', 'Move the mouse, or use the arrow keys'],
+            ['Add a log', 'Face the fire and hold Space or the mouse button'],
+            ['Throw a stick', 'E or the right mouse button, where you are looking'],
+            ['Light a flare', 'F'],
+            ['Look behind', 'B'],
+            ['Zoom', 'The plus and minus keys, or the mouse wheel'],
+            ['Sound', 'M turns it off or on'],
+            ['Pause', 'Escape']
+        ]);
+        expect(touch.map(([what]) => what)).toEqual(keys.map(([what]) => what));
+        expect(help.match(/<dl /g)).toHaveLength(2);
         // What the card says the keys are is what the keys are.
-        expect(look.pressOf('KeyE')).toBe('brand');
-        expect(look.pressOf('KeyB')).toBe('behind');
-        expect(look.pressOf('KeyF')).toBe('flare');
+        expect(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].map(look.keyOf)).toEqual(['left', 'right', 'up', 'down']);
         expect(look.keyOf('Space')).toBe('act');
+        expect(look.pressOf('KeyE')).toBe('brand');
+        expect(look.pressOf('KeyF')).toBe('flare');
+        expect(look.pressOf('KeyB')).toBe('behind');
         // The zoom's too: plus and minus, on the row and on the number pad.
         expect(['Equal', 'NumpadAdd'].map(look.zoomKeyOf)).toEqual([1, 1]);
         expect(['Minus', 'NumpadSubtract'].map(look.zoomKeyOf)).toEqual([-1, -1]);
         expect(CONFIG.lens.zoom.max).toBeGreaterThan(1);
+        // And each thumb's button is called what is written on it.
+        const thumbs = html.slice(html.indexOf('<div class="nm-thumbs">'), html.indexOf('<p id="look-hint"'));
+        const how = Object.fromEntries(touch);
+        for (const [what, name] of [['Add a log', 'Fire'], ['Throw a stick', 'Throw'], ['Light a flare', 'Flare'], ['Look behind', 'Behind']]) {
+            expect(thumbs).toContain(`>${name}<`);
+            expect(how[what]).toMatch(new RegExp(`\\b[Tt]he ${name} button\\b`));
+        }
+        expect(how.Zoom).toBe('Pinch with two fingers');
+        // ONE TABLE OR THE OTHER is drawn, never both and never neither:
+        // the page marks a touch screen on its body (js/main.js).
+        expect(css).toMatch(/\.nm-for-touch,\s*\.is-touch \.nm-for-keys \{\s*display: none;\s*\}/);
+        expect(css).toMatch(/\.is-touch \.nm-for-touch \{\s*display: grid;\s*\}/);
+        const source = await readFile(new URL('../www/nightmare/js/main.js', import.meta.url), 'utf8');
+        expect(source).toContain("document.body.classList.add('is-touch')");
+
+        // ONE WAY OUT, AND IT IS THE CARD'S FOOT, in view however long the
+        // card and however short the screen: a phone has no Escape.
+        expect(help).toMatch(/^<div id="help-card"[^>]*>\s*<div class="nm-card nm-long">/);
+        expect(help.match(/class="nm-primary[ "]/g)).toHaveLength(1);
+        const buttons = help.match(/<button[^>]*>/g);
+        expect(buttons).toEqual(['<button id="help-done-btn" class="nm-primary" type="button">']);
+        expect(help).toMatch(/<div class="nm-foot">\s*<button id="help-done-btn" class="nm-primary" type="button">Done<\/button>\s*<\/div>\s*<\/div>\s*<\/div>\s*$/);
+        const foot = css.slice(css.indexOf('\n.nm-foot {'), css.indexOf('}', css.indexOf('\n.nm-foot {')));
+        expect(foot).toMatch(/position: sticky;\s*bottom: 0;/);
+        // Solid, so what scrolls under it is not read through it.
+        expect(foot).toContain('background: var(--nm-card-solid);');
+        expect(css).toMatch(/--nm-card-solid: #[0-9a-f]{6};/);
+
+        // THE WELCOME AND THE PAUSE HAVE NONE OF IT, only the way to it, so
+        // the words are written once. Nothing folds open on either: a list
+        // that opened on the welcome pushed its buttons a screen down.
+        const welcome = html.slice(html.indexOf('<div id="welcome-card"'), html.indexOf('<div id="pause-card"'));
+        const pause = html.slice(html.indexOf('<div id="pause-card"'), html.indexOf('<div id="settings-card"'));
+        for (const [name, card] of [['welcome', welcome], ['pause', pause]]) {
+            expect(lines(card)).toEqual([]);
+            expect(card).not.toMatch(/<details|<summary|<dl|nm-how/);
+            expect(card).toContain(`<button id="${name}-help-btn" class="nm-plain" type="button">How to play</button>`);
+        }
+        expect(html.match(/<details/g)).toBeNull();
+
+        // No line of it has an em-dash or a semicolon, as everywhere, and
+        // none of them names what is out there.
+        for (const line of [...all, ...keys.flat(), ...touch.flat()]) {
+            expect(line).not.toMatch(/[—;]/);
+            expect(line).not.toMatch(/figure|watcher|monster|creature|statue/i);
+        }
     });
 
     test('THE RING ON ONE OF THEM is the dial\'s own mark, smaller and with no disc, and the thumbs have a button to throw', async () => {
@@ -675,12 +730,34 @@ describe('the page', () => {
         expect(html).toMatch(/<p id="status-line" class="sr-only" role="status" aria-live="polite"><\/p>/);
     });
 
-    test('the settings are a dialog too, with one way out and nothing in them that does nothing yet', () => {
+    test('the settings are a dialog too, with one way out, the brightness, and nothing in them that does nothing yet', async () => {
         const from = html.indexOf('<div id="settings-card"');
         const card = html.slice(from, html.indexOf('<!--', from + 1));
         expect(card).toMatch(/^<div id="settings-card" class="nm-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">/);
-        expect(card.match(/class="nm-primary"/g)).toHaveLength(1);
-        expect(card).toMatch(/<button id="settings-done-btn" class="nm-primary" type="button">Done<\/button>/);
+        expect(card.match(/class="nm-primary[ "]/g)).toHaveLength(1);
+        // Done is the card's foot, as the help's is, and the last thing in it.
+        expect(card).toMatch(/^<div id="settings-card"[^>]*>\s*<div class="nm-card nm-long">/);
+        expect(card).toMatch(/<div class="nm-foot">\s*<button id="settings-done-btn" class="nm-primary" type="button">Done<\/button>\s*<\/div>\s*<\/div>\s*<\/div>\s*$/);
+        // THE BRIGHTNESS IS HERE, AND FIRST (2026-12-20). It was on the
+        // welcome card, above the buttons. The slider has a name and says
+        // what it is for.
+        expect(card).toMatch(/<label for="brightness" class="nm-label">Brightness<\/label>/);
+        expect(card).toMatch(/<input id="brightness" class="nm-slider" type="range"[^>]*aria-describedby="brightness-help">/);
+        expect(card).toContain('<p id="brightness-help" class="nm-help">Raise this until you can just make out the trees against the sky.</p>');
+        expect(card.indexOf('id="brightness"')).toBeLessThan(card.indexOf('id="volume"'));
+        // WHILE IT IS MOVED EVERYTHING ELSE ON THE CARD GOES CLEAR, and its
+        // own box is the one thing that does not: the box has a name of
+        // its own, and the stylesheet spares that name and no other. (The
+        // card has three boxes of the one kind. Sparing the kind would
+        // leave the volume and the look speed up over the night too.)
+        expect(card.match(/class="nm-field[ "]/g)).toHaveLength(3);
+        expect(card.match(/class="nm-field nm-bright"/g)).toHaveLength(1);
+        expect(card).toMatch(/<div class="nm-field nm-bright">\s*<label for="brightness"/);
+        const own = (await readFile(new URL('../www/nightmare/css/experience.css', import.meta.url), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
+        expect(own).toMatch(/\.nm-dialog\.is-checking \.nm-card > :not\(\.nm-bright\) \{\s*opacity: 0\.05;/);
+        expect(own).not.toMatch(/:not\(\.nm-field\)/);
+        const source = await readFile(new URL('../www/nightmare/js/main.js', import.meta.url), 'utf8');
+        expect(source).toContain("el['settings-card'].classList.toggle('is-checking', checking)");
         for (const button of card.match(/<button[^>]*>/g)) expect(button).toContain('type="button"');
         // Every control has its name, said in words.
         expect(card).toMatch(/<label for="look-speed" class="nm-label">Look speed<\/label>/);
@@ -804,11 +881,14 @@ describe('the page', () => {
         expect(html.indexOf('id="veil"')).toBeLessThan(html.indexOf('id="welcome-card"'));
     });
 
-    test('THREE NIGHTS TO CHOOSE FROM, as real radio buttons in a named group, the gentlest chosen', () => {
+    test('THREE NIGHTS AND THREE WAYS TO LISTEN, each a named group of real radio buttons, under the button and already chosen', () => {
         const card = html.slice(html.indexOf('<div id="welcome-card"'), html.indexOf('<div id="pause-card"'));
-        expect(card).toMatch(/<div class="nm-group" role="radiogroup" aria-labelledby="level-label" aria-describedby="level-help">/);
+        const row = (name) => [...card.matchAll(new RegExp(`<label class="nm-level"><input id="${name}-(\\w+)" type="radio" name="${name}" value="(\\w+)"( checked)?><span>(\\w+)</span></label>`, 'g'))]
+            .map((m) => [m[1], m[2], Boolean(m[3]), m[4]]);
+        // The night, the gentlest chosen.
+        expect(card).toMatch(/<div class="nm-option" role="radiogroup" aria-labelledby="level-label" aria-describedby="level-help">/);
         expect(card).toContain('<p id="level-label" class="nm-label">Difficulty</p>');
-        const radios = [...card.matchAll(/<label class="nm-level"><input id="level-(\w+)" type="radio" name="level" value="(\w+)"( checked)?><span>(\w+)<\/span><\/label>/g)].map((m) => [m[1], m[2], Boolean(m[3]), m[4]]);
+        const radios = row('level');
         expect(radios).toEqual([
             ['easy', 'easy', true, 'Easy'],
             ['medium', 'medium', false, 'Medium'],
@@ -817,38 +897,79 @@ describe('the page', () => {
         // The names and the first night's note are the config's own.
         expect(radios.map((radio) => radio[3])).toEqual(Object.values(CONFIG.levels).map((level) => level.name));
         expect(card).toContain(`<p id="level-help" class="nm-help">${CONFIG.levels.easy.note}</p>`);
-        // It is not the brightness check's field: choosing a night does not
-        // take the card away.
-        expect(card.match(/class="nm-field"/g)).toHaveLength(1);
-        // And it is chosen before the buttons that begin.
-        expect(card.indexOf('level-hard')).toBeLessThan(card.indexOf('begin-headphones-btn'));
+        // HOW TO LISTEN, which was three buttons to begin with. Speakers
+        // are chosen: sound placed left and right is right for headphones
+        // too, and sound placed all round is wrong for speakers.
+        expect(card).toMatch(/<div class="nm-option" role="radiogroup" aria-labelledby="sound-label" aria-describedby="sound-help">/);
+        expect(card).toContain('<p id="sound-label" class="nm-label">Sound</p>');
+        expect(row('sound')).toEqual([
+            ['speakers', 'speakers', true, 'Speakers'],
+            ['headphones', 'headphones', false, 'Headphones'],
+            ['none', 'none', false, 'Off']
+        ]);
+        // The host's suggestion is said where it can be taken.
+        expect(card).toContain('<p id="sound-help" class="nm-help">We suggest headphones, a dark room, and a little courage.</p>');
+        expect(card.match(/role="radiogroup"/g)).toHaveLength(2);
+        // BOTH ARE UNDER THE BUTTON. Nothing has to be read to begin. (And
+        // the button is there: a thing that is missing is "before"
+        // everything, by the arithmetic of a search.)
+        expect(card.indexOf('id="begin-btn"')).toBeGreaterThan(0);
+        expect(card.indexOf('id="begin-btn"')).toBeLessThan(card.indexOf('role="radiogroup"'));
+        expect(card.indexOf('id="level-easy"')).toBeLessThan(card.indexOf('id="sound-speakers"'));
+        // Neither is a box that takes the card away when it is touched, as
+        // the brightness check's is: that is in the settings now.
+        expect(card).not.toContain('nm-field');
     });
 
-    test('THE WELCOME SAYS WHAT IT IS BEFORE ANYTHING IS HEARD: the premise, the warning, and three ways to begin', () => {
+    test('THE WELCOME IS THE PREMISE, THE WARNING AND ONE BUTTON, in that order, with everything else under the button', () => {
+        // Steve, 2026-12-20: "On short screens the primary button is below
+        // the fold - which is not ideal", and "we need to assume that any
+        // user that shows up to play has a very short attention span and
+        // we need to make things as easy as possible."
         const card = html.slice(html.indexOf('<div id="welcome-card"'), html.indexOf('<div id="pause-card"'));
-        expect(card).toContain('Something in the trees would like to come closer, and it cannot move while there is light on it.');
-        expect(card).toContain('This one is meant to be frightening.');
-        const buttons = [...card.matchAll(/<button id="([\w-]+)"[^>]*>([^<]+)<\/button>/g)].map((m) => [m[1], m[2]]);
+        expect(card).toContain('<p id="welcome-premise" class="nm-premise">Something in the trees would like to come closer, and it cannot move while there is light on it. You have a flashlight and a fire. Stay until morning.</p>');
+        const buttons = [...card.matchAll(/<button id="([\w-]+)" class="([^"]+)"[^>]*>([^<]+)<\/button>/g)].map((m) => [m[1], m[2], m[3]]);
         expect(buttons).toEqual([
-            ['begin-headphones-btn', 'Begin with headphones'],
-            ['begin-speakers-btn', 'Begin with speakers'],
-            ['begin-silent-btn', 'Begin without sound'],
-            ['welcome-settings-btn', 'Settings']
+            ['begin-btn', 'nm-primary nm-begin', 'Begin'],
+            ['welcome-help-btn', 'nm-plain', 'How to play'],
+            ['welcome-settings-btn', 'nm-plain', 'Settings']
         ]);
-        // The warning is read before the buttons are reached.
-        expect(card.indexOf('meant to be frightening')).toBeLessThan(card.indexOf('begin-headphones-btn'));
-        // IT SAYS THERE IS LIGHTNING, before there is any (PRD 12): a
-        // visitor who should not see flashes has to know from this card.
-        expect(card).toContain('Expect darkness, sudden sounds, a thunderstorm with lightning, and things that stand very still.');
-        expect(card.indexOf('thunderstorm with lightning')).toBeLessThan(card.indexOf('begin-headphones-btn'));
+        // IT SAYS THERE WILL BE SOUND AND LIGHTNING BEFORE THERE IS ANY
+        // (PRD 8.2 and 12): a visitor who should not see flashes, or who
+        // is somewhere quiet, has to know before the button and not after.
+        expect(card).toContain('<p class="nm-note">This one is meant to frighten. Expect darkness, sudden sounds, and lightning.</p>');
+        expect(card.indexOf('class="nm-note"')).toBeLessThan(card.indexOf('id="begin-btn"'));
         expect(card).not.toContain('still on the way');
+
+        // WHAT STANDS BETWEEN A VISITOR AND THE BUTTON: an eyebrow, the
+        // title, the premise and the warning. Under sixty words, nothing
+        // to press, nothing to choose and nothing to open. (It was those,
+        // a folded list, a slider in a box and three nights in a box.)
+        const before = card.slice(0, card.indexOf('<button id="begin-btn"'));
+        expect(before).not.toMatch(/<(input|button|a|select|details|summary|label)\b/);
+        const words = before.replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean);
+        expect(words.length).toBeGreaterThan(30);
+        expect(words.length).toBeLessThan(60);
+        // Nobody is welcomed back until the script knows they have been
+        // here, and when they are it is one line.
+        expect(before).toContain('<p id="welcome-best" class="nm-best hidden"></p>');
+        // The brightness is not here at all.
+        expect(card).not.toMatch(/brightness/i);
+
+        // UNDER EVERYTHING, THREE QUIET WAYS OUT ON ONE LINE: how to play,
+        // the settings, and home. The pause card ends the same way.
+        const pause = html.slice(html.indexOf('<div id="pause-card"'), html.indexOf('<div id="settings-card"'));
+        for (const [name, from] of [['welcome', card], ['pause', pause]]) {
+            expect(from).toMatch(new RegExp(`<div class="nm-more">\\s*<button id="${name}-help-btn" class="nm-plain" type="button">How to play</button>\\s*<button id="${name}-settings-btn" class="nm-plain" type="button">Settings</button>\\s*<a id="${name}-home-link" class="nm-link" href="/">Back to SceneXP</a>\\s*</div>`));
+            expect(from.indexOf('class="nm-more"')).toBeGreaterThan(from.lastIndexOf('class="nm-actions'));
+        }
+        expect([...pause.matchAll(/<button id="([\w-]+)" class="([^"]+)"[^>]*>([^<]+)<\/button>/g)].map((m) => [m[1], m[2], m[3]])).toEqual([
+            ['resume-btn', 'nm-primary', 'Resume'],
+            ['restart-btn', 'nm-quiet', 'Start over'],
+            ['pause-help-btn', 'nm-plain', 'How to play'],
+            ['pause-settings-btn', 'nm-plain', 'Settings']
+        ]);
         expect(card).toContain('<p class="nm-help">You have found this one early, and it is still being built.</p>');
-        // Nobody is welcomed back until the script knows they have been here.
-        expect(card).toContain('<p id="welcome-best" class="nm-best hidden"></p>');
-        // The slider has a name and says what it is for.
-        expect(card).toMatch(/<label for="brightness" class="nm-label">Brightness<\/label>/);
-        expect(card).toMatch(/<input id="brightness" class="nm-slider" type="range"[^>]*aria-describedby="brightness-help">/);
-        expect(card).toContain('Raise this until you can just make out the trees against the sky.');
     });
 
     test('the page\'s own words keep the house style', () => {

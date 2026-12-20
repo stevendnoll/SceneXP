@@ -3,9 +3,7 @@
  * main.js - the page's orchestrator.
  *
  * A WHOLE NIGHT CAN BE PLAYED, WON AND LOST (TASKS N4). A visitor meets the
- * welcome card over the camp in the last light, sets the brightness, picks
- * one of three nights, and begins one of three ways: with headphones, with
- * speakers, or without sound. Then dusk, where they learn to look round and
+ * welcome card over the camp in the last light and presses Begin. Then dusk, where they learn to look round and
  * to feed the fire, then the dark, a knock from far off, and something
  * walking in the leaves behind them. From ten in the evening to six in the
  * morning more of them come. If one reaches the seat the picture goes to
@@ -71,11 +69,20 @@
  * FOUR THINGS STOP THE NIGHT, AND ONE CARD SAYS SO: the pause button,
  * Escape, letting the mouse go, and leaving the tab. A paused night makes
  * no sound and does not move. The card says what hour it is, and leads to
- * the settings.
+ * the settings and to how to play.
  *
- * NOTHING MAKES A SOUND UNTIL A BUTTON THAT SAYS IT WILL IS PRESSED (PRD
- * 8.2). No audio context exists before that, and "Begin without sound"
- * never makes one.
+ * ONE BUTTON BEGINS A NIGHT, AND NOTHING HAS TO BE CHOSEN FIRST (Steve,
+ * 2026-12-20: "we need to assume that any user that shows up to play has a
+ * very short attention span and we need to make things as easy as
+ * possible"). It was three buttons, one for each way to listen. Now what
+ * can be chosen is under the button and already chosen: the night
+ * (`setLevel`) and the sound (`setSound`: speakers, headphones, or off).
+ * How to play is a card of its own and so are the settings, each opened
+ * from the welcome or from the pause and closed back to it (`openSide`).
+ *
+ * NOTHING MAKES A SOUND UNTIL BEGIN IS PRESSED (PRD 8.2). No audio context
+ * exists before that, the card says above the button that there will be
+ * sound, and a night begun with the sound off never makes one.
  *
  * ON A LOCAL ADDRESS the proofs are still here: `?proof=1` to `6` holds one
  * of the look proof's frames with the view free, `?board` is the sound
@@ -141,8 +148,8 @@ const state = {
     // card). On a local address holding a proof frame or the sound board it
     // is 'looking'.
     phase: 'loading',
-    // The card that is up ('welcome', 'pause', 'settings', 'end') or null,
-    // and the card the settings go back to.
+    // The card that is up ('welcome', 'pause', 'settings', 'help', 'end')
+    // or null, and the card that the settings or the help go back to.
     card: null,
     back: null,
     // The night chosen, and what is kept between visits (store.js).
@@ -170,10 +177,13 @@ const state = {
     noticeFor: 0,
     motes: 0,
     embers: 0,
-    // How the visitor chose to listen, whether the brightness check is
+    // How this night is being listened to, whether the brightness check is
     // showing, and when on the page's clock the night was paused and the
     // status line last spoke.
     mode: 'none',
+    // What the welcome's sound row says the next night begins with: one of
+    // `SOUNDS`. Speakers on every visit, and never kept (store.js).
+    sound: 'speakers',
     // The way to listen that the sound button comes back to.
     listen: 'speakers',
     checking: false,
@@ -297,15 +307,24 @@ function lostQuiet() {
 
 /** Each card, the element it is, and the button a visitor is put on. */
 const CARDS = [
-    ['welcome', 'welcome-card', 'begin-headphones-btn'],
+    ['welcome', 'welcome-card', 'begin-btn'],
     ['pause', 'pause-card', 'resume-btn'],
     ['settings', 'settings-card', 'settings-done-btn'],
+    ['help', 'help-card', 'help-done-btn'],
     ['end', 'end-card', 'again-btn']
 ];
 
-/** Show one card, or none: 'welcome', 'pause', 'settings', 'end' or null.
- *  `focus` is the id of the control to be put on, when it is not the
- *  card's own first. */
+/** The two cards opened from another and closed back to it. */
+const SIDE_CARDS = ['settings', 'help'];
+
+/** The ways to listen that the welcome offers: the two with sound, and
+ *  none at all. */
+const SOUNDS = ['speakers', 'headphones', 'none'];
+
+/** Show one card, or none: 'welcome', 'pause', 'settings', 'help', 'end' or
+ *  null.
+ *  `focus` is the id of the control to be put on, when it is not the card's
+ *  own first. */
 function showCard(name, focus = null) {
     state.card = name;
     for (const [key, id, button] of CARDS) {
@@ -783,11 +802,11 @@ function startNight() {
     last = performance.now();
 }
 
-/** Begin, listening one of the three ways. The press is the gesture a
+/** Begin, listening the way the sound row says. The press is the gesture a
  *  browser needs before it will make a sound. */
-function begin(mode) {
+function begin() {
     if (state.phase !== 'welcome' || state.card !== 'welcome') return;
-    setChecking(false);
+    const mode = state.sound;
     if (mode !== 'none') state.listen = mode;
     state.mode = mode;
     audio.setMode(mode);
@@ -995,11 +1014,15 @@ function applySettings() {
 }
 
 /** The welcome card as this visitor finds it: the night they chose last,
- *  what that night is like, and their longest one so far. */
+ *  what that night is like, their longest one so far, and how they have
+ *  said they will listen. */
 function refreshWelcome() {
     const L = levelOf(rules, state.level);
     for (const level of LEVELS) {
         if (el[`level-${level}`]) el[`level-${level}`].checked = level === state.level;
+    }
+    for (const sound of SOUNDS) {
+        if (el[`sound-${sound}`]) el[`sound-${sound}`].checked = sound === state.sound;
     }
     setText('level-help', L.note);
     setText('welcome-best', welcomeWords(store.bests()[state.level], L.name, rules.words.welcome, rules.arc.clock.to), true);
@@ -1015,6 +1038,14 @@ function setLevel(level) {
     refreshWelcome();
 }
 
+/** Choose how the next night is listened to: with speakers, with
+ *  headphones, or not at all. For this visit only. */
+function setSound(sound) {
+    if (!SOUNDS.includes(sound) || state.phase !== 'welcome') return;
+    state.sound = sound;
+    refreshWelcome();
+}
+
 /** The volume as the card shows it and as the slider says it: "55%", and
  *  not "0.55". */
 function showVolume() {
@@ -1026,6 +1057,7 @@ function showVolume() {
 /** The settings card's controls, as the settings stand. */
 function syncSettingsCard() {
     const S = state.settings;
+    if (el.brightness) el.brightness.value = String(qa.brightness !== null ? qa.brightness : S.brightness);
     if (el.volume) el.volume.value = String(S.volume);
     showVolume();
     if (el['look-speed']) el['look-speed'].value = String(S.speed);
@@ -1035,20 +1067,25 @@ function syncSettingsCard() {
     setText('forget-status', '');
 }
 
-/** The settings, from the welcome or from the pause, and back again. */
-function openSettings() {
-    if (state.card !== 'welcome' && state.card !== 'pause') return;
-    setChecking(false);
+/** The settings, or how to play ('settings', 'help'): from the welcome or
+ *  from the pause, and back again. */
+function openSide(name) {
+    if (!SIDE_CARDS.includes(name) || (state.card !== 'welcome' && state.card !== 'pause')) return;
     state.back = state.card;
-    syncSettingsCard();
-    showCard('settings');
+    if (name === 'settings') syncSettingsCard();
+    showCard(name);
 }
 
-function closeSettings() {
-    if (state.card !== 'settings') return;
+/** Back to the card it was opened from, with the focus on the button that
+ *  opened it. */
+function closeSide() {
+    if (!SIDE_CARDS.includes(state.card)) return;
+    // The night the slider was judged by does not outlast its card.
+    setChecking(false);
+    const side = state.card;
     const back = state.back || 'welcome';
     state.back = null;
-    showCard(back, `${back}-settings-btn`);
+    showCard(back, `${back}-${side}-btn`);
 }
 
 function installSettings(signal) {
@@ -1096,26 +1133,41 @@ function installSettings(signal) {
         setText('forget-status', rules.words.settings.forgot);
         refreshWelcome();
     });
-    on('settings-done-btn', 'click', closeSettings);
-    on('welcome-settings-btn', 'click', openSettings);
-    on('pause-settings-btn', 'click', openSettings);
+    for (const side of SIDE_CARDS) {
+        on(`${side}-done-btn`, 'click', closeSide);
+        on(`welcome-${side}-btn`, 'click', () => openSide(side));
+        on(`pause-${side}-btn`, 'click', () => openSide(side));
+    }
     for (const level of LEVELS) {
         on(`level-${level}`, 'change', () => { if (el[`level-${level}`].checked) setLevel(level); });
+    }
+    for (const sound of SOUNDS) {
+        on(`sound-${sound}`, 'change', () => { if (el[`sound-${sound}`].checked) setSound(sound); });
     }
 }
 
 // ---- The brightness check -------------------------------------------------------
 
-/** Show the night the slider is judged by, or the dusk again. */
+/**
+ * Show the night the slider is judged by, or put the card back.
+ *
+ * THE SLIDER IS IN THE SETTINGS (2026-12-20), which open from two places.
+ * From the welcome there is no night yet, so one with nothing lit is staged
+ * behind the card, and the dusk comes back after. From the pause the night
+ * the visitor stopped is already there, and it is the best thing to judge
+ * by: it is the one they could not see. Nothing is staged over it, and
+ * nothing of it moves.
+ */
 function setChecking(on) {
     if (checkTimer !== null) {
         clearTimeout(checkTimer);
         checkTimer = null;
     }
-    const checking = Boolean(on) && state.phase === 'welcome' && state.card === 'welcome';
+    const checking = Boolean(on) && state.card === 'settings' && (state.phase === 'welcome' || state.phase === 'paused');
     if (checking === state.checking) return;
     state.checking = checking;
-    if (el['welcome-card']) el['welcome-card'].classList.toggle('is-checking', checking);
+    if (el['settings-card']) el['settings-card'].classList.toggle('is-checking', checking);
+    if (state.phase !== 'welcome') return;
     staged = checking ? checkFrame() : welcomeFrame();
     applyFrame(staged);
 }
@@ -1378,10 +1430,11 @@ function updateStats(delta) {
 
 // ---- Init -------------------------------------------------------------------
 
-const IDS = ['game-canvas', 'veil', 'welcome-card', 'pause-card', 'settings-card', 'end-card', 'brightness',
-    'begin-headphones-btn', 'begin-speakers-btn', 'begin-silent-btn', 'welcome-best', 'welcome-settings-btn',
+const IDS = ['game-canvas', 'veil', 'welcome-card', 'pause-card', 'settings-card', 'help-card', 'end-card', 'brightness',
+    'begin-btn', 'welcome-best', 'welcome-help-btn', 'welcome-settings-btn',
     'level-easy', 'level-medium', 'level-hard', 'level-help', 'welcome-home-link',
-    'pause-words', 'resume-btn', 'restart-btn', 'pause-settings-btn', 'pause-home-link',
+    'sound-speakers', 'sound-headphones', 'sound-none', 'help-done-btn',
+    'pause-words', 'resume-btn', 'restart-btn', 'pause-help-btn', 'pause-settings-btn', 'pause-home-link',
     'volume', 'volume-value', 'sound-btn', 'look-speed', 'invert-look', 'show-cues', 'teach-again', 'forget-btn', 'forget-status', 'settings-done-btn',
     'end-eyebrow', 'end-title', 'end-words', 'end-best', 'again-btn', 'end-share-btn', 'end-share-status',
     'end-level-btn', 'end-home-link', 'pause-btn', 'act-btn', 'behind-btn', 'throw-btn', 'flare-btn'];
@@ -1493,9 +1546,7 @@ async function init() {
     installBrightness(signal);
     installSettings(signal);
     const press = (id, go) => { if (el[id]) el[id].addEventListener('click', go, { signal }); };
-    press('begin-headphones-btn', () => begin('headphones'));
-    press('begin-speakers-btn', () => begin('speakers'));
-    press('begin-silent-btn', () => begin('none'));
+    press('begin-btn', begin);
     press('pause-btn', () => setPaused(true));
     press('sound-btn', toggleSound);
     document.addEventListener('keydown', (event) => {
@@ -1514,9 +1565,10 @@ async function init() {
     });
     document.addEventListener('keydown', (event) => {
         if (event.code !== 'Escape' || event.repeat) return;
-        // Out of the settings, back to the card they were opened from.
-        if (state.card === 'settings') {
-            closeSettings();
+        // Out of the settings or the help, back to the card it was opened
+        // from.
+        if (SIDE_CARDS.includes(state.card)) {
+            closeSide();
             return;
         }
         if (state.phase === 'playing') setPaused(true);
@@ -1578,6 +1630,8 @@ export function getState() {
         view: look ? { yaw: look.state.yaw, pitch: look.state.pitch, locked: look.state.locked, zoom: look.state.zoom, zoomNow: look.state.zoomNow } : null,
         turned: state.turned,
         mode: state.mode,
+        // What the welcome's sound row says (the `sound` below is the mix).
+        soundChosen: state.sound,
         checking: state.checking,
         taught: Boolean(state.settings && state.settings.taught),
         prompt: state.prompt,
