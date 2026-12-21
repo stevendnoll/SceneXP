@@ -131,7 +131,7 @@ export const NO_QA = Object.freeze({
     play: Object.freeze({
         stare: true, kinds: true, brands: true, tremor: true, hand: true, flares: true, storm: true, calls: true,
         alarms: true, heart: true, shine: true, lean: true, lull: true,
-        falter: true, rush: true, grabs: true, burst: true, pieces: true
+        falter: true, rush: true, grabs: true, strain: true, pieces: true
     }),
     ending: null,
     // One piece of the fright, alone and a few seconds in (2026-12-20).
@@ -145,11 +145,11 @@ export const NO_QA = Object.freeze({
 
 /** The switches of config `play`, by name. */
 export const PLAY = Object.freeze(['stare', 'kinds', 'brands', 'tremor', 'hand', 'flares', 'storm', 'calls', 'alarms', 'heart', 'shine', 'lean', 'lull',
-    'falter', 'rush', 'grabs', 'burst', 'pieces']);
+    'falter', 'rush', 'grabs', 'strain', 'pieces']);
 
 /** The pieces a local address may ask a night for, alone (`?scare=`,
  *  scares.js), and `grab` for one of them at the seat in a few seconds. */
-export const SCARES = Object.freeze(['falter', 'blackout', 'silence', 'lure', 'grab']);
+export const SCARES = Object.freeze(['falter', 'blackout', 'silence', 'lure', 'pack', 'twins', 'gutter', 'grab']);
 
 const LISTEN = ['headphones', 'speakers'];
 

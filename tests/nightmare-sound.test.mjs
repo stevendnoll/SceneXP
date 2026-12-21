@@ -309,7 +309,7 @@ describe('a cue', () => {
     });
 
     test('a voice there is none of is no cue, and a bus can be named', () => {
-        expect(K.cueOf('scream', spot(5), EAR, S)).toBe(null);
+        expect(K.cueOf('yodel', spot(5), EAR, S)).toBe(null);
         expect(K.cueOf('step', spot(5), EAR, S, { bus: 'world' }).bus).toBe('world');
         expect('bus' in K.cueOf('step', spot(5), EAR, S)).toBe(false);
     });
@@ -361,7 +361,7 @@ describe('what is heard of what happens', () => {
 
     test('each thing that makes a sound has its voice, and every one of them is in the config', () => {
         expect(K.SOUNDING).toEqual([
-            'step', 'snap', 'knock', 'held', 'breath', 'pop', 'call', 'broke', 'thrown', 'landed', 'spent', 'thunder', 'flare-out', 'alarm',
+            'step', 'snap', 'knock', 'held', 'breath', 'pop', 'call', 'thrown', 'landed', 'spent', 'thunder', 'flare-out', 'alarm',
             // The fright (2026-12-20).
             'found', 'rush', 'raps', 'slam', 'burst', 'shake'
         ]);
@@ -375,7 +375,9 @@ describe('what is heard of what happens', () => {
         // And what one caught by the light can be besides a tick.
         expect(K.FOUND).toEqual(['rattle']);
         // (And, 2026-12-20, what is heard with one of them in the visitor's face.)
-        expect(K.STAGED).toEqual(['click', 'rap', 'heart', 'shriek']);
+        // (And the crack of one burning in the morning, which was every
+        // burning's until one going up in the night had a voice of its own.)
+        expect(K.STAGED).toEqual(['click', 'rap', 'heart', 'shriek', 'split']);
         expect(K.WOODS).toEqual(Object.keys(C.alarms.kinds));
         // The visitor's own: a log going on, and a flare leaving the hand.
         // (The flashlight is on from the first moment, so its switch is not
@@ -384,7 +386,9 @@ describe('what is heard of what happens', () => {
         // as it flickers, and clicks as every light goes and comes back.)
         expect(K.OWN).toEqual({
             fed: { voice: 'log', at: 'fire' }, 'flare-lit': { voice: 'flare', at: null },
-            flicker: { voice: 'fizz', at: null }, blackout: { voice: 'click', at: null }, relit: { voice: 'click', at: null }
+            flicker: { voice: 'fizz', at: null }, blackout: { voice: 'click', at: null }, relit: { voice: 'click', at: null },
+            // Each shake of one that has hold of the visitor (night.js `grab`).
+            shook: { voice: 'creak', at: null }
         });
         // And no voice is made that nothing asks for.
         const asked = [...Object.values(K.HEARD), ...K.WALKED, ...K.FOUND, ...K.WOODS, ...K.STAGED, ...Object.values(K.OWN).map((own) => own.voice)];
@@ -492,18 +496,22 @@ describe('what is heard of what happens', () => {
         expect(S.voices.rattle.bus).toBe('figures');
     });
 
-    test('WHAT A VISITOR DOES IS HEARD WHERE IT HAPPENS: a caller\'s knock, one giving up, a stick thrown, landing and going out', () => {
+    test('WHAT A VISITOR DOES IS HEARD WHERE IT HAPPENS: a caller\'s knock, one going up, a stick thrown, landing and going out', () => {
         const hearing = K.createHearing();
         const at = spot(22, 40);
         const lands = spot(8, -20, 0.2);
         const cues = K.hear(hearing, [
-            { type: 'call', at }, { type: 'broke', at }, { type: 'thrown', at: [0.3, 1, -0.4] },
+            { type: 'call', at }, { type: 'burst', at }, { type: 'thrown', at: [0.3, 1, -0.4] },
             { type: 'landed', at: lands }, { type: 'spent', at: lands }
         ], EAR, S, { time: 9, rng: still });
-        expect(cues.map((cue) => cue.voice)).toEqual(['knock', 'creak', 'toss', 'land', 'hiss']);
+        // (ONE OF THEM GOING UP, 2026-12-20's evening. It was a creak of one
+        // giving up, until none of them did.)
+        expect(cues.map((cue) => cue.voice)).toEqual(['knock', 'scream', 'toss', 'land', 'hiss']);
+        expect(cues[1].at).toEqual(at);
         expect(cues[0].at).toEqual(at);
         expect(cues[3].at).toEqual(lands);
         // The figures' are on their bus, and a stick is the world's.
+        expect(S.voices.scream.bus).toBe('figures');
         expect(S.voices.creak.bus).toBe('figures');
         for (const voice of ['toss', 'land', 'hiss', 'click']) expect(S.voices[voice].bus).toBe('world');
         // The loss's one knock is close, and theirs.
@@ -998,8 +1006,9 @@ describe('NOTHING RINGS', () => {
         // A resonant band held long is a pitch. Anything sharper than a Q
         // of 2 has died away within about a tenth of a second.
         // THE OWL IS THE ONE THAT IS MEANT TO BE A NOTE, and says so.
-        // (And, 2026-12-20, the two shrieks: wood split green, torn upward.)
-        expect(Object.keys(S.voices).filter((name) => S.voices[name].pitched)).toEqual(['owl', 'sting', 'shriek']);
+        // (And, 2026-12-20, the shrieks: wood split green, torn upward. One
+        // found close, one in the visitor's face, and one going up in flames.)
+        expect(Object.keys(S.voices).filter((name) => S.voices[name].pitched)).toEqual(['owl', 'sting', 'shriek', 'scream']);
         for (const [name, spec] of Object.entries(S.voices)) {
             if (spec.pitched) continue;
             for (const layer of spec.layers) {

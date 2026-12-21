@@ -588,6 +588,132 @@ describe('THE FACE (2026-12-20): one of them at the seat, shown three times, nea
     });
 });
 
+describe('A STRUGGLE (2026-12-20, evening): one of them has hold of the visitor, and it is shown in flashes until it is shaken off or is not', () => {
+    // The first to reach the seat used to be thrown off for the visitor,
+    // in three frames, with nothing to do but watch. Steve, of that game:
+    // "It just doesn't feel interactive enough". Now it has to be shaken
+    // off (night.js `stepGrab`), and for as long as that takes it is shown
+    // by these: when it is lit, and how near it is.
+    const A = C.ending.face;
+    const S = A.struggle;
+    const G = C.scare.grab;
+    const N_TICKS = 60 * 6;
+
+    test('NEVER THREE FLASHES IN A SECOND (PRD 12), each a moment of light with more dark than light after it', () => {
+        expect(S.every).toBeGreaterThan(1 / 3);
+        expect(S.lit).toBeLessThan(S.every / 2);
+        // Counted, over the longest a struggle can run and well past it.
+        const starts = [];
+        let was = false;
+        for (let i = 0; i <= N_TICKS; i++) {
+            const now = F.struggleAt(i / 60, G, A).lit;
+            if (now && !was) starts.push(i / 60);
+            was = now;
+        }
+        expect(starts.length).toBeGreaterThan(5);
+        for (let i = 0; i + 2 < starts.length; i++) expect(starts[i + 2] - starts[i]).toBeGreaterThan(1);
+        // The first is as it takes hold, after the dark that leads it in.
+        expect(starts[0]).toBeCloseTo(G.lead, 1);
+        expect(F.struggleAt(G.lead - 0.02, G, A)).toEqual({ flash: -1, lit: false, stage: 0, shriek: false, veil: false });
+    });
+
+    test('IT IS NEVER SEEN TO MOVE: it is stood for the next flash in the dark, and where it is stood does not change while it is lit', () => {
+        const faults = [];
+        let last = F.struggleAt(0, G, A);
+        for (let i = 1; i <= N_TICKS; i++) {
+            const now = F.struggleAt(i / 60, G, A);
+            // Lit, it is the flash it was stood for. Dark, it is the next.
+            if (now.lit && now.stage !== now.flash) faults.push(`lit ${i}`);
+            if (!now.lit && now.stage !== now.flash + 1) faults.push(`dark ${i}`);
+            // And the stage only ever changes on a moment that is dark.
+            if (now.stage !== last.stage && now.lit) faults.push(`moved in light ${i}`);
+            if (now.stage < last.stage) faults.push(`back ${i}`);
+            last = now;
+        }
+        expect(faults).toEqual([]);
+        // It is heard from the moment it has hold, and not before.
+        expect(F.struggleAt(G.lead + 0.01, G, A).shriek).toBe(true);
+        expect(F.struggleAt(0, G, A).shriek).toBe(false);
+    });
+
+    test('A VISITOR WHO ASKS FOR LESS MOTION IS SHOWN NO FLASH AT ALL: black until it is over, with what to do written on it', () => {
+        for (let i = 0; i <= N_TICKS; i += 3) {
+            const now = F.struggleAt(i / 60, G, A, { glimpse: false });
+            expect(now.lit).toBe(false);
+            expect(now.veil).toBe(true);
+            expect(now.stage).toBe(-1);
+        }
+        // It is still heard, and it can still be shaken off: only the
+        // picture is kept from them.
+        expect(F.struggleAt(G.lead + 0.5, G, A, { glimpse: false }).shriek).toBe(true);
+        expect(F.struggleAt(1, G, A).veil).toBe(false);
+    });
+
+    test('IT COMES ON AS THE TIME RUNS OUT, AND IS HELD BACK BY THE SHAKING: at the end of one nearly won it is not half way in', () => {
+        const grab = (age, shake) => ({ age, shake, window: G.window });
+        // As it takes hold, where it took hold. Left alone, at the end, in
+        // the visitor's face.
+        expect(F.struggleNear(grab(0, 0), G, A)).toBe(0);
+        expect(F.struggleNear(grab(G.lead, 0), G, A)).toBe(0);
+        expect(F.struggleNear(grab(G.lead + G.window, 0), G, A)).toBe(1);
+        expect(F.struggleNear(grab(G.lead + G.window * 3, 0), G, A)).toBe(1);
+        // Nearer with every moment that nothing is done.
+        let last = -1;
+        for (let k = 0; k <= 20; k++) {
+            const near = F.struggleNear(grab(G.lead + G.window * k / 20, 0), G, A);
+            expect(near).toBeGreaterThan(last);
+            last = near;
+        }
+        // SHAKEN, IT IS FARTHER OFF at the same moment, by as much as it
+        // has been shaken.
+        const at = G.lead + G.window * 0.8;
+        expect(F.struggleNear(grab(at, 0.5), G, A)).toBeLessThan(F.struggleNear(grab(at, 0), G, A));
+        expect(F.struggleNear(grab(at, 1), G, A)).toBeLessThan(F.struggleNear(grab(at, 0.5), G, A));
+        expect(F.struggleNear(grab(G.lead + G.window, 1), G, A)).toBeCloseTo(1 - S.push, 9);
+        expect(1 - S.push).toBeLessThan(0.5);
+        // So a visitor who is winning sees it stop coming: it is past
+        // `maw`, its mouth open in their face, only if they are losing.
+        expect(1 - S.push).toBeLessThan(S.maw);
+        // (More than all the way shaken is all the way, and no more.)
+        expect(F.struggleNear(grab(at, 7), G, A)).toBe(F.struggleNear(grab(at, 1), G, A));
+    });
+
+    test('WHERE IT IS SHOWN: from the first of the face\'s frames to its last, nearer and larger all the way, and its mouth only at the end', () => {
+        const first = A.frames[0];
+        const end = A.frames[A.frames.length - 1];
+        expect(F.struggleFrame(0, A)).toEqual({ range: first.range, pose: first.pose, dim: first.dim, above: first.above, zoom: first.zoom });
+        const last1 = F.struggleFrame(1, A);
+        expect(last1.pose).toBe(end.pose);
+        for (const key of ['range', 'dim', 'above', 'zoom']) expect(last1[key]).toBeCloseTo(end[key], 12);
+        expect(F.struggleFrame(-3, A)).toEqual(F.struggleFrame(0, A));
+        expect(F.struggleFrame(9, A)).toEqual(F.struggleFrame(1, A));
+        let last = F.struggleFrame(0, A);
+        for (let k = 1; k <= 20; k++) {
+            const now = F.struggleFrame(k / 20, A);
+            expect(now.range).toBeLessThan(last.range);
+            expect(now.zoom).toBeGreaterThan(last.zoom);
+            expect(now.pose).toBe(k / 20 >= S.maw ? end.pose : first.pose);
+            last = now;
+        }
+        expect(end.pose).not.toBe(first.pose);
+        // The frame it is in when it is as near as a winning visitor ever
+        // sees it has not got its mouth open.
+        expect(F.struggleFrame(1 - S.push, A).pose).toBe(first.pose);
+    });
+
+    test('ONE THAT IS NOT SHAKEN OFF: the last of the face\'s frames, alone, from a moment before it', () => {
+        // (main.js begins the face `last` seconds before its last frame,
+        // for a visitor who has just watched it come all the way.)
+        const end = A.frames[A.frames.length - 1];
+        expect(S.last).toBeGreaterThan(0);
+        expect(S.last).toBeLessThan(0.3);
+        const from = end.at - S.last;
+        expect(from).toBeGreaterThan(A.frames[A.frames.length - 2].till);
+        const now = F.faceAt(from + S.last + 0.01, A, { glimpse: true, over: true });
+        expect(now.frame).toBe(A.frames.length - 1);
+    });
+});
+
 describe('MORNING (PRD 4.6): the day comes up over them', () => {
     test('it rises from the gray the night ended in to plain day, eased at both ends, and stays', () => {
         expect(F.morningAt(0, M).rise).toBe(0);

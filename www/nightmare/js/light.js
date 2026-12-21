@@ -162,15 +162,33 @@ export function beamAxis(view) {
     return turnByAim(swayLocal(sway), view.yaw, view.pitch);
 }
 
+/**
+ * THE BEAM DRAWN IN (2026-12-20, config `torch.focus`): `{ angle, gain }`
+ * for a `focus` of 0 (as it always is) to 1 (as tight as it goes). A
+ * visitor pressing on one of them draws the beam in onto it: a narrower
+ * cone, and stronger, which is what burns it. THE STAGE'S LAMP IS SET FROM
+ * THIS TOO (stage.js `setTorch`), so what is drawn in on the screen is what
+ * the rule measures, and whoever the narrower beam has left is free.
+ */
+export function focusOf(focus, T) {
+    const F = T.focus;
+    const k = clamp01(Number(focus) || 0);
+    if (!F || !(k > 0)) return { angle: T.angle, gain: 1 };
+    return { angle: T.angle * (1 + (F.angle - 1) * k), gain: 1 + (F.gain - 1) * k };
+}
+
 /** What of the beam is the same at every point, for a view: where it
- *  comes from, where it points, and the cosines of its cone. */
+ *  comes from, where it points, the cosines of its cone, and how much
+ *  stronger it is for being drawn in (`view.focus`). */
 function beamOf(view, C) {
     const T = C.torch;
+    const drawn = focusOf(view.focus, T);
     return {
         from: torchPlace(view.yaw, view.pitch, C),
         axis: beamAxis(view),
-        coneCos: Math.cos(T.angle),
-        penumbraCos: Math.cos(T.angle * (1 - T.penumbra))
+        coneCos: Math.cos(drawn.angle),
+        penumbraCos: Math.cos(drawn.angle * (1 - T.penumbra)),
+        gain: drawn.gain
     };
 }
 
@@ -187,7 +205,7 @@ function beamFrom(point, beam, C, woods) {
     const spot = spotAttenuation(beam.coneCos, beam.penumbraCos, angleCos);
     if (spot <= 0) return 0;
     if (T.cover && woods && blocked(from, point, woods)) return 0;
-    return T.intensity * spot * distanceAttenuation(distance, T.reach, T.decay);
+    return T.intensity * (beam.gain || 1) * spot * distanceAttenuation(distance, T.reach, T.decay);
 }
 
 /**

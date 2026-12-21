@@ -67,7 +67,7 @@
  */
 
 import { createResolution } from '../../shared/js/resolution-1.0.0.min.js';
-import { fireIntensity, flareIntensity, swayLocal } from './light.min.js';
+import { fireIntensity, flareIntensity, swayLocal, focusOf } from './light.min.js';
 import { starSpots, starShare } from './weather.min.js';
 
 const DEG = Math.PI / 180;
@@ -468,9 +468,13 @@ export function buildScene(config, { aspect = 16 / 9, mobile = false, shadows = 
         fire.intensity = fireIntensity(fuel, config, dip) * shimmer;
     }
 
-    /** The flashlight, on or off, at a `share` of its strength. */
-    function setTorch(on, share = 1) {
-        torch.intensity = on ? T.intensity * Math.max(0, share) : 0;
+    /** The flashlight, on or off, at a `share` of its strength, and drawn
+     *  in by `focus`, 0 to 1 (light.js `focusOf`: the rule's own numbers,
+     *  so the cone on the screen is the cone that holds them). */
+    function setTorch(on, share = 1, focus = 0) {
+        const drawn = focusOf(focus, T);
+        if (torch.angle !== drawn.angle) torch.angle = drawn.angle;
+        torch.intensity = on ? T.intensity * Math.max(0, share) * drawn.gain : 0;
     }
 
     /** The visitor's brightness: the night's fill and the sky. */

@@ -14,6 +14,7 @@
  */
 
 import { tongueAt } from './pyre.min.js';
+import { mostOf } from './watchers.min.js';
 
 /** One tongue: a spike a meter tall on a base a meter across, four sides
  *  and no floor, as `[x, y, z]` corners, three to a triangle. */
@@ -27,8 +28,10 @@ export function spikeCorners() {
 
 export function createPyreView(scene, config) {
     const B = config.ending.won.burn;
-    const most = Math.max(...Object.values(config.levels).map((level) => level.arrivals.length));
-    const room = most * B.tongues;
+    // Room for every one of them there can be at once (watchers.js
+    // `mostOf`): a night's own, and an hour's pack and pair. Each burns
+    // in the morning, and any of them may be burned in the night.
+    const room = mostOf(config) * B.tongues;
     const shape = new THREE.BufferGeometry();
     shape.setAttribute('position', new THREE.BufferAttribute(new Float32Array(spikeCorners().flat()), 3));
     const mesh = new THREE.InstancedMesh(shape, new THREE.MeshBasicMaterial({

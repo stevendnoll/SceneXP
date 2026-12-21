@@ -134,12 +134,12 @@ describe('the gusts', () => {
 });
 
 describe('the strokes', () => {
-    test('five, all in the rain, in order, moved a little by the seed and never by more than they may be', () => {
+    test('four, all in the rain, in order, moved a little by the seed and never by more than they may be', () => {
         for (const level of LEVELS) {
             const P = parts(level);
             for (const seed of [1, 6, 47]) {
                 const strokes = W.strokesOf(seed, C.levels[level], A, K);
-                expect(strokes).toHaveLength(5);
+                expect(strokes).toHaveLength(4);
                 strokes.forEach((stroke, i) => {
                     const meant = P.storm + K.strokes.at[i] * (P.over - P.storm);
                     expect(Math.abs(stroke.at - meant)).toBeLessThanOrEqual(K.strokes.jitter);
@@ -154,7 +154,7 @@ describe('the strokes', () => {
             }
             expect(W.strokesOf(1, C.levels[level], A, K)).not.toEqual(W.strokesOf(2, C.levels[level], A, K));
             // A night begun part way through has only those still to come.
-            expect(W.strokesOf(1, C.levels[level], A, K, (P.storm + P.over) / 2).length).toBeLessThan(5);
+            expect(W.strokesOf(1, C.levels[level], A, K, (P.storm + P.over) / 2).length).toBeLessThan(4);
         }
     });
 
@@ -168,7 +168,7 @@ describe('the strokes', () => {
         }
     });
 
-    test('THE FIRST WAITS FOR TWO OF THEM TO BE IN THE PICTURE, and no longer than ten seconds', () => {
+    test('THE FIRST WAITS FOR TWO OF THEM TO BE IN THE PICTURE, and no longer than its wait', () => {
         const S = K.strokes;
         const first = { at: 100, first: true };
         const later = { at: 100, first: false };
@@ -176,8 +176,11 @@ describe('the strokes', () => {
         expect(W.strokeFalls(first, 100, 0, S)).toBe(false);
         expect(W.strokeFalls(first, 100, 1, S)).toBe(false);
         expect(W.strokeFalls(first, 100, 2, S)).toBe(true);
-        expect(W.strokeFalls(first, 109.9, 1, S)).toBe(false);
-        expect(W.strokeFalls(first, 110, 0, S)).toBe(true);
+        expect(W.strokeFalls(first, 100 + S.wait - 0.1, 1, S)).toBe(false);
+        expect(W.strokeFalls(first, 100 + S.wait, 0, S)).toBe(true);
+        // (Ten seconds, on a night whose rain was a minute and a half. It is under one now.)
+        expect(S.wait).toBeGreaterThanOrEqual(5);
+        expect(S.wait).toBeLessThanOrEqual(10);
         expect(W.strokeFalls(later, 100, 0, S)).toBe(true);
         expect(W.strokeFalls(later, 99.9, 9, S)).toBe(false);
     });

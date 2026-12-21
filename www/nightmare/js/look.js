@@ -215,7 +215,7 @@ export function turnShare(t, seconds) {
  *
  * Returns `{ state, update(delta), lock(), canLock(), reset(),
  * set(yaw, pitch), zoomTo(zoom, glide), configure({ speed, invert, still }),
- * setSide(side), lookBehind(), takePresses() }`. `state` is
+ * setSide(side), lookBehind(), takePresses(), setStruggle(on) }`. `state` is
  * `{ yaw, pitch, act, locked, turning, zoom, zoomNow }`, read after
  * `update`.
  *
@@ -246,6 +246,8 @@ export function createLook({
     const press = { mouse: false, touch: false };
     const drag = { id: null, x: 0, y: 0 };
     let actId = null;
+    // Whether one of them has hold of the visitor (`setStruggle`).
+    let struggle = false;
     // A look behind under way: which way, and how far through it is.
     let side = 1;
     let turn = null;
@@ -377,6 +379,16 @@ export function createLook({
 
     on(canvas, 'pointerdown', (event) => {
         if (event.pointerType === 'mouse' || !isActive()) return;
+        // WITH ONE OF THEM IN THE VISITOR'S FACE, A TOUCH ANYWHERE IS THE
+        // ACTION (`setStruggle`): the view is not theirs to turn, the
+        // thumb's button is under the dark, and nobody looks for a button
+        // with a thing on them. Each touch is one press, until it lifts.
+        if (struggle) {
+            if (actId !== null) return;
+            actId = event.pointerId;
+            press.touch = true;
+            return;
+        }
         if (drag.id !== null) {
             // A second finger: the two of them pinch the lens, and for as
             // long as they do the first one does not turn the view.
@@ -414,6 +426,11 @@ export function createLook({
         drag.y = event.clientY;
     });
     on(canvas, 'pointerup', (event) => {
+        if (event.pointerId === actId) {
+            actId = null;
+            press.touch = false;
+            return;
+        }
         if (event.pointerId === pinch.id) {
             pinch.id = null;
             return;
@@ -433,6 +450,10 @@ export function createLook({
     // A touch the browser took away (a system gesture) ends the drag too,
     // and a pinch with it.
     on(canvas, 'pointercancel', (event) => {
+        if (event.pointerId === actId) {
+            actId = null;
+            press.touch = false;
+        }
         if (event.pointerId === pinch.id) pinch.id = null;
         if (event.pointerId === drag.id) {
             drag.id = null;
@@ -565,5 +586,11 @@ export function createLook({
         if (!glide) state.zoomNow = state.zoom;
     }
 
-    return { state, update, lock, canLock, reset, set, zoomTo, configure, setSide, lookBehind, takePresses };
+    /** Whether one of them has hold of the visitor (main.js): while it
+     *  has, a touch anywhere on the picture is a press of the action. */
+    function setStruggle(on) {
+        struggle = Boolean(on);
+    }
+
+    return { state, update, lock, canLock, reset, set, zoomTo, configure, setSide, lookBehind, takePresses, setStruggle };
 }

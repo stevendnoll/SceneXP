@@ -51,11 +51,14 @@ function liesAt(x, z, C, woods) {
 /**
  * Where a stick thrown from this view lands: `{ x, z }`, or null if there
  * is no clear ground on that bearing at all. The nearest clear ground to
- * where the view meets the ground, looking nearer first.
+ * where the view meets the ground, looking nearer first. `wanted` is how
+ * far out it is thrown instead, for one thrown at something.
  */
-export function landingFor(view, C, woods = null) {
+export function landingFor(view, C, woods = null, wanted = null) {
     const B = C.brand;
-    const range = throwRange(view, C);
+    // (Thrown AT something, it comes down there, as near as a throw can:
+    // `wanted` meters out, night.js `throwStick`.)
+    const range = wanted === null ? throwRange(view, C) : Math.max(B.near, Math.min(B.far, wanted));
     const sin = Math.sin(view.yaw);
     const cos = Math.cos(view.yaw);
     for (let off = 0; off <= B.far - B.near + 1e-9; off += 0.25) {
@@ -90,10 +93,10 @@ export function refusal(brands, fire, C) {
  * (`{ at, to }`, where it left the hand and where it will land), or
  * `refused` (`{ why }`). The fire pays as it leaves the hand.
  */
-export function throwBrand(brands, fire, view, C, woods = null) {
+export function throwBrand(brands, fire, view, C, woods = null, wanted = null) {
     const why = refusal(brands, fire, C);
     if (why) return [{ type: 'refused', why }];
-    const to = landingFor(view, C, woods);
+    const to = landingFor(view, C, woods, wanted);
     if (!to) return [{ type: 'refused', why: 'nowhere' }];
     const from = handAt(view, C);
     fire.fuel = Math.max(0, fire.fuel - C.brand.cost);

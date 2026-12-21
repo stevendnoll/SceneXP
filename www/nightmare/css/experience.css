@@ -46,6 +46,7 @@
 .nm-clock.hidden,
 .nm-best.hidden,
 .nm-ring.hidden,
+.nm-shake.hidden,
 .nm-flares.hidden,
 .nm-flare.hidden,
 .nm-throw.hidden,
@@ -801,8 +802,10 @@
     display: none;
 }
 
-/* The fire is in view: this is the moment to hold it. */
-.nm-act.is-ready {
+/* The fire is in view, or the flashlight is on one of them that it can
+   burn: this is the moment to hold it. */
+.nm-act.is-ready,
+.nm-act.is-burning {
     color: var(--nm-on-ember);
     background: var(--nm-ember);
     border-color: var(--nm-ember-strong);
@@ -974,6 +977,55 @@
 .nm-stare .nm-dial-arc {
     stroke: var(--ui-title);
     stroke-width: 9;
+}
+
+/* Waiting to be held, it is an offer: fainter, so the thing it is on is
+   what is looked at. Held, it is whole. */
+.nm-stare.is-idle .nm-dial {
+    opacity: 0.6;
+}
+
+/* ---- One of them has hold of the visitor ----------------------------------------
+   What to do, and a bar that fills as it is done (js/hud.js setShake). It
+   is over the black a lost night goes to (the veil is 150), since for as
+   long as it is shown it is the only thing to read, and under the cards.
+   Never in the way of a touch: on a phone the picture takes those, and
+   each one is a press. The words are large, because nobody reads small
+   print with a thing on them. */
+.nm-shake {
+    position: fixed;
+    left: 50%;
+    bottom: max(13vh, calc(env(safe-area-inset-bottom) + 56px));
+    z-index: 160;
+    transform: translateX(-50%);
+    width: min(88vw, 26rem);
+    padding: 0.8rem 1rem 0.9rem;
+    text-align: center;
+    background: rgba(4, 6, 10, 0.82);
+    border: 1px solid var(--nm-hairline);
+    border-radius: 3px;
+    pointer-events: none;
+}
+
+.nm-shake-words {
+    margin: 0 0 0.65rem;
+    font-size: 1.05rem;
+    line-height: 1.35;
+    color: var(--ui-title);
+}
+
+.nm-shake-bar {
+    display: block;
+    width: 100%;
+    height: 10px;
+}
+
+.nm-shake-track {
+    fill: rgba(255, 244, 226, 0.2);
+}
+
+.nm-shake-fill {
+    fill: var(--nm-ember-strong);
 }
 
 /* The hour, in the corner across from the pause button, big enough to be

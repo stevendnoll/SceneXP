@@ -180,7 +180,10 @@ describe('THE ONE THAT KNOCKS', () => {
             return hidden;
         };
         expect(hiddenOf('caller')).toBe(0);
-        expect(hiddenOf('tall')).toBeGreaterThan(10);
+        // (More than ten of them, when they began twenty meters out. They
+        // begin just outside what the flashlight can burn now, where the
+        // trunks are fewer: 2026-12-20's evening.)
+        expect(hiddenOf('tall')).toBeGreaterThan(0);
     });
 });
 
@@ -209,11 +212,16 @@ function toward(view, target) {
  * A visitor who knows only what the page says: the caption, the glint at the
  * edge, the ring on one in the light, and how the fire looks. It is never
  * told where any of them is.
+ *
+ * AND IT DOES WHAT THE RING SAYS (2026-12-20, evening): "Hold to burn", so
+ * with a ring on one it holds the action, and with one of them on it, it
+ * presses five times a second, as the words over that say to.
  */
 function byCues() {
     const view = { yaw: 0, pitch: -0.1 };
     const cues = Q.createCues();
     let hunt = null;
+    let tick = 0;
     return {
         hear(events) {
             Q.stepCues(cues, events, { x: 0, z: 0, yaw: view.yaw }, N.STEP, C.cues, C.words.cues);
@@ -227,11 +235,18 @@ function byCues() {
         },
         act(night) {
             const fire = night.fire;
-            const ring = N.staredNow(night);
+            tick += 1;
+            if (night.grab) return { ...view, act: tick % 12 < 6, flash: 0 };
+            // (The ring stays on one through the moment's dark of its
+            // fighting the light. When it went out with the light, this
+            // visitor let go, looked for it, and was reached five times.)
+            const on = N.ringed(night);
+            const ring = on ? on.figure : null;
             let target = { yaw: view.yaw + 0.02, pitch: 0.01 };
             let act = false;
             if (ring) {
                 target = { yaw: Math.atan2(ring.x, -ring.z), pitch: 0 };
+                act = true;
             } else if ((fire.logs > 0 && fire.fuel + fire.owed < (hunt ? 0.35 : 0.62) && !fire.spent) || fire.feed > 0) {
                 target = F.fireAim(C);
                 act = F.onFire(view, C);
@@ -243,7 +258,7 @@ function byCues() {
                 if (hunt.left <= 0) hunt = null;
             }
             toward(view, target);
-            return { ...view, act, flash: 0, nightfall: true };
+            return { ...view, act, flash: 0 };
         }
     };
 }
@@ -286,6 +301,8 @@ describe('THE NIGHT IS WON BY LISTENING', () => {
         expect(night.phase).toBe('lost');
         expect(night.fire.logs).toBeGreaterThan(0);
         expect(knocks).toBeGreaterThanOrEqual(3);
-        expect(night.darkTime).toBeGreaterThan(C.levels.easy.dark / 2);
+        // (Half of it, until an hour could lay the fire down to its embers
+        // and one of them at the seat had to be shaken off.)
+        expect(night.darkTime).toBeGreaterThan(C.levels.easy.dark / 3);
     }, 120000);
 });

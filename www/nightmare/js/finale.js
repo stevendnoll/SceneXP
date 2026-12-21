@@ -99,6 +99,65 @@ export function lossAt(t, E, { glimpse = true } = {}) {
 }
 
 /**
+ * A STRUGGLE (2026-12-20, evening, night.js `grab`): one of them has hold
+ * of the visitor, and it has to be shaken off. Until it is, or it is not,
+ * everything is dark and IT IS SHOWN IN FLASHES, each a little nearer than
+ * the last unless the visitor is winning (`struggleNear`). Between them it
+ * is stood where the next will find it, in the dark, so it is never seen
+ * to move.
+ *
+ * `t` is seconds since it took hold, `G` the config's `scare.grab` and `E`
+ * its `ending.face`. Returns `{ flash, lit, stage, shriek, veil }`: which
+ * flash this is (from 0, or -1 before the first), whether it is lit this
+ * moment, which flash to have it stood ready for, whether it is heard, and
+ * whether the picture is black. A visitor who asks for less motion is
+ * shown none of it: for them it is black until it is over, with what to do
+ * written on it (`glimpse`).
+ *
+ * NEVER THREE FLASHES IN A SECOND (PRD 12): `every` is over a third of one.
+ */
+export function struggleAt(t, G, E, { glimpse = true } = {}) {
+    const S = E.struggle;
+    const since = t - G.lead;
+    const flash = since < 0 ? -1 : Math.floor(since / S.every);
+    const lit = Boolean(glimpse) && flash >= 0 && since - flash * S.every < S.lit;
+    return {
+        flash,
+        lit,
+        stage: glimpse ? (lit ? flash : flash + 1) : -1,
+        shriek: since >= 0,
+        veil: !glimpse
+    };
+}
+
+/**
+ * How near it is in a struggle, 0 (as it took hold) to 1 (its mouth).
+ * `grab` is the night's `{ age, shake, window }`. It comes on as the time
+ * to shake it off runs out, and it is held back by as much as it has been
+ * shaken: at the end of a struggle that is nearly won it is no nearer than
+ * `1 - push`.
+ */
+export function struggleNear(grab, G, E) {
+    const gone = Math.max(0, Math.min(1, (grab.age - G.lead) / grab.window));
+    const shaken = Math.max(0, Math.min(1, grab.shake));
+    return gone * (1 - E.struggle.push * shaken);
+}
+
+/** The frame it is shown in at `near` (`struggleNear`): between the first
+ *  of the face's frames and the last, in the last one's pose once it is
+ *  past `maw`. The shape `faceFrame` takes. */
+export function struggleFrame(near, E) {
+    const from = E.frames[0];
+    const to = E.frames[E.frames.length - 1];
+    const k = Math.max(0, Math.min(1, near));
+    const mix = (a, b) => a + (b - a) * k;
+    return {
+        range: mix(from.range, to.range), pose: k >= E.struggle.maw ? to.pose : from.pose,
+        dim: mix(from.dim, to.dim), above: mix(from.above, to.above), zoom: mix(from.zoom || 1, to.zoom || 1)
+    };
+}
+
+/**
  * THE FACE, `t` seconds after one of them reached the seat. `E` is the
  * config's `ending.face`. `glimpse` is whether this visitor is shown it,
  * and `over` whether the night is (the loss) or it is thrown off (a grab).

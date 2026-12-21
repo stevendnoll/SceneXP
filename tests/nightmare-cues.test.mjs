@@ -477,9 +477,10 @@ describe('THE HOUSE STYLE, for every word the night says', () => {
     walk(C.words, 'words');
 
     /** A LABEL is not a line: the word on the hour's chip before there is
-     *  an hour, the words under the dial over the fire, and what the share
-     *  card's two buttons say (2026-12-21). */
-    const isLabel = (path) => ['words.clock.', 'words.feed.ring.', 'words.share.picture.', 'words.share.video.'].some((start) => path.startsWith(start));
+     *  an hour, the words under the dial over the fire and under the ring
+     *  on one of them, and what the share card's two buttons say
+     *  (2026-12-21). */
+    const isLabel = (path) => ['words.clock.', 'words.feed.ring.', 'words.press.ring.', 'words.share.picture.', 'words.share.video.'].some((start) => path.startsWith(start));
 
     /** A NUMBER is a word that goes in a line. */
     const isNumber = (path) => path.startsWith('words.status.numbers.');
@@ -501,6 +502,7 @@ describe('THE HOUSE STYLE, for every word the night says', () => {
         const labels = all.filter(([path]) => isLabel(path));
         expect(labels.map(([path]) => path).sort()).toEqual([
             'words.clock.dusk', 'words.feed.ring.filling', 'words.feed.ring.idle',
+            'words.press.ring.filling', 'words.press.ring.idle',
             'words.share.picture.save', 'words.share.picture.share',
             'words.share.video.make', 'words.share.video.save', 'words.share.video.share'
         ]);
@@ -512,6 +514,11 @@ describe('THE HOUSE STYLE, for every word the night says', () => {
         expect(C.words.feed.ring.idle).toMatch(/^Hold /);
         expect(C.words.feed.ring.filling).toMatch(/holding$/);
         expect(C.words.feed.ring.filling).not.toBe(C.words.feed.ring.idle);
+        // And so does the ring on one of them (2026-12-20, evening), which
+        // says what the hold is for, since the same hold feeds the fire.
+        expect(C.words.press.ring.idle).toBe('Hold to burn');
+        expect(C.words.press.ring.idle).not.toBe(C.words.feed.ring.idle);
+        expect(C.words.press.ring.filling).toMatch(/holding$/);
     });
 
     test('a place for an hour or a night\'s name is one the page fills, and no other', () => {
@@ -552,8 +559,11 @@ describe('THE HOUSE STYLE, for every word the night says', () => {
     test('THE FEEDING LINE SAYS WHAT IS TRUE OF THE PAGE: face the fire, and a ring shows on it', () => {
         // "Look at it" was the line at N3, and the fire could be looked at
         // from the opening view without being "looked at".
-        expect(C.words.feed.desktop).toBe('Your fire is low. Face it and hold Space or the mouse button to add a log.');
-        expect(C.words.feed.touch).toBe('Your fire is low. Face it and hold the fire button to add a log.');
+        // (It began "Your fire is low." until 2026-12-20's evening, when it
+        // was said at dusk. It is said in the dark now, after the first of
+        // them has been burned, and the fire may not be.)
+        expect(C.words.feed.desktop).toBe('Face your fire and hold Space or the mouse button to add a log.');
+        expect(C.words.feed.touch).toBe('Face your fire and hold the fire button to add a log.');
         expect(C.words.feed.aim).toMatch(/face your fire/);
         expect(C.words.feed.aim).toMatch(/ring/);
         // And night falling no longer says a flashlight came on: it was on.

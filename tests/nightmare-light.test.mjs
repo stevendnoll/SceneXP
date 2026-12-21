@@ -745,3 +745,72 @@ describe('ONE THAT LEANS IS LIT WHERE IT LEANS (TASKS N8)', () => {
         }
     });
 });
+
+describe('THE BEAM DRAWN IN (2026-12-20, evening, config `torch.focus`): a hold on one of them tightens the flashlight onto it', () => {
+    // Burning one takes a hold now, and the hold is SEEN: the beam draws
+    // in, narrower and stronger. What is drawn is what the rule measures
+    // (the stage's lamp is set from the same `focusOf`, tests/nightmare-
+    // stage), so whoever the narrower beam has left is free to move.
+    const T = C.torch;
+    const F = T.focus;
+    const HOLD = C.light.hold;
+    const lit = (focus) => L.lightFrom({ yaw: 0, pitch: 0, torch: true, fuel: 0, focus }, C);
+    /** The beam's own light at a point `range` out and `off` radians to the side. */
+    const beamAt = (range, off, focus) => {
+        const from = L.torchPlace(0, 0, C);
+        const point = { x: from.x + Math.sin(off) * range, y: from.y, z: from.z - Math.cos(off) * range };
+        return L.lightWith(point, lit(focus), C, OPEN);
+    };
+
+    test('not held it is the beam it always was, and all the way in it is `angle` of its width and `gain` times as strong', () => {
+        expect(L.focusOf(0, T)).toEqual({ angle: T.angle, gain: 1 });
+        expect(L.focusOf(undefined, T)).toEqual({ angle: T.angle, gain: 1 });
+        expect(L.focusOf(1, T).angle).toBeCloseTo(T.angle * F.angle, 12);
+        expect(L.focusOf(1, T).gain).toBeCloseTo(F.gain, 12);
+        // Half way is half way, and it is held to its range.
+        expect(L.focusOf(0.5, T).angle).toBeCloseTo(T.angle * (1 + F.angle) / 2, 12);
+        expect(L.focusOf(0.5, T).gain).toBeCloseTo((1 + F.gain) / 2, 12);
+        expect(L.focusOf(5, T)).toEqual(L.focusOf(1, T));
+        expect(L.focusOf(-2, T)).toEqual(L.focusOf(0, T));
+        // NARROWER AND STRONGER, both, and neither by a hair: a change a
+        // visitor sees on the ground.
+        expect(F.angle).toBeLessThan(0.75);
+        expect(F.angle).toBeGreaterThan(0.4);
+        expect(F.gain).toBeGreaterThan(1.25);
+        // A config with none of it is the beam as it was, whatever is asked.
+        const { focus, ...plain } = T;
+        expect(focus).toBe(F);
+        expect(L.focusOf(1, plain)).toEqual({ angle: T.angle, gain: 1 });
+    });
+
+    test('BY THE RULE OF LIGHT ITSELF: down its middle it is brighter by the gain, at every distance', () => {
+        for (const range of [3, 6, 9, 14]) {
+            const wide = beamAt(range, 0, 0);
+            expect(wide).toBeGreaterThan(0);
+            expect(beamAt(range, 0, 1) / wide).toBeCloseTo(F.gain, 9);
+            expect(beamAt(range, 0, 0.5) / wide).toBeCloseTo((1 + F.gain) / 2, 9);
+        }
+    });
+
+    test('AND WHAT IT HAS LEFT IS DARK: a spot the wide beam held, off to its side, has none of the drawn-in one', () => {
+        // Just inside the wide beam's cone, at a range where it holds one.
+        const off = T.angle * 0.8;
+        expect(off).toBeGreaterThan(T.angle * F.angle);
+        expect(beamAt(6, off, 0)).toBeGreaterThan(HOLD);
+        expect(beamAt(6, off, 1)).toBe(0);
+        // Inside the narrow one, it is still lit.
+        expect(beamAt(6, T.angle * F.angle * 0.5, 1)).toBeGreaterThan(HOLD);
+        // So of two of them side by side at the edge of the clearing, a
+        // hold on one lets the other go: the first is brighter for it and
+        // the second is in the dark.
+        const a = { x: 0, z: -9, size: C.watch.kinds.tall.size };
+        const beside = { x: Math.tan(T.angle * 0.8) * 9, z: -9, size: C.watch.kinds.tall.size };
+        const view = { yaw: 0, pitch: 0.12, torch: true, fuel: 0 };
+        const wideLit = L.lightFrom({ ...view, focus: 0 }, C);
+        const drawnLit = L.lightFrom({ ...view, focus: 1 }, C);
+        expect(L.figureLightWith(a, wideLit, C, OPEN)).toBeGreaterThan(HOLD);
+        expect(L.figureLightWith(beside, wideLit, C, OPEN)).toBeGreaterThan(HOLD);
+        expect(L.figureLightWith(a, drawnLit, C, OPEN)).toBeGreaterThan(L.figureLightWith(a, wideLit, C, OPEN) * 1.3);
+        expect(L.figureLightWith(beside, drawnLit, C, OPEN)).toBeLessThan(HOLD);
+    });
+});

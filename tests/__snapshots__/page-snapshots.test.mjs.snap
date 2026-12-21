@@ -5539,7 +5539,7 @@ html [lang="en"]
     title
       "The Tree Line | SceneXP"
     link [as="style" href="../shared/css/styles-1.0.0.min.css?v=7" rel="preload"]
-    link [as="style" href="css/experience.min.css?v=13" rel="preload"]
+    link [as="style" href="css/experience.min.css?v=14" rel="preload"]
     link [href="../lib/three/r186/three.min.js" rel="modulepreload"]
     link [href="js/main.min.js" rel="modulepreload"]
     link [href="js/config.min.js" rel="modulepreload"]
@@ -5591,7 +5591,7 @@ html [lang="en"]
     link [href="js/alarms.min.js" rel="modulepreload"]
     link [href="favicon.svg?v=2" rel="icon" type="image/svg+xml"]
     link [href="../shared/css/styles-1.0.0.min.css?v=7" rel="stylesheet"]
-    link [href="css/experience.min.css?v=13" rel="stylesheet"]
+    link [href="css/experience.min.css?v=14" rel="stylesheet"]
     noscript
       link [href="../shared/css/no-js-1.0.0.min.css" rel="stylesheet"]
   body
@@ -5652,6 +5652,7 @@ html [lang="en"]
         svg.nm-dial [focusable="false" viewbox="0 0 100 100"]
           circle.nm-dial-track [cx="50" cy="50" r="36"]
           circle#stare-arc.nm-dial-arc [cx="50" cy="50" r="36" stroke-dasharray="226.2" stroke-dashoffset="226.2"]
+        span#stare-label.nm-dial-label
       div.nm-thumbs
         div.nm-thumbs-side
           button#behind-btn.nm-round.nm-thumb [aria-label="Look behind you" type="button"]
@@ -5662,10 +5663,15 @@ html [lang="en"]
         div.nm-thumbs-side
           button#throw-btn.nm-round.nm-thumb.nm-throw [aria-label="Throw a burning stick where you are looking" type="button"]
             "Throw"
-          button#act-btn.nm-round.nm-thumb.nm-act [aria-label="Hold to put a log on the fire" type="button"]
+          button#act-btn.nm-round.nm-thumb.nm-act [aria-label="Hold to burn what your light is on, or to put a log on the fire" type="button"]
             "Fire"
     p#look-hint.nm-hint.hidden [aria-live="polite" role="status"]
     p#notice.nm-hint.nm-notice.hidden [aria-hidden="true"]
+    div#shake.nm-shake.hidden [aria-hidden="true"]
+      p#shake-words.nm-shake-words
+      svg.nm-shake-bar [focusable="false" preserveaspectratio="none" viewbox="0 0 100 6"]
+        rect.nm-shake-track [height="6" width="100" x="0" y="0"]
+        rect#shake-fill.nm-shake-fill [height="6" width="0" x="0" y="0"]
     p#status-line.sr-only [aria-live="polite" role="status"]
     div#welcome-card.nm-dialog.hidden [aria-describedby="welcome-premise" aria-labelledby="welcome-title" aria-modal="true" role="dialog"]
       div.nm-card
@@ -5788,18 +5794,22 @@ html [lang="en"]
         h2#help-title.nm-title
           "How to play"
         p#help-words.nm-premise
-          "Keep your light on them, keep your fire fed, and stay until morning."
+          "Burn them with your light, keep your fire fed, and stay until morning."
         h3.nm-sub
           "Your lights"
         ul.nm-how
           li
             strong
               "Your flashlight"
-            "stops the one it is pointed at. Keep it on one that has come close and it gives up and goes back to the trees for a while. One far off is only held there."
+            "stops the one it is pointed at, for as long as it stays there."
           li
             strong
-              "It can fail."
-            "When your flashlight flickers, they run at you in each moment of dark. Keep it pointed at them."
+              "Burn them."
+            "Keep your light on one that has come close and hold the button. Your beam tightens and it goes up in flames. It will be back. One far off is only held there."
+          li
+            strong
+              "They fight it."
+            "While one burns, your light flickers, and in each moment of dark it runs at you. Start early, and keep holding."
           li
             strong
               "Your fire"
@@ -5811,7 +5821,7 @@ html [lang="en"]
           li
             strong
               "A burning stick"
-            "thrown from the fire holds them back wherever it lands, for a while. It costs a little of your fire."
+            "thrown from the fire sets alight any of them it lands beside, and holds the rest back from its light for a while. It costs some of your fire."
           li
             strong
               "A flare"
@@ -5826,11 +5836,15 @@ html [lang="en"]
           li
             strong
               "A knock on wood"
-            "draws your fire down for a moment, and each of them takes a step in the dark. One of them stands off in the trees and keeps knocking. Find it and keep your light on it."
+            "draws your fire down for a moment, and each of them takes a step in the dark. One of them stands off in the trees and keeps knocking. Find it and burn it."
           li
             strong
               "Three quick knocks"
             "put out your fire and your flashlight for a moment, and one of them runs at you in the dark. Be ready when the light comes back."
+          li
+            strong
+              "Every hour brings something."
+            "A pack of small ones, two at once from opposite sides, a wind that lays your fire down to its embers. No two nights run the same."
           li
             strong
               "The weather"
@@ -5838,11 +5852,11 @@ html [lang="en"]
           li
             strong
               "They are not all alike."
-            "A small one is quick, and one steady look sends it back. Some of them run at you. The tallest never does."
+            "A small one is quick, and burns quickly. Some of them run at you. The tallest never does, and takes the longest to burn."
           li
             strong
               "If one reaches you,"
-            "you throw it off, once. It scatters your fire and damages your flashlight, and the next one ends the night."
+            "shake it off. Press the button again and again, as fast as you can. It scatters your fire and damages your flashlight, and each one after holds on harder."
         h3.nm-sub
           "Controls"
         dl.nm-keys.nm-for-keys
@@ -5851,9 +5865,17 @@ html [lang="en"]
           dd
             "Move the mouse, or use the arrow keys"
           dt
+            "Burn one"
+          dd
+            "Keep your light on it and hold Space or the mouse button"
+          dt
             "Add a log"
           dd
             "Face the fire and hold Space or the mouse button"
+          dt
+            "Shake one off"
+          dd
+            "Press Space or the mouse button, again and again"
           dt
             "Throw a stick"
           dd
@@ -5884,9 +5906,17 @@ html [lang="en"]
           dd
             "Drag a finger across the picture"
           dt
+            "Burn one"
+          dd
+            "Keep your light on it and hold the Fire button"
+          dt
             "Add a log"
           dd
             "Face the fire and hold the Fire button"
+          dt
+            "Shake one off"
+          dd
+            "Tap the picture, again and again"
           dt
             "Throw a stick"
           dd

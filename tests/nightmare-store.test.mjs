@@ -45,7 +45,7 @@ describe('where it is kept', () => {
             .toEqual([
                 'brightness', 'cues', 'invert',
                 // (And, 2026-12-20, the fright's five: each is told of once.)
-                'metBlackout', 'metBurst', 'metFalter', 'metFar', 'metFlare', 'metGiant', 'metKnock', 'metRun', 'metSmall',
+                'metBlackout', 'metFalter', 'metFar', 'metFight', 'metFlare', 'metGiant', 'metKnock', 'metRun', 'metSmall',
                 'speed', 'taught', 'volume'
             ]);
     });
@@ -86,7 +86,7 @@ describe('the settings', () => {
         expect(store(fakeStorage()).settings()).toEqual({
             speed: C.settings.speed.start, invert: false, cues: true, brightness: B.start, volume: 1, taught: false,
             metSmall: false, metGiant: false, metKnock: false, metFlare: false,
-            metFalter: false, metRun: false, metBlackout: false, metBurst: false, metFar: false
+            metFalter: false, metRun: false, metBlackout: false, metFight: false, metFar: false
         });
         expect(C.settings.speed).toEqual({ min: 0.5, max: 2, step: 0.1, start: 1 });
         expect(C.settings.volume).toEqual({ min: 0, max: 1, step: 0.05, start: 1 });
@@ -96,7 +96,7 @@ describe('the settings', () => {
         const storage = fakeStorage();
         const wanted = {
             speed: 1.4, invert: true, cues: false, brightness: 1.35, volume: 0.45, taught: true, metSmall: true, metGiant: true, metKnock: false, metFlare: true,
-            metFalter: true, metRun: false, metBlackout: true, metBurst: false, metFar: true
+            metFalter: true, metRun: false, metBlackout: true, metFight: false, metFar: true
         };
         expect(store(storage).setSettings(wanted)).toBe(true);
         expect(store(storage).settings()).toEqual(wanted);

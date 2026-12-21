@@ -641,7 +641,7 @@ describe('the graph', () => {
     test('a cue for no voice, or no cue at all, is passed over', () => {
         const audio = make();
         audio.setMode('speakers');
-        expect(audio.play([null, { voice: 'scream', gain: 1 }, K.cueOf('tick', null, LISTENER, S)])).toBe(1);
+        expect(audio.play([null, { voice: 'yodel', gain: 1 }, K.cueOf('tick', null, LISTENER, S)])).toBe(1);
         expect(audio.play([])).toBe(0);
         expect(audio.play(null)).toBe(0);
     });

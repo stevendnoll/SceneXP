@@ -74,7 +74,9 @@ describe('the whole of it', () => {
             bare.setPrompt('Look back.');
             bare.setNotice('Your fire is low.');
             bare.setFeed(0.4, { ready: true, invite: true, spot: { x: 0.5, y: 0.7 } });
-            bare.setStare(0.4, { x: 0.5, y: 0.4 });
+            bare.setStare(0.4, { x: 0.5, y: 0.4 }, { words: { idle: 'Hold to burn', filling: 'Burning' }, held: true });
+            bare.setShake(0.4, 'Shake it off.');
+            bare.setShake(null);
             bare.setThrow(true);
             bare.setFlares(2, { ready: true });
             bare.setSound(true);
@@ -313,6 +315,123 @@ describe('STARING ONE DOWN: the ring on it (2026-12-13)', () => {
         hud.setStare(0.5, spot);
         expect(el('stare-arc').getAttribute('stroke-dashoffset')).toBe('touched');
         expect(ring('--nm-ring-x')).toBe('touched');
+    });
+});
+
+describe('BURNING ONE TAKES A HOLD, AND THE RING SAYS SO (2026-12-20, evening)', () => {
+    // Until then the ring was on one the flashlight was wearing down, and
+    // filled by itself. Now a hold burns it, so the ring is there BEFORE
+    // anything is held, empty, with what to do under it, as the dial on
+    // the fire is: main.js gives it `night.js` `ringed`.
+    const WORDS = { idle: 'Hold to burn', filling: 'Burning' };
+    const ring = () => el('stare-ring');
+    const label = () => el('stare-label').textContent;
+
+    test('EMPTY, IT IS AN OFFER: what to do is written under it, and it is marked as waiting', () => {
+        hud.setStare(0, { x: 0.5, y: 0.4 }, { words: WORDS, held: false });
+        expect(shown('stare-ring')).toBe(true);
+        expect(label()).toBe('Hold to burn');
+        expect(ring().classList.contains('is-idle')).toBe(true);
+        // Held, it says to keep on, and is an offer no longer.
+        hud.setStare(0.3, { x: 0.5, y: 0.4 }, { words: WORDS, held: true });
+        expect(label()).toBe('Burning');
+        expect(ring().classList.contains('is-idle')).toBe(false);
+        // Let go part way, the offer again, with what is left of the arc.
+        hud.setStare(0.2, { x: 0.5, y: 0.4 }, { words: WORDS, held: false });
+        expect(label()).toBe('Hold to burn');
+        expect(ring().classList.contains('is-idle')).toBe(true);
+        expect(Number(el('stare-arc').getAttribute('stroke-dashoffset'))).toBeCloseTo(H.ARC_ROUND * 0.8, 1);
+    });
+
+    test('with nobody to burn there is no word and no offer, and a ring given no words has none', () => {
+        hud.setStare(0.3, { x: 0.5, y: 0.4 }, { words: WORDS, held: true });
+        hud.setStare(0, null, { words: WORDS, held: true });
+        expect(shown('stare-ring')).toBe(false);
+        expect(label()).toBe('');
+        expect(ring().classList.contains('is-idle')).toBe(false);
+        hud.setStare(0.3, { x: 0.5, y: 0.4 });
+        expect(shown('stare-ring')).toBe(true);
+        expect(label()).toBe('');
+    });
+
+    test('THE THUMB\'S BUTTON IS LIT WHILE A HOLD WOULD BURN ONE, held or not, and not otherwise', () => {
+        const button = el('act-btn');
+        expect(button.classList.contains('is-burning')).toBe(false);
+        hud.setStare(0, { x: 0.5, y: 0.4 }, { words: WORDS });
+        expect(button.classList.contains('is-burning')).toBe(true);
+        hud.setStare(0.5, { x: 0.5, y: 0.4 }, { words: WORDS, held: true });
+        expect(button.classList.contains('is-burning')).toBe(true);
+        hud.setStare(0, null);
+        expect(button.classList.contains('is-burning')).toBe(false);
+        // It is not the fire's light on the same button: that one is its own.
+        hud.setFeed(0, { ready: true });
+        expect(button.classList.contains('is-ready')).toBe(true);
+        expect(button.classList.contains('is-burning')).toBe(false);
+    });
+
+    test('the same word is not written again while a hold goes on', () => {
+        hud.setStare(0.1, { x: 0.5, y: 0.4 }, { words: WORDS, held: true });
+        const node = el('stare-label');
+        let writes = 0;
+        let text = node.textContent;
+        Object.defineProperty(node, 'textContent', { get: () => text, set: (value) => { writes += 1; text = value; }, configurable: true });
+        for (let i = 2; i < 40; i++) hud.setStare(i / 40, { x: 0.5, y: 0.4 }, { words: WORDS, held: true });
+        expect(writes).toBe(0);
+        hud.setStare(0.5, { x: 0.5, y: 0.4 }, { words: WORDS, held: false });
+        expect(writes).toBe(1);
+        expect(text).toBe('Hold to burn');
+    });
+});
+
+describe('ONE OF THEM HAS HOLD OF THE VISITOR: what to do, and how nearly it is done (2026-12-20, evening)', () => {
+    const wide = () => Number(el('shake-fill').getAttribute('width'));
+
+    test('IT IS SHOWN WITH A NUMBER AND HIDDEN WITH NONE, and nought is a number: it is there from the first moment, empty', () => {
+        hud.setShake(null);
+        expect(shown('shake')).toBe(false);
+        hud.setShake(0, 'Shake it off. Press Space, again and again.');
+        expect(shown('shake')).toBe(true);
+        expect(el('shake-words').textContent).toBe('Shake it off. Press Space, again and again.');
+        expect(wide()).toBe(0);
+        hud.setShake(0.5, 'Shake it off. Press Space, again and again.');
+        expect(wide()).toBeCloseTo(H.SHAKE_WIDE / 2, 1);
+        hud.setShake(null);
+        expect(shown('shake')).toBe(false);
+        hud.setShake(undefined);
+        expect(shown('shake')).toBe(false);
+    });
+
+    test('THE BAR IS ONE ATTRIBUTE, held to its length, and it goes back as the thing does', () => {
+        hud.setShake(0.25, 'x');
+        expect(wide()).toBeCloseTo(H.SHAKE_WIDE * 0.25, 1);
+        hud.setShake(4, 'x');
+        expect(wide()).toBe(H.SHAKE_WIDE);
+        hud.setShake(-2, 'x');
+        expect(wide()).toBe(0);
+        // Nothing of it is an inline style (the page's policy has none).
+        expect(el('shake-fill').style.cssText || '').toBe('');
+        expect(el('shake').style.cssText || '').toBe('');
+    });
+
+    test('THE NEXT ONE BEGINS EMPTY: a bar left part full by the last is not what the next is shown', () => {
+        hud.setShake(0.8, 'x');
+        hud.setShake(null);
+        hud.setShake(0, 'x');
+        expect(wide()).toBe(0);
+        // And the same share again after a hide is written again.
+        hud.setShake(0.8, 'x');
+        hud.setShake(null);
+        el('shake-fill').setAttribute('width', '3');
+        hud.setShake(0.8, 'x');
+        expect(wide()).toBeCloseTo(H.SHAKE_WIDE * 0.8, 1);
+    });
+
+    test('IT IS NOT PART OF THE HUD, which is put away for as long as it is shown', () => {
+        hud.show(true);
+        hud.setShake(0.3, 'x');
+        hud.show(false);
+        expect(shown('night-hud')).toBe(false);
+        expect(shown('shake')).toBe(true);
     });
 });
 

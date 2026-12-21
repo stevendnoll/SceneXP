@@ -68,6 +68,15 @@
  *                    run from the view a visitor turns round with, the
  *                    three frames of the face for a tall one, and the last
  *                    of them for the tallest and for a small one
+ *   burn.png         what a visitor does about them now (2026-12-20,
+ *                    evening): one of them inside the flashlight's reach
+ *                    in the beam as it is and as a hold draws it in, on
+ *                    fire where it stands and nearly gone, two of them
+ *                    side by side in the wide beam and with it drawn in
+ *                    onto one, a pack of small ones, and one that has
+ *                    hold of the visitor as a struggle shows it: as it
+ *                    takes hold, half way with nothing done, the nearest
+ *                    a winning visitor sees it, and the last of a losing
  *   share-wide.png   the night handed on (2026-12-21): the share's picture
  *   share-tall.png   as it is framed for a night that was lost and for a
  *                    morning, for each size of them, with the shade its
@@ -112,7 +121,8 @@ const { poseOf, POSES } = await import('../www/nightmare/js/carving.js');
 const { stageProof, NO_QA } = await import('../www/nightmare/js/qa.js');
 const { createPerson } = await import('../www/shared/js/people-1.0.0.js');
 const WX = await import('../www/nightmare/js/weather.js');
-const { glimpseFrame, faceFrame } = await import('../www/nightmare/js/finale.js');
+const { glimpseFrame, faceFrame, struggleFrame } = await import('../www/nightmare/js/finale.js');
+const { burnAt } = await import('../www/nightmare/js/pyre.js');
 const { createHandView } = await import('../www/nightmare/js/handview.js');
 const { createBrandView } = await import('../www/nightmare/js/brandview.js');
 const { createPyreView } = await import('../www/nightmare/js/pyreview.js');
@@ -238,7 +248,8 @@ function shoot(world, staged, w, h, { fill = true } = {}) {
     const dip = 1 - (1 - WX.dipOf(gust, 1, C.weather.gusts)) * (1 - drawn);
     built.setFire(staged.fuel, { dip });
     built.setCloud(staged.cloud || 0);
-    built.setTorch(staged.torch, staged.dim === undefined ? 1 : staged.dim);
+    // (`focus`: how far a hold has the beam drawn in, 0 to 1.)
+    built.setTorch(staged.torch, staged.dim === undefined ? 1 : staged.dim, staged.focus || 0);
     // Where the hand has the beam, off the line of sight (the face).
     built.setSway(staged.sway || null);
     built.setFlare(staged.flare);
@@ -267,7 +278,7 @@ function shoot(world, staged, w, h, { fill = true } = {}) {
     world.watchers.place(staged.figures);
     // Their eyes, by the rule's own light on them, as main.js has it.
     const lit = LT.lightFrom({
-        yaw: staged.yaw, pitch: staged.pitch, torch: staged.torch, fuel: staged.fuel, dip,
+        yaw: staged.yaw, pitch: staged.pitch, torch: staged.torch, fuel: staged.fuel, dip, focus: staged.focus || 0,
         flare: staged.flare, sky: level * C.flash.level, brands: sticks.filter((stick) => stick.landed)
     }, C);
     world.watchers.glint(staged.shine === false || staged.dusk || staged.morning ? null : staged.figures.map((figure) => (
@@ -719,6 +730,61 @@ async function drawFright(world) {
     console.log(`fright: a tall one at the fire's edge ahead (8 m) and behind (5 m), one caught running at 6 m / at the end of its run at 3 m and 2.4 m, the tallest at 5 m / the face's three frames for a tall one / its last for the tallest and a small one, and its second for the tallest -> ${file}`);
 }
 
+// ---- burn.png ---------------------------------------------------------------------
+
+/** WHAT A VISITOR DOES ABOUT THEM NOW (2026-12-20, evening): the beam drawn
+ *  in by a hold, one of them on fire in the night, a pack, and one that
+ *  has hold of the visitor as a struggle shows it. */
+async function drawBurn(world) {
+    const H = 420;
+    const w = Math.round(H * WIDE);
+    const K = C.watch.kinds;
+    const E = C.ending.face;
+    const B = { ...C.ending.won.burn, ...C.scare.pyre };
+    const staged = (figures, sizes, pitch, extra = {}) => {
+        const frame = stageProof({ name: 'burn', follow: true, yaw: figures[0].bearing, pitch, fuel: 0.6, figures }, world.woods, C);
+        frame.figures.forEach((figure, i) => { figure.size = sizes[i]; });
+        return { ...frame, ...extra };
+    };
+    const up = (height, range) => Math.atan2(height - C.seat.eyeHeight, range) / DEG;
+    // A burn, `since` seconds after it caught, as main.js draws it.
+    const burn = (since) => {
+        const now = burnAt(since, 0, B);
+        return { flame: now.flame, char: now.char, left: now.left };
+    };
+    const one = [{ bearing: 24, range: 7, pose: 'crook' }];
+    const pair = [{ bearing: 20, range: 9, pose: 'tilt' }, { bearing: 20 + 0.8 * C.torch.angle / DEG, range: 9, pose: 'stand' }];
+    const pack = [{ bearing: 16, range: 8, pose: 'crook' }, { bearing: 30, range: 9, pose: 'tilt' }, { bearing: 4, range: 9.5, pose: 'stand' }];
+    const struggle = (near) => {
+        const G = faceFrame({ yaw: -100 * DEG, pitch: 0 }, C, K.tall.size, struggleFrame(near, E));
+        return {
+            ...frameOf(world, 'home'), dusk: 0, torch: true, yaw: G.yaw, pitch: G.pitch, fuel: 0, dim: G.dim, sway: G.sway,
+            zoom: G.zoom, shine: false, figures: [{ ...G.figure, leg: null, seed: 1009, size: K.tall.size, away: false }]
+        };
+    };
+    const tall = [K.tall.size];
+    const cells = [
+        // The offer, the hold, and it going up.
+        staged(one, tall, up(1.9, 7)),
+        staged(one, tall, up(1.9, 7), { focus: 1 }),
+        staged(one, tall, up(1.9, 7), { focus: 1, burning: [burn(B.flame * 0.35)] }),
+        staged(one, tall, up(1.9, 7), { focus: 0.4, burning: [burn(B.flame + B.fade * 0.35)] }),
+        // Two side by side: the wide beam has both, and drawn in it has one.
+        staged(pair, [K.tall.size, K.tall.size], up(1.9, 9)),
+        staged(pair, [K.tall.size, K.tall.size], up(1.9, 9), { focus: 1 }),
+        // A pack of small ones.
+        staged(pack, [K.small.size, K.small.size, K.small.size], up(1.2, 8.5)),
+        staged(pack, [K.small.size, K.small.size, K.small.size], up(1.2, 8.5), { focus: 1, burning: [burn(B.flame * 0.4), null, null] }),
+        // One that has hold of the visitor.
+        struggle(0),
+        struggle(0.5),
+        struggle(1 - E.struggle.push),
+        struggle(1)
+    ].map((frame) => shoot(world, frame, w, H));
+    const file = await writeSheet('burn.png', cells, w, H, 4);
+    console.log(`burn: a tall one at 7 m in the beam, the beam drawn in, on fire, nearly gone / two at 9 m in the wide beam and drawn in onto one, a pack of small ones, one of them on fire / a struggle as it takes hold, half way with nothing done, the nearest a winning visitor sees it (${(1 - E.struggle.push).toFixed(2)}), and the last of a losing one -> ${file}`);
+}
+
 // ---- share-wide.png, share-tall.png -----------------------------------------------
 
 /**
@@ -1023,6 +1089,7 @@ if (want('knock')) await drawKnock(world);
 if (want('dress')) await drawDress(world);
 if (want('eyes')) await drawEyes(world);
 if (want('fright')) await drawFright(world);
+if (want('burn')) await drawBurn(world);
 if (want('share')) await drawShare(world);
 if (want('full')) await drawFull(world);
 console.log(`done in ${((Date.now() - started) / 1000).toFixed(1)} s`);

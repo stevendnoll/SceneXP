@@ -2029,8 +2029,16 @@ describe('A MORNING, DRAWN (2026-12-21, Steve: "the sun comes up and any visible
         expect(mesh.material.depthWrite).toBe(false);
         expect(mesh.material.transparent).toBe(true);
         expect(mesh.frustumCulled).toBe(false);
-        const most = Math.max(...Object.values(C.levels).map((level) => level.arrivals.length));
+        // ROOM FOR EVERY ONE OF THEM THERE CAN BE AT ONCE (2026-12-20,
+        // evening): a night's own, and the pack and the pair an hour can
+        // bring, which stand in the morning with the rest and may each be
+        // burned in the night. It was the longest night's own and no more.
+        const own = Math.max(...Object.values(C.levels).map((level) => level.arrivals.length));
+        const most = Math.max(...Object.values(C.levels).map((level) => level.arrivals.length + level.pack + 2));
+        expect(most).toBeGreaterThan(own);
         expect(room).toBe(most * E.tongues);
+        // And every one of them that many can have eyes (watcherview.js).
+        expect(C.figure.shine.figures).toBeGreaterThanOrEqual(most);
         // Nothing burning, nothing drawn.
         expect(mesh.visible).toBe(false);
         expect(pyres.update(1, [{ x: 0, z: -6, size: 1, seed: 5, flame: 0 }])).toBe(0);

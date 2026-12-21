@@ -199,7 +199,15 @@ export function createWatcher(id, at, seed, kind = 'tall') {
         // when it may next be "found".
         beamed: false,
         beamedFor: 0,
-        foundAt: 0
+        foundAt: 0,
+        // Whether the flashlight is on it and near enough to burn it, so a
+        // press would (`stepWatchers`).
+        reached: false,
+        // ONE BROUGHT ON BY AN HOUR OF THE NIGHT (night.js, a pack, a pair):
+        // it comes once, and when it has gone it is `done` and does not
+        // come again.
+        guest: false,
+        done: false
     };
 }
 
@@ -396,9 +404,11 @@ export function roomAt(bearing, here, W) {
 
 /**
  * Where a figure begins: far out, on ground it can stand on, and in the
- * dark. THE FIRST OF THEM COMES FROM BEHIND, within `rear` of it, so the
- * first sound of the night is one to turn toward, AND FROM NEARER, so that
- * turning finds a figure and not a shape among the trunks (`first`). EACH ONE AFTER TAKES THE
+ * dark. THE FIRST OF THEM COMES IN JUST OUTSIDE THE PICTURE (`beside`, from
+ * 2026-12-20's evening: to one side of where the visitor is looking, a
+ * short turn away. Until then, and still with no view to go by, from
+ * behind, within `rear` of it), AND FROM NEARER, so that turning finds a
+ * figure and not a shape among the trunks (`first`). EACH ONE AFTER TAKES THE
  * WIDEST GAP round the circle, counted toward the rear (`roomAt`), so they
  * close in from all sides and never queue up on one. `lightOn(spot)` is
  * the light on a figure standing at `{ x, z }`, and `dark(level)` whether
@@ -415,26 +425,34 @@ export function roomAt(bearing, here, W) {
  *
  * NONE OF THEM BEGINS BEHIND THE TENT (2026-12-19): no place is taken on a
  * line from the seat that the tent is in the way of, or within
- * `tentClear` of one. The first still comes from behind, to one side of
- * the tent or the other, where turning round finds it.
+ * `tentClear` of one.
  */
-export function arrivalFor(figure, others, C, woods, rng, lightOn, dark, near = null) {
+export function arrivalFor(figure, others, C, woods, rng, lightOn, dark, near = null, yaw = null, toward = null) {
     const W = C.watch;
     const here = others.filter((other) => other !== figure && other.state !== 'waiting');
     const caller = figure.kind === 'caller';
-    const first = !here.length && !figure.returns && !caller;
+    const first = !here.length && !figure.returns && !caller && !toward;
     // Whether it comes into woods with nobody coming: the first of a night
     // always does, and so does one that the lull has brought on.
     const alone = !caller && !others.some((other) => other !== figure && other.state === 'coming');
+    // THE FIRST OF A NIGHT IS JUST OUTSIDE THE PICTURE (2026-12-20), to one
+    // side of where the visitor is looking or the other: a short turn finds
+    // it. Without a view to go by (`yaw`) it comes from behind the seat.
+    const beside = first && typeof yaw === 'number' && W.beside ? W.beside : null;
+    const side = beside && rng() < 0.5 ? -1 : 1;
     const tries = [];
     for (let i = 0; i < W.tries; i++) {
-        const bearing = first ? Math.PI + (rng() * 2 - 1) * W.rear : (rng() * 2 - 1) * Math.PI;
+        let bearing;
+        if (toward) bearing = toward.bearing + (rng() * 2 - 1) * toward.spread;
+        else if (beside) bearing = yaw + (i % 2 ? -side : side) * (beside[0] + rng() * (beside[1] - beside[0]));
+        else bearing = first ? Math.PI + (rng() * 2 - 1) * W.rear : (rng() * 2 - 1) * Math.PI;
         // One that comes alone begins nearer than the rest (see the config),
         // and one brought on for a piece of the night begins where that
         // says (`near`, night.js).
         const band = near || (caller ? W.caller.from : (alone ? W.first : W.from));
         const range = band[0] + rng() * (band[1] - band[0]);
-        tries.push({ bearing, range, room: here.length ? roomAt(bearing, here, W) : 0 });
+        // One put on a bearing takes the first place there that will do.
+        tries.push({ bearing, range, room: here.length && !toward ? roomAt(bearing, here, W) : 0 });
     }
     // The most room first. (With nobody out there every place is as good.)
     tries.sort((a, b) => b.room - a.room);
@@ -590,8 +608,12 @@ function goBack(figure, figures, now, dt, C, woods, events) {
     figure.timer = S.away;
     events.push({ type: 'step', id: figure.id, kind: figure.kind, away: true, at: [figure.x, 0.05, figure.z] });
     if (rangeOf(figure) < S.back) return;
-    // GONE, for a while. It comes again, whole, from somewhere else.
-    leave(figure, now.time + S.rest[0] + now.rng() * (S.rest[1] - S.rest[0]));
+    // GONE, for a while. It comes again, whole, from somewhere else. (One
+    // that walks back was driven back, by a flare or by the visitor
+    // shaking one of them off, and that buys longer than burning one does:
+    // `stare.driven`.)
+    const R = S.driven || S.rest;
+    leave(figure, now.time + R[0] + now.rng() * (R[1] - R[0]));
     events.push({ type: 'gone', id: figure.id, kind: figure.kind, at: [figure.x, 0, figure.z] });
 }
 
@@ -617,6 +639,37 @@ export function leave(figure, at) {
     figure.run = 0;
     figure.beamed = false;
     figure.beamedFor = 0;
+    figure.reached = false;
+    // One that an hour brought on has had its turn.
+    if (figure.guest) figure.done = true;
+}
+
+/**
+ * THE MOST OF THEM THERE CAN BE IN THE WOODS AT ONCE, on any level: every
+ * one of a night's own, the pack an hour brings and the pair another does
+ * (config `scare`). What is drawn for each of them has room for this many
+ * (pyreview.js).
+ */
+export function mostOf(C) {
+    const S = C.scare || {};
+    const pack = S.pack ? S.pack.count : 0;
+    return Math.max(...Object.values(C.levels).map((level) => level.arrivals.length + Math.max(pack, level.pack || 0) + (S.twins ? 2 : 0)));
+}
+
+/**
+ * ONE OF THEM GOES UP (2026-12-20): what is said of it as it does, for the
+ * sound, the sparks and the fire that is drawn on it (main.js). It is the
+ * figure as it stood, so it can be drawn burning where it was after the
+ * night has it gone. `by` is what did it: `'light'` (the flashlight, held
+ * on it) or `'stick'` (a burning stick landed at its feet).
+ */
+export function burstOf(figure, C, by = 'light') {
+    return {
+        type: 'burst', id: figure.id, kind: figure.kind, by, range: rangeOf(figure),
+        at: [figure.x, C.figure.points.shoulder * figure.size, figure.z],
+        // What it looked like, for the fire on it.
+        size: figure.size, pose: figure.pose, leg: figure.leg, seed: figure.seed, away: Boolean(figure.turned)
+    };
 }
 
 /** One of them begins from `spot`, now, as any arrival does (a piece of
@@ -651,7 +704,7 @@ export function fillLull(figures, time, W) {
     if (!L || figures.some((figure) => figure.state === 'coming')) return null;
     let next = null;
     for (const figure of figures) {
-        if (figure.state === 'waiting' && (!next || figure.at < next.at)) next = figure;
+        if (figure.state === 'waiting' && !figure.done && (!next || figure.at < next.at)) next = figure;
     }
     if (!next || next.at <= time + L.seconds) return null;
     next.at = time + L.seconds;
@@ -717,6 +770,9 @@ function call(figure, figures, now, C, events) {
  *   time       the night's clock, seconds
  *   lightOn    (spot) => the light on a figure standing at `{ x, z, size }`
  *   beamOn     (spot) => the flashlight's own light on it, or leave it out
+ *   drawnOn    (spot) => the flashlight's light on it with the beam drawn
+ *              all the way in, as a hold draws it (light.js `focusOf`), or
+ *              leave it out: one is burned only where that beam has it
  *   dark       (level) => whether that light leaves it free to move
  *   stare      whether the flashlight wears a will down (config
  *              `play.stare`, and on a first night the lesson's say-so)
@@ -767,8 +823,8 @@ export function stepWatchers(figures, now, dt, C, woods) {
     for (const figure of figures) {
         const K = kindOf(figure, W);
         if (figure.state === 'waiting') {
-            if (now.time < figure.at) continue;
-            const spot = arrivalFor(figure, figures, C, woods, now.rng, now.lightOn, now.dark);
+            if (figure.done || now.time < figure.at) continue;
+            const spot = arrivalFor(figure, figures, C, woods, now.rng, now.lightOn, now.dark, null, now.yaw);
             if (!spot) continue;
             figure.x = spot.x;
             figure.z = spot.z;
@@ -804,39 +860,42 @@ export function stepWatchers(figures, now, dt, C, woods) {
             const bright = figure.turned ? 0 : now.shineOn(figure, level);
             figure.shine += (bright - figure.shine) * Math.min(1, dt / C.figure.shine.ease);
         }
-        // THE STARE. The flashlight alone must be holding it, and then all
-        // the light on it counts: one at the fire's edge goes quicker.
-        // AND IT MUST BE NEAR ENOUGH (`stare.reach`, 2026-12-20). Farther
-        // off the flashlight holds it and does no more, so none of them is
-        // sent away as a pale mark among the trees: each has to be let in
-        // to where it is big. (One that stands off and knocks never comes
-        // in, so the light reaches it where it stands.)
+        // BURNING ONE (2026-12-20, it was "the stare"). The flashlight must be
+        // on it, IT MUST BE NEAR ENOUGH (`stare.reach`), AND THE VISITOR
+        // MUST BE PRESSING (`now.press`). Then all the light on it counts:
+        // one at the fire's edge goes quicker. Until this the flashlight
+        // kept on one wore it down by itself, and there was nothing for a
+        // hand to do: Steve, "It just doesn't feel interactive enough". Now
+        // light alone only holds them, at any distance, and what is done
+        // about one is done by a press. (One that stands off and knocks
+        // never comes in, so it is reached wherever it stands.)
         const coming = figure.state === 'coming';
         const reached = !S || !S.reach || range <= S.reach || figure.kind === 'caller';
-        const stared = staring && coming && beamed && reached;
+        // Whether a press would burn it, which is what the ring on it says.
+        // IT MUST BE WHERE THE BEAM WILL STILL HAVE IT ONCE A HOLD HAS DRAWN
+        // THE BEAM IN (`now.drawnOn`): one at the edge of the wide beam is
+        // held there, and is not offered until the light is put on it.
+        const aimed = staring && coming && beamed && reached && (!now.drawnOn || !now.dark(now.drawnOn(figure)));
+        figure.reached = aimed;
+        const stared = figure.reached && Boolean(now.press);
         // Lit by the flashlight and too far off for it to matter.
         figure.far = staring && coming && beamed && !reached;
         if (stared) {
             const gain = Math.min(S.most, level / C.light.hold);
             figure.will = Math.max(0, figure.will - dt * gain / (S.seconds * K.will));
             if (figure.will <= 0) {
-                // IT HAS GIVEN UP. Nothing about it moves: it is lit.
-                figure.state = 'going';
-                events.push({ type: 'broke', id: figure.id, kind: figure.kind, at: [figure.x, high, figure.z] });
+                // IT GOES UP, where it stands, and is gone. Nothing of it
+                // moves: it is lit. It comes again later, from the trees.
+                events.push(burstOf(figure, C, 'light'));
+                leave(figure, now.time + S.rest[0] + now.rng() * (S.rest[1] - S.rest[0]));
+                continue;
             }
-        } else if (coming && figure.will < 1 && S) {
+        } else if (coming && figure.will < 1 && S && !now.gap) {
+            // (Not in the moment the flashlight has been taken from it: a
+            // dark it is coming on in is not a rest.)
             figure.will = Math.min(1, figure.will + dt / S.recover);
         }
-        figure.stared = stared && figure.state === 'coming';
-        // BROKEN IN THE FIRELIGHT, IT GOES TO PIECES. It has given up, the
-        // flashlight is on it, and other light holds it as well, so it
-        // could never have walked away. Nothing of it moves: it is there,
-        // and then it is not.
-        if (now.restOn && figure.state === 'going' && !figure.driven && beamed && !now.dark(now.restOn(figure))) {
-            events.push({ type: 'burst', id: figure.id, kind: figure.kind, at: [figure.x, high, figure.z] });
-            leave(figure, now.time + S.rest[0] + now.rng() * (S.rest[1] - S.rest[0]));
-            continue;
-        }
+        figure.stared = stared;
         if (!free) {
             // HELD. Nothing below this line happens to it: no timer runs,
             // no pose changes, no step is taken.
@@ -896,6 +955,15 @@ export function stepWatchers(figures, now, dt, C, woods) {
             if (now.drawnFor > 0) figure.run = 0;
             figure.timer = figure.run > 0 ? figure.runPace : Math.max(now.stepEvery * K.pace, now.drawnFor || 0);
             events.push({ type: 'step', id: figure.id, kind: figure.kind, run: true, at: [figure.x, 0.05, figure.z] });
+            // A RUN THAT ENDS AT THE SEAT HAS HOLD OF THE VISITOR, as a walk
+            // that does has. (Until 2026-12-20 no run was let inside two
+            // meters, so this could not be asked. One that came on through
+            // the dark of its own burning now is: `scare.strain`.)
+            if (rangeOf(figure) < C.figure.reach) {
+                figure.run = 0;
+                events.push({ type: now.grab ? 'grabbed' : 'caught', id: figure.id, kind: figure.kind, at: [figure.x, high, figure.z] });
+                break;
+            }
             continue;
         }
         if (figure.nerve > 0) {

@@ -72,7 +72,7 @@ describe('what an address asks for', () => {
                 stare: true, kinds: true, brands: true, tremor: true, hand: true, flares: true, storm: true,
                 calls: true, alarms: true, heart: true, shine: true, lean: true, lull: true,
                 // The fright (2026-12-20).
-                falter: true, rush: true, grabs: true, burst: true, pieces: true
+                falter: true, rush: true, grabs: true, strain: true, pieces: true
             },
             ending: null, hold: false, act: null, flare: false, flash: false,
             // And no one piece of it is the whole night.
@@ -117,7 +117,7 @@ describe('what an address asks for', () => {
         // Steve compares a night with a thing against a night without it.
         expect(Q.PLAY).toEqual([
             'stare', 'kinds', 'brands', 'tremor', 'hand', 'flares', 'storm', 'calls', 'alarms', 'heart', 'shine', 'lean', 'lull',
-            'falter', 'rush', 'grabs', 'burst', 'pieces'
+            'falter', 'rush', 'grabs', 'strain', 'pieces'
         ]);
         expect(Q.PLAY.slice().sort()).toEqual(Object.keys(C.play).sort());
         for (const name of Q.PLAY) {
@@ -130,13 +130,14 @@ describe('what an address asks for', () => {
         expect(Q.qaOptions('?play=off', C).play).toEqual({
             stare: false, kinds: false, brands: false, tremor: false, hand: false, flares: false, storm: false,
             calls: false, alarms: false, heart: false, shine: false, lean: false, lull: false,
-            falter: false, rush: false, grabs: false, burst: false, pieces: false
+            falter: false, rush: false, grabs: false, strain: false, pieces: false
         });
         expect(Q.qaOptions('?stare=off&hand=off', C).play).toEqual({ ...C.play, stare: false, hand: false });
     });
 
     test('ONE PIECE OF THE FRIGHT, BY ITSELF AND SOON (?scare=): a night that is that piece, with no lesson in the way', () => {
-        expect(Q.SCARES).toEqual(['falter', 'blackout', 'silence', 'lure', 'grab']);
+        // (And, 2026-12-20's evening, the three an hour can bring.)
+        expect(Q.SCARES).toEqual(['falter', 'blackout', 'silence', 'lure', 'pack', 'twins', 'gutter', 'grab']);
         for (const name of Q.SCARES) {
             const asked = Q.qaOptions(`?scare=${name}`, C);
             expect(asked.scare).toBe(name);

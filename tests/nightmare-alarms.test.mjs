@@ -109,8 +109,10 @@ describe('what, and where', () => {
 
 describe('IN A NIGHT', () => {
     // The fire kept full by hand and nobody's knock drawing it down, so they
-    // walk up and stand, and the night goes on being one.
-    const calm = { ...C, play: { ...C.play, calls: false } };
+    // walk up and stand, and the night goes on being one. (And none of an
+    // hour's own pieces, 2026-12-20's evening: the wind takes a full fire
+    // down to its embers now, and a visitor looking at the sky is reached.)
+    const calm = { ...C, play: { ...C.play, calls: false, pieces: false } };
     const sky = { yaw: 0, pitch: 1.2, act: false, nightfall: true };
     const THEIRS = ['step', 'knock', 'call', 'turned', 'breath'];
     function night(config, seconds) {

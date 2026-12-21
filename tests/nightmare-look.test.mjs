@@ -540,6 +540,67 @@ describe('the wiring', () => {
         expect(look.update(0.016).act).toBe(false);
     });
 
+    test('WITH ONE OF THEM IN THE VISITOR\'S FACE, A TOUCH ANYWHERE ON THE PICTURE IS THE ACTION (`setStruggle`, 2026-12-20): each touch one press, and none of them turns the view', () => {
+        // As it is on any other moment: a finger on the picture turns the
+        // view and is no action at all.
+        touch(canvas, 'pointerdown', 1, 100, 100);
+        touch(canvas, 'pointermove', 1, 130, 100);
+        expect(look.update(0.016).act).toBe(false);
+        expect(look.state.yaw).toBeCloseTo(30 * AIM.touch, 12);
+        touch(canvas, 'pointerup', 1, 130, 100);
+        const yaw = look.state.yaw;
+
+        look.setStruggle(true);
+        touch(canvas, 'pointerdown', 2, 200, 200);
+        expect(look.update(0.016).act).toBe(true);
+        // Dragged, it is still a press and still no turn.
+        touch(canvas, 'pointermove', 2, 400, 260);
+        expect(look.state.yaw).toBe(yaw);
+        expect(look.state.pitch).toBeCloseTo(0, 12);
+        // A second finger meanwhile is not a second press, and its lifting
+        // does not let the first go.
+        touch(canvas, 'pointerdown', 3, 10, 10);
+        touch(canvas, 'pointerup', 3, 10, 10);
+        expect(look.update(0.016).act).toBe(true);
+        touch(canvas, 'pointerup', 2, 400, 260);
+        expect(look.update(0.016).act).toBe(false);
+        // TAPPED AGAIN AND AGAIN, IT IS A PRESS EACH TIME, which is what
+        // shakes one off.
+        let presses = 0;
+        let was = false;
+        for (let i = 0; i < 5; i++) {
+            touch(canvas, 'pointerdown', 10 + i, 50 * i, 300);
+            const now = look.update(0.016).act;
+            if (now && !was) presses += 1;
+            touch(canvas, 'pointerup', 10 + i, 50 * i, 300);
+            was = look.update(0.016).act;
+        }
+        expect(presses).toBe(5);
+        expect(look.state.yaw).toBe(yaw);
+        // A touch the browser takes away is let go.
+        touch(canvas, 'pointerdown', 20, 0, 0);
+        expect(look.update(0.016).act).toBe(true);
+        touch(canvas, 'pointercancel', 20);
+        expect(look.update(0.016).act).toBe(false);
+        // The thumb's own button is still the action too.
+        touch(button, 'pointerdown', 21, 600, 300);
+        expect(look.update(0.016).act).toBe(true);
+        touch(button, 'pointerup', 21);
+        expect(look.update(0.016).act).toBe(false);
+        // And nothing is the action while a card has the page.
+        live = false;
+        touch(canvas, 'pointerdown', 22, 0, 0);
+        expect(look.update(0.016).act).toBe(false);
+        live = true;
+
+        // IT IS OVER, and a finger on the picture turns the view again.
+        look.setStruggle(false);
+        touch(canvas, 'pointerdown', 30, 0, 0);
+        touch(canvas, 'pointermove', 30, 10, 0);
+        expect(look.update(0.016).act).toBe(false);
+        expect(look.state.yaw).toBeCloseTo(yaw + 10 * AIM.touch, 12);
+    });
+
     test('a touch held on the view or the button starts nothing of the browser\'s own', () => {
         expect(fire(canvas, 'touchstart', { cancelable: true }).defaultPrevented).toBe(true);
         expect(fire(button, 'touchstart', { cancelable: true }).defaultPrevented).toBe(true);

@@ -3,6 +3,11 @@
  * lesson.js - the lesson (PRD 4.2 and 4.3, PLANNING 12). Pure: a small
  * state machine over facts, as the Titans' teach.js is.
  *
+ * WHAT IT IS NOW IS THE LAST PART OF THIS, "AND THEN IT WAS TURNED ROUND":
+ * the night falls at once, and the lesson is given in the dark. What
+ * comes first here is the lesson AS IT WAS until 2026-12-20's evening,
+ * kept because it says why each line is worded as it is.
+ *
  * THE FIRST ENCOUNTER IS THE WHOLE TUTORIAL. At dusk a visitor learns to
  * look round and to feed the fire, which is honest because the fire really
  * is low. Then the light goes, something walks in the leaves behind them,
@@ -47,47 +52,42 @@
  * while, since one that has come to the fire's edge has no step to take.)
  * Dusk is shorter too: a quarter turn of looking, the fire fed, and night.
  *
- * AND WHAT CAN BE DONE ABOUT THEM (2026-12-13), which is three lines more,
- * each where it is first true. After "Look back." the first of them is
- * closer, and that is the moment to be told that the light can do more
- * than stop it:
+ * AND THEN IT WAS TURNED ROUND (2026-12-20, evening). Steve: "We need to
+ * optimize the game for people with no attention span." All of the above
+ * began with a dusk as long as its first two lines took, in which a
+ * visitor was taught to look and to feed a fire with nothing in the woods,
+ * and it was half a minute before anything walked. NOW THE NIGHT FALLS AT
+ * ONCE, ON A FIRST NIGHT AS ON ANY OTHER, AND THE LESSON IS GIVEN IN THE
+ * DARK, each line where it is first true:
  *
- *   "Now keep your light on it. Hold it there until it gives up."
- *   "It has given up. Look away and it will go back to the trees. It will
- *    come again."
+ *   look     how to look round, until the visitor has, or has found it
+ *   listen   "Listen. Something is out there. Find it with your light."
+ *            Until it is found, or for long enough.
+ *   rule     "It cannot move while your light is on it." The flashlight
+ *            falters (config `scare`), and it is seen to come.
+ *   press    WHAT TO DO ABOUT IT: hold the action with the light on it,
+ *            and it burns. Until it has, or long enough has been had.
+ *   leaves   "It will come back. Listen for the leaves."
+ *   glow     what the fire is for
+ *   burn     and that it burns down
+ *   feed     how to put a log on, until one is on
+ *   throw    the burning stick, which now sets them alight
  *
- * UNTIL THAT LINE THE FLASHLIGHT WEARS NOTHING DOWN (`lesson.stare`, which
- * the night is handed). The first three lines are taught by holding the
- * light on the first of them for some seconds, and it would give up and
- * walk off in the middle of being told that it cannot move. A visitor who
- * never gets that far is not left without it: after `stareAfter` seconds
- * of the dark it is theirs anyway, unsaid.
+ * The first of them is burned inside a quarter of a minute, and the fire
+ * is explained in the quiet after it. Nothing waits on a line: the night
+ * is under way from its second moment, whatever has been read.
  *
- * And last of all, once the fire has been explained, the burning stick,
- * which is paid for out of it.
- *
- * The steps: 'look', 'feed', 'fall' (night is falling, nothing is said),
- * 'wait' (dark, nothing yet), 'listen', 'rule', 'away', 'back', 'stare',
- * 'sent', 'leaves', 'glow', 'burn', 'throw', 'done'.
+ * The steps: 'look', 'listen', 'rule', 'press', 'leaves', 'glow', 'burn',
+ * 'feed', 'throw', 'done'.
  */
 
 /** A lesson, about to begin. `skip` is a visitor who has had it. */
 export function createLesson({ skip = false } = {}) {
     return {
         step: skip ? 'done' : 'look',
-        // Seconds in this step, seconds the figure has been held in it, and
-        // steps heard since it was last held.
+        // Seconds in this step, and seconds the figure has been held in it.
         age: 0,
-        heldFor: 0,
-        steps: 0,
-        // Whether the night may fall.
-        nightfall: Boolean(skip),
-        // Whether the flashlight wears them down yet, and how long it has
-        // been dark.
-        stare: Boolean(skip),
-        darkFor: -1,
-        // Whether the one being stared down has turned to go.
-        turned: false
+        heldFor: 0
     };
 }
 
@@ -95,15 +95,12 @@ function go(lesson, step) {
     lesson.step = step;
     lesson.age = 0;
     lesson.heldFor = 0;
-    lesson.steps = 0;
-    lesson.turned = false;
-    if (step === 'stare' || step === 'done') lesson.stare = true;
 }
 
 /**
  * One frame. `facts` is `{ turned, held, events, stare, brands }`: how far
  * the visitor has turned the view in all (radians), whether any figure is
- * held just now, this frame's events, and whether staring one down and the
+ * held just now, this frame's events, and whether burning one and the
  * burning stick are part of this night at all (each is unless it is
  * `false`: config `play`). `T` is the config's `lesson`.
  */
@@ -112,87 +109,54 @@ export function stepLesson(lesson, facts, dt, T) {
     lesson.age += dt;
     const events = facts.events || [];
     const saw = (type) => events.some((event) => event.type === type);
-    // A step going away is not one coming, and nor is a step of a run: that
-    // is the flashlight failing, and is its own lesson.
-    const stepped = events.filter((event) => event.type === 'step' && !event.away && !event.run).length;
-    if (saw('dark')) lesson.darkFor = 0;
-    else if (lesson.darkFor >= 0) lesson.darkFor += dt;
-    // Nobody is left without it for a whole night.
-    if (lesson.darkFor >= T.stareAfter) lesson.stare = true;
+    // What comes after the rule: what to do about it, on a night that has
+    // that.
+    const next = facts.stare === false ? 'leaves' : 'press';
 
     switch (lesson.step) {
         case 'look':
-            if (facts.turned >= T.turn || lesson.age >= T.lookFor) go(lesson, 'feed');
-            break;
-        case 'feed':
-            if (saw('fed') || lesson.age >= T.feedFor) {
-                lesson.nightfall = true;
-                go(lesson, 'fall');
-            }
-            break;
-        case 'fall':
-            if (saw('dark')) go(lesson, 'wait');
-            break;
-        case 'wait':
-            // Found before it was heard: straight to the rule.
+            // Found before anything was said: straight to the rule.
             if (facts.held) go(lesson, 'rule');
-            else if (stepped) go(lesson, 'listen');
+            else if (facts.turned >= T.turn || lesson.age >= T.lookFor) go(lesson, 'listen');
             break;
         case 'listen':
             if (facts.held) go(lesson, 'rule');
+            // Burned before it was explained, by a visitor who knew how.
+            // And one who has not found it in all this time is told the
+            // rest: nobody is held at a line for ever.
+            else if (saw('burst') || lesson.age >= T.listenFor) go(lesson, 'leaves');
             break;
         case 'rule':
-            // THE FLASHLIGHT HAS FALTERED, and it has been seen to come
-            // (2026-12-20). That is "look away" and "look back" shown, so
-            // neither is said: what is said next is what to do about it.
-            if (saw('steady')) {
-                go(lesson, facts.stare === false ? 'leaves' : 'stare');
+            if (saw('burst')) {
+                go(lesson, 'leaves');
                 break;
             }
-            if (facts.held) {
-                lesson.heldFor += dt;
-                lesson.steps = 0;
-                if (lesson.heldFor >= T.ruleFor) go(lesson, 'away');
-            } else {
-                // Looked away before being asked to.
-                lesson.steps += stepped;
-                if (lesson.steps >= T.steps) go(lesson, 'back');
+            // THE FLASHLIGHT HAS FALTERED, and it has been seen to come
+            // (config `scare`). What is said next is what to do about it.
+            if (saw('steady')) {
+                go(lesson, next);
+                break;
             }
+            // (And on a night without that, or with the first of them
+            // found too near for it, the line is read and done.)
+            if (facts.held) lesson.heldFor += dt;
+            if (lesson.heldFor >= T.ruleFor || lesson.age >= T.lastFor) go(lesson, next);
             break;
-        case 'away':
-            if (facts.held) lesson.steps = 0;
-            else lesson.steps += stepped;
-            if (lesson.steps >= T.steps) go(lesson, 'back');
-            // One standing at the fire's edge has no step to take, and
-            // nobody is held at a line for ever.
-            else if (lesson.age >= T.lastFor) go(lesson, facts.stare === false ? 'leaves' : 'stare');
-            break;
-        case 'back':
-            if (facts.held) go(lesson, facts.stare === false ? 'leaves' : 'stare');
-            break;
-        case 'stare':
-            // BROKEN WHERE THE FIRE'S LIGHT HAD IT TOO, IT HAS GONE TO
-            // PIECES (2026-12-20), and there is nobody left to look away
-            // from: that line is not said. (The page says what happened.)
-            if (saw('burst')) go(lesson, 'leaves');
-            // It has given up, or the visitor has had long enough to try.
-            else if (saw('broke')) go(lesson, 'sent');
-            else if (lesson.age >= T.stareFor) go(lesson, 'leaves');
-            break;
-        case 'sent':
-            // Read, and then done: it has turned to go. (Or the fire came
-            // up over it as it stood there, and it is in pieces.)
-            if (saw('turned')) lesson.turned = true;
-            if (saw('burst') || (lesson.turned && lesson.age >= T.ruleFor) || lesson.age >= T.lastFor * 2) go(lesson, 'leaves');
+        case 'press':
+            // It has gone up, or the visitor has had long enough to try.
+            if (saw('burst') || lesson.age >= T.pressFor) go(lesson, 'leaves');
             break;
         case 'leaves':
-            if (lesson.age >= T.lastFor) go(lesson, 'glow');
+            if (lesson.age >= T.lineFor) go(lesson, 'glow');
             break;
         case 'glow':
-            if (lesson.age >= T.lastFor) go(lesson, 'burn');
+            if (lesson.age >= T.lineFor) go(lesson, 'burn');
             break;
         case 'burn':
-            if (lesson.age >= T.lastFor) go(lesson, facts.brands === false ? 'done' : 'throw');
+            if (lesson.age >= T.lineFor) go(lesson, 'feed');
+            break;
+        case 'feed':
+            if (saw('fed') || lesson.age >= T.feedFor) go(lesson, facts.brands === false ? 'done' : 'throw');
             break;
         case 'throw':
             if (saw('thrown') || lesson.age >= T.throwFor) go(lesson, 'done');
@@ -200,8 +164,6 @@ export function stepLesson(lesson, facts, dt, T) {
         default:
             break;
     }
-    // The night falls whatever the lesson is doing once it has been asked.
-    if (saw('nightfall')) lesson.nightfall = true;
     return lesson;
 }
 
@@ -224,10 +186,7 @@ export function promptFor(lesson, device, words, { missed = false } = {}) {
             return device.mobile ? words.feed.touch : words.feed.desktop;
         case 'listen': return words.listen;
         case 'rule': return words.rule;
-        case 'away': return words.away;
-        case 'back': return words.back;
-        case 'stare': return words.stare;
-        case 'sent': return words.sent;
+        case 'press': return device.mobile ? words.press.touch : words.press.desktop;
         case 'throw': return device.mobile ? words.throw.touch : words.throw.desktop;
         case 'leaves': return words.leaves;
         case 'glow': return words.glow;

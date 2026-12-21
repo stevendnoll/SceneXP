@@ -583,41 +583,54 @@ describe('the page', () => {
         expect(help).toMatch(/^<div id="help-card" class="nm-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="help-title" aria-describedby="help-words">/);
         expect(help).toContain('<h2 id="help-title" class="nm-title">How to play</h2>');
         // THE WHOLE NIGHT IS ITS FIRST SENTENCE, for a visitor who reads one.
-        expect(help).toContain('<p id="help-words" class="nm-premise">Keep your light on them, keep your fire fed, and stay until morning.</p>');
+        // (It began "Keep your light on them" until 2026-12-20's evening.
+        // Steve, of that game: "It just doesn't feel interactive enough".
+        // The light is a thing to burn them with now, and it says so.)
+        expect(help).toContain('<p id="help-words" class="nm-premise">Burn them with your light, keep your fire fed, and stay until morning.</p>');
         expect(help.indexOf('id="help-words"')).toBeLessThan(help.indexOf('<ul'));
 
         const all = lines(help);
-        // (Nine until 2026-12-20. Three are the fright's.)
-        expect(all).toHaveLength(12);
-        // What the flashlight does, what keeping it there does, AND THAT
-        // IT ONLY BREAKS ONE THAT HAS COME CLOSE: one far off is held.
-        expect(all[0]).toBe('Your flashlight stops the one it is pointed at. Keep it on one that has come close and it gives up and goes back to the trees for a while. One far off is only held there.');
-        // THAT IT CAN FAIL, and what they do when it does.
-        expect(all[1]).toBe('It can fail. When your flashlight flickers, they run at you in each moment of dark. Keep it pointed at them.');
-        expect(all[2]).toBe('Your fire stops all of them at the edge of its light, even the ones behind you, until something knocks.');
-        expect(all[3]).toMatch(/^The fire burns down\. .*keep adding wood\. If it goes out, your flashlight is all you have\.$/);
-        // The stick, and that it is a trade.
-        expect(all[4]).toBe('A burning stick thrown from the fire holds them back wherever it lands, for a while. It costs a little of your fire.');
+        // (Nine until 2026-12-20, then twelve. Fourteen with the burn, its
+        // fight, and what an hour brings.)
+        expect(all).toHaveLength(14);
+        // What the flashlight does by itself, which is only to stop one.
+        expect(all[0]).toBe('Your flashlight stops the one it is pointed at, for as long as it stays there.');
+        // WHAT A HOLD DOES, that it is back, AND THAT IT TAKES ONE THAT HAS
+        // COME CLOSE: one far off is held.
+        expect(all[1]).toBe('Burn them. Keep your light on one that has come close and hold the button. Your beam tightens and it goes up in flames. It will be back. One far off is only held there.');
+        // THAT THEY FIGHT IT, what they do in each dark, and what to do.
+        expect(all[2]).toBe('They fight it. While one burns, your light flickers, and in each moment of dark it runs at you. Start early, and keep holding.');
+        expect(all[3]).toBe('Your fire stops all of them at the edge of its light, even the ones behind you, until something knocks.');
+        expect(all[4]).toMatch(/^The fire burns down\. .*keep adding wood\. If it goes out, your flashlight is all you have\.$/);
+        // The stick, that it is a weapon now, and that it is a trade.
+        expect(all[5]).toBe('A burning stick thrown from the fire sets alight any of them it lands beside, and holds the rest back from its light for a while. It costs some of your fire.');
         // The flare, what it does, and that there are not many.
-        expect(all[5]).toBe('A flare stops every one of them, and as it dies they run back to the trees. You have very few.');
+        expect(all[6]).toBe('A flare stops every one of them, and as it dies they run back to the trees. You have very few.');
         // Then the night: how to find them, the knock, the three quick
-        // knocks, the weather, that they are not all alike, and what
-        // happens when one of them gets all the way in.
-        expect(all[6]).toMatch(/^Listen\. Every step they take is a crunch in the leaves.* Some sounds are only an owl\.$/);
-        expect(all[7]).toBe('A knock on wood draws your fire down for a moment, and each of them takes a step in the dark. One of them stands off in the trees and keeps knocking. Find it and keep your light on it.');
-        expect(all[8]).toBe('Three quick knocks put out your fire and your flashlight for a moment, and one of them runs at you in the dark. Be ready when the light comes back.');
-        expect(all[9]).toMatch(/^The weather gets worse as the night goes on\. .*gust of wind draws your fire's light in.*rain hides the sound of their steps\.$/);
-        expect(all[10]).toBe('They are not all alike. A small one is quick, and one steady look sends it back. Some of them run at you. The tallest never does.');
-        expect(all[11]).toBe('If one reaches you, you throw it off, once. It scatters your fire and damages your flashlight, and the next one ends the night.');
+        // knocks, what an hour brings, the weather, that they are not all
+        // alike, and what to do when one of them gets all the way in.
+        expect(all[7]).toMatch(/^Listen\. Every step they take is a crunch in the leaves.* Some sounds are only an owl\.$/);
+        expect(all[8]).toBe('A knock on wood draws your fire down for a moment, and each of them takes a step in the dark. One of them stands off in the trees and keeps knocking. Find it and burn it.');
+        expect(all[9]).toBe('Three quick knocks put out your fire and your flashlight for a moment, and one of them runs at you in the dark. Be ready when the light comes back.');
+        expect(all[10]).toBe('Every hour brings something. A pack of small ones, two at once from opposite sides, a wind that lays your fire down to its embers. No two nights run the same.');
+        expect(all[11]).toMatch(/^The weather gets worse as the night goes on\. .*gust of wind draws your fire's light in.*rain hides the sound of their steps\.$/);
+        expect(all[12]).toBe('They are not all alike. A small one is quick, and burns quickly. Some of them run at you. The tallest never does, and takes the longest to burn.');
+        // IT IS NOT THROWN OFF FOR THE VISITOR ANY MORE: it is shaken off,
+        // by pressing, and the line says how.
+        expect(all[13]).toBe('If one reaches you, shake it off. Press the button again and again, as fast as you can. It scatters your fire and damages your flashlight, and each one after holds on harder.');
+        // NOTHING OF THE OLD RULE IS LEFT ON THE CARD: no light that only
+        // has to be kept on one, nobody giving up, nobody thrown off.
+        for (const line of all) expect(line).not.toMatch(/gives up|steady look|throw it off|goes back to the trees for a while/);
         // No line of it uses a dash for a pause or a semicolon.
         for (const line of all) expect(line).not.toMatch(/[;\u2014\u2013]/);
         // Under three small headings, the lights first.
         expect([...help.matchAll(/<h3 class="nm-sub">([^<]+)<\/h3>/g)].map((m) => m[1])).toEqual(['Your lights', 'The night', 'Controls']);
-        expect(lines(help.slice(0, help.indexOf('>The night<')))).toEqual(all.slice(0, 6));
+        expect(lines(help.slice(0, help.indexOf('>The night<')))).toEqual(all.slice(0, 7));
 
         // THE CONTROLS ARE A TABLE TO GLANCE AT, and there are two of it:
-        // the keys, and what a thumb has on a touch screen. The same eight
-        // things to do, in the same order.
+        // the keys, and what a thumb has on a touch screen. The same ten
+        // things to do, in the same order. (Eight until 2026-12-20's
+        // evening: burning one and shaking one off are the two new.)
         const table = (name) => {
             const block = help.match(new RegExp(`<dl class="nm-keys ${name}">([\\s\\S]*?)</dl>`));
             expect(`${name}: ${block !== null}`).toBe(`${name}: true`);
@@ -627,7 +640,9 @@ describe('the page', () => {
         const touch = table('nm-for-touch');
         expect(keys).toEqual([
             ['Look', 'Move the mouse, or use the arrow keys'],
+            ['Burn one', 'Keep your light on it and hold Space or the mouse button'],
             ['Add a log', 'Face the fire and hold Space or the mouse button'],
+            ['Shake one off', 'Press Space or the mouse button, again and again'],
             ['Throw a stick', 'E or the right mouse button, where you are looking'],
             ['Light a flare', 'F'],
             ['Look behind', 'B'],
@@ -650,11 +665,15 @@ describe('the page', () => {
         // And each thumb's button is called what is written on it.
         const thumbs = html.slice(html.indexOf('<div class="nm-thumbs">'), html.indexOf('<p id="look-hint"'));
         const how = Object.fromEntries(touch);
-        for (const [what, name] of [['Add a log', 'Fire'], ['Throw a stick', 'Throw'], ['Light a flare', 'Flare'], ['Look behind', 'Behind']]) {
+        for (const [what, name] of [['Burn one', 'Fire'], ['Add a log', 'Fire'], ['Throw a stick', 'Throw'], ['Light a flare', 'Flare'], ['Look behind', 'Behind']]) {
             expect(thumbs).toContain(`>${name}<`);
             expect(how[what]).toMatch(new RegExp(`\\b[Tt]he ${name} button\\b`));
         }
         expect(how.Zoom).toBe('Pinch with two fingers');
+        // ONE WITH HOLD OF THE VISITOR IS SHAKEN OFF BY A TAP ANYWHERE on a
+        // touch screen: a thumb is not asked to find a button with a face
+        // filling the picture.
+        expect(how['Shake one off']).toBe('Tap the picture, again and again');
         // ONE TABLE OR THE OTHER is drawn, never both and never neither:
         // the page marks a touch screen on its body (js/main.js).
         expect(css).toMatch(/\.nm-for-touch,\s*\.is-touch \.nm-for-keys \{\s*display: none;\s*\}/);
@@ -1061,7 +1080,8 @@ describe('the page', () => {
         expect(sheet).toMatch(/\.nm-glint-left,\s*\.nm-glint-right\s*\{/);
         expect(sheet).not.toMatch(/nm-glint-(ahead|behind)/);
         expect(html).toContain('<p id="status-line" class="sr-only" role="status" aria-live="polite"></p>');
-        expect(html).toMatch(/<button id="act-btn"[^>]*aria-label="Hold to put a log on the fire">/);
+        // (ONE BUTTON, TWO JOBS, and its name says both.)
+        expect(html).toMatch(/<button id="act-btn"[^>]*aria-label="Hold to burn what your light is on, or to put a log on the fire">/);
         expect(html).toMatch(/<button id="behind-btn"[^>]*aria-label="Look behind you">/);
     });
 

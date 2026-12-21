@@ -92,11 +92,9 @@ export const HEARD = Object.freeze({
     breath: 'breath',
     pop: 'pop',
     // What a visitor can do about them (2026-12-13). A caller's knock is
-    // their voice, from where it stands. One that gives up is a creak of
-    // wood giving. A burning stick is a rush of air as it leaves the hand,
-    // its landing, and a small hiss as it goes out.
+    // their voice, from where it stands. A burning stick is a rush of air
+    // as it leaves the hand, its landing, and a small hiss as it goes out.
     call: 'knock',
-    broke: 'creak',
     thrown: 'toss',
     landed: 'land',
     spent: 'hiss',
@@ -109,13 +107,13 @@ export const HEARD = Object.freeze({
     // THE FRIGHT (2026-12-20, config `scare`). One found close by the
     // flashlight, which is the loudest thing there is. One gathering itself
     // to run. Three quick knocks before every light goes, and the one
-    // knock that ends a silence. One going to pieces in the firelight. The
-    // tent, shaken.
+    // knock that ends a silence. One of them going up (2026-12-20,
+    // evening: burned by the flashlight, or by a stick). The tent, shaken.
     found: 'sting',
     rush: 'rattle',
     raps: 'raps',
     slam: 'slam',
-    burst: 'split',
+    burst: 'scream',
     shake: 'rustle'
 });
 
@@ -129,7 +127,9 @@ export const OWN = Object.freeze({
     // The flashlight failing, and coming back: its switch, in the hand.
     flicker: Object.freeze({ voice: 'fizz', at: null }),
     blackout: Object.freeze({ voice: 'click', at: null }),
-    relit: Object.freeze({ voice: 'click', at: null })
+    relit: Object.freeze({ voice: 'click', at: null }),
+    // Each shake of one that has hold of the visitor: wood, giving.
+    shook: Object.freeze({ voice: 'creak', at: null })
 });
 
 /** The voices asked for by name, at moments of their own (main.js): the
@@ -137,7 +137,7 @@ export const OWN = Object.freeze({
  *  knock, and the visitor's own heart (`heartOf`). Then the voices a step
  *  can be besides its own, and the three a false alarm can be
  *  (`voiceFor`). */
-export const STAGED = Object.freeze(['click', 'rap', 'heart', 'shriek']);
+export const STAGED = Object.freeze(['click', 'rap', 'heart', 'shriek', 'split']);
 export const WALKED = Object.freeze(['stepNear', 'stepAway', 'patter', 'tread', 'run']);
 export const WOODS = Object.freeze(['owl', 'branch', 'animal']);
 /** And what one caught by the light can be besides a tick: found close,

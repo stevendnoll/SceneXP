@@ -49,8 +49,12 @@
  */
 
 const IDS = ['night-hud', 'look-hint', 'notice', 'status-line', 'caption', 'feed-ring', 'feed-arc', 'feed-label', 'act-btn', 'behind-btn', 'pause-btn', 'clock',
-    'glint-right', 'glint-left', 'stare-ring', 'stare-arc', 'throw-btn',
-    'flares', 'flare-btn', 'sound-btn'];
+    'glint-right', 'glint-left', 'stare-ring', 'stare-arc', 'stare-label', 'throw-btn',
+    'flares', 'flare-btn', 'sound-btn', 'shake', 'shake-words', 'shake-fill'];
+
+/** How long the shake meter's bar is when it is full, in the units the
+ *  page draws it in (index.html `#shake-fill`). */
+export const SHAKE_WIDE = 100;
 
 /** The ring is kept this far inside the frame, as a share of it, so it is
  *  never half off the edge, and is moved only when it has moved this much. */
@@ -68,8 +72,8 @@ const GLINT_STEP = 0.02;
 
 /**
  * The HUD on a page. `doc` is the document. Returns `{ el, show, setPrompt,
- * setNotice, setFeed, setStare, setThrow, setFlares, setSound, setClock,
- * setCues, say, update }`.
+ * setNotice, setFeed, setStare, setShake, setThrow, setFlares, setSound,
+ * setClock, setCues, say, update }`.
  */
 export function createHud(doc) {
     const el = {};
@@ -78,8 +82,9 @@ export function createHud(doc) {
         shown: null, prompt: null, notice: null, caption: null, ring: null, ringShown: null, idle: null, x: null, y: null,
         label: null, night: null,
         ready: null, clock: null, status: '', glints: {},
-        stare: null, stareShown: null, sx: null, sy: null, throwing: null,
-        flares: undefined, flareReady: null, sound: null
+        stare: null, stareShown: null, sx: null, sy: null, stareLabel: null, stareIdle: null, burning: null, throwing: null,
+        flares: undefined, flareReady: null, sound: null,
+        shake: null, shakeShown: null, shakeWords: null
     };
     let statusFor = 0;
 
@@ -189,11 +194,31 @@ export function createHud(doc) {
      * will has gone, 0 to 1, and `spot` where it is on the screen,
      * `{ x, y }` as shares of the frame. With no spot there is no ring.
      */
-    function setStare(progress, spot = null) {
+    function setStare(progress, spot = null, { words = null, held = false } = {}) {
         const ring = el['stare-ring'];
         if (!ring) return;
         const share = Math.max(0, Math.min(1, progress || 0));
         const shown = Boolean(spot);
+        // A WORD UNDER IT, as the dial on the fire has: what to do, and
+        // then to keep doing it (2026-12-20, evening: burning one takes a
+        // hold now, and a ring with no word did not say so).
+        const label = !shown || !words ? '' : (held ? words.filling : words.idle);
+        if (label !== last.stareLabel) {
+            last.stareLabel = label;
+            if (el['stare-label']) el['stare-label'].textContent = label;
+        }
+        // Empty and waiting, it is an offer, and fainter for it.
+        const idle = shown && !held;
+        if (idle !== last.stareIdle) {
+            last.stareIdle = idle;
+            ring.classList.toggle('is-idle', idle);
+        }
+        // And the thumb's button is lit while a hold would burn one.
+        const act = el['act-btn'];
+        if (act && shown !== last.burning) {
+            last.burning = shown;
+            act.classList.toggle('is-burning', shown);
+        }
         if (shown) {
             const x = Math.max(RING_EDGE, Math.min(1 - RING_EDGE, spot.x));
             const y = Math.max(RING_EDGE, Math.min(1 - RING_EDGE, spot.y));
@@ -304,6 +329,37 @@ export function createHud(doc) {
         }
     }
 
+    /**
+     * ONE OF THEM HAS HOLD OF THE VISITOR (night.js `grab`): what to do
+     * about it, written over the dark, and a bar that fills as it is
+     * shaken off. `progress` is 0 to 1, or null for none of it. It is not
+     * part of the HUD, which is hidden for as long as this is shown, and it
+     * is over the black a lost night fades to. For the eye only: the status
+     * line has said the same words.
+     */
+    function setShake(progress, words = '') {
+        const box = el.shake;
+        if (!box) return;
+        const shown = progress !== null && progress !== undefined;
+        if (shown) {
+            const share = Math.max(0, Math.min(1, progress || 0));
+            if (share !== last.shake) {
+                last.shake = share;
+                // The bar, as an attribute: nothing here is an inline style.
+                if (el['shake-fill']) el['shake-fill'].setAttribute('width', (SHAKE_WIDE * share).toFixed(1));
+            }
+            if (words !== last.shakeWords) {
+                last.shakeWords = words;
+                if (el['shake-words']) el['shake-words'].textContent = words;
+            }
+        }
+        if (shown !== last.shakeShown) {
+            last.shakeShown = shown;
+            hide(box, !shown);
+            if (!shown) last.shake = null;
+        }
+    }
+
     /** Say something on the status line, for a screen reader. */
     function say(words) {
         if (!words) return;
@@ -321,5 +377,5 @@ export function createHud(doc) {
         if (el['status-line']) el['status-line'].textContent = '';
     }
 
-    return { el, show, setPrompt, setNotice, setFeed, setStare, setThrow, setFlares, setSound, setClock, setCues, say, update, status: () => last.status };
+    return { el, show, setPrompt, setNotice, setFeed, setStare, setShake, setThrow, setFlares, setSound, setClock, setCues, say, update, status: () => last.status };
 }

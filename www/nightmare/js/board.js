@@ -73,6 +73,9 @@ export const PLACED = Object.freeze([
     { voice: 'run', ranges: [10, 6, 3], height: 0.05 },
     { voice: 'raps', ranges: [11, 9, 6], height: 1.4 },
     { voice: 'split', ranges: [6, 4, 2.5], height: 1.6 },
+    // One of them going up in the night (2026-12-20, evening): from as
+    // far off as the flashlight burns one, to where a burn usually ends.
+    { voice: 'scream', ranges: [10, 6, 3], height: 1.6 },
     { voice: 'rustle', ranges: [6, 4.7, 3.5], height: 0.8 },
     { voice: 'sting', ranges: [4.5, 3, 1.5], height: 1.6 },
     { voice: 'slam', ranges: [0.9], height: 0.5 },
