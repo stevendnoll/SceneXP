@@ -230,7 +230,11 @@ describe('lit by the rule', () => {
         expect(A.mothGlow(inBeam, v, C).beam).toBeCloseTo(A.dustGlow(inBeam, v, C), 12);
         expect(A.mothGlow(inBeam, v, C).fire).toBe(0);
         // A gust that dips the fire dims the moths at it.
-        const edge = { x: 0, y: 0.5, z: C.fire.at.z - 3.4 };
+        // (Where the fire's glow is part way up: two meters off, now that
+        // its circle is six and a half meters and not ten.)
+        const edge = { x: 0, y: 0.5, z: C.fire.at.z - 2.2 };
+        expect(A.mothGlow(edge, away, C).fire).toBeGreaterThan(0.1);
+        expect(A.mothGlow(edge, away, C).fire).toBeLessThan(0.9);
         expect(A.mothGlow(edge, { ...away, dip: 0.3 }, C).fire).toBeLessThan(A.mothGlow(edge, away, C).fire);
     });
 });

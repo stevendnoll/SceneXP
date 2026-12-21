@@ -365,6 +365,20 @@ export const POSES = Object.freeze({
     // forearm short of the seat (0.3 m), below the eye and out of a level
     // view, and it is there to be found by looking down.
     reach: { tilt: 0.1, turn: 0, nod: 0.36, left: [0.66, 0.05], right: [0.46, 0.09], lean: 0, apart: 0.02, gape: 1, stoop: 0, splay: 1 },
+    // ---- THE FRIGHT (2026-12-20). Three it only ever takes in the dark and
+    // is then found in. ----
+    // RUNNING, caught in the middle of a stride: thrown forward from the
+    // hips, the head back to look at the seat, one arm out ahead of it.
+    run: { tilt: -0.3, turn: 0, nod: -0.25, left: [1.6, 0.55], right: [0.35, 0.2], lean: 0, apart: 0.04, gape: 0.95, stoop: 0.5, splay: 1 },
+    // AT THE END OF ITS RUN, a few steps from the seat: bent over it, both
+    // arms up and out in front, the hands open, the mouth open to its chest.
+    lunge: { tilt: 0.32, turn: 0, nod: -0.3, left: [1.45, 0.52], right: [1.62, 0.44], lean: 0, apart: 0.04, gape: 1, stoop: 0.55, splay: 1 },
+    // IN THE VISITOR'S FACE (finale.js `faceAt`, the last of its three
+    // frames): its head over on one side and its mouth open to its chest,
+    // the arms wide to either side of somebody sitting. (It is three
+    // meters tall, and it has come down to them: finale.js stands it
+    // lower, since nothing in the carving bends at the knee.)
+    maw: { tilt: 0.3, turn: 0, nod: 0.02, left: [1.2, 0.95], right: [1.3, 0.9], lean: 0, apart: 0.03, gape: 1, stoop: 0.2, splay: 1 },
     lean: LEANING,
     leanRight: mirrored(LEANING)
 });
@@ -378,12 +392,15 @@ export const POSES = Object.freeze({
  * figurePoints), so the light it asks about is the light on the figure
  * that is drawn.
  */
-export function leaned(side, y, name, height = DRAWN_HEIGHT) {
+export function leaned(side, y, name, height = DRAWN_HEIGHT, depth = 0) {
     const pose = POSES[name];
     const hips = { x: 0, y: JOINTS.hips.y * height / DRAWN_HEIGHT, z: 0 };
     if (!pose || !(pose.lean || pose.stoop) || y <= hips.y) return { side, y, fore: 0 };
-    const [x, up, fore] = bent([side, y, 0], hips, pose);
-    return { side: x, y: up, fore };
+    // `depth` is how far in front of the hips the point began: a few
+    // centimeters for a shoulder, which a back bent a long way over (one
+    // running, 2026-12-20) turns into as many up or down.
+    const [x, up, fore] = bent([side, y, depth], hips, pose);
+    return { side: x, y: up, fore: fore - depth };
 }
 
 /** A point above the hips, bent as a pose bends the back: forward by its
@@ -394,6 +411,43 @@ function bent(p, hips, pose) {
 }
 
 /** How far a leg swings forward and the other back, in a step. */
+/**
+ * THE MIDDLE OF ITS FACE in a pose, by name: `{ side, y, fore }` as `leaned`
+ * gives a point (meters to its own left, up, and toward its front, from
+ * where it stands), for a figure `height` tall. It is the middle of what
+ * is cut INTO the mask (every block marked `face`): from the top of its
+ * brow to the bottom of its mouth, as far as the pose has that open, and
+ * from one hollow to the other, wherever the pose has tilted its head to.
+ * `fore` is the front of the mask, the nearest of it to whoever it faces.
+ *
+ * What a picture of its face is aimed at (finale.js `faceFrame`). The
+ * point the rule of light measures its head by (light.js) is its brow, on
+ * the line of its back: a picture with that in the middle was a picture of
+ * its forehead, with the open mouth off the bottom, and with its head over
+ * on one side (`tilt`) half of the face was off the side of a phone.
+ */
+export function faceIn(name, height = DRAWN_HEIGHT) {
+    const pose = POSES[name] || POSES.stand;
+    const low = [Infinity, Infinity, Infinity];
+    const high = [-Infinity, -Infinity, -Infinity];
+    for (const block of BLOCKS) {
+        if (!block.face) continue;
+        block.sections.forEach(([y, w, d, z, dx = 0], level) => {
+            // The bottom of the mouth goes down as it opens (`piecesOf`).
+            const open = block.jaw && level < block.jaw ? (pose.gape || 0) : 0;
+            for (const sx of [-1, 1]) {
+                const q = posed([block.x + dx + sx * w / 2, y - open * GAPE.drop, z + d / 2 + open * GAPE.forward], block, pose);
+                for (let i = 0; i < 3; i++) {
+                    low[i] = Math.min(low[i], q[i]);
+                    high[i] = Math.max(high[i], q[i]);
+                }
+            }
+        });
+    }
+    const k = height / DRAWN_HEIGHT;
+    return { side: (low[0] + high[0]) / 2 * k, y: (low[1] + high[1]) / 2 * k, fore: high[2] * k };
+}
+
 export const STRIDE = Object.freeze({ forward: 0.2, back: 0.13 });
 
 /**

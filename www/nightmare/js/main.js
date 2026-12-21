@@ -124,11 +124,11 @@ import { createStormView } from './stormview.min.js';
 import { flareRefusal } from './flares.min.js';
 import { partsOf, createGusts, stepGusts } from './weather.min.js';
 import { refusal } from './brands.min.js';
-import { lossAt, morningAt, glimpseFrame } from './finale.min.js';
+import { lossAt, morningAt, faceAt, faceFrame } from './finale.min.js';
 import { createAudio } from './audio.min.js';
 import { cueOf, nextPop, hear, createHearing, heartOf } from './sound.min.js';
 import {
-    createNight, advanceNight, lightState, standing, glints, staredNow, throwStick, lightFlare, settleNight, hushNow,
+    createNight, advanceNight, lightState, standing, glints, staredNow, farNow, throwStick, lightFlare, settleNight, hushNow,
     anyHeld, clockAt, levelOf
 } from './night.min.js';
 import { onFire, canFeed, hasRoom, drawnAt } from './fire.min.js';
@@ -202,7 +202,16 @@ const state = {
     // fire and every stick are dark, and the flashlight is at `torchShare`.
     loss: null,
     lightsOut: false,
-    torchShare: 1
+    torchShare: 1,
+    // THE FACE (finale.js `faceAt`): one of them at the seat, as it is
+    // staged, for the loss and for a grab that is thrown off. `{ over,
+    // glimpse, id, size, view, staged, aim, sway, shrieked, cut }`.
+    face: null,
+    // When the tent was last shaken, on the page's clock, and how long the
+    // flashlight has been on one of them too far off to be worn down.
+    shakeAt: -Infinity,
+    shake: 0,
+    staredFor: 0
 };
 let qa = NO_QA;
 let rules = CONFIG;
@@ -441,7 +450,7 @@ function lightNow() {
         const lit = lightState(night, view, rules);
         // A lost night's last second: every light out but the glimpse.
         return state.lightsOut
-            ? { ...lit, torch: state.torchShare > 0, fuel: 0, brands: [], sway: null, flare: 0, sky: 0 } : lit;
+            ? { ...lit, torch: state.torchShare > 0, fuel: 0, brands: [], sway: state.face ? state.face.sway : null, flare: 0, sky: 0 } : lit;
     }
     return {
         ...view,
@@ -480,6 +489,10 @@ function statusWords(events) {
     const find = (type) => events.find((event) => event.type === type);
     if (find('won')) return W.won;
     if (find('dark')) return W.dark;
+    // The fright, first: each of these is the thing to know this moment.
+    for (const type of ['grabbed', 'freed', 'blackout', 'raps', 'relit', 'found', 'rush', 'burst', 'falter', 'steady', 'hush']) {
+        if (find(type)) return W[type];
+    }
     const lit = find('flare-lit');
     if (lit) return `${W.flare.lit} ${outThere(lit.seen, W)}`;
     const refused = find('refused');
@@ -546,6 +559,23 @@ function tipWords(events) {
     } else if (!S.metFlare && flareWanted()) {
         S.metFlare = true;
         words = state.mobile ? T.flare.touch : T.flare.desktop;
+    } else if (!S.metFalter && events.some((event) => event.type === 'falter')) {
+        // (A visitor being taught has the lesson's own line for it.)
+        S.metFalter = true;
+        words = lesson.step === 'done' ? T.falter : '';
+        if (!words) saveSettings();
+    } else if (!S.metRun && events.some((event) => event.type === 'rush')) {
+        S.metRun = true;
+        words = T.run;
+    } else if (!S.metBlackout && events.some((event) => event.type === 'raps')) {
+        S.metBlackout = true;
+        words = T.blackout;
+    } else if (!S.metBurst && events.some((event) => event.type === 'burst')) {
+        S.metBurst = true;
+        words = T.burst;
+    } else if (!S.metFar && state.staredFor >= rules.lesson.farAfter && lesson.step === 'done') {
+        S.metFar = true;
+        words = T.far;
     }
     if (words) saveSettings();
     return words;
@@ -567,10 +597,10 @@ function figureOnScreen(figure, view) {
 }
 
 /** The events at which the figures' view has something to redraw. */
-const REDRAWN = Object.freeze(['step', 'arrived', 'turned', 'gone']);
+const REDRAWN = Object.freeze(['step', 'arrived', 'turned', 'gone', 'burst']);
 
 /** The sounds a look behind turns toward. */
-const SIDED = Object.freeze(['step', 'knock', 'breath', 'call']);
+const SIDED = Object.freeze(['step', 'knock', 'breath', 'call', 'rush', 'raps', 'slam']);
 
 /** The line about the fire, for its seconds, or none. */
 function setNotice(words) {
@@ -616,6 +646,12 @@ function playNight(delta) {
         half: Math.atan(Math.tan(fovNow(aspect) * DEG / 2) * aspect)
     };
     for (const event of advanceNight(night, input, delta, rules, woods)) events.push(event);
+    // ONE OF THEM HAS HOLD OF THE VISITOR, and it is not the end (night.js
+    // `grab`). The night has stopped for it, and what is seen is the face.
+    const taken = events.find((event) => event.type === 'grabbed');
+    if (taken) beginFace(false, taken.id);
+    if (events.some((event) => event.type === 'freed')) endFace();
+    if (state.face) stepFace(night.grab ? night.grab.age : 0);
     const stroke = events.find((event) => event.type === 'stroke');
     if (stroke) storm.strike(stroke);
     if (qa.flare || qa.flash) holdLights(view);
@@ -631,10 +667,12 @@ function playNight(delta) {
     // The last light going, and at the other end of the night the first
     // light coming: the same gray.
     stage.setDusk(Math.max(1 - night.dark, night.dawn));
-    stage.setTorch(night.torch, 1);
-    if (events.some((event) => REDRAWN.includes(event.type))) watchers.place(standing(night));
-    // The eyes of one being stared down, dimming as it weakens.
-    watchers.glint(glints(night));
+    if (!state.face) {
+        stage.setTorch(night.torch, 1);
+        if (events.some((event) => REDRAWN.includes(event.type))) watchers.place(standing(night));
+        // The eyes of one being stared down, dimming as it weakens.
+        watchers.glint(glints(night));
+    }
     // The pile is the count: a log on the fire is a log off it.
     if (events.some((event) => event.type === 'fed')) {
         woodsView.setLogs(night.fire.logs);
@@ -644,7 +682,16 @@ function playNight(delta) {
     for (const event of events) {
         if (event.type === 'thrown') spark(rules.fire.embers.sparks.stick);
         if (event.type === 'landed') spark(rules.fire.embers.sparks.stick, event.at);
+        // One going to pieces in the firelight goes up in sparks, from its
+        // chest and from its feet. The tent, shaken, is seen to shake.
+        if (event.type === 'burst') {
+            spark(rules.fire.embers.sparks.log, event.at);
+            spark(rules.fire.embers.sparks.log, [event.at[0], event.at[1] * 0.35, event.at[2]]);
+        }
+        if (event.type === 'shake') state.shakeAt = state.seconds;
     }
+    // How long the flashlight has been on one too far off to wear down.
+    state.staredFor = farNow(night) ? state.staredFor + delta : 0;
 
     const listener = listenerNow();
     if (audio.isOn()) audio.play(hear(hearing, events, listener, rules.sound, { time: night.time, fire: fireSpot() }));
@@ -693,6 +740,8 @@ function playNight(delta) {
     else if (events.some((event) => event.type === 'fire-low')) setNotice(S.low);
     if (events.some((event) => event.type === 'fed')) setNotice('');
     // A stick that could not be thrown is answered where it can be read.
+    // What a grab cost, said where it can be read.
+    if (events.some((event) => event.type === 'freed')) setNotice(rules.words.tips.freed);
     const refused = events.find((event) => event.type === 'refused');
     if (refused && refused.of === 'flare') setNotice(S.flare[refused.why]);
     else if (refused && refused.why === 'low') setNotice(S.tooLow);
@@ -762,7 +811,7 @@ function startNight() {
     let from = qa.clock !== null ? (qa.clock - K.from) / (K.to - K.from) * L.dark : 0;
     if (qa.act !== null) from = [0, parts.wind, parts.storm][qa.act - 1];
     const teach = qa.lesson && qa.clock === null && qa.act === null && !state.settings.taught;
-    night = createNight(rules, state.level, { seed, lesson: teach, from, fuel: qa.fuel });
+    night = createNight(rules, state.level, { seed, lesson: teach, from, fuel: qa.fuel, scare: qa.scare });
     lesson = createLesson({ skip: !teach });
     cues = createCues();
     hearing = createHearing();
@@ -781,6 +830,9 @@ function startNight() {
     state.loss = null;
     state.lightsOut = false;
     state.torchShare = 1;
+    state.face = null;
+    state.shakeAt = -Infinity;
+    state.staredFor = 0;
     popAt = 0;
     beatAt = 0;
     staged = welcomeFrame();
@@ -879,14 +931,110 @@ function endNight() {
         state.loss = { glimpse: !state.still, out: false, knocked: false, at: night.caught ? night.caught.at : [0, 0, 0] };
         if (el.veil) el.veil.style.setProperty('--nm-fade', `${state.loss.glimpse ? 0.05 : rules.ending.lost.fade}s`);
         if (audio) audio.cut();
+        // THE FACE, for a visitor who is shown it (finale.js `faceAt`). One
+        // who asks for less motion has the old quiet ending: the lights
+        // go, the picture fades, and there is one knock in the dark.
+        if (state.loss.glimpse) beginFace(true, night.caught ? night.caught.id : null);
     }
     syncSilence();
 }
 
-/** The lights of a lost night go out, the flashlight's switch is heard,
- *  and, for a visitor shown the glimpse, the one that reached the seat is
- *  stood in front of the view and the view tipped up to it. ALL OF IT IN
- *  THE DARK, so neither is seen to move. */
+/**
+ * ONE OF THEM HAS REACHED THE SEAT, and from here it is staged (finale.js
+ * `faceAt`): every light out and every sound stopped, and then it is shown
+ * three times, nearer each time. `over` is whether the night is (the loss)
+ * or it will be thrown off (a grab). A visitor who asks for less motion is
+ * shown none of it, and for them a grab is a moment of dark.
+ */
+function beginFace(over, id) {
+    const one = night.figures.find((figure) => figure.id === id) || null;
+    state.face = {
+        over, glimpse: !state.still, id, size: one ? one.size : 1,
+        view: { yaw: look.state.yaw, pitch: look.state.pitch },
+        staged: -1, aim: null, sway: null, dim: 0, shrieked: false, cut: false
+    };
+    state.lightsOut = true;
+    state.torchShare = 0;
+    stage.setTorch(false, 0);
+    storm.reset();
+    // Nothing is left to see by: not a spark, and nobody's eyes.
+    emberView.clear();
+    watchers.glint(null);
+    // The view is not the visitor's until it is over.
+    look.reset();
+    hud.setCues(NO_CUES);
+    hud.show(false);
+    if (el.veil) el.veil.style.setProperty('--nm-fade', `${state.face.glimpse ? 0.05 : rules.ending.lost.fade}s`);
+    if (audio) audio.cut();
+    if (audio && audio.isOn()) audio.play([cueOf('click', null, listenerNow(), rules.sound)]);
+}
+
+/** Stand it where the next flash will find it, and turn the view and the
+ *  flashlight to its face. ALWAYS IN THE DARK, so neither is seen to move. */
+function stageFace(index) {
+    const F = state.face;
+    const G = faceFrame(F.view, rules, F.size, rules.ending.face.frames[index]);
+    F.staged = index;
+    F.aim = { yaw: G.yaw, pitch: G.pitch };
+    F.sway = G.sway;
+    F.dim = G.dim;
+    look.set(G.yaw, G.pitch);
+    // On the lens each frame is aimed for.
+    look.zoomTo(G.zoom);
+    stage.setZoom(G.zoom);
+    state.lastView = { yaw: look.state.yaw, pitch: look.state.pitch };
+    // Everyone where they stood, but the one at the seat.
+    const here = night.figures.filter((figure) => figure.state !== 'waiting');
+    watchers.place(standing(night).map((figure, i) => (
+        here[i].id === F.id ? { ...figure, ...G.figure, leg: null, away: false } : figure
+    )));
+}
+
+/** The face, `t` seconds after it reached the seat. Returns what is true
+ *  of that moment (finale.js `faceAt`). */
+function stepFace(t) {
+    const F = state.face;
+    const E = rules.ending.face;
+    const A = faceAt(t, E, { glimpse: F.glimpse, over: F.over });
+    if (A.stage >= 0 && A.stage !== F.staged && A.frame < 0) stageFace(A.stage);
+    // As bright as its size is far (finale.js `faceFrame`).
+    const share = A.frame >= 0 ? F.dim : 0;
+    state.torchShare = share;
+    stage.setTorch(share > 0, share);
+    // IT IS HEARD FROM THE FIRST OF IT TO THE BLACK, and cut dead there.
+    if (A.shriek && !F.shrieked) {
+        F.shrieked = true;
+        if (audio && audio.isOn()) audio.play([cueOf('shriek', null, listenerNow(), rules.sound)]);
+    }
+    if (F.shrieked && !A.shriek && !F.cut) {
+        F.cut = true;
+        if (audio) audio.cut();
+    }
+    setVeil(A.veil);
+    return A;
+}
+
+/** It has been thrown off, in the dark, and the night goes on: the lights
+ *  are back, the view is the visitor's, and whoever is left is where the
+ *  night has them. */
+function endFace() {
+    state.face = null;
+    state.lightsOut = false;
+    state.torchShare = 1;
+    stage.setTorch(night.torch, 1);
+    setVeil(false);
+    look.zoomTo(1);
+    stage.setZoom(1);
+    watchers.place(standing(night));
+    watchers.glint(glints(night));
+    hud.show(true);
+    state.lastView = { yaw: look.state.yaw, pitch: look.state.pitch };
+    if (audio && audio.isOn()) audio.play([cueOf('click', null, listenerNow(), rules.sound)]);
+}
+
+/** The lights of a lost night go out and the flashlight's switch is heard,
+ *  for a visitor who asks for less motion: nothing is shown after it. (One
+ *  who does not is shown the face, `beginFace`.) */
 function lightsOut() {
     state.loss.out = true;
     state.lightsOut = true;
@@ -895,23 +1043,7 @@ function lightsOut() {
     emberView.clear();
     watchers.glint(null);
     if (audio && audio.isOn()) audio.play([cueOf('click', null, listenerNow(), rules.sound)]);
-    if (!state.loss.glimpse) return;
-    // Aimed at the one that came, whatever its size: a small one's face is
-    // level with the eye, and the tallest one's a long way up.
-    const one = night.caught ? night.figures.find((figure) => figure.id === night.caught.id) : null;
-    const G = glimpseFrame({ yaw: look.state.yaw, pitch: look.state.pitch }, rules, one ? one.size : 1);
-    look.set(G.yaw, G.pitch);
-    // And on the whole view, which the glimpse is aimed for.
-    look.zoomTo(1);
-    stage.setZoom(1);
-    state.lastView = { yaw: look.state.yaw, pitch: look.state.pitch };
-    // Everyone where they stood, but the one that ended it.
-    const here = night.figures.filter((figure) => figure.state !== 'waiting');
-    const list = standing(night).map((figure, i) => (
-        night.caught && here[i].id === night.caught.id ? { ...figure, ...G.figure, leg: null, away: false } : figure
-    ));
-    watchers.place(list);
-    state.loss.at = [G.figure.x, rules.seat.eyeHeight, G.figure.z];
+    state.loss.at = night.caught ? [night.caught.at[0], rules.seat.eyeHeight, night.caught.at[2]] : [0, rules.seat.eyeHeight, 0];
 }
 
 /** The most of a lost night's last seconds that one frame may play: a
@@ -941,7 +1073,12 @@ function stepEnding(delta) {
         if (M.card) showEnd();
         return;
     }
-    const L = lossAt(state.endedFor, E.lost, { glimpse: state.loss.glimpse });
+    // THE FACE, and then the card.
+    if (state.face) {
+        if (stepFace(state.endedFor).card) showEnd();
+        return;
+    }
+    const L = lossAt(state.endedFor, E.lost, { glimpse: false });
     if (!L.lights && !state.loss.out) lightsOut();
     state.torchShare = L.torch;
     stage.setTorch(L.torch > 0, L.torch);
@@ -958,7 +1095,8 @@ function stepEnding(delta) {
 function heldAt() {
     const E = rules.ending;
     if (state.result.won) return E.won.rise;
-    return state.loss.glimpse ? (E.lost.glimpse[0] + E.lost.glimpse[1]) / 2 : E.lost.quiet - 0.01;
+    const last = E.face.frames[E.face.frames.length - 1];
+    return state.loss.glimpse ? (last.at + last.till) / 2 : E.lost.quiet - 0.01;
 }
 
 /** The end card, with this night's words. */
@@ -988,6 +1126,8 @@ function toWelcome() {
     state.loss = null;
     state.lightsOut = false;
     state.torchShare = 1;
+    state.face = null;
+    state.shakeAt = -Infinity;
     if (handView) handView.reset();
     emberView.clear();
     setVeil(false);
@@ -1231,7 +1371,14 @@ function skyNow() {
 
 /** How far a knock has the fire down this moment, 0 to 1 of its circle. */
 function drawnNow() {
-    return inNight() && !state.lightsOut ? night.drawn : board.drawn;
+    // A knock, or every light having been put out (night.js `snuff`).
+    return inNight() && !state.lightsOut ? 1 - (1 - night.drawn) * (1 - night.snuff) : board.drawn;
+}
+
+/** How much of the woods' own sound is withheld, 0 to 1: a silence that
+ *  one of the night's pieces has made (night.js `stillness`). */
+function stillNow() {
+    return state.phase === 'playing' && night ? night.stillness : 0;
 }
 
 /** The sound board's own wind: gusts on the page's clock, as the night's
@@ -1253,11 +1400,15 @@ function blowBoard(delta) {
 function frameSound() {
     audio.listen(look.state.yaw, look.state.pitch);
     const fuel = fuelNow();
-    const quiet = lostQuiet();
+    // With one of them in the visitor's face there is nothing but it.
+    const quiet = lostQuiet() || Boolean(state.face);
     const air = skyNow();
+    // A SILENCE takes the wind, the rain and the insects, and leaves the
+    // fire, which is the visitor's own.
+    const heard = 1 - stillNow();
     audio.bed({
-        fuel, wind: air.wind, gust: air.gust, rain: air.rain, drawn: drawnNow(), off: board.off || quiet, sudden: quiet,
-        hush: state.phase === 'playing' ? hushNow(night, rules) : 0
+        fuel, wind: air.wind * heard, gust: air.gust, rain: air.rain * heard, drawn: drawnNow(), off: board.off || quiet, sudden: quiet,
+        hush: state.phase === 'playing' ? Math.max(hushNow(night, rules), stillNow()) : 0
     });
     if (!audio.isOn()) {
         // Nothing asked for in silence is kept to sound later, all at once,
@@ -1274,7 +1425,7 @@ function frameSound() {
         popAt = nextPop(state.seconds, fuel, Math.random, S.bed.fire.pops);
     }
     // THE VISITOR'S HEART, with one of them close (night.js says when).
-    if (state.phase === 'playing' && night.heart) {
+    if (state.phase === 'playing' && night.heart && !state.face) {
         if (state.seconds >= beatAt) {
             const heart = heartOf(nearestOf(night.figures), S.heart);
             audio.play([cueOf('heart', null, listenerNow(), S, { level: heart.level })]);
@@ -1335,6 +1486,8 @@ async function installSoundBoard() {
 export function frame(delta) {
     state.seconds += delta;
     look.update(delta);
+    // With one of them in the visitor's face the view is on it, and stays.
+    if (state.face && state.face.aim) look.set(state.face.aim.yaw, state.face.aim.pitch);
     // HOW FAR THE VIEW HAS TURNED SINCE THE LAST FRAME, not just in this
     // one: a mouse and a finger turn it between frames, as their events
     // arrive, and only the keys turn it here.
@@ -1355,6 +1508,7 @@ export function frame(delta) {
     const shimmer = fireView.update(state.seconds, fuel, { still: state.still, gust: weather.gust, drawn: drawnNow() });
     // The same wind is in the branches.
     woodsView.blow(delta, weather, { still: state.still });
+    shakeTent();
     stage.setFire(fuel, { shimmer, dip: lit.dip || 0 });
     stage.setSway(lit.sway);
     if (inNight()) {
@@ -1380,6 +1534,20 @@ export function frame(delta) {
     hud.update(delta);
     stage.draw(delta);
     if (stats) updateStats(delta);
+}
+
+/** The tent, shaken (config `scare.lure`): a shudder across it that dies
+ *  away. Not for a visitor who asks for less motion, who has the sound and
+ *  its words. */
+function shakeTent() {
+    const tent = woodsView.tent;
+    if (!tent || !woods.tent) return;
+    const U = rules.scare.lure;
+    const since = state.seconds - state.shakeAt;
+    const k = !state.still && since >= 0 && since < U.shake ? Math.sin(since * 46) * (1 - since / U.shake) * U.throw : 0;
+    // How far it is thrown this frame, in meters, for the page's record.
+    state.shake = k;
+    tent.position.set(woods.tent.across.x * k, 0, woods.tent.across.z * k);
 }
 
 function animate() {
@@ -1648,6 +1816,13 @@ export function getState() {
             strokes: night.strokes.length, thunder: night.thunder.length,
             flares: night.flares, flare: night.flare ? { ...night.flare } : null,
             brands: night.brands.map((brand) => ({ x: brand.x, z: brand.z, landed: brand.landed, left: brand.left })),
+            // THE FRIGHT: which piece of it is under way, how far the fire
+            // has been put out by one, how still the woods have gone, how
+            // many times one of them may still be thrown off, and whether
+            // the flashlight has been damaged by that.
+            piece: night.falter ? 'falter' : (night.blackout ? 'blackout' : (night.hushed ? 'silence' : (night.lure ? 'lure' : null))),
+            snuff: night.snuff, stillness: night.stillness, grabs: night.grabs, cracked: night.cracked,
+            grab: night.grab ? { id: night.grab.id, age: night.grab.age } : null,
             // Those who are walking the woods, coming or going.
             figures: night.figures.filter((figure) => figure.state === 'coming' || figure.state === 'going')
                 .map((figure) => ({
@@ -1657,8 +1832,13 @@ export function getState() {
         } : null,
         play: { ...rules.play },
         loss: state.loss ? { ...state.loss } : null,
+        // One of them at the seat, as it is staged: whether the night is
+        // over, whether it is shown, and which of its frames it stands in.
+        face: state.face ? { over: state.face.over, glimpse: state.face.glimpse, staged: state.face.staged, dim: state.face.dim, shrieked: state.face.shrieked } : null,
         lightsOut: state.lightsOut,
         torchShare: state.torchShare,
+        // How far the tent is thrown to one side this frame, in meters.
+        shake: state.shake,
         hand: handView ? handView.state.out : 0,
         // How many embers and sparks are lit, the sparks alone, and how
         // brightly the eyes of each figure shine (TASKS N8).

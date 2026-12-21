@@ -63,6 +63,11 @@
  *                    flare itself overhead, and a stroke of lightning as
  *                    it is drawn and as a visitor who asks for less motion
  *                    has it
+ *   fright.png       the fright (2026-12-20): how big one is at the fire's
+ *                    edge now, one caught running, one at the end of its
+ *                    run from the view a visitor turns round with, the
+ *                    three frames of the face for a tall one, and the last
+ *                    of them for the tallest and for a small one
  *   map.png          the place from above: every trunk, the tent, the
  *                    fire's full circle, the clearing, how far the beam
  *                    holds, and the band the figures start in
@@ -89,7 +94,7 @@ globalThis.THREE = THREE;
 const { NIGHTMARE_CONFIG: C } = await import('../www/nightmare/js/config.js');
 const W = await import('../www/nightmare/js/woods.js');
 const LT = await import('../www/nightmare/js/light.js');
-const { buildScene, aimCamera, fovFor, skyRise } = await import('../www/nightmare/js/stage.js');
+const { buildScene, aimCamera, fovFor, skyRise, zoomedFov } = await import('../www/nightmare/js/stage.js');
 const { createWoodsView } = await import('../www/nightmare/js/woodsview.js');
 const { createWatcherView, figureGeometry, figureMaterial } = await import('../www/nightmare/js/watcherview.js');
 const { createFireView } = await import('../www/nightmare/js/fireview.js');
@@ -100,7 +105,7 @@ const { poseOf, POSES } = await import('../www/nightmare/js/carving.js');
 const { stageProof, NO_QA } = await import('../www/nightmare/js/qa.js');
 const { createPerson } = await import('../www/shared/js/people-1.0.0.js');
 const WX = await import('../www/nightmare/js/weather.js');
-const { glimpseFrame } = await import('../www/nightmare/js/finale.js');
+const { glimpseFrame, faceFrame } = await import('../www/nightmare/js/finale.js');
 const { createHandView } = await import('../www/nightmare/js/handview.js');
 const { createBrandView } = await import('../www/nightmare/js/brandview.js');
 const { createFlareView } = await import('../www/nightmare/js/flareview.js');
@@ -211,7 +216,7 @@ function shoot(world, staged, w, h, { fill = true } = {}) {
     const { built } = world;
     const camera = built.camera;
     camera.aspect = w / h;
-    camera.fov = fovFor(w / h, C.lens);
+    camera.fov = zoomedFov(fovFor(w / h, C.lens), staged.zoom || 1);
     camera.updateProjectionMatrix();
     aimCamera(camera, staged.yaw, staged.pitch);
     // The weather, if this frame has any: `gust` (0 to 1, in a full wind),
@@ -223,6 +228,8 @@ function shoot(world, staged, w, h, { fill = true } = {}) {
     built.setFire(staged.fuel, { dip });
     built.setCloud(staged.cloud || 0);
     built.setTorch(staged.torch, staged.dim === undefined ? 1 : staged.dim);
+    // Where the hand has the beam, off the line of sight (the face).
+    built.setSway(staged.sway || null);
     built.setFlare(staged.flare);
     built.setFill(fill);
     built.setDusk(staged.dusk || 0);
@@ -657,6 +664,46 @@ async function drawTallest(world) {
     console.log(`tallest: a tall one with a small one and the tallest either side of it at 9 m, the tallest at ${coming.map(([range, pose]) => `${range} m (${pose})`).join(', ')} / the tallest at 5.5 m with the view level, then the glimpse of a small one, of a tall one, of the tallest -> ${file}`);
 }
 
+// ---- fright.png -------------------------------------------------------------------
+
+/** THE FRIGHT (2026-12-20): what a visitor is now shown, close. */
+async function drawFright(world) {
+    const H = 420;
+    const w = Math.round(H * WIDE);
+    const K = C.watch.kinds;
+    const E = C.ending.face;
+    const staged = (figures, sizes, pitch, fuel = 0.9) => {
+        const frame = stageProof({ name: 'fright', follow: true, yaw: figures[0].bearing, pitch, fuel, figures }, world.woods, C);
+        frame.figures.forEach((figure, i) => { figure.size = sizes[i]; });
+        return frame;
+    };
+    const face = (size, index) => {
+        const G = faceFrame({ yaw: -100 * DEG, pitch: 0 }, C, size, E.frames[index]);
+        return {
+            ...frameOf(world, 'home'), dusk: 0, torch: true, yaw: G.yaw, pitch: G.pitch, fuel: 0, dim: G.dim, sway: G.sway,
+            zoom: G.zoom, shine: false, figures: [{ ...G.figure, leg: null, seed: 1009, size, away: false }]
+        };
+    };
+    const cells = [
+        // At the fire's edge, ahead and behind, with the view level.
+        staged([{ bearing: 20, range: 8, pose: 'crook' }], [K.tall.size], 6),
+        staged([{ bearing: 150, range: 5, pose: 'loom' }], [K.tall.size], 10),
+        // Caught running, and at the end of its run.
+        staged([{ bearing: 150, range: 6, pose: 'run', leg: 'left' }], [K.tall.size], 10),
+        staged([{ bearing: 150, range: 3, pose: 'lunge' }], [K.tall.size], 14, 0.3),
+        staged([{ bearing: 150, range: 2.4, pose: 'lunge' }], [K.tall.size], 20, 0.3),
+        staged([{ bearing: 150, range: 5, pose: 'loom' }], [K.giant.size], 16),
+        face(K.tall.size, 0),
+        face(K.tall.size, 1),
+        face(K.tall.size, 2),
+        face(K.giant.size, 2),
+        face(K.small.size, 2),
+        face(K.giant.size, 1)
+    ].map((frame) => shoot(world, frame, w, H));
+    const file = await writeSheet('fright.png', cells, w, H, 3);
+    console.log(`fright: a tall one at the fire's edge ahead (8 m) and behind (5 m), one caught running at 6 m / at the end of its run at 3 m and 2.4 m, the tallest at 5 m / the face's three frames for a tall one / its last for the tallest and a small one, and its second for the tallest -> ${file}`);
+}
+
 // ---- hand.png --------------------------------------------------------------------
 
 /** The arm that puts the log on, as far out as the hold has it, from the
@@ -833,5 +880,6 @@ if (want('storm')) await drawStorm(world);
 if (want('knock')) await drawKnock(world);
 if (want('dress')) await drawDress(world);
 if (want('eyes')) await drawEyes(world);
+if (want('fright')) await drawFright(world);
 if (want('full')) await drawFull(world);
 console.log(`done in ${((Date.now() - started) / 1000).toFixed(1)} s`);

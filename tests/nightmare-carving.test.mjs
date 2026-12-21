@@ -266,15 +266,21 @@ describe('the cut', () => {
         // Cut, in every pose, the top of each arm stays inside the
         // shoulder it turns in: within a hand's width of where it began.
         const post = cutOf(1009, 'post');
+        const FLUNG = ['run', 'lunge', 'maw'];
+        for (const name of FLUNG) expect(Math.max(K.POSES[name].left[0], K.POSES[name].right[0])).toBeGreaterThan(1.1);
         for (const name of POSES) {
             const posed = cutOf(1009, name);
             for (const side of ['left', 'right']) {
                 const a = topOf(post, `arm-${side}`);
                 // (Of a body that leans, the shoulder is where the lean has
                 // taken it.)
-                const over = K.leaned(a[0], a[1], name, F.height);
+                const over = K.leaned(a[0], a[1], name, F.height, a[2]);
                 const b = topOf(posed, `arm-${side}`);
-                expect(`${name} ${side} ${Math.hypot(over.side - b[0], over.y - b[1], a[2] + over.fore - b[2]) < 0.09}`).toBe(`${name} ${side} true`);
+                // (An arm thrown out ahead, of one running or at the seat,
+                // has turned most of a right angle in its shoulder, and its
+                // top has gone a little farther round with it.)
+                const within = FLUNG.includes(name) ? 0.14 : 0.09;
+                expect(`${name} ${side} ${Math.hypot(over.side - b[0], over.y - b[1], a[2] + over.fore - b[2]) < within}`).toBe(`${name} ${side} true`);
             }
         }
     });
@@ -751,8 +757,14 @@ describe('the triangles', () => {
         const shoulders = topOf(post, 'body');
         for (const name of POSES) {
             const drawn = topOf(cutOf(1009, name), 'body');
-            const at = K.leaned(shoulders[0], shoulders[1], name, F.height);
-            expect(`${name} ${Math.hypot(at.side - drawn[0], at.y - drawn[1], shoulders[2] + at.fore - drawn[2]) < 0.02}`).toBe(`${name} true`);
+            // (Told how far ahead of the hips the shoulders began, it is
+            // exact, however far over the back is bent.)
+            const at = K.leaned(shoulders[0], shoulders[1], name, F.height, shoulders[2]);
+            expect(`${name} ${Math.hypot(at.side - drawn[0], at.y - drawn[1], shoulders[2] + at.fore - drawn[2]) < 0.002}`).toBe(`${name} true`);
+            // And not told, as the rule of light asks, it is within a
+            // hand's width even for one bent double.
+            const rough = K.leaned(shoulders[0], shoulders[1], name, F.height);
+            expect(`${name} ${Math.hypot(rough.side - drawn[0], rough.y - drawn[1], shoulders[2] + rough.fore - drawn[2]) < 0.05}`).toBe(`${name} true`);
         }
         // Stooped, they are well forward of where they were, and no higher.
         const loom = K.leaned(0, C.figure.points.head, 'loom', F.height);

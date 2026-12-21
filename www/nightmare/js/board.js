@@ -49,9 +49,9 @@ export const PLACED = Object.freeze([
     { voice: 'creak', ranges: [25, 12, 5], height: 1.7 },
     { voice: 'tick', ranges: [25, 12, 5], height: 1.6 },
     // One found close is only ever inside nine meters (`sound.close`), and
-    // breath only inside five (`watch.breath`).
+    // breath only inside the line for close (`watch.breath`).
     { voice: 'rattle', ranges: [8.5, 6, 3], height: 1.6 },
-    { voice: 'breath', ranges: [5, 3, 1.5], height: 1.7 },
+    { voice: 'breath', ranges: [4.5, 3, 1.5], height: 1.7 },
     { voice: 'thunder', ranges: [75, 45, 30], height: 20 },
     { voice: 'flare', ranges: [25, 5, 1], height: 1.1 },
     { voice: 'owl', ranges: [40, 33, 26], height: 8 },
@@ -64,7 +64,20 @@ export const PLACED = Object.freeze([
     { voice: 'rap', ranges: [1.3], height: 1.5 },
     { voice: 'toss', ranges: [0], height: 1 },
     { voice: 'click', ranges: [0], height: 1 },
-    { voice: 'heart', ranges: [0], height: 1 }
+    { voice: 'heart', ranges: [0], height: 1 },
+    // THE FRIGHT (2026-12-20). One running, three quick knocks, one going
+    // to pieces in the firelight and the tent being shaken, each where a
+    // night makes it. THREE OF THESE ARE LOUD ON PURPOSE (config
+    // `sound.shock`): one found close, the knock that ends a silence, and
+    // one of them in the visitor's face, which is heard at the seat.
+    { voice: 'run', ranges: [10, 6, 3], height: 0.05 },
+    { voice: 'raps', ranges: [11, 9, 6], height: 1.4 },
+    { voice: 'split', ranges: [6, 4, 2.5], height: 1.6 },
+    { voice: 'rustle', ranges: [6, 4.7, 3.5], height: 0.8 },
+    { voice: 'sting', ranges: [4.5, 3, 1.5], height: 1.6 },
+    { voice: 'slam', ranges: [0.9], height: 0.5 },
+    { voice: 'fizz', ranges: [0], height: 1 },
+    { voice: 'shriek', ranges: [0], height: 1 }
 ]);
 
 /** The pieces to listen to. */

@@ -132,7 +132,8 @@ export function facingOf(x, z) {
  * The figures in the scene. `place(list)` stands them: each of `list` is
  * `{ x, z, pose, leg, seed, size, away }`, a ground spot, a pose by name, a
  * leg forward or none, the seed it is cut by, its size (1 unless it says)
- * and whether it has turned its back. Figures beyond the list's length are
+ * and whether it has turned its back. One may also say how far under the
+ * ground it stands (`y`, never above it: finale.js `faceFrame`). Figures beyond the list's length are
  * put away. `glint(levels)` sets how brightly each one's eyes catch the
  * light, 0 to 1, in the list's order, and `setShine(level)` sets them all.
  * `shining()` is those levels as they are drawn.
@@ -230,7 +231,8 @@ export function createWatcherView(scene, config) {
             }
             const mesh = meshes[i];
             mesh.geometry = geometryFor(figure.seed, figure.pose, figure.leg, size);
-            mesh.position.set(figure.x, 0, figure.z);
+            // On the ground, unless it says how far under it (the face).
+            mesh.position.set(figure.x, figure.y || 0, figure.z);
             // Facing the seat, or with its back to it.
             mesh.rotation.set(0, facingOf(figure.x, figure.z) + (figure.away ? Math.PI : 0), 0);
             mesh.visible = true;

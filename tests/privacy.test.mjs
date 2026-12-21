@@ -222,7 +222,15 @@ test('and the policy actually describes them, in words a visitor would use', () 
     // ended, the difficulty and the settings, each setting named, that the
     // way of listening is not kept, and how to clear the hours.
     expect(text).toMatch(/The Tree Line keeps the hour your longest night ended on each difficulty, just a time on its own clock/i);
-    expect(text).toMatch(/The settings are the brightness, the sound volume, the look speed, whether looking up and down is inverted, whether sounds are shown on screen, and whether you have had its opening lesson and its four later tips/i);
+    expect(text).toMatch(/The settings are the brightness, the sound volume, the look speed, whether looking up and down is inverted, whether sounds are shown on screen, and whether you have had its opening lesson and its \w+ later tips/i);
+    // HOW MANY TIPS IS COUNTED FROM THE STORE, NOT REMEMBERED (2026-12-20).
+    // The page said "four" on the day the fright added five more, and the
+    // sentence above matched all the same. Each tip is one `met...` setting.
+    const kept = new Set(readFileSync(join(WWW, 'nightmare/js/store.js'), 'utf8').match(/\bmet[A-Z][A-Za-z]*(?=: false)/g));
+    const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+    expect(kept.size).toBeGreaterThan(0);
+    expect(WORDS[kept.size]).toBeDefined();
+    expect(text).toContain(`its opening lesson and its ${WORDS[kept.size]} later tips`);
     expect(text).toMatch(/How you chose to listen is never kept/i);
     expect(text).toMatch(/Forget my longest nights button in its settings/i);
 

@@ -130,9 +130,12 @@ export const NO_QA = Object.freeze({
     // ending to go straight to: 'won' or 'lost'.
     play: Object.freeze({
         stare: true, kinds: true, brands: true, tremor: true, hand: true, flares: true, storm: true, calls: true,
-        alarms: true, heart: true, shine: true, lean: true, lull: true
+        alarms: true, heart: true, shine: true, lean: true, lull: true,
+        falter: true, rush: true, grabs: true, burst: true, pieces: true
     }),
     ending: null,
+    // One piece of the fright, alone and a few seconds in (2026-12-20).
+    scare: null,
     // Whether that ending stops at its height and stays there (TASKS N7).
     hold: false,
     // The act to begin in, 1 to 3, and whether a flare or a stroke of
@@ -141,7 +144,12 @@ export const NO_QA = Object.freeze({
 });
 
 /** The switches of config `play`, by name. */
-export const PLAY = Object.freeze(['stare', 'kinds', 'brands', 'tremor', 'hand', 'flares', 'storm', 'calls', 'alarms', 'heart', 'shine', 'lean', 'lull']);
+export const PLAY = Object.freeze(['stare', 'kinds', 'brands', 'tremor', 'hand', 'flares', 'storm', 'calls', 'alarms', 'heart', 'shine', 'lean', 'lull',
+    'falter', 'rush', 'grabs', 'burst', 'pieces']);
+
+/** The pieces a local address may ask a night for, alone (`?scare=`,
+ *  scares.js), and `grab` for one of them at the seat in a few seconds. */
+export const SCARES = Object.freeze(['falter', 'blackout', 'silence', 'lure', 'grab']);
 
 const LISTEN = ['headphones', 'speakers'];
 
@@ -211,6 +219,14 @@ export function qaOptions(search, config) {
     out.play = Object.fromEntries(PLAY.map((name) => [name, all && params.get(name) !== 'off']));
     // AN ENDING, A MINUTE AWAY. Each is only a clock and a fire: the night
     // that follows is the real one, and ends the way a real one does.
+    // ONE PIECE OF THE FRIGHT, A FEW SECONDS IN (2026-12-20): `?scare=` and
+    // falter, blackout, silence or lure. `grab` is a night with the fire
+    // out, so the first of them walks in and is thrown off.
+    if (SCARES.includes(params.get('scare'))) {
+        out.scare = params.get('scare');
+        out.lesson = false;
+        if (out.scare === 'grab') out.fuel = 0;
+    }
     const ending = params.get('ending');
     if (ending === 'won' || ending === 'lost') {
         out.ending = ending;

@@ -360,22 +360,32 @@ describe('what is heard of what happens', () => {
     });
 
     test('each thing that makes a sound has its voice, and every one of them is in the config', () => {
-        expect(K.SOUNDING).toEqual(['step', 'snap', 'knock', 'held', 'breath', 'pop', 'call', 'broke', 'thrown', 'landed', 'spent', 'thunder', 'flare-out', 'alarm']);
+        expect(K.SOUNDING).toEqual([
+            'step', 'snap', 'knock', 'held', 'breath', 'pop', 'call', 'broke', 'thrown', 'landed', 'spent', 'thunder', 'flare-out', 'alarm',
+            // The fright (2026-12-20).
+            'found', 'rush', 'raps', 'slam', 'burst', 'shake'
+        ]);
         for (const voice of Object.values(K.HEARD)) expect(S.voices[voice]).toBeDefined();
         // A caller's knock is their own voice, from where it stands.
         expect(K.HEARD.call).toBe(K.HEARD.knock);
         // What a step can be besides itself, what a false alarm can be, and
         // what is asked for by name: the flashlight's switch as it fails,
         // one knock, and the visitor's own heart.
-        expect(K.WALKED).toEqual(['stepNear', 'stepAway', 'patter', 'tread']);
+        expect(K.WALKED).toEqual(['stepNear', 'stepAway', 'patter', 'tread', 'run']);
         // And what one caught by the light can be besides a tick.
         expect(K.FOUND).toEqual(['rattle']);
-        expect(K.STAGED).toEqual(['click', 'rap', 'heart']);
+        // (And, 2026-12-20, what is heard with one of them in the visitor's face.)
+        expect(K.STAGED).toEqual(['click', 'rap', 'heart', 'shriek']);
         expect(K.WOODS).toEqual(Object.keys(C.alarms.kinds));
         // The visitor's own: a log going on, and a flare leaving the hand.
         // (The flashlight is on from the first moment, so its switch is not
         // heard until the loss.)
-        expect(K.OWN).toEqual({ fed: { voice: 'log', at: 'fire' }, 'flare-lit': { voice: 'flare', at: null } });
+        // (2026-12-20: it fails now, and that is heard. Its switch chatters
+        // as it flickers, and clicks as every light goes and comes back.)
+        expect(K.OWN).toEqual({
+            fed: { voice: 'log', at: 'fire' }, 'flare-lit': { voice: 'flare', at: null },
+            flicker: { voice: 'fizz', at: null }, blackout: { voice: 'click', at: null }, relit: { voice: 'click', at: null }
+        });
         // And no voice is made that nothing asks for.
         const asked = [...Object.values(K.HEARD), ...K.WALKED, ...K.FOUND, ...K.WOODS, ...K.STAGED, ...Object.values(K.OWN).map((own) => own.voice)];
         expect(Object.keys(S.voices).sort()).toEqual([...new Set(asked)].sort());
@@ -685,6 +695,8 @@ describe('NOTHING IS LOUD (PRD 8.4)', () => {
     test('no voice, at its loudest and from as near as it is ever at its full level, is heard more than the ceiling over the fire', () => {
         expect(S.ceiling).toBeLessThanOrEqual(6);
         for (const [name, spec] of Object.entries(S.voices)) {
+            // (The few that are loud on purpose have their own limit, below.)
+            if (spec.loud) continue;
             const loudest = loudnessOf(spec, { gain: 1 + spec.vary.level }).fast;
             expect(`${name}: ${dB(loudest, full).toFixed(1)} dB over the fire is within the ceiling: ${dB(loudest, full) <= S.ceiling}`)
                 .toBe(`${name}: ${dB(loudest, full).toFixed(1)} dB over the fire is within the ceiling: true`);
@@ -694,6 +706,7 @@ describe('NOTHING IS LOUD (PRD 8.4)', () => {
     test('and none startles: its loudest instant is within the peak, however its layers land together', () => {
         expect(S.peak).toBeLessThanOrEqual(15);
         for (const [name, spec] of Object.entries(S.voices)) {
+            if (spec.loud) continue;
             // Every layer that begins together taken at its full height at
             // once, which is as bad as it can be.
             const loudest = onsetOf(spec) * (1 + spec.vary.level) ** 2;
@@ -709,6 +722,7 @@ describe('NOTHING IS LOUD (PRD 8.4)', () => {
         // sound together, as amplitude. Noise peaks at about three times
         // its level (ten decibels), so that much room is kept.
         for (const [name, spec] of Object.entries(S.voices)) {
+            if (spec.loud) continue;
             const moments = new Map();
             for (const layer of spec.layers) moments.set(layer.at || 0, (moments.get(layer.at || 0) || 0) + layer.gain ** 2);
             const level = Math.sqrt(Math.max(...moments.values())) * (1 + spec.vary.level);
@@ -721,6 +735,44 @@ describe('NOTHING IS LOUD (PRD 8.4)', () => {
         // power.)
         expect(20 * Math.log10(Math.hypot(B.fire.full, B.wind.storm, B.rain.full)) + 10).toBeLessThan(S.limiter.threshold - 8);
         expect(S.master).toBeLessThan(1.5);
+    });
+
+    test('THE SHOCKS ARE LOUD ON PURPOSE, AND NOT WITHOUT LIMIT (2026-12-20): three voices, each over the ceiling, none over the shock or over full scale', () => {
+        // One found close, the knock that ends a silence, and one of them
+        // in the visitor's face. Nothing else in the night is let over.
+        const loud = Object.keys(S.voices).filter((name) => S.voices[name].loud);
+        expect(loud).toEqual(['sting', 'slam', 'shriek']);
+        expect(S.shock).toBeLessThanOrEqual(19);
+        expect(S.shock).toBeGreaterThan(S.ceiling + 6);
+        for (const name of loud) {
+            const spec = S.voices[name];
+            const heard = dB(loudnessOf(spec, { gain: 1 + spec.vary.level }).fast, full);
+            // It is a jolt: over anything the rule above allows.
+            expect(`${name}: ${heard.toFixed(1)} dB over the fire is over the ceiling: ${heard > S.ceiling + 3}`)
+                .toBe(`${name}: ${heard.toFixed(1)} dB over the fire is over the ceiling: true`);
+            // And it is not an injury.
+            expect(`${name}: ${heard.toFixed(1)} dB over the fire is within the shock: ${heard <= S.shock}`)
+                .toBe(`${name}: ${heard.toFixed(1)} dB over the fire is within the shock: true`);
+            // Going into the limiter its peaks are under full scale, on the
+            // measure the limiter's own test uses.
+            const moments = new Map();
+            for (const layer of spec.layers) moments.set(layer.at || 0, (moments.get(layer.at || 0) || 0) + layer.gain ** 2);
+            const peaks = 20 * Math.log10(Math.sqrt(Math.max(...moments.values())) * (1 + spec.vary.level)) + 10;
+            expect(`${name} peaks at ${peaks.toFixed(1)} dB, under full scale: ${peaks <= S.brim}`)
+                .toBe(`${name} peaks at ${peaks.toFixed(1)} dB, under full scale: true`);
+        }
+        expect(S.brim).toBeLessThanOrEqual(0);
+        // The loudest of them are the two a visitor has in their face, and
+        // what ends a silence is a knock: short, and so heard under them.
+        const heardOf = (name) => dB(loudnessOf(S.voices[name]).fast, full);
+        expect(heardOf('sting')).toBeGreaterThan(heardOf('slam') + 6);
+        expect(heardOf('shriek')).toBeGreaterThan(heardOf('slam') + 6);
+        // A SHRIEK IS LONG, and the others are over at once.
+        const lasts = (name) => Math.max(...S.voices[name].layers.map((layer) => (layer.at || 0) + layer.attack + (layer.hold || 0) + layer.decay));
+        expect(lasts('shriek')).toBeGreaterThan(1.2);
+        expect(lasts('shriek')).toBeLessThanOrEqual(C.ending.face.black - C.ending.face.frames[0].at + 0.05);
+        expect(lasts('sting')).toBeLessThan(0.5);
+        expect(lasts('slam')).toBeLessThan(0.2);
     });
 
     test('the fire is the loudest thing that is always there', () => {
@@ -946,7 +998,8 @@ describe('NOTHING RINGS', () => {
         // A resonant band held long is a pitch. Anything sharper than a Q
         // of 2 has died away within about a tenth of a second.
         // THE OWL IS THE ONE THAT IS MEANT TO BE A NOTE, and says so.
-        expect(Object.keys(S.voices).filter((name) => S.voices[name].pitched)).toEqual(['owl']);
+        // (And, 2026-12-20, the two shrieks: wood split green, torn upward.)
+        expect(Object.keys(S.voices).filter((name) => S.voices[name].pitched)).toEqual(['owl', 'sting', 'shriek']);
         for (const [name, spec] of Object.entries(S.voices)) {
             if (spec.pitched) continue;
             for (const layer of spec.layers) {

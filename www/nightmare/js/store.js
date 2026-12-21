@@ -68,7 +68,9 @@ export function defaultSettings(limits) {
         // (`metKnock` was `metCaller` until a knock drew the fire down,
         // TASKS N7: it is worth telling again. `metGiant` is the tallest
         // one's, 2026-12-19.)
-        metSmall: false, metGiant: false, metKnock: false, metFlare: false
+        metSmall: false, metGiant: false, metKnock: false, metFlare: false,
+        // And what the fright teaches, once each (2026-12-20).
+        metFalter: false, metRun: false, metBlackout: false, metBurst: false, metFar: false
     };
 }
 
@@ -86,7 +88,7 @@ export function cleanSettings(raw, limits) {
     if (brightness !== null) out.brightness = brightness;
     const volume = onStep(raw.volume, limits.volume);
     if (volume !== null) out.volume = volume;
-    for (const key of ['invert', 'cues', 'taught', 'metSmall', 'metGiant', 'metKnock', 'metFlare']) {
+    for (const key of ['invert', 'cues', 'taught', 'metSmall', 'metGiant', 'metKnock', 'metFlare', 'metFalter', 'metRun', 'metBlackout', 'metBurst', 'metFar']) {
         if (typeof raw[key] === 'boolean') out[key] = raw[key];
     }
     return out;

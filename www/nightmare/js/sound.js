@@ -58,6 +58,15 @@
  * sound of something that size stopping at once (`rattle`). It is still the
  * honest sound of the same event, and still under the ceiling: what is new
  * is that finding the near one is something heard.
+ *
+ * AND THEN SOME OF IT WAS MADE LOUD (2026-12-20). Steve, of a game in which
+ * nothing was: "it is just not scary", and of what to do about it, "I'm all
+ * for a jump scare". A few voices are now over the ceiling on purpose (a
+ * voice with `loud`, config `sound.shock`): one found inside a few meters
+ * (`sting`), the knock that ends a silence (`slam`), and one in the
+ * visitor's face (`shriek`). Each is still the sound of a thing that has
+ * happened, where it happened. A step of a run is its own voice (`run`),
+ * harder and closer on the last than a walk's.
  */
 
 import { aimDirection, turnByAim } from './light.min.js';
@@ -96,7 +105,18 @@ export const HEARD = Object.freeze({
     thunder: 'thunder',
     'flare-out': 'hiss',
     // A false alarm is the voice of whatever made it (`voiceFor`, TASKS N7).
-    alarm: 'owl'
+    alarm: 'owl',
+    // THE FRIGHT (2026-12-20, config `scare`). One found close by the
+    // flashlight, which is the loudest thing there is. One gathering itself
+    // to run. Three quick knocks before every light goes, and the one
+    // knock that ends a silence. One going to pieces in the firelight. The
+    // tent, shaken.
+    found: 'sting',
+    rush: 'rattle',
+    raps: 'raps',
+    slam: 'slam',
+    burst: 'split',
+    shake: 'rustle'
 });
 
 /** What the visitor does that is heard: each event's voice, and where it
@@ -105,7 +125,11 @@ export const HEARD = Object.freeze({
  *  moment now. It is the loss's to use, N6.) */
 export const OWN = Object.freeze({
     fed: Object.freeze({ voice: 'log', at: 'fire' }),
-    'flare-lit': Object.freeze({ voice: 'flare', at: null })
+    'flare-lit': Object.freeze({ voice: 'flare', at: null }),
+    // The flashlight failing, and coming back: its switch, in the hand.
+    flicker: Object.freeze({ voice: 'fizz', at: null }),
+    blackout: Object.freeze({ voice: 'click', at: null }),
+    relit: Object.freeze({ voice: 'click', at: null })
 });
 
 /** The voices asked for by name, at moments of their own (main.js): the
@@ -113,8 +137,8 @@ export const OWN = Object.freeze({
  *  knock, and the visitor's own heart (`heartOf`). Then the voices a step
  *  can be besides its own, and the three a false alarm can be
  *  (`voiceFor`). */
-export const STAGED = Object.freeze(['click', 'rap', 'heart']);
-export const WALKED = Object.freeze(['stepNear', 'stepAway', 'patter', 'tread']);
+export const STAGED = Object.freeze(['click', 'rap', 'heart', 'shriek']);
+export const WALKED = Object.freeze(['stepNear', 'stepAway', 'patter', 'tread', 'run']);
 export const WOODS = Object.freeze(['owl', 'branch', 'animal']);
 /** And what one caught by the light can be besides a tick: found close,
  *  by the flashlight. */
@@ -195,6 +219,8 @@ export function voiceFor(kind, distance, S, event = null) {
     const voice = HEARD[kind] || null;
     if (kind === 'alarm') return event && WOODS.includes(event.kind) ? event.kind : null;
     if (voice === 'step' && event && event.away) return 'stepAway';
+    // A step of a run is a run's, whoever is running.
+    if (voice === 'step' && event && event.run) return 'run';
     if (voice === 'step' && event && event.kind === 'small') return 'patter';
     if (voice === 'step' && event && event.kind === 'giant') return 'tread';
     if (voice === 'step' && distance < S.near) return 'stepNear';

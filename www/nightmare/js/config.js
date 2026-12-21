@@ -54,7 +54,11 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     //   lull    with nobody coming, the next of them is not long (`watch.lull`)
     play: {
         stare: true, kinds: true, brands: true, tremor: true, hand: true, flares: true, storm: true, calls: true, alarms: true, heart: true,
-        shine: true, lean: true, lull: true
+        shine: true, lean: true, lull: true,
+        // THE FRIGHT (2026-12-20, `scare`): a flashlight that falters, one
+        // that runs, a grab that is survived once, one broken in the
+        // firelight going to pieces, and the night's own set pieces.
+        falter: true, rush: true, grabs: true, burst: true, pieces: true
     },
 
     // ---- THE N0 NUMBERS ---------------------------------------------------
@@ -116,7 +120,14 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     //                 tenth that would make it a flash (PRD 12).
     fire: {
         at: { x: 0, y: 0.35, z: -1.8 },
-        circle: { most: 10, curve: 0.6 },
+        // NEARER (Steve, 2026-12-20: "the figures look too small"). It was
+        // ten meters, and a well fed fire kept every one of them a quarter
+        // of the picture tall. At six and a half the ones it holds stand
+        // five to eight meters from the seat and are half the picture. THE
+        // CURVE IS FLATTER (it was 0.6), so a fire burning down gives its
+        // ground up as late as it did: at a third of its wood the edge is
+        // where it used to be.
+        circle: { most: 6.5, curve: 0.4 },
         decay: 2,
         cutoff: 14,
         color: 0xff9844,
@@ -493,7 +504,9 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     figure: {
         height: 2.7,
         wood: 0x857e70,
-        mask: 0xaea696,
+        // PALER (2026-12-20, it was 0xaea696): a face is what is looked for,
+        // and at twenty meters it is ten dots of the screen.
+        mask: 0xd6cfbd,
         // The hollows of its eyes and its mouth. It was a brown, 0x453f36,
         // and with a flashlight on it a hollow was a patch of darker wood.
         // Nearly black, it is a hole.
@@ -533,6 +546,78 @@ export const NIGHTMARE_CONFIG = Object.freeze({
             from: 0.22, full: 0.62, most: 0.85, ease: 0.12, size: 0.032, least: 0.0052, ahead: 0.02, figures: 12,
             spill: { angle: 21 * DEG, reach: 26, most: 0.7 }
         }
+    },
+
+    // ---- THE FRIGHT (2026-12-20) -----------------------------------------------
+    //
+    // Steve, having played whole nights: "To be frank, it is just not
+    // scary", "the same thing from start to finish", "the figures look too
+    // small". He was right, and the fault was the design's: playing well
+    // kept every frightening thing small, far off, still and quiet, and the
+    // plan had ruled a fright out in so many words (nothing louder than the
+    // fire, no shock but one at the loss). All of that is reversed here,
+    // with his leave. WHAT IS NOT REVERSED IS THE RULE: NOTHING BELOW MOVES
+    // IN LIGHT. Every one of these is a way of taking the light away.
+    //
+    //   find      ONE FOUND CLOSE IS A SHOCK. The flashlight landing on one
+    //             inside `within` meters is heard, loudly (sound.js
+    //             `sting`), and not again for the same one for `again`
+    //             seconds.
+    //   falter    THE FLASHLIGHT FALTERS, AND THEY ARE SEEN TO COME. It goes
+    //             dark `gaps` times, for `dark` seconds each with `lit`
+    //             between, and in each gap whoever it was on runs `steps`
+    //             steps, one every `pace` seconds. It happens only with the
+    //             beam on one of them (for `heldFor`, and `far` or more
+    //             away), so it is always seen, and a piece that finds
+    //             nobody in the beam waits `patience` and is dropped. THE
+    //             FIRST OF A NIGHT IS THE FIRST TIME ONE IS FOUND: that is
+    //             the whole lesson, shown. A visitor who asks for less
+    //             motion is given one long blink (`still`). Never three
+    //             flashes in a second (PRD 12).
+    //   rush      ONE LEFT IN THE DARK RUNS. Inside `within` meters, free
+    //             for `after` seconds, with dark ground ahead of it, it
+    //             gathers for `windup` (which is heard) and then runs, a
+    //             step every `pace`, until light stops it or it is `stop`
+    //             from the seat. Not every one does (`chance`), and the
+    //             tallest never (`watch.kinds`). One running inside `lunge`
+    //             meters is bent over the seat with its arms out.
+    //   blackout  THREE QUICK KNOCKS, AND EVERY LIGHT GOES OUT. `warn`
+    //             seconds after them the fire and the flashlight are both
+    //             dark for `dark` seconds, and one of them runs (a step
+    //             every `pace`) to between `stop` meters of the seat. If
+    //             nobody is near enough one comes, from `from`. The fire
+    //             is back over `rise`. Not in the first `after` seconds.
+    //   grab      THE FIRST TO REACH THE SEAT DOES NOT END THE NIGHT. It is
+    //             thrown off, and that costs `fuel` of the fire (never
+    //             below `least`) and the flashlight, which falters from
+    //             then on every `cracked` seconds. The rest are driven back
+    //             and stay away `calm` seconds. `most` is how many times.
+    //   silence   THE WOODS GO QUIET, over `fall` seconds, for `quiet`, and
+    //             nothing steps. Then one knock, `behind` meters behind
+    //             wherever the visitor is looking, and every one of them
+    //             moves (it is a knock).
+    //   lure      SOMETHING SHAKES THE TENT, `shakes` times, `every` seconds
+    //             apart. A visitor who turns the light to it (within
+    //             `looked`) has taken it off the others, and each of them
+    //             that is free runs `steps` steps. Each shake is `shake`
+    //             seconds of the cloth moving `throw` meters.
+    //   deck      when the night's pieces fall (scares.js): none before
+    //             `first` seconds of the dark, none in the last `tail`
+    //             before first light, and at least `apart` between two.
+    //             `only` is when a piece asked for by a local address
+    //             falls (`?scare=`, qa.js).
+    scare: {
+        find: { within: 4.6, again: 6 },
+        falter: {
+            gaps: 3, dark: [0.3, 0.4], lit: [0.36, 0.5], steps: 4, pace: 0.085, heldFor: 0.35, far: 7, patience: 40,
+            still: { gaps: 1, dark: 0.6 }
+        },
+        rush: { within: 11, after: 5, chance: 0.7, windup: 0.45, pace: 0.14, stop: 2.3, lunge: 4.6 },
+        blackout: { warn: 1, dark: 1.6, rise: 0.8, pace: 0.11, stop: [2.4, 3.2], from: [9, 11], after: 40 },
+        grab: { most: 1, fuel: 0.3, least: 0.15, calm: 10, rest: [20, 30], cracked: [22, 38] },
+        silence: { fall: 1.2, quiet: [4.5, 7], behind: 0.9, height: 0.5, lift: 1.5 },
+        lure: { shakes: 3, every: [1.6, 2.4], looked: 35 * DEG, steps: 6, height: 0.8, shake: 0.5, throw: 0.045 },
+        deck: { first: 24, tail: 12, apart: 14, only: 6 }
     },
 
     // A FLARE (PRD 5.5, TASKS N5, flares.js), and the light of a stroke of
@@ -769,6 +854,19 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         // as a short sound is heard, nor more than `peak` at any instant.
         ceiling: 6,
         peak: 15,
+        // THE SHOCKS ARE LOUD ON PURPOSE (2026-12-20, a voice with `loud`).
+        // Everything above was written to a rule that nothing startles, and
+        // Steve's verdict on a game built to it was "it is just not scary".
+        // So a few voices are let over the ceiling: one found close, the
+        // knock that ends a silence, and what a visitor hears with one in
+        // their face. NOT WITHOUT LIMIT: none is heard more than `shock`
+        // decibels over a full fire, which is a jolt and is not an injury
+        // to somebody who has turned the sound up to hear the leaves, and
+        // the limiter is under all of it. Nor may one be so loud going
+        // into the limiter that its peaks are over full scale (`brim`,
+        // decibels, on the measure the limiter's own test uses).
+        shock: 19,
+        brim: 0,
         // Meters a second.
         speed: 343,
         // The distance a voice is at its full level unless it says, and how
@@ -862,7 +960,7 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         // something has got closer than the fire should let it. `every` is
         // seconds from beat to beat, and `level` the share of its loudness.
         // It is told of in words as it starts, at most once in `again`.
-        heart: { from: 5, till: 5.6, full: 1.8, every: [0.95, 0.5], level: [0.4, 1], again: 25 },
+        heart: { from: 4.6, till: 5.1, full: 1.8, every: [0.95, 0.5], level: [0.4, 1], again: 25 },
 
         // THE VOICES, round one (TASKS N2). `bus` is which part of the mix,
         // `ref` the distance a voice is at its full level, `wet` its own
@@ -1184,6 +1282,105 @@ export const NIGHTMARE_CONFIG = Object.freeze({
                     { noise: 'bandpass', hz: 2500, q: 1, gain: 0.025, attack: 0.0005, decay: 0.005 }
                 ]
             },
+            // ---- THE FRIGHT'S VOICES (2026-12-20) ----
+            // A RUNNING STEP: a step, harder, and close on the one before.
+            run: {
+                bus: 'figures', ref: 4, wet: 0.05, gap: 0.06,
+                vary: { pitch: 0.16, level: 0.2 },
+                layers: [
+                    { noise: 'bandpass', hz: 2500, q: 0.8, gain: 0.052, attack: 0.003, decay: 0.03 },
+                    { noise: 'bandpass', hz: 640, q: 0.8, gain: 0.049, attack: 0.004, decay: 0.045 },
+                    { noise: 'lowpass', hz: 210, q: -3, gain: 0.069, attack: 0.005, decay: 0.05 }
+                ]
+            },
+            // THE FLASHLIGHT FAILING, in the hand: its switch chattering.
+            fizz: {
+                bus: 'world', ref: 1, wet: 0, gap: 0.05,
+                vary: { pitch: 0.1, level: 0.15 },
+                layers: [
+                    { noise: 'bandpass', hz: 4200, q: 2, gain: 0.034, attack: 0.0004, decay: 0.004 },
+                    { noise: 'bandpass', hz: 3100, q: 2, gain: 0.028, at: 0.045, attack: 0.0004, decay: 0.004 },
+                    { noise: 'bandpass', hz: 900, q: 1.5, gain: 0.022, attack: 0.0006, decay: 0.008 }
+                ]
+            },
+            // THREE QUICK KNOCKS: every light is about to go.
+            raps: {
+                bus: 'figures', ref: 9, wet: 0.2, gap: 2,
+                vary: { pitch: 0.03, level: 0.05 },
+                layers: [
+                    { noise: 'bandpass', hz: 560, q: 5, gain: 0.082, attack: 0.001, decay: 0.03 },
+                    { noise: 'bandpass', hz: 1200, q: 4, gain: 0.046, attack: 0.0008, decay: 0.018 },
+                    { noise: 'bandpass', hz: 540, q: 5, gain: 0.082, at: 0.17, attack: 0.001, decay: 0.03 },
+                    { noise: 'bandpass', hz: 1150, q: 4, gain: 0.046, at: 0.17, attack: 0.0008, decay: 0.018 },
+                    { noise: 'bandpass', hz: 520, q: 5, gain: 0.082, at: 0.34, attack: 0.001, decay: 0.03 },
+                    { noise: 'bandpass', hz: 1100, q: 4, gain: 0.046, at: 0.34, attack: 0.0008, decay: 0.018 }
+                ]
+            },
+            // ONE FOUND CLOSE. A crack, a weight under it, and two bands
+            // torn upward a wrong interval apart, as wood shrieks when it
+            // is split green.
+            sting: {
+                bus: 'figures', ref: 6, wet: 0.1, gap: 1.5, loud: true, pitched: true,
+                vary: { pitch: 0.06, level: 0.05 },
+                layers: [
+                    { noise: 'lowpass', hz: 190, q: -3, gain: 0.172, attack: 0.002, hold: 0.03, decay: 0.09 },
+                    { noise: 'bandpass', hz: 1300, q: 0.7, gain: 0.146, attack: 0.001, hold: 0.02, decay: 0.05 },
+                    { noise: 'bandpass', hz: 900, to: 2500, glide: 0.2, q: 9, gain: 0.129, attack: 0.012, hold: 0.24, decay: 0.1 },
+                    { noise: 'bandpass', hz: 1270, to: 3300, glide: 0.22, q: 9, gain: 0.095, attack: 0.014, hold: 0.22, decay: 0.1 }
+                ]
+            },
+            // THE KNOCK THAT ENDS A SILENCE: on the log the visitor is
+            // sitting on.
+            slam: {
+                bus: 'figures', ref: 4, wet: 0.12, gap: 1.5, loud: true,
+                vary: { pitch: 0.03, level: 0.04 },
+                layers: [
+                    { noise: 'lowpass', hz: 160, q: -3, gain: 0.202, attack: 0.002, hold: 0.02, decay: 0.08 },
+                    { noise: 'bandpass', hz: 520, q: 5, gain: 0.168, attack: 0.001, decay: 0.03 },
+                    { noise: 'bandpass', hz: 1150, q: 4, gain: 0.101, attack: 0.0008, decay: 0.018 },
+                    { noise: 'bandpass', hz: 2500, q: 1, gain: 0.059, attack: 0.0005, decay: 0.006 }
+                ]
+            },
+            // ONE OF THEM IN THE VISITOR'S FACE (the grab, and the loss): a
+            // second and a half of wood shrieking, with its teeth going.
+            // Heard at the seat, and cut dead as the picture goes black.
+            shriek: {
+                bus: 'figures', ref: 1, wet: 0.06, gap: 1, loud: true, pitched: true,
+                vary: { pitch: 0.03, level: 0.03 },
+                layers: [
+                    { noise: 'lowpass', hz: 150, q: -3, gain: 0.146, attack: 0.004, hold: 1.15, decay: 0.08 },
+                    { noise: 'bandpass', hz: 720, to: 1950, glide: 0.75, q: 10, gain: 0.112, attack: 0.02, hold: 1.1, decay: 0.07 },
+                    { noise: 'bandpass', hz: 1020, to: 2760, glide: 0.8, q: 10, gain: 0.086, attack: 0.03, hold: 1.1, decay: 0.07 },
+                    { noise: 'bandpass', hz: 3100, q: 0.6, gain: 0.073, attack: 0.01, hold: 1.12, decay: 0.05 },
+                    { noise: 'bandpass', hz: 2400, q: 4, gain: 0.103, at: 0.43, attack: 0.0005, decay: 0.008 },
+                    { noise: 'bandpass', hz: 2900, q: 4, gain: 0.103, at: 0.85, attack: 0.0005, decay: 0.008 },
+                    { noise: 'bandpass', hz: 2600, q: 4, gain: 0.103, at: 0.9, attack: 0.0005, decay: 0.008 }
+                ]
+            },
+            // ONE GOING TO PIECES IN THE FIRELIGHT: it splits, and falls.
+            split: {
+                bus: 'figures', ref: 5, wet: 0.1, gap: 0.6,
+                vary: { pitch: 0.08, level: 0.08 },
+                layers: [
+                    { noise: 'bandpass', hz: 2900, q: 2.5, gain: 0.063, attack: 0.0005, decay: 0.009 },
+                    { noise: 'bandpass', hz: 620, q: 3, gain: 0.059, attack: 0.001, decay: 0.028 },
+                    { noise: 'lowpass', hz: 230, q: -3, gain: 0.056, attack: 0.004, decay: 0.07 },
+                    { noise: 'bandpass', hz: 1500, q: 3.5, gain: 0.037, at: 0.12, attack: 0.0005, decay: 0.008 },
+                    { noise: 'bandpass', hz: 1100, q: 3.5, gain: 0.033, at: 0.21, attack: 0.0005, decay: 0.009 },
+                    { noise: 'bandpass', hz: 1800, q: 3.5, gain: 0.026, at: 0.3, attack: 0.0005, decay: 0.008 }
+                ]
+            },
+            // THE TENT, SHAKEN: cloth, twice.
+            rustle: {
+                bus: 'world', ref: 5, wet: 0.08, gap: 0.8,
+                vary: { pitch: 0.1, level: 0.12 },
+                layers: [
+                    { noise: 'bandpass', hz: 1700, q: 0.6, gain: 0.03, attack: 0.04, hold: 0.12, decay: 0.07 },
+                    { noise: 'bandpass', hz: 2600, q: 0.7, gain: 0.018, attack: 0.03, hold: 0.1, decay: 0.06 },
+                    { noise: 'bandpass', hz: 1500, q: 0.6, gain: 0.026, at: 0.3, attack: 0.04, hold: 0.14, decay: 0.09 },
+                    { noise: 'lowpass', hz: 260, q: -3, gain: 0.024, at: 0.02, attack: 0.02, hold: 0.1, decay: 0.08 }
+                ]
+            },
             // THE FIRE CRACKING, from where the fire is.
             pop: {
                 bus: 'world', ref: 2, wet: 0.03, gap: 0.1,
@@ -1252,7 +1449,7 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     // off the straight line to the seat) in turn.
     watch: {
         step: 0.75,
-        from: [28, 33],
+        from: [20, 26],
         rear: 70 * DEG,
         nerve: [0.5, 2],
         retry: 0.25,
@@ -1278,7 +1475,7 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         // dark shape among the trunks and a long walk from mattering. At
         // twenty it is plainly a figure the moment the beam crosses it,
         // and still well outside any light the fire can throw.
-        first: [18, 22],
+        first: [12, 15],
         // THE WOODS ARE NEVER EMPTY FOR LONG (Steve, 2026-12-20: "there's
         // too much of a lull between the first figure and the next group.
         // By 11:00pm on the game clock I had only seen one figure", and a
@@ -1340,10 +1537,13 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         lean: { near: 1.9, beside: 0.2 },
         // Inside `within` meters the nearest of them is heard to breathe
         // (PRD 6.3). It was three meters, which is a step or two before the
-        // night ends. Five is where a fed fire stops holding them, and where
-        // the visitor's own heart begins (`sound.heart.from`): to hear
-        // either is to know one has got closer than the fire should let it.
-        breath: { within: 5, every: [2.6, 4.2], height: 1.7 },
+        // night ends. It is where a fire let fall under half stops holding
+        // them (the circle is 6.5 meters now, 2026-12-20, and was ten),
+        // where the visitor's own heart begins (`sound.heart.from`), and
+        // where one found in the beam is a shock (`scare.find.within`): ONE
+        // LINE FOR "CLOSE". To hear either is to know one has got closer
+        // than the fire should let it.
+        breath: { within: 4.6, every: [2.6, 4.2], height: 1.7 },
         // The insects thin as one comes near: from `from` meters, gone at
         // `full`.
         hush: { from: 14, full: 5 },
@@ -1369,7 +1569,27 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         // all night, and if that wore them down the fire would win the
         // night by itself.
         stare: {
-            seconds: 5, most: 3, recover: 3, away: 0.32, back: 27, rest: [14, 24],
+            // A FAR ONE TAKES A LONG LOOK, AND A NEAR ONE A SHORT ONE
+            // (2026-12-20). It was 5 seconds at the holding level and
+            // never quicker than a third of that, which the beam reaches
+            // at seventeen meters: so every one of them, wherever it
+            // stood, was sent back by the same two seconds, and a night
+            // was that, forty times. Now the light on it counts all the
+            // way: about five seconds at thirteen meters, three at seven,
+            // under two at the fire's edge. Letting one come close is the
+            // quick way to be rid of it, and it is the frightening way.
+            //
+            // AND PAST `reach` METERS IT IS NOT WORN DOWN AT ALL
+            // (2026-12-20). The light holds it there, as light does, and
+            // that is all. Steve, of a night where every one of them was
+            // sent back from the trees: "the figures look too small", and
+            // "it's just the same thing from start to finish". So each of
+            // them has to be let in to where it fills a third of the
+            // picture before anything can be done about it, and a night
+            // has half as many of them in it, each one nearer. Ten meters
+            // takes in the edge of a full fire's light on every side. (One
+            // that stands off and knocks is reached wherever it stands.)
+            seconds: 19, most: 16, reach: 10, recover: 3, away: 0.32, back: 19, rest: [14, 24],
             // How far round a thing one that is going back may turn, to
             // either side, before it goes along the circle it stands on.
             veer: [0.35, 0.7, 1.05, 1.4]
@@ -1400,10 +1620,16 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         //           (tests/nightmare-cues), or its glint would be lost
         //           between two of its own steps.
         kinds: {
-            tall: { size: 1, pace: 1, will: 1, nerve: 1 },
-            small: { size: 0.56, pace: 0.5, will: 0.3, nerve: 0.5 },
-            caller: { size: 1, pace: 1, will: 0.8, nerve: 1 },
-            giant: { size: 1.3, pace: 1.2, will: 1.5, nerve: 1 }
+            // EVERY ONE OF THEM IS BIGGER (Steve, 2026-12-20: "the figures
+            // look too small and not scary enough"). A tall one was 2.7 m
+            // and is 3.1, the tallest was 3.5 and is over 4, and the small
+            // one, which was a child's height, is a grown man's. `runs` is
+            // whether it ever breaks into a run (`scare.rush`): the tallest
+            // is too heavy to.
+            tall: { size: 1.15, pace: 1, will: 1, nerve: 1 },
+            small: { size: 0.75, pace: 0.5, will: 0.3, nerve: 0.5 },
+            caller: { size: 1.15, pace: 1, will: 0.8, nerve: 1 },
+            giant: { size: 1.5, pace: 1.2, will: 1.5, nerve: 1, runs: false }
         },
         // The caller stands `from` meters out and knocks every `every`
         // seconds, the first time `first` seconds after it has come. A
@@ -1423,7 +1649,7 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         // brings them in through a full fire, and it is answered by finding
         // it, which is done by ear.
         caller: {
-            from: [21, 25], every: [9, 13], first: 4, hurry: [0.15, 0.75], pose: 'lift', height: 1.9,
+            from: [12, 15], every: [9, 13], first: 4, hurry: [0.15, 0.75], pose: 'lift', height: 1.9,
             draw: { most: 0.8, fall: 0.25, hold: 0.8, rise: 0.6 }
         }
     },
@@ -1447,6 +1673,16 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     //              LAST TALL ONE OF EVERY NIGHT IS THE TALLEST (`giant`): it
     //              takes a tall one's place and adds nobody.
     //
+    //   scares     the night's set pieces (`scare`, scares.js), which are
+    //              shuffled and spread over the dark by the night's seed,
+    //              so no two nights have them in the same order or at the
+    //              same hour.
+    //
+    // FEWER OF THEM, AND NEARER (2026-12-20). A night had six, nine or
+    // twelve, standing ten meters off. It has four, five or seven, and the
+    // woods are still never empty for long (`watch.lull`): one sent back
+    // rests and comes again. Each one is now somebody.
+    //
     // THE BURN TIMES ARE SOLVED FROM THE ECONOMY, NOT THE OTHER WAY ROUND.
     // What is designed is wood on hand against wood burned over the whole
     // night (night.js woodOf, held in bands by tests/nightmare-night): 1.9
@@ -1456,21 +1692,24 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     levels: {
         easy: {
             name: 'Easy', note: 'A long fire and plenty of wood.',
-            dark: 315, arrivals: [2.5, 50, 95, 135, 195, 235],
+            dark: 315, arrivals: [1.5, 60, 130, 205],
             stepEvery: [1.3, 0.9], burn: 185, weather: [1.2, 1.5], logs: 11, flares: 3,
-            cast: ['tall', 'tall', 'small', 'tall', 'caller', 'giant']
+            cast: ['tall', 'tall', 'caller', 'giant'],
+            scares: ['falter', 'silence', 'blackout', 'lure', 'falter']
         },
         medium: {
             name: 'Medium', note: 'About one log to spare.',
-            dark: 375, arrivals: [2.5, 50, 80, 115, 145, 180, 230, 255, 285],
+            dark: 375, arrivals: [1.5, 50, 105, 160, 230],
             stepEvery: [1.1, 0.7], burn: 150, weather: [1.3, 1.7], logs: 10, flares: 2,
-            cast: ['tall', 'tall', 'tall', 'small', 'tall', 'small', 'caller', 'giant', 'small']
+            cast: ['tall', 'tall', 'small', 'caller', 'giant'],
+            scares: ['falter', 'silence', 'blackout', 'lure', 'falter', 'blackout', 'falter']
         },
         hard: {
             name: 'Hard', note: 'Not quite enough wood.',
-            dark: 375, arrivals: [2.5, 35, 60, 85, 112, 135, 160, 190, 228, 248, 270, 295],
+            dark: 375, arrivals: [1.5, 40, 80, 125, 170, 225, 270],
             stepEvery: [0.9, 0.55], burn: 140, weather: [1.35, 1.8], logs: 9, flares: 1,
-            cast: ['tall', 'tall', 'tall', 'small', 'tall', 'caller', 'small', 'tall', 'small', 'caller', 'giant', 'small']
+            cast: ['tall', 'tall', 'small', 'caller', 'tall', 'giant', 'small'],
+            scares: ['falter', 'silence', 'blackout', 'lure', 'falter', 'blackout', 'falter', 'blackout']
         }
     },
 
@@ -1535,6 +1774,51 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         lost: {
             quiet: 0.9, glimpse: [1.1, 1.45], knock: 1.5, black: 1.55, card: 2.95,
             dim: 0.5, range: 1.3, pitch: 52 * DEG, aside: 9.5 * DEG, fade: 1.1
+        },
+        // THE FACE (2026-12-20, finale.js `faceAt`). What one that reaches
+        // the seat is now: the lights go, and it is shown three times,
+        // nearer each time, as a failing flashlight shows anything. It
+        // never moves in light. The loss used to be a third of a second of
+        // one at arm's length, at half the flashlight's strength, with a
+        // knock (`lost`, kept for a visitor who asks for less motion, who
+        // is shown no flash at all).
+        //   hush     seconds of dark and silence before the first of it
+        //   frames   each: when it is lit and until when, how far off it
+        //            stands, how it holds itself, the share of the
+        //            flashlight's strength it is lit at (it is very close,
+        //            and at full strength would be a white shape), how far
+        //            ABOVE THE VISITOR'S EYE ITS FACE IS (`above`), and how
+        //            far the lens is zoomed. Its face is the middle of what
+        //            is cut into the mask, brow to open mouth, and `range`
+        //            is to the front of it (carving.js `faceIn`): the
+        //            picture is of its eyes and its mouth, not its
+        //            forehead. IT HAS COME DOWN TO SOMEBODY
+        //            SITTING: a thing three meters tall standing over the
+        //            seat has its face in the branches, and the first
+        //            stills of this were of its knees. So in each frame it
+        //            is stood as much lower as puts its face there
+        //            (finale.js `faceFrame`), which is what crouching
+        //            would do, and only its head and arms are in the light.
+        //            `range` AND `dim` ARE A FIGURE OF SIZE ONE'S: a bigger
+        //            one is that much farther back and lit that much more,
+        //            so every size of them fills the same share of the
+        //            picture (at one distance for all, the tallest one's
+        //            face was a patch of brow and the small one's was the
+        //            only one that read as a face)
+        //   black    when the last of it goes
+        //   card     when the card comes, on a night that is lost
+        //   back     when the lights come back, on a night that is not
+        //   aside    where it stands from the middle of the view
+        // THREE FLASHES IN A LITTLE OVER A SECOND, never more than three in
+        // any one second (PRD 12, held by a test).
+        face: {
+            hush: 0.35,
+            frames: [
+                { at: 0.35, till: 0.6, range: 2, pose: 'lunge', dim: 0.5, above: 0.75, zoom: 1.25 },
+                { at: 0.78, till: 1.02, range: 1.4, pose: 'lunge', dim: 0.3, above: 0.35, zoom: 1.4 },
+                { at: 1.2, till: 1.72, range: 0.96, pose: 'maw', dim: 0.19, above: 0.05, zoom: 2 }
+            ],
+            black: 1.72, card: 3.2, back: 2.5, aside: 0
         }
     },
 
@@ -1573,7 +1857,7 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     // starts", and "ideally the figures wouldn't be visible until the
     // first walking/creeping one shows up and can be stopped with the
     // flashlight". The first of them a visitor sees is one the light stops.
-    dusk: { fall: 6, latest: 40, short: 3 },
+    dusk: { fall: 4, latest: 24, short: 3 },
 
     // Nobody is caught in the first `seconds` of a first night: a figure
     // stops `distance` meters off until it passes (PRD 4.2).
@@ -1600,7 +1884,7 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     // THE FIRST FLARE (PRD 10.2) is told of once ever, the first time one
     // of them is inside `flareWithin` meters with the lesson done and a
     // flare to light.
-    lesson: { turn: 3.1, lookFor: 15, feedFor: 20, ruleFor: 3, steps: 2, lastFor: 7, noticeFor: 8, stareFor: 25, stareAfter: 45, throwFor: 14, flareWithin: 6 },
+    lesson: { turn: 1.6, lookFor: 8, feedFor: 12, farAfter: 1.5, ruleFor: 3, steps: 2, lastFor: 7, noticeFor: 8, stareFor: 25, stareAfter: 45, throwFor: 14, flareWithin: 6 },
 
     // SOUND YOU CAN SEE (PRD 8.5, cues.js). A sound is ahead within `ahead`
     // of the view and behind past `behind`, in its words. ITS GLINT IS AT
@@ -1675,6 +1959,12 @@ export const NIGHTMARE_CONFIG = Object.freeze({
             small: 'Quick steps. That one is small and fast, and one steady look sends it back.',
             giant: 'Heavy steps. That one is the tallest, and it takes a longer look to send back.',
             knock: 'A knock draws down your fire, and they step in. Keep your light on the one knocking.',
+            falter: 'Your flashlight is failing. They move whenever it goes dark.',
+            run: 'Running. One left in the dark too long will run at you. Find it with your light.',
+            blackout: 'Three quick knocks put out every light. Listen for the running, and be ready.',
+            burst: 'One caught inside your firelight breaks apart when you hold your light on it.',
+            far: 'That one is too far off to break. Your light holds it. Let it come closer.',
+            freed: 'You threw it off. Your flashlight is damaged. The next one ends the night.',
             // The first time one of them is near and a flare is left.
             flare: {
                 desktop: 'Too close? Press F to light a flare. It stops all of them, and sends them back.',
@@ -1744,6 +2034,22 @@ export const NIGHTMARE_CONFIG = Object.freeze({
             },
             // It has no side.
             heart: 'Your heart is beating faster. One of them is close.',
+            run: {
+                ahead: 'Running, ahead.', left: 'Running, on your left.',
+                right: 'Running, on your right.', behind: 'Running, behind you.'
+            },
+            raps: {
+                ahead: 'Three quick knocks, ahead.', left: 'Three quick knocks, on your left.',
+                right: 'Three quick knocks, on your right.', behind: 'Three quick knocks, behind you.'
+            },
+            slam: {
+                ahead: 'A knock, right in front of you.', left: 'A knock, right beside you, on your left.',
+                right: 'A knock, right beside you, on your right.', behind: 'A knock, right behind you.'
+            },
+            shake: {
+                ahead: 'Something shakes the tent, ahead.', left: 'Something shakes the tent, on your left.',
+                right: 'Something shakes the tent, on your right.', behind: 'Something shakes the tent, behind you.'
+            },
             thunder: {
                 ahead: 'Thunder, ahead.', left: 'Thunder, to your left.',
                 right: 'Thunder, to your right.', behind: 'Thunder, behind you.'
@@ -1759,6 +2065,17 @@ export const NIGHTMARE_CONFIG = Object.freeze({
             low: 'Your fire is low. Its light is shrinking, and they can come closer.',
             out: 'Your fire is out. Only your flashlight can stop them now.',
             held: 'Your light is on it. It has stopped.',
+            found: 'It is right in front of you.',
+            falter: 'Your flashlight is failing.',
+            steady: 'Your flashlight is steady again.',
+            raps: 'Three quick knocks.',
+            blackout: 'Your fire and your flashlight have gone out.',
+            relit: 'The light is back.',
+            hush: 'The woods have gone quiet.',
+            rush: 'One of them is running at you.',
+            burst: 'It has broken apart.',
+            grabbed: 'It has you.',
+            freed: 'You threw it off. Your fire is scattered and your flashlight is damaged.',
             // Staring one down, and the burning stick.
             broke: 'It has given up. Look away and it will go.',
             thrown: 'A burning stick is out there. Nothing can step into its light.',
@@ -1865,7 +2182,7 @@ export const NIGHTMARE_CONFIG = Object.freeze({
             { name: 'thirty', follow: true, yaw: 18, pitch: 1, fuel: 0.7, figures: [{ bearing: 18, range: 30, pose: 'tilt' }] },
             // 2. At the fire's edge, by firelight: the beam is on the
             //    ground in front of it.
-            { name: 'edge', follow: true, yaw: -140, pitch: -20, fuel: 1, figures: [{ bearing: -140, range: 9.1, pose: 'crook' }] },
+            { name: 'edge', follow: true, yaw: -140, pitch: -20, fuel: 1, figures: [{ bearing: -140, range: 5.3, pose: 'crook' }] },
             // 3. At 3 m, in the camp, as it is when the view is on it.
             { name: 'near', follow: true, yaw: 158, pitch: 20, fuel: 1, figures: [{ bearing: 158, range: 3, pose: 'reach' }] },
             // 4. At arm's length, in the beam alone: the glimpse (PRD 4.7).

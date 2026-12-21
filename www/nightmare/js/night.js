@@ -44,6 +44,37 @@
  * A flare is light over everything, and a stroke of lightning is light from
  * the sky, so each holds whatever it lights and no rule says so.
  *
+ * THE FRIGHT (2026-12-20, config `scare`, scares.js). Steve, of everything
+ * above: "it is just not scary", and "the same thing from start to finish".
+ * So a night now has PIECES, shuffled and timed by its seed, and each is a
+ * way of TAKING THE LIGHT AWAY, because nothing here moves in it:
+ *
+ *   THE FLASHLIGHT FALTERS (`falter`). With the beam on one of them it goes
+ *   dark three times, and in each dark that one runs. It is seen to come,
+ *   as a thing is seen under a failing light: here, then nearer, then
+ *   nearer. THE FIRST TIME ONE IS FOUND ON ANY NIGHT IT HAPPENS, which is
+ *   the lesson shown instead of told.
+ *
+ *   EVERY LIGHT GOES OUT (`blackout`). Three quick knocks, and a second
+ *   later the fire and the flashlight are both dark for a second and a
+ *   half, and one of them runs for the seat. It stops short. The lights
+ *   come back on whatever is there.
+ *
+ *   THE WOODS GO QUIET (`silence`), and nobody steps. Then a knock right
+ *   behind the visitor, and every one of them moves.
+ *
+ *   SOMETHING SHAKES THE TENT (`lure`). The light that is turned to it has
+ *   been taken off the others.
+ *
+ *   AND THE FIRST OF THEM TO REACH THE SEAT IS THROWN OFF (`grab`). The
+ *   night stops for it, as it does for the loss, and then goes on with
+ *   less fire and a flashlight that falters from then on.
+ *
+ * ALL OF IT IS THE SAME ONE LIGHT RECORD. A faltering or failed flashlight
+ * is `torch` false, and a fire put out is a `dip` of all of it (`snuff`),
+ * so the rule that holds them and the picture a visitor sees cannot
+ * disagree about what is dark.
+ *
  * THE LIGHTNING IS ASKED FOR HERE AND SHAPED ELSEWHERE. The night says when
  * a stroke falls, having asked the flash governor (comfort.js). How bright
  * the sky is at each moment after that is the shared lightning part's
@@ -51,10 +82,11 @@
  * the level that is on the screen is the level the rule is given.
  */
 
-import { seeded } from './woods.min.js';
+import { seeded, bearingOf, turnBetween } from './woods.min.js';
 import { figureLightWith, figureBeamWith, figureShineWith, lightFrom, held } from './light.min.js';
 import { createFire, stepFire, onFire, drawnAt } from './fire.min.js';
-import { createWatcher, stepWatchers, nearestOf, hushOf, kindOf, driveBack, stir } from './watchers.min.js';
+import { createWatcher, stepWatchers, nearestOf, hushOf, kindOf, driveBack, stir, rangeOf, leave, comeFrom, setRunning, arrivalFor } from './watchers.min.js';
+import { createDeck, falterPlan, gapAt, within, scareRng, PIECES } from './scares.min.js';
 import { throwBrand, stepBrands, burning } from './brands.min.js';
 import { createFlare, flareShare, flareRefusal, burnFlare } from './flares.min.js';
 import { stillAir, weatherAt, createGusts, stepGusts, dipOf, strokesOf, strokeFalls, inPicture } from './weather.min.js';
@@ -85,14 +117,15 @@ export function levelName(C, level) {
  * A night, about to begin. `level` names one of the config's `levels`.
  * `lesson` is whether this visitor is being taught: without it dusk is
  * short and there is no grace. `from` starts the dark that many seconds
- * in, and `fuel` sets the fire, both for a local address (qa.js).
+ * in, and `fuel` sets the fire, both for a local address (qa.js), and so
+ * is `scare`: a night with that one piece and no other, a few seconds in.
  *
  * NOBODY IS OUT THERE UNTIL THE DARK. Each of them comes when its time
  * does, far out and unlit (watchers.js `arrivalFor`), and is under the rule
  * from its first moment: the first thing a visitor sees of one is a thing
  * the light stops.
  */
-export function createNight(C, level = 'easy', { seed = 1, lesson = true, from = 0, fuel = null } = {}) {
+export function createNight(C, level = 'easy', { seed = 1, lesson = true, from = 0, fuel = null, scare = null } = {}) {
     const which = levelName(C, level);
     const L = C.levels[which];
     const fire = createFire(C.fuel, L.logs);
@@ -165,6 +198,33 @@ export function createNight(C, level = 'easy', { seed = 1, lesson = true, from =
         flare: null,
         // The figure that ended the night, `{ id, at }`, or null.
         caught: null,
+        // ---- THE FRIGHT (config `scare`) ----
+        // Its own source of numbers, the pieces still to fall (made as the
+        // dark begins), and the one piece a local address asked for.
+        scareRng: scareRng(seed),
+        deck: null,
+        only: PIECES.includes(scare) ? scare : null,
+        // Whether the first of them has been seen to come.
+        opened: false,
+        // The flashlight faltering: `{ age, gap, gaps, ids }`.
+        falter: null,
+        // Every light out: `{ age, phase, id, stop }`, and the share of the
+        // fire it has, 0 to 1.
+        blackout: null,
+        snuff: 0,
+        // The woods gone quiet: `{ age, quiet, knocked }`, and how much of
+        // their sound is withheld, 0 to 1.
+        hushed: null,
+        stillness: 0,
+        // The tent being shaken: `{ age, left, nextAt, looked, doneAt }`.
+        lure: null,
+        // How many of them may still be thrown off, the one that has hold
+        // of the visitor this moment (`{ id, at, age }`), and whether the
+        // flashlight has been damaged and when it next falters.
+        grabs: C.play && C.play.grabs && C.scare ? C.scare.grab.most : 0,
+        grab: null,
+        cracked: false,
+        crackAt: Infinity,
         // Simulation time not yet stepped.
         owed: 0
     };
@@ -180,8 +240,14 @@ export function lightState(night, view, C = null) {
     const bolt = night.flash > 0 && C ? C.flash.level * night.flash : 0;
     return {
         yaw: view.yaw, pitch: view.pitch, sway: night.sway, torch: night.torch, fuel: night.fire.fuel,
-        dip: 1 - (1 - night.dip) * (1 - night.drawn), flare: C ? flareNow(night, C) : 0, brands: burning(night.brands), sky: Math.max(day, bolt)
+        dip: fireDown(night), flare: C ? flareNow(night, C) : 0, brands: burning(night.brands), sky: Math.max(day, bolt)
     };
+}
+
+/** How far the fire is down this moment, 0 to 1 of its circle, whatever has
+ *  it down: a gust, a knock, or every light having been put out. */
+export function fireDown(night) {
+    return 1 - (1 - night.dip) * (1 - night.drawn) * (1 - (night.snuff || 0));
 }
 
 /** The share of its light the flare is giving this moment, 0 to 1. */
@@ -354,7 +420,7 @@ function drawFire(night, C) {
 }
 
 /** The sounds that are theirs: what a false alarm keeps clear of. */
-const THEIRS = Object.freeze(['step', 'knock', 'call', 'turned', 'breath']);
+const THEIRS = Object.freeze(['step', 'knock', 'call', 'turned', 'breath', 'raps', 'slam', 'rush', 'burst']);
 
 /** A false alarm, if one is due and nobody is making a sound, and then none
  *  of them does for a moment after it. */
@@ -405,6 +471,284 @@ export function settleNight(night, dt, C) {
     night.gust *= left;
     night.dip *= left;
     night.drawn *= left;
+    night.snuff *= left;
+    night.stillness *= left;
+}
+
+// ---- The fright (config `scare`, scares.js) -------------------------------------
+
+/**
+ * THE FLASHLIGHT BEGINS TO FALTER, if there is anything to see by it: one
+ * of them that is coming, that the beam has been on for a moment, far
+ * enough off to have somewhere to run. Whether it began.
+ */
+function beginFalter(night, input, C, events) {
+    const F = C.scare.falter;
+    const ids = night.figures
+        .filter((figure) => figure.state === 'coming' && figure.kind !== 'caller' && figure.beamedFor >= F.heldFor && rangeOf(figure) >= F.far)
+        .map((figure) => figure.id);
+    if (!ids.length) return false;
+    night.falter = { age: 0, gap: -1, gaps: falterPlan(night.scareRng, F, Boolean(input.still)), ids };
+    events.push({ type: 'falter' });
+    return true;
+}
+
+/** A faltering flashlight, one step on. As each dark begins whoever it was
+ *  on is set running, and each time the light comes back it is counted as
+ *  a flash (comfort.js). */
+function stepFalter(night, dt, C, events) {
+    const F = C.scare.falter;
+    const f = night.falter;
+    f.age += dt;
+    const gap = gapAt(f.gaps, f.age);
+    if (gap !== f.gap) {
+        f.gap = gap;
+        night.torch = gap < 0;
+        if (gap >= 0) {
+            for (const figure of night.figures) {
+                if (figure.state === 'coming' && f.ids.includes(figure.id)) setRunning(figure, F.steps, F.pace, C.scare.rush.stop);
+            }
+        } else {
+            askFlash(night.governor, night.time, 'visitor', C.comfort);
+        }
+        events.push({ type: 'flicker', off: gap >= 0 });
+    }
+    if (gap < 0 && f.age >= f.gaps[f.gaps.length - 1].till) {
+        night.falter = null;
+        events.push({ type: 'steady' });
+    }
+}
+
+/** The one of them nearest the seat that could run for it: coming, and
+ *  not a caller. Null with nobody. */
+function nearestComing(night) {
+    let found = null;
+    for (const figure of night.figures) {
+        if (figure.state !== 'coming' || figure.kind === 'caller') continue;
+        if (!found || rangeOf(figure) < rangeOf(found)) found = figure;
+    }
+    return found;
+}
+
+/**
+ * THREE QUICK KNOCKS. Whether the piece began: not in a night's first
+ * seconds. They come from the one that will run, if one is near enough to
+ * get there in the dark, and otherwise from where one will be brought on.
+ */
+function beginBlackout(night, C, events) {
+    const B = C.scare.blackout;
+    // (A night that is this piece and nothing else, on a local address,
+    // does not wait for it.)
+    if (night.darkTime < B.after && night.only !== 'blackout') return false;
+    const rng = night.scareRng;
+    const near = nearestComing(night);
+    const runner = near && rangeOf(near) <= B.from[1] + 2 ? near : null;
+    const bearing = runner ? bearingOf(runner.x, runner.z) : (rng() * 2 - 1) * Math.PI;
+    const range = runner ? rangeOf(runner) : B.from[1];
+    night.blackout = { age: 0, phase: 'warn', id: runner ? runner.id : null, stop: within(B.stop, rng) };
+    events.push({ type: 'raps', at: [Math.sin(bearing) * range, C.arc.knock.height, -Math.cos(bearing) * range] });
+    return true;
+}
+
+/**
+ * Every light out, one step on. After the warning the fire and the
+ * flashlight are both dark, and one of them runs: the one that knocked, or,
+ * with nobody near, the next of the night, brought on close (nothing is
+ * lit, so anywhere it can stand is dark). Then the flashlight is back, at
+ * once, and the fire over a moment.
+ */
+function stepBlackout(night, view, dt, C, woods, events) {
+    const B = C.scare.blackout;
+    const b = night.blackout;
+    b.age += dt;
+    if (b.phase === 'warn' && b.age >= B.warn) {
+        b.phase = 'dark';
+        night.torch = false;
+        night.snuff = 1;
+        events.push({ type: 'blackout' });
+        let runner = night.figures.find((figure) => figure.id === b.id && figure.state === 'coming') || null;
+        if (!runner) {
+            // Whoever is due soonest comes now, from close by.
+            let next = null;
+            for (const figure of night.figures) {
+                if (figure.state === 'waiting' && figure.kind !== 'caller' && (!next || figure.at < next.at)) next = figure;
+            }
+            const lit = lightFrom(lightState(night, view, C), C);
+            const now = {
+                time: night.darkTime, stepEvery: stepEveryAt(night, C), rng: night.rng, runners: 0
+            };
+            const spot = next ? arrivalFor(next, night.figures, C, woods, night.scareRng,
+                (at) => figureLightWith(at, lit, C, woods), (level) => !held(level, C), B.from) : null;
+            if (spot) {
+                for (const event of comeFrom(next, spot, now, C)) events.push(event);
+                runner = next;
+            }
+        }
+        if (runner) {
+            runner.rushed = true;
+            setRunning(runner, Infinity, B.pace, b.stop, B.pace);
+        }
+    } else if (b.phase === 'dark' && b.age >= B.warn + B.dark) {
+        b.phase = 'rise';
+        night.torch = true;
+        askFlash(night.governor, night.time, 'visitor', C.comfort);
+        events.push({ type: 'relit' });
+    }
+    if (b.phase === 'rise') {
+        night.snuff = Math.max(0, 1 - (b.age - B.warn - B.dark) / B.rise);
+        if (night.snuff <= 0) night.blackout = null;
+    }
+}
+
+/**
+ * The woods gone quiet, one step on. Their sound falls away, and for as
+ * long as it is gone nobody makes one: not a step, not a knock. Then ONE
+ * KNOCK, right behind wherever the visitor is looking. It is a knock like
+ * any other, so the fire is drawn down and every one of them is set
+ * stepping. And the woods come back.
+ */
+function stepSilence(night, input, dt, C, events) {
+    const Q = C.scare.silence;
+    const h = night.hushed;
+    h.age += dt;
+    if (!h.knocked) {
+        night.stillness = Math.min(1, h.age / Q.fall);
+        night.holdTill = Math.max(night.holdTill, night.darkTime + dt * 2);
+        if (h.age < Q.fall + h.quiet) return;
+        h.knocked = true;
+        h.age = 0;
+        const bearing = input.yaw + Math.PI;
+        events.push({ type: 'slam', at: [Math.sin(bearing) * Q.behind, Q.height, -Math.cos(bearing) * Q.behind] });
+        if (C.play && C.play.calls) {
+            drawFire(night, C);
+            stir(night.figures, null, true, night.rng, C.watch.caller);
+        }
+        return;
+    }
+    night.stillness = Math.max(0, 1 - h.age / Q.lift);
+    if (night.stillness <= 0) night.hushed = null;
+}
+
+/**
+ * The tent being shaken, one step on. A visitor who turns to it has taken
+ * the light off everything else, and when the shaking stops each of them
+ * that is free runs a few steps. One who does not look has lost nothing.
+ */
+function stepLure(night, input, dt, C, woods, events) {
+    const U = C.scare.lure;
+    const R = C.scare.rush;
+    const u = night.lure;
+    const tent = woods ? woods.tent : null;
+    if (!tent) {
+        night.lure = null;
+        return;
+    }
+    u.age += dt;
+    if (u.left < U.shakes && turnBetween(input.yaw, bearingOf(tent.x, tent.z)) < U.looked) u.looked = true;
+    if (u.left > 0 && u.age >= u.nextAt) {
+        u.left -= 1;
+        u.nextAt = u.age + within(U.every, night.scareRng);
+        if (u.left === 0) u.doneAt = u.age + U.shake;
+        events.push({ type: 'shake', at: [tent.x, U.height, tent.z] });
+    }
+    if (u.age < u.doneAt) return;
+    night.lure = null;
+    if (!u.looked) return;
+    let told = false;
+    for (const figure of night.figures) {
+        if (figure.state !== 'coming' || figure.kind === 'caller' || figure.held || figure.run > 0) continue;
+        setRunning(figure, U.steps, R.pace, R.stop, R.windup);
+        if (!told) events.push({ type: 'rush', id: figure.id, kind: figure.kind, at: [figure.x, C.figure.points.shoulder * figure.size, figure.z] });
+        told = true;
+    }
+}
+
+/**
+ * The night's pieces, one step on: whichever is under way, and then, with
+ * none, whatever has come due. NOTHING BEGINS UNDER A FLARE, where it would
+ * not be seen, or in the gray before morning.
+ */
+function stepScares(night, input, view, dt, C, woods, events) {
+    const P = C.play || {};
+    const SC = C.scare;
+    if (!SC) return;
+    if (!night.deck) {
+        if (night.only) night.deck = [{ kind: night.only, at: night.darkFrom + SC.deck.only }];
+        else night.deck = P.pieces ? createDeck(night.seed, levelOf(C, night.level), C.arc, SC, night.darkFrom) : [];
+    }
+    if (night.falter) stepFalter(night, dt, C, events);
+    if (night.blackout) stepBlackout(night, view, dt, C, woods, events);
+    if (night.hushed) stepSilence(night, input, dt, C, events);
+    if (night.lure) stepLure(night, input, dt, C, woods, events);
+    if (night.falter || night.blackout || night.hushed || night.lure || night.flare || night.dawn > 0) return;
+    const t = night.darkTime;
+    const rng = night.scareRng;
+    // THE FIRST TIME ONE IS FOUND, and a flashlight that has been damaged.
+    if (P.falter && (!night.opened || (night.cracked && t >= night.crackAt)) && beginFalter(night, input, C, events)) {
+        if (night.opened) night.crackAt = t + within(SC.grab.cracked, rng);
+        night.opened = true;
+        return;
+    }
+    const next = night.deck[0];
+    if (!next || t < next.at) return;
+    let began = false;
+    if (next.kind === 'falter') {
+        began = Boolean(P.falter) && beginFalter(night, input, C, events);
+    } else if (next.kind === 'blackout') {
+        began = beginBlackout(night, C, events);
+    } else if (next.kind === 'silence') {
+        night.hushed = { age: 0, quiet: within(SC.silence.quiet, rng), knocked: false };
+        events.push({ type: 'hush' });
+        began = true;
+    } else if (next.kind === 'lure') {
+        night.lure = { age: 0, left: SC.lure.shakes, nextAt: 0, looked: false, doneAt: Infinity };
+        began = true;
+    }
+    // One that cannot begin waits, and after its patience is let go.
+    if (began || t > next.at + SC.falter.patience) night.deck.shift();
+}
+
+/** One of them has hold of the visitor, and it is not the end. Whatever
+ *  piece was under way is over, and the night stops until it is thrown
+ *  off (`stepGrab`): what is seen and heard meanwhile is main.js's, staged
+ *  as the loss is (finale.js `faceAt`). */
+function beginGrab(night, event) {
+    night.grabs -= 1;
+    night.grab = { id: event.id, at: event.at, age: 0 };
+    night.falter = null;
+    night.blackout = null;
+    night.hushed = null;
+    night.lure = null;
+    night.snuff = 0;
+    night.stillness = 0;
+    night.torch = true;
+}
+
+/**
+ * A grab, one step on, and nothing else in the night moves while it lasts.
+ * When it is over the one that had hold is gone, in the dark, and the rest
+ * are driven back as a flare drives them. WHAT IT COST: some of the fire,
+ * which is scattered, and the flashlight, which falters from now on.
+ */
+function stepGrab(night, dt, C, events) {
+    const G = C.scare.grab;
+    night.grab.age += dt;
+    if (night.grab.age < C.ending.face.back) return events;
+    const rng = night.scareRng;
+    const one = night.figures.find((figure) => figure.id === night.grab.id);
+    if (one) leave(one, night.darkTime + within(G.rest, rng));
+    const count = driveBack(night.figures);
+    if (count) events.push({ type: 'driven', count });
+    night.calmTill = night.darkTime + G.calm;
+    const fire = night.fire;
+    fire.fuel = Math.max(Math.min(fire.fuel, G.least), fire.fuel - G.fuel);
+    fire.low = fire.fuel > 0 && fire.fuel < C.fuel.low;
+    fire.out = fire.fuel <= 0;
+    night.cracked = true;
+    night.crackAt = night.darkTime + within(G.cracked, rng);
+    night.grab = null;
+    events.push({ type: 'freed', left: night.grabs });
+    return events;
 }
 
 /**
@@ -472,6 +816,8 @@ export function stepNight(night, input, C, woods) {
     const L = levelOf(C, night.level);
     const events = [];
     night.time += dt;
+    // WITH ONE OF THEM IN THE VISITOR'S FACE, NOTHING ELSE HAPPENS.
+    if (night.grab) return stepGrab(night, dt, C, events);
 
     if (night.phase === 'dusk') {
         const due = night.lesson ? (input.nightfall || night.time >= D.latest) : night.time >= D.short;
@@ -539,6 +885,9 @@ export function stepNight(night, input, C, woods) {
         if (P.storm) stepWeather(night, input, dt, C, woods, events);
         stepFlare(night, dt, C, events);
         stepDraws(night, dt, C);
+        // The night's pieces, before the light is asked about: a
+        // flashlight that has just failed is dark for this very step.
+        stepScares(night, input, view, dt, C, woods, events);
     }
     const faster = night.phase === 'dark' ? burnFasterAt(night.darkTime, L, A) : 1;
     for (const event of stepFire(night.fire, { act: Boolean(input.act), onFire: onFire(view, C) }, dt, C.fuel, { burn: L.burn, faster })) {
@@ -554,6 +903,9 @@ export function stepNight(night, input, C, woods) {
     if (night.phase === 'dark') {
         // The light as it is this moment, worked out once for all of them.
         const lit = lightFrom(lightState(night, view, C), C);
+        // And all of it but the flashlight's.
+        const rest = { ...lit, beam: null };
+        const SC = C.scare || null;
         night.quiet = events.some((event) => THEIRS.includes(event.type)) ? 0 : night.quiet + dt;
         if (P.alarms) ring(night, C, events);
         const moved = stepWatchers(night.figures, {
@@ -571,6 +923,14 @@ export function stepNight(night, input, C, woods) {
             stepEvery: stepEveryAt(night, C),
             stopAt: stopAtFor(night, C),
             nerve: C.watch.nerveByAct[night.act],
+            // THE FRIGHT. Nobody begins a run of its own while a piece has
+            // them running already, under a flare, or in the moment a knock
+            // has the fire down: one knock is one step.
+            runners: P.rush && SC ? SC.rush.chance : 0,
+            rush: P.rush && SC && !night.falter && !night.blackout && !night.flare && !(drawnFor(night, C) > 0) ? SC.rush : null,
+            find: SC && (P.rush || P.falter || P.pieces) ? SC.find : null,
+            restOn: P.burst ? (spot) => figureLightWith(spot, rest, C, woods) : null,
+            grab: Boolean(P.grabs) && night.grabs > 0,
             rng: night.rng
         }, dt, C, woods);
         for (const event of moved) {
@@ -581,6 +941,7 @@ export function stepNight(night, input, C, woods) {
                 night.phase = 'lost';
                 night.caught = { id: event.id, at: event.at };
             }
+            if (event.type === 'grabbed') beginGrab(night, event);
         }
     }
     return events;
@@ -612,6 +973,11 @@ export function standing(night) {
         }));
 }
 
+/** The one that has hold of the visitor this moment, or null. */
+export function grabber(night) {
+    return night.grab ? night.figures.find((figure) => figure.id === night.grab.id) || null : null;
+}
+
 /**
  * How brightly each of those figures' eyes catch the light, 0 to 1, in the
  * order of `standing`. While the flashlight is wearing one down it is what
@@ -633,6 +999,12 @@ export function staredNow(night) {
         if (!found || figure.will < found.will) found = figure;
     }
     return found;
+}
+
+/** Whether the flashlight is on one of them that is too far off for it to
+ *  wear down (config `watch.stare.reach`): held, and no more than held. */
+export function farNow(night) {
+    return night.figures.some((figure) => figure.state === 'coming' && figure.far);
 }
 
 /** How much the insects have thinned, 0 to 1. */

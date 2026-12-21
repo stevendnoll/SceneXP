@@ -126,7 +126,8 @@ describe('the fire', () => {
         // The curve is under one, so the circle is slow to shrink at first
         // and quick at the end.
         expect(L.circleOf(0.5, C)).toBeGreaterThan(C.fire.circle.most * 0.6);
-        expect(L.circleOf(0.1, C)).toBeLessThan(C.fire.circle.most * 0.35);
+        expect(L.circleOf(0.1, C)).toBeLessThan(C.fire.circle.most * 0.45);
+        expect(L.circleOf(0.02, C)).toBeLessThan(C.fire.circle.most * 0.25);
     });
 
     test('a gust\'s dip draws the circle in, and the light with it', () => {

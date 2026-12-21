@@ -17,7 +17,17 @@
  * number (PRD 5.7), and that a visitor who does everything right can see
  * the morning on Easy, which is a promise.
  */
-const { NIGHTMARE_CONFIG: C } = await import('../www/nightmare/js/config.js');
+const { NIGHTMARE_CONFIG: FULL } = await import('../www/nightmare/js/config.js');
+/**
+ * THE FRIGHT HAS ITS OWN FILE (tests/nightmare-scares, 2026-12-20): a
+ * flashlight that fails the first time it finds one, one that runs, and the
+ * night's set pieces. What is held HERE is the night they are laid over, so
+ * here it is played without those three. (Being thrown off once, going to
+ * pieces in the firelight and how far the flashlight reaches are rules of
+ * every night, and are in.) That a careful visitor still sees the morning
+ * WITH all of it on is held there too, by a whole night played once.
+ */
+const C = Object.freeze({ ...FULL, play: Object.freeze({ ...FULL.play, falter: false, rush: false, pieces: false }) });
 const N = await import('../www/nightmare/js/night.js');
 const W_WOODS = await import('../www/nightmare/js/woods.js');
 const { buildWoods } = W_WOODS;
@@ -46,10 +56,10 @@ function nightAtDark(level, options) {
 const home = { yaw: 0, pitch: 1, act: false, nightfall: false };
 
 /** Run a night for `seconds`, collecting `{ time, event }`. */
-function run(night, seconds, input = home) {
+function run(night, seconds, input = home, config = C) {
     const log = [];
     for (let i = 0; i < Math.round(seconds * 60); i++) {
-        for (const event of N.stepNight(night, typeof input === 'function' ? input(night) : input, C, woods)) log.push({ time: night.time, dark: night.darkTime, event });
+        for (const event of N.stepNight(night, typeof input === 'function' ? input(night) : input, config, woods)) log.push({ time: night.time, dark: night.darkTime, event });
     }
     return log;
 }
@@ -97,10 +107,13 @@ describe('dusk', () => {
 
     test('it stays dusk for as long as the lesson needs, and no longer than its limit', () => {
         const night = N.createNight(C, 'easy', { seed: 5 });
-        run(night, 30);
+        run(night, C.dusk.latest - 2);
         expect(night.phase).toBe('dusk');
         expect(night.dark).toBe(0);
-        const log = run(night, C.dusk.latest - 30 + 0.1);
+        const log = run(night, 2.1);
+        // (Under half a minute, 2026-12-20: a visitor has met one of them
+        // inside the first minute, lesson or no lesson.)
+        expect(C.dusk.latest).toBeLessThanOrEqual(30);
         expect(night.phase).toBe('falling');
         expect(log.map((one) => one.event.type)).toContain('nightfall');
     });
@@ -135,7 +148,8 @@ describe('dusk', () => {
         // And while the light is going.
         run(night, 0.1, { ...home, nightfall: true });
         expect(night.phase).toBe('falling');
-        expect(run(night, 4).filter((one) => one.event.type === 'step')).toEqual([]);
+        expect(run(night, C.dusk.fall - 0.3).filter((one) => one.event.type === 'step')).toEqual([]);
+        expect(night.phase).toBe('falling');
         expect(night.figures[0].z).toBe(20);
     });
 
@@ -174,7 +188,9 @@ describe('the first of the dark', () => {
         const knock = first('knock');
         const arrived = first('arrived');
         expect(knock.dark).toBeCloseTo(C.first.knock.after, 1);
-        expect(arrived.dark).toBeGreaterThan(knock.dark + 1);
+        // (Half a second after it, 2026-12-20: it was a second and a half,
+        // and nobody is kept waiting for the first of them now.)
+        expect(arrived.dark).toBeGreaterThan(knock.dark + 0.3);
         expect(arrived.dark).toBeCloseTo(EASY.arrivals[0], 1);
         expect(Math.hypot(knock.event.at[0], knock.event.at[2])).toBeCloseTo(C.first.knock.range, 6);
         expect(log.filter((one) => one.event.type === 'knock')).toHaveLength(1);
@@ -191,16 +207,17 @@ describe('the first of the dark', () => {
             const [x, , z] = arrived.event.at;
             const fromBehind = Math.abs(Math.atan2(x, z));
             expect(fromBehind).toBeLessThanOrEqual(C.watch.rear + 1e-9);
-            // AND FROM NEARER THAN THE REST WILL: about twenty meters,
-            // where turning the light finds a figure and not a thin shape
-            // among the trunks.
+            // AND FROM NEARER THAN THE REST WILL: twelve to fifteen meters
+            // (it was about twenty until 2026-12-20, and "the figures look
+            // too small"), where turning the light finds somebody standing
+            // there and not a thin shape among the trunks.
             expect(Math.hypot(x, z)).toBeGreaterThanOrEqual(C.watch.first[0]);
             expect(Math.hypot(x, z)).toBeLessThanOrEqual(C.watch.first[1]);
         }
         expect(C.watch.first[1]).toBeLessThan(C.watch.from[0] - 4);
-        // Still far outside the fire's light at its fullest, and well
+        // Still well outside the fire's light at its fullest, and well
         // inside what the beam holds.
-        expect(C.watch.first[0]).toBeGreaterThan(C.fire.circle.most + 6);
+        expect(C.watch.first[0]).toBeGreaterThan(C.fire.circle.most + 5);
         expect(C.watch.first[1]).toBeLessThan(30);
     });
 
@@ -264,7 +281,7 @@ describe('the first of the dark', () => {
         expect(N.standing(night)[0]).toEqual({
             x: night.figures[0].x, z: night.figures[0].z, pose: night.figures[0].pose, leg: night.figures[0].leg, seed: night.figures[0].seed,
             // Its size, for the carving, and that it is coming and not going.
-            size: 1, away: false
+            size: C.watch.kinds.tall.size, away: false
         });
     });
 
@@ -287,8 +304,16 @@ describe('the first of the dark', () => {
 
     test('the insects are all there with it far off, and thin as it comes', () => {
         const night = darkNight(47);
-        run(night, EASY.arrivals[0] + 2);
+        run(night, EASY.arrivals[0] - 0.3);
         expect(N.hushNow(night, C)).toBe(0);
+        // THEY THIN A LITTLE THE MOMENT THE FIRST OF THEM IS THERE
+        // (2026-12-20): it comes from nearer than it did, just inside
+        // where they begin to go quiet. That is a thing to notice.
+        run(night, 1);
+        expect(N.standing(night)).toHaveLength(1);
+        expect(N.hushNow(night, C)).toBeGreaterThan(0);
+        expect(N.hushNow(night, C)).toBeLessThan(0.3);
+        expect(C.watch.first[1]).toBeLessThanOrEqual(C.watch.hush.from + 1);
         // With no fire it walks in, and before it is near enough to touch
         // they have gone quiet altogether.
         let guard = 0;
@@ -495,7 +520,7 @@ describe('THE WHOLE NIGHT: ten in the evening to six in the morning', () => {
         // Those already due arrive one after another, not all at once and
         // not on top of each other.
         const due = EASY.arrivals.filter((at) => at <= from).length;
-        expect(due).toBeGreaterThan(3);
+        expect(due).toBeGreaterThanOrEqual(3);
         // (The first of them is there as the dark begins.)
         expect(N.standing(night)).toHaveLength(1);
         const log = run(night, due * 0.5 + 2, sky);
@@ -598,9 +623,15 @@ describe('HOW IT ENDS', () => {
             const arrived = log.filter((one) => one.event.type === 'arrived');
             expect(new Set(arrived.map((one) => one.event.id)).size).toBe(EASY.arrivals.length);
             expect(arrived.length).toBeGreaterThan(EASY.arrivals.length);
-            // Each time one came again it had first gone. (The last few to
-            // go had not come again by morning.)
-            expect(log.filter((one) => one.event.type === 'gone').length).toBeGreaterThanOrEqual(arrived.length - EASY.arrivals.length);
+            // Each time one came again it had first gone: walked back to
+            // the trees, or, broken where the fire's light held it as well,
+            // gone to pieces where it stood. (The last few to go had not
+            // come again by morning.)
+            const left = log.filter((one) => one.event.type === 'gone' || one.event.type === 'burst');
+            expect(left.length).toBeGreaterThanOrEqual(arrived.length - EASY.arrivals.length);
+            // NOT ONE OF THEM GOT A HAND ON THIS VISITOR.
+            expect(log.filter((one) => one.event.type === 'grabbed')).toEqual([]);
+            expect(night.grabs).toBe(C.scare.grab.most);
             expect(log.filter((one) => one.event.type === 'fire-out')).toEqual([]);
             expect(night.fire.logs).toBeGreaterThanOrEqual(2);
         }
@@ -694,7 +725,11 @@ describe('NOTHING SOUNDS THAT IS NOT THERE: every event that is heard is also dr
         const DRAWN = ['held', 'pop', 'broke', 'thrown', 'landed', 'flare-out'];
         // And what is written for the eye where it may be out of sight: a
         // stick going out is a notice (main.js, tests/nightmare-main).
-        const NOTICED = { spent: C.words.status.spent };
+        // (And, 2026-12-20, one found close and one going to pieces. Both
+        // are in the beam when they sound, and each is SAID as well, for a
+        // visitor who cannot hear what the sound was.)
+        const NOTICED = { spent: C.words.status.spent, found: C.words.status.found, burst: C.words.status.burst };
+        for (const words of Object.values(NOTICED)) expect(words.length).toBeGreaterThan(10);
         for (const type of Object.keys(HEARD)) {
             const captioned = wordsKey(type, 10, C.cues, type === 'alarm' ? { type, kind: 'owl' } : null) !== null;
             const shown = captioned || DRAWN.includes(type) || Boolean(NOTICED[type]);
@@ -722,7 +757,7 @@ describe('WHO COMES TONIGHT (config `levels.*.cast`, `play.kinds`)', () => {
     test('with kinds off, every one of them is a tall one, and nothing else about the night is different', () => {
         const plain = { ...C, play: { ...C.play, kinds: false } };
         const night = N.createNight(plain, 'hard', { seed: 5 });
-        expect(night.figures.every((figure) => figure.kind === 'tall' && figure.size === 1)).toBe(true);
+        expect(night.figures.every((figure) => figure.kind === 'tall' && figure.size === C.watch.kinds.tall.size)).toBe(true);
         expect(night.figures.map((figure) => figure.at)).toEqual(C.levels.hard.arrivals);
         const kinds = N.createNight(C, 'hard', { seed: 5 });
         expect(night.figures.map((figure) => figure.seed)).toEqual(kinds.figures.map((figure) => figure.seed));
@@ -773,17 +808,19 @@ describe('NOBODY IS OUT THERE UNTIL THE DARK (Steve, 2026-12-19)', () => {
 
     test('EACH IS UNDER THE RULE FROM ITS FIRST MOMENT: it comes at its hour, coming, far out and in the dark', () => {
         for (const seed of [5, 13, 34]) {
-            const night = N.createNight(C, 'easy', { seed, lesson: false });
+            const night = N.createNight(HELD, 'easy', { seed, lesson: false });
             const arrived = [];
             let firstStep = null;
             // A visitor looking up at the sky, a fire kept full, and long
-            // enough for the fourth of them to be due.
+            // enough for the fourth of them to be due. (And no knock to
+            // bring that fire down, or with nobody watching one of them is
+            // at the seat before the fourth is due.)
             const due = EASY.arrivals[3];
             let guard = 0;
             while (night.phase !== 'dark' || night.darkTime < due + 3) {
                 night.fire.fuel = 1;
                 const view = { ...home };
-                for (const event of N.stepNight(night, view, C, woods)) {
+                for (const event of N.stepNight(night, view, HELD, woods)) {
                     if (event.type === 'step' && firstStep === null) firstStep = event;
                     if (event.type !== 'arrived') continue;
                     const figure = night.figures.find((one) => one.id === event.id);
@@ -800,7 +837,11 @@ describe('NOBODY IS OUT THERE UNTIL THE DARK (Steve, 2026-12-19)', () => {
                 expect(L.held(one.lit, C)).toBe(false);
                 // The first from nearer, and every one after from far out:
                 // none of them is put down where it can already be seen.
-                const band = i === 0 ? C.watch.first : C.watch.from;
+                // (One that stands off and knocks begins where it will
+                // stand, since it comes no closer: `watch.caller.from`.)
+                const knocks = EASY.cast[i] === 'caller';
+                const band = i === 0 ? C.watch.first : (knocks ? C.watch.caller.from : C.watch.from);
+                if (knocks) expect(band[0]).toBeGreaterThan(C.fire.circle.most + 5);
                 expect(one.range).toBeGreaterThanOrEqual(band[0] - 1e-9);
                 expect(one.range).toBeLessThanOrEqual(band[1] + 1e-9);
             });
@@ -812,8 +853,11 @@ describe('NOBODY IS OUT THERE UNTIL THE DARK (Steve, 2026-12-19)', () => {
 });
 
 describe('STARING ONE DOWN, IN A NIGHT: the ring on it, its eyes, and who may do it', () => {
-    /** A dark night with the first of them arrived and found: the view on it. */
-    function found(config = C, options = {}) {
+    /** A dark night with the first of them arrived and found: the view on
+     *  it. It is stood `range` meters off, on the line it came by: INSIDE
+     *  WHAT THE FLASHLIGHT CAN BREAK unless a test says where (config
+     *  `watch.stare.reach`), and still well out in the dark. */
+    function found(config = C, options = {}, range = 8) {
         const night = N.createNight(config, 'easy', { seed: 5, lesson: false, ...options });
         let guard = 0;
         while (!night.figures.some((figure) => figure.state === 'coming')) {
@@ -822,14 +866,53 @@ describe('STARING ONE DOWN, IN A NIGHT: the ring on it, its eyes, and who may do
             if (guard++ > 60 * 120) throw new Error('nobody came');
         }
         const figure = night.figures.find((one) => one.state === 'coming');
+        if (range) {
+            const by = range / W.rangeOf(figure);
+            figure.x *= by;
+            figure.z *= by;
+        }
         const view = { yaw: Math.atan2(figure.x, -figure.z), pitch: 0.02, act: false, nightfall: false };
         return { night, figure, view };
     }
 
+    test('TOO FAR OFF, THE FLASHLIGHT ONLY HOLDS IT (config `watch.stare.reach`, 2026-12-20): it has to be let come closer, which is the frightening part', () => {
+        // Where it arrives: twelve meters and more.
+        const { night, figure, view } = found(C, {}, 0);
+        expect(W.rangeOf(figure)).toBeGreaterThan(C.watch.stare.reach);
+        const log = run(night, C.watch.stare.seconds, view);
+        // Held, the whole time, and not worn down at all.
+        expect(log.filter((one) => one.event.type === 'held')).toHaveLength(1);
+        expect(log.filter((one) => one.event.type === 'step')).toEqual([]);
+        expect(log.filter((one) => one.event.type === 'broke')).toEqual([]);
+        expect(figure).toMatchObject({ state: 'coming', will: 1, held: true, far: true });
+        // No ring on it, its eyes as bright as they were, and the night
+        // says that it is one too far off, for the page to say so once.
+        expect(N.staredNow(night)).toBeNull();
+        expect(N.farNow(night)).toBe(true);
+        // Let go, it comes on, and inside the reach it is worn down like any.
+        run(night, 0.2);
+        expect(N.farNow(night)).toBe(false);
+        const by = (C.watch.stare.reach - 0.5) / W.rangeOf(figure);
+        figure.x *= by;
+        figure.z *= by;
+        const near = { ...view, yaw: Math.atan2(figure.x, -figure.z) };
+        run(night, 0.5, near);
+        expect(N.staredNow(night)).toBe(figure);
+        expect(N.farNow(night)).toBe(false);
+        expect(figure.will).toBeLessThan(1);
+        // The reach is past where the fire holds them and short of where
+        // they come from, or it would be no rule at all.
+        expect(C.watch.stare.reach).toBeGreaterThan(C.fire.circle.most + 2);
+        expect(C.watch.stare.reach).toBeLessThan(C.watch.first[0] - 1);
+    });
+
     test('THE FLASHLIGHT KEPT ON IT WEARS IT DOWN, and the night says which one, and how far along', () => {
         const { night, figure, view } = found();
         expect(N.staredNow(night)).toBeNull();
-        expect(N.glints(night)).toEqual([0]);
+        // (Before the flashlight is on it, its eyes have what little of
+        // the fire's light gets that far: it comes from nearer now.)
+        expect(N.glints(night)).toEqual([figure.shine]);
+        expect(figure.shine).toBeLessThan(1);
         const log = run(night, 0.5, view);
         expect(log.map((one) => one.event.type)).toContain('held');
         expect(N.staredNow(night)).toBe(figure);
@@ -843,9 +926,11 @@ describe('STARING ONE DOWN, IN A NIGHT: the ring on it, its eyes, and who may do
         expect(rest.filter((one) => one.event.type === 'broke')).toHaveLength(1);
         expect(figure.state).toBe('going');
         // Given up, it is no longer the one with a ring on it, and its
-        // eyes are out.
+        // eyes are out. (It is the first of those standing. Stared down
+        // from this near it goes quickly, and the next of them may be on
+        // its way already: the woods are never left empty for long.)
         expect(N.staredNow(night)).toBeNull();
-        expect(N.glints(night)).toEqual([0]);
+        expect(N.glints(night)[0]).toBe(0);
         // And it is drawn from behind from the moment it turns to go,
         // which is not until the light has left it.
         expect(N.standing(night)[0].away).toBe(false);
@@ -873,9 +958,11 @@ describe('STARING ONE DOWN, IN A NIGHT: the ring on it, its eyes, and who may do
     });
 
     test('THE FIRE ALONE WEARS NOTHING DOWN: one standing at the edge of its light all night has all its will', () => {
-        const { night, figure } = found();
+        // (No knock to bring the fire down: with one, and nobody looking,
+        // it is at the seat inside three minutes, which is its own test.)
+        const { night, figure } = found(HELD, {}, 0);
         // A full fire, a visitor looking at the sky, three minutes.
-        run(night, 180, (now) => { now.fire.fuel = 1; return { ...home }; });
+        run(night, 180, (now) => { now.fire.fuel = 1; return { ...home }; }, HELD);
         expect(figure.state).toBe('coming');
         expect(figure.will).toBe(1);
         expect(N.staredNow(night)).toBeNull();
@@ -1086,16 +1173,18 @@ describe('THE WOODS ARE NEVER EMPTY FOR LONG, in a night (config `watch.lull`, S
     // seen one figure." Eleven is 47 seconds into a Medium dark.
     const OFF = { ...C, play: { ...C.play, lull: false } };
     /** The dark second the first of them and the second each FIRST arrive
-     *  at, on a night whose first is stared down whenever it comes, and
-     *  then let go. (The first comes again after its rest, and that is not
-     *  the second of them.) */
+     *  at, on a night whose first is stared down whenever it comes INSIDE
+     *  WHAT THE FLASHLIGHT CAN BREAK, and then let go. (The first comes
+     *  again after its rest, and that is not the second of them. A light
+     *  kept on it from where it arrives would hold it there all night and
+     *  wear nothing down: `watch.stare.reach`.) */
     function firstTwo(config, level) {
         const night = N.createNight(config, level, { seed: 5, lesson: false });
         const at = [null, null];
         let guard = 0;
         while (at[1] === null) {
             night.fire.fuel = 1;
-            const first = night.figures.find((figure) => figure.id === 0 && figure.state === 'coming');
+            const first = night.figures.find((figure) => figure.id === 0 && figure.state === 'coming' && W.rangeOf(figure) <= config.watch.stare.reach);
             const view = first ? { yaw: Math.atan2(first.x, -first.z), pitch: 0.02, act: false, nightfall: false } : { ...home };
             for (const event of N.stepNight(night, view, config, woods)) {
                 if (event.type === 'arrived' && event.id < 2 && at[event.id] === null) at[event.id] = night.darkTime;
@@ -1110,8 +1199,11 @@ describe('THE WOODS ARE NEVER EMPTY FOR LONG, in a night (config `watch.lull`, S
         expect(hour).toBeCloseTo(46.9, 1);
         expect(C.levels.medium.arrivals[1]).toBeGreaterThan(hour);
         // (The night's hours are as they were: the rule is not a schedule.)
-        expect(C.levels.medium.arrivals.slice(0, 3)).toEqual([2.5, 50, 80]);
-        expect(C.levels.easy.arrivals.slice(0, 3)).toEqual([2.5, 50, 95]);
+        // (They were moved for the fright, 2026-12-20: fewer of them at a
+        // time, each a good deal nearer. The second is still not due
+        // until after that hour, and the rule is what brings it sooner.)
+        expect(C.levels.medium.arrivals.slice(0, 3)).toEqual([1.5, 50, 105]);
+        expect(C.levels.easy.arrivals.slice(0, 3)).toEqual([1.5, 60, 130]);
     });
 
     test('WITH THE FIRST SENT BACK, THE SECOND COMES IN THE FIRST HALF MINUTE, on every level, and at its hour without the rule', () => {
@@ -1119,7 +1211,8 @@ describe('THE WOODS ARE NEVER EMPTY FOR LONG, in a night (config `watch.lull`, S
             const due = C.levels[level].arrivals[1];
             const [first, second] = firstTwo(C, level);
             expect(first).toBeLessThan(4);
-            // A stare, a few seconds for it to give up, and the rule's few.
+            // Its walk in to where the light can break it, a stare, a few
+            // seconds for it to give up and go, and the rule's few.
             expect(second).toBeGreaterThan(first + C.watch.lull.seconds);
             expect(second).toBeLessThan(26);
             expect(second).toBeLessThan(due - 8);
@@ -1296,18 +1389,46 @@ describe('A FLARE (PRD 5.5): everything is held, and then everything goes', () =
     });
 
     test('NOTHING MOVES IN THE LIGHT, NO EXCEPTIONS: one the flashlight has stays where it is until it is let go, and goes then', () => {
-        const night = withFigures([[9, 20], [9, 200]]);
+        // (It stands past what the flashlight can break, so the light on
+        // it holds it and does no more: see the test after this one.)
+        const out = C.watch.stare.reach + 1;
+        const night = withFigures([[out, 20], [9, 200]]);
         const onIt = { ...up, yaw: 20 * DEG, pitch: 0.02 };
         N.lightFlare(night, CALM);
         step(night, C.flare.light + C.flare.burn + C.flare.fade + 3, onIt);
         expect(night.flare).toBe(null);
         const [kept, gone] = night.figures;
         expect(kept.state).toBe('going');
-        expect(W.rangeOf(kept)).toBeCloseTo(9, 9);
+        expect(W.rangeOf(kept)).toBeCloseTo(out, 9);
         expect(kept.held).toBe(true);
         expect(gone.state === 'waiting' || W.rangeOf(gone) > 11).toBe(true);
         step(night, 3, up);
-        expect(W.rangeOf(kept)).toBeGreaterThan(10);
+        expect(W.rangeOf(kept)).toBeGreaterThan(out + 1);
+    });
+
+    test('BROKEN UNDER A FLARE, IT GOES TO PIECES (2026-12-20): its light holds one as the fire\'s does, so one the flashlight breaks in it has nowhere to walk to', () => {
+        const night = withFigures([[9, 20], [9, 200]]);
+        const onIt = { ...up, yaw: 20 * DEG, pitch: 0.02 };
+        N.lightFlare(night, CALM);
+        const events = step(night, C.flare.light + C.flare.burn * 0.8, onIt);
+        expect(night.flare).not.toBe(null);
+        const [broken, other] = night.figures;
+        expect(events.filter((event) => event.type === 'broke').map((event) => event.id)).toEqual([0]);
+        expect(events.filter((event) => event.type === 'burst').map((event) => event.id)).toEqual([0]);
+        // It did not move: it was there, and then it was not.
+        expect(events.filter((event) => event.type === 'step' && event.id === 0)).toEqual([]);
+        expect(broken.state).toBe('waiting');
+        // The one the flashlight was never on is held, and goes with the flare.
+        expect(other).toMatchObject({ state: 'coming', held: true });
+        // WITH THAT RULE OFF it is as it was: given up, and standing there
+        // for as long as it is lit.
+        const PLAIN = { ...CALM, play: { ...CALM.play, burst: false } };
+        const plain = withFigures([[9, 20]], { config: PLAIN });
+        N.lightFlare(plain, PLAIN);
+        const was = step(plain, C.flare.light + C.flare.burn * 0.8, onIt, PLAIN);
+        expect(was.filter((event) => event.type === 'burst')).toEqual([]);
+        expect(plain.figures[0]).toMatchObject({ state: 'going', held: true });
+        expect(W.rangeOf(plain.figures[0])).toBeCloseTo(9, 9);
     });
 
     test('one driven back stays away a while and then comes again, as itself', () => {

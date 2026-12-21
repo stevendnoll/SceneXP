@@ -140,6 +140,7 @@
     <link rel="modulepreload" href="js/embers.min.js">
     <link rel="modulepreload" href="js/air.min.js">
     <link rel="modulepreload" href="../shared/js/lightning-1.0.0.min.js">
+    <link rel="modulepreload" href="js/scares.min.js">
     <link rel="modulepreload" href="js/comfort.min.js">
     <link rel="modulepreload" href="js/alarms.min.js">
     <!-- END generated modulepreload -->
@@ -344,7 +345,7 @@
             <p class="nm-eyebrow">A night in the woods</p>
             <h2 id="welcome-title" class="nm-title">The Tree Line</h2>
             <p id="welcome-premise" class="nm-premise">Something in the trees would like to come closer, and it cannot move while there is light on it. You have a flashlight and a fire. Stay until morning.</p>
-            <p class="nm-note">This one is meant to frighten. Expect darkness, sudden sounds, and lightning.</p>
+            <p class="nm-note">This one is meant to frighten. Expect darkness, sudden loud sounds, flickering light, and lightning.</p>
             <p id="welcome-best" class="nm-best hidden"></p>
             <div class="nm-actions nm-stack">
                 <button id="begin-btn" class="nm-primary nm-begin" type="button">Begin</button>
@@ -450,16 +451,21 @@
          Then what each light does, what the night does, and the controls
          as a table to be glanced at and not a paragraph to be read: the
          keys for a mouse and keys, and the thumb's own buttons on a touch
-         screen, whichever this is (css/experience.css, `is-touch`). The
-         nine lines are the ones Steve has read since 2026-12-13 ("what
-         does the fire do? What happens if the fire goes out?"). -->
+         screen, whichever this is (css/experience.css, `is-touch`). Nine
+         of the lines are the ones Steve has read since 2026-12-13 ("what
+         does the fire do? What happens if the fire goes out?"). THREE ARE
+         THE FRIGHT'S (2026-12-20): that the flashlight can fail, the three
+         quick knocks, and what happens when one of them reaches the seat.
+         And the first now says the flashlight breaks only one that has
+         come close. -->
     <div id="help-card" class="nm-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="help-title" aria-describedby="help-words">
         <div class="nm-card nm-long">
             <h2 id="help-title" class="nm-title">How to play</h2>
             <p id="help-words" class="nm-premise">Keep your light on them, keep your fire fed, and stay until morning.</p>
             <h3 class="nm-sub">Your lights</h3>
             <ul class="nm-how">
-                <li><strong>Your flashlight</strong> stops the one it is pointed at. Keep it on one and it gives up and goes back to the trees for a while.</li>
+                <li><strong>Your flashlight</strong> stops the one it is pointed at. Keep it on one that has come close and it gives up and goes back to the trees for a while. One far off is only held there.</li>
+                <li><strong>It can fail.</strong> When your flashlight flickers, they run at you in each moment of dark. Keep it pointed at them.</li>
                 <li><strong>Your fire</strong> stops all of them at the edge of its light, even the ones behind you, until something knocks.</li>
                 <li><strong>The fire burns down.</strong> Its light shrinks and they come in with the dark, so keep adding wood. If it goes out, your flashlight is all you have.</li>
                 <li><strong>A burning stick</strong> thrown from the fire holds them back wherever it lands, for a while. It costs a little of your fire.</li>
@@ -469,8 +475,10 @@
             <ul class="nm-how">
                 <li><strong>Listen.</strong> Every step they take is a crunch in the leaves, and it tells you where to point your light. Some sounds are only an owl.</li>
                 <li><strong>A knock on wood</strong> draws your fire down for a moment, and each of them takes a step in the dark. One of them stands off in the trees and keeps knocking. Find it and keep your light on it.</li>
+                <li><strong>Three quick knocks</strong> put out your fire and your flashlight for a moment, and one of them runs at you in the dark. Be ready when the light comes back.</li>
                 <li><strong>The weather</strong> gets worse as the night goes on. Each gust of wind draws your fire's light in for a moment, and rain hides the sound of their steps.</li>
-                <li><strong>They are not all alike.</strong> A small one is quick, and one steady look sends it back.</li>
+                <li><strong>They are not all alike.</strong> A small one is quick, and one steady look sends it back. Some of them run at you. The tallest never does.</li>
+                <li><strong>If one reaches you,</strong> you throw it off, once. It scatters your fire and damages your flashlight, and the next one ends the night.</li>
             </ul>
             <h3 class="nm-sub">Controls</h3>
             <dl class="nm-keys nm-for-keys">

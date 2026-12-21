@@ -16,6 +16,8 @@
 const { NIGHTMARE_CONFIG: C } = await import('../www/nightmare/js/config.js');
 const F = await import('../www/nightmare/js/finale.js');
 const L = await import('../www/nightmare/js/light.js');
+const CV = await import('../www/nightmare/js/carving.js');
+const { fovFor, zoomedFov } = await import('../www/nightmare/js/stage.js');
 
 const E = C.ending.lost;
 const M = C.ending.won;
@@ -201,13 +203,16 @@ describe('THE GLIMPSE\'S FRAME: where it is stood, and where the view is put', (
                 expect(frame.pitch).toBeGreaterThan(0);
             }
         }
-        // A small one is at arm's length like a tall one, its face nearly
-        // level with the eye. The tallest stands back by its own size, as
-        // its arms are that much longer, and is looked a long way up at.
+        // A small one is at arm's length like a tall one, and looked less
+        // far up at. (It was level with the eye, when it was a child's
+        // height: it is two meters now, 2026-12-20.) The tallest stands
+        // back by its own size, as its arms are that much longer, and is
+        // looked a long way up at.
         const small = F.glimpseAim(K.small.size, C);
         const giant = F.glimpseAim(K.giant.size, C);
         expect(small.range).toBe(E.range);
-        expect(small.pitch).toBeLessThan(25 * DEG);
+        expect(small.pitch).toBeLessThan(E.pitch - 8 * DEG);
+        expect(small.pitch).toBeGreaterThan(20 * DEG);
         expect(giant.range).toBeCloseTo(E.range * K.giant.size, 12);
         expect(giant.pitch).toBeGreaterThan(E.pitch);
         // THE SAME PLACE ON EVERY FACE: where the middle of the beam falls
@@ -247,6 +252,339 @@ describe('THE GLIMPSE\'S FRAME: where it is stood, and where the view is put', (
         expect(turned).toBeGreaterThan(5);
         expect(turned).toBeLessThan(90);
         expect(Math.abs(turn(F.glimpseFrame({ yaw: fire - E.aside, pitch: 0 }, C).yaw, fire - E.aside))).toBeGreaterThan(0);
+    });
+});
+
+describe('THE FACE (2026-12-20): one of them at the seat, shown three times, nearer each time', () => {
+    const A = C.ending.face;
+    const K = C.watch.kinds;
+    const SIZES = [K.small.size, 1, K.tall.size, K.giant.size];
+    const turn = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+
+    test('its moments: dark and silence, three frames with dark between them, black, and then the card or the lights', () => {
+        expect(A.frames).toHaveLength(3);
+        expect(A.hush).toBeGreaterThanOrEqual(0.3);
+        expect(A.frames[0].at).toBeGreaterThanOrEqual(A.hush);
+        A.frames.forEach((frame, i) => {
+            // Long enough to be seen, and far too short to study.
+            expect(frame.till - frame.at).toBeGreaterThanOrEqual(0.2);
+            expect(frame.till - frame.at).toBeLessThanOrEqual(0.6);
+            // And real dark before the next, for it to have moved in.
+            if (i) expect(frame.at - A.frames[i - 1].till).toBeGreaterThanOrEqual(0.15);
+        });
+        // The last is the longest, and the black comes straight off it.
+        const lengths = A.frames.map((frame) => frame.till - frame.at);
+        expect(lengths[2]).toBeGreaterThan(Math.max(lengths[0], lengths[1]) * 1.5);
+        expect(A.black).toBe(A.frames[2].till);
+        // The black is looked at before anything else happens.
+        expect(A.back - A.black).toBeGreaterThanOrEqual(0.6);
+        expect(A.card - A.black).toBeGreaterThanOrEqual(1.2);
+        expect(A.back).toBeLessThan(A.card);
+        expect(A.card).toBeLessThanOrEqual(3.5);
+    });
+
+    test('NEVER MORE THAN THREE FLASHES IN A SECOND (PRD 12): three frames are three, and no second holds a fourth', () => {
+        const starts = A.frames.map((frame) => frame.at);
+        expect(starts.length).toBeLessThanOrEqual(C.comfort.most);
+        for (const at of starts) expect(starts.filter((other) => other >= at && other < at + C.comfort.window).length).toBeLessThanOrEqual(C.comfort.most);
+        // Nor does one frame flicker: the light in it is one level.
+        A.frames.forEach((frame, i) => {
+            const levels = new Set();
+            for (let t = frame.at; t < frame.till; t += 1 / 240) levels.add(F.faceAt(t, A).torch);
+            expect([...levels]).toEqual([A.frames[i].dim]);
+        });
+    });
+
+    test('NEARER EACH TIME, and at the last its face is in the visitor\'s own', () => {
+        const [first, second, last] = A.frames;
+        expect(second.range).toBeLessThan(first.range - 0.4);
+        expect(last.range).toBeLessThan(second.range - 0.3);
+        expect(last.range).toBeLessThan(1.1);
+        expect(last.range).toBeGreaterThan(0.7);
+        // Lower each time, until it is level with the eye.
+        expect(second.above).toBeLessThan(first.above);
+        expect(last.above).toBeLessThan(second.above);
+        expect(last.above).toBeLessThan(0.15);
+        // Closer in the lens too, and lit less as it comes (near, a
+        // flashlight at full strength is a white shape and no face).
+        expect(second.zoom).toBeGreaterThan(first.zoom);
+        expect(last.zoom).toBeGreaterThan(second.zoom);
+        expect(last.zoom).toBeLessThanOrEqual(C.lens.zoom.max);
+        expect(second.dim).toBeLessThan(first.dim);
+        expect(last.dim).toBeLessThan(second.dim);
+        // Coming, and then there.
+        expect(A.frames.map((frame) => frame.pose)).toEqual(['lunge', 'lunge', 'maw']);
+    });
+
+    test('WHAT IS TRUE OF EACH MOMENT: silence from the first, a frame or the dark, the shriek from the first frame to the black', () => {
+        const [first, second, last] = A.frames;
+        expect(F.faceAt(0, A)).toEqual({ quiet: true, frame: -1, stage: 0, torch: 0, shriek: false, veil: false, card: false, back: false });
+        expect(F.faceAt(first.at + 0.01, A)).toEqual({ quiet: true, frame: 0, stage: 0, torch: first.dim, shriek: true, veil: false, card: false, back: false });
+        expect(F.faceAt(first.till + 0.01, A)).toEqual({ quiet: true, frame: -1, stage: 1, torch: 0, shriek: true, veil: false, card: false, back: false });
+        expect(F.faceAt(second.at + 0.01, A)).toMatchObject({ frame: 1, stage: 1, torch: second.dim, shriek: true });
+        expect(F.faceAt(second.till + 0.01, A)).toMatchObject({ frame: -1, stage: 2, torch: 0, shriek: true, veil: false });
+        expect(F.faceAt(last.at + 0.01, A)).toMatchObject({ frame: 2, stage: 2, torch: last.dim, shriek: true, veil: false });
+        // CUT DEAD: the sound and the picture go together.
+        expect(F.faceAt(A.black, A)).toEqual({ quiet: true, frame: -1, stage: 2, torch: 0, shriek: false, veil: true, card: false, back: false });
+        // It is quiet all the way through.
+        for (let t = 0; t < A.card + 1; t += 0.05) expect(F.faceAt(t, A).quiet).toBe(true);
+    });
+
+    test('IT IS NEVER SEEN TO MOVE: where it stands changes only in the dark, and nothing in it is undone, at any frame rate', () => {
+        for (const rate of [144, 60, 30, 17]) {
+            let was = F.faceAt(0, A);
+            let shrieked = false;
+            let veiled = false;
+            const lit = [];
+            for (let t = 0; t <= A.card + 0.5; t += 1 / rate) {
+                const now = F.faceAt(t, A);
+                // Put somewhere new: only with the light off, before and after.
+                if (now.stage !== was.stage) {
+                    expect(now.frame).toBe(-1);
+                    expect(now.stage).toBe(was.stage + 1);
+                }
+                // And lit where it was put.
+                if (now.frame >= 0) {
+                    expect(now.frame).toBe(now.stage);
+                    if (lit[lit.length - 1] !== now.frame) lit.push(now.frame);
+                }
+                if (now.shriek) shrieked = true;
+                if (shrieked && !now.shriek) expect(now.veil).toBe(true);
+                if (veiled) expect(now.veil).toBe(true);
+                veiled = now.veil;
+                was = now;
+            }
+            // Every frame was seen, in order, even at seventeen a second.
+            expect(lit).toEqual([0, 1, 2]);
+        }
+    });
+
+    test('THE END OF A NIGHT AND A GRAB ARE THE SAME FACE: one goes to its card, and the other gives the lights back', () => {
+        for (let t = 0; t < A.black; t += 0.03) expect(F.faceAt(t, A, { over: false })).toEqual(F.faceAt(t, A, { over: true }));
+        // The loss.
+        expect(F.faceAt(A.card - 0.01, A)).toMatchObject({ veil: true, card: false, back: false });
+        expect(F.faceAt(A.card, A)).toMatchObject({ veil: true, card: true, back: false });
+        expect(F.faceAt(A.card + 9, A)).toMatchObject({ veil: true, card: true, back: false });
+        // A grab that is thrown off, in the dark.
+        expect(F.faceAt(A.back - 0.01, A, { over: false })).toMatchObject({ veil: true, card: false, back: false });
+        expect(F.faceAt(A.back, A, { over: false })).toMatchObject({ veil: false, card: false, back: true, torch: 0, frame: -1 });
+        expect(F.faceAt(A.card + 9, A, { over: false })).toMatchObject({ veil: false, card: false, back: true });
+    });
+
+    test('A VISITOR WHO ASKS FOR LESS MOTION IS SHOWN NONE OF IT: black from the first moment, no frame, and the rest as it is', () => {
+        for (let t = 0; t <= A.card + 0.5; t += 0.02) {
+            const now = F.faceAt(t, A, { glimpse: false, over: false });
+            expect(now.frame).toBe(-1);
+            expect(now.stage).toBe(-1);
+            expect(now.torch).toBe(0);
+            expect(now.veil).toBe(t < A.back);
+            expect(now.back).toBe(t >= A.back);
+        }
+        expect(F.faceAt(A.card, A, { glimpse: false })).toMatchObject({ veil: true, card: true });
+    });
+
+    test('THE BEAM IS THE HAND\'S, so it is leaned onto a thing that close: up and to the left, more the nearer it is', () => {
+        const H = C.torch.hand;
+        const near = F.beamOnto(0.9, C);
+        const far = F.beamOnto(8, C);
+        // The hand is to the right of the eye and below it.
+        expect(H.x).toBeGreaterThan(0);
+        expect(H.y).toBeLessThan(0);
+        expect(near.x).toBeLessThan(0);
+        expect(near.y).toBeGreaterThan(0);
+        expect(Math.abs(near.x)).toBeGreaterThan(Math.abs(far.x) * 5);
+        expect(near.y).toBeGreaterThan(far.y * 5);
+        // Far off there is next to nothing to lean.
+        expect(Math.hypot(far.x, far.y)).toBeLessThan(3 * DEG);
+        // And the lean is exactly what puts it there: a ray from the hand,
+        // leaned so, passes through the point straight ahead of the eye.
+        for (const distance of [0.7, 0.96, 1.6, 2.6]) {
+            const lean = F.beamOnto(distance, C);
+            const out = distance + H.z;
+            expect(H.x + Math.tan(lean.x) * out).toBeCloseTo(0, 9);
+            expect(H.y + Math.tan(lean.y) * out).toBeCloseTo(0, 9);
+        }
+        // Nothing is asked of a thing at no distance at all.
+        expect(Number.isFinite(F.beamOnto(0, C).x)).toBe(true);
+    });
+
+    /** A point of one of them as it is stood in a frame, facing the seat:
+     *  `side` to its own left, `y` up and `fore` to its front of its feet
+     *  (the axes light.js `figurePoints` places a figure's points by). */
+    const placed = (G, side, y, fore) => {
+        const range = Math.hypot(G.figure.x, G.figure.z);
+        const ax = -G.figure.z / range;
+        const az = G.figure.x / range;
+        const fx = -G.figure.x / range;
+        const fz = -G.figure.z / range;
+        return { x: G.figure.x + ax * side + fx * fore, y: y + G.figure.y, z: G.figure.z + az * side + fz * fore };
+    };
+    /** Where the middle of its face is in a frame: brow to open mouth, and
+     *  the front of the mask (carving.js `faceIn`). */
+    const faceOf = (G, size) => {
+        const face = CV.faceIn(G.figure.pose, C.figure.height * size);
+        return placed(G, face.side, face.y, face.fore);
+    };
+    /** Where a point is in the picture a frame is drawn as, on a screen of
+     *  a shape: `{ h, v }`, each 0 in the middle and 1 at the edge (right,
+     *  and top), and whether it is in front of the lens at all. */
+    const inPicture = (G, point, aspect) => {
+        const half = Math.tan(zoomedFov(fovFor(aspect, C.lens), G.zoom) * DEG / 2);
+        const forward = point.x * Math.sin(G.yaw) - point.z * Math.cos(G.yaw);
+        const right = point.x * Math.cos(G.yaw) + point.z * Math.sin(G.yaw);
+        const up = point.y - C.seat.eyeHeight;
+        const ahead = forward * Math.cos(G.pitch) + up * Math.sin(G.pitch);
+        const over = -forward * Math.sin(G.pitch) + up * Math.cos(G.pitch);
+        return { h: right / ahead / (half * aspect), v: over / ahead / half, ahead };
+    };
+    /** Every corner of what is cut into its mask (brow, nose, hollows,
+     *  eyes, mouth), as the carving cuts it for a pose, in the picture. */
+    const features = (G, size, aspect) => {
+        const pieces = CV.piecesOf(1009, CV.poseOf(G.figure.pose, null), { height: C.figure.height * size });
+        const names = new Set(CV.BLOCKS.filter((block) => block.face).map((block) => block.name));
+        const out = [];
+        for (const piece of pieces) {
+            if (!names.has(piece.block)) continue;
+            for (const [x, y, z] of piece.corners) out.push({ block: piece.block, ...inPicture(G, placed(G, x, y, z), aspect) });
+        }
+        return out;
+    };
+    const WIDE = 16 / 9;
+    const UPRIGHT = 9 / 19.5;
+
+    test('EACH FRAME, FOR EVERY SIZE OF THEM: its face is where the frame says, the view is on it, and it has come down to somebody sitting', () => {
+        const view = { yaw: -100 * DEG, pitch: 0.1 };
+        for (const size of SIZES) {
+            A.frames.forEach((frame) => {
+                const G = F.faceFrame(view, C, size, frame);
+                const face = faceOf(G, size);
+                // As far out as the frame says, for its size, and as high:
+                // or, for one not that tall, as high as it is.
+                expect(Math.hypot(face.x, face.z)).toBeCloseTo(frame.range * size, 6);
+                const standing = CV.faceIn(frame.pose, C.figure.height * size).y;
+                const wanted = C.seat.eyeHeight + frame.above;
+                expect(face.y).toBeCloseTo(Math.min(wanted, standing), 6);
+                // THE VIEW IS AIMED AT ITS FACE, wherever that is.
+                expect(turn(Math.atan2(face.x, -face.z), G.yaw)).toBeCloseTo(0, 6);
+                expect(G.pitch).toBeCloseTo(Math.atan2(face.y - C.seat.eyeHeight, frame.range * size), 9);
+                expect(G.pitch).toBeLessThanOrEqual(C.seat.pitchUp);
+                // IT IS STOOD LOWER, never higher: three meters of it
+                // standing has its face in the branches.
+                expect(G.figure.y).toBeLessThanOrEqual(0);
+                if (standing > wanted) expect(G.figure.y).toBeCloseTo(wanted - standing, 9);
+                expect(G.figure.pose).toBe(frame.pose);
+                expect(G.zoom).toBe(frame.zoom);
+                // Bigger, it is farther back and lit as much more.
+                expect(G.dim).toBeCloseTo(frame.dim * size, 12);
+            });
+        }
+        // The big ones are brought a long way down, and at the last every
+        // one of them is level with the eye.
+        expect(F.faceFrame(view, C, K.giant.size, A.frames[2]).figure.y).toBeLessThan(-2);
+        for (const size of SIZES) expect(faceOf(F.faceFrame(view, C, size, A.frames[2]), size).y).toBeCloseTo(C.seat.eyeHeight + A.frames[2].above, 6);
+        // A thing with no size is a tall one's.
+        expect(F.faceFrame(view, C, 0, A.frames[0])).toEqual(F.faceFrame(view, C, 1, A.frames[0]));
+        expect(F.faceFrame(view, C, undefined, A.frames[0])).toEqual(F.faceFrame(view, C, 1, A.frames[0]));
+    });
+
+    test('THE PICTURE IS OF ITS EYES AND ITS MOUTH, not its forehead: all that is cut into its face is in the picture, in every frame, for every size of them, on a wide screen and on an upright phone', () => {
+        // (The first stills of this had the brow in the middle of the
+        // nearest frame and the open mouth off the bottom of it, and on an
+        // upright phone a third of the face was off the side: the view was
+        // aimed at the point the rule of light measures a head by.)
+        const view = { yaw: 35 * DEG, pitch: -0.2 };
+        for (const size of SIZES) {
+            A.frames.forEach((frame, i) => {
+                const G = F.faceFrame(view, C, size, frame);
+                for (const aspect of [WIDE, UPRIGHT]) {
+                    const seen = features(G, size, aspect);
+                    expect(seen.length).toBeGreaterThan(40);
+                    const where = `size ${size} frame ${i} shape ${aspect.toFixed(2)}`;
+                    const most = (key) => Math.max(...seen.map((one) => Math.abs(one[key])));
+                    expect(`${where}: in front ${seen.every((one) => one.ahead > 0)}`).toBe(`${where}: in front true`);
+                    // Inside the picture, with a margin, whichever way.
+                    expect(`${where}: across ${most('h') < 0.9}`).toBe(`${where}: across true`);
+                    expect(`${where}: up and down ${most('v') < 0.9}`).toBe(`${where}: up and down true`);
+                    // AND THE MIDDLE OF IT IS THE MIDDLE OF THE PICTURE.
+                    const span = (key) => [Math.min(...seen.map((one) => one[key])), Math.max(...seen.map((one) => one[key]))];
+                    const [left, right] = span('h');
+                    const [low, high] = span('v');
+                    expect(Math.abs(left + right) / 2).toBeLessThan(0.12);
+                    expect(Math.abs(low + high) / 2).toBeLessThan(0.12);
+                    // Its mouth is under the middle and its brow over it.
+                    const mouth = seen.filter((one) => one.block === 'mouth');
+                    const brow = seen.filter((one) => one.block === 'brow');
+                    expect(Math.max(...mouth.map((one) => one.v))).toBeLessThan(0);
+                    expect(Math.min(...brow.map((one) => one.v))).toBeGreaterThan(0);
+                }
+            });
+        }
+        // AND AT THE LAST IT FILLS THE PICTURE: brow to mouth is over half
+        // the height of a wide screen, and hollow to hollow over half the
+        // width of a phone, the same for the tallest as for a small one.
+        for (const size of SIZES) {
+            const G = F.faceFrame(view, C, size, A.frames[2]);
+            const tall = features(G, size, WIDE).map((one) => one.v);
+            const across = features(G, size, UPRIGHT).map((one) => one.h);
+            expect(Math.max(...tall) - Math.min(...tall)).toBeGreaterThan(1.1);
+            expect(Math.max(...across) - Math.min(...across)).toBeGreaterThan(1.1);
+        }
+        // Each frame is a bigger face than the one before.
+        const heights = A.frames.map((frame) => {
+            const all = features(F.faceFrame(view, C, 1, frame), 1, WIDE).map((one) => one.v);
+            return Math.max(...all) - Math.min(...all);
+        });
+        expect(heights[1]).toBeGreaterThan(heights[0] * 1.3);
+        expect(heights[2]).toBeGreaterThan(heights[1] * 1.3);
+    });
+
+    test('THE FLASHLIGHT IS ON ITS FACE IN EVERY FRAME, by the rule of light itself, and would not be without the lean', () => {
+        const view = { yaw: 150 * DEG, pitch: 0 };
+        for (const size of SIZES) {
+            A.frames.forEach((frame, i) => {
+                const G = F.faceFrame(view, C, size, frame);
+                const face = faceOf(G, size);
+                const lit = L.lightFrom({ yaw: G.yaw, pitch: G.pitch, torch: true, fuel: 0, sway: G.sway }, C);
+                const seen = L.lightWith(face, lit, C) * G.dim;
+                // Well over the holding level: it is SEEN.
+                expect(`size ${size} frame ${i}: ${seen > C.light.hold * 4}`).toBe(`size ${size} frame ${i}: true`);
+            });
+        }
+        // WHAT THE LEAN IS FOR. A beam straight down the line of sight
+        // passes under a face a meter off: the last frame would be dark.
+        const last = F.faceFrame(view, C, 1, A.frames[2]);
+        const face = faceOf(last, 1);
+        const straight = L.lightFrom({ yaw: last.yaw, pitch: last.pitch, torch: true, fuel: 0 }, C);
+        const leaned = L.lightFrom({ yaw: last.yaw, pitch: last.pitch, torch: true, fuel: 0, sway: last.sway }, C);
+        expect(L.lightWith(face, straight, C)).toBeLessThan(L.lightWith(face, leaned, C) * 0.25);
+    });
+
+    test('THE VIEW IS TURNED THE LEAST IT TAKES, AND ONCE: it is never stood in the fire, and it does not walk round the visitor between flashes', () => {
+        const P = C.camp.woodpile;
+        const pile = { x: Math.sin(P.bearing) * P.range, z: -Math.cos(P.bearing) * P.range };
+        let turned = 0;
+        for (let degrees = -180; degrees < 180; degrees += 3) {
+            const view = { yaw: degrees * DEG, pitch: 0 };
+            for (const size of [1, K.giant.size]) {
+                const frames = A.frames.map((frame) => F.faceFrame(view, C, size, frame));
+                // One way for all three.
+                expect(turn(frames[1].yaw, frames[0].yaw)).toBeCloseTo(0, 9);
+                expect(turn(frames[2].yaw, frames[0].yaw)).toBeCloseTo(0, 9);
+                // IN NONE OF THEM IS IT IN THE FIRE OR ON THE WOODPILE.
+                for (const { figure } of frames) {
+                    expect(Math.hypot(figure.x - C.fire.at.x, figure.z - C.fire.at.z)).toBeGreaterThanOrEqual(C.watch.firePit + 0.25);
+                    expect(Math.hypot(figure.x - pile.x, figure.z - pile.z)).toBeGreaterThanOrEqual(0.7);
+                }
+                // And the turn is small, in whole steps of five degrees.
+                const by = Math.abs(turn(frames[0].yaw, view.yaw + A.aside));
+                expect(by).toBeLessThan(90 * DEG);
+                expect(Math.abs(by / DEG - Math.round(by / DEG / 5) * 5)).toBeLessThan(1e-6);
+                if (by > 0 && size === 1) turned += 1;
+            }
+        }
+        // Most views need no turn at all, and the ones at the fire do.
+        expect(turned).toBeGreaterThan(2);
+        expect(turned).toBeLessThan(60);
     });
 });
 

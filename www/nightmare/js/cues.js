@@ -42,6 +42,12 @@
  * back by a flare, all at once, they are not cued one by one either. The
  * status line says it of all of them.)
  *
+ * AND, FROM 2026-12-20 (config `scare`): one RUNNING has words of its own,
+ * as it gathers itself and for its steps, and so have the three quick
+ * knocks before every light goes out, the one knock that ends a silence,
+ * and the tent being shaken. One found close and one going to pieces are
+ * not cued: each is in the beam, and is drawn.
+ *
  * A KNOCK THAT DRAWS THE FIRE DOWN IS THE ONE TO ANSWER (TASKS N7), so its
  * glint is at nearly its full strength from any distance, and its words
  * stay up over the steps that follow it. Otherwise THE NEAREST SOUND HAS THE
@@ -113,6 +119,10 @@ export function edgeOf(bearing, Q) {
 /** Which set of words an event has at a distance, or null if it is not
  *  cued. */
 export function wordsKey(type, distance, Q, event = null) {
+    // ONE RUNNING is its own words, whatever its size, and so is one
+    // gathering itself to (2026-12-20): they ask for the quickest answer.
+    if (type === 'rush' || (type === 'step' && event && event.run)) return 'run';
+    if (type === 'raps' || type === 'slam' || type === 'shake') return type;
     if (type === 'step') {
         if (event && event.away) return null;
         if (event && event.kind === 'small') return distance < Q.near ? 'patterNear' : 'patter';
@@ -156,17 +166,22 @@ export function cueFor(event, listener, Q, words) {
 
 /** How strong a glint is: by its distance, but for a knock to be answered,
  *  a false alarm, and thunder. */
+/** The ones to answer at once, from any distance: a knock that draws the
+ *  fire down, and (2026-12-20) one running, the three knocks before every
+ *  light goes, and the knock that ends a silence. */
+const URGENT = Object.freeze(['call', 'rush', 'raps', 'slam']);
+
 function strengthOf(type, distance, Q) {
     if (type === 'thunder') return 0;
     const near = Math.max(0.2, Math.min(1, 1 - 0.8 * distance / 40));
-    if (type === 'call') return Math.max(Q.call, near);
+    if (URGENT.includes(type)) return Math.max(Q.call, near);
     return type === 'alarm' ? near * Q.alarm : near;
 }
 
 /** What a cue's words, and its glint, give way to: anything nearer. A knock
  *  to be answered gives way to nothing, and nor do the heart's words, which
  *  are said once. (The heart has no side, so no glint is its to keep.) */
-const weightOf = (cue) => (cue.type === 'call' || cue.type === 'heart' ? 0 : cue.distance);
+const weightOf = (cue) => (URGENT.includes(cue.type) || cue.type === 'heart' ? 0 : cue.distance);
 
 /** The cues' state: each edge's glint, the caption, and what the status
  *  line last said. */

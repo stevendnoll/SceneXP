@@ -257,8 +257,9 @@ describe('IT IS LIGHT, AND SO IT NEEDS NO RULE OF ITS OWN', () => {
         expect(K.lamp).toBeGreaterThan(K.height + 0.3);
         expect(K.height).toBeLessThan(K.stick.radius * 3);
         expect(K.height).toBeGreaterThanOrEqual(K.stick.radius);
-        // Much smaller than the fire's, and well inside its own cutoff.
-        expect(K.circle).toBeLessThan(C.fire.circle.most * 0.6);
+        // Smaller than the fire's (which came in from ten meters to six
+        // and a half, 2026-12-20), and well inside its own cutoff.
+        expect(K.circle).toBeLessThan(C.fire.circle.most * 0.7);
         expect(K.circle).toBeGreaterThan(3);
         expect(K.cutoff).toBeGreaterThan(K.circle * 1.5);
     });

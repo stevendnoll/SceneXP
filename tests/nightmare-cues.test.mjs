@@ -172,7 +172,13 @@ describe('a cue', () => {
         }
         // And there are no words nothing asks for.
         expect(Object.keys(W).sort())
-            .toEqual(['animal', 'branch', 'breath', 'heart', 'knock', 'knockFar', 'owl', 'patter', 'patterNear', 'snap', 'step', 'stepNear', 'thunder', 'tread', 'treadNear', 'turned']);
+            .toEqual([
+                'animal', 'branch', 'breath', 'heart', 'knock', 'knockFar', 'owl', 'patter', 'patterNear',
+                // The fright (2026-12-20): three quick knocks, one running,
+                // the tent shaken, and the knock that ends a silence.
+                'raps', 'run', 'shake', 'slam',
+                'snap', 'step', 'stepNear', 'thunder', 'tread', 'treadNear', 'turned'
+            ]);
         // A heart is in the visitor, so it has one line and no side.
         expect(W.heart).toBe('Your heart is beating faster. One of them is close.');
     });

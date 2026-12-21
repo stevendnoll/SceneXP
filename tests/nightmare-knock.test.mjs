@@ -21,7 +21,9 @@ const WHOLE = D.fall + D.hold + D.rise;
 const DEG = Math.PI / 180;
 const woods = buildWoods(C.woods, C.camp);
 const up = { yaw: 0, pitch: 1.2, act: false, nightfall: true };
-const still = { ...C, play: { ...C.play, storm: false, alarms: false, heart: false } };
+// (And without the fright, which has its own tests: a flashlight that
+// fails, one that runs, and the night's set pieces.)
+const still = { ...C, play: { ...C.play, storm: false, alarms: false, heart: false, falter: false, rush: false, pieces: false } };
 const off = { ...still, play: { ...still.play, calls: false } };
 
 describe('the fire, drawn down', () => {
@@ -99,7 +101,7 @@ describe('IN THE NIGHT', () => {
     });
 
     test('ONE KNOCK, ONE STEP: each the fire was holding takes one, even a quick one, and is then held again', () => {
-        const night = withFigures([[6.6, 95], [7.4, 160], [6.9, -120, { kind: 'small' }]]);
+        const night = withFigures([[4.6, 95], [4.4, 160], [4.2, -120, { kind: 'small' }]]);
         // (Standing there a moment first: one the light has only just landed
         // on has its nerve to get back.)
         run(night, 0.5);
@@ -120,7 +122,7 @@ describe('IN THE NIGHT', () => {
     });
 
     test('ONE THE FLASHLIGHT IS ON DOES NOT MOVE, fire or no fire', () => {
-        const night = withFigures([[6.6, 95], [7, 0]]);
+        const night = withFigures([[4.6, 95], [7, 0]]);
         const at = { ...night.figures[1] };
         const aim = { yaw: 0, pitch: 0.02, act: false, nightfall: true };
         run(night, 0.5, aim);
@@ -187,6 +189,15 @@ describe('THE ONE THAT KNOCKS', () => {
 const SIDE = { ahead: 0, right: Math.PI / 2, behind: Math.PI, left: -Math.PI / 2 };
 const SPREAD = { ahead: 30 * DEG, right: 62 * DEG, behind: 34 * DEG, left: 62 * DEG };
 
+/**
+ * THE SIDE A CAPTION NAMES, as a visitor reads it. (This visitor used to ask
+ * the glints, which are at the left and the right edge and nowhere else: the
+ * answer was never anything but "ahead", and so it went by its own turning
+ * and nothing it was told. Found 2026-12-20, when the fire's circle came in
+ * and one of them stood breathing two meters behind it for half a minute.)
+ */
+const sideIn = (caption) => (/behind/.test(caption) ? 'behind' : /left/.test(caption) ? 'left' : /(on|to) your right/.test(caption) ? 'right' : 'ahead');
+
 /** The view, turned toward a target no faster than a hand turns. */
 function toward(view, target) {
     const turn = Math.atan2(Math.sin(target.yaw - view.yaw), Math.cos(target.yaw - view.yaw));
@@ -207,7 +218,9 @@ function byCues() {
         hear(events) {
             Q.stepCues(cues, events, { x: 0, z: 0, yaw: view.yaw }, N.STEP, C.cues, C.words.cues);
             if (cues.captionFor < C.cues.caption - 1e-9 || !cues.caption) return;
-            const side = Object.keys(SIDE).reduce((a, b) => (cues.glints[b] > cues.glints[a] ? b : a));
+            // The heart is in the visitor, and has no side to turn to.
+            if (/heart/.test(cues.caption)) return;
+            const side = sideIn(cues.caption);
             const isKnock = /knock/.test(cues.caption);
             const rank = /close|Breathing/.test(cues.caption) ? 3 : isKnock ? 2 : 1;
             if (!hunt || rank >= hunt.rank) hunt = { rank, middle: view.yaw + SIDE[side], wide: SPREAD[side], t: 0, left: isKnock ? 7 : 4 };

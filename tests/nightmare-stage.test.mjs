@@ -831,9 +831,12 @@ describe('WHAT A VISITOR CAN DO ABOUT THEM, IN THE SCENE (2026-12-13)', () => {
         // The same proportions: as much narrower as it is shorter.
         expect(spanOf(little.boundingBox, 'x') / spanOf(tall.boundingBox, 'x')).toBeCloseTo(small, 1);
         expect(little.attributes.position.count).toBe(tall.attributes.position.count);
-        // About the height of a child, where the others are a head over anyone.
-        expect(little.boundingBox.max.y).toBeGreaterThan(1.1);
-        expect(little.boundingBox.max.y).toBeLessThan(1.6);
+        // NO CHILD ANY MORE (Steve, 2026-12-20: "the figures look too
+        // small"). It was the height of one. Now it is a tall person's,
+        // and the others are a meter over that.
+        expect(little.boundingBox.max.y).toBeGreaterThan(1.85);
+        expect(little.boundingBox.max.y).toBeLessThan(2.2);
+        expect(tall.boundingBox.max.y * C.watch.kinds.tall.size).toBeGreaterThan(3);
         watchers.place([]);
     });
 

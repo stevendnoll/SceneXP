@@ -320,7 +320,10 @@ describe('the panel', () => {
         for (const side of B.SIDES) expect(words).toContain(side.name);
         for (const one of B.SEQUENCES) expect(words).toContain(one.label);
         const distances = B.PLACED.flatMap((row) => row.ranges.filter((range) => range > 0).map((range) => `${range} m`));
-        expect(words.filter((word) => word === 'in the hand')).toHaveLength(3);
+        // (A stick thrown, the switch, the heart, and, 2026-12-20, the
+        // flashlight failing and one of them in the visitor's face.)
+        expect(words.filter((word) => word === 'in the hand')).toHaveLength(5);
+        expect(B.PLACED.filter((row) => row.ranges.length === 1 && row.ranges[0] === 0).map((row) => row.voice)).toEqual(['toss', 'click', 'heart', 'fizz', 'shriek']);
         for (const distance of distances) expect(words).toContain(distance);
         expect(words.filter((word) => / m$/.test(word))).toHaveLength(distances.length);
         for (const b of buttons()) expect(b.type).toBe('button');

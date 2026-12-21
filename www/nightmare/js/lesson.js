@@ -37,6 +37,16 @@
  * a while and let the night fall, and a visitor who looks away before being
  * told to is simply a line ahead.
  *
+ * AND THEN THE FIRST OF THEM WAS MADE TO COME (2026-12-20, config `scare`).
+ * The first time the flashlight finds one on any night, it falters, and in
+ * each dark the thing is nearer. That shows a visitor in two seconds what
+ * lines 2 and 3 took a quarter of a minute to say, so on a night that has
+ * it they are not said: from "It cannot move while your light is on it" the
+ * lesson goes straight to keeping the light there. (They are still here
+ * for a night with that switched off, and "Now look away" gives up after a
+ * while, since one that has come to the fire's edge has no step to take.)
+ * Dusk is shorter too: a quarter turn of looking, the fire fed, and night.
+ *
  * AND WHAT CAN BE DONE ABOUT THEM (2026-12-13), which is three lines more,
  * each where it is first true. After "Look back." the first of them is
  * closer, and that is the moment to be told that the light can do more
@@ -102,8 +112,9 @@ export function stepLesson(lesson, facts, dt, T) {
     lesson.age += dt;
     const events = facts.events || [];
     const saw = (type) => events.some((event) => event.type === type);
-    // A step going away is not one coming.
-    const stepped = events.filter((event) => event.type === 'step' && !event.away).length;
+    // A step going away is not one coming, and nor is a step of a run: that
+    // is the flashlight failing, and is its own lesson.
+    const stepped = events.filter((event) => event.type === 'step' && !event.away && !event.run).length;
     if (saw('dark')) lesson.darkFor = 0;
     else if (lesson.darkFor >= 0) lesson.darkFor += dt;
     // Nobody is left without it for a whole night.
@@ -131,6 +142,13 @@ export function stepLesson(lesson, facts, dt, T) {
             if (facts.held) go(lesson, 'rule');
             break;
         case 'rule':
+            // THE FLASHLIGHT HAS FALTERED, and it has been seen to come
+            // (2026-12-20). That is "look away" and "look back" shown, so
+            // neither is said: what is said next is what to do about it.
+            if (saw('steady')) {
+                go(lesson, facts.stare === false ? 'leaves' : 'stare');
+                break;
+            }
             if (facts.held) {
                 lesson.heldFor += dt;
                 lesson.steps = 0;
@@ -145,19 +163,27 @@ export function stepLesson(lesson, facts, dt, T) {
             if (facts.held) lesson.steps = 0;
             else lesson.steps += stepped;
             if (lesson.steps >= T.steps) go(lesson, 'back');
+            // One standing at the fire's edge has no step to take, and
+            // nobody is held at a line for ever.
+            else if (lesson.age >= T.lastFor) go(lesson, facts.stare === false ? 'leaves' : 'stare');
             break;
         case 'back':
             if (facts.held) go(lesson, facts.stare === false ? 'leaves' : 'stare');
             break;
         case 'stare':
+            // BROKEN WHERE THE FIRE'S LIGHT HAD IT TOO, IT HAS GONE TO
+            // PIECES (2026-12-20), and there is nobody left to look away
+            // from: that line is not said. (The page says what happened.)
+            if (saw('burst')) go(lesson, 'leaves');
             // It has given up, or the visitor has had long enough to try.
-            if (saw('broke')) go(lesson, 'sent');
+            else if (saw('broke')) go(lesson, 'sent');
             else if (lesson.age >= T.stareFor) go(lesson, 'leaves');
             break;
         case 'sent':
-            // Read, and then done: it has turned to go.
+            // Read, and then done: it has turned to go. (Or the fire came
+            // up over it as it stood there, and it is in pieces.)
             if (saw('turned')) lesson.turned = true;
-            if ((lesson.turned && lesson.age >= T.ruleFor) || lesson.age >= T.lastFor * 2) go(lesson, 'leaves');
+            if (saw('burst') || (lesson.turned && lesson.age >= T.ruleFor) || lesson.age >= T.lastFor * 2) go(lesson, 'leaves');
             break;
         case 'leaves':
             if (lesson.age >= T.lastFor) go(lesson, 'glow');

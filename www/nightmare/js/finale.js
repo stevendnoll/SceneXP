@@ -29,6 +29,31 @@
  * visitor who asks for less motion does not get it: the lights go out, the
  * picture fades to black from that moment, and the knock comes in the dark.
  *
+ * AND THEN IT WAS MADE LOUD, AND LONG, AND CLOSE (2026-12-20, `faceAt`).
+ * Steve, of a game that ended like that: "it is just not scary", and of
+ * what to do, "I'm all for a jump scare". What a visitor is shown when one
+ * of them reaches the seat is now THE FACE:
+ *
+ *   0.0   the lights go out, all of them, and every sound stops.
+ *   0.35  it is there, a few steps off, bent over the seat with its arms
+ *         out, and it is shrieking.
+ *   0.6   dark.
+ *   0.78  nearer.
+ *   1.02  dark.
+ *   1.2   its face, in the visitor's own, for half a second.
+ *   1.72  black, and silence.
+ *
+ * IT IS NEVER SEEN TO MOVE. Each time the light comes back it is somewhere
+ * new, and it got there in the dark, which is the only way anything in
+ * these woods has ever been seen to come. Three flashes, never more than
+ * three in a second (PRD 12). A visitor who asks for less motion is shown
+ * none of it: the lights go, and the picture stays dark.
+ *
+ * IT IS THE LOSS, AND IT IS ALSO THE GRAB. The first of them to reach the
+ * seat does not end the night (config `scare.grab`, night.js): the same
+ * face, and then the lights come back on a camp with nobody in it. So a
+ * visitor has seen what the end looks like before it is the end.
+ *
  * MORNING. They do not leave (PRD 4.6). The light comes up from the gray
  * the night ended in to plain day, and they are standing in the camp where
  * the first light found them, some within arm's reach. The visitor keeps
@@ -36,7 +61,8 @@
  * few seconds or sooner on a press. Nothing moves in it: daylight is light.
  */
 
-import { aimDirection, torchPlace } from './light.min.js';
+import { aimDirection, torchPlace, figurePoints } from './light.min.js';
+import { faceIn } from './carving.min.js';
 
 const DEG = Math.PI / 180;
 
@@ -69,6 +95,122 @@ export function lossAt(t, E, { glimpse = true } = {}) {
         knock: t >= E.knock,
         veil: glimpse ? t >= E.black : !lights,
         card: t >= E.card
+    };
+}
+
+/**
+ * THE FACE, `t` seconds after one of them reached the seat. `E` is the
+ * config's `ending.face`. `glimpse` is whether this visitor is shown it,
+ * and `over` whether the night is (the loss) or it is thrown off (a grab).
+ * Returns:
+ *   quiet   every sound of the night is stopped (always)
+ *   frame   which of its frames is lit this moment, or -1 for the dark
+ *   stage   which frame the thing should be standing in by now: the next
+ *           to be lit, so it is always put there in the dark
+ *   torch   the share of its strength the flashlight is at
+ *   shriek  it has begun to be heard
+ *   veil    the picture is black, or going to it
+ *   card    it is time for the card (a night that is over)
+ *   back    the lights are back (a night that is not)
+ */
+export function faceAt(t, E, { glimpse = true, over = true } = {}) {
+    const shown = Boolean(glimpse);
+    const frame = shown ? E.frames.findIndex((one) => t >= one.at && t < one.till) : -1;
+    const coming = E.frames.findIndex((one) => t < one.till);
+    const back = !over && t >= E.back;
+    return {
+        quiet: true,
+        frame,
+        stage: shown ? (coming < 0 ? E.frames.length - 1 : coming) : -1,
+        torch: frame >= 0 ? E.frames[frame].dim : 0,
+        shriek: t >= E.frames[0].at && t < E.black,
+        veil: !back && (shown ? t >= E.black : true),
+        card: Boolean(over) && t >= E.card,
+        back
+    };
+}
+
+/** How far the flashlight leans off the line of sight, `{ x, y }` in
+ *  radians to the right and up, to be on a thing `distance` meters straight
+ *  ahead of the eye. THE BEAM IS THE HAND'S, and the hand is beside and
+ *  below the eye: on anything a meter off, a beam along the line of sight
+ *  passes under it. */
+export function beamOnto(distance, C) {
+    const H = C.torch.hand;
+    const out = Math.max(0.05, distance + H.z);
+    return { x: Math.atan2(-H.x, out), y: Math.atan2(-H.y, out) };
+}
+
+/**
+ * ONE FRAME OF THE FACE, for where the view pointed when it reached the
+ * seat: `{ yaw, pitch, sway, zoom, dim, figure: { x, y, z, pose } }`. Its
+ * FACE is `range` meters out from the seat for each unit of its size (so
+ * every size of them is as big in the picture, and `dim`, the share of the
+ * flashlight's strength, grows with it), and `above` meters over the
+ * visitor's eye, in the frame's pose, and THE VIEW IS AIMED AT IT. `sway`
+ * puts the flashlight there too.
+ *
+ * ITS FACE IS THE MIDDLE OF WHAT IS CUT INTO THE MASK (carving.js
+ * `faceIn`): brow to open mouth, hollow to hollow, wherever the pose has
+ * tilted its head. Until the first stills were looked at it was the point
+ * the rule of light measures a head by, which is its brow: the nearest
+ * frame was a picture of its forehead with the mouth off the bottom, and
+ * on an upright phone, with its head over on one side, a third of the
+ * face was off the side. So it is STOOD A LITTLE TO ONE SIDE of the line
+ * of the view, by as much as its head is over, and its face is on it.
+ *
+ * IT HAS COME DOWN TO SOMEBODY SITTING. One of them is three meters tall,
+ * and stood on the ground over the seat its face is in the branches: the
+ * first stills of this were of its knees. So it is stood as much LOWER
+ * (`figure.y`, under the ground) as puts its face where the frame says,
+ * which is what crouching would do. Nothing in the carving bends at the
+ * knee, and nothing below its chest is in the light.
+ *
+ * The view is turned the least it takes for that ground to be somewhere a
+ * figure can stand, as `glimpseFrame` turns it, and the same way for every
+ * frame: it does not walk round the visitor between one flash and the next.
+ */
+export function faceFrame(view, C, size, frame) {
+    const E = C.ending.face;
+    const k = size > 0 ? size : 1;
+    const eye = C.seat.eyeHeight;
+    // WHERE IT STANDS FOR ITS FACE TO BE `range` OUT ON A LINE: how far
+    // off its feet are, and how far round from that line (it faces the
+    // seat from wherever it stands, and its face is in front of its feet
+    // and off to the side its head is over on).
+    const standFor = (one) => {
+        const face = faceIn(one.pose, C.figure.height * k);
+        const out = one.range * k;
+        const side = Math.max(-out, Math.min(out, face.side));
+        return { face, out, feet: face.fore + Math.sqrt(out * out - side * side), round: -Math.asin(side / out) };
+    };
+    const spot = (stand, line) => ({ x: Math.sin(line + stand.round) * stand.feet, z: -Math.cos(line + stand.round) * stand.feet });
+    // ONE TURN FOR ALL OF ITS FRAMES: the least that has it on ground it
+    // can stand on in every one of them.
+    const all = E.frames.map(standFor);
+    let yaw = view.yaw;
+    for (let i = 0; i <= 72; i++) {
+        const turn = Math.ceil(i / 2) * 5 * DEG * (i % 2 ? 1 : -1);
+        const line = view.yaw + turn + E.aside;
+        if (all.every((stand) => { const at = spot(stand, line); return standsAt(at.x, at.z, C); })) {
+            yaw = view.yaw + turn;
+            break;
+        }
+    }
+    const stand = standFor(frame);
+    // Never raised: one whose face is already lower than the frame says
+    // stands as it is, AND THE VIEW IS AIMED WHERE ITS FACE IS. (A small
+    // one, in the first frame, is not as tall as the frame is high: aimed
+    // by the frame, the view and the light went over its head.)
+    const lift = Math.min(0, eye + frame.above - stand.face.y);
+    const above = stand.face.y + lift - eye;
+    return {
+        yaw: yaw + E.aside,
+        pitch: Math.max(-C.seat.pitchDown, Math.min(C.seat.pitchUp, Math.atan2(above, stand.out))),
+        sway: beamOnto(Math.hypot(stand.out, above), C),
+        zoom: frame.zoom || 1,
+        dim: frame.dim * k,
+        figure: { ...spot(stand, yaw + E.aside), y: lift, pose: frame.pose }
     };
 }
 

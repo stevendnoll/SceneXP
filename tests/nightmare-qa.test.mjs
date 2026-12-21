@@ -70,9 +70,13 @@ describe('what an address asks for', () => {
             // is a minute away.
             play: {
                 stare: true, kinds: true, brands: true, tremor: true, hand: true, flares: true, storm: true,
-                calls: true, alarms: true, heart: true, shine: true, lean: true, lull: true
+                calls: true, alarms: true, heart: true, shine: true, lean: true, lull: true,
+                // The fright (2026-12-20).
+                falter: true, rush: true, grabs: true, burst: true, pieces: true
             },
-            ending: null, hold: false, act: null, flare: false, flash: false
+            ending: null, hold: false, act: null, flare: false, flash: false,
+            // And no one piece of it is the whole night.
+            scare: null
         });
         expect(Object.isFrozen(Q.NO_QA)).toBe(true);
         expect(Object.isFrozen(Q.NO_QA.play)).toBe(true);
@@ -91,7 +95,7 @@ describe('what an address asks for', () => {
         expect(asked).toEqual({
             proof: 1, yaw: -75, pitch: 12, fuel: 0.3, brightness: 1.5, torch: false, fill: false, shadows: false,
             stats: true, board: true, listen: 'headphones', seed: 47, lesson: false, level: null, clock: null,
-            play: Q.NO_QA.play, ending: null, hold: false, act: null, flare: false, flash: false
+            play: Q.NO_QA.play, ending: null, hold: false, act: null, flare: false, flash: false, scare: null
         });
         // A seed is a whole number, and the lesson is on unless turned off.
         expect(Q.qaOptions('?seed=4.5', C).seed).toBe(null);
@@ -111,7 +115,10 @@ describe('what an address asks for', () => {
 
     test('A NIGHT WITH AND WITHOUT EACH THING A VISITOR CAN DO: one address apiece, and one for all of them', () => {
         // Steve compares a night with a thing against a night without it.
-        expect(Q.PLAY).toEqual(['stare', 'kinds', 'brands', 'tremor', 'hand', 'flares', 'storm', 'calls', 'alarms', 'heart', 'shine', 'lean', 'lull']);
+        expect(Q.PLAY).toEqual([
+            'stare', 'kinds', 'brands', 'tremor', 'hand', 'flares', 'storm', 'calls', 'alarms', 'heart', 'shine', 'lean', 'lull',
+            'falter', 'rush', 'grabs', 'burst', 'pieces'
+        ]);
         expect(Q.PLAY.slice().sort()).toEqual(Object.keys(C.play).sort());
         for (const name of Q.PLAY) {
             const asked = Q.qaOptions(`?${name}=off`, C).play;
@@ -122,9 +129,29 @@ describe('what an address asks for', () => {
         }
         expect(Q.qaOptions('?play=off', C).play).toEqual({
             stare: false, kinds: false, brands: false, tremor: false, hand: false, flares: false, storm: false,
-            calls: false, alarms: false, heart: false, shine: false, lean: false, lull: false
+            calls: false, alarms: false, heart: false, shine: false, lean: false, lull: false,
+            falter: false, rush: false, grabs: false, burst: false, pieces: false
         });
         expect(Q.qaOptions('?stare=off&hand=off', C).play).toEqual({ ...C.play, stare: false, hand: false });
+    });
+
+    test('ONE PIECE OF THE FRIGHT, BY ITSELF AND SOON (?scare=): a night that is that piece, with no lesson in the way', () => {
+        expect(Q.SCARES).toEqual(['falter', 'blackout', 'silence', 'lure', 'grab']);
+        for (const name of Q.SCARES) {
+            const asked = Q.qaOptions(`?scare=${name}`, C);
+            expect(asked.scare).toBe(name);
+            expect(asked.lesson).toBe(false);
+            // Everything else is as a visitor has it.
+            expect(asked.play).toEqual(Q.NO_QA.play);
+        }
+        // A GRAB is asked for with no fire, so the first of them walks in.
+        expect(Q.qaOptions('?scare=grab', C).fuel).toBe(0);
+        expect(Q.qaOptions('?scare=blackout', C).fuel).toBe(null);
+        // A fire asked for by name is the fire it gets.
+        expect(Q.qaOptions('?scare=lure&fuel=0.4', C).fuel).toBe(0.4);
+        // And a thing that is no piece is nothing.
+        expect(Q.qaOptions('?scare=clown', C)).toEqual(Q.NO_QA);
+        expect(Q.qaOptions('?scare', C)).toEqual(Q.NO_QA);
     });
 
     test('AN ENDING CAN BE HELD, to be looked at, and only an ending can', () => {

@@ -105,6 +105,37 @@
  * light. A FLARE'S QUIET IS LEFT ALONE (`now.lull` is false for a while
  * after one): that quiet was paid for.
  *
+ * AND THEN STEVE PLAYED WHOLE NIGHTS OF THAT TOO (2026-12-20): "it is just
+ * not scary", "the same thing from start to finish". Every one of them came
+ * on at a walk and was only ever found standing still, far off. So, from
+ * that day (config `scare`), and none of it bending the rule at the top:
+ *
+ *   A RUN. One of them can be set RUNNING (`run`): the same steps, taken
+ *   one close on another. Each is still one step, in the dark, onto dark
+ *   ground, with its sound, and light stops it in the middle of a stride,
+ *   which is how it is then found. Three things set one running: a
+ *   flashlight that fails with the beam on it, every light going out
+ *   (night.js has both), and being LEFT IN THE DARK TOO LONG, which is
+ *   here (`scare.rush`): one inside eleven meters that no light has
+ *   touched for five seconds, with dark ground ahead of it, gathers itself
+ *   (that is heard) and comes at a run. A run stops short of the seat
+ *   (`rush.stop`), bent over it, and from there it comes on at a walk like
+ *   any other.
+ *
+ *   FOUND CLOSE (`found`). The flashlight landing on one inside a few
+ *   meters is an event of its own, which is the loudest sound there is.
+ *
+ *   BROKEN IN THE FIRELIGHT, IT GOES TO PIECES (`burst`). One that gave up
+ *   had to walk away, and one the fire also held could not: it stood in
+ *   the camp, done with, and the light did nothing to it. Steve had ruled
+ *   that out a week before ("visible - but non-interactable"). Now one
+ *   that has given up, with the flashlight on it and held by other light
+ *   as well, splits where it stands and is gone. It does not move.
+ *
+ *   A GRAB (`grabbed`). The step that lands within reach is the same step
+ *   it always was. What it is CALLED is the night's to say (`now.grab`):
+ *   the first of them is thrown off, and the night goes on (night.js).
+ *
  * AND TWO THINGS THAT ARE ONLY SEEN (TASKS N8). One whose step lands it
  * behind a trunk LOOKS ROUND IT (`leanFor`), and the light on it is asked
  * about where it leans, so a head put out into the beam is a step it does
@@ -140,6 +171,8 @@ export function createWatcher(id, at, seed, kind = 'tall') {
         // wearing it down this moment, and whether it has turned to go.
         will: 1,
         stared: false,
+        // The flashlight is on it and it is too far off to be worn down.
+        far: false,
         turned: false,
         // Whether it was a flare that sent it.
         driven: false,
@@ -151,7 +184,22 @@ export function createWatcher(id, at, seed, kind = 'tall') {
         // it has had to choose.
         lean: 0,
         // How brightly its eyes catch the light, 0 to 1.
-        shine: 0
+        shine: 0,
+        // RUNNING (config `scare`): the steps of a run still to take, the
+        // seconds between two of them, and how near the seat it ends.
+        run: 0,
+        runPace: 0,
+        runStop: 0,
+        // Whether it is one that runs when it is left alone, whether it
+        // has, this time out, and how long no light has held it.
+        runner: false,
+        rushed: false,
+        unlit: 0,
+        // Whether the flashlight is on it, for how long it has been, and
+        // when it may next be "found".
+        beamed: false,
+        beamedFor: 0,
+        foundAt: 0
     };
 }
 
@@ -370,7 +418,7 @@ export function roomAt(bearing, here, W) {
  * `tentClear` of one. The first still comes from behind, to one side of
  * the tent or the other, where turning round finds it.
  */
-export function arrivalFor(figure, others, C, woods, rng, lightOn, dark) {
+export function arrivalFor(figure, others, C, woods, rng, lightOn, dark, near = null) {
     const W = C.watch;
     const here = others.filter((other) => other !== figure && other.state !== 'waiting');
     const caller = figure.kind === 'caller';
@@ -381,8 +429,10 @@ export function arrivalFor(figure, others, C, woods, rng, lightOn, dark) {
     const tries = [];
     for (let i = 0; i < W.tries; i++) {
         const bearing = first ? Math.PI + (rng() * 2 - 1) * W.rear : (rng() * 2 - 1) * Math.PI;
-        // One that comes alone begins nearer than the rest (see the config).
-        const band = caller ? W.caller.from : (alone ? W.first : W.from);
+        // One that comes alone begins nearer than the rest (see the config),
+        // and one brought on for a piece of the night begins where that
+        // says (`near`, night.js).
+        const band = near || (caller ? W.caller.from : (alone ? W.first : W.from));
         const range = band[0] + rng() * (band[1] - band[0]);
         tries.push({ bearing, range, room: here.length ? roomAt(bearing, here, W) : 0 });
     }
@@ -494,6 +544,14 @@ function arrive(figure, now, K, W, events) {
     figure.will = 1;
     figure.stared = false;
     figure.turned = false;
+    figure.run = 0;
+    figure.rushed = false;
+    figure.unlit = 0;
+    figure.beamed = false;
+    figure.beamedFor = 0;
+    // Whether this is one that runs, this time out. Drawn only on a night
+    // that has running in it, so a night without draws nothing more.
+    figure.runner = now.runners > 0 && K.runs !== false && figure.kind !== 'caller' && now.rng() < now.runners;
     if (figure.kind === 'caller') {
         figure.pose = W.caller.pose;
         figure.knockAt = now.time + W.caller.first;
@@ -533,17 +591,53 @@ function goBack(figure, figures, now, dt, C, woods, events) {
     events.push({ type: 'step', id: figure.id, kind: figure.kind, away: true, at: [figure.x, 0.05, figure.z] });
     if (rangeOf(figure) < S.back) return;
     // GONE, for a while. It comes again, whole, from somewhere else.
+    leave(figure, now.time + S.rest[0] + now.rng() * (S.rest[1] - S.rest[0]));
+    events.push({ type: 'gone', id: figure.id, kind: figure.kind, at: [figure.x, 0, figure.z] });
+}
+
+/**
+ * One of them is out of the woods, until `at` on the night's clock, and
+ * comes again then, whole: walked back past the trees, gone to pieces in
+ * the firelight, or thrown off the visitor (night.js).
+ */
+export function leave(figure, at) {
     figure.state = 'waiting';
-    figure.at = now.time + S.rest[0] + now.rng() * (S.rest[1] - S.rest[0]);
+    figure.at = at;
     figure.returns += 1;
     figure.will = 1;
+    figure.held = false;
+    figure.stared = false;
+    figure.far = false;
     figure.turned = false;
     figure.driven = false;
     figure.lean = 0;
     figure.shine = 0;
     figure.pose = 'stand';
     figure.leg = null;
-    events.push({ type: 'gone', id: figure.id, kind: figure.kind, at: [figure.x, 0, figure.z] });
+    figure.run = 0;
+    figure.beamed = false;
+    figure.beamedFor = 0;
+}
+
+/** One of them begins from `spot`, now, as any arrival does (a piece of
+ *  the night brings it on: night.js). Returns the events. */
+export function comeFrom(figure, spot, now, C) {
+    const events = [];
+    figure.x = spot.x;
+    figure.z = spot.z;
+    arrive(figure, now, kindOf(figure, C.watch), C.watch, events);
+    return events;
+}
+
+/** Set one of them running: `steps` of them (Infinity for as far as it
+ *  can), one every `pace` seconds, the first after `after`, and no nearer
+ *  the seat than `stop`. Nothing happens here: each step is its own, and
+ *  is taken under every rule there is (`stepWatchers`). */
+export function setRunning(figure, steps, pace, stop, after = 0) {
+    figure.run = steps;
+    figure.runPace = pace;
+    figure.runStop = stop;
+    figure.timer = after;
 }
 
 /**
@@ -638,18 +732,31 @@ function call(figure, figures, now, C, events) {
  *   stopAt     how near the seat a step may land: the grace's distance, or
  *              as near as a body stands (`watch.touch`)
  *   nerve      the share of its nerve a figure has at this point (1)
+ *   rush       the config's `scare.rush` at a moment one of them may
+ *              begin a run of its own, or nothing
+ *   runners    the chance that one arriving is the kind that does, or 0
+ *   find       the config's `scare.find`, or nothing
+ *   restOn     (spot) => the light on it that is NOT the flashlight's, on
+ *              a night where one broken in the firelight goes to pieces
+ *   grab       whether one that reaches the seat is thrown off this time
  *   rng        the night's seeded random source
  * Returns the events: `arrived`, `held`, `released`, `step` (with `away`
  * for one that is going back), `breath`, `broke`, `turned`, `gone`, `call`
  * and `caught`, each with the figure's `id`, its `kind`, and its place
- * `at` as `[x, y, z]`. A `held` also says whether the flashlight alone
+ * `at` as `[x, y, z]`. And, from 2026-12-20: `found` (the flashlight has
+ * landed on one close by, with its `range`), `rush` (one has gathered
+ * itself to run), `burst`, and `grabbed` in a `caught`'s place. A step of a
+ * run says so (`run`). A `held` also says whether the flashlight alone
  * would have caught it (`beam`) and how far off it stands (`range`), which
  * is what one found close is heard by (sound.js). A `caught` is the last
- * event there is: nothing moves after it.
+ * event there is: nothing moves after it, and nor does it after a `grabbed`.
  */
 export function stepWatchers(figures, now, dt, C, woods) {
     const W = C.watch;
     const S = W.stare;
+    const R = now.rush || null;
+    // Where a run turns into a lunge is the config's, whoever set it going.
+    const lungeAt = C.scare ? C.scare.rush.lunge : 0;
     const events = [];
     const nerve = now.nerve === undefined ? 1 : now.nerve;
     const staring = Boolean(now.stare && now.beamOn && S);
@@ -680,6 +787,17 @@ export function stepWatchers(figures, now, dt, C, woods) {
         }
         const level = now.lightOn(figure);
         const free = now.dark(level);
+        // The flashlight's own light on it, asked once.
+        const beamed = Boolean(now.beamOn) && !now.dark(now.beamOn(figure));
+        // FOUND CLOSE: the flashlight has this moment landed on one inside
+        // a few meters. Once, and not again for a while.
+        if (beamed && !figure.beamed && now.find && range < now.find.within && now.time >= figure.foundAt) {
+            figure.foundAt = now.time + now.find.again;
+            events.push({ type: 'found', id: figure.id, kind: figure.kind, range, at: [figure.x, high, figure.z] });
+        }
+        figure.beamedFor = beamed ? figure.beamedFor + dt : 0;
+        figure.beamed = beamed;
+        figure.unlit = free ? figure.unlit + dt : 0;
         // ITS EYES, a little behind the light, so they come up and go out
         // and never blink.
         if (now.shineOn) {
@@ -688,8 +806,16 @@ export function stepWatchers(figures, now, dt, C, woods) {
         }
         // THE STARE. The flashlight alone must be holding it, and then all
         // the light on it counts: one at the fire's edge goes quicker.
+        // AND IT MUST BE NEAR ENOUGH (`stare.reach`, 2026-12-20). Farther
+        // off the flashlight holds it and does no more, so none of them is
+        // sent away as a pale mark among the trees: each has to be let in
+        // to where it is big. (One that stands off and knocks never comes
+        // in, so the light reaches it where it stands.)
         const coming = figure.state === 'coming';
-        const stared = staring && coming && !now.dark(now.beamOn(figure));
+        const reached = !S || !S.reach || range <= S.reach || figure.kind === 'caller';
+        const stared = staring && coming && beamed && reached;
+        // Lit by the flashlight and too far off for it to matter.
+        figure.far = staring && coming && beamed && !reached;
         if (stared) {
             const gain = Math.min(S.most, level / C.light.hold);
             figure.will = Math.max(0, figure.will - dt * gain / (S.seconds * K.will));
@@ -702,9 +828,20 @@ export function stepWatchers(figures, now, dt, C, woods) {
             figure.will = Math.min(1, figure.will + dt / S.recover);
         }
         figure.stared = stared && figure.state === 'coming';
+        // BROKEN IN THE FIRELIGHT, IT GOES TO PIECES. It has given up, the
+        // flashlight is on it, and other light holds it as well, so it
+        // could never have walked away. Nothing of it moves: it is there,
+        // and then it is not.
+        if (now.restOn && figure.state === 'going' && !figure.driven && beamed && !now.dark(now.restOn(figure))) {
+            events.push({ type: 'burst', id: figure.id, kind: figure.kind, at: [figure.x, high, figure.z] });
+            leave(figure, now.time + S.rest[0] + now.rng() * (S.rest[1] - S.rest[0]));
+            continue;
+        }
         if (!free) {
             // HELD. Nothing below this line happens to it: no timer runs,
             // no pose changes, no step is taken.
+            // A run ends where the light finds it.
+            figure.run = 0;
             if (!figure.held) {
                 figure.held = true;
                 // Its nerve goes, once, as the light lands.
@@ -713,7 +850,7 @@ export function stepWatchers(figures, now, dt, C, woods) {
                     type: 'held', id: figure.id, kind: figure.kind, at: [figure.x, high, figure.z],
                     // Whether it was the flashlight that found it, and how
                     // far off it stands.
-                    beam: Boolean(now.beamOn) && !now.dark(now.beamOn(figure)), range
+                    beam: beamed, range
                 });
             }
             continue;
@@ -721,6 +858,45 @@ export function stepWatchers(figures, now, dt, C, woods) {
         if (figure.held) {
             figure.held = false;
             events.push({ type: 'released', id: figure.id, kind: figure.kind, at: [figure.x, 0, figure.z] });
+        }
+        // RUNNING. It has been set going (`setRunning`), and nothing but
+        // light, the place itself or the end of its run stops it: not its
+        // nerve, and not a sound somebody else has just made. EVERY STEP OF
+        // A RUN IS A STEP: one step's length, in the dark, onto dark
+        // ground, with its sound.
+        if (figure.run > 0 && figure.state === 'coming') {
+            figure.timer -= dt;
+            if (figure.timer > 0) continue;
+            const stop = Math.max(now.stopAt, figure.runStop);
+            const footing = footingFor(figure, figures, C, woods, stop);
+            const darkAt = (pose) => now.dark(now.lightOn({ ...footing, size: figure.size, pose }));
+            if (!footing || !darkAt('stand')) {
+                // As far as it goes. It stands as it was caught, and comes
+                // on from here at a walk.
+                figure.run = 0;
+                figure.timer = now.stepEvery * K.pace;
+                continue;
+            }
+            figure.x = footing.x;
+            figure.z = footing.z;
+            figure.steps += 1;
+            figure.leg = figure.leg === 'left' ? 'right' : 'left';
+            // Close, it is bent over the seat with its arms out. Never into
+            // light it is not standing in.
+            const pose = rangeOf(figure) < lungeAt ? 'lunge' : 'run';
+            figure.pose = darkAt(pose) ? pose : 'stand';
+            figure.run -= 1;
+            // ONE KNOCK, ONE STEP, FOR ONE THAT IS RUNNING TOO. With the
+            // fire drawn down by a knock, ground is dark that the fire was
+            // holding, and a run across it would be a run through the
+            // light. (It was: the first whole night played by ear had one
+            // of them run five steps into the firelight on one knock, and
+            // stand two meters behind the seat without a sound.) So that
+            // step was the one a knock gives, and its run is over.
+            if (now.drawnFor > 0) figure.run = 0;
+            figure.timer = figure.run > 0 ? figure.runPace : Math.max(now.stepEvery * K.pace, now.drawnFor || 0);
+            events.push({ type: 'step', id: figure.id, kind: figure.kind, run: true, at: [figure.x, 0.05, figure.z] });
+            continue;
         }
         if (figure.nerve > 0) {
             figure.nerve -= dt;
@@ -736,6 +912,21 @@ export function stepWatchers(figures, now, dt, C, woods) {
         if (figure.kind === 'caller') {
             call(figure, figures, now, C, events);
             continue;
+        }
+        // LEFT IN THE DARK TOO LONG, IT RUNS (config `scare.rush`). Only one
+        // that is that kind, once each time it comes, and only with dark
+        // ground to run onto. It gathers itself first, and that is heard.
+        if (R && figure.runner && !figure.rushed && range < R.within && figure.unlit >= R.after) {
+            const stop = Math.max(now.stopAt, R.stop);
+            const footing = footingFor(figure, figures, C, woods, stop);
+            if (footing && now.dark(now.lightOn({ ...footing, size: figure.size }))) {
+                figure.rushed = true;
+                setRunning(figure, Infinity, R.pace, R.stop, R.windup);
+                events.push({ type: 'rush', id: figure.id, kind: figure.kind, at: [figure.x, high, figure.z] });
+                continue;
+            }
+            // Nowhere to run to. It is asked again in a moment.
+            figure.unlit = R.after - 1;
         }
         figure.timer -= dt;
         if (figure.timer > 0) continue;
@@ -767,9 +958,11 @@ export function stepWatchers(figures, now, dt, C, woods) {
         // down waits until it is back, however quick it is.
         figure.timer = Math.max(now.stepEvery * K.pace, now.drawnFor || 0);
         events.push({ type: 'step', id: figure.id, kind: figure.kind, at: [figure.x, 0.05, figure.z] });
-        // WITHIN REACH. That step was the last of the night.
+        // WITHIN REACH. That step was the last of the night, or the first
+        // of them to get this far is thrown off (`now.grab`, night.js).
+        // Nothing moves after either.
         if (rangeOf(figure) < C.figure.reach) {
-            events.push({ type: 'caught', id: figure.id, kind: figure.kind, at: [figure.x, high, figure.z] });
+            events.push({ type: now.grab ? 'grabbed' : 'caught', id: figure.id, kind: figure.kind, at: [figure.x, high, figure.z] });
             break;
         }
     }
