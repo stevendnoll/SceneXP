@@ -358,41 +358,57 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         seed: 8128,
         dust: { count: 600, mobile: 300, from: 1.2, to: 9.5, height: 3.2, drift: 0.16, rate: 0.08, size: 0.008 },
         moths: { beam: 6, fire: 3, near: 1.4, far: 5, flutter: 0.2, rate: 2.6, size: 0.013, glow: 0.7, orbit: [0.5, 1.1], lift: [0.6, 1.5] },
-        // BATS (2026-12-21, Steve: "Could we add some bats flying around
-        // the sky at night?"). A few of them over the clearing from dusk
-        // to first light, each on its own ring round the camp that wanders
-        // in and out and up and down, so none of them goes the same way
-        // twice. They make no sound and mean nothing: nobody is ever where
-        // a bat is.
+        // BATS (2026-12-20, Steve: "Could we add some bats flying around
+        // the sky at night?"). A few of them in the treetops from dusk to
+        // first light, each on its own ring round the camp that wanders in
+        // and out and up and down, so none of them goes the same way twice.
+        // They make no sound and mean nothing: nobody is ever where a bat
+        // is.
         //
-        // EACH IS THE COLOR OF THE LIGHT WHERE IT FLIES, as a moth is: pale
-        // in the flashlight, orange low over the fire, red under a flare,
-        // and every one of them white for the length of a stroke of
-        // lightning. With no light on it, it is `night`.
+        // THEY KEEP TO THE TREETOPS, AND THEY ARE DARK (Steve's QA, the
+        // same day: "The close flying objects used to look like moths, now
+        // they look like white/light-colored bats. Ideally the bats would
+        // stay higher in the air and anything closer to the ground/fire
+        // should look more like a moth."). The first of them flew as low
+        // as a standing head and within four meters of the seat, through
+        // the flashlight and the firelight, and gave back most of the
+        // light on them: so what crossed the beam close to was a pale
+        // thing most of a meter wide, where a moth had been. Now none
+        // comes under `floor`, which is over the top of a level flashlight
+        // for twenty meters round, and the nearest of them is out past the
+        // fire's circle. THE AIR NEAR THE GROUND IS THE MOTHS' AGAIN. A bat
+        // is found by looking up, as a shape crossing the sky between the
+        // limbs, and with the flashlight turned up to one it is a dark
+        // brown thing and nothing like a moth.
         //
-        // TWO THINGS A STILL OF THE NIGHT FOUND (2026-12-21), neither of
-        // which a test had. They were first black where no light was, on a
-        // sky that is very nearly black: none of them was there. Then they
-        // were given to the scene's own lamps, as a trunk is: a flat wing
-        // ten meters out catches a level flashlight at a grazing angle and
-        // is lit a sixth as brightly as the trunk behind it, and seen from
-        // the seat it is edge on. So a bat is lit by how much light is
-        // where it is, whichever way its wings are, and it has a body.
+        // EACH TAKES THE COLOR OF THE LIGHT WHERE IT FLIES, as much of it
+        // as a dark thing gives back: brown in the flashlight, red under a
+        // flare, and every one of them shown at once, cold, for the length
+        // of a stroke of lightning. With no light on it, it is `night`.
+        //
+        // TWO THINGS A STILL OF THE NIGHT FOUND, neither of which a test
+        // had. They were first black where no light was, on a sky that is
+        // very nearly black: none of them was there. Then they were given
+        // to the scene's own lamps, as a trunk is: a flat wing catches a
+        // flashlight at a grazing angle and is lit a sixth as brightly as
+        // the trunk behind it, and seen from the seat it is edge on. So a
+        // bat is lit by how much light is where it is, whichever way its
+        // wings are, and it has a body.
         //   count, mobile   how many
-        //   range, height   how far out and how high each one's ring is.
-        //                   The lowest of them are in a level flashlight
-        //                   ten meters out, which reaches three and a half
-        //                   meters up there.
+        //   range, height   how far out and how high each one's ring is:
+        //                   from over the edge of the clearing to well in
+        //                   among the near trees, and from above their
+        //                   first forks to under their tops
         //   wander, swoop   how far in and out of it one goes, as a share
         //                   of its range, and up and down, of its height
-        //   floor           and never lower than this, over the seat's head
+        //   floor           and never lower than this
         //   speed           meters a second
         //   flap, beat      wingbeats a second, and how far a wing goes up
         //                   and down, in radians
         //   span, chord     one wing, tip to body, and front to back. THEY
         //                   ARE BIG ONES, most of a meter across: a bat of
-        //                   an ordinary size ten meters off was ten pixels
-        //                   of a still, a speck and not a bat.
+        //                   an ordinary size up there is a speck and not a
+        //                   bat.
         //   body            how deep its body is, top to bottom: what is
         //                   seen of one from the side with its wings level
         //   night           what one is with no light on it: a little paler
@@ -401,16 +417,16 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         //                   darker than dusk's sky, so on the welcome it is
         //                   a shape against the last of the light
         //   color           what one is made of: the share of a lamp's
-        //                   light it gives back. A brown thing, so in the
-        //                   flashlight it is a tan shape and not a white
-        //                   one, which read as a moth or a dove.
+        //                   light it gives back. A DARK brown thing. It was
+        //                   a tan, 0xb09a88, which in the flashlight was
+        //                   the palest thing in the picture.
         //   lit             the light one is fully lit by, in times the
         //                   light that holds a figure
         //   rain            the rain they will not fly in, 0 to 1
         bats: {
-            count: 11, mobile: 7, range: [3.6, 13], height: [2.9, 7], wander: 0.3, swoop: 0.3, floor: 2.3,
-            speed: [5, 7.5], flap: 7, beat: 0.95, span: 0.36, chord: 0.23, body: 0.12,
-            color: 0xb09a88, night: 0x12141b, lit: 1.5, rain: 0.25
+            count: 11, mobile: 7, range: [12, 26], height: [7.5, 10.5], wander: 0.25, swoop: 0.15, floor: 6,
+            speed: [6.5, 9.5], flap: 7, beat: 0.95, span: 0.44, chord: 0.27, body: 0.14,
+            color: 0x5f4b3c, night: 0x12141b, lit: 1.5, rain: 0.25
         },
         glow: { from: 1, full: 4 }
     },

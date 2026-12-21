@@ -817,8 +817,11 @@ async function drawShare(world) {
     const wide = [
         ...pictures(w, H),
         shoot(world, { ...up, dusk: 1 }, w, H),
-        shoot(world, { ...up, dusk: 0, fuel: 0.6 }, w, H),
-        shoot(world, { ...up, dusk: 0, fuel: 0.6, pitch: 30 * DEG }, w, H),
+        // AN ORDINARY VIEW, LEVEL, AT NIGHT: what flies in the beam and by
+        // the fire here is a moth, and no bat is in the light (Steve's QA,
+        // 2026-12-20: "the bats would stay higher in the air").
+        shoot(world, { ...up, dusk: 0, fuel: 0.6, pitch: 0 }, w, H),
+        shoot(world, { ...up, dusk: 0, fuel: 0.6, pitch: 22 * DEG }, w, H),
         shoot(world, { ...dawn, morning: 0.2, burning: [{ flame: 1, char: 0.3, left: 1 }, null] }, w, H),
         shoot(world, { ...dawn, morning: 0.45, burning: [{ flame: 1, char: 1, left: 0.7 }, { flame: 1, char: 0.4, left: 1 }] }, w, H),
         shoot(world, { ...dawn, morning: 1, burning: [{ flame: 0, char: 1, left: 0 }, { flame: 0.4, char: 1, left: 0.25 }] }, w, H)
@@ -839,7 +842,7 @@ async function drawShare(world) {
     const tw = 270;
     const th = 480;
     const fileTall = await writeSheet('share-tall.png', pictures(tw, th), tw, th, 6);
-    console.log(`share: a lost night's picture for a tall one, the tallest and a small one, with the shade and a bar for each line / a morning's picture for the same three / the bats at dusk, at night with the view up 16 degrees, and up 30 / a morning a fifth risen with the nearer one alight, at 0.45 with it going and the other alight, and full with the last of them going -> ${fileWide}`);
+    console.log(`share: a lost night's picture for a tall one, the tallest and a small one, with the shade and a bar for each line / a morning's picture for the same three / the bats at dusk, at night in a level view (none in the light), and with the view up 22 degrees / a morning a fifth risen with the nearer one alight, at 0.45 with it going and the other alight, and full with the last of them going -> ${fileWide}`);
     console.log(`share (upright): the same six pictures as a phone held upright makes them -> ${fileTall}`);
 }
 

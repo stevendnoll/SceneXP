@@ -370,7 +370,7 @@ describe('drawn', () => {
     });
 });
 
-describe('THE BATS (config `air.bats`, Steve 2026-12-21: "some bats flying around the sky at night")', () => {
+describe('THE BATS (config `air.bats`, Steve 2026-12-20: "some bats flying around the sky at night")', () => {
     const B = AIR.bats;
     const bats = A.batList(AIR);
     const moments = Array.from({ length: 400 }, (_, i) => i * 0.11);
@@ -394,7 +394,9 @@ describe('THE BATS (config `air.bats`, Steve 2026-12-21: "some bats flying aroun
         expect(new Set(bats.map((bat) => bat.turn)).size).toBe(2);
     });
 
-    test('ONE STAYS OVER THE CAMP AND OVER THE VISITOR\'S HEAD: inside its ring\'s reach, never lower than the floor, and never through the seat', () => {
+    test('THEY KEEP TO THE TREETOPS (Steve\'s QA, 2026-12-20: "the bats would stay higher in the air and anything closer to the ground/fire should look more like a moth"): never under the floor, never in a level flashlight for twenty meters round, never in the fire\'s light, and never where a moth is', () => {
+        // The most of a full fire's light any of them is ever in.
+        let warmest = 0;
         for (const bat of bats) {
             for (const t of moments) {
                 const at = A.batAt(bat, t, B);
@@ -403,12 +405,29 @@ describe('THE BATS (config `air.bats`, Steve 2026-12-21: "some bats flying aroun
                 expect(out).toBeGreaterThanOrEqual(bat.range * (1 - B.wander) - 1e-9);
                 expect(at.y).toBeGreaterThanOrEqual(B.floor);
                 expect(at.y).toBeLessThan(B.height[1] * (1 + B.swoop) + 0.3);
+                // THE FLASHLIGHT HELD LEVEL AND TURNED STRAIGHT TO IT, with
+                // the fire full: asked of the rule itself, which is what
+                // colors one. (The first of them flew through this inside
+                // four meters, pale, where a moth had been.)
+                const glow = A.batGlow(at, { yaw: Math.atan2(at.x, -at.z), pitch: 0, torch: true, fuel: 1 }, C);
+                if (out < 20) expect(glow.beam).toBe(0);
+                warmest = Math.max(warmest, glow.fire);
             }
         }
-        // The floor is over a seated head, and the nearest any of them
-        // comes is well clear of it.
-        expect(B.floor).toBeGreaterThan(C.seat.eyeHeight + 1);
-        expect(B.range[0] * (1 - B.wander)).toBeGreaterThan(2.5);
+        expect(warmest).toBeLessThan(0.05);
+        // The floor is over the top of that beam twenty meters out, with
+        // room to spare, and it is not so high that the rule above is idle.
+        const beamTop = C.seat.eyeHeight + C.torch.hand.y + Math.tan(C.torch.angle) * 20;
+        expect(B.floor).toBeGreaterThan(beamTop + 0.3);
+        expect(B.height[0] * (1 - B.swoop) - 0.25).toBeGreaterThanOrEqual(B.floor);
+        // The nearest any of them comes is out past the fire's circle with
+        // the fire full, measured from the seat.
+        expect(B.range[0] * (1 - B.wander)).toBeGreaterThan(Math.hypot(C.fire.at.x, C.fire.at.z) + C.fire.circle.most);
+        // WHAT FLIES LOW AND CLOSE IS A MOTH. The highest a moth goes round
+        // the fire is far under them, and the farthest one keeps down the
+        // beam is far inside them.
+        expect(B.floor).toBeGreaterThan(AIR.moths.lift[1] + AIR.moths.flutter + 3);
+        expect(B.range[0] * (1 - B.wander)).toBeGreaterThan(AIR.moths.far + 3);
         // And under the tops of the trees: it is among them, not over them.
         expect(B.height[1] * (1 + B.swoop)).toBeLessThan(C.woods.trunk.height[0]);
     });
@@ -557,7 +576,7 @@ describe('THE BATS (config `air.bats`, Steve 2026-12-21: "some bats flying aroun
             }
         });
 
-        test('EACH IS THE COLOR OF THE LIGHT WHERE IT FLIES, whichever way its wings are: `night` with none on it, tan in the flashlight for as long as it is there, and every one of them lit by a stroke of lightning', () => {
+        test('EACH IS THE COLOR OF THE LIGHT WHERE IT FLIES, whichever way its wings are: `night` with none on it, a dark brown in the flashlight for as long as it is there, and every one of them lit by a stroke of lightning', () => {
             const { mesh, bats: list } = air.bats;
             // Unlit by the scene: a flat wing catches a level flashlight
             // at a grazing angle, and would be a sixth as bright as a trunk.
@@ -580,9 +599,15 @@ describe('THE BATS (config `air.bats`, Steve 2026-12-21: "some bats flying aroun
             const made = new THREE.Color(B.color);
             const torch = new THREE.Color(C.torch.color);
             for (const part of ['r', 'g', 'b']) expect(lit[part]).toBeCloseTo(Math.min(1, unlit[part] + torch[part] * made[part] * glow.beam), 5);
-            expect(lit.r).toBeGreaterThan(unlit.r + 0.1);
-            // Tan, and not white: a white one read as a moth.
-            expect(lit.r).toBeLessThan(0.6);
+            // Plainly lit: many times what it is with no light on it.
+            expect(lit.r).toBeGreaterThan(unlit.r * 6);
+            // A DARK BROWN, AND NOT A PALE THING, with all the light on it
+            // that there is (Steve's QA, 2026-12-20: "now they look like
+            // white/light-colored bats". They were a tan that gave back
+            // 0.43 of the flashlight, and are a brown that gives back a
+            // quarter of that.)
+            expect(unlit.r + torch.r * made.r).toBeLessThan(0.15);
+            expect(lit.r).toBeLessThan(0.15);
             expect(lit.r).toBeGreaterThan(lit.b);
             // Both of its wings, and nobody else unless it is in the beam too.
             expect(colorOf(mesh, 1).getHex()).toBe(lit.getHex());
@@ -612,7 +637,7 @@ describe('THE BATS (config `air.bats`, Steve 2026-12-21: "some bats flying aroun
             const flash = new THREE.Color(C.flash.color);
             for (let i = 0; i < mesh.count; i++) {
                 const one = colorOf(mesh, i);
-                expect(one.r).toBeGreaterThan(unlit.r + 0.2);
+                expect(one.r).toBeGreaterThan(unlit.r * 6);
                 expect(one.b / one.r).toBeCloseTo((unlit.b + flash.b * made.b) / (unlit.r + flash.r * made.r), 4);
             }
             // Never brighter than a lamp is, with every lamp on it at once.
@@ -635,33 +660,34 @@ describe('THE BATS (config `air.bats`, Steve 2026-12-21: "some bats flying aroun
             expect(luminance(B.night)).toBeLessThan(night * 4);
             // At dusk the sky overhead is the night's, times dusk's gain.
             expect(luminance(B.night)).toBeLessThan(luminance(C.night.sky.zenith) * C.night.dusk.sky * 0.5);
-            // What it is made of gives back less than half the light on it,
-            // and is warm: more red in it than blue.
+            // What it is made of gives back little of the light on it, a
+            // dark thing, and yet enough to be found by a flashlight turned
+            // up to it. And it is warm: more red in it than blue.
             const made = new THREE.Color(B.color);
-            expect(luminance(B.color)).toBeLessThan(0.5);
-            expect(luminance(B.color)).toBeGreaterThan(0.15);
+            expect(luminance(B.color)).toBeLessThan(0.12);
+            expect(luminance(B.color)).toBeGreaterThan(0.04);
             expect(made.r).toBeGreaterThan(made.b * 1.3);
         });
 
-        test('THE LOWEST OF THEM FLY THROUGH A LEVEL FLASHLIGHT, and there are enough of them to be seen: one or more in an ordinary view at any moment', () => {
-            // How high a level beam reaches, ten meters out.
-            const reach = C.seat.eyeHeight + Math.tan(C.torch.angle) * 10;
-            const low = air.bats.bats.filter((bat) => bat.height * (1 - B.swoop) < reach);
-            expect(low.length).toBeGreaterThanOrEqual(2);
-            // In a quarter of the whole circle, over a long while.
+        test('HIGH AS THEY ARE, THERE ARE ENOUGH OF THEM IN THE PICTURE TO BE SEEN: two or more in an ordinary level view at most moments, under its top edge, and each big enough to be a shape', () => {
+            // In a quarter of the whole circle, over a long while, and no
+            // higher than the top of a view held level (a little inside
+            // half of the lens's `wideFov`).
+            const top = (C.lens.wideFov / 2 - 2) * DEG;
             let seen = 0;
             let frames = 0;
             for (let t = 0; t < 120; t += 0.25) {
                 frames += 1;
                 seen += air.bats.bats.filter((bat) => {
                     const at = A.batAt(bat, t, B);
-                    return Math.abs(Math.atan2(at.x, -at.z)) < Math.PI / 4;
+                    const up = Math.atan2(at.y - C.seat.eyeHeight, Math.hypot(at.x, at.z));
+                    return Math.abs(Math.atan2(at.x, -at.z)) < Math.PI / 4 && up < top;
                 }).length;
             }
-            expect(seen / frames).toBeGreaterThan(2);
-            // And a wing is big enough to be a shape ten meters off: more
-            // than a degree across, both wings.
-            expect(Math.atan2(B.span * 2, 10) / DEG).toBeGreaterThan(2);
+            expect(seen / frames).toBeGreaterThan(1.8);
+            // And one is big enough to be a shape at the middle of where
+            // they fly: more than two degrees across, both wings.
+            expect(Math.atan2(B.span * 2, (B.range[0] + B.range[1]) / 2) / DEG).toBeGreaterThan(2);
         });
     });
 });
