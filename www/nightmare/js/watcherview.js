@@ -218,7 +218,48 @@ export function createWatcherView(scene, config) {
         eyes.visible = levels.some((level) => level > 0);
     }
 
+    // One that is burning is drawn in a material of its own (pyre.js).
+    const burnt = [];
+    const ember = new THREE.Color(config.ending.won.burn.ember);
+    const ash = new THREE.Color(config.ending.won.burn.ash);
+
+    /**
+     * THE SUN ON THEM (pyre.js `burnAt`): `list` is one `{ char, left }`
+     * for each figure, in `place`'s order, or null for none of it. One
+     * that is burning goes from its own colors to black (`char`), glows
+     * like an ember on the way, and then thins to nothing (`left`).
+     * NOTHING OF IT MOVES. It casts no shadow once it is going.
+     */
+    function burn(list) {
+        meshes.forEach((mesh, i) => {
+            const one = list && i < standing ? list[i] : null;
+            if (!one || !(one.char > 0 || one.left < 1)) {
+                if (mesh.material !== material) {
+                    mesh.material = material;
+                    mesh.castShadow = true;
+                }
+                return;
+            }
+            if (!burnt[i]) {
+                burnt[i] = material.clone();
+                burnt[i].transparent = true;
+            }
+            const own = burnt[i];
+            const char = Math.max(0, Math.min(1, one.char));
+            const left = Math.max(0, Math.min(1, one.left));
+            own.color.setRGB(1, 1, 1).lerp(ash, char);
+            // Hottest half way to black.
+            own.emissive.copy(ember).multiplyScalar(Math.sin(char * Math.PI) * 0.55 * left);
+            own.opacity = left;
+            mesh.material = own;
+            mesh.castShadow = false;
+            mesh.visible = i < standing && left > 0.01;
+        });
+    }
+
     function place(list) {
+        // Whoever is placed is whole again.
+        burn(null);
         list.forEach((figure, i) => {
             const size = figure.size > 0 ? figure.size : 1;
             if (!meshes[i]) {
@@ -256,5 +297,5 @@ export function createWatcherView(scene, config) {
     }
 
     scene.add(group);
-    return { group, place, glint, setShine, material, eyes, shining: () => levels.slice(0, standing), count: () => standing };
+    return { group, place, glint, setShine, burn, material, eyes, shining: () => levels.slice(0, standing), count: () => standing };
 }

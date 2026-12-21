@@ -48,7 +48,9 @@
 .nm-ring.hidden,
 .nm-flares.hidden,
 .nm-flare.hidden,
-.nm-throw.hidden {
+.nm-throw.hidden,
+.nm-primary.hidden,
+.nm-quiet.hidden {
     display: none;
 }
 
@@ -362,6 +364,50 @@
     font-size: 0.9rem;
     line-height: 1.6;
     color: var(--nm-ember);
+}
+
+/* ---- The share card -------------------------------------------------------------
+   The picture of the night, and then the video (js/main.js puts a canvas
+   or a video in the stage). It is shown whole, never cropped, in as much
+   of the card as leaves the buttons on the screen. */
+.nm-share-stage {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    margin: 0 auto 0.6rem;
+    min-height: 3rem;
+}
+
+.nm-share-stage canvas,
+.nm-share-stage video {
+    display: block;
+    max-width: 100%;
+    max-height: min(42vh, 24rem);
+    width: auto;
+    height: auto;
+    background: #000;
+    border: 1px solid var(--nm-hairline);
+    border-radius: 3px;
+}
+
+/* A video being made for a visitor who asks for less motion is recorded
+   and not watched: it is laid over the picture, unseen. */
+.nm-share-stage canvas.is-unseen {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.nm-share-actions {
+    margin-top: 0.9rem;
+}
+
+/* Nothing to press while a video is being made of it. */
+.nm-primary:disabled,
+.nm-quiet:disabled {
+    opacity: 0.45;
+    cursor: default;
 }
 
 /* A result is a sentence, so it is set smaller than a title. */

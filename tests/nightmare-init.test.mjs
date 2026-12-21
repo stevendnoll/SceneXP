@@ -504,11 +504,14 @@ describe('the page', () => {
         expect(html).toContain(`${BASE}assets/og-nightmare.jpg?v=1`);
     });
 
-    test('it loads nothing from anywhere else, and needs no media policy', () => {
+    test('it loads nothing from anywhere else, and its one media policy is for a video it made itself', () => {
         const policy = /http-equiv="Content-Security-Policy"\s+content="([^"]+)"/.exec(html)[1];
         expect(policy).toContain("default-src 'self'");
         expect(policy).toContain("script-src 'self'");
-        expect(policy).not.toContain('media-src');
+        // (It needed no media policy until 2026-12-21: the share card plays
+        // back the video it has just recorded, from memory, as Derby Day's
+        // does. The whole of the policy is held further down.)
+        expect(policy).toContain("media-src 'self' blob:");
         expect(policy).not.toMatch(/https?:|unsafe/);
     });
 
@@ -787,7 +790,7 @@ describe('the page', () => {
 
     test('THE END CARD has one filled button, to try again, and its result is the card\'s name', () => {
         const from = html.indexOf('<div id="end-card"');
-        const card = html.slice(from, html.indexOf('<script', from));
+        const card = html.slice(from, html.indexOf('<div id="share-card"', from));
         const buttons = [...card.matchAll(/<button id="([\w-]+)" class="(nm-\w+)" type="button">([^<]+)<\/button>/g)].map((m) => [m[1], m[2], m[3]]);
         expect(buttons).toEqual([
             ['again-btn', 'nm-primary', 'Try again'],
@@ -795,8 +798,47 @@ describe('the page', () => {
             ['end-level-btn', 'nm-quiet', 'Change difficulty']
         ]);
         expect(card).toMatch(/<h2 id="end-title" class="nm-title nm-result">/);
-        expect(card).toContain('<p id="end-share-status" class="nm-help" role="status" aria-live="polite"></p>');
         expect(card).toContain('<p id="end-best" class="nm-best hidden"></p>');
+    });
+
+    test('THE SHARE CARD (2026-12-21) is a dialog of its own, opened by the end card\'s Share: a picture, a video, the link, and Done, with one of them filled and nothing uploaded', () => {
+        const end = html.indexOf('<div id="end-card"');
+        // The end card's own slice stops where this one starts.
+        const from = html.indexOf('<div id="share-card"');
+        expect(from).toBeGreaterThan(end);
+        const card = html.slice(from, html.indexOf('<script', from));
+        expect(html.slice(from, from + 220)).toMatch(/class="nm-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="share-title" aria-describedby="share-progress"/);
+        const buttons = [...card.matchAll(/<button id="([\w-]+)" class="(nm-\w+)" type="button">([^<]+)<\/button>/g)].map((m) => [m[1], m[2], m[3]]);
+        expect(buttons).toEqual([
+            ['share-picture-btn', 'nm-primary', 'Share picture'],
+            ['share-video-btn', 'nm-quiet', 'Make a video'],
+            ['share-link-btn', 'nm-quiet', 'Share link'],
+            ['share-done-btn', 'nm-quiet', 'Done']
+        ]);
+        expect(card).toContain('<h2 id="share-title" class="nm-title nm-result">Share your night</h2>');
+        // Where the picture and the video are put, empty until the script fills it.
+        expect(card).toContain('<div id="share-stage" class="nm-share-stage"></div>');
+        // What is said aloud is said INSIDE the dialog, and the countdown
+        // of a video being made is not a live region: a line a second.
+        expect(card).toContain('<p id="share-status" class="nm-help" role="status" aria-live="polite"></p>');
+        expect(card).toMatch(/<p id="share-progress" class="nm-help">[^<]+<\/p>/);
+        expect(card).toContain('Made on this device. Nothing is uploaded.');
+        // No picture or video is in the page before the script makes one.
+        expect(card).not.toMatch(/<img|<video|<canvas/);
+    });
+
+    test('THE PAGE\'S POLICY lets a video be played from memory and nothing else new: `blob:` for media only, and every other source the page\'s own', () => {
+        const policy = html.match(/<meta http-equiv="Content-Security-Policy"\s+content="([^"]+)"/)[1];
+        const rules = Object.fromEntries(policy.split(';').map((rule) => rule.trim().split(/\s+/)).map(([name, ...sources]) => [name, sources]));
+        expect(rules['media-src']).toEqual(["'self'", 'blob:']);
+        // `blob:` nowhere else, and nothing from anybody else's server.
+        for (const [name, sources] of Object.entries(rules)) {
+            if (name !== 'media-src') expect(sources).not.toContain('blob:');
+            for (const source of sources) expect(["'self'", "'none'", 'data:', 'blob:']).toContain(source);
+        }
+        expect(rules['script-src']).toEqual(["'self'"]);
+        expect(rules['connect-src']).toEqual(["'self'"]);
+        expect(rules['img-src']).toEqual(["'self'", 'data:']);
     });
 
     // Steve, 2026-12-13: "could we have a little round progress bar",

@@ -105,7 +105,7 @@ export function fillReverb(channels, rate, R, seconds, rng = Math.random) {
  * and navigator, read when a way to listen is first chosen.
  *
  * Returns { mode, isOn, setMode, wake, play, bed, listen, setVolume,
- * silence, cut, state, dispose }.
+ * silence, cut, tape, isTaping, hears, state, dispose }.
  */
 export function createAudio(S, {
     mobile = false,
@@ -126,6 +126,13 @@ export function createAudio(S, {
     // The visitor's volume, a share of the mix's own level (settings).
     let volume = 1;
     let master = null;
+    // What the master is fed: the limiter, or the mix where there is none.
+    let fed = null;
+    // THE TAPE (`tape`): a second way out of the mix, taken BEFORE the
+    // master, so it carries the night whatever the speakers are doing.
+    let tap = null;
+    let tapOut = null;
+    let taping = false;
     let mix = null;
     let send = null;
     let noise = null;
@@ -145,7 +152,9 @@ export function createAudio(S, {
     const cap = mobile ? S.mobileCap : S.cap;
     const placedCap = mobile ? S.mobilePlaced : S.placed;
 
-    const level = () => levelOf({ on: mode !== 'none', held, over }, S.master * volume);
+    // A NIGHT THAT IS OVER IS HEARD AGAIN WHILE IT IS TAPED (`tape`): the
+    // video of it is being made, and a visitor with sound on hears it made.
+    const level = () => levelOf({ on: mode !== 'none', held, over: over && !taping }, S.master * volume);
 
     /** How much of white noise's power this filter passes, remembered. */
     function shareOf(type, hz, q) {
@@ -243,8 +252,10 @@ export function createAudio(S, {
                 limiter.release.value = L.release;
                 mix.connect(limiter);
                 limiter.connect(master);
+                fed = limiter;
             } else {
                 mix.connect(master);
+                fed = mix;
             }
             for (const name of ['visitor', 'figures', 'world', 'bed']) {
                 buses[name] = ctx.createGain();
@@ -465,9 +476,14 @@ export function createAudio(S, {
             return;
         }
         glide(master.gain, 0, tau);
+        // A night being taped is awake, however silent the speakers are.
+        if (taping) {
+            if (ctx.state !== 'running' && ctx.resume) quietly(ctx.resume());
+            return;
+        }
         sleepTimer = timers.set(() => {
             sleepTimer = null;
-            if (ctx && level() === 0 && ctx.suspend) quietly(ctx.suspend());
+            if (ctx && level() === 0 && !taping && ctx.suspend) quietly(ctx.suspend());
         }, S.sleepAfter * 1000);
     }
 
@@ -617,9 +633,11 @@ export function createAudio(S, {
         },
 
         /** Play sound.js's cues. Nothing while silent: a cue in a muted
-         *  night is not saved for later. Returns how many were played. */
+         *  night is not saved for later. (A night being taped is not
+         *  silent, whatever the speakers are doing.) Returns how many were
+         *  played. */
         play(cues) {
-            if (!ctx || level() === 0 || !cues || !cues.length) return 0;
+            if (!ctx || (level() === 0 && !taping) || !cues || !cues.length) return 0;
             const now = ctx.currentTime;
             live = live.filter((one) => one.end > now);
             let count = 0;
@@ -707,11 +725,59 @@ export function createAudio(S, {
             apply(fading ? S.overFade : S.fade);
         },
 
+        /**
+         * THE NIGHT, TAPED, for a video of it (postcard.js, main.js). Turned
+         * on, it returns a MediaStream carrying everything the night
+         * sounds like from here on, or null where a browser has none to
+         * give. Turned off, the tape stops.
+         *
+         * IT IS TAKEN BEFORE THE MASTER, at the mix's own level, so the
+         * video sounds the same whatever the visitor's volume is, AND A
+         * VISITOR WHO CHOSE NO SOUND STILL GETS A VIDEO WITH SOUND IN IT:
+         * their speakers stay silent (the master is theirs) and the tape
+         * is not. For them this is the first time a context is made, which
+         * a browser allows because making a video is a press.
+         */
+        tape(on) {
+            if (!on) {
+                taping = false;
+                if (tap && ctx) glide(tap.gain, 0, 0.02);
+                apply();
+                return null;
+            }
+            if (!ctx && !failed) build();
+            if (!ctx || !ctx.createMediaStreamDestination) return null;
+            if (!tap) {
+                try {
+                    tapOut = ctx.createMediaStreamDestination();
+                    tap = ctx.createGain();
+                    tap.gain.value = 0;
+                    fed.connect(tap);
+                    tap.connect(tapOut);
+                } catch (e) {
+                    tap = null;
+                    tapOut = null;
+                    return null;
+                }
+            }
+            taping = true;
+            glide(tap.gain, S.master, 0.02);
+            apply();
+            return tapOut.stream || null;
+        },
+
+        /** Whether the night is being taped. */
+        isTaping: () => taping,
+
+        /** Whether anything asked for will be heard by somebody: the
+         *  visitor, or the tape. */
+        hears: () => mode !== 'none' || taping,
+
         state() {
             const now = ctx ? ctx.currentTime : 0;
             const sounding = ctx ? live.filter((one) => one.end > now) : [];
             return {
-                mode, on: mode !== 'none', built: Boolean(ctx), failed, held, over, level: level(), volume,
+                mode, on: mode !== 'none', built: Boolean(ctx), failed, held, over, taping, level: level(), volume,
                 bed: bedSent ? { ...bedSent } : null,
                 fire: bedParts ? bedParts.fire.kind : null,
                 running: ctx ? ctx.state : null,
@@ -727,6 +793,9 @@ export function createAudio(S, {
             ctx = null;
             bedParts = null;
             live = [];
+            tap = null;
+            tapOut = null;
+            taping = false;
         }
     };
 }

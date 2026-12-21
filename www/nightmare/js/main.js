@@ -125,6 +125,8 @@ import { flareRefusal } from './flares.min.js';
 import { partsOf, createGusts, stepGusts } from './weather.min.js';
 import { refusal } from './brands.min.js';
 import { lossAt, morningAt, faceAt, faceFrame } from './finale.min.js';
+import { burnAt, burnOrder, sparksBy } from './pyre.min.js';
+import { createPyreView } from './pyreview.min.js';
 import { createAudio } from './audio.min.js';
 import { cueOf, nextPop, hear, createHearing, heartOf } from './sound.min.js';
 import {
@@ -137,8 +139,11 @@ import { createCues, stepCues, bearingFrom } from './cues.min.js';
 import { nearestOf } from './watchers.min.js';
 import { createHud } from './hud.min.js';
 import { createStore, LEVELS } from './store.min.js';
-import { clockWords, hourWords, resultOf, endWords, pauseWords, welcomeWords, outThere } from './ending.min.js';
+import { clockWords, hourWords, resultOf, endWords, pauseWords, welcomeWords, outThere, fill } from './ending.min.js';
 import { installShare } from '../../shared/js/share-1.0.0.min.js';
+import { canRecord, pickMime, extensionOf, startRecording } from '../../shared/js/recorder-1.0.0.min.js';
+import { shareFile, canShareFiles, saveFile } from '../../shared/js/sharefile-1.0.0.min.js';
+import { sizeFor, cardWords, seenWords, secondsWords, fileName, clipPlan, clipAt, secondsLeft, drawCard } from './postcard.min.js';
 
 const DEG = Math.PI / 180;
 const el = {};
@@ -148,7 +153,8 @@ const state = {
     // card). On a local address holding a proof frame or the sound board it
     // is 'looking'.
     phase: 'loading',
-    // The card that is up ('welcome', 'pause', 'settings', 'help', 'end')
+    // The card that is up ('welcome', 'pause', 'settings', 'help', 'end',
+    // 'share')
     // or null, and the card that the settings or the help go back to.
     card: null,
     back: null,
@@ -211,6 +217,18 @@ const state = {
     // flashlight has been on one of them too far off to be worn down.
     shakeAt: -Infinity,
     shake: 0,
+    // A morning's fires (pyre.js): who is burning, and how far along.
+    pyre: null,
+    // How many of the bats are asked out, 0 to 1 (air.js `batsOut`).
+    bats: 0,
+    // THE NIGHT, HANDED ON (the share card, postcard.js). `shared` is what
+    // has been made of this night to hand on: `{ words, size, canvas, blob,
+    // wait, name, url, mime, video, clip }`, the picture and then the video
+    // (`clip`: `{ blob, url, name, seconds, sound }`). `clip` here is a
+    // video being made this moment: its plan, its clock, its canvas, the
+    // recorder, and the stage as the night left it, to be put back.
+    shared: null,
+    clip: null,
     staredFor: 0
 };
 let qa = NO_QA;
@@ -223,6 +241,7 @@ let fireView = null;
 // What rises off it, and is thrown up by a log or a stick (emberview.js),
 // and everything else in the camp (campview.js).
 let emberView = null;
+let pyreView = null;
 let campView = null;
 let brandView = null;
 let handView = null;
@@ -308,6 +327,12 @@ function syncSilence() {
     });
 }
 
+/** Whether anything asked for will be heard by somebody: the visitor, or
+ *  the tape of a video being made of the night (audio.js `tape`). */
+function hears() {
+    return Boolean(audio) && audio.hears();
+}
+
 /** Whether this is the silence of a night just lost: the bed stopped at
  *  once, and nothing of the night's left to sound. */
 function lostQuiet() {
@@ -320,7 +345,8 @@ const CARDS = [
     ['pause', 'pause-card', 'resume-btn'],
     ['settings', 'settings-card', 'settings-done-btn'],
     ['help', 'help-card', 'help-done-btn'],
-    ['end', 'end-card', 'again-btn']
+    ['end', 'end-card', 'again-btn'],
+    ['share', 'share-card', 'share-picture-btn']
 ];
 
 /** The two cards opened from another and closed back to it. */
@@ -330,8 +356,8 @@ const SIDE_CARDS = ['settings', 'help'];
  *  none at all. */
 const SOUNDS = ['speakers', 'headphones', 'none'];
 
-/** Show one card, or none: 'welcome', 'pause', 'settings', 'help', 'end' or
- *  null.
+/** Show one card, or none: 'welcome', 'pause', 'settings', 'help', 'end',
+ *  'share' or null.
  *  `focus` is the id of the control to be put on, when it is not the card's
  *  own first. */
 function showCard(name, focus = null) {
@@ -412,6 +438,9 @@ function applyFrame(frame) {
     stage.setFill(qa.fill);
     stage.setDusk(frame.dusk || 0);
     stage.setMorning(0);
+    // Nobody is burning in a frame that is put up (pyre.js).
+    state.pyre = null;
+    if (pyreView) pyreView.clear();
     watchers.place(frame.figures);
     watchers.glint(null);
 }
@@ -458,7 +487,10 @@ function lightNow() {
         fuel: staged.fuel,
         dip: board.drawn,
         flare: staged.flare,
-        sky: staged.flash ? rules.flash.level : 0
+        sky: staged.flash ? rules.flash.level : 0,
+        // A frame of its face has the beam leaned onto it (the share's
+        // picture, finale.js `faceFrame`).
+        ...(staged.sway ? { sway: staged.sway } : {})
     };
 }
 
@@ -800,6 +832,8 @@ function holdLights(view) {
 /** Begin a night from the top: dusk, and the lesson for a visitor who has
  *  not had it. */
 function startNight() {
+    // Whatever was made of the last night to hand on goes with it.
+    releaseShare();
     // This night's seed, and a new one for the night after it.
     const seed = state.nextSeed;
     state.nextSeed = freshSeed();
@@ -928,7 +962,11 @@ function endNight() {
         // is not shown to one who asks for less motion: for them the
         // picture fades instead, from the moment the lights go.
         look.reset();
-        state.loss = { glimpse: !state.still, out: false, knocked: false, at: night.caught ? night.caught.at : [0, 0, 0] };
+        state.loss = {
+            glimpse: !state.still, out: false, knocked: false, at: night.caught ? night.caught.at : [0, 0, 0],
+            // Where the visitor was looking, for a video of it (the share).
+            view: { yaw: look.state.yaw, pitch: look.state.pitch }
+        };
         if (el.veil) el.veil.style.setProperty('--nm-fade', `${state.loss.glimpse ? 0.05 : rules.ending.lost.fade}s`);
         if (audio) audio.cut();
         // THE FACE, for a visitor who is shown it (finale.js `faceAt`). One
@@ -966,7 +1004,7 @@ function beginFace(over, id) {
     hud.show(false);
     if (el.veil) el.veil.style.setProperty('--nm-fade', `${state.face.glimpse ? 0.05 : rules.ending.lost.fade}s`);
     if (audio) audio.cut();
-    if (audio && audio.isOn()) audio.play([cueOf('click', null, listenerNow(), rules.sound)]);
+    if (hears()) audio.play([cueOf('click', null, listenerNow(), rules.sound)]);
 }
 
 /** Stand it where the next flash will find it, and turn the view and the
@@ -1004,13 +1042,15 @@ function stepFace(t) {
     // IT IS HEARD FROM THE FIRST OF IT TO THE BLACK, and cut dead there.
     if (A.shriek && !F.shrieked) {
         F.shrieked = true;
-        if (audio && audio.isOn()) audio.play([cueOf('shriek', null, listenerNow(), rules.sound)]);
+        if (hears()) audio.play([cueOf('shriek', null, listenerNow(), rules.sound)]);
     }
     if (F.shrieked && !A.shriek && !F.cut) {
         F.cut = true;
         if (audio) audio.cut();
     }
-    setVeil(A.veil);
+    // (In a video of it the black is the video's own, and the page's is
+    // down over the whole of its making.)
+    if (!state.clip) setVeil(A.veil);
     return A;
 }
 
@@ -1067,6 +1107,7 @@ function stepEnding(delta) {
         settleNight(night, delta, rules);
         const M = morningAt(state.endedFor, E.won, { pressed: look.state.act && !qa.hold });
         stage.setMorning(M.rise);
+        stepPyre(state.endedFor);
         // It is light enough to hold them, so their eyes go out with the
         // first of it.
         watchers.glint(glints(night).map((level) => level * Math.max(0, 1 - M.rise * 4)));
@@ -1090,11 +1131,53 @@ function stepEnding(delta) {
     if (L.card) showEnd();
 }
 
-/** The moment an ending is held at: the day fully up, or the middle of the
- *  glimpse (and for a visitor who is shown none, the last of the light). */
+/**
+ * THE SUN ON THEM (pyre.js), `t` seconds into a morning. Every one of them
+ * that was standing at first light burns where it stands, one after
+ * another from the middle of the view outward: fire on it, sparks off it,
+ * the crack of one going to pieces, a lamp where the nearest two burn, and
+ * then it is black, thin, and gone. Nothing of one moves.
+ */
+function stepPyre(t) {
+    const B = rules.ending.won.burn;
+    if (!state.pyre) {
+        const here = standing(night);
+        state.pyre = { here, places: burnOrder(here, look.state.yaw), thrown: here.map(() => 0), flames: 0, lamps: [], lit: 0, over: false };
+    }
+    const P = state.pyre;
+    const burns = P.here.map((figure, i) => burnAt(t, P.places[i], B));
+    watchers.burn(burns);
+    P.flames = pyreView.update(state.seconds, P.here.map((figure, i) => ({ ...figure, flame: burns[i].flame })), { still: state.still });
+    const lamps = [];
+    burns.forEach((burn, i) => {
+        const figure = P.here[i];
+        const high = rules.figure.height * (figure.size > 0 ? figure.size : 1);
+        const due = sparksBy(burn.since, B);
+        if (due > P.thrown[i]) {
+            // As it catches it is heard, as one broken in the firelight is.
+            if (P.thrown[i] === 0 && hears()) {
+                audio.play([cueOf('split', [figure.x, high * 0.6, figure.z], listenerNow(), rules.sound)]);
+            }
+            // Sparks off the length of it, a different height each time.
+            emberView.burst({ x: figure.x, y: high * (0.25 + 0.5 * ((due * 0.381) % 1)), z: figure.z }, due - P.thrown[i]);
+            P.thrown[i] = due;
+        }
+        if (burn.flame > 0) {
+            lamps.push({ x: figure.x, y: high * 0.5, z: figure.z, intensity: B.light * burn.flame, range: Math.hypot(figure.x, figure.z) });
+        }
+    });
+    P.lamps = lamps.sort((a, b) => a.range - b.range);
+    P.lit = burns.filter((burn) => burn.lit).length;
+    P.over = burns.every((burn) => burn.over);
+}
+
+/** The moment an ending is held at: the morning with its fires at their
+ *  height (the second of them alight and the first still burning), or the
+ *  middle of the glimpse (and for a visitor who is shown none, the last of
+ *  the light). */
 function heldAt() {
     const E = rules.ending;
-    if (state.result.won) return E.won.rise;
+    if (state.result.won) return E.won.burn.from + E.won.burn.gap + E.won.burn.flame * 0.55;
     const last = E.face.frames[E.face.frames.length - 1];
     return state.loss.glimpse ? (last.at + last.till) / 2 : E.lost.quiet - 0.01;
 }
@@ -1117,6 +1200,7 @@ function showEnd() {
 /** From the end card back to the welcome, to choose another night. */
 function toWelcome() {
     if (state.phase !== 'over') return;
+    releaseShare();
     night = null;
     lesson = null;
     cues = null;
@@ -1138,6 +1222,534 @@ function toWelcome() {
     hud.show(false);
     showCard('welcome');
     syncSilence();
+}
+
+
+// ---- The night, handed on (the share card, postcard.js) ------------------------
+
+/** The one a picture or a video is of: the one that reached the seat, or
+ *  on a morning the nearest of them left standing. `{ id, size, seed }`,
+ *  and one of the ordinary kind when nobody was left at all. */
+function faceOf() {
+    const here = night.figures.filter((figure) => figure.state !== 'waiting');
+    let one = night.caught ? here.find((figure) => figure.id === night.caught.id) || null : null;
+    if (!one) {
+        for (const figure of here) {
+            if (!one || Math.hypot(figure.x, figure.z) < Math.hypot(one.x, one.z)) one = figure;
+        }
+    }
+    return { id: one ? one.id : null, size: one && one.size > 0 ? one.size : 1, seed: one ? one.seed : 1009 };
+}
+
+/** Where the visitor was looking as the night ended. */
+function lastView() {
+    if (state.face) return state.face.view;
+    if (state.loss && state.loss.view) return state.loss.view;
+    return { yaw: look.state.yaw, pitch: look.state.pitch };
+}
+
+/**
+ * The frame a picture is of (finale.js `faceFrame`, the config's
+ * `share.picture.frame`): one of the frames its face is shown in, lit as
+ * that frame is and aimed as it is. A lost night's is the last and nearest
+ * of them. A morning's is the first, one of them lunging two meters off:
+ * A VISITOR WHO WON HAS NEVER SEEN THE FACE, and is not shown it here.
+ */
+function pictureFrame() {
+    const who = faceOf();
+    const index = rules.share.picture.frame[state.result.won ? 'won' : 'lost'];
+    const G = faceFrame(lastView(), rules, who.size, rules.ending.face.frames[index]);
+    return {
+        name: 'share', yaw: G.yaw, pitch: G.pitch, fuel: 0, torch: true, dim: G.dim, sway: G.sway, zoom: G.zoom,
+        flare: false, flash: false, dusk: 0,
+        figures: [{ ...G.figure, leg: null, seed: who.seed, size: who.size, away: false }]
+    };
+}
+
+/** What the end of this night left on the stage, to be put back when a
+ *  picture or a video has borrowed it (`restoreEnd`). */
+function keepEnd() {
+    return {
+        staged, phase: state.phase, view: { yaw: look.state.yaw, pitch: look.state.pitch }, zoom: look.state.zoom,
+        face: state.face, pyre: state.pyre, lightsOut: state.lightsOut, torchShare: state.torchShare, endedFor: state.endedFor
+    };
+}
+
+/** The stage as the end of this night left it: the view, the lights, the
+ *  day if there was one, whoever was standing or had burned, and the black
+ *  of a night that was lost. */
+function restoreEnd(kept) {
+    stage.frameAs(null);
+    staged = kept.staged;
+    state.phase = kept.phase;
+    state.face = kept.face;
+    state.lightsOut = kept.lightsOut;
+    state.torchShare = kept.torchShare;
+    state.endedFor = kept.endedFor;
+    look.set(kept.view.yaw, kept.view.pitch);
+    look.zoomTo(kept.zoom);
+    stage.setZoom(look.state.zoomNow);
+    state.lastView = { yaw: look.state.yaw, pitch: look.state.pitch };
+    stage.setDusk(Math.max(1 - night.dark, night.dawn));
+    emberView.clear();
+    pyreView.clear();
+    watchers.place(standing(night));
+    watchers.glint(null);
+    state.pyre = kept.pyre;
+    if (state.result.won) {
+        stage.setTorch(night.torch, 1);
+        stage.setMorning(morningAt(state.endedFor, rules.ending.won).rise);
+        // Whoever had burned is still gone.
+        if (state.pyre) stepPyre(state.endedFor);
+    } else {
+        stage.setTorch(false, 0);
+        stage.setMorning(0);
+    }
+    if (el.veil) el.veil.style.setProperty('--nm-fade', '0s');
+    setVeil(!state.result.won);
+}
+
+/** Draw `shot` (a frame, as `applyFrame` takes one) at `size`, and copy it
+ *  onto `g`. THE NIGHT'S OWN STAGE IS BORROWED FOR IT, in one go with
+ *  nothing shown in between, and the caller puts it back (`restoreEnd`). */
+function shoot(shot, size, g) {
+    staged = shot;
+    // A frame held for a look: nothing of the night is read while it is up.
+    state.phase = 'looking';
+    state.face = null;
+    state.lightsOut = false;
+    emberView.clear();
+    applyFrame(shot);
+    look.zoomTo(shot.zoom || 1);
+    stage.frameAs(size);
+    frame(0);
+    g.drawImage(el.canvas, 0, 0, size.width, size.height);
+}
+
+/** Put the share card's words where they are read, and say the ones a
+ *  screen reader should hear. */
+function shareSays(words, aloud = false) {
+    setText('share-progress', words);
+    if (aloud) setText('share-status', words);
+}
+
+/** Which of the picture's and the video's buttons is the filled one, and
+ *  what each says: `video` is 'none' (this browser makes none), 'make',
+ *  or 'made'. Exactly one is filled, so the thing to do next is the first
+ *  thing read: the video once there is one, and before that the video for
+ *  a night that was lost (which is the one worth sending) and the picture
+ *  for a morning. */
+function shareButtons() {
+    const S = state.shared;
+    const W = rules.words.share;
+    const picture = el['share-picture-btn'];
+    const video = el['share-video-btn'];
+    if (!S || !picture || !video) return;
+    const busy = Boolean(state.clip);
+    const made = Boolean(S.clip);
+    const can = S.video !== 'none';
+    const first = made || (can && !state.result.won) || !S.canvas ? 'video' : 'picture';
+    picture.textContent = canShareFiles('image/jpeg') ? W.picture.share : W.picture.save;
+    picture.classList.toggle('hidden', !S.canvas);
+    video.textContent = made ? (canShareFiles(S.clip.blob.type) ? W.video.share : W.video.save) : W.video.make;
+    video.classList.toggle('hidden', !can);
+    for (const [button, filled] of [[picture, first === 'picture'], [video, first === 'video']]) {
+        button.classList.toggle('nm-primary', filled);
+        button.classList.toggle('nm-quiet', !filled);
+        button.disabled = busy;
+    }
+    if (el['share-link-btn']) el['share-link-btn'].disabled = busy;
+}
+
+/** The button a visitor is put on when the share card opens, or when a
+ *  video is done: the filled one. */
+function shareFocus() {
+    for (const id of ['share-video-btn', 'share-picture-btn', 'share-link-btn']) {
+        const button = el[id];
+        if (button && button.classList.contains('nm-primary') && !button.classList.contains('hidden')) return id;
+    }
+    return 'share-link-btn';
+}
+
+/** Show the picture in the share card. */
+function showPicture() {
+    const S = state.shared;
+    const node = el['share-stage'];
+    if (!S || !node) return;
+    node.textContent = '';
+    if (S.canvas) node.appendChild(S.canvas);
+}
+
+/**
+ * THE END CARD'S SHARE: open the share card, with a picture of this night
+ * made there and then (config `share`). The scene is put up as the picture
+ * has it, drawn once at the picture's size, copied, written on, and put
+ * back, all before the browser next shows anything. The JPEG is pressed at
+ * once, AHEAD OF THE PRESS THAT SHARES IT: a phone opens its share sheet
+ * only straight from a press, and pressing a JPEG takes a moment.
+ */
+function openShare() {
+    if (state.phase !== 'over' || !state.result || !night) return;
+    if (state.shared) {
+        // The same night's card again, with whatever was made for it.
+        shareButtons();
+        showCard('share', shareFocus());
+        return;
+    }
+    const W = rules.words.share;
+    const words = cardWords(state.result, levelOf(rules, night.level).name, W, rules.site.title, rules.share.url);
+    const size = sizeFor(stage.camera.aspect, rules.share.picture);
+    const mime = canRecord(window) ? pickMime((type) => window.MediaRecorder.isTypeSupported(type)) : '';
+    const S = {
+        words, size, canvas: null, blob: null, url: '', wait: null, clip: null, mime, video: mime ? 'make' : 'none',
+        name: fileName(rules.share.file, state.result, 'jpg')
+    };
+    state.shared = S;
+    const canvas = document.createElement('canvas');
+    canvas.width = size.width;
+    canvas.height = size.height;
+    const g = canvas.getContext ? canvas.getContext('2d') : null;
+    if (g) {
+        const kept = keepEnd();
+        try {
+            shoot(pictureFrame(), size, g);
+            drawCard(g, size.width, size.height, words);
+            canvas.setAttribute('role', 'img');
+            canvas.setAttribute('aria-label', seenWords(state.result, words, W));
+            S.canvas = canvas;
+        } catch (e) {
+            S.canvas = null;
+        }
+        restoreEnd(kept);
+        // The page's own picture again, before anything is shown.
+        frame(0);
+    }
+    if (S.canvas) {
+        S.wait = new Promise((resolve) => {
+            try {
+                if (canvas.toBlob) canvas.toBlob((blob) => resolve(blob || null), 'image/jpeg', rules.share.picture.quality);
+                else resolve(null);
+            } catch (e) {
+                resolve(null);
+            }
+        }).then((blob) => {
+            S.blob = blob;
+            return blob;
+        });
+    }
+    showPicture();
+    setText('share-status', '');
+    shareSays(S.canvas ? W.ready : W.noPicture);
+    shareButtons();
+    showCard('share', shareFocus());
+}
+
+/** Hand a file on: the share sheet, or the downloads where there is none.
+ *  `kept` holds the file's address once it has one, so it is made once. */
+async function handOn(blob, name, kept) {
+    const W = rules.words.share;
+    const how = await shareFile(blob, name, { title: rules.site.title, text: state.share });
+    if (how === 'unavailable') {
+        if (!kept.url) kept.url = URL.createObjectURL(blob);
+        saveFile(kept.url, name);
+        setText('share-status', W.saved);
+    } else if (how === 'shared') {
+        setText('share-status', W.shared);
+    }
+    return how;
+}
+
+/** Share the picture, or save it. */
+async function sharePicture() {
+    const S = state.shared;
+    if (!S || !S.canvas || state.clip) return;
+    const blob = S.blob || await S.wait;
+    if (state.shared !== S) return;
+    if (!blob) {
+        setText('share-status', rules.words.share.noPicture);
+        return;
+    }
+    await handOn(blob, S.name, S);
+}
+
+/** The video's button: make one, or hand on the one that is made. */
+function pressVideo() {
+    const S = state.shared;
+    if (!S || state.clip) return;
+    if (S.clip) handOn(S.clip.blob, S.clip.name, S.clip);
+    else makeClip();
+}
+
+/**
+ * MAKE A VIDEO OF THE NIGHT (postcard.js `clipPlan`): the stage is
+ * borrowed and the night's last moments are played on it again, at the
+ * video's size and on the video's own clock, while every frame drawn is
+ * copied to a canvas of the video's own with its words over it, and that
+ * canvas and the night's sound are recorded (the shared recorder part).
+ *
+ * The page's own picture is black for as long as it takes: what is seen of
+ * it is the video's canvas in the card. A visitor who asks for less motion
+ * is shown none of it being made, only told how long is left.
+ */
+function makeClip() {
+    const S = state.shared;
+    const W = rules.words.share;
+    if (!S || state.clip || state.phase !== 'over' || !S.mime) return;
+    const K = rules.share.clip;
+    const size = sizeFor(stage.camera.aspect, K);
+    const out = document.createElement('canvas');
+    out.width = size.width;
+    out.height = size.height;
+    out.setAttribute('aria-hidden', 'true');
+    const g = out.getContext ? out.getContext('2d') : null;
+    if (!g) {
+        S.video = 'none';
+        shareButtons();
+        shareSays(W.noVideo, true);
+        return;
+    }
+    const kept = keepEnd();
+    const count = state.result.won ? standing(night).length : 0;
+    // THE SOUND IS TAPED WHATEVER THE SPEAKERS ARE DOING (audio.js `tape`).
+    const sound = audio ? audio.tape(true) : null;
+    const tracks = sound && sound.getAudioTracks ? sound.getAudioTracks() : [];
+    state.clip = {
+        owner: S, plan: clipPlan(state.result, count, rules.ending, K), t: 0, g, out, size, kept, who: faceOf(),
+        view: lastView(), part: '', black: false, share: 0, done: false, shown: -1, rec: null, sound: tracks.length > 0
+    };
+    if (el.veil) el.veil.style.setProperty('--nm-fade', '0s');
+    setVeil(true);
+    stage.frameAs(size);
+    const node = el['share-stage'];
+    if (node) {
+        // Less motion: recorded over the picture, unseen.
+        out.classList.toggle('is-unseen', state.still);
+        if (!state.still) node.textContent = '';
+        node.appendChild(out);
+    }
+    setText('share-status', '');
+    shareButtons();
+    // Nothing is left to press but Done, which stops it.
+    if (el['share-done-btn'] && el['share-done-btn'].focus) el['share-done-btn'].focus();
+    // THE FIRST FRAME IS PAINTED BEFORE THE CANVAS IS CAPTURED (the shared
+    // recorder part's note): a message makes a video's picture from its
+    // first frame, and a canvas nothing has drawn on records as black.
+    frame(0);
+    let rec;
+    try {
+        const stream = out.captureStream(K.fps);
+        for (const track of tracks) stream.addTrack(track);
+        rec = startRecording(stream, S.mime, { bitrate: state.mobile ? K.mobileBitrate : K.bitrate, win: window });
+    } catch (e) {
+        S.video = 'none';
+        stopClip(W.noVideo);
+        return;
+    }
+    const clip = state.clip;
+    clip.rec = rec;
+    setText('share-status', fill(W.making, { seconds: secondsWords(clip.plan.total) }));
+    rec.done.then((blob) => clipMade(clip, blob)).catch(() => {
+        if (state.shared !== S || clip.cancelled) return;
+        S.video = 'none';
+        if (state.clip === clip) stopClip(W.noVideo);
+        else {
+            showPicture();
+            shareButtons();
+            shareSays(W.noVideo, true);
+        }
+    });
+}
+
+/** The camp as it was before it ended, for a lost night's video: the
+ *  visitor's last view, the flashlight on, and everyone where they stood
+ *  but the one that was at the seat. */
+function stageLead(c) {
+    state.face = null;
+    state.lightsOut = false;
+    state.torchShare = 1;
+    look.set(c.view.yaw, c.view.pitch);
+    look.zoomTo(1);
+    state.lastView = { yaw: look.state.yaw, pitch: look.state.pitch };
+    stage.setTorch(true, 1);
+    stage.setMorning(0);
+    stage.setDusk(Math.max(1 - night.dark, night.dawn));
+    const here = night.figures.filter((figure) => figure.state !== 'waiting');
+    watchers.place(standing(night).filter((figure, i) => here[i].id !== c.who.id));
+    watchers.glint(null);
+}
+
+/** The camp at first light, for a morning's video, looking at the first of
+ *  them the sun will reach: the one nearest where it comes up. */
+function stageDawn(c) {
+    state.face = null;
+    state.lightsOut = false;
+    state.torchShare = 1;
+    state.pyre = null;
+    pyreView.clear();
+    emberView.clear();
+    const here = standing(night);
+    const sun = rules.night.morning.sun.bearing;
+    const first = here[burnOrder(here, sun).indexOf(0)];
+    look.set(first ? Math.atan2(first.x, -first.z) : sun, rules.share.clip.up);
+    look.zoomTo(1);
+    state.lastView = { yaw: look.state.yaw, pitch: look.state.pitch };
+    stage.setTorch(night.torch, 1);
+    watchers.place(here);
+    watchers.glint(null);
+    c.view = { yaw: look.state.yaw, pitch: look.state.pitch };
+}
+
+/** One frame of a video being made: the stage as its moment has it
+ *  (postcard.js `clipAt`). What happened is played by the same code that
+ *  played it for the visitor: `stepFace`, and `stepPyre`. */
+function stepClip(delta) {
+    const c = state.clip;
+    c.t += delta;
+    const M = clipAt(c.t, c.plan);
+    const entered = M.part !== c.part;
+    c.part = M.part;
+    c.share = M.words;
+    c.done = M.done;
+    if (c.plan.kind === 'won') {
+        if (entered && M.part === 'burn') stageDawn(c);
+        // The day comes up and they burn, and the words come over a camp
+        // with nobody in it.
+        state.endedFor = c.t;
+        stage.setMorning(morningAt(c.t, rules.ending.won).rise);
+        stepPyre(c.t);
+        return;
+    }
+    if (M.part === 'lead') {
+        if (entered) stageLead(c);
+        return;
+    }
+    if (M.part === 'face') {
+        if (entered) {
+            beginFace(true, c.who.id);
+            // It is in the video whether or not this visitor was shown it:
+            // whoever is sent this has asked for nothing less.
+            state.face.glimpse = true;
+        }
+        c.black = stepFace(M.at).veil;
+        return;
+    }
+    c.black = true;
+}
+
+/** The frame just drawn, copied onto the video's canvas with its words:
+ *  the scene's name while something is happening, nothing at all over its
+ *  face, and the two sentences at the end. */
+function paintClip() {
+    const c = state.clip;
+    const W = rules.words.share;
+    const { width, height } = c.size;
+    c.g.drawImage(el.canvas, 0, 0, width, height);
+    if (c.part === 'slate') drawCard(c.g, width, height, c.owner.words, { alpha: c.share, black: c.black });
+    else if (c.part === 'face') drawCard(c.g, width, height, c.owner.words, { alpha: 0, black: c.black });
+    else drawCard(c.g, width, height, c.owner.words, { only: 'title' });
+    const left = secondsLeft(c.t, c.plan);
+    if (left !== c.shown) {
+        c.shown = left;
+        setText('share-progress', left > 0 ? fill(W.making, { seconds: secondsWords(left) }) : W.finishing);
+    }
+    if (c.done) endClip();
+}
+
+/** The last frame is in: stop the tape and the recorder, and give the
+ *  stage back. The file arrives a moment later (`clipMade`). */
+function endClip() {
+    const c = state.clip;
+    state.clip = null;
+    if (audio) audio.tape(false);
+    restoreEnd(c.kept);
+    syncSilence();
+    try { c.rec.recorder.stop(); } catch (e) { /* already stopped */ }
+}
+
+/** Stop a video that is being made, and say why: Done was pressed, the
+ *  page was put away, or this browser could not make one after all. */
+function stopClip(words = '') {
+    const c = state.clip;
+    if (!c) return;
+    c.cancelled = true;
+    state.clip = null;
+    if (audio) audio.tape(false);
+    restoreEnd(c.kept);
+    syncSilence();
+    if (c.rec) {
+        try { c.rec.recorder.stop(); } catch (e) { /* already stopped */ }
+    }
+    showPicture();
+    shareButtons();
+    shareSays(words || (c.owner.canvas ? rules.words.share.ready : ''), Boolean(words));
+}
+
+/** The video is made: play it in the card, ready to share or save. */
+function clipMade(c, blob) {
+    const S = c.owner;
+    if (state.shared !== S || c.cancelled) return;
+    const W = rules.words.share;
+    if (!blob || !blob.size) {
+        S.video = 'none';
+        showPicture();
+        shareButtons();
+        shareSays(W.noVideo, true);
+        return;
+    }
+    S.clip = {
+        blob, url: URL.createObjectURL(blob), name: fileName(rules.share.file, state.result, extensionOf(blob.type || S.mime)),
+        seconds: Math.round(c.plan.total), sound: c.sound
+    };
+    S.video = 'made';
+    const video = document.createElement('video');
+    video.src = S.clip.url;
+    video.muted = true;
+    video.loop = true;
+    video.controls = true;
+    video.playsInline = true;
+    video.setAttribute('playsinline', '');
+    video.setAttribute('aria-label', W.clipSeen);
+    // Less motion: the video waits for its own play button.
+    video.autoplay = !state.still;
+    const node = el['share-stage'];
+    if (node) {
+        node.textContent = '';
+        node.appendChild(video);
+    }
+    if (!state.still && typeof video.play === 'function') {
+        const playing = video.play();
+        if (playing && typeof playing.catch === 'function') playing.catch(() => {});
+    }
+    shareButtons();
+    shareSays(fill(S.clip.sound ? W.made : W.madeSilent, { seconds: secondsWords(S.clip.seconds) }), true);
+    if (state.card === 'share') {
+        const button = el[shareFocus()];
+        if (button && button.focus) button.focus();
+    }
+}
+
+/** Done: back to the end card, with whatever was made kept for this
+ *  night. A video still being made is stopped. */
+function closeShare() {
+    if (state.card !== 'share') return;
+    stopClip();
+    const node = el['share-stage'];
+    const video = node && node.querySelector ? node.querySelector('video') : null;
+    if (video && typeof video.pause === 'function') video.pause();
+    showCard('end', 'end-share-btn');
+}
+
+/** Let go of everything made for a night that is being left: the picture,
+ *  the video and the addresses the browser gave them. */
+function releaseShare() {
+    stopClip();
+    const S = state.shared;
+    if (!S) return;
+    for (const one of [S, S.clip]) {
+        if (one && one.url) URL.revokeObjectURL(one.url);
+    }
+    if (el['share-stage']) el['share-stage'].textContent = '';
+    state.shared = null;
 }
 
 // ---- What is kept: the night chosen, and the settings ---------------------------
@@ -1410,7 +2022,7 @@ function frameSound() {
         fuel, wind: air.wind * heard, gust: air.gust, rain: air.rain * heard, drawn: drawnNow(), off: board.off || quiet, sudden: quiet,
         hush: state.phase === 'playing' ? Math.max(hushNow(night, rules), stillNow()) : 0
     });
-    if (!audio.isOn()) {
+    if (!audio.hears()) {
         // Nothing asked for in silence is kept to sound later, all at once,
         // when the sound comes on.
         if (board.pending.length) board.pending = [];
@@ -1498,6 +2110,8 @@ export function frame(delta) {
     stage.setZoom(look.state.zoomNow);
     if (state.phase === 'playing') playNight(delta);
     else if (state.phase === 'ending') stepEnding(delta);
+    // A video being made of a night that is over (the share card).
+    else if (state.clip) stepClip(delta);
     if (qa.board) blowBoard(delta);
     const fuel = fuelNow();
     const weather = skyNow();
@@ -1518,7 +2132,10 @@ export function frame(delta) {
         stage.setCloud(weather.cloud);
     }
     if (!inNight()) shineStaged(lit);
-    stage.setBrands(lightFrom(lit, rules).brands);
+    // Each burning stick's lamp, and on a morning the nearest of them that
+    // are burning in whatever lamps are left over (pyre.js).
+    const lamps = lightFrom(lit, rules).brands;
+    stage.setBrands(state.pyre && state.pyre.lamps.length ? [...lamps, ...state.pyre.lamps].slice(0, rules.brand.most) : lamps);
     brandView.update(inNight() && !state.lightsOut ? night.brands : [], state.seconds, { still: state.still });
     if (handView) handView.update(delta, { feed: state.phase === 'playing' ? night.fire.feed : 0, fed: state.fed, fuel: fuel * (1 - drawnNow()) });
     // THE LOG COMES DOWN, and the fire is seen to take it. (With no hand
@@ -1529,11 +2146,26 @@ export function frame(delta) {
     }
     state.fed = false;
     state.embers = emberView.update(state.seconds, delta, { fuel, gust: weather.gust, drawn: drawnNow(), still: state.still });
-    state.motes = air.update(state.seconds, lit, { still: state.still, rain: weather.rain, gust: weather.gust, delta });
+    state.bats = batsNow();
+    state.motes = air.update(state.seconds, lit, { still: state.still, rain: weather.rain, gust: weather.gust, delta, bats: state.bats });
     frameSound();
     hud.update(delta);
     stage.draw(delta);
+    // The frame just drawn is the video's next, with its words over it.
+    if (state.clip) paintClip();
     if (stats) updateStats(delta);
+}
+
+/** How many of the bats are out, 0 to 1 (config `air.bats`): all of them
+ *  from dusk to first light, on the welcome too, and none once the day is
+ *  coming up. (The rain, and a visitor who asks for less motion, are
+ *  air.js `batsOut`'s.) */
+function batsNow() {
+    if (state.phase === 'looking') return 0;
+    if (inNight() && state.result && state.result.won) {
+        return Math.max(0, 1 - morningAt(state.endedFor, rules.ending.won).rise * 3);
+    }
+    return 1;
 }
 
 /** The tent, shaken (config `scare.lure`): a shudder across it that dies
@@ -1604,7 +2236,8 @@ const IDS = ['game-canvas', 'veil', 'welcome-card', 'pause-card', 'settings-card
     'sound-speakers', 'sound-headphones', 'sound-none', 'help-done-btn',
     'pause-words', 'resume-btn', 'restart-btn', 'pause-help-btn', 'pause-settings-btn', 'pause-home-link',
     'volume', 'volume-value', 'sound-btn', 'look-speed', 'invert-look', 'show-cues', 'teach-again', 'forget-btn', 'forget-status', 'settings-done-btn',
-    'end-eyebrow', 'end-title', 'end-words', 'end-best', 'again-btn', 'end-share-btn', 'end-share-status',
+    'end-eyebrow', 'end-title', 'end-words', 'end-best', 'again-btn', 'end-share-btn',
+    'share-card', 'share-stage', 'share-progress', 'share-picture-btn', 'share-video-btn', 'share-link-btn', 'share-done-btn', 'share-status',
     'end-level-btn', 'end-home-link', 'pause-btn', 'act-btn', 'behind-btn', 'throw-btn', 'flare-btn'];
 
 async function init() {
@@ -1652,6 +2285,7 @@ async function init() {
     updateLoadingStatus('Lighting the fire…', 65);
     fireView = createFireView(stage.scene, rules);
     emberView = createEmberView(stage.scene, rules, { mobile: state.mobile });
+    pyreView = createPyreView(stage.scene, rules);
     campView = createCampView(stage.scene, rules, woods, { mobile: state.mobile });
     brandView = createBrandView(stage.scene, rules);
     handView = rules.play.hand ? createHandView(stage.scene, rules) : null;
@@ -1705,6 +2339,8 @@ async function init() {
     // A tab nobody is looking at makes no sound, and its night waits.
     document.addEventListener('visibilitychange', () => {
         if (tabHidden() && state.phase === 'playing') setPaused(true);
+        // A video cannot be made of a page nobody is drawing.
+        if (tabHidden() && state.clip) stopClip(rules.words.share.stopped);
         syncSilence();
     }, { signal });
 
@@ -1726,13 +2362,23 @@ async function init() {
     press('restart-btn', () => { if (state.phase === 'paused' && state.card === 'pause') startNight(); });
     press('again-btn', () => { if (state.phase === 'over') startNight(); });
     press('end-level-btn', toWelcome);
-    // The result, handed on: the device's share sheet, else a copied link,
-    // else an email, all the shared part's.
-    installShare(el['end-share-btn'], () => ({ title: CONFIG.site.title, text: state.share }), {
-        status: el['end-share-status'], signal
+    // THE NIGHT, HANDED ON (the share card): a picture made as it opens, a
+    // video for whoever asks, and the link as it always was (the device's
+    // share sheet, else a copied link, else an email, all the shared
+    // part's).
+    press('end-share-btn', openShare);
+    press('share-picture-btn', sharePicture);
+    press('share-video-btn', pressVideo);
+    press('share-done-btn', closeShare);
+    installShare(el['share-link-btn'], () => ({ title: CONFIG.site.title, text: state.share }), {
+        status: el['share-status'], signal
     });
     document.addEventListener('keydown', (event) => {
         if (event.code !== 'Escape' || event.repeat) return;
+        if (state.card === 'share') {
+            closeShare();
+            return;
+        }
         // Out of the settings or the help, back to the card it was opened
         // from.
         if (SIDE_CARDS.includes(state.card)) {
@@ -1839,6 +2485,24 @@ export function getState() {
         torchShare: state.torchShare,
         // How far the tent is thrown to one side this frame, in meters.
         shake: state.shake,
+        // The bats that are out, and a morning's fires (pyre.js): how many
+        // of them have caught, how many tongues of flame are drawn, how
+        // many lamps they are, and whether the last of them is gone.
+        bats: air ? air.bats.mesh.count / 2 : 0,
+        pyre: state.pyre ? { count: state.pyre.here.length, lit: state.pyre.lit, flames: state.pyre.flames, lamps: Math.min(rules.brand.most, state.pyre.lamps.length), over: state.pyre.over } : null,
+        // What has been made of this night to hand on, and a video being
+        // made this moment (the share card).
+        shared: state.shared ? {
+            words: state.shared.words, size: state.shared.size, picture: Boolean(state.shared.canvas), ready: Boolean(state.shared.blob),
+            name: state.shared.name, video: state.shared.video,
+            clip: state.shared.clip ? {
+                name: state.shared.clip.name, seconds: state.shared.clip.seconds, sound: state.shared.clip.sound, type: state.shared.clip.blob.type
+            } : null
+        } : null,
+        clip: state.clip ? {
+            kind: state.clip.plan.kind, total: state.clip.plan.total, t: state.clip.t, part: state.clip.part, black: state.clip.black,
+            words: state.clip.share, size: state.clip.size, sound: state.clip.sound
+        } : null,
         hand: handView ? handView.state.out : 0,
         // How many embers and sparks are lit, the sparks alone, and how
         // brightly the eyes of each figure shine (TASKS N8).
@@ -1867,6 +2531,20 @@ function dispose() {
     if (checkTimer !== null) clearTimeout(checkTimer);
     checkTimer = null;
     stats = null;
+    // A video half made, and whatever was made to hand on.
+    if (state.clip) {
+        state.clip.cancelled = true;
+        if (state.clip.rec) {
+            try { state.clip.rec.recorder.stop(); } catch (e) { /* already stopped */ }
+        }
+    }
+    state.clip = null;
+    if (state.shared) {
+        for (const one of [state.shared, state.shared.clip]) {
+            if (one && one.url) URL.revokeObjectURL(one.url);
+        }
+    }
+    state.shared = null;
     if (audio) audio.dispose();
     audio = null;
     store = null;

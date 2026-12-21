@@ -23,6 +23,7 @@ const { createWatcherView } = await import('../www/nightmare/js/watcherview.js')
 const { createAirView } = await import('../www/nightmare/js/airview.js');
 const { createFireView } = await import('../www/nightmare/js/fireview.js');
 const { createEmberView } = await import('../www/nightmare/js/emberview.js');
+const { createPyreView } = await import('../www/nightmare/js/pyreview.js');
 const { createCampView } = await import('../www/nightmare/js/campview.js');
 const { createBrandView } = await import('../www/nightmare/js/brandview.js');
 const { createHandView } = await import('../www/nightmare/js/handview.js');
@@ -51,6 +52,7 @@ const VIEWS = {
     createAirView: (b, woods, mobile) => createAirView(b.scene, C, { mobile, woods }),
     createFireView: (b) => createFireView(b.scene, C),
     createEmberView: (b, woods, mobile) => createEmberView(b.scene, C, { mobile }),
+    createPyreView: (b) => createPyreView(b.scene, C),
     createCampView: (b, woods, mobile) => createCampView(b.scene, C, woods, { mobile }),
     createBrandView: (b) => createBrandView(b.scene, C),
     createHandView: (b) => createHandView(b.scene, C),
@@ -65,6 +67,10 @@ function worst({ mobile, aspect }) {
     const watchers = views.createWatcherView;
     watchers.place(Array.from({ length: MOST }, (_, i) => ({ ...W.pointAt(i / MOST * Math.PI * 2, 6), pose: 'reach', leg: null, seed: 1009 + i })));
     watchers.setShine(1);
+    // Every bat out, and (though no night has both) every one of them
+    // alight as a morning has them.
+    views.createAirView.bats.update(0, { yaw: 0, pitch: 0, torch: true, fuel: 1 }, 99);
+    views.createPyreView.update(0, Array.from({ length: MOST }, (_, i) => ({ ...W.pointAt(i / MOST * Math.PI * 2, 6), size: 1, seed: 1009 + i, flame: 1 })));
     // Nothing is out of sight for want of its moment: everything that is
     // ever shown is shown.
     built.scene.traverse((object) => { object.visible = true; });

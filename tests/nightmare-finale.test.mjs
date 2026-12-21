@@ -614,12 +614,18 @@ describe('MORNING (PRD 4.6): the day comes up over them', () => {
         expect(F.morningAt(M.card - 0.01, M).card).toBe(false);
         expect(F.morningAt(M.card, M).card).toBe(true);
         expect(M.card).toBeGreaterThan(M.rise + 2);
-        // A hold left over from feeding the fire is not a press.
+        // A hold left over from feeding the fire is not a press, AND NOR IS
+        // ANY PRESS UNTIL THE LAST OF THEM HAS BURNED (`least`, 2026-12-21:
+        // it was six tenths of a second when a morning had nothing in it).
         expect(F.morningAt(0, M, { pressed: true }).card).toBe(false);
-        expect(F.morningAt(0.6, M, { pressed: true }).card).toBe(false);
-        expect(F.morningAt(0.61, M, { pressed: true }).card).toBe(true);
-        expect(F.morningAt(3, M, { pressed: false }).card).toBe(false);
+        expect(F.morningAt(0.61, M, { pressed: true }).card).toBe(false);
+        expect(F.morningAt(M.least, M, { pressed: true }).card).toBe(false);
+        expect(F.morningAt(M.least + 0.01, M, { pressed: true }).card).toBe(true);
+        expect(F.morningAt(M.least + 0.01, M, { pressed: false }).card).toBe(false);
+        expect(M.least).toBeLessThan(M.card);
+        // A config with no such number keeps the old six tenths.
+        expect(F.morningAt(0.61, { rise: 6, card: 10 }, { pressed: true }).card).toBe(true);
         // The day is still wherever it had got to.
-        expect(F.morningAt(0.61, M, { pressed: true }).rise).toBe(F.morningAt(0.61, M).rise);
+        expect(F.morningAt(M.least + 0.01, M, { pressed: true }).rise).toBe(F.morningAt(M.least + 0.01, M).rise);
     });
 });

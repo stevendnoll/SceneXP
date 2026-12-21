@@ -155,7 +155,7 @@ describe('THE END CARD', () => {
     test('a first morning, and a morning after that', () => {
         expect(told(won, { best: CLOCK.to, previous: hour(4), isNew: true }, 'Medium')).toEqual({
             title: 'You made it to morning.',
-            words: 'They are still standing where the first light found them.',
+            words: 'The first light burned every one of them where it stood.',
             best: 'That is your first morning on Medium.',
             share: 'I made it to morning by the fire. Can you?'
         });

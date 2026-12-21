@@ -1202,7 +1202,11 @@ describe('THE WOODS ARE NEVER EMPTY FOR LONG, in a night (config `watch.lull`, S
         // (They were moved for the fright, 2026-12-20: fewer of them at a
         // time, each a good deal nearer. The second is still not due
         // until after that hour, and the rule is what brings it sooner.)
-        expect(C.levels.medium.arrivals.slice(0, 3)).toEqual([1.5, 50, 105]);
+        // (And closer together, with a sixth, 2026-12-21: "Medium
+        // difficulty still plays a little too easy". The second is where
+        // it was, so the hour Steve named is as he found it.)
+        expect(C.levels.medium.arrivals.slice(0, 3)).toEqual([1.5, 50, 92]);
+        expect(C.levels.medium.arrivals).toHaveLength(6);
         expect(C.levels.easy.arrivals.slice(0, 3)).toEqual([1.5, 60, 130]);
     });
 

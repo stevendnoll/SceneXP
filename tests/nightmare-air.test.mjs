@@ -369,3 +369,221 @@ describe('drawn', () => {
         expect(air.moths.points.visible).toBe(true);
     });
 });
+
+describe('THE BATS (config `air.bats`, Steve 2026-12-21: "some bats flying around the sky at night")', () => {
+    const B = AIR.bats;
+    const bats = A.batList(AIR);
+    const moments = Array.from({ length: 400 }, (_, i) => i * 0.11);
+
+    test('as many as the config says, each on a ring of its own, the same every visit', () => {
+        expect(bats).toHaveLength(B.count);
+        expect(A.batList(AIR, B.mobile)).toHaveLength(B.mobile);
+        expect(B.mobile).toBeLessThan(B.count);
+        expect(A.batList(AIR)).toEqual(bats);
+        for (const bat of bats) {
+            expect(bat.range).toBeGreaterThanOrEqual(B.range[0]);
+            expect(bat.range).toBeLessThanOrEqual(B.range[1]);
+            expect(bat.height).toBeGreaterThanOrEqual(B.height[0]);
+            expect(bat.height).toBeLessThanOrEqual(B.height[1]);
+            expect(bat.speed).toBeGreaterThanOrEqual(B.speed[0]);
+            expect(bat.speed).toBeLessThanOrEqual(B.speed[1]);
+            expect([-1, 1]).toContain(bat.turn);
+        }
+        // No two alike, and not all one way round.
+        expect(new Set(bats.map((bat) => bat.range.toFixed(3))).size).toBe(B.count);
+        expect(new Set(bats.map((bat) => bat.turn)).size).toBe(2);
+    });
+
+    test('ONE STAYS OVER THE CAMP AND OVER THE VISITOR\'S HEAD: inside its ring\'s reach, never lower than the floor, and never through the seat', () => {
+        for (const bat of bats) {
+            for (const t of moments) {
+                const at = A.batAt(bat, t, B);
+                const out = Math.hypot(at.x, at.z);
+                expect(out).toBeLessThanOrEqual(bat.range * (1 + B.wander) + 1e-9);
+                expect(out).toBeGreaterThanOrEqual(bat.range * (1 - B.wander) - 1e-9);
+                expect(at.y).toBeGreaterThanOrEqual(B.floor);
+                expect(at.y).toBeLessThan(B.height[1] * (1 + B.swoop) + 0.3);
+            }
+        }
+        // The floor is over a seated head, and the nearest any of them
+        // comes is well clear of it.
+        expect(B.floor).toBeGreaterThan(C.seat.eyeHeight + 1);
+        expect(B.range[0] * (1 - B.wander)).toBeGreaterThan(3);
+        // And under the tops of the trees: it is among them, not over them.
+        expect(B.height[1] * (1 + B.swoop)).toBeLessThan(C.woods.trunk.height[0]);
+    });
+
+    test('IT FLIES THE WAY IT IS POINTED, at about its speed, in and out and up and down, and never twice the same way', () => {
+        const turn = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+        for (const bat of bats) {
+            let low = Infinity;
+            let high = -Infinity;
+            let near = Infinity;
+            let far = -Infinity;
+            for (const t of moments) {
+                const at = A.batAt(bat, t, B);
+                const next = A.batAt(bat, t + 0.001, B);
+                // Its heading is the way it is going.
+                const going = Math.atan2(next.x - at.x, -(next.z - at.z));
+                expect(Math.abs(turn(going, at.heading))).toBeLessThan(0.02);
+                const pace = Math.hypot(next.x - at.x, next.z - at.z) / 0.001;
+                expect(pace).toBeGreaterThan(bat.speed * 0.5);
+                expect(pace).toBeLessThan(bat.speed * 2.2);
+                low = Math.min(low, at.y);
+                high = Math.max(high, at.y);
+                near = Math.min(near, Math.hypot(at.x, at.z));
+                far = Math.max(far, Math.hypot(at.x, at.z));
+            }
+            expect(high - low).toBeGreaterThan(0.5);
+            expect(far - near).toBeGreaterThan(bat.range * B.wander);
+        }
+        // Fast enough to cross a view in a couple of seconds, not a blur.
+        expect(B.speed[0]).toBeGreaterThan(3);
+        expect(B.speed[1]).toBeLessThan(12);
+    });
+
+    test('its wings beat, all the way up and all the way down, several times a second', () => {
+        const beat = Array.from({ length: 200 }, (_, i) => A.batAt(bats[0], i / 200, B).flap);
+        expect(Math.max(...beat)).toBeGreaterThan(0.98);
+        expect(Math.min(...beat)).toBeLessThan(-0.98);
+        const ups = beat.filter((flap, i) => i > 0 && flap > 0 && beat[i - 1] <= 0).length;
+        expect(Math.abs(ups - B.flap)).toBeLessThanOrEqual(1);
+        // And two of them are not in step.
+        expect(A.batAt(bats[1], 0.3, B).flap).not.toBeCloseTo(A.batAt(bats[0], 0.3, B).flap, 3);
+    });
+
+    test('WHO IS OUT: all of them at night, none in the rain, none by day, and none for a visitor who asks for less motion', () => {
+        expect(A.batsOut(7, 1, 0, B)).toBe(7);
+        expect(A.batsOut(7, 0.5, 0, B)).toBe(4);
+        expect(A.batsOut(7, 0, 0, B)).toBe(0);
+        expect(A.batsOut(7, undefined, 0, B)).toBe(0);
+        expect(A.batsOut(7, 1, B.rain, B)).toBe(7);
+        expect(A.batsOut(7, 1, B.rain + 0.01, B)).toBe(0);
+        expect(A.batsOut(7, 1, 0, B, true)).toBe(0);
+        expect(A.batsOut(7, 4, 0, B)).toBe(7);
+    });
+
+    describe('drawn (airview.js createBats)', () => {
+        let THREE;
+        let scene;
+        let air;
+        const dark = { yaw: 0, pitch: 0, torch: false, fuel: 0 };
+
+        beforeAll(async () => {
+            THREE = await loadRealThree();
+            globalThis.THREE = THREE;
+            scene = new THREE.Scene();
+            air = createAirView(scene, C);
+        });
+        afterAll(() => {
+            delete globalThis.THREE;
+        });
+
+        const placeOf = (mesh, i) => {
+            const m = new THREE.Matrix4();
+            mesh.getMatrixAt(i, m);
+            return new THREE.Vector3().setFromMatrixPosition(m);
+        };
+        const colorOf = (mesh, i) => {
+            const c = new THREE.Color();
+            mesh.getColorAt(i, c);
+            return c;
+        };
+
+        test('ONE DRAW FOR ALL OF THEM, two wings each of four triangles, and nobody out until the hour says', () => {
+            const { mesh } = air.bats;
+            expect(mesh.isInstancedMesh).toBe(true);
+            expect(mesh.geometry.attributes.position.count / 3).toBe(4);
+            expect(air.bats.triangles).toBe(B.count * 8);
+            expect(mesh.frustumCulled).toBe(false);
+            // Seen from over or under.
+            expect(mesh.material.side).toBe(THREE.DoubleSide);
+            expect(mesh.visible).toBe(false);
+            expect(mesh.count).toBe(0);
+            air.update(3, dark, { bats: 1 });
+            expect(mesh.visible).toBe(true);
+            expect(mesh.count).toBe(B.count * 2);
+            air.update(3, dark, { bats: 0.5 });
+            expect(mesh.count).toBe(Math.round(B.count * 0.5) * 2);
+            air.update(3, dark, { bats: 1, rain: 0.9 });
+            expect(mesh.visible).toBe(false);
+            air.update(3, dark, { bats: 1, still: true });
+            expect(mesh.visible).toBe(false);
+            expect(mesh.count).toBe(0);
+            air.update(3, dark);
+            expect(mesh.visible).toBe(false);
+        });
+
+        test('each is where its flight has it, its two wings together, turned the way it flies, one up as the other is', () => {
+            const { mesh, bats: list } = air.bats;
+            for (const t of [0.4, 2.2, 9.9]) {
+                air.update(t, dark, { bats: 1 });
+                list.forEach((bat, i) => {
+                    const at = A.batAt(bat, t, B);
+                    for (const side of [0, 1]) {
+                        const p = placeOf(mesh, i * 2 + side);
+                        expect(p.x).toBeCloseTo(at.x, 5);
+                        expect(p.y).toBeCloseTo(at.y, 5);
+                        expect(p.z).toBeCloseTo(at.z, 5);
+                    }
+                    // A wing's tip: out to its own side, across the way it
+                    // flies, and both up or both down.
+                    const tips = [0, 1].map((side) => {
+                        const m = new THREE.Matrix4();
+                        mesh.getMatrixAt(i * 2 + side, m);
+                        return new THREE.Vector3(B.span, 0, 0).applyMatrix4(m).sub(new THREE.Vector3(at.x, at.y, at.z));
+                    });
+                    const along = new THREE.Vector3(Math.sin(at.heading), 0, -Math.cos(at.heading));
+                    for (const tip of tips) {
+                        expect(tip.length()).toBeCloseTo(B.span, 5);
+                        expect(Math.abs(tip.dot(along))).toBeLessThan(1e-5);
+                        expect(tip.y).toBeCloseTo(Math.sin(at.flap * B.beat) * B.span, 5);
+                    }
+                    // To either side of it.
+                    expect(tips[0].x * tips[1].x + tips[0].z * tips[1].z).toBeLessThan(0);
+                });
+            }
+        });
+
+        test('DARK AGAINST THE SKY, AND LIT BY WHAT IT FLIES THROUGH: one in the flashlight is the flashlight\'s color for as long as it is there', () => {
+            const { mesh, bats: list } = air.bats;
+            const t = 5.3;
+            air.update(t, dark, { bats: 1 });
+            const unlit = new THREE.Color(B.color);
+            for (let i = 0; i < mesh.count; i++) expect(colorOf(mesh, i).getHex()).toBe(unlit.getHex());
+            // DARKER THAN THE NIGHT'S OWN SKY, at its darkest, so it shows
+            // against it. (The sky is very nearly black: a near-black gray
+            // bat was brighter than the sky behind it.)
+            for (const part of [C.night.sky.horizon, C.night.sky.zenith]) {
+                const sky = new THREE.Color(part);
+                expect(unlit.r + unlit.g + unlit.b).toBeLessThan(sky.r + sky.g + sky.b);
+            }
+            // The flashlight turned onto the first of them.
+            const at = A.batAt(list[0], t, B);
+            const aimed = {
+                yaw: Math.atan2(at.x, -at.z), pitch: Math.atan2(at.y - C.seat.eyeHeight, Math.hypot(at.x, at.z)), torch: true, fuel: 0
+            };
+            air.update(t, aimed, { bats: 1 });
+            const lit = colorOf(mesh, 0);
+            expect(lit.r).toBeGreaterThan(unlit.r + 0.1);
+            expect(colorOf(mesh, 1).getHex()).toBe(lit.getHex());
+            // And nobody else, unless it is in the beam too.
+            const others = [];
+            for (let i = 1; i < list.length; i++) others.push(colorOf(mesh, i * 2).r);
+            expect(Math.min(...others)).toBeCloseTo(unlit.r, 6);
+            // BY THE LIGHT THAT IS ON IT (air.js `batGlow`), which is not
+            // dust's rule: the dust shows only close in, in light far
+            // stronger than reaches where a bat flies.
+            expect(A.dustGlow(at, aimed, C)).toBe(0);
+            const glow = A.batGlow(at, aimed, C);
+            expect(glow.beam).toBeGreaterThan(0.2);
+            expect(lit.r).toBeCloseTo(new THREE.Color(C.torch.color).r * glow.beam * B.glow, 5);
+            // The switch off, it is dark again, and over a full fire one
+            // low enough is the fire's color.
+            expect(A.batGlow(at, { ...aimed, torch: false }, C)).toEqual({ beam: 0, fire: 0 });
+            const over = A.batGlow({ x: C.fire.at.x, y: B.floor, z: C.fire.at.z }, { ...dark, fuel: 1 }, C);
+            expect(over.fire).toBeGreaterThan(0.05);
+            expect(over.beam).toBe(0);
+        });
+    });
+});

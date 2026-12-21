@@ -202,7 +202,18 @@ export const NIGHTMARE_CONFIG = Object.freeze({
             fill: 22, near: 70, far: 150, tint: 0.8, gray: 0xb9bfc7,
             // The sky itself, as it is drawn by full day: pale overhead
             // and paler behind the trunks.
-            sky: { zenith: 0x9aa6b6, horizon: 0xcfc9bf }
+            sky: { zenith: 0x9aa6b6, horizon: 0xcfc9bf },
+            // THE SUN (2026-12-21, Steve: "the sun comes up"). It rises
+            // behind the trees at `bearing`, from `from` under the horizon
+            // to `to` over it as the day comes up, `out` meters off, and
+            // is seen through the bare trees: a disc `size` across with a
+            // glow `halo` times as wide. ITS LIGHT is the lightning's own
+            // lamp, which the morning has no other use for, in the sun's
+            // color and from where the sun is, at up to `light`.
+            sun: {
+                bearing: 62 * DEG, from: -5 * DEG, to: 10 * DEG, out: 150, size: 3.4 * DEG, halo: 5,
+                color: 0xffe2b0, glow: 0xff9a4a, light: 1.25
+            }
         }
     },
 
@@ -347,6 +358,39 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         seed: 8128,
         dust: { count: 600, mobile: 300, from: 1.2, to: 9.5, height: 3.2, drift: 0.16, rate: 0.08, size: 0.008 },
         moths: { beam: 6, fire: 3, near: 1.4, far: 5, flutter: 0.2, rate: 2.6, size: 0.013, glow: 0.7, orbit: [0.5, 1.1], lift: [0.6, 1.5] },
+        // BATS (2026-12-21, Steve: "Could we add some bats flying around
+        // the sky at night?"). A few of them over the clearing from dusk
+        // to first light, each on its own ring round the camp that wanders
+        // in and out and up and down, so none of them goes the same way
+        // twice. They are dark against the sky and cross the stars, and one
+        // that comes through the flashlight or over the fire is lit by it
+        // for a moment, as a moth is. They make no sound and mean nothing:
+        // nobody is ever where a bat is.
+        //   count, mobile   how many
+        //   range, height   how far out and how high each one's ring is
+        //   wander, swoop   how far in and out of it one goes, as a share
+        //                   of its range, and up and down, of its height
+        //   floor           and never lower than this, over the seat's head
+        //   speed           meters a second
+        //   flap, beat      wingbeats a second, and how far a wing goes up
+        //                   and down, in radians
+        //   span, chord     one wing, tip to body, and front to back
+        //   color, glow     what it is unlit, and how much of the light on
+        //                   it shows. UNLIT IT IS BLACK: the night's sky is
+        //                   very nearly black itself (its horizon is 0.002
+        //                   of white, held by a test), and the first color
+        //                   tried, a near-black gray, was three times as
+        //                   bright as the sky behind it.
+        //   lit             the light one is fully lit by, in times the
+        //                   light that holds a figure. (Dust shows only in
+        //                   light far stronger than reaches where a bat
+        //                   flies: lit by dust's rule a bat in the beam
+        //                   stayed black, which a test found.)
+        //   rain            the rain they will not fly in, 0 to 1
+        bats: {
+            count: 7, mobile: 5, range: [5, 18], height: [3.4, 8.5], wander: 0.32, swoop: 0.3, floor: 2.3,
+            speed: [5.5, 8.5], flap: 8, beat: 0.95, span: 0.19, chord: 0.13, color: 0x000000, glow: 0.55, lit: 4, rain: 0.25
+        },
         glow: { from: 1, full: 4 }
     },
 
@@ -1699,9 +1743,13 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         },
         medium: {
             name: 'Medium', note: 'About one log to spare.',
-            dark: 375, arrivals: [1.5, 50, 105, 160, 230],
-            stepEvery: [1.1, 0.7], burn: 150, weather: [1.3, 1.7], logs: 10, flares: 2,
-            cast: ['tall', 'tall', 'small', 'caller', 'giant'],
+            // (2026-12-21, Steve's QA: "Medium difficulty still plays a
+            // little too easy." It had five of them at Easy's pace and a
+            // half. Now six, the sixth a tall one in the fourth hour, and
+            // each steps about a tenth sooner. The wood is as it was.)
+            dark: 375, arrivals: [1.5, 50, 92, 136, 185, 240],
+            stepEvery: [1.0, 0.62], burn: 150, weather: [1.3, 1.7], logs: 10, flares: 2,
+            cast: ['tall', 'tall', 'small', 'caller', 'tall', 'giant'],
             scares: ['falter', 'silence', 'blackout', 'lure', 'falter', 'blackout', 'falter']
         },
         hard: {
@@ -1770,7 +1818,26 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     //         tipped up for a tall one looked clean over its head: a
     //         visitor caught by a small one was shown a moment of dark.
     ending: {
-        won: { rise: 6, card: 10 },
+        // (2026-12-21, Steve: "any visible figures burst into flames and
+        // then evaporate". `burn`, pyre.js: the first catches `from`
+        // seconds into the morning and the rest `gap` apart, nearest the
+        // middle of the view first. Each is alight within `catch`, burns
+        // for `flame`, and is gone `fade` after: black, then thin, then
+        // nothing. NOTHING OF IT MOVES. `tongues` flames stand on each, up
+        // to `tall` meters high and `wide` across for a figure of size
+        // one, `sparks` are thrown as it catches and `more` every
+        // `every` seconds it burns, and the nearest two are lamps of
+        // `light`. A press is not heard until `least`, when the last of
+        // the biggest night's is gone, so a visitor who was feeding the
+        // fire at first light does not miss it.)
+        won: {
+            rise: 6, card: 10.5, least: 7.5,
+            burn: {
+                from: 0.9, gap: 0.5, catch: 0.35, flame: 2.4, fade: 1.1,
+                tongues: 7, tall: 0.95, wide: 0.3, lick: 3.1, sparks: 26, more: 7, every: 0.22, light: 9,
+                ember: 0xff7a2a, ash: 0x120b08, hot: 0xffd9a0, cool: 0xff5a14
+            }
+        },
         lost: {
             quiet: 0.9, glimpse: [1.1, 1.45], knock: 1.5, black: 1.55, card: 2.95,
             dim: 0.5, range: 1.3, pitch: 52 * DEG, aside: 9.5 * DEG, fade: 1.1
@@ -1819,6 +1886,55 @@ export const NIGHTMARE_CONFIG = Object.freeze({
                 { at: 1.2, till: 1.72, range: 0.96, pose: 'maw', dim: 0.19, above: 0.05, zoom: 2 }
             ],
             black: 1.72, card: 3.2, back: 2.5, aside: 0
+        }
+    },
+
+    // THE NIGHT, HANDED ON (js/postcard.js, 2026-12-21). Steve: "The current
+    // Share button seems to just copy a link... Would it be possible to
+    // generate shareable images, and maybe even shareable videos? The most
+    // shareable video would be if the user dies/loses. Otherwise a shareable
+    // image of a figure close to the user might make for a good share
+    // preview image in iMessage."
+    //
+    // The end card's Share opens a card of its own with A PICTURE, made
+    // there and then, and A VIDEO for whoever asks for one. Both are made
+    // on the device from the scene itself, and nothing is uploaded: they go
+    // to the visitor's own share sheet, or to their downloads where a
+    // browser has no sheet for a file.
+    //
+    // A LINK'S PREVIEW IS NOT ONE OF THESE, AND CANNOT BE. What a message
+    // shows under a pasted link is the page's one og:image, fetched from the
+    // server by the phone that receives it. Only a FILE that is sent can be
+    // this visitor's own night, so the picture and the video are files.
+    //
+    //   url       the address written on both, as a person would type it
+    //   file      what a saved one is called, before its ending
+    //   picture   its long and short sides in pixels (it is turned the way
+    //             the visitor's own view is), how hard the JPEG is pressed,
+    //             and WHICH OF THE FACE'S FRAMES IT IS (`ending.face.frames`):
+    //             the last and nearest for a night that was lost, the face
+    //             itself, and the first and farthest for a morning, which is
+    //             one of them lunging two meters off and no more. A VISITOR
+    //             WHO WON HAS NEVER SEEN THE FACE, and their own picture is
+    //             not where they find out what it looks like.
+    //   clip      the video. Its sides, its frames a second and its bits a
+    //             second (fewer on a phone). A LOST NIGHT'S is the camp as it
+    //             was for `lead` seconds, then exactly what the visitor was
+    //             shown (the lights out, its face three times, the shriek),
+    //             `dark` seconds of black, and the words for `slate`. A
+    //             MORNING'S is the sun coming up on them and every one of
+    //             them burning, `after` seconds of the day with nobody in
+    //             it, and the same words over that. `empty` is how long the
+    //             day is watched come up when nobody was left to burn, and
+    //             `fade` how long the words take to come.
+    //   up        how far over level a morning's video looks, in radians
+    share: {
+        url: 'scenexp.com/nightmare',
+        file: 'the-tree-line',
+        picture: { long: 1920, short: 1080, quality: 0.9, frame: { lost: 2, won: 0 } },
+        clip: {
+            long: 1280, short: 720, fps: 30, bitrate: 6000000, mobileBitrate: 4000000,
+            lead: 2.4, dark: 0.7, after: 0.9, empty: 5, slate: 2.8, fade: 0.45, up: 5 * DEG
         }
     },
 
@@ -2107,7 +2223,7 @@ export const NIGHTMARE_CONFIG = Object.freeze({
             soundOn: 'The sound is on.',
             soundOff: 'The sound is off.',
             dawn: 'The sky is turning gray. It is not light enough yet.',
-            won: 'Morning. They cannot move now.',
+            won: 'Morning. The sun is on them, and they burn where they stand.',
             // The hour, said as it turns. `{hour}` is "11 p.m.", "1 a.m.".
             hour: 'It is {hour}.',
             midnight: 'It is midnight.'
@@ -2117,7 +2233,7 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         end: {
             won: 'You made it to morning.',
             lost: 'You lasted until {clock}.',
-            wonNote: 'They are still standing where the first light found them.',
+            wonNote: 'The first light burned every one of them where it stood.',
             from: {
                 ahead: 'It reached you from just outside your light.',
                 left: 'It reached you from your left.',
@@ -2137,6 +2253,31 @@ export const NIGHTMARE_CONFIG = Object.freeze({
                 won: 'I made it to morning by the fire. Can you?',
                 lost: 'I lasted until {clock} by the fire. Can you make it to morning?'
             }
+        },
+        // THE SHARE CARD, and what is written on a picture and a video
+        // (js/postcard.js). `line` and `ask` are the two sentences written
+        // on both, and `seen` is what a screen reader is told the picture
+        // shows.
+        share: {
+            line: { won: 'I made it to morning.', lost: 'It got me at {clock}.' },
+            ask: { won: 'Can you?', lost: 'Can you make it to morning?' },
+            seen: {
+                won: 'A picture of your night: one of them in your flashlight, two meters off, with the words {line}',
+                lost: 'A picture of your night: the face of the one that reached you, with the words {line}'
+            },
+            clipSeen: 'A video of your night',
+            picture: { share: 'Share picture', save: 'Save picture' },
+            video: { make: 'Make a video', share: 'Share video', save: 'Save video' },
+            ready: 'Your picture is ready.',
+            noPicture: 'This browser could not make the picture. You are welcome to share the link.',
+            making: 'Making your video. About {seconds} to go.',
+            finishing: 'Finishing your video.',
+            made: 'Your video is ready. It is {seconds} long.',
+            madeSilent: 'Your video is ready. It is {seconds} long. This browser recorded it without sound.',
+            noVideo: 'This browser could not make the video. Your picture is still ready.',
+            stopped: 'The video stopped when the page was put away. Please make it again when you are ready.',
+            shared: 'Shared. Thank you for passing it on.',
+            saved: 'Saved to your downloads.'
         },
         pause: {
             dusk: 'Paused at dusk. The night will wait for you.',

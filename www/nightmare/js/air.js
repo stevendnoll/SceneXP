@@ -130,6 +130,79 @@ export function mothAt(moth, t, view, C) {
     };
 }
 
+/**
+ * THE BATS (2026-12-21): `[{ range, height, turn, speed, lobes, phase }]`.
+ * Each has a ring round the camp, `range` out and `height` up, that it
+ * flies one way round (`turn`, 1 or -1) at `speed` meters a second.
+ * `lobes` is how many times in a round it comes in and goes out again.
+ * `A` is the config's `air`.
+ */
+export function batList(A, count = A.bats.count, seed = A.seed + 2) {
+    const random = seeded(seed);
+    const B = A.bats;
+    const within = (band) => band[0] + random() * (band[1] - band[0]);
+    const bats = [];
+    for (let i = 0; i < count; i++) {
+        bats.push({
+            range: within(B.range),
+            height: within(B.height),
+            turn: random() < 0.5 ? -1 : 1,
+            speed: within(B.speed),
+            lobes: 2 + Math.floor(random() * 3),
+            phase: [random() * TURN, random() * TURN, random() * TURN]
+        });
+    }
+    return bats;
+}
+
+/**
+ * Where a bat is at `t` seconds: `{ x, y, z, heading, flap }`. It goes
+ * round its ring, in toward the camp and out again `lobes` times a round
+ * and up and down at a pace of its own, so it is never on the same line
+ * twice running. `heading` is the bearing it flies along, and `flap` where
+ * its wings are in their beat, -1 (down) to 1 (up). `B` is the config's
+ * `air.bats`.
+ */
+export function batAt(bat, t, B) {
+    const round = bat.phase[0] + bat.turn * t * bat.speed / bat.range;
+    const out = bat.range * (1 + B.wander * Math.sin(round * bat.lobes + bat.phase[1]));
+    const y = bat.height * (1 + B.swoop * Math.sin(round * 1.7 + bat.phase[2]))
+        + 0.25 * Math.sin(t * 2.3 + bat.phase[1]);
+    // It flies along its ring, and turns in and out as the ring does.
+    const inward = bat.range * B.wander * bat.lobes * Math.cos(round * bat.lobes + bat.phase[1]);
+    const heading = round + Math.PI / 2 - Math.atan2(inward, out) + (bat.turn > 0 ? 0 : Math.PI);
+    return {
+        x: Math.sin(round) * out,
+        y: Math.max(B.floor, y),
+        z: -Math.cos(round) * out,
+        heading,
+        flap: Math.sin(t * B.flap * TURN + bat.phase[2])
+    };
+}
+
+/**
+ * How bright a bat is, as `{ beam, fire }`, each 0 to 1: by the
+ * flashlight's light where it is and by the fire's. All of it at `lit`
+ * times the light that holds a figure, so one crossing the beam ten
+ * meters out is plainly lit and one at the far end of it is a little.
+ */
+export function batGlow(point, state, C, woods = null) {
+    const full = C.light.hold * C.air.bats.lit;
+    const share = (light) => Math.max(0, Math.min(1, light / full));
+    return {
+        beam: state.torch === false ? 0 : share(beamAt(point, state, C, woods)),
+        fire: share(fireAt(point, state.fuel || 0, C, state.dip || 0))
+    };
+}
+
+/** How many of the bats are out: none for a visitor who asks for less
+ *  motion (a bat is nothing but its flight), none in the rain or by day,
+ *  and otherwise the `share` of them that the hour has. */
+export function batsOut(count, share, rain, B, still = false) {
+    if (still || !(share > 0) || rain > B.rain) return 0;
+    return Math.max(0, Math.min(count, Math.round(count * share)));
+}
+
 /** How bright a point in the air is for the light reaching it, 0 to 1:
  *  nothing under the light dust first shows at, and all of it at the light
  *  it is brightest in. */

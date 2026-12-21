@@ -219,12 +219,14 @@ export function faceFrame(view, C, size, frame) {
  * config's `ending.won`. Returns `{ rise, card }`: how far the day has
  * come up, 0 to 1, eased at both ends, and whether it is time for the
  * card. `pressed` is the visitor asking for the card sooner, which is not
- * heard in the first moment (the press that was feeding the fire).
+ * heard until `least` seconds in (it was six tenths of a second, for the
+ * press that was feeding the fire, until the morning had something in it
+ * to watch: pyre.js).
  */
 export function morningAt(t, E, { pressed = false } = {}) {
     return {
         rise: smooth(0, E.rise, t),
-        card: t >= E.card || (Boolean(pressed) && t > 0.6)
+        card: t >= E.card || (Boolean(pressed) && t > (E.least || 0.6))
     };
 }
 

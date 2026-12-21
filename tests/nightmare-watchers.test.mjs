@@ -470,7 +470,8 @@ describe('MANY OF THEM (PRD 5.2 and 6.3): where each comes from, and who comes o
         // "the figures look too small", "the same thing from start to
         // finish".
         expect(BASE.levels.easy.arrivals).toHaveLength(4);
-        expect(BASE.levels.medium.arrivals).toHaveLength(5);
+        // (Medium has six since 2026-12-21: "still plays a little too easy".)
+        expect(BASE.levels.medium.arrivals).toHaveLength(6);
         expect(BASE.levels.hard.arrivals).toHaveLength(7);
         for (const L of Object.values(BASE.levels)) {
             // In order, and the last of them with time left to walk in.
@@ -1712,7 +1713,7 @@ describe('THEY ARE NOT ALL ALIKE (config `watch.kinds`)', () => {
         // than they were, 2026-12-20: four, five and seven.)
         const before = {
             easy: ['tall', 'tall', 'caller', 'tall'],
-            medium: ['tall', 'tall', 'small', 'caller', 'tall'],
+            medium: ['tall', 'tall', 'small', 'caller', 'tall', 'tall'],
             hard: ['tall', 'tall', 'small', 'caller', 'tall', 'tall', 'small']
         };
         for (const [name, level] of Object.entries(BASE.levels)) {

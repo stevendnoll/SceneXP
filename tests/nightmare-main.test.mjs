@@ -2118,8 +2118,16 @@ describe('HOW A NIGHT ENDS, on the page (TASKS N4)', () => {
         key('keydown', 'Space');
         tick(2);
         expect(S().phase).toBe('ending');
+        // NOR WHILE THEY BURN (2026-12-21): a press is heard once the last
+        // of them is gone, and not before.
         wait(0.7);
+        expect(S().phase).toBe('ending');
+        until(() => S().endedFor >= CONFIG.ending.won.least - 0.05, CONFIG.ending.won.least, 'the last of them had burned');
+        expect(S().phase).toBe('ending');
+        expect(S().pyre.over).toBe(true);
+        wait(0.2);
         expect(S().phase).toBe('over');
+        expect(CONFIG.ending.won.least).toBeLessThan(CONFIG.ending.won.card - 2);
         key('keyup', 'Space');
         expect(CONFIG.ending.won.card).toBeGreaterThan(3);
 
@@ -2910,7 +2918,13 @@ describe('THE NIGHT BY EAR, ON THE PAGE (TASKS N7)', () => {
         until(() => S().phase === 'ending', 60, 'morning came');
         wait(CONFIG.ending.won.card + 4);
         expect(S().phase).toBe('ending');
-        expect(S().endedFor).toBe(CONFIG.ending.won.rise);
+        // HELD WITH ITS FIRES AT THEIR HEIGHT (2026-12-21): the first of
+        // them still burning and the second alight.
+        const B = CONFIG.ending.won.burn;
+        expect(S().endedFor).toBeCloseTo(B.from + B.gap + B.flame * 0.55, 9);
+        expect(S().pyre.lit).toBeGreaterThanOrEqual(1);
+        expect(S().pyre.flames).toBeGreaterThan(0);
+        expect(S().pyre.over).toBe(false);
         key('keydown', 'Space');
         wait(1);
         key('keyup', 'Space');

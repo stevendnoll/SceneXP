@@ -26,6 +26,7 @@ const FR = await import('../www/nightmare/js/fire.js');
 const { createEmberView } = await import('../www/nightmare/js/emberview.js');
 const BV = await import('../www/nightmare/js/brandview.js');
 const B = await import('../www/nightmare/js/brands.js');
+const B2 = await import('../www/nightmare/js/pyre.js');
 
 const DEG = Math.PI / 180;
 
@@ -1832,5 +1833,245 @@ describe('WHAT RISES OFF THE FIRE (emberview.js, TASKS N8)', () => {
         view.clear();
         view.update(4, 0.01, { fuel: 1 });
         expect(sparks()).toBe(0);
+    });
+});
+
+describe('A MORNING, DRAWN (2026-12-21, Steve: "the sun comes up and any visible figures burst into flames and then evaporate")', () => {
+    const N = C.night;
+    const U = C.night.morning.sun;
+    const E = C.ending.won.burn;
+    let PV;
+    let pyres;
+
+    beforeAll(async () => {
+        PV = await import('../www/nightmare/js/pyreview.js');
+        pyres = PV.createPyreView(built.scene, C);
+    });
+    afterEach(() => {
+        built.setFlash(0);
+        built.setMorning(0);
+        built.setDusk(0);
+        watchers.place([]);
+        pyres.clear();
+    });
+
+    test('THE SUN COMES UP BEHIND THE TREES: where the config has it, higher as the day rises, past the last painted tree and inside the lens', () => {
+        const eye = C.seat.eyeHeight;
+        expect(built.sun.visible).toBe(false);
+        let last = -Infinity;
+        let bright = 0;
+        for (const rise of [0.1, 0.4, 0.7, 1]) {
+            built.setMorning(rise);
+            expect(built.sun.visible).toBe(true);
+            const at = built.sun.position;
+            expect(Math.atan2(at.x, -at.z)).toBeCloseTo(U.bearing, 9);
+            expect(Math.hypot(at.x, at.y - eye, at.z)).toBeCloseTo(U.out, 6);
+            expect(Math.asin((at.y - eye) / U.out)).toBeCloseTo(U.from + (U.to - U.from) * rise, 9);
+            expect(at.y).toBeGreaterThan(last);
+            last = at.y;
+            // And more of it.
+            const disc = built.sun.children[1].material.color.r;
+            expect(disc).toBeGreaterThanOrEqual(bright);
+            bright = disc;
+        }
+        expect(bright).toBe(1);
+        // It begins under the horizon and ends a little over it, low
+        // enough to be IN the trees and not over them.
+        expect(U.from).toBeLessThan(0);
+        expect(U.to).toBeGreaterThan(4 * DEG);
+        expect(U.to).toBeLessThan(Math.atan2(C.woods.deep.height * 0.6, C.woods.deep.radius));
+        // Behind every tree that is drawn, and nearer than the lens ends.
+        expect(U.out).toBeGreaterThan(C.woods.deep.radius);
+        expect(U.out + Math.tan(U.size / 2) * U.out * U.halo).toBeLessThan(C.lens.far * 1.2);
+        expect(U.out).toBeLessThan(C.lens.far);
+    });
+
+    test('it is drawn after the sky, adds its light to the picture, hides nothing, and is turned to the seat', () => {
+        built.setMorning(1);
+        built.scene.updateMatrixWorld(true);
+        expect(built.sun.children).toHaveLength(2);
+        const [halo, disc] = built.sun.children;
+        for (const part of [halo, disc]) {
+            expect(part.renderOrder).toBeGreaterThan(built.sky.renderOrder);
+            expect(part.material.blending).toBe(THREE.AdditiveBlending);
+            expect(part.material.depthWrite).toBe(false);
+            // A trunk in front of it is in front of it.
+            expect(part.material.depthTest).toBe(true);
+            expect(part.material.fog).toBe(false);
+        }
+        // The glow is wider than the disc, and dies away to nothing at its rim.
+        const reach = (part) => {
+            part.geometry.computeBoundingSphere();
+            return part.geometry.boundingSphere.radius;
+        };
+        expect(reach(disc)).toBeCloseTo(Math.tan(U.size / 2) * U.out, 6);
+        expect(reach(halo)).toBeCloseTo(reach(disc) * U.halo, 6);
+        const rim = halo.geometry.attributes.color;
+        expect(rim.getX(0)).toBeGreaterThan(0.5);
+        for (let i = 1; i < rim.count; i++) expect(rim.getX(i) + rim.getY(i) + rim.getZ(i)).toBe(0);
+        // Facing the seat: its own forward axis points back at the eye.
+        const forward = new THREE.Vector3(0, 0, 1).transformDirection(built.sun.matrixWorld);
+        const toEye = new THREE.Vector3(0, C.seat.eyeHeight, 0).sub(built.sun.position).normalize();
+        expect(forward.dot(toEye)).toBeGreaterThan(0.999);
+    });
+
+    test('ITS LIGHT IS THE LIGHTNING\'S LAMP, turned to where the sun is: warm, from the sun\'s side, and a stroke still has its lamp', () => {
+        const flashHex = new THREE.Color(C.flash.color).getHex();
+        const sunHex = new THREE.Color(U.color).getHex();
+        expect(built.flash.intensity).toBe(0);
+        expect(built.flash.color.getHex()).toBe(flashHex);
+        let last = 0;
+        for (const rise of [0.2, 0.5, 1]) {
+            built.setMorning(rise);
+            expect(built.flash.color.getHex()).toBe(sunHex);
+            expect(built.flash.intensity).toBeGreaterThanOrEqual(last);
+            expect(built.flash.intensity).toBeGreaterThan(0);
+            last = built.flash.intensity;
+            const from = built.flash.position;
+            expect(Math.atan2(from.x, -from.z)).toBeCloseTo(U.bearing, 9);
+            // Never from under the ground.
+            expect(from.y).toBeGreaterThan(0);
+        }
+        // All of it by full day, as bright as the visitor's screen is set.
+        built.setBrightness(N.brightness.start);
+        expect(built.flash.intensity).toBeCloseTo(U.light * N.brightness.start, 9);
+        // It holds nobody (the night is over), and no lamp the rule counts moved.
+        expect(built.torch.intensity).toBeGreaterThan(0);
+        // A STROKE IN THE MORNING IS STILL A STROKE.
+        built.setFlash(1, C.flash.bearing);
+        expect(built.flash.color.getHex()).toBe(flashHex);
+        expect(built.flash.intensity).toBeCloseTo(C.flash.level, 9);
+        expect(Math.atan2(built.flash.position.x, -built.flash.position.z)).toBeCloseTo(C.flash.bearing, 9);
+        built.setFlash(0);
+        expect(built.flash.color.getHex()).toBe(sunHex);
+        expect(Math.atan2(built.flash.position.x, -built.flash.position.z)).toBeCloseTo(U.bearing, 9);
+        // AND THE NEXT NIGHT HAS NO SUN IN IT, and a dark lamp of the storm's color.
+        built.setMorning(0);
+        expect(built.sun.visible).toBe(false);
+        expect(built.flash.intensity).toBe(0);
+        expect(built.flash.color.getHex()).toBe(flashHex);
+        // The sun's own color is a warm one: more red in it than blue.
+        const sun = new THREE.Color(U.color);
+        expect(sun.r).toBeGreaterThan(sun.b * 1.3);
+    });
+
+    test('ONE OF THEM BURNING (watcherview.js `burn`): black and then thin in a material of its own, its neighbor untouched, NOTHING OF IT MOVED, and placed again it is whole', () => {
+        const list = [
+            { x: 0, z: -6, pose: 'stand', leg: null, seed: 5, size: 1 },
+            { x: 3, z: -6, pose: 'crook', leg: null, seed: 7, size: 1 }
+        ];
+        watchers.place(list);
+        const [a, b] = watchers.group.children;
+        const whole = watchers.material;
+        expect(a.material).toBe(whole);
+        expect(b.material).toBe(whole);
+        const where = a.position.clone();
+        const turned = a.rotation.y;
+        const shape = a.geometry;
+        // Alight, and half way to black: an ember.
+        watchers.burn([{ char: 0.5, left: 1 }, null]);
+        expect(a.material).not.toBe(whole);
+        expect(b.material).toBe(whole);
+        expect(a.material.vertexColors).toBe(true);
+        expect(a.material.emissive.r).toBeGreaterThan(0.2);
+        expect(a.material.emissive.r).toBeGreaterThan(a.material.emissive.b * 2);
+        expect(a.material.color.r).toBeLessThan(0.8);
+        expect(a.material.opacity).toBe(1);
+        expect(a.visible).toBe(true);
+        expect(a.castShadow).toBe(false);
+        expect(b.castShadow).toBe(true);
+        // The one everybody else is drawn in has not been touched.
+        expect(whole.color.getHex()).toBe(0xffffff);
+        expect(whole.emissive.getHex()).toBe(0);
+        expect(whole.opacity).toBe(1);
+        expect(whole.transparent).toBe(false);
+        // Black, and going.
+        watchers.burn([{ char: 1, left: 0.4 }, null]);
+        const ash = new THREE.Color(E.ash);
+        expect(a.material.color.r).toBeCloseTo(ash.r, 6);
+        expect(a.material.emissive.r).toBeCloseTo(0, 6);
+        expect(a.material.transparent).toBe(true);
+        expect(a.material.opacity).toBeCloseTo(0.4, 9);
+        expect(a.visible).toBe(true);
+        // Gone.
+        watchers.burn([{ char: 1, left: 0 }, null]);
+        expect(a.visible).toBe(false);
+        expect(b.visible).toBe(true);
+        // NOTHING OF IT MOVED, from first to last.
+        expect(a.position.equals(where)).toBe(true);
+        expect(a.rotation.y).toBe(turned);
+        expect(a.geometry).toBe(shape);
+        expect(a.scale.x).toBe(1);
+        expect(a.scale.y).toBe(1);
+        // One that has not caught yet is as it was, and told nothing all are.
+        watchers.burn([{ char: 0, left: 1 }, { char: 0, left: 1 }]);
+        expect(a.material).toBe(whole);
+        watchers.burn([{ char: 1, left: 0.5 }, { char: 0.2, left: 1 }]);
+        expect(b.material).not.toBe(a.material);
+        watchers.burn(null);
+        expect(a.material).toBe(whole);
+        expect(b.material).toBe(whole);
+        // PLACED AGAIN, IT IS WHOLE (the next night's are the same meshes).
+        watchers.burn([{ char: 1, left: 0 }, { char: 1, left: 0 }]);
+        watchers.place(list);
+        for (const mesh of [a, b]) {
+            expect(mesh.material).toBe(whole);
+            expect(mesh.visible).toBe(true);
+            expect(mesh.castShadow).toBe(true);
+        }
+    });
+
+    test('THE FIRE ON THEM (pyreview.js): one draw for every tongue on every one of them, each where pyre.js has it, adding its light and hiding nothing', () => {
+        const { mesh, room } = pyres;
+        expect(mesh.isInstancedMesh).toBe(true);
+        expect(mesh.geometry.attributes.position.count / 3).toBe(4);
+        expect(mesh.material.blending).toBe(THREE.AdditiveBlending);
+        expect(mesh.material.depthWrite).toBe(false);
+        expect(mesh.material.transparent).toBe(true);
+        expect(mesh.frustumCulled).toBe(false);
+        const most = Math.max(...Object.values(C.levels).map((level) => level.arrivals.length));
+        expect(room).toBe(most * E.tongues);
+        // Nothing burning, nothing drawn.
+        expect(mesh.visible).toBe(false);
+        expect(pyres.update(1, [{ x: 0, z: -6, size: 1, seed: 5, flame: 0 }])).toBe(0);
+        expect(mesh.visible).toBe(false);
+        // One of them alight.
+        const one = { x: 2, z: -6, size: 1, seed: 5, flame: 1 };
+        expect(pyres.update(1.3, [one])).toBe(E.tongues);
+        expect(mesh.visible).toBe(true);
+        expect(mesh.count).toBe(E.tongues);
+        const P = PV;
+        expect(P.spikeCorners()).toHaveLength(12);
+        const m = new THREE.Matrix4();
+        const at = new THREE.Vector3();
+        const size = new THREE.Vector3();
+        const q = new THREE.Quaternion();
+        const tint = new THREE.Color();
+        const { tongueAt } = B2;
+        for (let j = 0; j < E.tongues; j++) {
+            mesh.getMatrixAt(j, m);
+            m.decompose(at, q, size);
+            const want = tongueAt(one, j, E.tongues, 1, 1.3, C.figure.height, E);
+            expect(at.x).toBeCloseTo(want.x, 5);
+            expect(at.y).toBeCloseTo(want.y, 5);
+            expect(at.z).toBeCloseTo(want.z, 5);
+            expect(size.y).toBeCloseTo(want.tall, 5);
+            expect(size.x).toBeCloseTo(want.wide, 5);
+            // Standing straight up.
+            expect(new THREE.Vector3(0, 1, 0).applyQuaternion(q).y).toBeCloseTo(1, 6);
+            // The color of fire: more red than blue, and not black.
+            mesh.getColorAt(j, tint);
+            expect(tint.r).toBeGreaterThan(0.3);
+            expect(tint.r).toBeGreaterThan(tint.b * 1.5);
+        }
+        // Two of them, and one of those nearly out.
+        expect(pyres.update(1.3, [one, { x: -3, z: -5, size: 1.5, seed: 9, flame: 1 }, { x: 0, z: 7, size: 1, seed: 2, flame: 0 }])).toBe(E.tongues * 2);
+        // NEVER MORE THAN THERE IS ROOM FOR, however many are asked.
+        const crowd = Array.from({ length: most + 5 }, (_, i) => ({ x: i, z: -6, size: 1, seed: i, flame: 1 }));
+        expect(pyres.update(1.3, crowd)).toBe(room);
+        // Put out.
+        pyres.clear();
+        expect(mesh.visible).toBe(false);
+        expect(mesh.count).toBe(0);
     });
 });

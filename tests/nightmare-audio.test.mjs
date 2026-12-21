@@ -831,3 +831,136 @@ describe('putting it away', () => {
         expect(() => audio.dispose()).not.toThrow();
     });
 });
+
+describe('THE NIGHT, TAPED (`tape`, for the share\'s video, 2026-12-21)', () => {
+    /** A browser that can hand a stream of the sound to a recorder. */
+    const withTape = () => {
+        record.Ctx.prototype.createMediaStreamDestination = function tapeOut() {
+            const track = { kind: 'audio' };
+            return this.node('tape', { stream: { getAudioTracks: () => [track] } });
+        };
+    };
+    afterEach(() => {
+        delete record.Ctx.prototype.createMediaStreamDestination;
+    });
+    const tapeOf = () => record.nodes.find((n) => n.kind === 'tape');
+    /** The gain that feeds the tape. */
+    const tapOf = () => record.nodes.find((n) => n.kind === 'gain' && n.to.includes(tapeOf()));
+
+    test('IT IS TAKEN BEFORE THE MASTER: the limiter feeds it, the master does not, and it is silent until it is asked for', () => {
+        withTape();
+        const audio = make();
+        audio.setMode('headphones');
+        expect(tapeOf()).toBeUndefined();
+        expect(audio.isTaping()).toBe(false);
+        const stream = audio.tape(true);
+        expect(stream).toBe(tapeOf().stream);
+        expect(stream.getAudioTracks()).toHaveLength(1);
+        expect(audio.isTaping()).toBe(true);
+        expect(audio.state().taping).toBe(true);
+        const limiter = record.nodes.find((n) => n.kind === 'compressor');
+        expect(limiter.to).toContain(tapOf());
+        expect(limiter.to).toContain(masterOf());
+        expect(reaches(masterOf(), tapeOf())).toBe(false);
+        // At the mix's own level, whatever the visitor's volume is.
+        expect(tapOf().gain.values[0]).toBe(0);
+        expect(lastTarget(tapOf().gain)[1]).toBe(S.master);
+        audio.setVolume(0.2);
+        expect(lastTarget(tapOf().gain)[1]).toBe(S.master);
+        expect(lastTarget(masterOf().gain)[1]).toBeCloseTo(S.master * 0.2, 9);
+        // Stopped, and made once however often it is asked for.
+        expect(audio.tape(false)).toBeNull();
+        expect(lastTarget(tapOf().gain)[1]).toBe(0);
+        expect(audio.isTaping()).toBe(false);
+        audio.tape(true);
+        expect(record.nodes.filter((n) => n.kind === 'tape')).toHaveLength(1);
+    });
+
+    test('A NIGHT THAT IS OVER IS HEARD AGAIN WHILE IT IS TAPED, by a visitor with sound on, and is silent again after', () => {
+        withTape();
+        const audio = make();
+        audio.setMode('speakers');
+        audio.silence({ held: false, over: true });
+        expect(audio.state().level).toBe(0);
+        expect(audio.play([K.cueOf('shriek', null, LISTENER, S)])).toBe(0);
+        audio.tape(true);
+        expect(audio.state().level).toBe(S.master);
+        expect(lastTarget(masterOf().gain)[1]).toBe(S.master);
+        expect(audio.play([K.cueOf('shriek', null, LISTENER, S)])).toBe(1);
+        expect(audio.hears()).toBe(true);
+        audio.tape(false);
+        expect(audio.state().level).toBe(0);
+        expect(lastTarget(masterOf().gain)[1]).toBe(0);
+        expect(audio.play([K.cueOf('shriek', null, LISTENER, S)])).toBe(0);
+        // A page that is put away is silent, taped or not.
+        audio.tape(true);
+        audio.silence({ held: true, over: true });
+        expect(audio.state().level).toBe(0);
+    });
+
+    test('A VISITOR WHO CHOSE NO SOUND GETS A VIDEO WITH SOUND IN IT AND A SILENT DEVICE: the context is first made for the tape, and the master never leaves nothing', async () => {
+        withTape();
+        const audio = make();
+        expect(record.contexts).toHaveLength(0);
+        expect(audio.hears()).toBe(false);
+        const stream = audio.tape(true);
+        expect(record.contexts).toHaveLength(1);
+        expect(stream).not.toBeNull();
+        expect(audio.mode()).toBe('none');
+        expect(audio.isOn()).toBe(false);
+        // The page asks `hears`, which is now true.
+        expect(audio.hears()).toBe(true);
+        await settle();
+        expect(ctx().state).toBe('running');
+        // Something asked for is played, to the tape and to nobody's ears.
+        expect(audio.state().level).toBe(0);
+        expect(audio.play([K.cueOf('shriek', null, LISTENER, S)])).toBe(1);
+        expect(masterOf().gain.value).toBe(0);
+        for (const call of masterOf().gain.calls) expect(call[1]).toBe(0);
+        expect(lastTarget(tapOf().gain)[1]).toBe(S.master);
+        // NOT PUT TO SLEEP WHILE IT IS TAPED, silent as the speakers are.
+        timers.runAll();
+        await settle();
+        expect(record.suspended).toBe(0);
+        expect(ctx().state).toBe('running');
+        // And put to sleep once it is not.
+        audio.tape(false);
+        expect(audio.hears()).toBe(false);
+        expect(audio.play([K.cueOf('shriek', null, LISTENER, S)])).toBe(0);
+        timers.runAll();
+        await settle();
+        expect(record.suspended).toBe(1);
+    });
+
+    test('a browser with no stream to give, or no audio at all, gives none and nothing breaks', () => {
+        // No MediaStreamDestination.
+        const plain = make();
+        plain.setMode('headphones');
+        expect(plain.tape(true)).toBeNull();
+        expect(plain.isTaping()).toBe(false);
+        expect(plain.tape(false)).toBeNull();
+        // One that throws making it.
+        record.Ctx.prototype.createMediaStreamDestination = () => { throw new Error('refused'); };
+        const refused = make();
+        refused.setMode('speakers');
+        expect(refused.tape(true)).toBeNull();
+        expect(refused.isTaping()).toBe(false);
+        // No Web Audio.
+        win = {};
+        const none = make();
+        expect(none.tape(true)).toBeNull();
+        expect(none.hears()).toBe(false);
+        expect(none.tape(false)).toBeNull();
+        // Put away, it is not taping, and can be asked again safely.
+        withTape();
+        win = {};
+        record = installFakeAudio(win);
+        withTape();
+        const audio = make();
+        audio.setMode('speakers');
+        audio.tape(true);
+        audio.dispose();
+        expect(audio.isTaping()).toBe(false);
+        expect(audio.tape(false)).toBeNull();
+    });
+});

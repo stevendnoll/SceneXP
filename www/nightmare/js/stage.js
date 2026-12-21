@@ -307,6 +307,59 @@ export function buildScene(config, { aspect = 16 / 9, mobile = false, shadows = 
     scene.add(flash);
 
     // The burning sticks: as many lights as may burn at once.
+    // THE SUN (config `night.morning.sun`): a disc and its glow, behind
+    // every tree and drawn after the sky, so it is seen through the bare
+    // woods and nothing of it is in front of anything. Its light is the
+    // lightning's lamp (`applyNight`).
+    const U = N.morning.sun;
+    const sun = new THREE.Group();
+    sun.name = 'sun';
+    const sunPart = (radius, inner, outer) => {
+        const geometry = new THREE.CircleGeometry(radius, 28);
+        const count = geometry.attributes.position.count;
+        const colors = new Float32Array(count * 3);
+        for (let i = 0; i < count; i++) {
+            // The first corner is the middle, and the rest are the rim.
+            const c = i === 0 ? inner : outer;
+            colors[i * 3] = c.r;
+            colors[i * 3 + 1] = c.g;
+            colors[i * 3 + 2] = c.b;
+        }
+        geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        const part = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+            color: 0xffffff, vertexColors: true, transparent: true, depthWrite: false, fog: false,
+            blending: THREE.AdditiveBlending
+        }));
+        part.renderOrder = 1001;
+        part.frustumCulled = false;
+        return part;
+    };
+    const sunRadius = Math.tan(U.size / 2) * U.out;
+    const none = new THREE.Color(0, 0, 0);
+    const sunHalo = sunPart(sunRadius * U.halo, new THREE.Color(U.glow), none);
+    const sunDisc = sunPart(sunRadius, new THREE.Color(U.color), new THREE.Color(U.color));
+    sun.add(sunHalo);
+    sun.add(sunDisc);
+    sun.visible = false;
+    scene.add(sun);
+    const sunColor = new THREE.Color(U.color);
+    const flashColor = new THREE.Color(B.color);
+    const eyeAt = new THREE.Vector3(0, config.seat.eyeHeight, 0);
+
+    /** Where the sun is and how much of it there is, for how far the day
+     *  has come up: `{ x, y, z, share, elevation }`. */
+    function sunNow() {
+        const elevation = U.from + (U.to - U.from) * morning;
+        const flat = Math.cos(elevation) * U.out;
+        return {
+            x: Math.sin(U.bearing) * flat,
+            y: config.seat.eyeHeight + Math.sin(elevation) * U.out,
+            z: -Math.cos(U.bearing) * flat,
+            share: Math.max(0, Math.min(1, morning * 1.6)),
+            elevation
+        };
+    }
+
     const K = config.brand;
     const brands = [];
     for (let i = 0; i < K.most; i++) {
@@ -354,6 +407,24 @@ export function buildScene(config, { aspect = 16 / 9, mobile = false, shadows = 
     }
 
     function applyNight() {
+        // THE SUN, and its light: the lightning's lamp, which is dark
+        // unless there is a stroke, turned to where the sun is.
+        const up = sunNow();
+        sun.visible = morning > 0;
+        if (sun.visible) {
+            sun.position.set(up.x, up.y, up.z);
+            sun.lookAt(eyeAt);
+            sunHalo.material.color.setScalar(up.share * 0.8);
+            sunDisc.material.color.setScalar(up.share);
+        }
+        if (morning > 0 && flashing === 0) {
+            flash.color.copy(sunColor);
+            flash.position.set(up.x, Math.max(4, up.y), up.z);
+            flash.intensity = U.light * up.share * brightness;
+        } else {
+            flash.color.copy(flashColor);
+            flash.intensity = B.level * flashing;
+        }
         const lit = filled ? brightness : 0;
         const D = N.dusk;
         const M = N.morning;
@@ -473,7 +544,7 @@ export function buildScene(config, { aspect = 16 / 9, mobile = false, shadows = 
 
     applyNight();
     return {
-        scene, camera, fade, sky, stars: stars.points, torch, fire, fill, flare, flash, brands,
+        scene, camera, fade, sky, stars: stars.points, torch, fire, fill, flare, flash, brands, sun, sunNow,
         setFire, setTorch, setBrightness, setFill, setDusk, setMorning, setSway, setBrands, setFlare, setFlash, setCloud
     };
 }
@@ -499,12 +570,38 @@ export function createStage(canvas, config, { mobile = false, shadows = true } =
     const built = buildScene(config, { aspect: window.innerWidth / window.innerHeight, mobile, shadows });
     let zoom = 1;
 
+    // A size of its own, in pixels, while a picture or a video is made of
+    // it (`frameAs`), or null for the window's.
+    let framed = null;
+
     function resize() {
-        const aspect = window.innerWidth / window.innerHeight;
+        const aspect = framed ? framed.width / framed.height : window.innerWidth / window.innerHeight;
         built.camera.aspect = aspect;
         built.camera.fov = zoomedFov(fovFor(aspect, config.lens), zoom);
         built.camera.updateProjectionMatrix();
-        resolution.apply();
+        if (framed) {
+            // Exactly that many pixels, and none of the canvas's place on
+            // the page changed.
+            renderer.setPixelRatio(1);
+            renderer.setSize(framed.width, framed.height, false);
+        } else {
+            resolution.apply();
+        }
+    }
+
+    /**
+     * DRAW AT A SIZE OF ITS OWN, `{ width, height }` in pixels, for a
+     * picture or a video made of the scene (main.js, the share card), or
+     * back at the window's with nothing. The lens is the one a view of that
+     * shape has, so what is made is what a visitor holding a screen that
+     * shape would see. While it holds, a slow frame does not make the
+     * picture coarser: a video is not the place to save pixels.
+     */
+    function frameAs(size) {
+        const ok = size && size.width > 0 && size.height > 0;
+        framed = ok ? { width: Math.round(size.width), height: Math.round(size.height) } : null;
+        resize();
+        return framed;
     }
 
     /** Zoom the view: the lens narrows, and nothing else changes. The
@@ -518,10 +615,10 @@ export function createStage(canvas, config, { mobile = false, shadows = true } =
     }
 
     function draw(delta) {
-        resolution.sample(delta);
+        if (!framed) resolution.sample(delta);
         renderer.render(built.scene, built.camera);
     }
 
     resize();
-    return { ...built, renderer, resolution, resize, draw, setZoom };
+    return { ...built, renderer, resolution, resize, draw, setZoom, frameAs };
 }

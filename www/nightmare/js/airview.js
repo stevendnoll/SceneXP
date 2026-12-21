@@ -29,7 +29,7 @@
  * still, and the rain is heard and said.
  */
 
-import { dustSpots, dustAt, mothList, mothAt, dustGlow, mothGlow } from './air.min.js';
+import { dustSpots, dustAt, mothList, mothAt, dustGlow, mothGlow, batList, batAt, batGlow, batsOut } from './air.min.js';
 import { rainSpots, rainAt, leafSpots, leafAt } from './weather.min.js';
 import { lightFrom, sharesWith } from './light.min.js';
 import { tentHeightAt } from './woods.min.js';
@@ -194,6 +194,90 @@ export function createLeaves(scene, config, { mobile = false } = {}) {
     return { mesh, spots, update };
 }
 
+/** One wing of a bat, flat, its root along the body (z, the front of it
+ *  toward -z) and its tip `span` out along +x: `[x, y, z]` corners, three
+ *  to a triangle. A hooked front edge and a notched back one. */
+export function wingCorners(span, chord) {
+    const root = [[0, 0, -chord * 0.5], [0, 0, chord * 0.5]];
+    const wrist = [span * 0.45, 0, -chord * 0.62];
+    const tip = [span, 0, -chord * 0.1];
+    const notch = [span * 0.55, 0, chord * 0.12];
+    const tail = [span * 0.22, 0, chord * 0.56];
+    return [
+        root[0], wrist, notch,
+        root[0], notch, root[1],
+        wrist, tip, notch,
+        root[1], notch, tail
+    ];
+}
+
+/**
+ * THE BATS (config `air.bats`, air.js `batAt`): two wings each, every
+ * wing one instance of the same four triangles, in one draw. A wing is
+ * turned to the way the bat flies and then up or down about its body by
+ * where it is in its beat. Each is the color of what lights it, as a moth
+ * is, and dark against the sky when nothing does.
+ *
+ * `update(t, state, shown)`: `state` is light.js lightAt's, and `shown`
+ * how many of them are out (air.js `batsOut`).
+ */
+export function createBats(scene, config, { mobile = false, woods = null } = {}) {
+    const B = config.air.bats;
+    const bats = batList(config.air, mobile ? B.mobile : B.count);
+    const corners = wingCorners(B.span, B.chord);
+    const shape = new THREE.BufferGeometry();
+    shape.setAttribute('position', new THREE.BufferAttribute(new Float32Array(corners.flat()), 3));
+    const mesh = new THREE.InstancedMesh(
+        shape,
+        new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }),
+        bats.length * 2
+    );
+    mesh.name = 'bats';
+    mesh.frustumCulled = false;
+    const dark = new THREE.Color(B.color);
+    const pale = new THREE.Color(config.torch.color);
+    const warm = new THREE.Color(config.fire.color);
+    const tint = new THREE.Color();
+    for (let i = 0; i < bats.length * 2; i++) mesh.setColorAt(i, dark);
+    const wing = new THREE.Object3D();
+    mesh.count = 0;
+    mesh.visible = false;
+
+    function update(t, state, shown) {
+        const out = Math.max(0, Math.min(bats.length, shown || 0));
+        mesh.visible = out > 0;
+        mesh.count = out * 2;
+        if (!out) return 0;
+        let lit = 0;
+        for (let i = 0; i < out; i++) {
+            const at = batAt(bats[i], t, B);
+            const glow = batGlow(at, state, config, woods);
+            if (glow.beam + glow.fire > 0) lit += 1;
+            tint.setRGB(
+                dark.r + (pale.r * glow.beam + warm.r * glow.fire) * B.glow,
+                dark.g + (pale.g * glow.beam + warm.g * glow.fire) * B.glow,
+                dark.b + (pale.b * glow.beam + warm.b * glow.fire) * B.glow
+            );
+            for (const side of [0, 1]) {
+                wing.position.set(at.x, at.y, at.z);
+                // Its front toward the way it flies, and then the wing
+                // up or down about the body: the left one a mirror.
+                wing.rotation.set(0, -at.heading, (side ? -1 : 1) * at.flap * B.beat);
+                wing.scale.set(side ? -1 : 1, 1, 1);
+                wing.updateMatrix();
+                mesh.setMatrixAt(i * 2 + side, wing.matrix);
+                mesh.setColorAt(i * 2 + side, tint);
+            }
+        }
+        mesh.instanceMatrix.needsUpdate = true;
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        return lit;
+    }
+
+    scene.add(mesh);
+    return { mesh, bats, update, triangles: bats.length * 2 * (corners.length / 3) };
+}
+
 /**
  * The air in the scene. `woods` is what may stand between a mote and the
  * flashlight (woods.js buildWoods). `update(t, state, { still, rain, gust,
@@ -222,6 +306,7 @@ export function createAirView(scene, config, { mobile = false, woods = null } = 
     scene.add(group);
     const rainfall = createRain(scene, config, { mobile, woods });
     const leaves = createLeaves(scene, config, { mobile });
+    const bats = createBats(scene, config, { mobile, woods });
     // How far the wind has carried the air, all told.
     let blown = 0;
 
@@ -234,8 +319,10 @@ export function createAirView(scene, config, { mobile = false, woods = null } = 
         set.color[i * 3 + 2] = pale.b * beam + warm.b * fire;
     };
 
-    function update(t, state, { still = false, rain = 0, gust = 0, delta = 0 } = {}) {
+    function update(t, state, { still = false, rain = 0, gust = 0, delta = 0, bats: hour = 0 } = {}) {
         rainfall.update(t, state, still ? 0 : rain);
+        // The bats, as many as the hour has out (`bats`, 0 to 1).
+        bats.update(t, state, batsOut(bats.bats.length, hour, rain, A.bats, still));
         if (!still && gust > 0) blown += gust * delta * config.weather.leaves.speed;
         leaves.update(blown, still ? 0 : gust);
         let lit = 0;
@@ -263,5 +350,5 @@ export function createAirView(scene, config, { mobile = false, woods = null } = 
         return lit;
     }
 
-    return { group, dust, moths: flying, rain: rainfall, leaves, update, count: spots.length + moths.length, blown: () => blown };
+    return { group, dust, moths: flying, rain: rainfall, leaves, bats, update, count: spots.length + moths.length, blown: () => blown };
 }
