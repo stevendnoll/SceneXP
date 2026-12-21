@@ -477,8 +477,9 @@ describe('THE HOUSE STYLE, for every word the night says', () => {
     walk(C.words, 'words');
 
     /** A LABEL is not a line: the word on the hour's chip before there is
-     *  an hour, and the words under the dial over the fire. */
-    const isLabel = (path) => path.startsWith('words.clock.') || path.startsWith('words.feed.ring.');
+     *  an hour, the words under the dial over the fire, and what the share
+     *  card's two buttons say (2026-12-21). */
+    const isLabel = (path) => ['words.clock.', 'words.feed.ring.', 'words.share.picture.', 'words.share.video.'].some((start) => path.startsWith(start));
 
     /** A NUMBER is a word that goes in a line. */
     const isNumber = (path) => path.startsWith('words.status.numbers.');
@@ -487,16 +488,22 @@ describe('THE HOUSE STYLE, for every word the night says', () => {
         expect(all.length).toBeGreaterThan(55);
         for (const [path, words] of all) {
             if (isLabel(path) || isNumber(path)) continue;
-            // The line a visitor shares ends by asking (PRD 4.8). Nothing
+            // The line a visitor shares ends by asking (PRD 4.8), and so
+            // does what is written on a picture of the night. Nothing
             // else the night says is a question.
-            const ending = path.startsWith('words.end.share.') ? /^[A-Z].*[.?]$/ : /^(?:[A-Z]|\{count\}).*\.$/;
+            const asks = path.startsWith('words.end.share.') || path.startsWith('words.share.ask.');
+            const ending = asks ? /^[A-Z].*[.?]$/ : /^(?:[A-Z]|\{count\}).*\.$/;
             expect(`${path}: ${ending.test(words)}`).toBe(`${path}: true`);
         }
     });
 
-    test('but for three labels, which are a few plain words with no stop', () => {
+    test('but for the labels, which are a few plain words with no stop', () => {
         const labels = all.filter(([path]) => isLabel(path));
-        expect(labels.map(([path]) => path).sort()).toEqual(['words.clock.dusk', 'words.feed.ring.filling', 'words.feed.ring.idle']);
+        expect(labels.map(([path]) => path).sort()).toEqual([
+            'words.clock.dusk', 'words.feed.ring.filling', 'words.feed.ring.idle',
+            'words.share.picture.save', 'words.share.picture.share',
+            'words.share.video.make', 'words.share.video.save', 'words.share.video.share'
+        ]);
         for (const [path, words] of labels) {
             expect(`${path}: ${/^[A-Z][a-z ]+$/.test(words)}`).toBe(`${path}: true`);
             expect(words.split(' ').length).toBeLessThanOrEqual(5);
@@ -510,7 +517,8 @@ describe('THE HOUSE STYLE, for every word the night says', () => {
     test('a place for an hour or a night\'s name is one the page fills, and no other', () => {
         const places = new Set();
         for (const [, words] of all) for (const m of words.matchAll(/\{(\w+)\}/g)) places.add(m[1]);
-        expect([...places].sort()).toEqual(['clock', 'count', 'hour', 'level']);
+        // (`seconds` is how long a video is, or has left: the share card.)
+        expect([...places].sort()).toEqual(['clock', 'count', 'hour', 'level', 'seconds']);
         // The one that begins a line is a word with a capital.
         for (const word of C.words.status.numbers) expect(word).toMatch(/^[A-Z][a-z]+$/);
         // And no line is left holding a brace that is not a place.

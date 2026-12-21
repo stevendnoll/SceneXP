@@ -194,37 +194,47 @@ export function createLeaves(scene, config, { mobile = false } = {}) {
     return { mesh, spots, update };
 }
 
-/** One wing of a bat, flat, its root along the body (z, the front of it
- *  toward -z) and its tip `span` out along +x: `[x, y, z]` corners, three
- *  to a triangle. A hooked front edge and a notched back one. */
-export function wingCorners(span, chord) {
+/**
+ * One wing of a bat, as corners in threes: from the body along +x, with a
+ * wrist, a tip and a notched trailing edge, and HALF OF ITS BODY, a keel
+ * standing in the plane the two wings meet in. With its wings level a bat
+ * seen from the side is edge on, and the keel is what there is to see.
+ */
+export function wingCorners(span, chord, body = 0) {
     const root = [[0, 0, -chord * 0.5], [0, 0, chord * 0.5]];
     const wrist = [span * 0.45, 0, -chord * 0.62];
     const tip = [span, 0, -chord * 0.1];
     const notch = [span * 0.55, 0, chord * 0.12];
     const tail = [span * 0.22, 0, chord * 0.56];
-    return [
+    const wing = [
         root[0], wrist, notch,
         root[0], notch, root[1],
         wrist, tip, notch,
         root[1], notch, tail
     ];
+    if (!(body > 0)) return wing;
+    return [...wing, [0, body * 0.5, -chord * 0.1], [0, -body * 0.5, -chord * 0.5], [0, -body * 0.5, chord * 0.5]];
 }
 
 /**
  * THE BATS (config `air.bats`, air.js `batAt`): two wings each, every
- * wing one instance of the same four triangles, in one draw. A wing is
+ * wing one instance of the same few triangles, in one draw. A wing is
  * turned to the way the bat flies and then up or down about its body by
- * where it is in its beat. Each is the color of what lights it, as a moth
- * is, and dark against the sky when nothing does.
+ * where it is in its beat.
+ *
+ * EACH IS THE COLOR OF THE LIGHT WHERE IT FLIES (air.js `batGlow`), as a
+ * moth is, whichever way its wings are: the flashlight's, the fire's, a
+ * flare's, a stroke of lightning's, and with none of those the config's
+ * `night`, which is a little paler than the sky.
  *
  * `update(t, state, shown)`: `state` is light.js lightAt's, and `shown`
- * how many of them are out (air.js `batsOut`).
+ * how many of them are out (air.js `batsOut`). `out()` is that number as
+ * it was last drawn.
  */
 export function createBats(scene, config, { mobile = false, woods = null } = {}) {
     const B = config.air.bats;
     const bats = batList(config.air, mobile ? B.mobile : B.count);
-    const corners = wingCorners(B.span, B.chord);
+    const corners = wingCorners(B.span, B.chord, B.body);
     const shape = new THREE.BufferGeometry();
     shape.setAttribute('position', new THREE.BufferAttribute(new Float32Array(corners.flat()), 3));
     const mesh = new THREE.InstancedMesh(
@@ -234,17 +244,24 @@ export function createBats(scene, config, { mobile = false, woods = null } = {})
     );
     mesh.name = 'bats';
     mesh.frustumCulled = false;
-    const dark = new THREE.Color(B.color);
-    const pale = new THREE.Color(config.torch.color);
-    const warm = new THREE.Color(config.fire.color);
+    const dark = new THREE.Color(B.night);
+    // Each lamp's color as a bat gives it back.
+    const made = new THREE.Color(B.color);
+    const lamps = {
+        beam: new THREE.Color(config.torch.color).multiply(made), fire: new THREE.Color(config.fire.color).multiply(made),
+        flare: new THREE.Color(config.flare.color).multiply(made), sky: new THREE.Color(config.flash.color).multiply(made)
+    };
     const tint = new THREE.Color();
     for (let i = 0; i < bats.length * 2; i++) mesh.setColorAt(i, dark);
     const wing = new THREE.Object3D();
     mesh.count = 0;
     mesh.visible = false;
+    // How many of them are out, kept here for the page's record.
+    let flying = 0;
 
     function update(t, state, shown) {
         const out = Math.max(0, Math.min(bats.length, shown || 0));
+        flying = out;
         mesh.visible = out > 0;
         mesh.count = out * 2;
         if (!out) return 0;
@@ -252,12 +269,18 @@ export function createBats(scene, config, { mobile = false, woods = null } = {})
         for (let i = 0; i < out; i++) {
             const at = batAt(bats[i], t, B);
             const glow = batGlow(at, state, config, woods);
-            if (glow.beam + glow.fire > 0) lit += 1;
-            tint.setRGB(
-                dark.r + (pale.r * glow.beam + warm.r * glow.fire) * B.glow,
-                dark.g + (pale.g * glow.beam + warm.g * glow.fire) * B.glow,
-                dark.b + (pale.b * glow.beam + warm.b * glow.fire) * B.glow
-            );
+            tint.copy(dark);
+            let any = 0;
+            for (const name of Object.keys(lamps)) {
+                const share = glow[name];
+                any += share;
+                tint.r += lamps[name].r * share;
+                tint.g += lamps[name].g * share;
+                tint.b += lamps[name].b * share;
+            }
+            if (any > 0) lit += 1;
+            // No brighter than the brightest lamp is.
+            tint.setRGB(Math.min(1, tint.r), Math.min(1, tint.g), Math.min(1, tint.b));
             for (const side of [0, 1]) {
                 wing.position.set(at.x, at.y, at.z);
                 // Its front toward the way it flies, and then the wing
@@ -275,7 +298,7 @@ export function createBats(scene, config, { mobile = false, woods = null } = {})
     }
 
     scene.add(mesh);
-    return { mesh, bats, update, triangles: bats.length * 2 * (corners.length / 3) };
+    return { mesh, bats, update, out: () => flying, triangles: bats.length * 2 * (corners.length / 3) };
 }
 
 /**

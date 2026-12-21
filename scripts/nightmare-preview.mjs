@@ -68,6 +68,13 @@
  *                    run from the view a visitor turns round with, the
  *                    three frames of the face for a tall one, and the last
  *                    of them for the tallest and for a small one
+ *   share-wide.png   the night handed on (2026-12-21): the share's picture
+ *   share-tall.png   as it is framed for a night that was lost and for a
+ *                    morning, for each size of them, with the shade its
+ *                    words sit on and a bar where each line goes; the
+ *                    bats at dusk and in the flashlight; and a morning
+ *                    with the sun up and them burning. And the pictures
+ *                    again as a phone held upright makes them
  *   map.png          the place from above: every trunk, the tent, the
  *                    fire's full circle, the clearing, how far the beam
  *                    holds, and the band the figures start in
@@ -108,6 +115,9 @@ const WX = await import('../www/nightmare/js/weather.js');
 const { glimpseFrame, faceFrame } = await import('../www/nightmare/js/finale.js');
 const { createHandView } = await import('../www/nightmare/js/handview.js');
 const { createBrandView } = await import('../www/nightmare/js/brandview.js');
+const { createPyreView } = await import('../www/nightmare/js/pyreview.js');
+const { layoutCard, cardWords, clearOf, frameClear, CARD_SHADE, CARD_INK } = await import('../www/nightmare/js/postcard.js');
+const { batList, batAt } = await import('../www/nightmare/js/air.js');
 const { createFlareView } = await import('../www/nightmare/js/flareview.js');
 const { createStormView } = await import('../www/nightmare/js/stormview.js');
 const { NIGHTMARE_LIGHTNING } = await import('../www/nightmare/js/config.js');
@@ -137,12 +147,13 @@ function buildWorld() {
     const air = createAirView(built.scene, C, { woods });
     const hand = createHandView(built.scene, C);
     const sticks = createBrandView(built.scene, C);
+    const pyre = createPyreView(built.scene, C);
     const flare = createFlareView(built.scene, C);
     const storm = createStormView(built.scene, built.camera, C, NIGHTMARE_LIGHTNING, { seed: 47 });
     // The channel's own material is a shader this rasterizer does not run,
     // so a plain pale one stands in for it.
     storm.bolt.material = new THREE.MeshBasicMaterial({ color: 0xe6ecff, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false, fog: false });
-    return { built, woods, woodsView, watchers, fire, camp, embers, air, hand, sticks, flare, storm };
+    return { built, woods, woodsView, watchers, fire, camp, embers, air, hand, sticks, pyre, flare, storm };
 }
 
 /** The lights in the scene, as the rasterizer takes them. */
@@ -276,7 +287,11 @@ function shoot(world, staged, w, h, { fill = true } = {}) {
     world.air.update(3.7, {
         yaw: staged.yaw, pitch: staged.pitch, torch: staged.torch, fuel: staged.fuel, dip,
         flare: staged.flare, sky: level * C.flash.level
-    }, { rain: staged.rain || 0, gust, delta: gust ? 1.3 : 0 });
+    }, { rain: staged.rain || 0, gust, delta: gust ? 1.3 : 0, bats: staged.bats || 0 });
+    // A morning's fires (pyre.js): `burning` is `[{ flame, char, left }]`,
+    // one for each figure, or nothing.
+    world.watchers.burn(staged.burning || null);
+    world.pyre.update(2.1, (staged.burning || []).map((burn, i) => ({ ...staged.figures[i], flame: burn ? burn.flame : 0 })));
     built.scene.updateMatrixWorld(true);
     return render(built.scene, camera, w, h, {
         bg: skyOf(built, camera, staged.morning || 0, staged.morning ? dawnGain : null),
@@ -704,6 +719,130 @@ async function drawFright(world) {
     console.log(`fright: a tall one at the fire's edge ahead (8 m) and behind (5 m), one caught running at 6 m / at the end of its run at 3 m and 2.4 m, the tallest at 5 m / the face's three frames for a tall one / its last for the tallest and a small one, and its second for the tallest -> ${file}`);
 }
 
+// ---- share-wide.png, share-tall.png -----------------------------------------------
+
+/**
+ * The night, handed on (2026-12-21). The share's picture as main.js frames
+ * it (finale.js `faceFrame`, the frame the config names for each ending),
+ * with what postcard.js `drawCard` lays over it: the two shades, and a bar
+ * where each line of the words goes, as wide as the words are in letters
+ * half as wide as they are tall. No letters are drawn here. What this is
+ * for is seeing WHETHER THE WORDS ARE ON ITS FACE.
+ */
+async function drawShare(world) {
+    const K = C.watch.kinds;
+    const E = C.ending.face;
+    const P = C.share.picture;
+    // As main.js `pictureFrame` has it: the face's frame, moved up out of
+    // the words for a picture of this shape.
+    const face = (size, index, w, h) => {
+        const G = frameClear(
+            faceFrame({ yaw: -100 * DEG, pitch: 0 }, C, size, E.frames[index]), clearOf(w, h),
+            (zoom) => zoomedFov(fovFor(w / h, C.lens), zoom)
+        );
+        return {
+            ...frameOf(world, 'home'), dusk: 0, torch: true, yaw: G.yaw, pitch: G.pitch, fuel: 0, dim: G.dim, sway: G.sway,
+            zoom: G.zoom, shine: false, figures: [{ ...G.figure, leg: null, seed: 1009, size, away: false }]
+        };
+    };
+    const inkOf = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+    /** The shades and the bars over a cell `w` by `h`, for a result. */
+    const lettered = (cell, w, h, won) => {
+        const L = layoutCard(w, h);
+        const words = cardWords({ won, minutes: 27 * 60 + 47 }, 'Medium', C.words.share, C.site.title, C.share.url);
+        const shade = (y) => {
+            let dark = 0;
+            if (y < L.top) {
+                const at = y / L.top;
+                dark = at < L.shade.top
+                    ? CARD_SHADE.edge + (CARD_SHADE.words - CARD_SHADE.edge) * (at / L.shade.top)
+                    : CARD_SHADE.words * (1 - (at - L.shade.top) / (1 - L.shade.top));
+            }
+            if (y >= L.foot) {
+                const at = (y - L.foot) / (h - L.foot);
+                const foot = at < L.shade.foot
+                    ? CARD_SHADE.words * (at / L.shade.foot)
+                    : CARD_SHADE.words + (CARD_SHADE.edge - CARD_SHADE.words) * ((at - L.shade.foot) / (1 - L.shade.foot));
+                dark = Math.max(dark, foot);
+            }
+            return dark;
+        };
+        for (let y = 0; y < h; y++) {
+            const keep = 1 - shade(y);
+            if (keep === 1) continue;
+            for (let i = y * w * 3; i < (y + 1) * w * 3; i++) cell[i] = Math.round(cell[i] * keep);
+        }
+        const lines = [
+            [L.title, `${words.title}  ·  ${words.level}`, CARD_INK.ember], [L.line, words.line, CARD_INK.line],
+            [L.ask, words.ask, CARD_INK.ask], [L.url, words.url, CARD_INK.ember]
+        ];
+        for (const [at, text, ink] of lines) {
+            const wide = Math.min(L.most, text.length * at.size * 0.5);
+            const [r, g, b] = inkOf(ink);
+            for (let y = Math.round(at.y - at.size * 0.7); y < Math.round(at.y); y++) {
+                for (let x = Math.round(at.x); x < Math.round(at.x + wide); x++) {
+                    const i = (y * w + x) * 3;
+                    cell[i] = r;
+                    cell[i + 1] = g;
+                    cell[i + 2] = b;
+                }
+            }
+        }
+        return cell;
+    };
+    const sizes = [K.tall.size, K.giant.size, K.small.size];
+    const pictures = (w, h) => [
+        ...sizes.map((size) => lettered(shoot(world, face(size, P.frame.lost, w, h), w, h), w, h, false)),
+        ...sizes.map((size) => lettered(shoot(world, face(size, P.frame.won, w, h), w, h), w, h, true))
+    ];
+
+    // The bats: at dusk against the sky, and at night in the flashlight.
+    const home = { ...frameOf(world, 'home'), fuel: C.fuel.start, torch: true };
+    // The view is turned to where the lowest of them is at the moment a
+    // still is taken (3.7 s, as `shoot` has the air).
+    const flock = batList(C.air).map((bat) => batAt(bat, 3.7, C.air.bats));
+    const lowest = flock.reduce((a, b) => (b.y < a.y ? b : a));
+    const toward = { yaw: Math.atan2(lowest.x, -lowest.z), pitch: Math.atan2(lowest.y - C.seat.eyeHeight, Math.hypot(lowest.x, lowest.z)) };
+    const up = { ...home, yaw: toward.yaw, pitch: 16 * DEG, figures: [], bats: 1 };
+    // A morning: two of them toward where the sun comes up, the nearer
+    // alight and half way to black, and then nearly gone with the other alight.
+    const sun = C.night.morning.sun.bearing;
+    const at = (range, degrees, extra = {}) => ({
+        x: Math.sin(degrees) * range, z: -Math.cos(degrees) * range, pose: 'reach', leg: null, seed: 1009, size: 1, away: false, ...extra
+    });
+    const camp = [at(5, sun - 9 * DEG), at(7.5, sun + 12 * DEG, { pose: 'lean', seed: 2027, size: K.giant.size })];
+    const dawn = { ...home, yaw: sun, pitch: 5 * DEG, dusk: 1, fuel: 0.3, figures: camp };
+    const H = 360;
+    const w = Math.round(H * 16 / 9);
+    const wide = [
+        ...pictures(w, H),
+        shoot(world, { ...up, dusk: 1 }, w, H),
+        shoot(world, { ...up, dusk: 0, fuel: 0.6 }, w, H),
+        shoot(world, { ...up, dusk: 0, fuel: 0.6, pitch: 30 * DEG }, w, H),
+        shoot(world, { ...dawn, morning: 0.2, burning: [{ flame: 1, char: 0.3, left: 1 }, null] }, w, H),
+        shoot(world, { ...dawn, morning: 0.45, burning: [{ flame: 1, char: 1, left: 0.7 }, { flame: 1, char: 0.4, left: 1 }] }, w, H),
+        shoot(world, { ...dawn, morning: 1, burning: [{ flame: 0, char: 1, left: 0 }, { flame: 0.4, char: 1, left: 0.25 }] }, w, H)
+    ];
+    const fileWide = await writeSheet('share-wide.png', wide, w, H, 3);
+    // Two of those close enough to judge: the bats at dusk, and one of
+    // them alight four meters off.
+    const near = [at(4, sun), at(9, sun + 16 * DEG, { pose: 'lean', seed: 2027 })];
+    const close = [
+        shoot(world, { ...up, dusk: 1, zoom: 1.5 }, 960, 540),
+        // At night, with the flashlight on the lowest of them.
+        shoot(world, { ...up, dusk: 0, fuel: 0.6, zoom: 1.5, pitch: toward.pitch }, 960, 540),
+        shoot(world, { ...dawn, figures: near, pitch: 6 * DEG, zoom: 1.6, morning: 0.3, burning: [{ flame: 1, char: 0.5, left: 1 }, null] }, 960, 540),
+        shoot(world, { ...dawn, figures: near, pitch: 6 * DEG, zoom: 1.6, morning: 0.5, burning: [{ flame: 0.7, char: 1, left: 0.45 }, { flame: 1, char: 0.2, left: 1 }] }, 960, 540)
+    ];
+    await writeSheet('share-close.png', close, 960, 540, 2);
+    console.log(`share (close): the lowest bat is ${Math.hypot(lowest.x, lowest.z).toFixed(1)} m out and ${lowest.y.toFixed(1)} m up, its wings at ${(lowest.flap * C.air.bats.beat / DEG).toFixed(0)} degrees`);
+    const tw = 270;
+    const th = 480;
+    const fileTall = await writeSheet('share-tall.png', pictures(tw, th), tw, th, 6);
+    console.log(`share: a lost night's picture for a tall one, the tallest and a small one, with the shade and a bar for each line / a morning's picture for the same three / the bats at dusk, at night with the view up 16 degrees, and up 30 / a morning a fifth risen with the nearer one alight, at 0.45 with it going and the other alight, and full with the last of them going -> ${fileWide}`);
+    console.log(`share (upright): the same six pictures as a phone held upright makes them -> ${fileTall}`);
+}
+
 // ---- hand.png --------------------------------------------------------------------
 
 /** The arm that puts the log on, as far out as the hold has it, from the
@@ -881,5 +1020,6 @@ if (want('knock')) await drawKnock(world);
 if (want('dress')) await drawDress(world);
 if (want('eyes')) await drawEyes(world);
 if (want('fright')) await drawFright(world);
+if (want('share')) await drawShare(world);
 if (want('full')) await drawFull(world);
 console.log(`done in ${((Date.now() - started) / 1000).toFixed(1)} s`);

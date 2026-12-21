@@ -5480,7 +5480,7 @@ html [lang="en"]
   head
     meta [charset="UTF-8"]
     meta [content="width=device-width, initial-scale=1.0" name="viewport"]
-    meta [content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'" http-equiv="Content-Security-Policy"]
+    meta [content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'" http-equiv="Content-Security-Policy"]
     meta [content="strict-origin-when-cross-origin" name="referrer"]
     meta [content="noindex, nofollow" name="robots"]
     meta [content="A night alone at a campfire in deep woods, with a flashlight, a little firewood, and something standing among the trees. A 3D experience in your browser." name="description"]
@@ -5539,7 +5539,7 @@ html [lang="en"]
     title
       "The Tree Line | SceneXP"
     link [as="style" href="../shared/css/styles-1.0.0.min.css?v=7" rel="preload"]
-    link [as="style" href="css/experience.min.css?v=12" rel="preload"]
+    link [as="style" href="css/experience.min.css?v=13" rel="preload"]
     link [href="../lib/three/r186/three.min.js" rel="modulepreload"]
     link [href="js/main.min.js" rel="modulepreload"]
     link [href="js/config.min.js" rel="modulepreload"]
@@ -5564,6 +5564,8 @@ html [lang="en"]
     link [href="js/weather.min.js" rel="modulepreload"]
     link [href="js/brands.min.js" rel="modulepreload"]
     link [href="js/finale.min.js" rel="modulepreload"]
+    link [href="js/pyre.min.js" rel="modulepreload"]
+    link [href="js/pyreview.min.js" rel="modulepreload"]
     link [href="js/audio.min.js" rel="modulepreload"]
     link [href="js/sound.min.js" rel="modulepreload"]
     link [href="js/night.min.js" rel="modulepreload"]
@@ -5575,6 +5577,9 @@ html [lang="en"]
     link [href="js/store.min.js" rel="modulepreload"]
     link [href="js/ending.min.js" rel="modulepreload"]
     link [href="../shared/js/share-1.0.0.min.js" rel="modulepreload"]
+    link [href="../shared/js/recorder-1.0.0.min.js" rel="modulepreload"]
+    link [href="../shared/js/sharefile-1.0.0.min.js" rel="modulepreload"]
+    link [href="js/postcard.min.js" rel="modulepreload"]
     link [href="../shared/js/resolution-1.0.0.min.js" rel="modulepreload"]
     link [href="js/camp.min.js" rel="modulepreload"]
     link [href="js/carving.min.js" rel="modulepreload"]
@@ -5586,7 +5591,7 @@ html [lang="en"]
     link [href="js/alarms.min.js" rel="modulepreload"]
     link [href="favicon.svg?v=2" rel="icon" type="image/svg+xml"]
     link [href="../shared/css/styles-1.0.0.min.css?v=7" rel="stylesheet"]
-    link [href="css/experience.min.css?v=12" rel="stylesheet"]
+    link [href="css/experience.min.css?v=13" rel="stylesheet"]
     noscript
       link [href="../shared/css/no-js-1.0.0.min.css" rel="stylesheet"]
   body
@@ -5924,9 +5929,27 @@ html [lang="en"]
             "Share"
           button#end-level-btn.nm-quiet [type="button"]
             "Change difficulty"
-        p#end-share-status.nm-help [aria-live="polite" role="status"]
         a#end-home-link.nm-link [href="/"]
           "Back to SceneXP"
+    div#share-card.nm-dialog.hidden [aria-describedby="share-progress" aria-labelledby="share-title" aria-modal="true" role="dialog"]
+      div.nm-card
+        h2#share-title.nm-title.nm-result
+          "Share your night"
+        div#share-stage.nm-share-stage
+        p#share-progress.nm-help
+          "Making your picture."
+        div.nm-actions.nm-stack.nm-share-actions
+          button#share-picture-btn.nm-primary [type="button"]
+            "Share picture"
+          button#share-video-btn.nm-quiet [type="button"]
+            "Make a video"
+          button#share-link-btn.nm-quiet [type="button"]
+            "Share link"
+          button#share-done-btn.nm-quiet [type="button"]
+            "Done"
+        p#share-status.nm-help [aria-live="polite" role="status"]
+        p.nm-help
+          "Made on this device. Nothing is uploaded."
     script [src="../lib/three/r186/three.min.js" type="module"]
     script [src="js/main.min.js" type="module"]"
 `;
@@ -6815,7 +6838,7 @@ html [lang="en"]
             li
               strong
                 "Your longest nights in The Tree Line."
-              "The Tree Line keeps the hour your longest night ended on each difficulty, just a time on its own clock such as 3:12 a.m., along with the difficulty you chose last and your settings, in your browser's local storage. The settings are the brightness, the sound volume, the look speed, whether looking up and down is inverted, whether sounds are shown on screen, and whether you have had its opening lesson and its nine later tips. How you chose to listen is never kept: the sound starts on Speakers on every visit. The Forget my longest nights button in its settings clears the hours on the spot."
+              "The Tree Line keeps the hour your longest night ended on each difficulty, just a time on its own clock such as 3:12 a.m., along with the difficulty you chose last and your settings, in your browser's local storage. The settings are the brightness, the sound volume, the look speed, whether looking up and down is inverted, whether sounds are shown on screen, and whether you have had its opening lesson and its nine later tips. How you chose to listen is never kept: the sound starts on Speakers on every visit. The Forget my longest nights button in its settings clears the hours on the spot. A picture or a short video you make of your night is made right on your device and handed only to your own share sheet or downloads folder."
             li
               strong
                 "Your avatar."

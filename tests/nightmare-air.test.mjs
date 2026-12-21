@@ -408,7 +408,7 @@ describe('THE BATS (config `air.bats`, Steve 2026-12-21: "some bats flying aroun
         // The floor is over a seated head, and the nearest any of them
         // comes is well clear of it.
         expect(B.floor).toBeGreaterThan(C.seat.eyeHeight + 1);
-        expect(B.range[0] * (1 - B.wander)).toBeGreaterThan(3);
+        expect(B.range[0] * (1 - B.wander)).toBeGreaterThan(2.5);
         // And under the tops of the trees: it is among them, not over them.
         expect(B.height[1] * (1 + B.swoop)).toBeLessThan(C.woods.trunk.height[0]);
     });
@@ -490,21 +490,33 @@ describe('THE BATS (config `air.bats`, Steve 2026-12-21: "some bats flying aroun
             return c;
         };
 
-        test('ONE DRAW FOR ALL OF THEM, two wings each of four triangles, and nobody out until the hour says', () => {
+        test('ONE DRAW FOR ALL OF THEM, two wings each of four triangles and half a body, and nobody out until the hour says', () => {
             const { mesh } = air.bats;
             expect(mesh.isInstancedMesh).toBe(true);
-            expect(mesh.geometry.attributes.position.count / 3).toBe(4);
-            expect(air.bats.triangles).toBe(B.count * 8);
+            expect(mesh.geometry.attributes.position.count / 3).toBe(5);
+            expect(air.bats.triangles).toBe(B.count * 10);
+            // ITS BODY STANDS IN THE PLANE ITS WINGS MEET IN, so with its
+            // wings level a bat seen from the side is not edge on.
+            const corners = mesh.geometry.attributes.position;
+            const keel = [12, 13, 14].map((i) => [corners.getX(i), corners.getY(i), corners.getZ(i)]);
+            for (const corner of keel) expect(corner[0]).toBe(0);
+            expect(Math.max(...keel.map((c) => c[1])) - Math.min(...keel.map((c) => c[1]))).toBeCloseTo(B.body, 6);
+            // The wing itself is flat.
+            for (let i = 0; i < 12; i++) expect(corners.getY(i)).toBe(0);
             expect(mesh.frustumCulled).toBe(false);
             // Seen from over or under.
             expect(mesh.material.side).toBe(THREE.DoubleSide);
             expect(mesh.visible).toBe(false);
             expect(mesh.count).toBe(0);
+            expect(air.bats.out()).toBe(0);
             air.update(3, dark, { bats: 1 });
             expect(mesh.visible).toBe(true);
             expect(mesh.count).toBe(B.count * 2);
+            // What the page reports is what is drawn.
+            expect(air.bats.out()).toBe(B.count);
             air.update(3, dark, { bats: 0.5 });
             expect(mesh.count).toBe(Math.round(B.count * 0.5) * 2);
+            expect(air.bats.out()).toBe(Math.round(B.count * 0.5));
             air.update(3, dark, { bats: 1, rain: 0.9 });
             expect(mesh.visible).toBe(false);
             air.update(3, dark, { bats: 1, still: true });
@@ -545,19 +557,16 @@ describe('THE BATS (config `air.bats`, Steve 2026-12-21: "some bats flying aroun
             }
         });
 
-        test('DARK AGAINST THE SKY, AND LIT BY WHAT IT FLIES THROUGH: one in the flashlight is the flashlight\'s color for as long as it is there', () => {
+        test('EACH IS THE COLOR OF THE LIGHT WHERE IT FLIES, whichever way its wings are: `night` with none on it, tan in the flashlight for as long as it is there, and every one of them lit by a stroke of lightning', () => {
             const { mesh, bats: list } = air.bats;
+            // Unlit by the scene: a flat wing catches a level flashlight
+            // at a grazing angle, and would be a sixth as bright as a trunk.
+            expect(mesh.material.isMeshBasicMaterial).toBe(true);
+            expect(mesh.material.side).toBe(THREE.DoubleSide);
             const t = 5.3;
             air.update(t, dark, { bats: 1 });
-            const unlit = new THREE.Color(B.color);
+            const unlit = new THREE.Color(B.night);
             for (let i = 0; i < mesh.count; i++) expect(colorOf(mesh, i).getHex()).toBe(unlit.getHex());
-            // DARKER THAN THE NIGHT'S OWN SKY, at its darkest, so it shows
-            // against it. (The sky is very nearly black: a near-black gray
-            // bat was brighter than the sky behind it.)
-            for (const part of [C.night.sky.horizon, C.night.sky.zenith]) {
-                const sky = new THREE.Color(part);
-                expect(unlit.r + unlit.g + unlit.b).toBeLessThan(sky.r + sky.g + sky.b);
-            }
             // The flashlight turned onto the first of them.
             const at = A.batAt(list[0], t, B);
             const aimed = {
@@ -565,25 +574,94 @@ describe('THE BATS (config `air.bats`, Steve 2026-12-21: "some bats flying aroun
             };
             air.update(t, aimed, { bats: 1 });
             const lit = colorOf(mesh, 0);
+            const glow = A.batGlow(at, aimed, C);
+            expect(glow.beam).toBeGreaterThan(0.3);
+            // The lamp's own color, as much of it as a brown thing gives back.
+            const made = new THREE.Color(B.color);
+            const torch = new THREE.Color(C.torch.color);
+            for (const part of ['r', 'g', 'b']) expect(lit[part]).toBeCloseTo(Math.min(1, unlit[part] + torch[part] * made[part] * glow.beam), 5);
             expect(lit.r).toBeGreaterThan(unlit.r + 0.1);
+            // Tan, and not white: a white one read as a moth.
+            expect(lit.r).toBeLessThan(0.6);
+            expect(lit.r).toBeGreaterThan(lit.b);
+            // Both of its wings, and nobody else unless it is in the beam too.
             expect(colorOf(mesh, 1).getHex()).toBe(lit.getHex());
-            // And nobody else, unless it is in the beam too.
             const others = [];
             for (let i = 1; i < list.length; i++) others.push(colorOf(mesh, i * 2).r);
             expect(Math.min(...others)).toBeCloseTo(unlit.r, 6);
-            // BY THE LIGHT THAT IS ON IT (air.js `batGlow`), which is not
-            // dust's rule: the dust shows only close in, in light far
-            // stronger than reaches where a bat flies.
-            expect(A.dustGlow(at, aimed, C)).toBe(0);
-            const glow = A.batGlow(at, aimed, C);
-            expect(glow.beam).toBeGreaterThan(0.2);
-            expect(lit.r).toBeCloseTo(new THREE.Color(C.torch.color).r * glow.beam * B.glow, 5);
-            // The switch off, it is dark again, and over a full fire one
-            // low enough is the fire's color.
-            expect(A.batGlow(at, { ...aimed, torch: false }, C)).toEqual({ beam: 0, fire: 0 });
+            // BY THE LIGHT THAT IS ON IT, which is not dust's rule: the
+            // dust shows only close in, in light far stronger than reaches
+            // where a bat flies, and by that rule this one would be all
+            // but dark.
+            expect(A.dustGlow(at, aimed, C)).toBeLessThan(glow.beam / 4);
+            // The switch off, it is dark again. Low over a full fire it is
+            // the fire's color, and under a flare the flare's.
+            expect(A.batGlow(at, { ...aimed, torch: false }, C)).toEqual({ beam: 0, fire: 0, flare: 0, sky: 0 });
             const over = A.batGlow({ x: C.fire.at.x, y: B.floor, z: C.fire.at.z }, { ...dark, fuel: 1 }, C);
-            expect(over.fire).toBeGreaterThan(0.05);
-            expect(over.beam).toBe(0);
+            expect(over.fire).toBeGreaterThan(0.1);
+            expect(over).toMatchObject({ beam: 0, flare: 0, sky: 0 });
+            const flared = A.batGlow(at, { ...dark, flare: 1 }, C);
+            // (A flare is a great deal of light: all of them are fully lit by it.)
+            expect(flared.flare).toBeGreaterThan(0.5);
+            expect(flared).toMatchObject({ beam: 0, fire: 0, sky: 0 });
+            expect(A.batGlow(at, { ...dark, flare: 0 }, C).flare).toBe(0);
+            expect(A.batGlow(at, { ...dark, flare: 0.001 }, C).flare).toBeLessThan(flared.flare);
+            // A STROKE OF LIGHTNING SHOWS EVERY ONE OF THEM AT ONCE, in its
+            // own cold color, wherever it is.
+            air.update(t, { ...dark, sky: C.flash.level }, { bats: 1 });
+            const flash = new THREE.Color(C.flash.color);
+            for (let i = 0; i < mesh.count; i++) {
+                const one = colorOf(mesh, i);
+                expect(one.r).toBeGreaterThan(unlit.r + 0.2);
+                expect(one.b / one.r).toBeCloseTo((unlit.b + flash.b * made.b) / (unlit.r + flash.r * made.r), 4);
+            }
+            // Never brighter than a lamp is, with every lamp on it at once.
+            air.update(t, { ...aimed, fuel: 1, flare: 1, sky: 99 }, { bats: 1 });
+            for (let i = 0; i < mesh.count; i++) {
+                const one = colorOf(mesh, i);
+                expect(Math.max(one.r, one.g, one.b)).toBeLessThanOrEqual(1);
+            }
+        });
+
+        test('WITH NO LAMP ON IT IT CAN STILL BE MADE OUT: a little paler than the night\'s sky at its palest, and darker than dusk\'s, where it is a shape against the last of the light', () => {
+            const luminance = (hex) => {
+                const c = new THREE.Color(hex);
+                return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+            };
+            const night = Math.max(luminance(C.night.sky.zenith), luminance(C.night.sky.horizon));
+            // (The first of them were black, on a sky that is very nearly
+            // black: a still of the night found none of them.)
+            expect(luminance(B.night)).toBeGreaterThan(night * 1.5);
+            expect(luminance(B.night)).toBeLessThan(night * 4);
+            // At dusk the sky overhead is the night's, times dusk's gain.
+            expect(luminance(B.night)).toBeLessThan(luminance(C.night.sky.zenith) * C.night.dusk.sky * 0.5);
+            // What it is made of gives back less than half the light on it,
+            // and is warm: more red in it than blue.
+            const made = new THREE.Color(B.color);
+            expect(luminance(B.color)).toBeLessThan(0.5);
+            expect(luminance(B.color)).toBeGreaterThan(0.15);
+            expect(made.r).toBeGreaterThan(made.b * 1.3);
+        });
+
+        test('THE LOWEST OF THEM FLY THROUGH A LEVEL FLASHLIGHT, and there are enough of them to be seen: one or more in an ordinary view at any moment', () => {
+            // How high a level beam reaches, ten meters out.
+            const reach = C.seat.eyeHeight + Math.tan(C.torch.angle) * 10;
+            const low = air.bats.bats.filter((bat) => bat.height * (1 - B.swoop) < reach);
+            expect(low.length).toBeGreaterThanOrEqual(2);
+            // In a quarter of the whole circle, over a long while.
+            let seen = 0;
+            let frames = 0;
+            for (let t = 0; t < 120; t += 0.25) {
+                frames += 1;
+                seen += air.bats.bats.filter((bat) => {
+                    const at = A.batAt(bat, t, B);
+                    return Math.abs(Math.atan2(at.x, -at.z)) < Math.PI / 4;
+                }).length;
+            }
+            expect(seen / frames).toBeGreaterThan(2);
+            // And a wing is big enough to be a shape ten meters off: more
+            // than a degree across, both wings.
+            expect(Math.atan2(B.span * 2, 10) / DEG).toBeGreaterThan(2);
         });
     });
 });

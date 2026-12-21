@@ -71,9 +71,10 @@ export function cardWords(result, name, words, title, url) {
     };
 }
 
-/** What a screen reader is told a picture shows. */
+/** What a screen reader is told a picture is: what it shows, and then the
+ *  two sentences written on it. */
 export function seenWords(result, card, words) {
-    return fill(words.seen[result.won ? 'won' : 'lost'], { line: `${card.line} ${card.ask}` });
+    return `${words.seen[result.won ? 'won' : 'lost']} ${card.line} ${card.ask}`;
 }
 
 /** "1 second", "8 seconds". */
@@ -167,6 +168,42 @@ export function layoutCard(width, height) {
         ask,
         url
     };
+}
+
+/**
+ * How much of a picture's height its words leave clear, from the top, 0 to
+ * 1: down to half way into the shade they sit on. A picture on its side
+ * has less of it than an upright one, since the words are as big on both.
+ */
+export function clearOf(width, height) {
+    const L = layoutCard(width, height);
+    return (L.foot + L.line.y - L.line.size) / 2 / height;
+}
+
+/**
+ * A FRAME OF ITS FACE, MOVED UP OUT OF THE WORDS. `frame` is finale.js
+ * `faceFrame`'s, which aims the view at the middle of its face and fills
+ * the whole picture with it. A picture has words across its foot, so the
+ * same frame is drawn `clear` times as large, and what filled the picture
+ * now fills the part of it the words leave. The view is then tipped down
+ * until the middle of its face is in the middle of that part. THE
+ * FLASHLIGHT STAYS ON IT: its lean is from the line of sight, so it is
+ * leaned up by as much as the view went down.
+ *
+ * `fovAt(zoom)` is the view's whole height in degrees at a zoom, for this
+ * picture's shape (stage.js). A view cannot be drawn wider than its lens,
+ * so where `clear` would ask for that the picture is drawn at the lens's
+ * own width and its face is a little larger than the clear part: still
+ * moved up, as far as that lens moves it.
+ *
+ * (Found in a still, 2026-12-21: on a picture on its side the words lay
+ * across its mouth.)
+ */
+export function frameClear(frame, clear, fovAt) {
+    const zoom = Math.max(1, (frame.zoom || 1) * clear);
+    const down = Math.atan((1 - clear) * Math.tan(fovAt(zoom) * Math.PI / 360));
+    const sway = frame.sway || { x: 0, y: 0 };
+    return { ...frame, zoom, pitch: frame.pitch - down, sway: { x: sway.x, y: sway.y + down } };
 }
 
 /** Write one line, no wider than `most`: set smaller if it would be. */

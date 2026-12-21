@@ -140,10 +140,12 @@ import { nearestOf } from './watchers.min.js';
 import { createHud } from './hud.min.js';
 import { createStore, LEVELS } from './store.min.js';
 import { clockWords, hourWords, resultOf, endWords, pauseWords, welcomeWords, outThere, fill } from './ending.min.js';
-import { installShare } from '../../shared/js/share-1.0.0.min.js';
+import { installShare, shareUrl } from '../../shared/js/share-1.0.0.min.js';
 import { canRecord, pickMime, extensionOf, startRecording } from '../../shared/js/recorder-1.0.0.min.js';
 import { shareFile, canShareFiles, saveFile } from '../../shared/js/sharefile-1.0.0.min.js';
-import { sizeFor, cardWords, seenWords, secondsWords, fileName, clipPlan, clipAt, secondsLeft, drawCard } from './postcard.min.js';
+import {
+    sizeFor, cardWords, seenWords, secondsWords, fileName, clipPlan, clipAt, secondsLeft, drawCard, clearOf, frameClear
+} from './postcard.min.js';
 
 const DEG = Math.PI / 180;
 const el = {};
@@ -1241,6 +1243,13 @@ function faceOf() {
     return { id: one ? one.id : null, size: one && one.size > 0 ? one.size : 1, seed: one ? one.seed : 1009 };
 }
 
+/** How wide the visitor's view is for its height: what a picture and a
+ *  video of it are turned to match. */
+function viewAspect() {
+    const aspect = window.innerWidth / window.innerHeight;
+    return aspect > 0 && Number.isFinite(aspect) ? aspect : 1;
+}
+
 /** Where the visitor was looking as the night ended. */
 function lastView() {
     if (state.face) return state.face.view;
@@ -1253,12 +1262,19 @@ function lastView() {
  * `share.picture.frame`): one of the frames its face is shown in, lit as
  * that frame is and aimed as it is. A lost night's is the last and nearest
  * of them. A morning's is the first, one of them lunging two meters off:
- * A VISITOR WHO WON HAS NEVER SEEN THE FACE, and is not shown it here.
+ * A VISITOR WHO WON HAS NEVER HAD IT IN THEIR FACE, and their own picture
+ * is not where they find out what that looks like.
  */
-function pictureFrame() {
+function pictureFrame(size) {
     const who = faceOf();
     const index = rules.share.picture.frame[state.result.won ? 'won' : 'lost'];
-    const G = faceFrame(lastView(), rules, who.size, rules.ending.face.frames[index]);
+    const aspect = size.width / size.height;
+    // Up out of the words that go across the picture's foot.
+    const G = frameClear(
+        faceFrame(lastView(), rules, who.size, rules.ending.face.frames[index]),
+        clearOf(size.width, size.height),
+        (zoom) => zoomedFov(fovFor(aspect, rules.lens), zoom)
+    );
     return {
         name: 'share', yaw: G.yaw, pitch: G.pitch, fuel: 0, torch: true, dim: G.dim, sway: G.sway, zoom: G.zoom,
         flare: false, flash: false, dusk: 0,
@@ -1398,7 +1414,7 @@ function openShare() {
     }
     const W = rules.words.share;
     const words = cardWords(state.result, levelOf(rules, night.level).name, W, rules.site.title, rules.share.url);
-    const size = sizeFor(stage.camera.aspect, rules.share.picture);
+    const size = sizeFor(viewAspect(), rules.share.picture);
     const mime = canRecord(window) ? pickMime((type) => window.MediaRecorder.isTypeSupported(type)) : '';
     const S = {
         words, size, canvas: null, blob: null, url: '', wait: null, clip: null, mime, video: mime ? 'make' : 'none',
@@ -1412,7 +1428,7 @@ function openShare() {
     if (g) {
         const kept = keepEnd();
         try {
-            shoot(pictureFrame(), size, g);
+            shoot(pictureFrame(size), size, g);
             drawCard(g, size.width, size.height, words);
             canvas.setAttribute('role', 'img');
             canvas.setAttribute('aria-label', seenWords(state.result, words, W));
@@ -1445,10 +1461,13 @@ function openShare() {
 }
 
 /** Hand a file on: the share sheet, or the downloads where there is none.
- *  `kept` holds the file's address once it has one, so it is made once. */
+ *  `kept` holds the file's address once it has one, so it is made once.
+ *  THE MESSAGE IT GOES IN CARRIES THE PAGE'S ADDRESS after the night's
+ *  sentence: the address written on a picture cannot be pressed, and
+ *  whoever is sent one wants somewhere to go. */
 async function handOn(blob, name, kept) {
     const W = rules.words.share;
-    const how = await shareFile(blob, name, { title: rules.site.title, text: state.share });
+    const how = await shareFile(blob, name, { title: rules.site.title, text: `${state.share} ${shareUrl()}` });
     if (how === 'unavailable') {
         if (!kept.url) kept.url = URL.createObjectURL(blob);
         saveFile(kept.url, name);
@@ -1496,7 +1515,7 @@ function makeClip() {
     const W = rules.words.share;
     if (!S || state.clip || state.phase !== 'over' || !S.mime) return;
     const K = rules.share.clip;
-    const size = sizeFor(stage.camera.aspect, K);
+    const size = sizeFor(viewAspect(), K);
     const out = document.createElement('canvas');
     out.width = size.width;
     out.height = size.height;
@@ -1696,12 +1715,12 @@ function clipMade(c, blob) {
         shareSays(W.noVideo, true);
         return;
     }
+    const video = document.createElement('video');
     S.clip = {
         blob, url: URL.createObjectURL(blob), name: fileName(rules.share.file, state.result, extensionOf(blob.type || S.mime)),
-        seconds: Math.round(c.plan.total), sound: c.sound
+        seconds: Math.round(c.plan.total), sound: c.sound, player: video
     };
     S.video = 'made';
-    const video = document.createElement('video');
     video.src = S.clip.url;
     video.muted = true;
     video.loop = true;
@@ -1733,9 +1752,9 @@ function clipMade(c, blob) {
 function closeShare() {
     if (state.card !== 'share') return;
     stopClip();
-    const node = el['share-stage'];
-    const video = node && node.querySelector ? node.querySelector('video') : null;
-    if (video && typeof video.pause === 'function') video.pause();
+    // A video left playing is not left playing behind the end card.
+    const player = state.shared && state.shared.clip ? state.shared.clip.player : null;
+    if (player && typeof player.pause === 'function') player.pause();
     showCard('end', 'end-share-btn');
 }
 
@@ -2488,7 +2507,7 @@ export function getState() {
         // The bats that are out, and a morning's fires (pyre.js): how many
         // of them have caught, how many tongues of flame are drawn, how
         // many lamps they are, and whether the last of them is gone.
-        bats: air ? air.bats.mesh.count / 2 : 0,
+        bats: air ? air.bats.out() : 0,
         pyre: state.pyre ? { count: state.pyre.here.length, lit: state.pyre.lit, flames: state.pyre.flames, lamps: Math.min(rules.brand.most, state.pyre.lamps.length), over: state.pyre.over } : null,
         // What has been made of this night to hand on, and a video being
         // made this moment (the share card).

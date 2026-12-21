@@ -362,34 +362,55 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         // the sky at night?"). A few of them over the clearing from dusk
         // to first light, each on its own ring round the camp that wanders
         // in and out and up and down, so none of them goes the same way
-        // twice. They are dark against the sky and cross the stars, and one
-        // that comes through the flashlight or over the fire is lit by it
-        // for a moment, as a moth is. They make no sound and mean nothing:
-        // nobody is ever where a bat is.
+        // twice. They make no sound and mean nothing: nobody is ever where
+        // a bat is.
+        //
+        // EACH IS THE COLOR OF THE LIGHT WHERE IT FLIES, as a moth is: pale
+        // in the flashlight, orange low over the fire, red under a flare,
+        // and every one of them white for the length of a stroke of
+        // lightning. With no light on it, it is `night`.
+        //
+        // TWO THINGS A STILL OF THE NIGHT FOUND (2026-12-21), neither of
+        // which a test had. They were first black where no light was, on a
+        // sky that is very nearly black: none of them was there. Then they
+        // were given to the scene's own lamps, as a trunk is: a flat wing
+        // ten meters out catches a level flashlight at a grazing angle and
+        // is lit a sixth as brightly as the trunk behind it, and seen from
+        // the seat it is edge on. So a bat is lit by how much light is
+        // where it is, whichever way its wings are, and it has a body.
         //   count, mobile   how many
-        //   range, height   how far out and how high each one's ring is
+        //   range, height   how far out and how high each one's ring is.
+        //                   The lowest of them are in a level flashlight
+        //                   ten meters out, which reaches three and a half
+        //                   meters up there.
         //   wander, swoop   how far in and out of it one goes, as a share
         //                   of its range, and up and down, of its height
         //   floor           and never lower than this, over the seat's head
         //   speed           meters a second
         //   flap, beat      wingbeats a second, and how far a wing goes up
         //                   and down, in radians
-        //   span, chord     one wing, tip to body, and front to back
-        //   color, glow     what it is unlit, and how much of the light on
-        //                   it shows. UNLIT IT IS BLACK: the night's sky is
-        //                   very nearly black itself (its horizon is 0.002
-        //                   of white, held by a test), and the first color
-        //                   tried, a near-black gray, was three times as
-        //                   bright as the sky behind it.
+        //   span, chord     one wing, tip to body, and front to back. THEY
+        //                   ARE BIG ONES, most of a meter across: a bat of
+        //                   an ordinary size ten meters off was ten pixels
+        //                   of a still, a speck and not a bat.
+        //   body            how deep its body is, top to bottom: what is
+        //                   seen of one from the side with its wings level
+        //   night           what one is with no light on it: a little paler
+        //                   than the night's sky, as an unlit trunk is, so
+        //                   it can just be made out crossing the stars, and
+        //                   darker than dusk's sky, so on the welcome it is
+        //                   a shape against the last of the light
+        //   color           what one is made of: the share of a lamp's
+        //                   light it gives back. A brown thing, so in the
+        //                   flashlight it is a tan shape and not a white
+        //                   one, which read as a moth or a dove.
         //   lit             the light one is fully lit by, in times the
-        //                   light that holds a figure. (Dust shows only in
-        //                   light far stronger than reaches where a bat
-        //                   flies: lit by dust's rule a bat in the beam
-        //                   stayed black, which a test found.)
+        //                   light that holds a figure
         //   rain            the rain they will not fly in, 0 to 1
         bats: {
-            count: 7, mobile: 5, range: [5, 18], height: [3.4, 8.5], wander: 0.32, swoop: 0.3, floor: 2.3,
-            speed: [5.5, 8.5], flap: 8, beat: 0.95, span: 0.19, chord: 0.13, color: 0x000000, glow: 0.55, lit: 4, rain: 0.25
+            count: 11, mobile: 7, range: [3.6, 13], height: [2.9, 7], wander: 0.3, swoop: 0.3, floor: 2.3,
+            speed: [5, 7.5], flap: 7, beat: 0.95, span: 0.36, chord: 0.23, body: 0.12,
+            color: 0xb09a88, night: 0x12141b, lit: 1.5, rain: 0.25
         },
         glow: { from: 1, full: 4 }
     },
@@ -1834,8 +1855,8 @@ export const NIGHTMARE_CONFIG = Object.freeze({
             rise: 6, card: 10.5, least: 7.5,
             burn: {
                 from: 0.9, gap: 0.5, catch: 0.35, flame: 2.4, fade: 1.1,
-                tongues: 7, tall: 0.95, wide: 0.3, lick: 3.1, sparks: 26, more: 7, every: 0.22, light: 9,
-                ember: 0xff7a2a, ash: 0x120b08, hot: 0xffd9a0, cool: 0xff5a14
+                tongues: 9, tall: 0.95, wide: 0.38, lick: 3.1, sparks: 26, more: 7, every: 0.22, light: 9,
+                ember: 0xff7a2a, ash: 0x120b08, hot: 0xffb45a, cool: 0xe0420c
             }
         },
         lost: {
@@ -1915,8 +1936,10 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     //             the last and nearest for a night that was lost, the face
     //             itself, and the first and farthest for a morning, which is
     //             one of them lunging two meters off and no more. A VISITOR
-    //             WHO WON HAS NEVER SEEN THE FACE, and their own picture is
-    //             not where they find out what it looks like.
+    //             WHO WON HAS NEVER HAD IT IN THEIR FACE, and their own
+    //             picture is not where they find out what that looks like.
+    //             Either is moved up out of the words that go across the
+    //             picture's foot (postcard.js `frameClear`).
     //   clip      the video. Its sides, its frames a second and its bits a
     //             second (fewer on a phone). A LOST NIGHT'S is the camp as it
     //             was for `lead` seconds, then exactly what the visitor was
@@ -2257,15 +2280,16 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         // THE SHARE CARD, and what is written on a picture and a video
         // (js/postcard.js). `line` and `ask` are the two sentences written
         // on both, and `seen` is what a screen reader is told the picture
-        // shows.
+        // shows, before it is read those two. `picture` and `video` are
+        // what the two buttons say, which are labels and not lines.
         share: {
             line: { won: 'I made it to morning.', lost: 'It got me at {clock}.' },
             ask: { won: 'Can you?', lost: 'Can you make it to morning?' },
             seen: {
-                won: 'A picture of your night: one of them in your flashlight, two meters off, with the words {line}',
-                lost: 'A picture of your night: the face of the one that reached you, with the words {line}'
+                won: 'A picture of your night. It shows one of them in your flashlight, two meters off.',
+                lost: 'A picture of your night. It shows the face of the one that reached you.'
             },
-            clipSeen: 'A video of your night',
+            clipSeen: 'A video of your night.',
             picture: { share: 'Share picture', save: 'Save picture' },
             video: { make: 'Make a video', share: 'Share video', save: 'Save video' },
             ready: 'Your picture is ready.',
@@ -2275,7 +2299,7 @@ export const NIGHTMARE_CONFIG = Object.freeze({
             made: 'Your video is ready. It is {seconds} long.',
             madeSilent: 'Your video is ready. It is {seconds} long. This browser recorded it without sound.',
             noVideo: 'This browser could not make the video. Your picture is still ready.',
-            stopped: 'The video stopped when the page was put away. Please make it again when you are ready.',
+            stopped: 'The video stopped when the page was put away. Please make it again.',
             shared: 'Shared. Thank you for passing it on.',
             saved: 'Saved to your downloads.'
         },

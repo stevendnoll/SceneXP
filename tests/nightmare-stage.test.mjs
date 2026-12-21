@@ -2075,3 +2075,99 @@ describe('A MORNING, DRAWN (2026-12-21, Steve: "the sun comes up and any visible
         expect(mesh.count).toBe(0);
     });
 });
+
+describe('DRAWN AT A SIZE OF ITS OWN (stage.js `frameAs`, for the share\'s picture and video, 2026-12-21)', () => {
+    /** A renderer that keeps what it is asked. */
+    function fakeRenderer() {
+        const asked = [];
+        class Renderer {
+            constructor(options) {
+                this.options = options;
+                this.shadowMap = {};
+            }
+            setPixelRatio(ratio) { asked.push(['ratio', ratio]); }
+            setSize(width, height, style) { asked.push(['size', width, height, style]); }
+            render(scene, camera) { asked.push(['render', camera.aspect, camera.fov]); }
+        }
+        return { asked, Renderer };
+    }
+    const real = () => THREE;
+    let asked;
+    let stage;
+
+    beforeEach(() => {
+        const fake = fakeRenderer();
+        asked = fake.asked;
+        globalThis.THREE = { ...real(), WebGLRenderer: fake.Renderer };
+        globalThis.window = { innerWidth: 1280, innerHeight: 800, devicePixelRatio: 2 };
+        stage = S.createStage({}, C, { mobile: false });
+    });
+    afterEach(() => {
+        globalThis.THREE = real();
+        delete globalThis.window;
+    });
+
+    test('EXACTLY THAT MANY PIXELS, whatever the screen\'s are, through the lens a view of that shape has, and none of the canvas\'s place on the page touched', () => {
+        const ceiling = Math.min(2, C.render.maxPixelRatio);
+        // As the page has it: the window's size, at the screen's ratio.
+        expect(asked).toEqual([['ratio', ceiling], ['size', 1280, 800, false]]);
+        expect(stage.camera.aspect).toBeCloseTo(1.6, 12);
+        expect(stage.camera.fov).toBeCloseTo(S.fovFor(1.6, C.lens), 12);
+        asked.length = 0;
+        // An upright video.
+        expect(stage.frameAs({ width: 720, height: 1280 })).toEqual({ width: 720, height: 1280 });
+        expect(asked).toEqual([['ratio', 1], ['size', 720, 1280, false]]);
+        expect(stage.camera.aspect).toBeCloseTo(720 / 1280, 12);
+        expect(stage.camera.fov).toBeCloseTo(S.fovFor(720 / 1280, C.lens), 12);
+        // The lens of a phone held upright is not the lens of a wide window.
+        expect(S.fovFor(720 / 1280, C.lens)).not.toBeCloseTo(S.fovFor(1.6, C.lens), 3);
+        stage.draw(1 / 60);
+        expect(asked[asked.length - 1]).toEqual(['render', 720 / 1280, S.fovFor(720 / 1280, C.lens)]);
+        // A size that is not whole pixels is made so.
+        expect(stage.frameAs({ width: 1919.6, height: 1080.2 })).toEqual({ width: 1920, height: 1080 });
+    });
+
+    test('WHILE IT HOLDS, NOTHING ELSE SIZES THE PICTURE: not a window that is resized, not a zoom, and NOT A RUN OF SLOW FRAMES', () => {
+        stage.frameAs({ width: 1280, height: 720 });
+        asked.length = 0;
+        // Frames slow enough, for long enough, that the page would draw
+        // fewer pixels to keep up. A video is not the place to save them.
+        const before = stage.resolution.state();
+        for (let i = 0; i < 600; i++) stage.draw(1 / 12);
+        expect(asked.filter((one) => one[0] !== 'render')).toEqual([]);
+        expect(asked).toHaveLength(600);
+        expect(stage.resolution.state()).toEqual(before);
+        // The window is resized under it (a phone turned over).
+        window.innerWidth = 400;
+        window.innerHeight = 900;
+        stage.resize();
+        expect(asked.slice(-2)).toEqual([['ratio', 1], ['size', 1280, 720, false]]);
+        expect(stage.camera.aspect).toBeCloseTo(16 / 9, 12);
+        // A zoom narrows the lens of the shape it is drawn in.
+        stage.setZoom(2);
+        expect(stage.camera.fov).toBeCloseTo(S.zoomedFov(S.fovFor(16 / 9, C.lens), 2), 12);
+        stage.setZoom(1);
+    });
+
+    test('AND GIVEN BACK, IT IS THE WINDOW\'S AGAIN, as the window is now, and the page saves pixels as it did', () => {
+        const ceiling = Math.min(2, C.render.maxPixelRatio);
+        stage.frameAs({ width: 720, height: 1280 });
+        window.innerWidth = 1000;
+        window.innerHeight = 500;
+        asked.length = 0;
+        expect(stage.frameAs(null)).toBe(null);
+        expect(asked).toEqual([['ratio', ceiling], ['size', 1000, 500, false]]);
+        expect(stage.camera.aspect).toBe(2);
+        expect(stage.camera.fov).toBeCloseTo(S.fovFor(2, C.lens), 12);
+        // Slow frames count again.
+        const before = stage.resolution.state().frames;
+        stage.draw(1 / 30);
+        expect(stage.resolution.state().frames).toBe(before + 1);
+        // A size that is no size is the window's too.
+        for (const none of [undefined, {}, { width: 0, height: 720 }, { width: 1280, height: -1 }]) {
+            stage.frameAs({ width: 640, height: 360 });
+            expect(stage.frameAs(none)).toBe(null);
+            expect(asked.slice(-2)).toEqual([['ratio', ceiling], ['size', 1000, 500, false]]);
+        }
+    });
+});

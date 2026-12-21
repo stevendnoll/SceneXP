@@ -233,6 +233,13 @@ test('and the policy actually describes them, in words a visitor would use', () 
     expect(text).toContain(`its opening lesson and its ${WORDS[kept.size]} later tips`);
     expect(text).toMatch(/How you chose to listen is never kept/i);
     expect(text).toMatch(/Forget my longest nights button in its settings/i);
+    // ITS SHARE CARD (2026-12-21) makes a picture and a video of the night,
+    // on the device. The scene has the shared share-file part and no call
+    // of its own that sends a file anywhere, which is what makes this true.
+    expect(text).toMatch(/picture or a short video you make of your night is made right on your device and handed only to your own share sheet or downloads folder/i);
+    const nightmare = readFileSync(join(WWW, 'nightmare/js/main.js'), 'utf8');
+    expect(nightmare).toMatch(/from '\.\.\/\.\.\/shared\/js\/sharefile-1\.0\.0\.min\.js'/);
+    expect(nightmare).not.toMatch(/\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket|FormData/);
 
     // Derby Day's garage (M3, 2026-10-19): the cars, and how to clear them.
     expect(text).toMatch(/Derby Day saves your cars/i);

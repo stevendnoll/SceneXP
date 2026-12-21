@@ -28,6 +28,7 @@ import { installFakeAudio } from './helpers/fake-audio.mjs';
 
 const { NIGHTMARE_CONFIG: CONFIG } = await import('../www/nightmare/js/config.js');
 const { fireAim } = await import('../www/nightmare/js/fire.js');
+const { clearOf } = await import('../www/nightmare/js/postcard.js');
 
 const W = CONFIG.words;
 const DEG = Math.PI / 180;
@@ -3735,5 +3736,726 @@ describe('THE FRIGHT, ON THE PAGE (2026-12-20): each piece of it at its own loca
         }
         expect(dealt[0].seed).not.toBe(dealt[1].seed);
         expect(dealt[0].deck).not.toEqual(dealt[1].deck);
+    });
+});
+
+describe('THE BATS, THE SUN ON THEM, AND THE NIGHT HANDED ON, ON THE PAGE (2026-12-21)', () => {
+    const taught = { [CONFIG.storage.settings]: JSON.stringify({ taught: true, metSmall: true, metGiant: true, metKnock: true, metFlare: true }) };
+    const SH = CONFIG.share;
+    const WS = W.share;
+    const E = CONFIG.ending;
+    const MOST = Math.max(...Object.values(CONFIG.levels).map((level) => level.arrivals.length));
+
+    /** What is played from now on, by name. */
+    const listen = () => {
+        const audio = main.__test__.audio();
+        const real = audio.play;
+        const heard = [];
+        audio.play = (cues) => {
+            const count = real(cues);
+            // Only what was in fact played: to somebody's ears, or to a tape.
+            if (count > 0) for (const cue of cues) if (cue) heard.push(cue.voice);
+            return count;
+        };
+        return heard;
+    };
+    /** Every call made to one of an object's functions from now on. */
+    const watch = (object, name) => {
+        const real = object[name];
+        const calls = [];
+        object[name] = (...args) => { calls.push(args); return real(...args); };
+        return calls;
+    };
+    const last = (list) => list[list.length - 1];
+    const veilDown = () => dom.el('veil').classList.contains('is-down');
+    const hide = (hidden) => {
+        dom.documentStub.hidden = hidden;
+        dom.documentStub.visibilityState = hidden ? 'hidden' : 'visible';
+        fire(dom.documentStub, 'visibilitychange');
+    };
+
+    /**
+     * A browser, as far as a picture and a video need one. Every canvas
+     * made keeps what is painted on it (`painted`), a recorder keeps the
+     * stream it was given, a download keeps its name (`saved`), and the
+     * share sheet, where there is one (`sheet`), keeps what it was handed
+     * (`shared`). `record` is whether it can record a canvas at all.
+     */
+    function browser({ record = true, sheet = false } = {}) {
+        const saved = [];
+        const shared = [];
+        const canvases = [];
+        const sheetIs = { cancel: false };
+        class FakeRecorder {
+            static isTypeSupported(type) { return type === 'video/mp4'; }
+            constructor(stream, options) {
+                Object.assign(this, { stream, options, mimeType: options.mimeType, state: 'inactive' });
+                FakeRecorder.all.push(this);
+            }
+            start(slice) { this.state = 'recording'; this.slice = slice; }
+            stop() {
+                if (this.state !== 'recording') throw new Error('not recording');
+                this.state = 'inactive';
+                this.ondataavailable({ data: new Blob(['a video'], { type: 'video/mp4' }) });
+                this.onstop();
+            }
+        }
+        FakeRecorder.all = [];
+        const Canvas = function () {};
+        if (record) Canvas.prototype.captureStream = () => ({});
+        Object.assign(dom.windowStub, { HTMLCanvasElement: Canvas, Blob, File });
+        if (record) dom.windowStub.MediaRecorder = FakeRecorder;
+        const realCreate = dom.documentStub.createElement;
+        dom.documentStub.createElement = (tag) => {
+            const e = realCreate(tag);
+            if (tag === 'canvas') {
+                e.painted = [];
+                const kept = [];
+                const g = {
+                    globalAlpha: 1, fillStyle: '', font: '10px serif', letterSpacing: '0px',
+                    save() { kept.push({ globalAlpha: g.globalAlpha, fillStyle: g.fillStyle }); },
+                    restore() { Object.assign(g, kept.pop()); },
+                    drawImage(source, x, y, w, h) { e.painted.push(['image', source, w, h]); },
+                    fillRect(x, y, w, h) { e.painted.push(['rect', w, h, g.fillStyle]); },
+                    fillText(text) { e.painted.push(['text', text, g.globalAlpha]); },
+                    measureText: (text) => ({ width: text.length * 4 }),
+                    createLinearGradient: () => ({ addColorStop() {} })
+                };
+                e.getContext = (type) => (type === '2d' ? g : null);
+                e.captureStream = (fps) => {
+                    e.stream = { fps, paintedFirst: e.painted.length, tracks: [], addTrack(track) { this.tracks.push(track); } };
+                    return e.stream;
+                };
+                e.toBlob = (done, type, quality) => {
+                    e.pressed = { type, quality };
+                    done(new Blob(['a picture'], { type }));
+                };
+                canvases.push(e);
+            }
+            if (tag === 'a') e.click = () => saved.push(e.download);
+            if (tag === 'video') {
+                Object.assign(e, { played: 0, stopped: 0 });
+                e.play = () => { e.played += 1; return Promise.resolve(); };
+                e.pause = () => { e.stopped += 1; };
+            }
+            return e;
+        };
+        if (sheet) {
+            navigator.canShare = (data) => Boolean(data.files && data.files.length);
+            navigator.share = async (data) => {
+                shared.push(data);
+                if (sheetIs.cancel) throw Object.assign(new Error('backed out'), { name: 'AbortError' });
+            };
+        }
+        // The sound, able to be taped.
+        dom.audio.Ctx.prototype.createMediaStreamDestination = function tape() {
+            return this.node('tape', { stream: { getAudioTracks: () => [{ kind: 'audio' }] } });
+        };
+        return { FakeRecorder, saved, shared, canvases, sheetIs };
+    }
+
+    /** A night that has ended, with its card up. `how` is 'lost' or 'won'. */
+    async function ended(how, { sound = 'none', made = {}, ...options } = {}) {
+        await boot({ search: `?seed=47&ending=${how}`, storage: taught, ...options });
+        const B = browser(made);
+        beginWith(sound);
+        until(() => S().phase === 'ending', 160, 'the night ended');
+        until(() => S().phase === 'over', 20, 'the card came');
+        expect(S().card).toBe('end');
+        return B;
+    }
+    const texts = (canvas, from = 0) => canvas.painted.slice(from).filter((one) => one[0] === 'text').map((one) => one[1]);
+    const press = async (id) => {
+        dom.el(id).click();
+        await flushAsync(20);
+    };
+    const filled = (id) => dom.el(id).classList.contains('nm-primary') && !dom.el(id).classList.contains('nm-quiet');
+    const quiet = (id) => dom.el(id).classList.contains('nm-quiet') && !dom.el(id).classList.contains('nm-primary');
+
+    test('THE BATS are out over the welcome, fewer on a phone, and none for a visitor who asks for less motion', async () => {
+        await boot();
+        tick(2);
+        expect(S().bats).toBe(CONFIG.air.bats.count);
+        main.__test__.dispose();
+        await boot({ touch: true });
+        tick(2);
+        expect(S().bats).toBe(CONFIG.air.bats.mobile);
+        main.__test__.dispose();
+        await boot({ still: true });
+        tick(2);
+        expect(S().bats).toBe(0);
+    });
+
+    test('A MORNING BURNS EVERY ONE OF THEM WHERE IT STANDS: one after another, fire on each and the crack of it, never more lamps than there are, all gone before a press is heard, and the bats gone with the night', async () => {
+        await boot({ search: '?seed=47&ending=won', storage: taught });
+        beginWith('headphones');
+        const B = E.won.burn;
+        const stage = main.__test__.stage();
+        const lamps = watch(stage, 'setBrands');
+        const burns = watch(main.__test__.watchers(), 'burn');
+        until(() => S().night.phase === 'dark', 30, 'the light went');
+        tick(2);
+        // A night, and they are out in it.
+        expect(S().bats).toBeGreaterThan(0);
+        until(() => S().phase === 'ending', 60, 'morning came');
+        const heard = listen();
+        tick();
+        const count = S().pyre.count;
+        expect(count).toBeGreaterThan(0);
+        expect(count).toBeLessThanOrEqual(MOST);
+        // NOT YET: the day has only begun, and nobody is alight.
+        expect(S().pyre).toMatchObject({ lit: 0, flames: 0, lamps: 0, over: false });
+        expect(S().bats).toBeGreaterThan(0);
+        let lit = 0;
+        let flames = 0;
+        let most = 0;
+        const overAt = [];
+        until(() => {
+            const P = S().pyre;
+            // Nobody who has caught is ever not alight again.
+            expect(P.lit).toBeGreaterThanOrEqual(lit);
+            lit = P.lit;
+            flames = Math.max(flames, P.flames);
+            most = Math.max(most, P.lamps);
+            if (P.over && !overAt.length) overAt.push(S().endedFor);
+            // NO CARD COMES OVER IT, and the view is still theirs.
+            expect(S().phase).toBe('ending');
+            return S().endedFor >= E.won.least - FRAME;
+        }, E.won.least + 1, 'the last of them had burned');
+        // Every one of them caught, and each was heard to.
+        expect(lit).toBe(count);
+        expect(heard.filter((voice) => voice === 'split')).toHaveLength(count);
+        // Several were alight at once, every tongue of them drawn.
+        expect(flames).toBeGreaterThan(B.tongues);
+        expect(flames).toBeLessThanOrEqual(count * B.tongues);
+        // THE LAMPS ARE THE BURNING STICKS' OWN, and never more than there are.
+        expect(most).toBeGreaterThan(0);
+        expect(most).toBeLessThanOrEqual(CONFIG.brand.most);
+        for (const [list] of lamps) expect(list.length).toBeLessThanOrEqual(CONFIG.brand.most);
+        expect(lamps.some(([list]) => list.some((lamp) => lamp.intensity > B.light * 0.9))).toBe(true);
+        // BLACK, THEN THIN, THEN GONE: each one told so, and none of them back.
+        const told = burns.filter(([list]) => list).map(([list]) => list);
+        expect(last(told)).toHaveLength(count);
+        for (const one of last(told)) expect(one).toMatchObject({ char: 1, left: 0 });
+        for (let i = 0; i < count; i++) {
+            let left = 1;
+            for (const list of told) {
+                expect(list[i].left).toBeLessThanOrEqual(left + 1e-9);
+                left = list[i].left;
+            }
+        }
+        // All of it before a press would be heard, and well before the card.
+        expect(overAt[0]).toBeLessThanOrEqual(E.won.least);
+        expect(S().pyre.over).toBe(true);
+        // THE BATS WENT WITH THE NIGHT.
+        expect(S().bats).toBe(0);
+        until(() => S().phase === 'over', E.won.card, 'the card came');
+        // A NEW NIGHT HAS NOBODY BURNING IN IT: nothing is told to burn,
+        // and no flame is left. (That whoever is placed again is whole is
+        // tests/nightmare-stage's, with a real scene.)
+        const told2 = burns.length;
+        dom.el('again-btn').click();
+        tick(3);
+        expect(S().pyre).toBe(null);
+        expect(burns).toHaveLength(told2);
+        expect(S().night).toMatchObject({ phase: 'dusk' });
+    });
+
+    test('SHARE OPENS A CARD WITH A PICTURE OF THE NIGHT, made there and then: its face for a night that was lost, the scene drawn once at the picture\'s size and put back, and the file saved where there is no share sheet', async () => {
+        const B = await ended('lost', { made: { record: false } });
+        const stage = main.__test__.stage();
+        const sizes = watch(stage, 'frameAs');
+        const zooms = watch(stage, 'setZoom');
+        const placed = watch(main.__test__.watchers(), 'place');
+        const before = { view: S().view, face: S().face, lightsOut: S().lightsOut, endedFor: S().endedFor, frame: S().frame.name };
+        expect(veilDown()).toBe(true);
+        await press('end-share-btn');
+
+        // 1. The card, in place of the end card.
+        expect(S().card).toBe('share');
+        expect(shown('share-card')).toBe(true);
+        expect(shown('end-card')).toBe(false);
+        expect(S().phase).toBe('over');
+
+        // 2. THE PICTURE: turned as the view is, named for the night, and
+        //    saying when it happened.
+        expect(S().shared).toMatchObject({
+            picture: true, ready: true, size: { width: SH.picture.long, height: SH.picture.short },
+            name: 'the-tree-line-night.jpg', video: 'none', clip: null
+        });
+        expect(S().shared.words).toMatchObject({ title: 'The Tree Line', level: 'Easy', ask: WS.ask.lost, url: SH.url });
+        expect(S().shared.words.line).toMatch(/^It got me at \d{1,2}:\d\d a\.m\.$/);
+        const picture = last(B.canvases);
+        expect([picture.width, picture.height]).toEqual([SH.picture.long, SH.picture.short]);
+        // The scene, copied whole, and then the words over it.
+        expect(picture.painted[0]).toEqual(['image', dom.el('game-canvas'), SH.picture.long, SH.picture.short]);
+        expect(texts(picture)).toEqual(['THE TREE LINE  ·  EASY', S().shared.words.line, WS.ask.lost, SH.url]);
+        expect(picture.pressed).toEqual({ type: 'image/jpeg', quality: SH.picture.quality });
+        // It is in the card, and a screen reader is told what it is.
+        expect(dom.el('share-stage').children).toEqual([picture]);
+        expect(picture.getAttribute('role')).toBe('img');
+        expect(picture.getAttribute('aria-label')).toBe(`A picture of your night. It shows the face of the one that reached you. ${S().shared.words.line} ${WS.ask.lost}`);
+        expect(dom.el('share-progress').textContent).toBe(WS.ready);
+
+        // 3. WHAT IT IS OF: the one that reached the seat, alone, in the
+        //    last and nearest of its frames, drawn at the picture's size.
+        expect(sizes).toEqual([[{ width: SH.picture.long, height: SH.picture.short }], [null]]);
+        const shot = placed[0][0];
+        expect(shot).toHaveLength(1);
+        expect(shot[0].pose).toBe(E.face.frames[SH.picture.frame.lost].pose);
+        expect(Math.hypot(shot[0].x, shot[0].z)).toBeLessThan(2);
+        // DRAWN SMALLER THAN THE NIGHT SHOWED IT, by as much of the picture
+        // as its words leave clear, so they are not across its mouth.
+        const drawnAt = E.face.frames[SH.picture.frame.lost].zoom * clearOf(SH.picture.long, SH.picture.short);
+        expect(zooms.some(([zoom]) => Math.abs(zoom - drawnAt) < 1e-9)).toBe(true);
+        expect(drawnAt).toBeLessThan(E.face.frames[SH.picture.frame.lost].zoom * 0.7);
+
+        // 4. AND THE NIGHT'S END IS PUT BACK AS IT WAS, black and all.
+        expect(S().view).toEqual(before.view);
+        expect(S().face).toEqual(before.face);
+        expect(S().lightsOut).toBe(before.lightsOut);
+        expect(S().endedFor).toBe(before.endedFor);
+        expect(S().frame.name).toBe(before.frame);
+        expect(S().clip).toBe(null);
+        expect(veilDown()).toBe(true);
+        expect(last(placed)[0].length).toBeGreaterThanOrEqual(1);
+        expect(last(placed)[0]).not.toEqual(shot);
+
+        // 5. One thing to press first: the picture, since this browser
+        //    makes no video. It says Save, because there is no sheet.
+        expect(shown('share-video-btn')).toBe(false);
+        expect(shown('share-picture-btn')).toBe(true);
+        expect(filled('share-picture-btn')).toBe(true);
+        expect(dom.el('share-picture-btn').textContent).toBe(WS.picture.save);
+        expect(dom.documentStub.activeElement).toBe(dom.el('share-picture-btn'));
+        await press('share-picture-btn');
+        expect(B.saved).toEqual(['the-tree-line-night.jpg']);
+        expect(dom.el('share-status').textContent).toBe(WS.saved);
+
+        // 6. ESCAPE AND DONE GO BACK TO THE END CARD, on the button that
+        //    opened this one, and the same picture is there next time.
+        key('keydown', 'Escape');
+        expect(S().card).toBe('end');
+        expect(shown('share-card')).toBe(false);
+        expect(dom.documentStub.activeElement).toBe(dom.el('end-share-btn'));
+        await press('end-share-btn');
+        expect(S().card).toBe('share');
+        expect(sizes).toHaveLength(2);
+        expect(dom.el('share-stage').children).toEqual([picture]);
+        await press('share-done-btn');
+        expect(S().card).toBe('end');
+        expect(S().phase).toBe('over');
+
+        // 7. A new night has nothing of the last one's to hand on.
+        dom.el('again-btn').click();
+        expect(S().shared).toBe(null);
+        expect(dom.el('share-stage').children).toEqual([]);
+    });
+
+    test('WHERE THERE IS A SHARE SHEET the picture is handed to it with the night\'s own sentence, a sheet backed out of is nobody\'s failure, and the link is still the link', async () => {
+        const B = await ended('lost', { made: { record: false, sheet: true } });
+        await press('end-share-btn');
+        expect(dom.el('share-picture-btn').textContent).toBe(WS.picture.share);
+        // Backed out of: nothing saved in its place, and nothing said.
+        B.sheetIs.cancel = true;
+        await press('share-picture-btn');
+        expect(B.shared).toHaveLength(1);
+        expect(B.saved).toEqual([]);
+        expect(dom.el('share-status').textContent).toBe('');
+        // Handed on.
+        B.sheetIs.cancel = false;
+        await press('share-picture-btn');
+        const handed = last(B.shared);
+        expect(handed.files).toHaveLength(1);
+        expect(handed.files[0].name).toBe('the-tree-line-night.jpg');
+        expect(handed.files[0].type).toBe('image/jpeg');
+        expect(handed.title).toBe('The Tree Line');
+        expect(handed.text).toMatch(/^I lasted until .+ by the fire\. Can you make it to morning\? \S+$/);
+        expect(dom.el('share-status').textContent).toBe(WS.shared);
+        expect(B.saved).toEqual([]);
+        // THE LINK, as it always was: no file, the sentence, and the page's address.
+        await press('share-link-btn');
+        const link = last(B.shared);
+        expect(link.files).toBeUndefined();
+        expect(link.text).toBe(S().share);
+        expect(link.title).toBe('The Tree Line');
+        expect(link.url).toMatch(/^https?:\/\//);
+        // A FILE'S MESSAGE CARRIES THAT ADDRESS TOO, after the sentence:
+        // the one written on a picture cannot be pressed. And never the
+        // address a tester had (`?ending=lost`), only the page's own.
+        expect(handed.text).toBe(`${S().share} ${link.url}`);
+        expect(link.url).not.toMatch(/\?|ending/);
+    });
+
+    test('A VIDEO OF A LOST NIGHT IS WHAT THE VISITOR WAS SHOWN: the camp, the lights out, its face three times with the shriek, black, and the words, recorded with its sound off a canvas whose first frame is already painted, and the night\'s end put back after', async () => {
+        const B = await ended('lost', { sound: 'headphones' });
+        const stage = main.__test__.stage();
+        const K = SH.clip;
+        await press('end-share-btn');
+        // A night that was lost: the video is the thing to press first.
+        expect(shown('share-video-btn')).toBe(true);
+        expect(filled('share-video-btn')).toBe(true);
+        expect(quiet('share-picture-btn')).toBe(true);
+        expect(dom.el('share-video-btn').textContent).toBe(WS.video.make);
+        expect(dom.documentStub.activeElement).toBe(dom.el('share-video-btn'));
+        expect(S().shared.video).toBe('make');
+        const picture = last(B.canvases);
+        const before = { view: S().view, face: S().face, endedFor: S().endedFor };
+        const standing = main.__test__.watchers().count();
+        expect(S().sound.level).toBe(0);
+
+        const sizes = watch(stage, 'frameAs');
+        const torch = watch(stage, 'setTorch');
+        const placed = watch(main.__test__.watchers(), 'place');
+        const heard = listen();
+        await press('share-video-btn');
+
+        // 1. BEGUN. The page's own picture is black for as long as it
+        //    takes, and the scene is drawn at the video's size.
+        const size = { width: K.long, height: K.short };
+        expect(S().clip).toMatchObject({ kind: 'lost', part: 'lead', t: 0, size, sound: true, black: false });
+        expect(S().clip.total).toBeCloseTo(K.lead + E.face.black + K.dark + K.slate, 9);
+        expect(last(sizes)).toEqual([size]);
+        expect(veilDown()).toBe(true);
+        const out = last(B.canvases);
+        expect(out).not.toBe(picture);
+        expect([out.width, out.height]).toEqual([K.long, K.short]);
+        expect(out.getAttribute('aria-hidden')).toBe('true');
+        expect(out.classList.contains('is-unseen')).toBe(false);
+        expect(dom.el('share-stage').children).toEqual([out]);
+        // THE FIRST FRAME WAS PAINTED BEFORE THE CANVAS WAS CAPTURED.
+        expect(out.stream.paintedFirst).toBeGreaterThan(0);
+        expect(out.painted[0]).toEqual(['image', dom.el('game-canvas'), K.long, K.short]);
+        expect(out.stream.fps).toBe(K.fps);
+        // The recorder has that canvas and THE NIGHT'S SOUND, in MP4.
+        expect(B.FakeRecorder.all).toHaveLength(1);
+        const recorder = B.FakeRecorder.all[0];
+        expect(recorder.stream).toBe(out.stream);
+        expect(recorder.stream.tracks).toEqual([{ kind: 'audio' }]);
+        expect(recorder.options).toEqual({ mimeType: 'video/mp4', videoBitsPerSecond: K.bitrate });
+        expect(recorder.state).toBe('recording');
+        // A visitor with sound on hears it made.
+        expect(S().sound).toMatchObject({ taping: true, over: true });
+        expect(S().sound.level).toBeGreaterThan(0);
+        // Nothing to press but Done.
+        for (const id of ['share-picture-btn', 'share-video-btn', 'share-link-btn']) expect(dom.el(id).disabled).toBe(true);
+        expect(dom.el('share-done-btn').disabled).not.toBe(true);
+        expect(dom.documentStub.activeElement).toBe(dom.el('share-done-btn'));
+        expect(dom.el('share-status').textContent).toBe('Making your video. About 8 seconds to go.');
+
+        // 2. THE CAMP AS IT WAS: the flashlight on, and everyone where
+        //    they stood but the one that was at the seat.
+        expect(S().lightsOut).toBe(false);
+        expect(S().face).toBe(null);
+        expect(last(torch)).toEqual([true, 1]);
+        expect(last(placed)[0]).toHaveLength(standing - 1);
+        expect(S().view.yaw).toBeCloseTo(S().loss.view.yaw, 9);
+        expect(S().view.zoom).toBe(1);
+
+        // 3. PLAYED THROUGH, a frame at a time.
+        const parts = [];
+        const stagedIn = new Set();
+        const said = [];
+        const over = { lead: [], face: [], slate: [] };
+        let lit = 0;
+        let words = 0;
+        for (let i = 0; i < 400 && S().clip; i++) {
+            const from = out.painted.length;
+            step();
+            const now = S().clip;
+            if (!now) break;
+            if (last(parts) !== now.part) parts.push(now.part);
+            over[now.part].push(texts(out, from));
+            if (S().face) stagedIn.add(S().face.staged);
+            if (now.part === 'face' && S().torchShare > 0) lit += 1;
+            // The words come up, and never go back.
+            expect(now.words).toBeGreaterThanOrEqual(words);
+            words = now.words;
+            if (last(said) !== dom.el('share-progress').textContent) said.push(dom.el('share-progress').textContent);
+            // The page's own picture stays black behind the card throughout.
+            expect(veilDown()).toBe(true);
+            expect(S().phase).toBe('over');
+        }
+        expect(parts).toEqual(['lead', 'face', 'slate']);
+        // ITS FACE, in each of its three frames, lit.
+        expect([...stagedIn].sort()).toEqual([0, 1, 2]);
+        expect(lit).toBeGreaterThanOrEqual(3);
+        // The switch, and then IT IS HEARD, once.
+        expect(heard.filter((voice) => voice === 'shriek')).toHaveLength(1);
+        expect(heard.indexOf('click')).toBeGreaterThanOrEqual(0);
+        expect(heard.indexOf('click')).toBeLessThan(heard.indexOf('shriek'));
+        // WHAT IS WRITTEN ON IT: the name while the camp is shown, NOTHING
+        // AT ALL OVER ITS FACE, and the two sentences at the end.
+        for (const frame of over.lead) expect(frame).toEqual(['THE TREE LINE  ·  EASY']);
+        for (const frame of over.face) expect(frame).toEqual([]);
+        expect(last(over.slate)).toEqual(['THE TREE LINE  ·  EASY', S().shared.words.line, WS.ask.lost, SH.url]);
+        expect(words).toBe(1);
+        // The black after it is the video's own.
+        expect(out.painted.some((one) => one[0] === 'rect' && one[1] === K.long && one[2] === K.short && one[3] === '#000')).toBe(true);
+        // How long is left was said, a second at a time, down to the end.
+        const lefts = said.map((line) => /About (\d+) seconds? to go/.exec(line)).filter(Boolean).map((match) => Number(match[1]));
+        expect(lefts[0]).toBe(8);
+        expect(last(lefts)).toBe(1);
+        for (let i = 1; i < lefts.length; i++) expect(lefts[i]).toBe(lefts[i - 1] - 1);
+
+        // 4. MADE. The recorder is stopped, the tape with it, and the
+        //    visitor's speakers are silent again.
+        await flushAsync(20);
+        expect(recorder.state).toBe('inactive');
+        expect(S().clip).toBe(null);
+        expect(S().sound).toMatchObject({ taping: false, level: 0 });
+        expect(S().shared).toMatchObject({
+            video: 'made', clip: { name: 'the-tree-line-night.mp4', seconds: Math.round(K.lead + E.face.black + K.dark + K.slate), sound: true, type: 'video/mp4' }
+        });
+        // It plays in the card, silently, with its own controls.
+        const [player] = dom.el('share-stage').children;
+        expect(dom.el('share-stage').children).toHaveLength(1);
+        expect(player.tagName).toBe('VIDEO');
+        expect(player.src).toMatch(/^blob:/);
+        expect(player).toMatchObject({ muted: true, loop: true, controls: true, autoplay: true, playsInline: true, played: 1 });
+        expect(player.getAttribute('aria-label')).toBe(WS.clipSeen);
+        expect(dom.el('share-progress').textContent).toBe('Your video is ready. It is 8 seconds long.');
+        expect(dom.el('share-status').textContent).toBe('Your video is ready. It is 8 seconds long.');
+        // Sharing it is now the first thing to do.
+        expect(filled('share-video-btn')).toBe(true);
+        expect(quiet('share-picture-btn')).toBe(true);
+        expect(dom.el('share-video-btn').textContent).toBe(WS.video.save);
+        for (const id of ['share-picture-btn', 'share-video-btn', 'share-link-btn']) expect(dom.el(id).disabled).toBe(false);
+        expect(dom.documentStub.activeElement).toBe(dom.el('share-video-btn'));
+
+        // 5. AND THE NIGHT'S END IS AS IT WAS: black, the lights out, the
+        //    view where it was left, drawn at the window's size again.
+        expect(last(sizes)).toEqual([null]);
+        expect(veilDown()).toBe(true);
+        expect(S().lightsOut).toBe(true);
+        expect(S().view).toEqual(before.view);
+        expect(S().face).toEqual(before.face);
+        expect(S().endedFor).toBe(before.endedFor);
+        expect(last(torch)).toEqual([false, 0]);
+        expect(last(placed)[0]).toHaveLength(standing);
+
+        // 6. Saved, here, where there is no sheet. And Done stops it playing.
+        await press('share-video-btn');
+        expect(B.saved).toEqual(['the-tree-line-night.mp4']);
+        expect(dom.el('share-status').textContent).toBe(WS.saved);
+        expect(B.FakeRecorder.all).toHaveLength(1);
+        await press('share-done-btn');
+        expect(player.stopped).toBe(1);
+        expect(S().card).toBe('end');
+        // The same video is there if the card is opened again.
+        await press('end-share-btn');
+        expect(dom.el('share-stage').children).toEqual([player]);
+        expect(filled('share-video-btn')).toBe(true);
+    });
+
+    test('DONE, OR THE PAGE PUT AWAY, STOPS A VIDEO HALF MADE: nothing is kept of it, the night\'s end is put back, and it can be made again', async () => {
+        const B = await ended('lost', { sound: 'speakers' });
+        const sizes = watch(main.__test__.stage(), 'frameAs');
+        await press('end-share-btn');
+        const picture = last(B.canvases);
+        await press('share-video-btn');
+        wait(1);
+        expect(S().clip.part).toBe('lead');
+        // DONE.
+        await press('share-done-btn');
+        expect(B.FakeRecorder.all[0].state).toBe('inactive');
+        expect(S().clip).toBe(null);
+        expect(S().card).toBe('end');
+        expect(S().shared).toMatchObject({ video: 'make', clip: null });
+        expect(S().sound).toMatchObject({ taping: false, level: 0 });
+        expect(last(sizes)).toEqual([null]);
+        expect(veilDown()).toBe(true);
+        expect(S().lightsOut).toBe(true);
+        expect(dom.el('share-stage').children).toEqual([picture]);
+        expect(B.saved).toEqual([]);
+
+        // AGAIN, and this time the page is put away in the middle of its face.
+        await press('end-share-btn');
+        expect(dom.el('share-video-btn').textContent).toBe(WS.video.make);
+        expect(dom.el('share-video-btn').disabled).toBe(false);
+        await press('share-video-btn');
+        until(() => S().clip.part === 'face', SH.clip.lead + 1, 'its face came');
+        tick(3);
+        hide(true);
+        await flushAsync(20);
+        expect(S().clip).toBe(null);
+        expect(B.FakeRecorder.all[1].state).toBe('inactive');
+        expect(S().shared.clip).toBe(null);
+        // Said, where a screen reader hears it, and the card is still up.
+        expect(dom.el('share-status').textContent).toBe(WS.stopped);
+        expect(dom.el('share-progress').textContent).toBe(WS.stopped);
+        expect(S().card).toBe('share');
+        expect(dom.el('share-stage').children).toEqual([picture]);
+        expect(veilDown()).toBe(true);
+        expect(last(sizes)).toEqual([null]);
+        hide(false);
+        // A THIRD TIME, all the way.
+        await press('share-video-btn');
+        until(() => !S().clip, 12, 'the video was made');
+        await flushAsync(20);
+        expect(S().shared.clip).toMatchObject({ name: 'the-tree-line-night.mp4' });
+        expect(B.FakeRecorder.all).toHaveLength(3);
+    });
+
+    test('A BROWSER THAT TURNS OUT NOT TO RECORD is told so kindly: the picture is still there, the video is no longer offered, and the night\'s end is put back', async () => {
+        const B = await ended('lost');
+        await press('end-share-btn');
+        const picture = last(B.canvases);
+        const sizes = watch(main.__test__.stage(), 'frameAs');
+        // It said it could, and then it could not.
+        const create = dom.documentStub.createElement;
+        dom.documentStub.createElement = (tag) => {
+            const e = create(tag);
+            if (tag === 'canvas') e.captureStream = () => { throw new Error('refused'); };
+            return e;
+        };
+        await press('share-video-btn');
+        expect(S().clip).toBe(null);
+        expect(S().shared).toMatchObject({ video: 'none', clip: null, picture: true });
+        expect(shown('share-video-btn')).toBe(false);
+        expect(filled('share-picture-btn')).toBe(true);
+        expect(dom.el('share-picture-btn').disabled).toBe(false);
+        expect(dom.el('share-status').textContent).toBe(WS.noVideo);
+        expect(dom.el('share-stage').children).toEqual([picture]);
+        expect(last(sizes)).toEqual([null]);
+        expect(veilDown()).toBe(true);
+        expect(S().sound.taping).toBe(false);
+        expect(S().card).toBe('share');
+    });
+
+    test('A VISITOR WHO CHOSE NO SOUND AND LESS MOTION STILL GETS THE WHOLE VIDEO, AND IS SHOWN AND PLAYED NONE OF IT: recorded unseen over the picture, with its face and its shriek on the tape, a silent device, and a video that waits for its own play button', async () => {
+        const B = await ended('lost', { still: true });
+        // Their night ended quietly: no face was shown, and no sound was ever made.
+        expect(S().face).toBe(null);
+        expect(dom.audio.contexts).toHaveLength(0);
+        await press('end-share-btn');
+        const picture = last(B.canvases);
+        expect(S().shared.picture).toBe(true);
+        const heard = listen();
+        await press('share-video-btn');
+        // UNSEEN, over the picture, which stays where it was.
+        const out = last(B.canvases);
+        expect(out.classList.contains('is-unseen')).toBe(true);
+        expect(dom.el('share-stage').children).toEqual([picture, out]);
+        // THE CONTEXT IS FIRST MADE NOW, for the tape, and the speakers stay silent.
+        expect(dom.audio.contexts).toHaveLength(1);
+        expect(S().sound).toMatchObject({ mode: 'none', on: false, taping: true, level: 0 });
+        expect(B.FakeRecorder.all[0].stream.tracks).toHaveLength(1);
+        const shown3 = new Set();
+        let glimpsed = false;
+        until(() => {
+            if (S().face) {
+                shown3.add(S().face.staged);
+                glimpsed = glimpsed || S().face.glimpse;
+            }
+            return !S().clip;
+        }, 12, 'the video was made');
+        await flushAsync(20);
+        // ITS FACE IS IN IT, though this visitor was never shown it.
+        expect(glimpsed).toBe(true);
+        expect([...shown3].sort()).toEqual([0, 1, 2]);
+        expect(heard).toContain('shriek');
+        // Not a sound reached the device.
+        const master = dom.audio.nodes.find((n) => n.kind === 'gain' && n.to.includes(dom.audio.contexts[0].destination));
+        expect(master.gain.value).toBe(0);
+        for (const call of master.gain.calls) expect(call[1]).toBe(0);
+        expect(S().sound).toMatchObject({ taping: false, level: 0, mode: 'none' });
+        // IT WAITS FOR ITS OWN PLAY BUTTON.
+        const [player] = dom.el('share-stage').children;
+        expect(player.tagName).toBe('VIDEO');
+        expect(player).toMatchObject({ autoplay: false, played: 0, controls: true });
+        expect(S().shared.clip).toMatchObject({ sound: true, name: 'the-tree-line-night.mp4' });
+        // And their own night's end is as quiet as it was.
+        expect(S().face).toBe(null);
+        expect(S().lightsOut).toBe(true);
+        expect(veilDown()).toBe(true);
+    });
+
+    test('A MORNING, HANDED ON: the picture is one of them lunging two meters off and NOT THE ONE IN A VISITOR\'S FACE, the picture is the thing to press first, and the video is the sun on them, every one burning again, with the day put back after', async () => {
+        const B = await ended('won', { sound: 'headphones' });
+        const stage = main.__test__.stage();
+        const placed = watch(main.__test__.watchers(), 'place');
+        const rises = watch(stage, 'setMorning');
+        const count = S().pyre.count;
+        expect(count).toBeGreaterThan(0);
+        expect(S().pyre.over).toBe(true);
+        const before = { view: S().view, endedFor: S().endedFor };
+        expect(veilDown()).toBe(false);
+        await press('end-share-btn');
+
+        // 1. THE PICTURE. A visitor who won has never had it in their face.
+        expect(S().shared).toMatchObject({ picture: true, name: 'the-tree-line-morning.jpg', video: 'make' });
+        expect(S().shared.words).toMatchObject({ line: WS.line.won, ask: WS.ask.won });
+        const shot = placed[0][0];
+        expect(shot).toHaveLength(1);
+        expect(shot[0].pose).toBe('lunge');
+        expect(E.face.frames[SH.picture.frame.won].pose).toBe('lunge');
+        expect(E.face.frames.map((frame) => frame.pose)).toContain('maw');
+        const picture = last(B.canvases);
+        expect(picture.getAttribute('aria-label')).not.toMatch(/face/);
+        expect(texts(picture)).toEqual(['THE TREE LINE  ·  EASY', WS.line.won, WS.ask.won, SH.url]);
+        // Taken at night, and the day put back: full, with nobody in it.
+        expect(rises[0]).toEqual([0]);
+        expect(last(rises)).toEqual([1]);
+        expect(S().pyre).toMatchObject({ count, over: true });
+        expect(veilDown()).toBe(false);
+        expect(S().view).toEqual(before.view);
+        // The picture first, and the video for whoever asks.
+        expect(filled('share-picture-btn')).toBe(true);
+        expect(quiet('share-video-btn')).toBe(true);
+        expect(dom.documentStub.activeElement).toBe(dom.el('share-picture-btn'));
+
+        // 2. THE VIDEO: the day comes up again from nothing, and they burn.
+        const heard = listen();
+        rises.length = 0;
+        await press('share-video-btn');
+        expect(S().clip).toMatchObject({ kind: 'won', part: 'burn', sound: true });
+        // The page's own picture is black while the scene is borrowed.
+        expect(veilDown()).toBe(true);
+        expect(rises[0][0]).toBeLessThan(0.02);
+        expect(S().pyre).toMatchObject({ count, lit: 0, over: false });
+        const out = last(B.canvases);
+        const parts = [];
+        let flames = 0;
+        let lit = 0;
+        const total = S().clip.total;
+        until(() => {
+            const now = S().clip;
+            if (now && last(parts) !== now.part) parts.push(now.part);
+            if (now && S().pyre) {
+                flames = Math.max(flames, S().pyre.flames);
+                lit = Math.max(lit, S().pyre.lit);
+                // THE WORDS COME OVER A CAMP WITH NOBODY IN IT.
+                if (now.part === 'slate') expect(S().pyre.over).toBe(true);
+            }
+            return !now;
+        }, total + 2, 'the video was made');
+        await flushAsync(20);
+        expect(parts).toEqual(['burn', 'slate']);
+        expect(lit).toBe(count);
+        expect(flames).toBeGreaterThan(0);
+        expect(heard.filter((voice) => voice === 'split')).toHaveLength(count);
+        expect(heard).not.toContain('shriek');
+        // The day rose through it, and never fell back.
+        const during = rises.slice(0, -1).map(([share]) => share);
+        for (let i = 1; i < during.length; i++) expect(during[i]).toBeGreaterThanOrEqual(during[i - 1]);
+        expect(Math.max(...during)).toBe(1);
+        // Its words are over the morning, not over black.
+        expect(texts(out).slice(-4)).toEqual(['THE TREE LINE  ·  EASY', WS.line.won, WS.ask.won, SH.url]);
+        expect(out.painted.some((one) => one[0] === 'rect' && one[3] === '#000')).toBe(false);
+        expect(S().shared.clip).toMatchObject({ name: 'the-tree-line-morning.mp4', seconds: Math.round(total), sound: true });
+        // Now the video is the first thing to press.
+        expect(filled('share-video-btn')).toBe(true);
+        expect(quiet('share-picture-btn')).toBe(true);
+
+        // 3. AND THE MORNING IS AS IT WAS LEFT: the day full, nobody in
+        //    it, no black, and the view where the visitor had it.
+        expect(last(rises)).toEqual([1]);
+        expect(S().pyre).toMatchObject({ count, over: true, flames: 0 });
+        expect(veilDown()).toBe(false);
+        expect(S().view).toEqual(before.view);
+        expect(S().endedFor).toBe(before.endedFor);
+        expect(S().phase).toBe('over');
+        expect(S().bats).toBe(0);
     });
 });

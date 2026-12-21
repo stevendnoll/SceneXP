@@ -36,7 +36,7 @@
  */
 
 import { seeded } from './woods.min.js';
-import { beamAt, fireAt, torchPlace, aimDirection, turnByAim } from './light.min.js';
+import { beamAt, fireAt, flareAt, torchPlace, aimDirection, turnByAim } from './light.min.js';
 
 const TURN = Math.PI * 2;
 
@@ -181,17 +181,23 @@ export function batAt(bat, t, B) {
 }
 
 /**
- * How bright a bat is, as `{ beam, fire }`, each 0 to 1: by the
- * flashlight's light where it is and by the fire's. All of it at `lit`
- * times the light that holds a figure, so one crossing the beam ten
- * meters out is plainly lit and one at the far end of it is a little.
+ * How bright a bat is, as `{ beam, fire, flare, sky }`, each 0 to 1: by
+ * the flashlight's light where it is, the fire's, a flare's and a stroke
+ * of lightning's, which are four colors. All of one at `lit` times the
+ * light that holds a figure, so a bat crossing the beam ten meters out is
+ * plainly lit, and one at the far end of it is a little.
+ *
+ * (Dust shows only in light far stronger than reaches where a bat flies:
+ * lit by dust's rule a bat in the beam stayed dark, which a test found.)
  */
 export function batGlow(point, state, C, woods = null) {
     const full = C.light.hold * C.air.bats.lit;
     const share = (light) => Math.max(0, Math.min(1, light / full));
     return {
         beam: state.torch === false ? 0 : share(beamAt(point, state, C, woods)),
-        fire: share(fireAt(point, state.fuel || 0, C, state.dip || 0))
+        fire: share(fireAt(point, state.fuel || 0, C, state.dip || 0)),
+        flare: share(flareAt(point, C) * Math.max(0, Math.min(1, Number(state.flare) || 0))),
+        sky: share(state.sky || 0)
     };
 }
 

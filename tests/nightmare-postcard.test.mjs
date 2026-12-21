@@ -72,9 +72,9 @@ describe('WHAT IS WRITTEN ON THEM', () => {
 
     test('what a screen reader is told a picture shows: what is in it, and its words, and never the face to one who won', () => {
         const lost = P.cardWords(LOST, 'Medium', W, C.site.title, C.share.url);
-        expect(P.seenWords(LOST, lost, W)).toBe('A picture of your night: the face of the one that reached you, with the words It got me at 3:47 a.m. Can you make it to morning?');
+        expect(P.seenWords(LOST, lost, W)).toBe('A picture of your night. It shows the face of the one that reached you. It got me at 3:47 a.m. Can you make it to morning?');
         const won = P.cardWords(WON, 'Medium', W, C.site.title, C.share.url);
-        expect(P.seenWords(WON, won, W)).toBe('A picture of your night: one of them in your flashlight, two meters off, with the words I made it to morning. Can you?');
+        expect(P.seenWords(WON, won, W)).toBe('A picture of your night. It shows one of them in your flashlight, two meters off. I made it to morning. Can you?');
         expect(P.seenWords(WON, won, W)).not.toMatch(/face/);
         // And the config's two meters is the frame's.
         expect(E.face.frames[C.share.picture.frame.won].range).toBe(2);
@@ -364,5 +364,87 @@ describe('WRITTEN (drawCard)', () => {
         const under = fakeContext();
         P.drawCard(under, 720, 1280, words, { alpha: -1 });
         expect(texts(under)).toHaveLength(0);
+    });
+});
+
+describe('ITS FACE IS MOVED UP OUT OF THE WORDS (clearOf, frameClear, found in a still 2026-12-21: on a picture on its side the words lay across its mouth)', () => {
+    const DEG = Math.PI / 180;
+    /** A lens sixty degrees tall, narrowed as the stage narrows one: its
+     *  tangent that many times as small. */
+    const fovAt = (zoom) => 2 * Math.atan(Math.tan(30 * DEG) / zoom) / DEG;
+    const frame = (zoom) => ({ yaw: 1.2, pitch: 0.11, zoom, dim: 0.19, sway: { x: 0.03, y: -0.31 }, figure: { x: 1, z: -1, pose: 'maw' } });
+
+    test('how much of a picture its words leave clear: down to half way into their shade, and less of a picture on its side', () => {
+        for (const [width, height] of SIZES) {
+            const L = P.layoutCard(width, height);
+            const clear = P.clearOf(width, height) * height;
+            expect(clear).toBeGreaterThan(L.foot);
+            expect(clear).toBeLessThan(L.line.y - L.line.size);
+            expect(clear).toBeCloseTo((L.foot + L.line.y - L.line.size) / 2, 9);
+        }
+        expect(P.clearOf(1920, 1080)).toBeLessThan(P.clearOf(1080, 1920));
+        expect(P.clearOf(1920, 1080)).toBeGreaterThan(0.55);
+        expect(P.clearOf(1920, 1080)).toBeLessThan(0.7);
+        expect(P.clearOf(1080, 1920)).toBeGreaterThan(0.75);
+        expect(P.clearOf(1080, 1920)).toBeLessThan(0.85);
+        // A video is laid out as a picture is.
+        expect(P.clearOf(1280, 720)).toBeCloseTo(P.clearOf(1920, 1080), 12);
+    });
+
+    test('THE MIDDLE OF ITS FACE LANDS IN THE MIDDLE OF THE CLEAR PART, drawn that much smaller, AND THE FLASHLIGHT STAYS ON IT', () => {
+        for (const clear of [P.clearOf(1920, 1080), P.clearOf(1080, 1920)]) {
+            for (const zoom of E.face.frames.map((one) => one.zoom).filter((one) => one * clear >= 1)) {
+                const G = frame(zoom);
+                const out = P.frameClear(G, clear, fovAt);
+                // Drawn `clear` times as large: what filled the picture
+                // fills the part of it the words leave.
+                expect(out.zoom).toBeCloseTo(zoom * clear, 12);
+                // Where the point the frame aimed at now is: this far over
+                // the middle of the picture, as a share of half its height.
+                const half = Math.tan(fovAt(out.zoom) * DEG / 2);
+                const over = Math.tan(G.pitch - out.pitch) / half;
+                // The clear part is the top `clear` of the picture, and its
+                // middle is `1 - clear` over the picture's.
+                expect(over).toBeCloseTo(1 - clear, 9);
+                expect(out.pitch).toBeLessThan(G.pitch);
+                // The beam is where it was: the view went down, and its lean went up by as much.
+                expect(out.pitch + out.sway.y).toBeCloseTo(G.pitch + G.sway.y, 12);
+                expect(out.sway.x).toBe(G.sway.x);
+                // WHAT WAS AT THE TOP EDGE OF THE PICTURE IS AT ITS TOP EDGE
+                // STILL, near enough (a view tipped down sees a little
+                // less above it than the sum says).
+                const top = Math.atan(Math.tan(fovAt(zoom) * DEG / 2));
+                const now = Math.tan(top + (G.pitch - out.pitch)) / half;
+                expect(now).toBeGreaterThanOrEqual(1);
+                expect(now).toBeLessThan(1.06);
+                // Nothing else about the frame is touched, and the frame it was given is not.
+                expect(out).toMatchObject({ yaw: G.yaw, dim: G.dim, figure: G.figure });
+                expect(G).toEqual(frame(zoom));
+            }
+        }
+        // The nearest of the face's frames is one of those, on either shape.
+        expect(E.face.frames[C.share.picture.frame.lost].zoom * P.clearOf(1920, 1080)).toBeGreaterThan(1.1);
+    });
+
+    test('A VIEW IS NEVER DRAWN WIDER THAN ITS LENS: a frame that would need it is drawn at the lens\'s own width, and still moved up as far as that lens moves it', () => {
+        const clear = P.clearOf(1920, 1080);
+        const G = frame(1.25);
+        expect(G.zoom * clear).toBeLessThan(1);
+        const out = P.frameClear(G, clear, fovAt);
+        expect(out.zoom).toBe(1);
+        const over = Math.tan(G.pitch - out.pitch) / Math.tan(fovAt(1) * DEG / 2);
+        expect(over).toBeCloseTo(1 - clear, 9);
+        expect(out.pitch + out.sway.y).toBeCloseTo(G.pitch + G.sway.y, 12);
+        // The morning's picture is such a frame on a picture on its side.
+        expect(E.face.frames[C.share.picture.frame.won].zoom * clear).toBeLessThan(1);
+        // A frame with no zoom and no lean of its own is still a frame.
+        const bare = P.frameClear({ yaw: 0, pitch: 0 }, 0.8, fovAt);
+        expect(bare.zoom).toBe(1);
+        expect(bare.sway.x).toBe(0);
+        expect(bare.sway.y).toBeCloseTo(-bare.pitch, 12);
+        // And with nothing to clear, nothing moves.
+        const same = P.frameClear(G, 1, fovAt);
+        expect(same.pitch).toBeCloseTo(G.pitch, 12);
+        expect(same.zoom).toBe(G.zoom);
     });
 });
