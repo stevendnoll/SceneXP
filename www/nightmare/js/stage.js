@@ -46,6 +46,10 @@
  * side the wind blows from (weather.js `starSpots`). They do not twinkle:
  * nothing in this picture flickers that does not have to.
  *
+ * AND PAST THE TREES, THE HORIZON (horizonview.js, 2026-12-22): a moon, the
+ * clouds going over it and the mountains under it. It is told what the sky is
+ * told, in the one place the sky is made (`applyNight`), and lights nothing.
+ *
  * THE NIGHT FADES TO BLACK WITH DISTANCE. That is three.js's fog, set to
  * pure black, and it reads as night, not as weather. Two facts about it,
  * both found by Ember Titans and both true here:
@@ -69,6 +73,7 @@
 import { createResolution } from '../../shared/js/resolution-1.0.0.min.js';
 import { fireIntensity, flareIntensity, swayLocal, focusOf } from './light.min.js';
 import { starSpots, starShare } from './weather.min.js';
+import { createHorizon, SKY_ORDER } from './horizonview.min.js';
 
 const DEG = Math.PI / 180;
 
@@ -227,6 +232,8 @@ function buildStars(config) {
     }));
     points.name = 'stars';
     points.frustumCulled = false;
+    // Before the moon and the clouds, which go over them.
+    points.renderOrder = SKY_ORDER.stars;
     return { points, spots, colors, geometry };
 }
 
@@ -260,6 +267,7 @@ export function buildScene(config, { aspect = 16 / 9, mobile = false, shadows = 
     const stars = buildStars(config);
     stars.points.position.set(0, config.seat.eyeHeight, 0);
     scene.add(stars.points);
+    const horizon = createHorizon(scene, config);
 
     // The flashlight, in the hand.
     const T = config.torch;
@@ -459,6 +467,7 @@ export function buildScene(config, { aspect = 16 / 9, mobile = false, shadows = 
         }
         // (By day the corners carry their own brightness, above.)
         sky.material.color.setScalar(morning > 0 ? 1 : gain);
+        horizon.light({ gain, brightness, cloud, morning });
         applyStars();
     }
 
@@ -543,13 +552,24 @@ export function buildScene(config, { aspect = 16 / 9, mobile = false, shadows = 
         if (Math.abs(next - cloud) < 0.004 && next !== 1 && next !== 0) return;
         if (next === cloud) return;
         cloud = next;
+        horizon.light({ cloud });
         applyStars();
+    }
+
+    /** The clouds, `delta` seconds on in this much `wind`, 0 to 1. */
+    function blowClouds(delta, wind, options) {
+        horizon.drift(delta, wind, options);
+    }
+
+    /** Whether there is a moon tonight. */
+    function setMoon(on) {
+        horizon.setMoon(on);
     }
 
     applyNight();
     return {
-        scene, camera, fade, sky, stars: stars.points, torch, fire, fill, flare, flash, brands, sun, sunNow,
-        setFire, setTorch, setBrightness, setFill, setDusk, setMorning, setSway, setBrands, setFlare, setFlash, setCloud
+        scene, camera, fade, sky, stars: stars.points, torch, fire, fill, flare, flash, brands, sun, sunNow, horizon,
+        setFire, setTorch, setBrightness, setFill, setDusk, setMorning, setSway, setBrands, setFlare, setFlash, setCloud, setMoon, blowClouds
     };
 }
 

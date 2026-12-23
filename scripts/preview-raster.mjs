@@ -31,6 +31,12 @@
  * AdditiveBlending is added to the frame. The other path draws none of the
  * three, as before.
  *
+ * AND A SKY, on that path only (2026-12-22, for the campfire's moon and
+ * clouds): what has a `renderOrder` under zero is drawn before everything
+ * else, least first, points with it; a blended material's picture is read
+ * between its texels, and moved by its `offset`; and a corner's color runs
+ * across its triangle, where it was one flat color for the whole of it.
+ *
  * Uses the global THREE (tests/helpers/real-three.mjs's loadRealThree).
  */
 
@@ -85,7 +91,8 @@ function mixCorner(a, b, t) {
     const lerp3 = (x, y) => x.map((value, i) => value + (y[i] - value) * t);
     return {
         world: lerp3(a.world, b.world), eye: lerp3(a.eye, b.eye), normal: norm(lerp3(a.normal, b.normal)),
-        uv: a.uv && b.uv ? [a.uv[0] + (b.uv[0] - a.uv[0]) * t, a.uv[1] + (b.uv[1] - a.uv[1]) * t] : null
+        uv: a.uv && b.uv ? [a.uv[0] + (b.uv[0] - a.uv[0]) * t, a.uv[1] + (b.uv[1] - a.uv[1]) * t] : null,
+        tint: a.tint && b.tint ? lerp3(a.tint, b.tint) : null
     };
 }
 
@@ -252,7 +259,9 @@ export function render(object, camera, w, h, {
     // by its geometry group.
     const first = (m) => (Array.isArray(m.material) ? m.material[0] : m.material);
     const alphaOf = (m) => (first(m).transparent ? first(m).opacity : 1);
-    meshes.sort((a, b) => (alphaOf(a) < 1) - (alphaOf(b) < 1));
+    // (And on the lights' path the sky before any of it, as it is ordered.)
+    const early = (o) => (lights && o.renderOrder < 0 ? o.renderOrder : 0);
+    meshes.sort((a, b) => early(a) - early(b) || (alphaOf(a) < 1) - (alphaOf(b) < 1));
     const rgbOf = (mat) => {
         const col = mat && mat.color ? mat.color.getHex() : 0x888888;
         return [(col >> 16) & 255, (col >> 8) & 255, col & 255];
@@ -264,6 +273,20 @@ export function render(object, camera, w, h, {
         if (!map || !map.isDataTexture || !map.image || !map.image.data) return null;
         const { data, width, height } = map.image;
         const wrap = (x, mode) => (mode === THREE.RepeatWrapping ? x - Math.floor(x) : Math.min(1, Math.max(0, x)));
+        if (lights && mat.transparent) {
+            const held = (i, n, mode) => (mode === THREE.RepeatWrapping ? ((i % n) + n) % n : Math.min(n - 1, Math.max(0, i)));
+            return (u, v) => {
+                const x = (u + map.offset.x) * width - 0.5;
+                const y = (v + map.offset.y) * height - 0.5;
+                const [x0, y0] = [Math.floor(x), Math.floor(y)];
+                const out = [0, 0, 0, 0];
+                for (const [i, j, k] of [[0, 0, (1 - x + x0) * (1 - y + y0)], [1, 0, (x - x0) * (1 - y + y0)], [0, 1, (1 - x + x0) * (y - y0)], [1, 1, (x - x0) * (y - y0)]]) {
+                    const o = (held(y0 + j, height, map.wrapT) * width + held(x0 + i, width, map.wrapS)) * 4;
+                    for (let ch = 0; ch < 4; ch++) out[ch] += data[o + ch] / 255 * k;
+                }
+                return out;
+            };
+        }
         return (u, v) => {
             const i = Math.min(width - 1, Math.floor(wrap(u, map.wrapS) * width));
             const j = Math.min(height - 1, Math.floor(wrap(v, map.wrapT) * height));
@@ -338,16 +361,12 @@ export function render(object, camera, w, h, {
             // there and drawn as the one or two triangles in front, where it
             // used to be dropped whole, which took the ground away from any
             // camera standing on it.
-            // The color in a triangle's corners, one for the whole of it
-            // (each of these is cut in flat colors), and its instance's.
-            let tint = own;
-            if (painted && mat && mat.vertexColors) {
-                const share = own || [1, 1, 1];
-                tint = [0, 1, 2].map((k) => share[k] * (painted.getComponent(ids[0], k) + painted.getComponent(ids[1], k) + painted.getComponent(ids[2], k)) / 3);
-            }
+            // The color in a triangle's corners, and its instance's.
+            const inks = Boolean(painted && mat && mat.vertexColors);
+            if (inks) corners.forEach((c, i) => { c.tint = [0, 1, 2].map((k) => (own ? own[k] : 1) * painted.getComponent(ids[i], k)); });
             for (const piece of clipNear(corners, near)) {
                 tris.push({
-                    tint, add: Boolean(lights && mat && mat.blending === THREE.AdditiveBlending),
+                    tint: own, tints: inks ? piece.map((c) => c.tint) : null, add: Boolean(lights && mat && mat.blending === THREE.AdditiveBlending),
                     world: piece.map((c) => c.world), screen: piece.map(toScreen), normals: piece.map((c) => c.normal),
                     color: rgbOf(mat), alpha, unlit: Boolean(mat && mat.isMeshBasicMaterial), side: mat ? mat.side : THREE.FrontSide, alphaTest: mat && mat.alphaTest ? mat.alphaTest : 0,
                     // What it gives off by itself, linear (the lights' path).
@@ -415,8 +434,8 @@ export function render(object, camera, w, h, {
     }
     const fadeTo = fade && fade.color ? fade.color : [0, 0, 0];
     /** The pixel's color, 0 to 255 a channel, on the lights' path. */
-    const litPixel = (tri, p, n, factor) => {
-        const base = tri.color.map((c, ch) => toLinear(c) * (tri.tint ? tri.tint[ch] : 1));
+    const litPixel = (tri, p, n, factor, tint = tri.tint) => {
+        const base = tri.color.map((c, ch) => toLinear(c) * (tint ? tint[ch] : 1));
         const albedo = factor
             ? base.map((c, ch) => c * (tri.mapSrgb ? toLinear(factor[ch] * 255) : factor[ch]))
             : base;
@@ -454,6 +473,7 @@ export function render(object, camera, w, h, {
         return out;
     };
 
+    if (lights) drawPoints((cloud) => cloud.renderOrder < 0);
     // Draw. A triangle's facing on the screen: three draws a front face
     // counter-clockwise with y up, which is clockwise here with y down, so a
     // negative area faces the camera.
@@ -503,8 +523,12 @@ export function render(object, camera, w, h, {
                     factor = tri.sample(c0 * t0[0] + c1 * t1[0] + c2 * t2[0], c0 * t0[1] + c1 * t1[1] + c2 * t2[1]);
                     if (tri.blend) seen *= factor[3];
                 }
-                const drawn = litPixel(tri, at, facing, factor);
-                if (seen >= 1 || tri.depthWrite) depth[i] = z;
+                const [t0, t1, t2] = tri.tints || [];
+                const tint = tri.tints ? [0, 1, 2].map((ch) => c0 * t0[ch] + c1 * t1[ch] + c2 * t2[ch]) : tri.tint;
+                const drawn = litPixel(tri, at, facing, factor, tint);
+                // (By its material alone, as three has it: a glow over the
+                // moon was hidden behind the moon it was drawn on.)
+                if (tri.depthWrite) depth[i] = z;
                 for (let ch = 0; ch < 3; ch++) {
                     if (tri.add) rgb[i * 3 + ch] += drawn[ch] * seen;
                     else rgb[i * 3 + ch] = seen >= 1 ? drawn[ch] : rgb[i * 3 + ch] * (1 - seen) + drawn[ch] * seen;
@@ -541,11 +565,11 @@ export function render(object, camera, w, h, {
     // as it is encoded, which is what this buffer holds), tested against
     // the depth already drawn and writing none. A point the page would
     // draw smaller than a pixel is drawn as one pixel, dimmer by its share.
-    if (lights) {
+    function drawPoints(which) {
         const tall = H / (2 * Math.tan((camera.fov * Math.PI / 180) / 2));
         const at = new THREE.Vector3();
         object.traverse((cloud) => {
-            if (!cloud.isPoints || !shown(cloud) || !cloud.material.vertexColors) return;
+            if (!cloud.isPoints || !shown(cloud) || !cloud.material.vertexColors || !which(cloud)) return;
             const pos = cloud.geometry.attributes.position;
             const col = cloud.geometry.attributes.color;
             for (let k = 0; k < pos.count; k++) {
@@ -575,6 +599,8 @@ export function render(object, camera, w, h, {
             }
         });
     }
+
+    if (lights) drawPoints((cloud) => !(cloud.renderOrder < 0));
 
     // LINES, the same way (2026-12-16, for the campfire's rain): each pair of
     // vertices a line one page pixel wide, which is what WebGL draws, ADDED

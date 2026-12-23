@@ -58,6 +58,16 @@
  *                     next, as they were (2026-12-20)
  *   ?play=off         all thirteen off at once: the night as it was
  *
+ * AND THE LANDSCAPE'S (2026-12-22, config `scenery`), to see the place with
+ * and without each part of it:
+ *
+ *   ?moon=off         no moon, and nothing lit by it
+ *   ?clouds=off       a clear sky
+ *   ?range=off        no mountains
+ *   ?shrubs=off       no undergrowth
+ *   ?leaves=off       every leaf off the trees
+ *   ?scenery=off      all five off at once: the woods as they were
+ *
  * AND THE STORM'S (TASKS N5), for a look or a capture:
  *
  *   ?act=2            begin at the start of the second act (the wind) or
@@ -133,6 +143,8 @@ export const NO_QA = Object.freeze({
         alarms: true, heart: true, shine: true, lean: true, lull: true,
         falter: true, rush: true, grabs: true, strain: true, pieces: true
     }),
+    // The landscape round the camp, each part of it there unless turned off.
+    scenery: Object.freeze({ moon: true, clouds: true, range: true, shrubs: true, leaves: true }),
     ending: null,
     // One piece of the fright, alone and a few seconds in (2026-12-20).
     scare: null,
@@ -146,6 +158,9 @@ export const NO_QA = Object.freeze({
 /** The switches of config `play`, by name. */
 export const PLAY = Object.freeze(['stare', 'kinds', 'brands', 'tremor', 'hand', 'flares', 'storm', 'calls', 'alarms', 'heart', 'shine', 'lean', 'lull',
     'falter', 'rush', 'grabs', 'strain', 'pieces']);
+
+/** The parts of config `scenery`, by name. */
+export const SCENERY = Object.freeze(['moon', 'clouds', 'range', 'shrubs', 'leaves']);
 
 /** The pieces a local address may ask a night for, alone (`?scare=`,
  *  scares.js), and `grab` for one of them at the seat in a few seconds. */
@@ -217,6 +232,8 @@ export function qaOptions(search, config) {
     out.flash = params.has('flash');
     const all = params.get('play') !== 'off';
     out.play = Object.fromEntries(PLAY.map((name) => [name, all && params.get(name) !== 'off']));
+    const whole = params.get('scenery') !== 'off';
+    out.scenery = Object.fromEntries(SCENERY.map((name) => [name, whole && params.get(name) !== 'off']));
     // AN ENDING, A MINUTE AWAY. Each is only a clock and a fire: the night
     // that follows is the real one, and ends the way a real one does.
     // ONE PIECE OF THE FRIGHT, A FEW SECONDS IN (2026-12-20): `?scare=` and
@@ -248,13 +265,17 @@ export function qaOptions(search, config) {
 }
 
 /**
- * The config as a local address has it: the same, with each of `play`'s
- * switches as the address left it. Anything the config has off stays off.
+ * The config as a local address has it: the same, with each of `play`'s and
+ * `scenery`'s switches as the address left it. Anything the config has off
+ * stays off.
  */
 export function playFor(config, qa) {
-    const base = config.play || {};
-    const asked = (qa && qa.play) || {};
-    return { ...config, play: Object.fromEntries(PLAY.map((name) => [name, Boolean(base[name]) && asked[name] !== false])) };
+    const left = (names, base = {}, asked = {}) => Object.fromEntries(names.map((name) => [name, Boolean(base[name]) && asked[name] !== false]));
+    return {
+        ...config,
+        play: left(PLAY, config.play, (qa && qa.play) || {}),
+        scenery: left(SCENERY, config.scenery, (qa && qa.scenery) || {})
+    };
 }
 
 /** Frames per second over a window of `frames` frames taking `seconds`. */

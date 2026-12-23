@@ -62,6 +62,16 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         falter: true, rush: true, grabs: true, strain: true, pieces: true
     },
 
+    // THE LANDSCAPE ROUND THE CAMP (2026-12-22), each part of which can be
+    // left out on a local address to see the place without it (qa.js,
+    // `?moon=off` and so on). None of it is any part of the rule of light.
+    //   moon, clouds, range   what is past the trees (`horizon`)
+    //   shrubs                the undergrowth out by the deep woods
+    //                         (`woods.shrubs`)
+    //   leaves                the dead leaves still on the near trees
+    //                         (`woods.foliage`)
+    scenery: { moon: true, clouds: true, range: true, shrubs: true, leaves: true },
+
     // ---- THE N0 NUMBERS ---------------------------------------------------
 
     // THE RULE'S ONE THRESHOLD (PLANNING 4.1): the light, as three.js
@@ -221,6 +231,98 @@ export const NIGHTMARE_CONFIG = Object.freeze({
                 bearing: 62 * DEG, from: -5 * DEG, to: 10 * DEG, out: 150, size: 3.4 * DEG, halo: 5,
                 color: 0xffe2b0, glow: 0xff9a4a, light: 1.25
             }
+        }
+    },
+
+    // THE HORIZON (horizon.js, horizonview.js; Steve, 2026-12-22: "a mountain
+    // range in the far distance, clouds in the sky"). Everything here is
+    // past the last tree, and none of it lights anything in the camp.
+    horizon: {
+        // THE MOON, WHICH IS WHAT THE REST IS SEEN BY. The night's own sky
+        // is under ten of 255 behind the treetops, and mountains and clouds
+        // put up there without it were black on black.
+        //   bearing, elevation  where it is: to the right of the fire, low
+        //                  enough to be in the first picture of a night
+        //                  (whose top is 22 degrees up) and among the
+        //                  branches, over the low end of the mountains
+        //   size           how wide its face is. A real one is half a
+        //                  degree. This is a storybook's.
+        //   seas, wane     how dark its seas are, and how far past full
+        //   level          how bright its face is of its color, at a
+        //                  brightness of one
+        //   closes         how closed the sky is (`weather.cloud`) when it
+        //                  begins to go and when it has gone
+        //   glow           round it, over the clouds: `wide` times its face
+        moon: {
+            bearing: 25 * DEG, elevation: 17 * DEG, out: 140, size: 3.2 * DEG,
+            color: 0xe6e2d2, seas: 0.34, wane: 0.5, level: 0.95, seed: 517, texels: 128, closes: [0.15, 0.75],
+            glow: { wide: 9, color: 0x8fa3c8, level: 0.09, texels: 64 }
+        },
+        // THE CLOUDS: one picture on a ceiling over the whole of it, `high`
+        // meters up overhead and down to `low` at its rim, going over
+        // downwind.
+        //   across         how many meters of ceiling the picture covers
+        //                  before it begins again
+        //   cells, octaves how many lumps across it are, and how fine it goes
+        //   open, soft     how much sky is left between them, and how soft
+        //                  their edges are
+        //   most           how much of what is behind the thickest one hides
+        //   dark, relief   how dark their middles are, and how much lighter
+        //                  one side of a lump is than the other
+        //   night          their color by the sky's own light, which the
+        //                  last light and the lightning multiply
+        //   moon           by the moon's: close to it, round it, and as far
+        //                  from it as may be
+        //   day            in a morning, warm toward the sun
+        //   speed          meters a second, in still air and in the hardest
+        //   start          how far over they have come when the page opens,
+        //                  in meters. FOUND BY A SEARCH: the moon is in a
+        //                  gap for the first picture of a night, with lit
+        //                  cloud all round it, and it is most of a minute
+        //                  before one goes over it.
+        clouds: {
+            seed: 90210, texels: 256, cells: 3, octaves: 5, across: 170, high: 92, low: 2, rim: 150, sides: 36,
+            rings: [0.16, 0.34, 0.52, 0.68, 0.82, 0.92, 1],
+            open: 0.47, soft: 0.14, most: 0.82, dark: 0.6, relief: 2.6,
+            night: 0x0c1018,
+            moon: { color: 0x9fb0d0, close: 0.14, within: 7 * DEG, round: 0.045, reach: 34 * DEG, far: 0.009 },
+            day: { color: 0xa3a9b3, sun: 0xffcf9c, reach: 42 * DEG },
+            speed: [1.2, 5], start: [160, 80]
+        },
+        // THE MOUNTAINS, from behind the visitor's left shoulder round to
+        // the right of the fire, where they run out under the moon. Each of
+        // `peaks` is where it stands, how high it is seen to be and how far
+        // round it spreads to either side (horizon.js `slopeAt`). THEY ARE
+        // AS HIGH AS THEY ARE BECAUSE OF THE TREES: the deep woods reach
+        // eight degrees up the view nearly everywhere and eighteen in
+        // places. AND THEY STAND WHERE THE TREES DO NOT: the one at -58 was
+        // at -54, exactly behind the highest clump in the painted woods,
+        // and nobody would have seen it (tests/nightmare-horizon).
+        //   out            how far off their feet and their crest are drawn:
+        //                  past the painted woods, nearer than the stars
+        //   laid           how deep they are for the light's sake
+        //   lit            where the moonlight on them comes from
+        //   snowline       how far up the highest of them snow begins to
+        //                  lie, `steep` how much a steep face sheds of it
+        //                  and `patchy` how ragged that line is
+        //   grain          how unlike each other two facets are
+        //   feet           how dark they are at the bottom
+        range: {
+            seed: 1893, span: [-150 * DEG, 52 * DEG], step: 2.05 * DEG, rows: 7, out: [79, 94], sunk: 0.2 * DEG, laid: 40,
+            peaks: [
+                { at: -19 * DEG, high: 22.5 * DEG, wide: 25 * DEG }, { at: -36 * DEG, high: 18.5 * DEG, wide: 22 * DEG },
+                { at: -4 * DEG, high: 17 * DEG, wide: 19 * DEG }, { at: 10 * DEG, high: 13 * DEG, wide: 20 * DEG },
+                { at: 27 * DEG, high: 8.5 * DEG, wide: 18 * DEG }, { at: 41 * DEG, high: 6 * DEG, wide: 16 * DEG },
+                { at: -58 * DEG, high: 20 * DEG, wide: 23 * DEG }, { at: -73 * DEG, high: 16 * DEG, wide: 23 * DEG },
+                { at: -92 * DEG, high: 17.5 * DEG, wide: 24 * DEG }, { at: -112 * DEG, high: 12 * DEG, wide: 22 * DEG },
+                { at: -131 * DEG, high: 8 * DEG, wide: 20 * DEG }
+            ],
+            curve: 1.12, cuts: 9, cut: 0.62, loose: 0.6, rough: 0.16,
+            lit: { bearing: 88 * DEG, elevation: 26 * DEG },
+            rock: 0x4b4d58, snow: 0xd3dcea, snowline: 0.47, steep: 0.75, patchy: 0.24, grain: 0.3, feet: 0.25,
+            night: 0x10151e,
+            moon: { color: 0xa9bbdc, level: 0.11, least: 0.05, hard: 1.4 },
+            day: { sky: 0x9aa5b8, sun: 0xffc489, level: 0.75, elevation: 14 * DEG, haze: 0xb4b6ba, veil: 0.45 }
         }
     },
 
@@ -529,6 +631,43 @@ export const NIGHTMARE_CONFIG = Object.freeze({
             trees: 1300, far: 1.7, tall: [15, 28], girth: [0.3, 0.8], scale: [0.55, 1], tone: [0.4, 1],
             trunk: [0.3, 0.5], lean: 0.05, forks: 5, third: 0.4, spread: [0.2, 0.62], length: [0.52, 0.8], taper: 0.64, twig: 0.07,
             brush: [1.2, 3]
+        },
+        // THE UNDERGROWTH (understory.js; Steve, 2026-12-22: "bushes/shrubs
+        // in the tree line - probably further away closer to the back
+        // forest canopy"). `count` of them, `from` to `to` meters out, most
+        // of them (`gathered`) at the foot of a trunk, within `beside`
+        // meters of it.
+        //
+        // NONE IS WHERE ANY OF THEM EVER WALKS. The farthest a figure goes
+        // is `watch.stare.back`, and these begin past it, so nothing here
+        // is ever between one of them and the light. If a bush could hide
+        // one from the flashlight and the rule did not know it, what is
+        // seen lit would not be what is held.
+        //
+        // EACH IS A PICTURE ON ONE FLAT PIECE that faces the seat, which
+        // never moves: two triangles. There are `kinds` of them, painted in
+        // code, `texels` square: a bare thicket, a young beech that has kept
+        // its dead leaves, dead bracken, and a mound of bramble. `often` is
+        // how many of each in all, and `bend` how much of a treetop's swing
+        // the top of one takes.
+        shrubs: {
+            seed: 6607, count: 190, mobile: 110, from: 21, to: 66, gathered: 0.55, beside: [0.6, 2.4], apart: 1.3,
+            tall: [1.4, 3], wide: 1.2, texels: 128, cutout: 0.4, bend: 0.22,
+            often: [3, 3, 2, 3],
+            twig: 0x6a5a48, leaf: [0xa9794a, 0x8d5f37, 0xbd8c58], bracken: [0x8a5a30, 0x6f4526], bramble: [0x54503c, 0x3f3b2d]
+        },
+        // THE LEAVES THAT HAVE NOT COME DOWN (understory.js; Steve,
+        // 2026-12-22: "some dead leaves on the tree branches that blow in
+        // the wind"). `count` of them over all the near trees, most on a few
+        // (`held` is how uneven: some trees have kept half their leaves and
+        // some have none), hanging from the twigs and from the dead stubs
+        // on the trunks. Each is two triangles, `size` meters long, and
+        // turns about its stalk: a little in still air and wildly in a gust
+        // (`flutter`, as shares of its own length, `rate` turns a second).
+        // They go with the limb they are on, and cast no shadow.
+        foliage: {
+            seed: 4409, count: 5200, mobile: 1200, held: 1.8, stubs: 0.12, size: [0.14, 0.28], wide: 0.58,
+            colors: [0x9a6a3c, 0x7d5130, 0xb07c48, 0x6b4a30], flutter: [0.1, 0.85], rate: [0.7, 2.6]
         },
         ground: { radius: 90, color: 0x6e5a3c, litter: [0x7a6442, 0x5d4a30, 0x8a7048, 0x4f3f2a], repeat: 46 }
     },

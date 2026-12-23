@@ -53,10 +53,18 @@
  *
  * A VISITOR WHO ASKS FOR LESS MOTION HAS STILL WOODS, as they have a
  * steady hand and no leaves in the air.
+ *
+ * AND WHAT GROWS UNDER THE TREES, AND WHAT HAS NOT FALLEN OFF THEM
+ * (understory.js, 2026-12-22): the bushes out by the deep woods and the dead
+ * leaves on the near trees, one draw each. They are not instances, so each
+ * corner says where its bush or its tree stands (`nmRoot`) and takes the very
+ * same push as the limb it is on (`SWAY_PUSH`). A leaf turns about its stalk
+ * as well (`stepFlutter`).
  */
 
 import { treeOf, seeded, pointAt } from './woods.min.js';
 import { arraysOf, logShape } from './camp.min.js';
+import { shrubSpots, shrubPixels, shrubArrays, leafArrays, KINDS } from './understory.min.js';
 
 const unit = (v) => {
     const length = Math.hypot(v[0], v[1], v[2]) || 1;
@@ -167,6 +175,26 @@ export function stepSway(sway, air, dt, S, still = false) {
     return sway;
 }
 
+/** The dead leaves, about to turn: where they are in it, in radians, and how
+ *  far they go, as a share of a leaf's own length. */
+export function createFlutter() {
+    return { turn: 0, most: 0 };
+}
+
+/**
+ * The dead leaves, `dt` seconds on, in the same air as `stepSway` and by the
+ * same `gust`. `F` is the config's `woods.foliage`. They go from `flutter[0]`
+ * in no wind to `flutter[1]` in the hardest, and from `rate[0]` turns a
+ * second to `rate[1]`. The turn is added up, as the trees' are.
+ */
+export function stepFlutter(flutter, air, dt, F, gust, still = false) {
+    const blow = still ? 0 : clamp01((air.wind || 0) + gust * (air.gust || 0));
+    const rate = F.rate[0] + (F.rate[1] - F.rate[0]) * blow;
+    flutter.turn = (flutter.turn + (still ? 0 : Math.max(0, dt) * rate * TURN)) % TURN;
+    flutter.most = still ? 0 : F.flutter[0] + (F.flutter[1] - F.flutter[0]) * blow;
+    return flutter;
+}
+
 /** What the vertex shader is told: every tree's, and the shadow pass's. */
 export const TREE_SWAY_PARS = [
     'attribute float nmBend;',
@@ -174,6 +202,18 @@ export const TREE_SWAY_PARS = [
     'uniform vec2 nmSwayWind;',
     'uniform float nmSwaySwing;',
     'uniform float nmSwayLean;'
+].join('\n');
+
+/** The push the wind gives a corner that takes `nmBend` of it, in the world,
+ *  for anything standing at `nmPlace`: one sum for the trees, the bushes and
+ *  the dead leaves, so a leaf is never parted from its twig. */
+export const SWAY_PUSH = [
+    '\tfloat nmA = nmSwayTurn.x + nmPlace;',
+    '\tfloat nmB = nmSwayTurn.y + nmPlace * 1.7;',
+    '\tvec2 nmAcross = vec2( - nmSwayWind.y, nmSwayWind.x );',
+    '\tvec2 nmPush = nmSwayWind * ( nmSwayLean + nmSwaySwing * sin( nmA ) ) + nmAcross * ( nmSwaySwing * 0.45 * sin( nmB ) );',
+    '\tnmPush += nmSwaySwing * 0.16 * nmBend * vec2( sin( 3.0 * nmA + 9.0 * nmBend ), cos( 4.0 * nmB + 7.0 * nmBend ) );',
+    '\tnmPush *= nmBend;'
 ].join('\n');
 
 /**
@@ -190,17 +230,37 @@ export const TREE_SWAY_PARS = [
 export const TREE_SWAY = [
     '#ifdef USE_INSTANCING',
     '\tfloat nmPlace = dot( instanceMatrix[ 3 ].xz, vec2( 0.31, 0.17 ) );',
-    '\tfloat nmA = nmSwayTurn.x + nmPlace;',
-    '\tfloat nmB = nmSwayTurn.y + nmPlace * 1.7;',
-    '\tvec2 nmAcross = vec2( - nmSwayWind.y, nmSwayWind.x );',
-    '\tvec2 nmPush = nmSwayWind * ( nmSwayLean + nmSwaySwing * sin( nmA ) ) + nmAcross * ( nmSwaySwing * 0.45 * sin( nmB ) );',
-    '\tnmPush += nmSwaySwing * 0.16 * nmBend * vec2( sin( 3.0 * nmA + 9.0 * nmBend ), cos( 4.0 * nmB + 7.0 * nmBend ) );',
-    '\tnmPush *= nmBend;',
+    SWAY_PUSH,
     '\tvec3 nmAxisX = instanceMatrix[ 0 ].xyz;',
     '\tvec3 nmAxisZ = instanceMatrix[ 2 ].xyz;',
     '\ttransformed.x += ( nmPush.x * nmAxisX.x + nmPush.y * nmAxisX.z ) / dot( nmAxisX, nmAxisX );',
     '\ttransformed.z += ( nmPush.x * nmAxisZ.x + nmPush.y * nmAxisZ.z ) / dot( nmAxisZ, nmAxisZ );',
     '#endif'
+].join('\n');
+
+/** A bush's, and a dead leaf's: the same wind, each corner saying for itself
+ *  where the thing it belongs to stands. */
+export const SHRUB_SWAY_PARS = [TREE_SWAY_PARS, 'attribute vec2 nmRoot;'].join('\n');
+export const LEAF_SWAY_PARS = [
+    SHRUB_SWAY_PARS,
+    'attribute vec3 nmFlap;',
+    'attribute float nmPhase;',
+    'uniform vec2 nmFlutter;'
+].join('\n');
+
+/** A BUSH'S SWING: a tree's own push, and no turning back into a frame of
+ *  its own, since these corners are already where they are in the woods. */
+export const SHRUB_SWAY = [
+    '\tfloat nmPlace = dot( nmRoot, vec2( 0.31, 0.17 ) );',
+    SWAY_PUSH,
+    '\ttransformed.xz += nmPush;'
+].join('\n');
+
+/** A DEAD LEAF'S: its limb's push, and then its own turning about the stalk
+ *  (`nmFlap`, nothing at the stalk). Whole multiples of the turn, as ever. */
+export const LEAF_SWAY = [
+    SHRUB_SWAY,
+    '\ttransformed += nmFlap * nmFlutter.y * ( sin( nmFlutter.x + nmPhase ) + 0.5 * sin( 3.0 * nmFlutter.x + 2.0 * nmPhase + nmA ) );'
 ].join('\n');
 
 /** The two lines of three's own shaders the swing is written after. */
@@ -213,15 +273,27 @@ export const SWAY_AFTER = Object.freeze({ pars: '#include <common>', corners: '#
  * after is not there, which is what a three.js that reworded them would
  * look like, and a test holds that both are.
  */
-export function swayTrees(shader, wind) {
+export function swayTrees(shader, wind, pars = TREE_SWAY_PARS, sway = TREE_SWAY) {
     const text = shader && shader.vertexShader;
     if (typeof text !== 'string' || !text.includes(SWAY_AFTER.pars) || !text.includes(SWAY_AFTER.corners)) return false;
     shader.vertexShader = text
-        .replace(SWAY_AFTER.pars, `${SWAY_AFTER.pars}\n${TREE_SWAY_PARS}`)
-        .replace(SWAY_AFTER.corners, `${SWAY_AFTER.corners}\n${TREE_SWAY}`);
+        .replace(SWAY_AFTER.pars, `${SWAY_AFTER.pars}\n${pars}`)
+        .replace(SWAY_AFTER.corners, `${SWAY_AFTER.corners}\n${sway}`);
     Object.assign(shader.uniforms, {
         nmSwayTurn: wind.turn, nmSwayWind: wind.toward, nmSwaySwing: wind.swing, nmSwayLean: wind.lean
     });
+    return true;
+}
+
+/** Give the bushes' shader theirs. */
+export function swayShrubs(shader, wind) {
+    return swayTrees(shader, wind, SHRUB_SWAY_PARS, SHRUB_SWAY);
+}
+
+/** Give the dead leaves' shader theirs, and their turning. */
+export function swayLeaves(shader, wind) {
+    if (!swayTrees(shader, wind, LEAF_SWAY_PARS, LEAF_SWAY)) return false;
+    shader.uniforms.nmFlutter = wind.flutter;
     return true;
 }
 
@@ -277,6 +349,9 @@ function geometryOf(arrays) {
     if (arrays.color) geometry.setAttribute('color', new THREE.BufferAttribute(arrays.color, 3));
     if (arrays.uv) geometry.setAttribute('uv', new THREE.BufferAttribute(arrays.uv, 2));
     if (arrays.bend) geometry.setAttribute('nmBend', new THREE.BufferAttribute(arrays.bend, 1));
+    if (arrays.root) geometry.setAttribute('nmRoot', new THREE.BufferAttribute(arrays.root, 2));
+    if (arrays.flap) geometry.setAttribute('nmFlap', new THREE.BufferAttribute(arrays.flap, 3));
+    if (arrays.phase) geometry.setAttribute('nmPhase', new THREE.BufferAttribute(arrays.phase, 1));
     if (arrays.index) geometry.setIndex(arrays.index);
     return geometry;
 }
@@ -511,9 +586,11 @@ function matte(color, extra = {}) {
  * `setLogs(n)` draws that many logs in the pile, `logs()` says how many
  * that is, `blow(delta, air, { still })` is the wind in the branches for
  * one frame, `sway` what came of it and `wind` what the shaders are told,
- * and `triangles` is how many the trees come to, for the budget.
+ * and `triangles` is how many the trees come to, for the budget. `shrubs`
+ * and `foliage` are the bushes and the dead leaves, fewer of each on a
+ * phone, or null where the config's `scenery` leaves them out.
  */
-export function createWoodsView(scene, config, woods) {
+export function createWoodsView(scene, config, woods, { mobile = false } = {}) {
     const W = config.woods;
     const group = new THREE.Group();
     group.name = 'woods';
@@ -546,11 +623,13 @@ export function createWoodsView(scene, config, woods) {
     const toward = config.weather.wind.toward;
     const round = TURN * W.deep.radius / W.deep.repeat;
     const sway = createSway();
+    const flutter = createFlutter();
     const wind = {
         turn: { value: [0, 0] },
         toward: { value: [Math.sin(toward), -Math.cos(toward)] },
         swing: { value: 0 },
         lean: { value: 0 },
+        flutter: { value: [0, 0] },
         deep: { value: [Y.deep.from, TURN / W.deep.repeat, toward, 0] },
         deepPush: { value: [0, 0] }
     };
@@ -567,8 +646,9 @@ export function createWoodsView(scene, config, woods) {
     const trees = [];
     let triangles = 0;
     const turned = new THREE.Object3D();
+    const bare = Array.from({ length: W.variants }, (_, variant) => treeOf(W.seed + 101 * (variant + 1), W.tree));
     for (let variant = 0; variant < W.variants; variant++) {
-        const tree = treeOf(W.seed + 101 * (variant + 1), W.tree);
+        const tree = bare[variant];
         for (const near of [true, false]) {
             const mine = woods.trunks.filter((t) => t.variant === variant && t.near === near);
             if (!mine.length) continue;
@@ -615,6 +695,38 @@ export function createWoodsView(scene, config, woods) {
     deep.name = 'deep-woods';
     deep.frustumCulled = false;
     group.add(deep);
+
+    // The bushes in front of it, and the leaves that have not come down
+    // (understory.js). Neither casts a shadow: the only shadows in these
+    // woods are of what the rule says is in the way.
+    const loose = (arrays, material, name, swayed) => {
+        material.onBeforeCompile = (shader) => { swayed(shader, wind); };
+        material.customProgramCacheKey = () => `nightmare-${name}-sway`;
+        const mesh = new THREE.Mesh(geometryOf(arrays), material);
+        mesh.name = name;
+        mesh.receiveShadow = true;
+        mesh.frustumCulled = false;
+        group.add(mesh);
+        return mesh;
+    };
+    let shrubs = null;
+    if (config.scenery.shrubs) {
+        const U = W.shrubs;
+        const drawn = new THREE.DataTexture(shrubPixels(U), U.texels * KINDS.length, U.texels);
+        drawn.colorSpace = THREE.SRGBColorSpace;
+        drawn.magFilter = THREE.LinearFilter;
+        drawn.minFilter = THREE.LinearMipmapLinearFilter;
+        drawn.generateMipmaps = true;
+        drawn.needsUpdate = true;
+        shrubs = loose(shrubArrays(shrubSpots(U, woods, mobile ? U.mobile : U.count), U),
+            matte(0xffffff, { map: drawn, alphaTest: U.cutout, vertexColors: true }), 'shrubs', swayShrubs);
+    }
+    let foliage = null;
+    if (config.scenery.leaves) {
+        const L = W.foliage;
+        foliage = loose(leafArrays(config, woods, bare, (y, fork) => bendAt(y, fork, Y.curve), mobile ? L.mobile : L.count),
+            matte(0xffffff, { vertexColors: true, side: THREE.DoubleSide }), 'foliage', swayLeaves);
+    }
 
     // The tent.
     const T = config.camp.tent;
@@ -678,6 +790,9 @@ export function createWoodsView(scene, config, woods) {
         wind.turn.value[1] = sway.b;
         wind.swing.value = sway.swing;
         wind.lean.value = sway.lean;
+        stepFlutter(flutter, air || {}, delta, W.foliage, Y.gust, still);
+        wind.flutter.value[0] = flutter.turn;
+        wind.flutter.value[1] = flutter.most;
         // The picture's are shares of its width, and a little more of
         // each: the deep woods are far off, and it is all tops out there.
         wind.deepPush.value[0] = sway.swing * Y.deep.gain / round;
@@ -686,5 +801,5 @@ export function createWoodsView(scene, config, woods) {
     }
 
     scene.add(group);
-    return { group, ground, trees, deep, tent, woodpile, setLogs, logs: () => drawn, blow, sway, wind, triangles };
+    return { group, ground, trees, deep, shrubs, foliage, tent, woodpile, setLogs, logs: () => drawn, blow, sway, wind, triangles };
 }

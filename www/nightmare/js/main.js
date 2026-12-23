@@ -425,9 +425,11 @@ function welcomeFrame() {
     };
 }
 
-/** The night with nothing lit: what the brightness slider is judged by. */
+/** The night with nothing lit: what the brightness slider is judged by. AND
+ *  NO MOON: it is the last of a night that a screen loses, when the cloud has
+ *  closed, and trees against a moonlit cloud can be seen on any screen. */
 function checkFrame() {
-    return { ...stageProof(rules.qa.calibrate, woods, rules), torch: false, dusk: 0 };
+    return { ...stageProof(rules.qa.calibrate, woods, rules), torch: false, dusk: 0, moon: false };
 }
 
 /** Put a frame on the stage: the lights, the light left in the sky, and
@@ -444,6 +446,7 @@ function applyFrame(frame) {
     stage.setFlash(frame.flash ? 1 : 0, rules.flash.bearing);
     storm.reset();
     stage.setCloud(0);
+    stage.setMoon(frame.moon !== false);
     stage.setFill(qa.fill);
     stage.setDusk(frame.dusk || 0);
     stage.setMorning(0);
@@ -2271,8 +2274,9 @@ export function frame(delta) {
     // it lies, a flare, and the lightning at this frame's own level.
     const lit = lightNow();
     const shimmer = fireView.update(state.seconds, fuel, { still: state.still, gust: weather.gust, drawn: drawnNow() });
-    // The same wind is in the branches.
+    // The same wind is in the branches, and has the clouds before it.
     woodsView.blow(delta, weather, { still: state.still });
+    stage.blowClouds(delta, weather.wind, { still: state.still });
     shakeTent();
     stage.setFire(fuel, { shimmer, dip: lit.dip || 0 });
     stage.setSway(lit.sway);
@@ -2429,7 +2433,7 @@ async function init() {
 
     updateLoadingStatus('Counting the trees…', 45);
     woods = buildWoods(rules.woods, rules.camp);
-    woodsView = createWoodsView(stage.scene, rules, woods);
+    woodsView = createWoodsView(stage.scene, rules, woods, { mobile: state.mobile });
     watchers = createWatcherView(stage.scene, rules);
     air = createAirView(stage.scene, rules, { mobile: state.mobile, woods });
 

@@ -76,10 +76,13 @@ describe('what an address asks for', () => {
             },
             ending: null, hold: false, act: null, flare: false, flash: false,
             // And no one piece of it is the whole night.
-            scare: null
+            scare: null,
+            // The whole of the landscape (2026-12-22).
+            scenery: { moon: true, clouds: true, range: true, shrubs: true, leaves: true }
         });
         expect(Object.isFrozen(Q.NO_QA)).toBe(true);
         expect(Object.isFrozen(Q.NO_QA.play)).toBe(true);
+        expect(Object.isFrozen(Q.NO_QA.scenery)).toBe(true);
     });
 
     test('a proof frame by its number, and only a number there is a frame for', () => {
@@ -95,7 +98,8 @@ describe('what an address asks for', () => {
         expect(asked).toEqual({
             proof: 1, yaw: -75, pitch: 12, fuel: 0.3, brightness: 1.5, torch: false, fill: false, shadows: false,
             stats: true, board: true, listen: 'headphones', seed: 47, lesson: false, level: null, clock: null,
-            play: Q.NO_QA.play, ending: null, hold: false, act: null, flare: false, flash: false, scare: null
+            play: Q.NO_QA.play, ending: null, hold: false, act: null, flare: false, flash: false, scare: null,
+            scenery: Q.NO_QA.scenery
         });
         // A seed is a whole number, and the lesson is on unless turned off.
         expect(Q.qaOptions('?seed=4.5', C).seed).toBe(null);
@@ -133,6 +137,28 @@ describe('what an address asks for', () => {
             falter: false, rush: false, grabs: false, strain: false, pieces: false
         });
         expect(Q.qaOptions('?stare=off&hand=off', C).play).toEqual({ ...C.play, stare: false, hand: false });
+    });
+
+    test('THE PLACE WITH AND WITHOUT EACH PART OF ITS LANDSCAPE: one address apiece, and one for all of them', () => {
+        expect(Q.SCENERY.slice().sort()).toEqual(Object.keys(C.scenery).sort());
+        // No name is both a thing a visitor can do and a part of the view.
+        for (const name of Q.SCENERY) expect(Q.PLAY).not.toContain(name);
+        for (const name of Q.SCENERY) {
+            const asked = Q.qaOptions(`?${name}=off`, C);
+            expect(asked.scenery).toEqual({ ...Q.NO_QA.scenery, [name]: false });
+            expect(asked.play).toEqual(Q.NO_QA.play);
+            expect(Q.qaOptions(`?${name}=no`, C).scenery[name]).toBe(true);
+            // And the config has it as the address does, with the rest.
+            const config = Q.playFor(C, asked);
+            expect(config.scenery).toEqual({ ...C.scenery, [name]: false });
+            expect(config.play).toEqual(C.play);
+        }
+        expect(Object.values(Q.playFor(C, Q.qaOptions('?scenery=off', C)).scenery)).toEqual([false, false, false, false, false]);
+        // What the config has off stays off, and it is not written on.
+        const clear = { ...C, scenery: { ...C.scenery, clouds: false } };
+        expect(Q.playFor(clear, Q.NO_QA).scenery).toEqual({ ...C.scenery, clouds: false });
+        expect(Q.playFor(C, null).scenery).toEqual(C.scenery);
+        expect(C.scenery.moon).toBe(true);
     });
 
     test('ONE PIECE OF THE FRIGHT, BY ITSELF AND SOON (?scare=): a night that is that piece, with no lesson in the way', () => {

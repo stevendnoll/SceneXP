@@ -52,6 +52,13 @@
  *   woods-tall.png   dusk ahead, to the left, behind and looking up, with
  *                    dusk half gone, at night, in lightning and in the
  *                    morning; and on a phone held upright
+ *   horizon.png      the landscape round the camp (2026-12-22): the first
+ *   horizon-tall.png picture of a night at dusk and once it is dark, the
+ *                    moon, the mountains to the left, the clouds overhead,
+ *                    the same view with the storm's cloud closed, in
+ *                    lightning and in the morning, the undergrowth in the
+ *                    flashlight and by day, and the dead leaves in the
+ *                    flashlight, zoomed; and on a phone held upright
  *   tallest.png      the tallest one (2026-12-19): beside a tall one and a
  *                    small one, coming nearer, and the glimpse at the loss
  *                    as a small one, a tall one and the tallest get it
@@ -484,6 +491,29 @@ async function drawWoods(world) {
     const tall = [{ ...level, dusk: 1 }, { ...level, dusk: 0, flash: true }].map((frame) => shoot(world, frame, tw, 640));
     const other = await writeSheet('woods-tall.png', tall, tw, 640, 2);
     console.log(`woods: dusk ahead, to the left / behind, up to the right / dusk half gone, night / lightning, morning -> ${file}, and upright at dusk and in lightning -> ${other}`);
+}
+
+// ---- horizon.png, horizon-tall.png --------------------------------------------------
+
+/** The landscape round the camp (2026-12-22). */
+async function drawHorizon(world) {
+    const H = 420;
+    const w = Math.round(H * WIDE);
+    const home = { ...frameOf(world, 'home'), fuel: C.fuel.start, torch: true, figures: [] };
+    const level = { ...home, pitch: 6 * DEG, dusk: 0 };
+    const cells = [
+        { ...home, dusk: 1 }, { ...home, dusk: 0 },
+        { ...level, yaw: 14 * DEG }, { ...level, yaw: -62 * DEG },
+        { ...level, yaw: 20 * DEG, pitch: 40 * DEG }, { ...level, cloud: 1 },
+        { ...level, flash: true, cloud: 1 }, { ...level, morning: 1, cloud: 1, torch: false },
+        { ...level, yaw: 118 * DEG, pitch: -1 * DEG, zoom: 2.5 }, { ...level, yaw: 118 * DEG, morning: 1, cloud: 1, torch: false },
+        { ...level, yaw: -30 * DEG, pitch: 22 * DEG, zoom: 2 }, { ...level, yaw: 60 * DEG, morning: 1, cloud: 1, torch: false, pitch: 14 * DEG }
+    ].map((frame) => shoot(world, frame, w, H));
+    const file = await writeSheet('horizon.png', cells, w, H, 2);
+    const tw = Math.round(640 * TALL);
+    const tall = [{ ...home, dusk: 1 }, { ...home, dusk: 0 }, { ...level, yaw: 14 * DEG }, { ...level, flash: true, cloud: 1 }].map((frame) => shoot(world, frame, tw, 640));
+    const other = await writeSheet('horizon-tall.png', tall, tw, 640, 4);
+    console.log(`horizon: the first picture at dusk, at night / the moon, the mountains / overhead, the cloud closed / lightning, morning / undergrowth by flashlight zoomed, by day / leaves by flashlight zoomed, sunrise -> ${file}, and upright -> ${other}`);
 }
 
 // ---- play.png --------------------------------------------------------------------
@@ -1080,6 +1110,7 @@ if (want('nearer')) await drawNearer(world);
 if (want('tallest')) await drawTallest(world);
 if (want('hand')) await drawHand(world);
 if (want('woods')) await drawWoods(world);
+if (want('horizon')) await drawHorizon(world);
 if (want('night')) await drawNight(world);
 if (want('air')) await drawAir(world);
 if (want('dusk')) await drawDusk(world);

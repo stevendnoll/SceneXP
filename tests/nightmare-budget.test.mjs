@@ -47,7 +47,7 @@ afterAll(() => {
 /** Everything in the scene at once. Each view is made as main.js makes it,
  *  in its order: the first test holds the two lists to each other. */
 const VIEWS = {
-    createWoodsView: (b, woods) => createWoodsView(b.scene, C, woods),
+    createWoodsView: (b, woods, mobile) => createWoodsView(b.scene, C, woods, { mobile }),
     createWatcherView: (b) => createWatcherView(b.scene, C),
     createAirView: (b, woods, mobile) => createAirView(b.scene, C, { mobile, woods }),
     createFireView: (b) => createFireView(b.scene, C),

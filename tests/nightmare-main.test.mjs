@@ -1745,6 +1745,10 @@ describe('the brightness check', () => {
         expect(checking()).toBe(true);
         // Night, no fire, no flashlight, and looking up into the trees.
         expect(S().frame).toMatchObject({ name: 'calibrate', fuel: 0, torch: false, dusk: 0, figures: [] });
+        // AND NO MOON: trees against a moonlit cloud are seen on any
+        // screen, and it is the last of a night that a screen loses.
+        const { horizon } = main.__test__.stage();
+        expect(horizon.state.moon).toBe(0);
         expect(S().view.pitch).toBeCloseTo(CONFIG.qa.calibrate.pitch * DEG, 9);
         tick(3);
         // A moment after it is let alone, the card and the dusk are back.
@@ -1755,7 +1759,25 @@ describe('the brightness check', () => {
         expect(checking()).toBe(false);
         expect(S().card).toBe('settings');
         expect(S().frame).toMatchObject({ name: 'welcome', fuel: CONFIG.fuel.start, dusk: 1 });
+        expect(horizon.state.moon).toBe(1);
         expect(S().view.pitch).toBeCloseTo(CONFIG.qa.home.pitch * DEG, 9);
+    });
+
+    test('THE LANDSCAPE GOES WITH THE NIGHT: the clouds on the night\'s own wind, the moon out when the storm has closed, and still clouds for less motion', async () => {
+        await boot({ search: `?seed=47&lesson=off&act=3${QUIET}` });
+        const { horizon } = main.__test__.stage();
+        expect(horizon.state.moon).toBe(1);
+        const from = horizon.state.x;
+        beginWith('none');
+        toTheDark();
+        expect(horizon.state.x).not.toBe(from);
+        until(() => horizon.state.moon === 0, CONFIG.weather.cloud + 5, 'the moon went');
+        await boot({ still: true });
+        const calm = main.__test__.stage().horizon.state;
+        const start = [calm.x, calm.z];
+        beginWith('none');
+        tick(40);
+        expect([calm.x, calm.z]).toEqual(start);
     });
 
     test('held, it stays for as long as the thumb does, and leaving the slider ends it at once', async () => {
