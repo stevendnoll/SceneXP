@@ -499,6 +499,28 @@ describe('what is built into the scene', () => {
         expect(woodsView.triangles).toBeGreaterThan(10000);
     });
 
+    test('THE PIECES OF A TRUNK MEET, with nothing to be seen between them, and every dead stub comes out of the trunk (Steve, 2026-12-24)', () => {
+        const { height, radius } = C.woods.tree.reference;
+        const sides = C.woods.sides[0];
+        for (let variant = 0; variant < C.woods.variants; variant++) {
+            const tree = W.treeOf(C.woods.seed + 101 * (variant + 1), C.woods.tree);
+            const arrays = WV.treeArrays(tree, C.woods.tree, C.woods.sides);
+            const pieces = tree.segments.filter((s) => s.depth === 0 && !s.stub);
+            expect(pieces).toHaveLength(C.woods.tree.trunk.pieces);
+            // Each piece is a pair of corners a side, its foot and its head.
+            const corner = (piece, j, end) => Array.from(arrays.position.slice(((piece * sides + j) * 2 + end) * 3, ((piece * sides + j) * 2 + end) * 3 + 3));
+            for (let piece = 1; piece < pieces.length; piece++) for (let j = 0; j < sides; j++) {
+                corner(piece - 1, j, 1).forEach((v, k) => expect(v).toBeCloseTo(corner(piece, j, 0)[k], 5));
+            }
+            for (const stub of tree.segments.filter((s) => s.stub)) {
+                const on = pieces.find((s) => stub.from[1] <= s.to[1]);
+                const k = (stub.from[1] - on.from[1]) / (on.to[1] - on.from[1]);
+                const off = [0, 2].map((i) => stub.from[i] - (on.from[i] + (on.to[i] - on.from[i]) * k));
+                expect(Math.hypot(...off) * height).toBeLessThan(radius * 0.05);
+            }
+        }
+    });
+
     test('every triangle of a tree faces out', () => {
         const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
         const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];

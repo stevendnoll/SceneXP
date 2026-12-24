@@ -13,6 +13,7 @@ const { NIGHTMARE_CONFIG } = await import('../www/nightmare/js/config.js');
 const K = await import('../www/nightmare/js/walk.js');
 const { buildWoods, standable, blocked } = await import('../www/nightmare/js/woods.js');
 const { beamAt, circleOf } = await import('../www/nightmare/js/light.js');
+const V = await import('../www/nightmare/js/walkvoices.js');
 
 const C = K.walkRules(NIGHTMARE_CONFIG);
 const W = K.WALK;
@@ -202,8 +203,23 @@ describe('WET HAIR MOVES ONLY IN THE DARK', () => {
             const seat = { x: x * cos - z * sin, y, z: x * sin + z * cos };
             const here = { x: seat.x + walk.me.x, y, z: seat.z + walk.me.z };
             const bare = { ...woods, trunks: [], tent: null };
-            expect(K.beamOn(here, walk.me, { on: true, share: 0.5 }, C, bare)).toBeCloseTo(beamAt(seat, { yaw: walk.me.yaw, pitch: 0 }, C) * 0.5, 9);
+            expect(K.beamOn(here, walk.me, { on: true, share: 0.5 }, C, bare)).toBeCloseTo(beamAt(seat, { yaw: walk.me.yaw, pitch: 0 }, C), 9);
         }
+    });
+
+    test('A TREE BESIDE THE VISITOR DOES NOT LET HER GO: turning the flashlight down for it is for the eye, and not the rule', () => {
+        // (It did, past eleven meters: plainly in the beam, and walking.)
+        const walk = meeting({ gap: 14 });
+        walk.falter.used = true;
+        // (On the left. The flashlight is in the right hand, and a tree on
+        // that side is in its way.)
+        const way = walk.me.yaw - 0.3;
+        walk.woods = { ...woods, trunks: [...woods.trunks, { x: walk.me.x + Math.sin(way) * 1.1, z: walk.me.z - Math.cos(way) * 1.1, radius: 0.24 }] };
+        const at = placeOf(walk.her);
+        run(walk, 6);
+        expect(walk.torch.share).toBeLessThan(0.4);
+        expect(walk.her.lit).toBe(true);
+        expect(placeOf(walk.her)).toEqual(at);
     });
 
     test('she does not come into the light of the fire', () => {
@@ -278,7 +294,7 @@ describe('THE SMILE MOVES ONLY IN THE LIGHT', () => {
         // it does not move at all.
         for (const { far } of jumps.slice(0, -2)) expect(far).toBeGreaterThan(W.smile.stride * 0.7);
         const waits = jumps.slice(1).map((jump, i) => jump.t - jumps[i].t);
-        expect(waits[0]).toBeGreaterThan(waits[waits.length - 1] * 1.8);
+        expect(waits[0]).toBeGreaterThan(waits[waits.length - 1] * 1.3);
         expect(Math.min(...waits)).toBeGreaterThan(DT * 2);
         // THERE IS TIME TO LEARN IT IN.
         expect(t).toBeGreaterThan(3.5);
@@ -366,11 +382,10 @@ describe('THE ONE WITH NO EYES HEARS EVERY STEP', () => {
         expect(walk.by).toBe('blind');
     });
 
-    test('it is faster than anybody walks, so there is no walking away from it', () => {
-        expect(W.blind.pace[0]).toBeGreaterThan(W.me.pace);
-        const walk = meeting({ who: 'blind', gap: 5, off: Math.PI });
-        run(walk, 25, { forward: 1 });
-        expect(walk.by).toBe('blind');
+    test('A LIGHT ON IT IS ANSWERED, and changes nothing (Steve, 2026-12-24: "doesn\'t stop when the light is shined on it")', () => {
+        const walk = meeting({ who: 'blind', gap: 6 });
+        const found = run(walk, 1).filter((e) => e.type === 'found');
+        expect(found).toEqual([expect.objectContaining({ who: 'blind', first: true })]);
     });
 
     test('light is nothing to it, on or off', () => {
@@ -389,6 +404,43 @@ describe('THE ONE WITH NO EYES HEARS EVERY STEP', () => {
     test('and it does not hear one far off', () => {
         const walk = meeting({ who: 'blind', gap: W.blind.hears + 3, off: 2 });
         expect(typesOf(run(walk, 0.7, { side: 1 }))).not.toContain('heard');
+    });
+});
+
+describe('GETTING AWAY (Steve, 2026-12-24: "it\'s too fast to get away from")', () => {
+    /** Nothing in the way for a very long way, and one of the two that a
+     *  light does not stop, `gap` meters ahead. */
+    const open = (who, gap) => {
+        const walk = K.createWalk(woods, C, { seed: 1, W: { ...W, me: { ...W.me, most: 1e6 } } });
+        Object.assign(walk, { woods: { ...woods, trunks: [], tent: null, props: [] }, solids: [], due: [] });
+        for (const one of walk.lanterns) one.x = 9000;
+        Object.assign(walk.me, { x: 500, z: 500, yaw: 0 });
+        K.stand(walk, walk.figures[who], { x: 500, z: 500 - gap }, 'coming');
+        walk.figures[who].moves = W.smile.moves;
+        return walk;
+    };
+
+    test.each(['smile', 'blind'])('whoever turns round and walks gets away from the %s, from however near', (who) => {
+        for (const gap of [2, 5, 9]) {
+            const walk = open(who, gap);
+            run(walk, 25, { forward: 1 }, { yaw: Math.PI, pitch: 0 });
+            expect(walk.phase).toBe('walking');
+            expect(K.gapOf(walk, walk.figures[who])).toBeGreaterThan(gap);
+        }
+    });
+
+    test.each(['smile', 'blind'])('and whoever backs off with a light on the %s does not, but has a while to think again', (who) => {
+        const walk = open(who, 6);
+        let t = 0;
+        for (; t < 40 && walk.phase === 'walking'; t += DT) K.stepWalk(walk, { yaw: 0, pitch: 0 }, { forward: -1 }, DT);
+        expect(walk.by).toBe(who);
+        expect(t).toBeGreaterThan(8);
+    });
+
+    test('she is the one there is no walking away from: turn round', () => {
+        const walk = open('her', 6);
+        run(walk, 40, { forward: 1 }, { yaw: Math.PI, pitch: 0 });
+        expect(walk.by).toBe('her');
     });
 });
 
@@ -687,6 +739,29 @@ describe('a walk', () => {
 });
 
 describe('what is heard', () => {
+    test('EACH OF THEM HAS A VOICE OF ITS OWN, three ways, and never the same one twice running (Steve, 2026-12-24)', () => {
+        const voices = { ...NIGHTMARE_CONFIG.sound.voices, ...V.VOICES };
+        const all = Object.values(V.OWN).flatMap((own) => own.found);
+        expect(new Set(all).size).toBe(9);
+        for (const [who, own] of Object.entries(V.OWN)) {
+            for (const list of Object.values(own)) for (const voice of list) expect(`${who} ${voice} ${typeof voices[voice]}`).toBe(`${who} ${voice} object`);
+            // Close, there is a loud one, and the one there always was.
+            expect(own.close).toContain('sting');
+            expect(own.face).toContain('shriek');
+            for (const voice of [...own.close, ...own.face]) expect(voices[voice].loud).toBe(true);
+            for (const voice of [...own.found, ...own.held]) expect(voices[voice].loud).toBeFalsy();
+        }
+        let n = 0;
+        // (Dice that come up the same several times over, which is when it
+        // matters.)
+        const pick = V.createPick(() => (n++ * 0.07) % 1);
+        const heard = Array.from({ length: 60 }, () => pick(V.OWN.her.found));
+        expect(new Set(heard)).toEqual(new Set(V.OWN.her.found));
+        expect(heard.some((one, i) => one === heard[i - 1])).toBe(false);
+        expect(pick(['only'])).toBe('only');
+        expect(pick(['only'])).toBe('only');
+    });
+
     test('the fire is where it is from the visitor, however they are listening, and is only moved when it has moved', async () => {
         const { installFakeAudio } = await import('./helpers/fake-audio.mjs');
         const { createAudio } = await import('../www/nightmare/js/audio.js');

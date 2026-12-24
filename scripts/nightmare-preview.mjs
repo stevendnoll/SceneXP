@@ -541,6 +541,14 @@ async function drawWalk() {
         ['the lanterns behind', { from: 3, share: 0.15, turn: Math.PI }],
         ['at the edge of the firelight', { from: 5, at: home, yaw: way(R.fire.at, spots[4]), who: [-0.3, 0, 0.3].map((off, i) => [['blind', 'her', 'smile'][i], K.lightsOf({ C: R, W: K.WALK, lanterns: [] }, 0.1)[0].radius - edge, off * 1.4, i === 1 ? 1 : 0]) }]
     ];
+    // A trunk of each of two shapes from two meters, at its first joint, and
+    // up at where it forks.
+    for (const variant of [1, 3]) {
+        const trunk = woods.trunks.find((t) => t.near && t.variant === variant && t.radius > 0.2 && Math.hypot(t.x, t.z) > 12
+            && woods.trunks.every((o) => o === t || Math.hypot(o.x - t.x, o.z - t.z) > 3.2));
+        const at = step(trunk, 0.6, 2.2);
+        MOMENTS.push([`trunk ${variant}`, { at, yaw: way(at, trunk), pitch: 0.18 }], [`fork ${variant}`, { at, yaw: way(at, trunk), pitch: 0.95 }]);
+    }
     const only = process.env.MOMENT ? process.env.MOMENT.split(',').map(Number) : MOMENTS.map((_, i) => i);
     const cells = only.map((i) => moment(MOMENTS[i][1]));
     const file = await writeSheet(process.env.SHEET || 'walk.png', cells, w, h, Math.min(Number(process.env.COLUMNS_) || 3, cells.length));

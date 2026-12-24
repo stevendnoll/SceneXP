@@ -83,6 +83,14 @@ export const PLACED = Object.freeze([
     { voice: 'shriek', ranges: [0], height: 1 }
 ]);
 
+/** The walk's own (walkvoices.js, 2026-12-24), on the board at
+ *  `?board&walk`: each where a light finds one of them, the three loud ones
+ *  last. */
+export const WALKED = Object.freeze([
+    ...['gasp', 'moan', 'sob', 'giggle', 'hum', 'slurp', 'croak', 'rasp', 'sniff', 'throat', 'teeth'].map((voice) => ({ voice, ranges: [12, 7, 4], height: 1.5 })),
+    ...['wail', 'cackle', 'bellow'].map((voice) => ({ voice, ranges: [4.5, 3, 1.5], height: 1.5 }))
+]);
+
 /** The pieces to listen to. */
 export const SEQUENCES = Object.freeze([
     { name: 'ring', label: 'A step from each of eight sides' },
@@ -98,7 +106,7 @@ export const SEQUENCES = Object.freeze([
 
 /** How high a voice is made, in meters. */
 export function heightOf(voice) {
-    const row = PLACED.find((one) => one.voice === voice);
+    const row = [...PLACED, ...WALKED].find((one) => one.voice === voice);
     return row ? row.height : 1;
 }
 
@@ -206,10 +214,11 @@ export const FIRES = Object.freeze([{ name: 'full', fuel: 1 }, { name: 'low', fu
  *   onSequence(name)               a piece
  *   onBed({ off, fuel, wind, rain })   the bed's state
  *   onScore({ off, dread, depth })     the score, played by hand
- * `mode` is how the visitor is listening as the board opens. Returns the
+ * `mode` is how the visitor is listening as the board opens, and `placed`
+ * the voices on it (every one of the game's, unless it says). Returns the
  * panel.
  */
-export function installBoard({ doc, mode = 'none', onMode, onVoice, onSequence, onBed, onScore = () => {} }) {
+export function installBoard({ doc, mode = 'none', placed = PLACED, onMode, onVoice, onSequence, onBed, onScore = () => {} }) {
     const panel = doc.createElement('div');
     panel.id = 'qa-board';
     panel.setAttribute('role', 'region');
@@ -307,7 +316,7 @@ export function installBoard({ doc, mode = 'none', onMode, onVoice, onSequence, 
     let side = 180;
     choice(row('From'), SIDES.map((one) => ({ label: one.name, value: one.degrees })), side, (value) => { side = value; });
 
-    for (const one of PLACED) {
+    for (const one of placed) {
         const line = row(one.voice);
         for (const range of one.ranges) {
             // Three rows have a "12 m": each button also says whose it is.

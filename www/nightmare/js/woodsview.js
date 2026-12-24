@@ -39,7 +39,7 @@
  * each corner of the tree (`nmBend`) and a few lines in the vertex shader,
  * so it costs no triangle and no draw: a phone is at its budget. Both ends
  * of a limb take the bend of their own height, and a limb begins where its
- * parent ends, so no joint opens.
+ * parent ends, so no joint opens in the wind.
  *
  * THE SHADOWS SWING WITH THEM. The beam's shadow pass is given the same
  * few lines (`customDepthMaterial`), or a limb would swing and its shadow
@@ -78,6 +78,12 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
  * origin. `tree` is woods.js `treeOf`'s, `T` the config's `woods.tree`,
  * `sides` how many sides a tube has at each depth, and `limbs` the deepest
  * limbs to draw (a far tree stops at its first fork).
+ *
+ * THE PIECES OF A TRUNK SHARE THE RING BETWEEN THEM (Steve, 2026-12-24:
+ * "visible empty lines in the trees/trunks where two sections meet"). Each
+ * was cut square to its own way up, and where the trunk bends the two cuts
+ * stood open at the outside of it, by as much as four centimeters. Now
+ * both are cut half way between, and the light goes round the bend too.
  */
 export function treeArrays(tree, T, sides, limbs = Infinity, curve = 1) {
     const H = T.reference.height;
@@ -92,24 +98,37 @@ export function treeArrays(tree, T, sides, limbs = Infinity, curve = 1) {
     // the whole ring at each end of a limb, so a ring moves as one.
     const bend = new Float32Array(count * 2);
     const index = [];
+    const wayOf = (s) => unit([(s.to[0] - s.from[0]) * H, (s.to[1] - s.from[1]) * H, (s.to[2] - s.from[2]) * H]);
+    const isTrunk = (s) => s !== undefined && s.depth === 0 && !s.stub;
+    /** The way a cut faces, at the joint of a piece with the next to it. */
+    const cutOf = (s, next) => {
+        const own = wayOf(s);
+        if (!isTrunk(s) || !isTrunk(next)) return own;
+        const other = wayOf(next);
+        return unit([own[0] + other[0], own[1] + other[1], own[2] + other[2]]);
+    };
+    /** Which way is out, at a corner of a ring that faces `dir`. */
+    const outOf = (dir, a) => {
+        const side = unit(cross(dir, Math.abs(dir[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]));
+        const other = cross(dir, side);
+        return [
+            side[0] * Math.cos(a) + other[0] * Math.sin(a),
+            side[1] * Math.cos(a) + other[1] * Math.sin(a),
+            side[2] * Math.cos(a) + other[2] * Math.sin(a)
+        ];
+    };
     let v = 0;
-    for (const s of kept) {
+    for (const [i, s] of kept.entries()) {
         const n = sidesOf(s);
         const bends = [bendAt(s.from[1], tree.fork, curve), bendAt(s.to[1], tree.fork, curve)];
         const from = [s.from[0] * H, s.from[1] * H, s.from[2] * H];
         const to = [s.to[0] * H, s.to[1] * H, s.to[2] * H];
-        const dir = unit([to[0] - from[0], to[1] - from[1], to[2] - from[2]]);
-        const side = unit(cross(dir, Math.abs(dir[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]));
-        const other = cross(dir, side);
+        const cuts = [cutOf(s, kept[i - 1]), cutOf(s, kept[i + 1])];
         const base = v;
         for (let j = 0; j < n; j++) {
             const a = (j / n) * Math.PI * 2;
-            const out = [
-                side[0] * Math.cos(a) + other[0] * Math.sin(a),
-                side[1] * Math.cos(a) + other[1] * Math.sin(a),
-                side[2] * Math.cos(a) + other[2] * Math.sin(a)
-            ];
-            for (const [end, radius, taken] of [[from, s.r0 * R, bends[0]], [to, s.r1 * R, bends[1]]]) {
+            for (const [end, radius, taken, cut] of [[from, s.r0 * R, bends[0], cuts[0]], [to, s.r1 * R, bends[1], cuts[1]]]) {
+                const out = outOf(cut, a);
                 position.set([end[0] + out[0] * radius, end[1] + out[1] * radius, end[2] + out[2] * radius], v * 3);
                 normal.set(out, v * 3);
                 bend[v] = taken;
@@ -122,7 +141,7 @@ export function treeArrays(tree, T, sides, limbs = Infinity, curve = 1) {
             const c = base + ((j + 1) % n) * 2;
             const d = c + 1;
             // Wound to face out: round the tube the way `other` follows
-            // `side` about `dir`, which is counter-clockwise seen from
+            // `side` (`outOf`), which is counter-clockwise seen from
             // outside with the tube's far end up.
             index.push(a, c, b, b, c, d);
         }

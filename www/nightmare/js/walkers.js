@@ -38,7 +38,7 @@ export function figureOf(who) {
         // the smile's
         heat: 0, next: 0, moves: 0, dueAt: 0,
         // the one with no eyes
-        mind: 'listen', left: 3, goal: null, going: 0
+        mind: 'listen', left: 3, goal: null, going: 0, known: false
     };
 }
 
@@ -72,11 +72,11 @@ export const PLACES = Object.freeze({
     /** A little to one side of the way, to be come upon. */
     aside: (walk, goal) => around(walk, goal, spread(walk, [20 * DEG, 36 * DEG]) * either(walk), spread(walk, [8, 12])),
     /** Behind, and already coming. */
-    behind: (walk, goal) => around(walk, goal, Math.PI + spread(walk, [-50 * DEG, 50 * DEG]), spread(walk, [9, 13])),
+    behind: (walk, goal) => around(walk, goal, Math.PI + spread(walk, [-50 * DEG, 50 * DEG]), spread(walk, [7.8, 10.5])),
     /** In the way. */
-    way: (walk, goal) => around(walk, goal, spread(walk, [-13 * DEG, 13 * DEG]), spread(walk, [9.5, 16])),
+    way: (walk, goal) => around(walk, goal, spread(walk, [-9 * DEG, 9 * DEG]), spread(walk, [9.5, 14])),
     /** Well off to one side, to be heard before it is seen. */
-    wide: (walk, goal) => around(walk, goal, spread(walk, [35 * DEG, 85 * DEG]) * either(walk), spread(walk, [12, 15.5]))
+    wide: (walk, goal) => around(walk, goal, spread(walk, [26 * DEG, 62 * DEG]) * either(walk), spread(walk, [10.5, 13.5]))
 });
 
 function around(walk, goal, aside, range) {
@@ -224,7 +224,7 @@ export function stepHer(walk, dt) {
             return;
         }
     }
-    let pace = mix(H.pace[0], H.pace[1], clamp(her.coming / H.eager, 0, 1)) + H.keener * walk.leg;
+    let pace = mix(H.pace[0], H.pace[1], clamp(her.coming / H.eager, 0, 1));
     if (hurried) pace = Q.pace;
     // Round behind, and straight on once she is near.
     const behind = aimDirection(me.yaw, 0);
@@ -294,21 +294,25 @@ export function stepSmile(walk, dt) {
 /**
  * IT HEARS EVERY STEP. Light is nothing to it, and neither is a lantern's
  * circle, which is the one place she would not follow. It comes to where the
- * last step was, faster than a visitor walks, and if there is not another it
- * stands there and listens. Then it goes off to listen somewhere else.
+ * last step was, nearly as fast as a visitor walks, and if there is not
+ * another it stands there and listens. Then it goes off to listen somewhere else.
  *
  * STANDING STILL IS ALWAYS ENOUGH, though it will stop within arm's reach.
+ *
+ * A LIGHT ON IT CHANGES NOTHING, AND IS ANSWERED (`found`). It said nothing
+ * at all, once, and a visitor with their light on it and it still coming
+ * could only think the light was broken.
  */
 export function stepBlind(walk, dt) {
     const { figures: { blind }, me, W, heard } = walk;
     const B = W.blind;
     const gap = flat(blind, me);
-    blind.lit = isBeamed(walk, blind);
+    if (underLight(blind, isBeamed(walk, blind), dt)) walk.events.push({ type: 'found', who: 'blind', gap, first: !blind.known, x: blind.x, z: blind.z });
     const fresh = heard !== null && walk.time - heard.at < B.fresh && gap < B.hears;
     if (fresh) {
         if (blind.mind !== 'hunt') {
-            walk.events.push({ type: 'heard', who: 'blind', x: blind.x, z: blind.z, gap, first: blind.seen === 0 });
-            blind.seen = 1;
+            walk.events.push({ type: 'heard', who: 'blind', x: blind.x, z: blind.z, gap, first: !blind.known });
+            blind.known = true;
         }
         blind.mind = 'hunt';
         blind.goal = { x: heard.x, z: heard.z };

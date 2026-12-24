@@ -354,9 +354,10 @@ describe('a bare tree', () => {
             expect(stubs.length).toBeLessThanOrEqual(T.stubs.count[1]);
             for (const s of stubs) {
                 expect(s.from[1]).toBeLessThan(tree.fork);
-                expect(s.from[0]).toBe(0);
-                expect(s.from[2]).toBe(0);
-                expect(Math.hypot(s.to[0], s.to[2])).toBeGreaterThan(0.02);
+                // Out of the middle of the trunk, which is not quite over its
+                // own foot (tests/nightmare-stage has how near the middle).
+                expect(Math.hypot(s.from[0], s.from[2])).toBeLessThan(0.02);
+                expect(Math.hypot(s.to[0] - s.from[0], s.to[2] - s.from[2])).toBeGreaterThan(0.02);
                 expect(Math.hypot(s.to[0] - s.from[0], s.to[1] - s.from[1], s.to[2] - s.from[2])).toBeLessThan(0.12);
             }
         }

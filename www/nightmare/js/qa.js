@@ -33,6 +33,7 @@
  *   ?walk             get up from the fire, light the five lanterns out in
  *                     the trees, and come back. `&seed=` is where they stand
  *   ?walk&lanterns=3  the same, going on from that many already lit
+ *   ?board&walk       the sound board, with the walk's own voices first
  *
  * AND THE LISTEN PROOF'S (TASKS N2):
  *

@@ -283,7 +283,14 @@ export function treeOf(seed, T) {
     }
     grow(at, [0, 1, 0], T.length, radius, 1);
 
-    // Dead stubs on the bare trunk.
+    // Dead stubs on the bare trunk. (Out of the middle of it as it stands,
+    // and not as it would if it were straight: some began outside it, with
+    // their open ends showing.)
+    const middle = (y) => {
+        const s = segments.find((one) => one.depth === 0 && y <= one.to[1]);
+        const k = (y - s.from[1]) / (s.to[1] - s.from[1]);
+        return [s.from[0] + (s.to[0] - s.from[0]) * k, y, s.from[2] + (s.to[2] - s.from[2]) * k];
+    };
     const S = T.stubs;
     const stubs = S.count[0] + Math.floor(random() * (S.count[1] - S.count[0] + 1));
     for (let i = 0; i < stubs; i++) {
@@ -293,9 +300,10 @@ export function treeOf(seed, T) {
         const reach = between(S.length, random());
         const girth = between(S.radius, random());
         const way = [Math.cos(turn) * Math.cos(rise), Math.sin(rise), Math.sin(turn) * Math.cos(rise)];
+        const root = middle(y);
         segments.push({
-            from: [0, y, 0],
-            to: [way[0] * reach, y + way[1] * reach, way[2] * reach],
+            from: root,
+            to: [root[0] + way[0] * reach, y + way[1] * reach, root[2] + way[2] * reach],
             r0: girth, r1: girth * 0.55, depth: 0, stub: true
         });
     }

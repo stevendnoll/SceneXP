@@ -25,6 +25,7 @@
 import { createWalk, stepWalk, walkRules, gapOf, nearestOf, dreadOf, WALK } from './walk.min.js';
 import { createWalkView } from './walkview.min.js';
 import { createTreeCull } from './walktrees.min.js';
+import { OWN, createPick } from './walkvoices.min.js';
 import { cueOf, earOf, heartOf, nextPop } from './sound.min.js';
 import { keyBelongsElsewhere } from './look.min.js';
 import { screenSpot, fovFor, zoomedFov, aimCamera } from './stage.min.js';
@@ -54,8 +55,8 @@ export const WORDS = Object.freeze({
     paused: { eyebrow: '', title: 'Paused', premise: 'Everything out there has stopped.', button: 'Resume', other: 'Start over' },
     caught: {
         her: { title: 'She reached you', premise: 'She moves only in the dark. If you hear breathing, turn around and keep your light on her.' },
-        smile: { title: 'The smile reached you', premise: 'It moves only in the light. Turn your flashlight away from it, and walk around it.' },
-        blind: { title: 'It heard you', premise: 'It has no eyes, but it hears every step. Stand still when it is near, and wait for it to go.' }
+        smile: { title: 'The smile reached you', premise: 'It moves only in the light. Turn your flashlight away from it, and it stops. Then walk around it.' },
+        blind: { title: 'It heard you', premise: 'It has no eyes, so your light does nothing. It hears every step. Stand still when it is near, and wait for it to go.' }
     },
     again: { button: 'Try again', on: 'Go on from the last lantern', other: 'Start over' },
     home: { eyebrow: 'All five lanterns', title: 'You made it back', button: 'Walk it again' },
@@ -70,13 +71,18 @@ export const WORDS = Object.freeze({
         smile: 'That one moves only in the light. Keep your light off it.',
         blind: 'Something out here has no eyes. It hears your steps. Stand still when it is near.'
     },
+    // Said at the moment somebody is doing the one thing they should not.
+    nudge: {
+        smile: 'Turn your light away from it.',
+        blind: 'Light does not stop this one. Stand still.'
+    },
     dark: 'The lanterns are going out.',
     back: 'Get back to the fire.',
     behind: 'Look behind you.',
     ring: { idle: 'Hold to light it', filling: 'Keep holding' },
     captions: {
         step: { her: 'Footsteps', smile: 'It is closer', blind: 'Bare feet' },
-        found: { her: 'She is there', smile: 'Somebody is smiling' },
+        found: { her: 'She is there', smile: 'Somebody is smiling', blind: 'It has no eyes' },
         breath: 'Breathing', heard: 'It heard you', shown: 'Something walks by', listen: 'It is listening', throat: 'Clicking',
         falter: 'Your flashlight goes out', relit: 'It comes back on', gutter: 'A lantern goes out', fled: 'Something runs', lit: 'The lantern is lit',
         watched: 'All three stand where the light ends'
@@ -212,9 +218,17 @@ export function installWalk({
     let beatAt = 0;
     let creakAt = 4;
     let throatAt = 0;
+    let murmurIn = 3.5;
     // The rule being told, and whose have been.
     let rule = { who: null, at: Infinity };
     const told = new Set();
+    // A word in the ear of somebody getting it wrong, a few times each.
+    const NUDGES = { most: 3, stays: 1.4, again: 5 };
+    const nudged = { smile: 0, blind: 0 };
+    let nudge = { who: null, from: -Infinity, until: -Infinity };
+    // What the light on each of them is answered with.
+    const pick = createPick(rng);
+    const spoke = { her: -Infinity, smile: -Infinity, blind: -Infinity };
     let nextAt = -Infinity;
     let watchedAt = Infinity;
     let caption = { words: '', left: 0 };
@@ -258,6 +272,16 @@ export function installWalk({
         return [x * k, y, z * k];
     }
 
+    /** A light has come onto one of them, and it is heard to know. */
+    function answer({ who, gap }, at) {
+        const own = OWN[who];
+        const close = gap < 5;
+        if (close) say(pick(own.close), at, { level: gap < 3 ? 1 : 0.6 });
+        if (!close && t - spoke[who] < 1.5) return;
+        spoke[who] = t;
+        say(pick(own.found), at, { after: close ? 0.75 : 0.12 });
+    }
+
     /** What the moment just gone sounded like. */
     function hear(events) {
         const C = WORDS.captions;
@@ -287,10 +311,8 @@ export function installWalk({
                 if (event.who === 'blind') teach('blind', 1.2);
                 break;
             case 'found':
-                // Nothing at all, far off. It is worse.
-                if (event.gap < 5) say('sting', at, { level: event.gap < 3 ? 1 : 0.6 });
-                if (event.who === 'smile') say('teeth', at, { level: 1, after: 0.35 });
-                if (!event.shown) teach(event.who, event.who === 'smile' ? 0.6 : 2.5);
+                answer(event, from(event.x, 1.5, event.z));
+                if (!event.shown) teach(event.who, event.who === 'her' ? 2.5 : 0.4);
                 write(C.found[event.who], at, 1.6);
                 break;
             case 'heard':
@@ -396,6 +418,7 @@ export function installWalk({
         nextAt = lanterns ? t + 0.5 : -Infinity;
         watchedAt = Infinity;
         throatAt = t + 2;
+        nudge = { who: null, from: -Infinity, until: -Infinity };
         stepSaid = -Infinity;
         creakAt = t + 3;
         caption = { words: '', left: 0 };
@@ -469,7 +492,10 @@ export function installWalk({
         audio.cut();
         turnedFrom = { yaw: look.state.yaw, pitch: look.state.pitch };
         look.reset();
-        say('shriek', null);
+        // (Its own cry is over before the dark is, and the old one is not.)
+        const cry = pick(OWN[walk.by].face);
+        say(cry, null);
+        if (cry !== 'shriek') say('shriek', null, { after: 0.45, level: 0.75 });
         hud.say(WORDS.caught[walk.by].title);
     }
 
@@ -498,10 +524,33 @@ export function installWalk({
         if (ended >= CAUGHT.card) finish();
     }
 
+    /** Whoever is keeping a light on the smile, or walking about with the
+     *  one with no eyes coming, is told so while they are doing it: a rule
+     *  read once, before there was anybody to use it on, is not a rule
+     *  anybody has. After a few times they are left to it. */
+    function stepNudge() {
+        if (phase !== 'playing') return;
+        const { smile, blind } = walk.figures;
+        const wrong = {
+            smile: smile.mode === 'coming' && smile.lit && smile.heat > 0.15 && gapOf(walk, smile) < 12,
+            blind: blind.mode === 'coming' && blind.mind === 'hunt' && gapOf(walk, blind) < 8 && walk.me.pace > 0.3
+        };
+        if (nudge.who && wrong[nudge.who] && t < nudge.until) nudge.until = t + NUDGES.stays;
+        if (t < nudge.until) return;
+        for (const who of ['blind', 'smile']) {
+            if (!wrong[who] || nudged[who] >= NUDGES.most || (nudge.who === who && t - nudge.from < NUDGES.again)) continue;
+            nudged[who] += 1;
+            told.add(who);
+            nudge = { who, from: t, until: t + NUDGES.stays };
+            return;
+        }
+    }
+
     /** What to do next, in one line. */
     function promptNow() {
         if (phase === 'ending' && walk.phase === 'home') return ended > HOME.turn && !walk.watched ? WORDS.behind : '';
         if (phase !== 'playing') return '';
+        if (t < nudge.until) return WORDS.nudge[nudge.who];
         if (rule.who && t > rule.at && t < rule.at + 6.5) return WORDS.rules[rule.who];
         const { lantern, me, leg } = walk;
         if (walk.dark && walk.dark.out && walk.show) return WORDS.dark;
@@ -571,6 +620,14 @@ export function installWalk({
             if (lantern && lantern.glow) say('creak', from(lantern.x, W.lantern.high, lantern.z), { level: 0.7, pitch: 1.5 });
             creakAt = t + 4.5 + rng() * 3;
         }
+        // One that has a light kept on it does not stand there in silence.
+        for (const one of Object.values(walk.figures)) {
+            const { held } = OWN[one.who];
+            if (!held.length || !one.lit || one.mode === 'away' || one.mode === 'watching' || t - spoke[one.who] < murmurIn || gapOf(walk, one) > 11) continue;
+            spoke[one.who] = t;
+            murmurIn = 3.2 + rng() * 3;
+            say(pick(held), from(one.x, 1.5, one.z), { level: 0.8 });
+        }
         // The one with no eyes is always to be heard, wherever it is.
         const { blind } = walk.figures;
         if (blind.mode === 'coming' && t >= throatAt) {
@@ -613,6 +670,7 @@ export function installWalk({
                 act: act && ready
             }, delta);
             hear(events);
+            stepNudge();
             if (walk.phase !== 'walking') end();
         } else if (phase === 'ending') {
             ended += delta;

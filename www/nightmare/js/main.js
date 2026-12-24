@@ -2290,10 +2290,12 @@ function frameSound() {
  * is what lets a browser start the sound.
  */
 async function installSoundBoard() {
-    const { installBoard, boardSpot, boardSequence } = await import('./board.min.js');
+    const { installBoard, boardSpot, boardSequence, PLACED, WALKED } = await import('./board.min.js');
     installBoard({
         doc: document,
         mode: audio.mode(),
+        // (The walk's own first, for whoever has asked for those.)
+        placed: qa.walk ? [...WALKED, ...PLACED] : PLACED,
         onMode(mode) {
             audio.setMode(mode);
         },
@@ -2658,7 +2660,7 @@ async function init() {
     }, { signal });
 
     if (qa.figure !== null) await installFigures();
-    if (walking) {
+    if (walking && !qa.board) {
         walk = walking.installWalk({
             doc: document, stage, woods, woodsView, fireView, emberView, air, audio, hud, look, rules, el,
             settings: () => state.settings, mobile: state.mobile, still: state.still, seed: qa.seed === null ? state.nextSeed : qa.seed, lit: qa.lanterns, signal

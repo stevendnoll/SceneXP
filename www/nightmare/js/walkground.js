@@ -14,6 +14,7 @@
 
 import { pointAt, bearingOf, standable, blocked, tentHeightAt, turnBetween } from './woods.min.js';
 import { beamAt, torchPlace, circleOf, fireAt, distanceAttenuation } from './light.min.js';
+import { VOICES } from './walkvoices.min.js';
 
 export const DEG = Math.PI / 180;
 export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -30,6 +31,7 @@ export const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
  *   me       `pace` in meters a second, `back` and `side` the share of it
  *            going backward and sideways, `body` how wide, `stride` from
  *            step to step, `most` how far out the woods let anybody go.
+ *            (Steve, 2026-12-24: "just a little too slow". It was 1.55.)
  *   lantern  `places` is where the five of them hang, each a bearing from the
  *            fire in degrees and how far from it: most of the way round the
  *            camp, so the fire is always on the same hand and never near.
@@ -43,7 +45,8 @@ export const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
  *            lit. NEVER MORE THAN TWO OF THEM, each met alone first, and
  *            each two together once.
  *   her      wet hair. `pace` as she begins and once she has been coming
- *            for `eager` seconds, and `keener` more with every lantern.
+ *            for `eager` seconds. Faster than a walk, because walking on is
+ *            not what stops her.
  *            `grace` the moment of dark she lets pass. `breath` the pause
  *            that is the warning, inside `near`. `touch` is near enough.
  *   falter   the flashlight goes out once a leg, for `out` seconds, when
@@ -54,7 +57,11 @@ export const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
  *            `stride` meters at a time, every `every` seconds: the first
  *            when the light has just found it, the second once it has been
  *            lit for `heat`. It cools in `cool`. Left `lost` meters behind
- *            it is ahead again, `moves` times a leg at the most.
+ *            it is ahead again, `moves` times a leg at the most. AT ITS
+ *            FASTEST IT IS SLOWER THAN A WALK, and so is the one with no
+ *            eyes (Steve, 2026-12-24: "it's too fast to get away from"):
+ *            whoever turns and goes gets away, and whoever backs off with
+ *            an eye on it does not.
  *   blind    no eyes. `hears` is how far off it hears a step, and for how
  *            long after (`fresh`). `pace` is with a step to go to, going to
  *            where the last one was, and wandering off. It stops `stop`
@@ -69,7 +76,7 @@ export const WALK = Object.freeze({
     // fire and the lantern, with both in the picture.
     start: { x: 1.3, z: 1.1 },
     torch: { angle: 17 * DEG, penumbra: 0.6 }, fill: 0.16,
-    me: { pace: 1.55, back: 0.66, side: 0.8, ease: 7, body: 0.26, stride: 0.68, most: 43 },
+    me: { pace: 1.85, back: 0.68, side: 0.8, ease: 7, body: 0.26, stride: 0.68, most: 43 },
     lantern: {
         places: [[36, 35], [80, 37], [122, 31], [166, 37], [213, 33]], search: 26 * DEG, give: 4,
         high: 1.32, reach: 1.9, view: 26 * DEG, seconds: 3.6, circle: 6.5, body: 0.2, catch: 0.4, next: 2.4
@@ -84,16 +91,16 @@ export const WALK = Object.freeze({
         { figures: [{ who: 'smile', how: 'way', after: 4 }, { who: 'blind', how: 'wide', after: 10 }], shows: null }
     ],
     her: {
-        waits: 8, pace: [1.35, 2.05], keener: 0.05, eager: 40, grace: 0.4, step: 0.58, body: 0.24, round: 6,
-        near: 2.7, breath: 1.5, again: 5.5, touch: 0.85, clear: 0.45, looks: [8.5, 3.3]
+        waits: 5, pace: [2.1, 2.5], eager: 25, grace: 0.4, step: 0.58, body: 0.24, round: 6,
+        near: 2.7, breath: 1.9, again: 5.5, touch: 0.85, clear: 0.45, looks: [8.5, 3.3]
     },
     falter: { after: 2.1, from: 2.6, to: 8.5, out: 0.85, pace: 6, stop: 1.7 },
     smile: {
-        heed: 0.45, grace: 0.7, stride: 0.52, every: [0.46, 0.15], heat: 3.2, cool: 2.4, body: 0.24, touch: 0.95, clear: 0.45,
+        heed: 0.45, grace: 0.6, stride: 0.52, every: [0.44, 0.29], heat: 3, cool: 2.4, body: 0.24, touch: 0.95, clear: 0.45,
         lost: 17, moves: 3, again: 2.5, keep: 8
     },
     blind: {
-        hears: 10, fresh: 0.75, pace: [1.9, 1.05, 1.75], step: 0.62, body: 0.24, stop: 1.05, touch: 1.15,
+        hears: 13, fresh: 0.75, pace: [1.75, 1.05, 1.6], step: 0.62, body: 0.24, stop: 1.05, touch: 1.15,
         listens: [2.8, 3.8], off: [12.5, 15.5]
     },
     // The fifth lantern: how long it burns, and then how long from one
@@ -102,27 +109,6 @@ export const WALK = Object.freeze({
     // What the flashlight is turned down to for what it is on: all of it at
     // `far` meters and beyond, `least` of it at arm's length.
     dim: { far: 6, curve: 0.85, least: 0.13, rate: 5 }
-});
-
-/** Two sounds of their own (sound.js has what a layer is). Neither has a
- *  tone in it, as nothing in these woods has. */
-const VOICES = Object.freeze({
-    // A DRY CLICKING IN A THROAT, which is how the one with no eyes finds
-    // its way about, and how a visitor knows where it is.
-    throat: {
-        bus: 'figures', ref: 4, wet: 0.1, gap: 0.3, vary: { pitch: 0.12, level: 0.15 },
-        layers: [0, 0.07, 0.13, 0.18, 0.225, 0.262, 0.3, 0.35].flatMap((at, i) => [
-            { noise: 'bandpass', hz: 1150 - i * 45, q: 4, gain: 0.05 * (1 - i * 0.07), at, attack: 0.0008, decay: 0.014 },
-            { noise: 'bandpass', hz: 420, q: 2, gain: 0.03 * (1 - i * 0.07), at, attack: 0.001, decay: 0.012 }
-        ])
-    },
-    // TEETH, tapped together.
-    teeth: {
-        bus: 'figures', ref: 4, wet: 0.06, gap: 0.12, vary: { pitch: 0.1, level: 0.15 },
-        layers: [0, 0.052, 0.101, 0.155, 0.2].map((at, i) => (
-            { noise: 'bandpass', hz: 3100 - (i % 2) * 500, q: 3, gain: 0.05, at, attack: 0.0005, decay: 0.008 }
-        ))
-    }
 });
 
 /** The config as the walk has it: standing up, and with trees all the way. */
@@ -220,7 +206,10 @@ export function lanternIntensity(C, W = WALK) {
 
 /** The flashlight's light at a point, from wherever the visitor stands:
  *  light.js's own beam, with the point brought to its seat, and whatever
- *  stands between. */
+ *  stands between. HOW FAR IT IS TURNED DOWN IS NOTHING TO THE RULES. That
+ *  is an eye getting used to something near (walk.js `stepTorch`), and while
+ *  it was in here a tree beside the visitor put her out of the light at
+ *  eleven meters, plainly in the beam, and she kept on walking. */
 export function beamOn(point, me, torch, C, woods) {
     if (!torch.on || !(torch.share > 0)) return 0;
     const view = { yaw: me.yaw, pitch: me.pitch, sway: torch.sway };
@@ -228,7 +217,7 @@ export function beamOn(point, me, torch, C, woods) {
     if (!(light > 0)) return 0;
     const hand = torchPlace(me.yaw, me.pitch, C);
     if (C.torch.cover && blocked({ x: hand.x + me.x, y: hand.y, z: hand.z + me.z }, point, woods)) return 0;
-    return light * torch.share;
+    return light;
 }
 
 /** The places on a figure a light is measured at: its head, both shoulders,

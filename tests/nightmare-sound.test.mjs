@@ -26,6 +26,7 @@ const { NIGHTMARE_CONFIG: C } = await import('../www/nightmare/js/config.js');
 const K = await import('../www/nightmare/js/sound.js');
 const L = await import('../www/nightmare/js/light.js');
 const WT = await import('../www/nightmare/js/watchers.js');
+const { VOICES: WALKED } = await import('../www/nightmare/js/walkvoices.js');
 
 const S = C.sound;
 const B = S.bed;
@@ -786,6 +787,30 @@ describe('NOTHING IS LOUD (PRD 8.4)', () => {
         expect(lasts('shriek')).toBeLessThanOrEqual(C.ending.face.black - C.ending.face.frames[0].at + 0.05);
         expect(lasts('sting')).toBeLessThan(0.5);
         expect(lasts('slam')).toBeLessThan(0.2);
+    });
+
+    test('THE WALK\'S OWN VOICES are held to every one of the same limits (walkvoices.js, 2026-12-24)', () => {
+        for (const [name, spec] of Object.entries(WALKED)) {
+            const top = 1 + spec.vary.level;
+            const heard = dB(loudnessOf(spec, { gain: top }).fast, full);
+            const instant = dB(onsetOf(spec) * top * top, full);
+            const moments = new Map();
+            for (const layer of spec.layers) moments.set(layer.at || 0, (moments.get(layer.at || 0) || 0) + layer.gain ** 2);
+            const peaks = 20 * Math.log10(Math.sqrt(Math.max(...moments.values())) * top) + 10;
+            const within = spec.loud
+                ? { heard: heard <= S.shock, over: heard > S.ceiling + 3, peaks: peaks <= S.brim }
+                : { heard: heard <= S.ceiling, instant: instant <= S.peak, peaks: peaks <= S.limiter.threshold };
+            expect({ name, heard: heard.toFixed(1), peaks: peaks.toFixed(1), ...within })
+                .toEqual({ name, heard: heard.toFixed(1), peaks: peaks.toFixed(1), ...Object.fromEntries(Object.keys(within).map((key) => [key, true])) });
+            // Noise, all of it, over soon, and every lowpass flat.
+            expect(spec.layers.every((layer) => layer.noise && !layer.tone && layer.gain > 0)).toBe(true);
+            expect(K.voiceLength(spec)).toBeLessThan(2.5);
+            for (const layer of spec.layers) if (layer.noise === 'lowpass') expect(layer.q).toBeLessThanOrEqual(-3);
+        }
+        // And a phone can play them: most of each is over five hundred hertz.
+        for (const spec of Object.values(WALKED)) {
+            expect(loudnessOf(spec, { lo: 500 }).fast / loudnessOf(spec).fast).toBeGreaterThan(0.5);
+        }
     });
 
     test('the fire is the loudest thing that is always there', () => {

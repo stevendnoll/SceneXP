@@ -68,6 +68,13 @@ describe('the voices on it', () => {
         }
     });
 
+    test('AND EVERY ONE OF THE WALK\'S, on a board that asks for them (`?board&walk`, 2026-12-24)', async () => {
+        const { VOICES } = await import('../www/nightmare/js/walkvoices.js');
+        expect(B.WALKED.map((row) => row.voice).sort()).toEqual(Object.keys(VOICES).sort());
+        // (Each at the height of a face, whichever list it is on.)
+        for (const row of B.WALKED) expect(B.boardSpot(row.voice, 0, row.ranges[0])[1]).toBe(1.5);
+    });
+
     test('what is in the visitor\'s own hand, or chest, has no side', () => {
         for (const voice of ['toss', 'click', 'heart']) {
             expect(B.PLACED.find((row) => row.voice === voice).ranges).toEqual([0]);

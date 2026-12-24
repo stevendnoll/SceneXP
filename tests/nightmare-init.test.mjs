@@ -403,8 +403,15 @@ describe('main.js, booted without a browser', () => {
         press('Begin');
         expect(walk().leg).toBe(3);
         // Straight for the light, with something out there that listens.
+        // THEY ARE TOLD WHILE THERE IS STILL TIME, and not only on the card
+        // (Steve took its rule for a light that was broken).
         key('keydown', 'KeyW');
-        until(walk, 60);
+        const said = new Set();
+        for (let i = 0; i < 1200 && walk().phase === 'playing'; i++) {
+            tick(1, 1 / 20);
+            said.add(walk().prompt);
+        }
+        expect([...said]).toContain('Light does not stop this one. Stand still.');
         expect(walk()).toMatchObject({ walk: 'caught', by: 'blind', leg: 3 });
         tick(80, 1 / 20);
         expect(walk().phase).toBe('over');
@@ -467,6 +474,22 @@ describe('main.js, booted without a browser', () => {
         const rest = walk().me;
         tick(20, 1 / 30);
         expect(Math.hypot(walk().me.x - rest.x, walk().me.z - rest.z)).toBeLessThan(0.02);
+    }, 60000);
+
+    test('THE WALK\'S OWN VOICES ARE ON THE SOUND BOARD, for whoever asks for both, and there is no walk behind it', async () => {
+        await boot({ hostname: 'localhost', search: '?board&walk' });
+        for (let i = 0; i < 400 && main.getState().phase === 'loading'; i++) await new Promise((go) => { setImmediate(go); });
+        expect(main.getState().walk).toBe(null);
+        const names = [];
+        const read = (node) => { names.push(node.textContent || ''); (node.children || []).forEach(read); };
+        read(boardPanel());
+        for (const voice of ['gasp', 'giggle', 'croak', 'bellow', 'sting']) expect(names).toContain(voice);
+        await boot({ hostname: 'localhost', search: '?board' });
+        for (let i = 0; i < 400 && main.getState().phase === 'loading'; i++) await new Promise((go) => { setImmediate(go); });
+        names.length = 0;
+        read(boardPanel());
+        expect(names).not.toContain('giggle');
+        expect(names).toContain('sting');
     }, 60000);
 
     test('nobody else is given it', async () => {
