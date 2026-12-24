@@ -4,9 +4,10 @@
  * heard and written while walk.js decides what happens and walkview.js draws
  * it. See walk.js for what it is and why.
  *
- * NEVER FETCHED BY A VISITOR. main.js loads this with import(), and only on
- * a local address that asks (`?walk`, qa.js), so the build leaves it out of
- * the page's preload list. While it is on, main.js hands it the whole frame.
+ * THIS IS THE GAME (Steve, 2026-12-24: "we're good to replace the preview
+ * camp fire game with the new walk game play"). main.js builds the camp and
+ * hands it the whole frame. The settings and how to play are the page's own
+ * cards, opened from this one's and closed back to it (`side`, `back`).
  *
  * THREE WAYS IN, as the game has. The mouse looks, W, A, S and D walk, and
  * the left button lights the lantern. The keys alone will do: the arrows
@@ -45,7 +46,7 @@ const HOME = { turn: 1.7, look: 3, most: 12 };
 
 export const WORDS = Object.freeze({
     start: {
-        eyebrow: 'Five lanterns', title: 'Leave the fire',
+        eyebrow: 'Five lanterns', title: 'The Tree Line',
         premise: 'Five lanterns hang in the trees around your camp. Light them one at a time, and come back to the fire. Three things are out there, and each has its own rule.',
         note: 'This one is meant to frighten. Expect darkness, sudden loud sounds, and a flashlight that fails.',
         keys: 'W, A, S and D walk. The mouse or the arrow keys look around. Hold the left button or Space to light a lantern. B looks behind you.',
@@ -56,7 +57,7 @@ export const WORDS = Object.freeze({
     caught: {
         her: { title: 'She reached you', premise: 'She moves only in the dark. If you hear breathing, turn around and keep your light on her.' },
         smile: { title: 'The smile reached you', premise: 'It moves only in the light. Turn your flashlight away from it, and it stops. Then walk around it.' },
-        blind: { title: 'It heard you', premise: 'It has no eyes, so your light does nothing. It hears every step. Stand still when it is near, and wait for it to go.' }
+        blind: { title: 'It heard you', premise: 'It has no eyes, so your light does nothing. It moves only when you do. Stand still and it stops. Wait a moment longer, and it leaves.' }
     },
     again: { button: 'Try again', on: 'Go on from the last lantern', other: 'Start over' },
     home: { eyebrow: 'All five lanterns', title: 'You made it back', button: 'Walk it again' },
@@ -69,12 +70,16 @@ export const WORDS = Object.freeze({
     rules: {
         her: 'She moves only in the dark. Keep your light on her.',
         smile: 'That one moves only in the light. Keep your light off it.',
-        blind: 'Something out here has no eyes. It hears your steps. Stand still when it is near.'
+        blind: 'Something out here has no eyes. It moves only when you do. Stand still, and it stops.'
     },
     // Said at the moment somebody is doing the one thing they should not.
     nudge: {
         smile: 'Turn your light away from it.',
-        blind: 'Light does not stop this one. Stand still.'
+        blind: 'Stand still. It moves only when you do.',
+        // And said to somebody who is doing it, so that they know it is
+        // working, and when it is over.
+        stay: 'It has stopped. Stay still until it leaves.',
+        go: 'It is leaving. You can walk on.'
     },
     dark: 'The lanterns are going out.',
     back: 'Get back to the fire.',
@@ -108,7 +113,7 @@ export function timeWords(seconds) {
 }
 
 /** The card, made the way the page's own are (css/experience.css). */
-function createCard(doc, { mobile, signal }) {
+function createCard(doc, { mobile, signal, side, home }) {
     const make = (tag, className, text = '') => {
         const node = doc.createElement(tag);
         node.className = className;
@@ -158,7 +163,19 @@ function createCard(doc, { mobile, signal }) {
     option.appendChild(row);
     option.appendChild(make('p', 'nm-help', 'Headphones are best here. You will want to know what is behind you.'));
     options.appendChild(option);
-    for (const node of [eyebrow, title, premise, note, actions, keys, options]) box.appendChild(node);
+    // THE THREE QUIET WAYS OUT: how to play, the settings, and home.
+    const more = make('div', 'nm-more');
+    const sides = Object.fromEntries([['help', 'How to play'], ['settings', 'Settings']].map(([name, words]) => {
+        const button = make('button', 'nm-plain', words);
+        button.type = 'button';
+        button.addEventListener('click', () => side(name), { signal });
+        more.appendChild(button);
+        return [name, button];
+    }));
+    const out = make('a', 'nm-link', 'Back to SceneXP');
+    out.setAttribute('href', home);
+    more.appendChild(out);
+    for (const node of [eyebrow, title, premise, note, actions, keys, options, more]) box.appendChild(node);
     card.appendChild(box);
     doc.body.appendChild(card);
     return {
@@ -183,6 +200,14 @@ function createCard(doc, { mobile, signal }) {
             card.classList.add('hidden');
             if (first.blur) first.blur();
         },
+        /** Put away while one of the page's own is up, and back as it was,
+         *  with the focus on the button that opened that one. */
+        aside() { card.classList.add('hidden'); },
+        back(name) {
+            card.classList.remove('hidden');
+            const button = sides[name] || first;
+            if (button.focus) button.focus();
+        },
         isOpen: () => !card.classList.contains('hidden')
     };
 }
@@ -195,13 +220,20 @@ function createCard(doc, { mobile, signal }) {
  */
 export function installWalk({
     doc, stage, woods, woodsView, fireView, emberView, air, audio, hud, look, rules, el, settings,
-    mobile = false, still = false, seed = 1, lit = 0, signal, rng = Math.random
+    mobile = false, still = false, seed = 1, lit = 0, side = () => {}, home = '/', signal, rng = Math.random
 }) {
     const W = WALK;
     const view = createWalkView(stage.scene, { mobile, W });
     const trees = createTreeCull(woodsView, { mobile });
     if (signal) signal.addEventListener('abort', () => view.dispose());
-    const card = createCard(doc, { mobile, signal });
+    const card = createCard(doc, {
+        mobile, signal, home,
+        side(name) {
+            if (phase === 'playing' || phase === 'ending') return;
+            card.aside();
+            side(name);
+        }
+    });
     const held = { ahead: false, back: false, left: false, right: false };
     let round = 0;
     const make = (from = 0) => createWalk(woods, rules, { seed: seed + Math.max(0, round - 1), W, from, ready: view.ready });
@@ -225,7 +257,7 @@ export function installWalk({
     const told = new Set();
     // A word in the ear of somebody getting it wrong, a few times each.
     const NUDGES = { most: 3, stays: 1.4, again: 5 };
-    const nudged = { smile: 0, blind: 0 };
+    const nudged = { smile: 0, blind: 0, stay: 0, go: 0 };
     let nudge = { who: null, from: -Infinity, until: -Infinity };
     // What the light on each of them is answered with.
     const pick = createPick(rng);
@@ -267,6 +299,13 @@ export function installWalk({
         told.add(who);
         rule = { who, at: t + wait };
     }
+    /** Somebody standing still for the one with no eyes is told that it is
+     *  working, the first few times. */
+    function reassure(words, { gap }) {
+        if (gap > 11 || !walk.figures.blind.known || walk.me.pace > 0.4 || nudged[words] >= NUDGES.most) return;
+        nudged[words] += 1;
+        nudge = { who: words, from: t, until: t + 2.6 };
+    }
     /** A place no farther off than `most` meters, the same way. */
     function nearer([x, y, z], most) {
         const k = Math.min(1, most / (Math.hypot(x, z) || 1));
@@ -293,7 +332,7 @@ export function installWalk({
             switch (event.type) {
             // THE VISITOR'S OWN STEPS ARE IN THE WAY OF THEIRS. Standing
             // still is how to hear them.
-            case 'mine': say('step', null, { level: 0.42, pitch: 1.12 }); break;
+            case 'mine': say('mine', null); break;
             case 'step':
                 if (event.who === 'smile') {
                     say('stepNear', at, { level: 0.9, pitch: 1.05 });
@@ -327,7 +366,9 @@ export function installWalk({
                 if (event.gap < 3) say('breath', at, { level: 0.8, pitch: 0.8, after: 0.9 });
                 if (event.gap < 5) write(C.listen, at);
                 throatAt = t + 2.4;
+                if (!event.shown) reassure('stay', event);
                 break;
+            case 'leaves': reassure('go', event); break;
             case 'falter': say('fizz', null); say('click', null, { after: 0.05 }); write(C.falter); break;
             case 'relit': say('click', null); break;
             case 'lit':
@@ -538,7 +579,8 @@ export function installWalk({
             blind: blind.mode === 'coming' && blind.mind === 'hunt' && gapOf(walk, blind) < 8 && walk.me.pace > 0.3
         };
         if (nudge.who && wrong[nudge.who] && t < nudge.until) nudge.until = t + NUDGES.stays;
-        if (t < nudge.until) return;
+        // (Told to stay still, and off they go: the next thing said is why not.)
+        if (t < nudge.until && !(nudge.who === 'stay' && wrong.blind)) return;
         for (const who of ['blind', 'smile']) {
             if (!wrong[who] || nudged[who] >= NUDGES.most || (nudge.who === who && t - nudge.from < NUDGES.again)) continue;
             nudged[who] += 1;
@@ -734,6 +776,7 @@ export function installWalk({
     return {
         frame, live, warm,
         open: () => card.open(WORDS.start, { start: true }),
+        back: (name) => card.back(name === 'walk-help' ? 'help' : name),
         unlocked: () => pause(),
         hide: () => pause(),
         state: () => ({

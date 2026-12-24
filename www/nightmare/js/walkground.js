@@ -16,6 +16,7 @@ import { pointAt, bearingOf, standable, blocked, tentHeightAt, turnBetween } fro
 import { beamAt, torchPlace, circleOf, fireAt, distanceAttenuation } from './light.min.js';
 import { VOICES, CRIES } from './walkvoices.min.js';
 import { createCries } from './voicebox.min.js';
+import { FOOTFALLS, OWN_STEP } from './footfall.min.js';
 
 export const DEG = Math.PI / 180;
 export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -31,8 +32,13 @@ export const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
  *            something pale out of the beam is almost there.
  *   me       `pace` in meters a second, `back` and `side` the share of it
  *            going backward and sideways, `body` how wide, `stride` from
- *            step to step, `most` how far out the woods let anybody go.
- *            (Steve, 2026-12-24: "just a little too slow". It was 1.55.)
+ *            step to step, `first` the share of one before the first foot
+ *            comes down, `most` how far out the woods let anybody go.
+ *            (Steve, 2026-12-24: "just a little too slow" at 1.55, and
+ *            "still seems a little too slow" at 1.85. THE STRIDE WAS HALF OF
+ *            IT: at 0.68 that was a step nearly three times a second, which
+ *            is somebody hurrying in small shoes. Now it is a long walker's,
+ *            a little over two a second.)
  *   lantern  `places` is where the five of them hang, each a bearing from the
  *            fire in degrees and how far from it: most of the way round the
  *            camp, so the fire is always on the same hand and never near.
@@ -65,15 +71,17 @@ export const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
  *            their light on the smile does not.
  *   blind    no eyes. `hears` is how far off it hears a step, and for how
  *            long after (`fresh`). It stands `turns` seconds with its head
- *            coming round before it sets off. `pace` is with a step to go
- *            to, going to where the last one was, and wandering off. It
- *            stops `stop` from whoever is standing still, and `listens`
- *            that long. A step inside `touch` is the last. It is put
+ *            coming round before it sets off: the first time, and for a
+ *            step it was listening for. It makes for a place ahead of them,
+ *            `lead` of the gap and so many meters at the most. `pace` is
+ *            with a step to go to, and
+ *            wandering off. IT STOPS WHEN THEY DO, `over` seconds after, and
+ *            never nearer than `stop`, and `listens` that long. A step
+ *            inside `touch` is the last. It is put
  *            `wide` of the way ahead and `out` meters off: near enough to
  *            the way to be met, since it is slower than whoever it is
  *            after.
- *            WHOEVER STANDS STILL FOR IT IS RID OF IT (Steve, 2026-12-24:
- *            "it seems to catch me every time"): having heard nothing it is
+ *            WHOEVER STANDS STILL FOR IT IS RID OF IT: having heard nothing it is
  *            sure there is nothing there, and for `sure` seconds hears only
  *            what is inside `under` meters. Before, it was brought back by
  *            the first step after it had gone, so standing still only ever
@@ -87,7 +95,7 @@ export const WALK = Object.freeze({
     // fire and the lantern, with both in the picture.
     start: { x: 1.3, z: 1.1 },
     torch: { angle: 17 * DEG, penumbra: 0.6 }, fill: 0.16,
-    me: { pace: 1.85, back: 0.68, side: 0.8, ease: 7, body: 0.26, stride: 0.68, most: 43 },
+    me: { pace: 2.35, back: 0.58, side: 0.75, ease: 8, body: 0.26, stride: 1.04, first: 0.35, most: 43 },
     lantern: {
         places: [[36, 35], [80, 37], [122, 31], [166, 37], [213, 33]], search: 26 * DEG, give: 4,
         high: 1.32, reach: 1.9, view: 26 * DEG, seconds: 3.6, circle: 6.5, body: 0.2, catch: 0.4, next: 2.4
@@ -102,7 +110,7 @@ export const WALK = Object.freeze({
         { figures: [{ who: 'smile', how: 'way', after: 4 }, { who: 'blind', how: 'wide', after: 10 }], shows: null }
     ],
     her: {
-        waits: 5, pace: [2.1, 2.5], eager: 25, grace: 0.4, step: 0.58, body: 0.24, round: 6,
+        waits: 5, pace: [2.8, 3.3], eager: 25, grace: 0.4, step: 0.58, body: 0.24, round: 6,
         near: 2.7, breath: 1.9, again: 5.5, touch: 0.85, clear: 0.45, looks: [8.5, 3.3]
     },
     falter: { after: 2.1, from: 2.6, to: 8.5, out: 0.85, pace: 6, stop: 1.7 },
@@ -112,8 +120,8 @@ export const WALK = Object.freeze({
     },
     blind: {
         wide: [10 * DEG, 34 * DEG], out: [10.5, 13.5],
-        hears: 10, fresh: 0.75, turns: 0.8, pace: [1.6, 0.95, 2], step: 0.62, body: 0.24,
-        stop: 1.4, touch: 1, listens: [2.4, 3.2], off: [13, 17], sure: 9, under: 1
+        hears: 10, fresh: 0.95, turns: [0.8, 0.35], over: 0.4, lead: [0.6, 5], pace: [1.6, 2], step: 0.62, body: 0.24,
+        stop: 1.4, touch: 1, listens: [2, 2.8], off: [13, 17], sure: 9, under: 1
     },
     // The fifth lantern: how long it burns, and then how long from one
     // lantern going out to the next.
@@ -139,7 +147,7 @@ export function walkRules(config, W = WALK) {
         // game). Away from the fire there is little over it, and it is at
         // most as loud as a full fire is.
         sound: {
-            ...S, voices: { ...S.voices, ...VOICES }, cries: createCries(CRIES),
+            ...S, voices: { ...S.voices, ...VOICES, ...OWN_STEP }, cries: createCries({ ...CRIES, ...FOOTFALLS }),
             score: { ...S.score, whine: { ...S.score.whine, level: S.score.whine.level * 1.75, swell: 0.7 } }
         }
     };

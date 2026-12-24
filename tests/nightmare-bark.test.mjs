@@ -40,6 +40,27 @@ describe('the picture', () => {
         expect(all[Math.floor(all.length * 0.95)]).toBeGreaterThan(200);
     });
 
+    test('IT IS SHARP AND IT IS DEEP (Steve, 2026-12-24: "don\'t look quite right"): a furrow is a few dots across, and nearly black', () => {
+        let [edges, deep, most] = [0, 0, 0];
+        for (let y = 0; y < tall; y++) for (let x = 0; x < wide; x++) {
+            if (Math.abs(bright(x + 2, y) - bright(x, y)) > 70) edges += 1;
+            if (bright(x, y) < 90) deep += 1;
+            most = Math.max(most, bright(x, y));
+        }
+        // (The one before it, soft lines that wandered, had next to none.)
+        expect(edges / (wide * tall)).toBeGreaterThan(0.05);
+        expect(deep / (wide * tall)).toBeGreaterThan(0.03);
+        expect(deep / (wide * tall)).toBeLessThan(0.3);
+        expect(most).toBeGreaterThan(230);
+        // NO PIECE OF IT IS BARE, or it would be seen again every time the
+        // picture comes round: every hand's breadth has a furrow in it.
+        for (let y = 0; y < tall; y += tall / 8) {
+            let dark = 0;
+            for (let j = 0; j < tall / 8; j++) for (let x = 0; x < wide; x++) if (bright(x, y + j) < 110) dark += 1;
+            expect(dark / (wide * tall / 8)).toBeGreaterThan(0.02);
+        }
+    });
+
     test('the same every time, a phone\'s a quarter of the size, and both a power of two for their mipmaps', () => {
         expect(Buffer.from(B.barkPixels(G, G.mobile)).equals(Buffer.from(pixels))).toBe(true);
         expect(G.mobile[0] * G.mobile[1] * 4).toBe(G.texels[0] * G.texels[1]);

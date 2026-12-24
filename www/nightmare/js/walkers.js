@@ -9,8 +9,8 @@
  *
  *   her     wet hair. MOVES ONLY IN THE DARK. Keep a light on her.
  *   smile   MOVES ONLY IN THE LIGHT. Keep the flashlight off it.
- *   blind   no eyes. HEARS EVERY STEP, and does not care about light at all.
- *           Stand still.
+ *   blind   no eyes. MOVES ONLY WHILE THE VISITOR DOES, to the sound of it,
+ *           and does not care about light at all. Stand still.
  *
  * Alone each is a rule to learn. Two at once is what to do about it: with
  * her behind and the smile ahead, the light is wanted on one and off the
@@ -38,7 +38,7 @@ export function figureOf(who) {
         // the smile's
         heat: 0, next: 0, moves: 0, dueAt: 0,
         // the one with no eyes
-        mind: 'listen', left: 3, goal: null, going: 0, turning: 0, sure: 0, known: false
+        mind: 'listen', left: 3, goal: null, going: 0, turning: 0, quiet: 0, sure: 0, known: false
     };
 }
 
@@ -292,13 +292,19 @@ export function stepSmile(walk, dt) {
 // ---- No eyes ---------------------------------------------------------------------------
 
 /**
- * IT HEARS EVERY STEP. Light is nothing to it, and neither is a lantern's
- * circle, which is the one place she would not follow. It comes to where the
- * last step was, nearly as fast as a visitor walks, and if there is not
- * another it stands there and listens. Then it goes off to listen somewhere else.
+ * IT MOVES ONLY WHILE THE VISITOR DOES. It has no eyes and comes to the sound
+ * of steps, so light is nothing to it, and neither is a lantern's circle,
+ * which is the one place she would not follow. It is slower than a walk.
  *
- * STANDING STILL IS ALWAYS ENOUGH, though it will stop within reach of a
- * hand, and once it has gone it is some time before it can be brought back.
+ * STAND STILL AND IT STOPS, one step after they do, wherever it is. It
+ * listens, and if there is not another step it goes off somewhere else and
+ * is some time coming back. A step while it listens brings it on again.
+ *
+ * (Steve, 2026-12-24, twice: "it seems to get me every time", and "I don't
+ * know how to make it stop chasing me". It used to go on to where the last
+ * step was, so whoever did the right thing watched it walk eight meters
+ * nearer, took that for the wrong thing, and moved. A RULE HAS TO BE SEEN TO
+ * WORK BY WHOEVER IS KEEPING IT.)
  *
  * A LIGHT ON IT CHANGES NOTHING, AND IS ANSWERED (`found`). It said nothing
  * at all, once, and a visitor with their light on it and it still coming
@@ -312,25 +318,30 @@ export function stepBlind(walk, dt) {
     // (Until when it is sure there is nobody there.)
     const hears = walk.time < blind.sure ? B.under : B.hears;
     const walking = me.pace > 0.4;
-    const fresh = heard !== null && walk.time - heard.at < B.fresh && gap < hears;
+    blind.quiet = walking ? 0 : blind.quiet + dt;
+    const fresh = walking && heard !== null && walk.time - heard.at < B.fresh && gap < hears;
     if (fresh) {
         if (blind.mind !== 'hunt') {
-            // One that was already on its way has no need to look round.
-            if (blind.mind !== 'seek') blind.turning = B.turns;
+            // Its head comes round first, and a good deal quicker for a step
+            // it was already listening for.
+            blind.turning = B.turns[blind.mind === 'listen' && blind.known ? 1 : 0];
             blind.sure = 0;
             walk.events.push({ type: 'heard', who: 'blind', x: blind.x, z: blind.z, gap, first: !blind.known });
             blind.known = true;
         }
         blind.mind = 'hunt';
-        blind.goal = { x: heard.x, z: heard.z };
-        // A step taken within its reach is the last one. (And whoever has
-        // just stopped has stopped: the step before does not count.)
-        if (gap < B.touch && walking) {
+        // TO WHERE THEY ARE GOING, and not to where they were: going to the
+        // last step it only ever trailed whoever walked by.
+        const speed = Math.hypot(me.vx, me.vz) || 1;
+        const ahead = Math.min(gap * B.lead[0], B.lead[1]);
+        blind.goal = { x: heard.x + me.vx / speed * ahead, z: heard.z + me.vz / speed * ahead };
+        // A step taken within its reach is the last one.
+        if (gap < B.touch) {
             blind.look = 2;
             caught(walk, blind);
             return;
         }
-    } else if (blind.mind === 'hunt') blind.mind = 'seek';
+    }
 
     const listen = (range) => {
         blind.mind = 'listen';
@@ -338,6 +349,12 @@ export function stepBlind(walk, dt) {
         blind.look = 1;
         walk.events.push({ type: 'listen', who: 'blind', x: blind.x, z: blind.z, gap });
     };
+    // ONE STEP MORE THAN THEIRS, and it has stopped as well. (Or they have
+    // walked out of its hearing.)
+    if (blind.mind === 'hunt' && (blind.quiet > B.over || (walking && !fresh))) {
+        listen(B.listens);
+        return;
+    }
     if (blind.mind === 'listen') {
         blind.left -= dt;
         if (blind.left > 0) return;
@@ -357,28 +374,25 @@ export function stepBlind(walk, dt) {
         blind.sure = walk.time + B.sure;
         blind.going = 0;
         blind.look = 0;
+        walk.events.push({ type: 'leaves', who: 'blind', x: blind.x, z: blind.z, gap });
         return;
     }
     blind.look = 0;
     const off = flat(blind, blind.goal);
-    // (Nor through anybody who is standing in its way.)
-    if (blind.mind === 'seek' && gap < B.stop + 0.02) { listen(B.listens); return; }
-    if (blind.mind === 'seek' && off < 0.3) { listen(B.listens); return; }
     blind.going += dt;
     if (blind.mind === 'roam' && (off < 0.6 || blind.going > 11)) { listen([1.6, 2.6]); return; }
-    const pace = B.pace[blind.mind === 'hunt' ? 0 : blind.mind === 'seek' ? 1 : 2];
+    const pace = B.pace[blind.mind === 'hunt' ? 0 : 1];
     let goal = blind.goal;
     if (blind.mind === 'roam' && gap < 1.25) goal = { x: blind.x * 2 - me.x, z: blind.z * 2 - me.z };
     const way = bearingOf(goal.x - blind.x, goal.z - blind.z);
     blind.yaw += clamp(Math.atan2(Math.sin(way - blind.yaw), Math.cos(way - blind.yaw)), -4.5 * dt, 4.5 * dt);
-    // Its head comes round first, and then the rest of it.
     if (blind.turning > 0) {
         blind.turning -= dt;
         return;
     }
     // ONLY SOMEBODY STANDING STILL IS STOPPED SHORT OF. One that is still
     // making steps for it to go to, it reaches.
-    const far = Math.min(pace * dt, off, blind.mind === 'roam' ? Infinity : Math.max(0, gap - (blind.mind === 'hunt' && walking ? B.touch * 0.9 : B.stop)));
+    const far = Math.min(pace * dt, off, blind.mind === 'roam' ? Infinity : Math.max(0, gap - (walking ? B.touch * 0.9 : B.stop)));
     go(walk, blind, goal, far, { body: B.body, stride: B.step, run: false });
 }
 

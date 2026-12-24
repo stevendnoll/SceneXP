@@ -2,6 +2,12 @@
 /**
  * main.js - the page's orchestrator.
  *
+ * THE WALK IS WHAT A VISITOR GETS (2026-12-24, walk.js, walkplay.js): this
+ * file builds the camp, hands the walk the whole frame, and keeps the
+ * settings and how to play. ALL THE REST OF WHAT IS WRITTEN HERE IS THE GAME
+ * BEFORE IT, played from the seat. It is at `?seated` on a local address and
+ * nowhere else, and is waiting to be taken out.
+ *
  * A WHOLE NIGHT CAN BE PLAYED, WON AND LOST (TASKS N4). A visitor meets the
  * welcome card over the camp in the last light and presses Begin. Then dusk, where they learn to look round and
  * to feed the fire, then the dark, a knock from far off, and something
@@ -115,6 +121,7 @@ import { createCampView } from './campview.min.js';
 import { createEmberView } from './emberview.min.js';
 import { createAirView } from './airview.min.js';
 import { createLook, wrapYaw } from './look.min.js';
+import { installWalk, walkRules } from './walkplay.min.js';
 import { isQaHost, qaOptions, stageProof, clearTurn, playFor, NO_QA, fpsOf, statsLines } from './qa.min.js';
 import { lightFrom, figureLightWith, figureShineWith, figurePlace } from './light.min.js';
 import { standOf } from './carving.min.js';
@@ -266,8 +273,8 @@ let store = null;
 // or a proof's.
 let staged = null;
 let stats = null;
-// The walking prototype (`?walk`, walkplay.js), which has the whole frame
-// while it is on. Null for the game, and for every visitor.
+// The walk (walkplay.js), which has the whole frame. Null for the seated
+// game, and behind the sound board.
 let walk = null;
 let audio = null;
 // The night under way, and what follows it.
@@ -362,11 +369,12 @@ const CARDS = [
     ['settings', 'settings-card', 'settings-done-btn'],
     ['help', 'help-card', 'help-done-btn'],
     ['end', 'end-card', 'again-btn'],
-    ['share', 'share-card', 'share-picture-btn']
+    ['share', 'share-card', 'share-picture-btn'],
+    ['walk-help', 'walk-help-card', 'walk-help-done-btn']
 ];
 
 /** The two cards opened from another and closed back to it. */
-const SIDE_CARDS = ['settings', 'help'];
+const SIDE_CARDS = ['settings', 'help', 'walk-help'];
 
 /** The ways to listen that the welcome offers: the two with sound, and
  *  none at all. */
@@ -2030,7 +2038,9 @@ function syncSettingsCard() {
 /** The settings, or how to play ('settings', 'help'): from the welcome or
  *  from the pause, and back again. */
 function openSide(name) {
-    if (!SIDE_CARDS.includes(name) || (state.card !== 'welcome' && state.card !== 'pause')) return;
+    if (!SIDE_CARDS.includes(name)) return;
+    // (The walk has one card of its own, and says when this may be opened.)
+    if (!walk && state.card !== 'welcome' && state.card !== 'pause') return;
     state.back = state.card;
     if (name === 'settings') syncSettingsCard();
     showCard(name);
@@ -2043,6 +2053,11 @@ function closeSide() {
     // The night the slider was judged by does not outlast its card.
     setChecking(false);
     const side = state.card;
+    if (walk) {
+        showCard(null);
+        walk.back(side);
+        return;
+    }
     const back = state.back || 'welcome';
     state.back = null;
     showCard(back, `${back}-${side}-btn`);
@@ -2129,7 +2144,7 @@ function setChecking(on) {
         clearTimeout(checkTimer);
         checkTimer = null;
     }
-    const checking = Boolean(on) && state.card === 'settings' && (state.phase === 'welcome' || state.phase === 'paused');
+    const checking = Boolean(on) && state.card === 'settings' && (Boolean(walk) || state.phase === 'welcome' || state.phase === 'paused');
     if (checking === state.checking) return;
     state.checking = checking;
     if (el['settings-card']) el['settings-card'].classList.toggle('is-checking', checking);
@@ -2490,6 +2505,7 @@ function updateStats(delta) {
 
 const IDS = ['game-canvas', 'veil', 'welcome-card', 'pause-card', 'settings-card', 'help-card', 'end-card', 'brightness',
     'begin-btn', 'welcome-best', 'welcome-help-btn', 'welcome-settings-btn',
+    'walk-help-card', 'walk-help-done-btn',
     'level-easy', 'level-medium', 'level-hard', 'level-help', 'welcome-home-link',
     'sound-speakers', 'sound-headphones', 'sound-none', 'help-done-btn',
     'pause-words', 'resume-btn', 'restart-btn', 'pause-help-btn', 'pause-settings-btn', 'pause-home-link',
@@ -2512,10 +2528,10 @@ async function init() {
     rules = playFor(coverFor(CONFIG, state.shadows), qa);
     // A flare held for a look does not burn down.
     if (qa.flare) rules = { ...rules, flare: { ...rules.flare, burn: Infinity } };
-    // THE WALKING PROTOTYPE (2026-12-24): standing up, in more trees.
-    // Fetched only for a local address that asks.
-    const walking = qa.walk ? await import('./walkplay.min.js') : null;
-    if (walking) rules = walking.walkRules(rules);
+    // THE WALK: standing up, in more trees.
+    const walking = qa.walk;
+    if (walking) rules = walkRules(rules);
+    document.body.classList.toggle('is-walk', walking);
     state.nextSeed = freshSeed();
     for (const id of ['welcome-home-link', 'pause-home-link', 'end-home-link']) {
         if (el[id]) el[id].setAttribute('href', CONFIG.site.home.path);
@@ -2661,9 +2677,10 @@ async function init() {
 
     if (qa.figure !== null) await installFigures();
     if (walking && !qa.board) {
-        walk = walking.installWalk({
+        walk = installWalk({
             doc: document, stage, woods, woodsView, fireView, emberView, air, audio, hud, look, rules, el,
-            settings: () => state.settings, mobile: state.mobile, still: state.still, seed: qa.seed === null ? state.nextSeed : qa.seed, lit: qa.lanterns, signal
+            settings: () => state.settings, mobile: state.mobile, still: state.still, seed: qa.seed === null ? state.nextSeed : qa.seed, lit: qa.lanterns, signal,
+            side: (name) => openSide(name === 'help' ? 'walk-help' : name), home: CONFIG.site.home.path
         });
         await walk.warm();
     }

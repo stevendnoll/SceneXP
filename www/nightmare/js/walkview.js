@@ -4,9 +4,6 @@
  * lanterns, and the dust in the flashlight's beam. walk.js says where all of
  * it is, and `show` puts it there.
  *
- * NEVER FETCHED BY A VISITOR: walkplay.js brings it, and main.js brings that
- * only for a local address that asks (`?walk`).
- *
  * THE FIGURES COME IN PIECES, as they are made (walkmaker.js): each once for
  * far off and once for near, and only one of those is ever drawn, with one
  * of its heads (walkfigures.js). They are changed over a little way inside

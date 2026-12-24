@@ -28,12 +28,19 @@
  *                     with a panel to go between the three of them and to
  *                     see each from far off, close, and face to face
  *
- * AND THE WALK (2026-12-24, walk.js):
+ * THE WALK IS THE GAME (Steve, 2026-12-24: "we're good to replace the
+ * preview camp fire game with the new walk game play"), so the page's own
+ * address is the walk (walk.js), and these go with it:
  *
- *   ?walk             get up from the fire, light the five lanterns out in
- *                     the trees, and come back. `&seed=` is where they stand
- *   ?walk&lanterns=3  the same, going on from that many already lit
- *   ?board&walk       the sound board, with the walk's own voices first
+ *   ?lanterns=3       going on from that many already lit
+ *   ?seed=            where they stand
+ *   ?board            the sound board, with the walk's own voices first
+ *
+ *   ?seated           THE GAME BEFORE IT, played from the seat, until it is
+ *                     taken out. EVERYTHING ELSE BELOW IS THAT ONE'S, and
+ *                     does nothing to the walk but `?yaw=` and the like. The
+ *                     proof's frames and the three figures are staged in its
+ *                     camp, and need no asking.
  *
  * AND THE LISTEN PROOF'S (TASKS N2):
  *
@@ -154,7 +161,7 @@ export function isQaHost(location = (typeof window !== 'undefined' ? window.loca
 /** Nothing asked for: the page as a visitor gets it. `proof` is an index
  *  into the config's frames, or null. Angles are degrees, or null. */
 export const NO_QA = Object.freeze({
-    proof: null, figure: null, walk: false, lanterns: 0, yaw: null, pitch: null, fuel: null, brightness: null,
+    proof: null, figure: null, walk: true, lanterns: 0, yaw: null, pitch: null, fuel: null, brightness: null,
     torch: true, fill: true, shadows: true, stats: false, board: false, listen: null,
     // The night's seed, and whether the lesson is given (TASKS N3).
     seed: null, lesson: true,
@@ -240,7 +247,8 @@ export function qaOptions(search, config) {
     if (proof !== null && Number.isInteger(proof) && proof >= 1 && proof <= config.qa.proof.length) out.proof = proof - 1;
     const figure = numberOf(params.get('figure'));
     if (figure === 1 || figure === 2 || figure === 3) out.figure = figure - 1;
-    out.walk = params.has('walk');
+    // (A frame held for a look, and the figures', are of the seat's camp.)
+    out.walk = !params.has('seated') && out.proof === null && out.figure === null;
     const lit = Number(params.get('lanterns'));
     if (Number.isInteger(lit) && lit > 0 && lit <= 5) out.lanterns = lit;
     const yaw = numberOf(params.get('yaw'));

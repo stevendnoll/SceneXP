@@ -874,6 +874,18 @@ describe('NOTHING IS LOUD (PRD 8.4)', () => {
         }
     }, 30000);
 
+    test('THE VISITOR\'S OWN STEP ON THE WALK is heard over the wind, and is well under a figure\'s close by, so theirs is still the one that is listened for', async () => {
+        const { OWN_STEP, FOOTFALLS, STEP } = await import('../www/nightmare/js/footfall.js');
+        const spec = OWN_STEP.mine;
+        const cries = createCries(FOOTFALLS);
+        const own = loudnessOfCry(spec, cries, STEP.takes, { gain: 1 + spec.vary.level });
+        expect(dB(own, full)).toBeLessThan(0);
+        expect(own).toBeGreaterThan(heardWind(B.wind.calm, 1));
+        expect(dB(loudnessOf(S.voices.stepNear).fast, own)).toBeGreaterThan(5);
+        // And a phone's small speaker has most of it.
+        expect(loudnessOfCry(spec, cries, STEP.takes, { gain: 1 + spec.vary.level, lo: 500 }) / own).toBeGreaterThan(0.5);
+    });
+
     test('the fire is the loudest thing that is always there', () => {
         expect(dB(heardWind(B.wind.calm, 1), full)).toBeLessThan(-8);
         // The insects are two pulsed tones, heard at well under the fire.

@@ -68,11 +68,14 @@ describe('the voices on it', () => {
         }
     });
 
-    test('AND EVERY ONE OF THE WALK\'S, on a board that asks for them (`?board&walk`, 2026-12-24)', async () => {
+    test('AND EVERY ONE OF THE WALK\'S, on a board that asks for them (`?board`, 2026-12-24)', async () => {
         const { VOICES } = await import('../www/nightmare/js/walkvoices.js');
-        expect(B.WALKED.map((row) => row.voice).sort()).toEqual(Object.keys(VOICES).sort());
+        const { OWN_STEP } = await import('../www/nightmare/js/footfall.js');
+        const own = Object.keys(OWN_STEP);
+        expect(B.WALKED.map((row) => row.voice).sort()).toEqual([...Object.keys(VOICES), ...own].sort());
+        for (const row of B.WALKED.filter(({ voice }) => own.includes(voice))) expect(row.ranges).toEqual([0]);
         // (Each at the height of a face, whichever list it is on.)
-        for (const row of B.WALKED) expect(B.boardSpot(row.voice, 0, row.ranges[0])[1]).toBe(1.5);
+        for (const row of B.WALKED.filter(({ voice }) => !own.includes(voice))) expect(B.boardSpot(row.voice, 0, row.ranges[0])[1]).toBe(1.5);
     });
 
     test('what is in the visitor\'s own hand, or chest, has no side', () => {

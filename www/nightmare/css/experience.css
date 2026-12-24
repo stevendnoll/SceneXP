@@ -456,6 +456,11 @@
     padding: 0.5rem 0.7rem;
 }
 
+/* WHAT IS THE SEATED GAME'S AND NOT THE WALK'S, in the settings they share. */
+.is-walk .nm-seated {
+    display: none;
+}
+
 /* ---- What can be chosen, under the button ---------------------------------------
    Two rows, each one of three: the night, and how to listen. Each is a
    group of real radio buttons with its name drawn over it, so the arrow

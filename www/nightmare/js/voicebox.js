@@ -202,31 +202,36 @@ export function sing(cry, seed) {
  *               nothing on a card and a stumble in the middle of a fright.
  *   next(name)  the samples of the next take of it, made now if need be.
  *   left()      how many are still to be made.
+ * Something that is not a throat says how it is made (`make`, given a seed
+ * and which take it is) and may want more `takes` (footfall.js).
  */
 export function createCries(cries, { takes = 2, seed = 71 } = {}) {
     const names = Object.keys(cries);
     const made = new Map(names.map((name) => [name, []]));
     const used = new Map(names.map((name) => [name, 0]));
+    const takesOf = (name) => cries[name].takes || takes;
+    const most = Math.max(...names.map(takesOf));
     const make = (name, take) => {
         const all = made.get(name);
-        if (!all[take]) all[take] = sing(cries[name], seed + names.indexOf(name) * 131 + take * 7919);
+        const own = seed + names.indexOf(name) * 131;
+        if (!all[take]) all[take] = cries[name].make ? cries[name].make(own, take) : sing(cries[name], own + take * 7919);
         return all[take];
     };
     return {
         rate: RATE,
         warm() {
-            for (let take = 0; take < takes; take++) {
-                const name = names.find((one) => !made.get(one)[take]);
+            for (let take = 0; take < most; take++) {
+                const name = names.find((one) => take < takesOf(one) && !made.get(one)[take]);
                 if (name === undefined) continue;
                 make(name, take);
                 return true;
             }
             return false;
         },
-        left: () => names.reduce((sum, name) => sum + takes - made.get(name).filter(Boolean).length, 0),
+        left: () => names.reduce((sum, name) => sum + takesOf(name) - made.get(name).filter(Boolean).length, 0),
         next(name) {
             const take = used.get(name);
-            used.set(name, (take + 1) % takes);
+            used.set(name, (take + 1) % takesOf(name));
             return make(name, take);
         }
     };

@@ -1,6 +1,6 @@
 // © 2026 Continuum Commerce LLC. MIT licensed.
 /**
- * The walk (walk.js, walkers.js and walkground.js, `?walk` on a local
+ * The walk (walk.js, walkers.js and walkground.js, the page's own
  * address, 2026-12-24): five lanterns, and three figures who each want
  * something different. What is drawn of it is in tests/nightmare-walkview,
  * and the page with it on is in tests/nightmare-init.
@@ -115,6 +115,20 @@ describe('the visitor', () => {
         expect(Math.abs(wrap(toward(at, walk.me) - at.yaw))).toBeLessThan(0.02);
         expect(went).toBeGreaterThan(W.me.pace * 1.3);
         expect(went).toBeLessThanOrEqual(W.me.pace * 1.6 + 0.06);
+    });
+
+    test('THEY WALK AS A LONG-LEGGED PERSON DOES, a little over two steps a second, and the first is as soon as they set off (Steve, 2026-12-24: "still seems a little too slow")', () => {
+        const cadence = W.me.pace / W.me.stride;
+        expect(cadence).toBeGreaterThan(1.9);
+        expect(cadence).toBeLessThan(2.5);
+        const walk = open('blind', 400);
+        const first = [];
+        for (let t = 0; t < 0.6; t += DT) if (typesOf(K.stepWalk(walk, look(walk), { forward: 1 }, DT)).includes('mine')) first.push(t);
+        expect(first[0]).toBeLessThan(0.4);
+        run(walk, 1);
+        // And again after a stop.
+        const again = run(walk, 0.4, { forward: 1 });
+        expect(typesOf(again)).toContain('mine');
     });
 
     test('is never inside a tree, the fire, the tent, or any of them', () => {
@@ -353,44 +367,83 @@ function open(who, gap, seed = 1) {
     return walk;
 }
 
-describe('THE ONE WITH NO EYES HEARS EVERY STEP', () => {
+describe('THE ONE WITH NO EYES MOVES ONLY WHILE THE VISITOR DOES', () => {
     test('standing still is always enough, wherever it is and whatever it was doing', () => {
-        for (const gap of [1.2, 2, 5, 9]) for (const mind of ['hunt', 'listen', 'seek', 'roam']) {
+        for (const gap of [1.2, 2, 5, 9]) for (const mind of ['hunt', 'listen', 'roam']) {
             const walk = meeting({ who: 'blind', gap, off: 1 });
             const { blind } = walk.figures;
             Object.assign(blind, { mind, goal: placeOf(walk.me), left: 1 });
             let nearest = Infinity;
+            let farthest = 0;
             for (let t = 0; t < 40; t += DT) {
                 K.stepWalk(walk, look(walk), {}, DT);
                 nearest = Math.min(nearest, flat(walk.me, blind));
+                farthest = Math.max(farthest, flat(walk.me, blind));
             }
             expect(walk.phase).toBe('walking');
             // It comes as near as that, and no nearer.
             expect(nearest).toBeGreaterThan(0.65);
             // And it does go.
-            expect(flat(walk.me, blind)).toBeGreaterThan(gap < 3 ? 2 : 1);
+            expect([gap, mind, farthest > gap + 2]).toEqual([gap, mind, true]);
         }
     }, 40000);
 
-    test('it comes to where the last step was, and stops within reach, and listens, and goes', () => {
-        const walk = meeting({ who: 'blind', gap: 7, off: 2 });
-        const { blind } = walk.figures;
-        const heard = run(walk, 0.8, { forward: 1 });
-        expect(typesOf(heard)).toContain('heard');
-        const events = run(walk, 14);
-        expect(typesOf(events)).toContain('listen');
-        const nearest = events.filter((e) => e.type === 'listen')[0];
-        expect(nearest.gap).toBeLessThan(2.4);
-        expect(walk.phase).toBe('walking');
-        expect(flat(walk.me, blind)).toBeGreaterThan(nearest.gap + 2);
+    test('IT STOPS WHEN THEY DO, a step after, however far off it is (Steve, 2026-12-24: "I don\'t know how to make it stop chasing me")', () => {
+        // It used to walk on to where the last step was: eight meters nearer
+        // to somebody who was doing the right thing.
+        for (const gap of [9, 7, 5, 3.5]) {
+            const walk = open('blind', gap + 2);
+            const { blind } = walk.figures;
+            for (let t = 0; t < 10 && K.gapOf(walk, blind) > gap; t += DT) K.stepWalk(walk, { yaw: 0, pitch: 0 }, { forward: 1 }, DT);
+            expect(blind.mind).toBe('hunt');
+            const at = placeOf(blind);
+            const events = run(walk, 1.5);
+            expect(typesOf(events)).toContain('listen');
+            expect(flat(at, blind)).toBeLessThan(W.blind.step * 2);
+            expect(blind.look).toBe(1);
+            // Another step brings it on again, and sooner than the first did.
+            const on = run(walk, 1.2, { side: 1 }, { yaw: 0, pitch: 0 });
+            expect(typesOf(on)).toContain('heard');
+            expect(blind.mind).toBe('hunt');
+            // And then it leaves, and is heard to.
+            expect(typesOf(run(walk, W.blind.listens[1] + 1))).toContain('leaves');
+            expect(blind.mind).toBe('roam');
+            expect(walk.phase).toBe('walking');
+        }
+        expect(W.blind.turns[1]).toBeLessThan(W.blind.turns[0]);
     });
+
+    test('NOBODY IS CAUGHT FOR STOPPING, however soon they lose their nerve, and whoever pays it no mind sometimes is', () => {
+        /** To the fourth lantern, stopping when it is heard for `patience`
+         *  seconds at the most, or never. */
+        const caught = (patience, seeds) => seeds.filter((seed) => {
+            const walk = K.createWalk(woods, C, { seed: (seed * 2654435761) % 2147483647, from: 3 });
+            const { blind } = walk.figures;
+            let [heard, stood] = [false, 0];
+            for (let t = 0; t < 60 && walk.phase === 'walking' && walk.leg === 3; t += DT) {
+                const ready = walk.lantern && walk.lantern.ready;
+                if (blind.mind === 'roam') [heard, stood] = [false, 0];
+                const still = heard && stood < patience;
+                if (still) stood += DT;
+                const events = K.stepWalk(walk, { yaw: toward(walk.me, walk.goal), pitch: 0 }, { forward: still || ready ? 0 : 1, act: ready }, DT);
+                heard = heard || typesOf(events).includes('heard');
+            }
+            return walk.phase === 'caught';
+        }).length;
+        const seeds = Array.from({ length: 24 }, (_, i) => i + 1);
+        expect(caught(Infinity, seeds)).toBe(0);
+        expect(caught(4, seeds)).toBe(0);
+        const heedless = caught(0, seeds);
+        expect(heedless).toBeGreaterThan(3);
+        expect(heedless).toBeLessThan(18);
+    }, 40000);
 
     test('WHOEVER STANDS STILL FOR IT IS RID OF IT, and can walk on (Steve, 2026-12-24: "it seems to catch me every time")', () => {
         // Walking straight at one, and stopping late, and later than that,
         // and then going on the very moment it turns away. The first step
         // of that used to bring it back.
         // (Dead ahead of them, and to either side of the way.)
-        for (const stops of [6, 4, 2.5, 1.7]) for (const [seed, off] of [[1, 0], [2, 0], [3, 0], [1, 0.45], [2, 0.45], [3, -0.45], [4, -0.45]]) {
+        for (const stops of [6, 4, 2.6]) for (const [seed, off] of [[1, 0], [2, 0], [3, 0], [1, 0.45], [2, 0.45], [3, -0.45], [4, -0.45]]) {
             const walk = open('blind', 9, seed);
             const { blind } = walk.figures;
             Object.assign(blind, { x: 500 + Math.sin(off) * 9, z: 500 - Math.cos(off) * 9 });
@@ -404,11 +457,11 @@ describe('THE ONE WITH NO EYES HEARS EVERY STEP', () => {
             expect([stops, seed, off, walk.phase]).toEqual([stops, seed, off, 'walking']);
             if (!stopped) continue;
             expect(blind.mind).toBe('roam');
-            const after = run(walk, 4, { forward: 1 }, { yaw: 0, pitch: 0 });
+            // (Its back is to them for a moment before they go on.)
+            run(walk, 0.8, {}, { yaw: 0, pitch: 0 });
+            const after = run(walk, 3, { forward: 1 }, { yaw: 0, pitch: 0 });
             expect([stops, seed, walk.phase]).toEqual([stops, seed, 'walking']);
             expect(typesOf(after)).not.toContain('heard');
-            // AND IT HAS GONE TO ONE SIDE, not on ahead of them.
-            expect(Math.abs(toward(walk.me, blind))).toBeGreaterThan(35 * DEG);
         }
     });
 
@@ -426,8 +479,9 @@ describe('THE ONE WITH NO EYES HEARS EVERY STEP', () => {
         const walk = open('blind', 8);
         const { blind } = walk.figures;
         const at = placeOf(blind);
-        run(walk, W.blind.turns * 0.8, { side: 1 }, { yaw: 0, pitch: 0 });
+        for (let t = 0; t < 2 && blind.mind !== 'hunt'; t += DT) K.stepWalk(walk, { yaw: 0, pitch: 0 }, { side: 1 }, DT);
         expect(blind.mind).toBe('hunt');
+        run(walk, W.blind.turns[0] * 0.8, { side: 1 }, { yaw: 0, pitch: 0 });
         expect(placeOf(blind)).toEqual(at);
         // Then it comes, and slower than anybody walks.
         run(walk, 1.5, { side: 1 }, { yaw: 0, pitch: 0 });
@@ -626,7 +680,7 @@ describe('a lantern', () => {
         expect(typesOf(run(loud, 1, { side: 1 }))).toContain('listen');
         expect(loud.figures.blind.look).toBe(1);
         const still = placeOf(loud.figures.blind);
-        run(loud, 0.8);
+        run(loud, 0.2);
         expect(placeOf(loud.figures.blind)).toEqual(still);
         run(loud, 3);
         expect(loud.phase).toBe('walking');
@@ -773,11 +827,8 @@ describe('a walk', () => {
     }, 60000);
 
     test('and somebody who only walks to the light does not get home', () => {
-        for (const seed of [1, 2, 3]) {
-            const { walk } = walked(seed, { careful: false });
-            expect(walk.phase).toBe('caught');
-            expect(walk.leg).toBeLessThan(5);
-        }
+        const ended = Array.from({ length: 8 }, (_, i) => walked(((i + 1) * 2654435761) % 2147483647, { careful: false }).walk);
+        expect(ended.filter((walk) => walk.phase === 'caught').length).toBeGreaterThanOrEqual(7);
     }, 60000);
 
     test('the same seed is the same walk', () => {

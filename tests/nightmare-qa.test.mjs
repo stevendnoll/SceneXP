@@ -63,7 +63,7 @@ describe('what an address asks for', () => {
         expect(Q.qaOptions('', C)).toEqual(Q.NO_QA);
         expect(Q.qaOptions('?utm_source=x&proof=&yaw=abc&fuel=lots', C)).toEqual(Q.NO_QA);
         expect(Q.NO_QA).toEqual({
-            proof: null, figure: null, walk: false, lanterns: 0, yaw: null, pitch: null, fuel: null, brightness: null,
+            proof: null, figure: null, walk: true, lanterns: 0, yaw: null, pitch: null, fuel: null, brightness: null,
             torch: true, fill: true, shadows: true, stats: false, board: false, listen: null, seed: null, lesson: true,
             level: null, clock: null,
             // Everything a visitor can do about them is on, and no ending
@@ -102,12 +102,12 @@ describe('what an address asks for', () => {
         for (const bad of ['0', '4', '1.5', 'two', '']) expect(Q.qaOptions(`?figure=${bad}`, C).figure).toBe(null);
     });
 
-    test('the walk, by its name alone (2026-12-24)', () => {
-        expect(Q.qaOptions('?walk', C).walk).toBe(true);
-        expect(Q.qaOptions('?walk&seed=4', C)).toMatchObject({ walk: true, seed: 4 });
+    test('THE WALK, unless the game before it is asked for, or a frame staged in its camp (2026-12-24)', () => {
+        for (const search of ['', '?walk', '?board', '?stats&seed=4']) expect(Q.qaOptions(search, C).walk).toBe(true);
+        for (const search of ['?seated', '?seated&board', '?proof=2', '?figure=1']) expect(Q.qaOptions(search, C).walk).toBe(false);
         // And how many lanterns to begin with, of the five.
-        expect(Q.qaOptions('?walk&lanterns=3', C)).toMatchObject({ walk: true, lanterns: 3 });
-        for (const bad of ['0', '6', '-1', '2.5', 'two', '']) expect(Q.qaOptions(`?walk&lanterns=${bad}`, C).lanterns).toBe(0);
+        expect(Q.qaOptions('?lanterns=3', C)).toMatchObject({ walk: true, lanterns: 3 });
+        for (const bad of ['0', '6', '-1', '2.5', 'two', '']) expect(Q.qaOptions(`?lanterns=${bad}`, C).lanterns).toBe(0);
     });
 
     test('the view, the fire and the switches', () => {

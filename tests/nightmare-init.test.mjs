@@ -28,6 +28,7 @@ const PAGE = new URL('../www/nightmare/index.html', import.meta.url);
 const BASE = 'https://www.scenexp.com/nightmare/';
 
 const { NIGHTMARE_CONFIG: CONFIG } = await import('../www/nightmare/js/config.js');
+const { WALK } = await import('../www/nightmare/js/walkground.js');
 
 const DEG = Math.PI / 180;
 
@@ -49,12 +50,15 @@ describe('main.js, booted without a browser', () => {
 
     /** Boot the page. `hostname` and `search` are its address. `lockable`
      *  gives the canvas a mouse to hand over, and counts the asks. */
-    async function boot({ hostname = 'www.scenexp.com', search = '', touch = false, webgl = true, still = false, lockable = false } = {}) {
+    async function boot({ hostname = 'www.scenexp.com', search = '', touch = false, webgl = true, still = false, lockable = false, seated = false } = {}) {
         installThree();
         dom = installDom();
         // A recording AudioContext, so a test can say none was ever made.
         dom.audio = installFakeAudio(dom.windowStub);
-        Object.assign(dom.windowStub.location, { hostname, search });
+        // `seated` is the game from the seat, which a local address may still
+        // ask for. Everybody else gets the walk (Steve, 2026-12-24).
+        if (seated) Object.assign(dom.windowStub.location, { hostname: 'localhost', search: `${search}${search ? '&' : '?'}seated` });
+        else Object.assign(dom.windowStub.location, { hostname, search });
         dom.windowStub.matchMedia = (media) => ({
             media,
             matches: (touch && /coarse/.test(media)) || (still && /reduced-motion/.test(media))
@@ -65,6 +69,8 @@ describe('main.js, booted without a browser', () => {
         jest.resetModules();
         main = await import('../www/nightmare/js/main.js');
         await flushAsync(40);
+        // (The walk's figures are made as the page starts: a real moment.)
+        for (let i = 0; webgl && i < 800 && main.getState().phase === 'loading'; i++) await new Promise((go) => { setImmediate(go); });
         return main;
     }
     const key = (type, code) => fire(dom.documentStub, type, { code, target: dom.documentStub.body });
@@ -107,7 +113,7 @@ describe('main.js, booted without a browser', () => {
     };
 
     test('it loads, puts the loading screen away, and opens on the welcome, over the camp in the last light', async () => {
-        await boot();
+        await boot({ seated: true });
         const state = main.getState();
         expect(state.phase).toBe('welcome');
         expect(dom.el('loading-screen').classList.contains('hidden')).toBe(true);
@@ -155,7 +161,7 @@ describe('main.js, booted without a browser', () => {
     });
 
     test('NOBODY IS OUT THERE AS A NIGHT BEGINS: not behind the card, and not at dusk', async () => {
-        await boot();
+        await boot({ seated: true });
         beginSilent();
         const night = main.getState().night;
         expect(night.figures).toEqual([]);
@@ -168,7 +174,7 @@ describe('main.js, booted without a browser', () => {
     });
 
     test('behind the card the view does not turn, the night has not begun, and nothing is said', async () => {
-        await boot();
+        await boot({ seated: true });
         const before = main.getState().view;
         key('keydown', 'ArrowRight');
         key('keydown', 'Escape');
@@ -181,7 +187,7 @@ describe('main.js, booted without a browser', () => {
     });
 
     test('it ticks: the fire shimmers and time goes by', async () => {
-        await boot();
+        await boot({ seated: true });
         const before = main.getState().seconds;
         tick(30);
         expect(main.getState().seconds).toBeCloseTo(before + 0.5, 9);
@@ -190,9 +196,9 @@ describe('main.js, booted without a browser', () => {
     });
 
     test('a visitor asking for less motion gets a still fire', async () => {
-        await boot({ still: true });
+        await boot({ still: true, seated: true });
         expect(main.getState().still).toBe(true);
-        await boot();
+        await boot({ seated: true });
         expect(main.getState().still).toBe(false);
     });
 
@@ -200,13 +206,12 @@ describe('main.js, booted without a browser', () => {
         await boot({ search: '?proof=3&shadows=off&fuel=0&stats&yaw=90&play=off&stare=off&ending=lost' });
         const state = main.getState();
         expect(state.proof).toBe(null);
-        expect(state.phase).toBe('welcome');
+        expect(state.walk).toMatchObject({ phase: 'card', leg: 0, card: true });
         // Everything a visitor can do is on: none of that is theirs to
         // turn off.
         expect(state.play).toEqual(CONFIG.play);
         expect(state.shadows).toBe(true);
-        expect(state.frame.fuel).toBe(CONFIG.fuel.start);
-        expect(state.view.yaw).toBeCloseTo(CONFIG.qa.home.yaw * DEG, 12);
+        expect(Math.abs(state.view.yaw)).toBeLessThan(0.5);
         tick(60);
         expect(main.getState().stats).toBe(null);
     });
@@ -315,10 +320,9 @@ describe('main.js, booted without a browser', () => {
         tick(3);
     }, 60000);
 
-    /** Boot the walk, which takes a real moment to make. */
+    /** Boot the walk, on a local address so that its seed can be named. */
     async function bootWalk(options = {}) {
-        await boot({ hostname: 'localhost', search: '?walk&seed=2', ...options });
-        for (let i = 0; i < 800 && main.getState().phase === 'loading'; i++) await new Promise((go) => { setImmediate(go); });
+        await boot({ hostname: 'localhost', search: '?seed=2', ...options });
         expect(main.getState().phase).toBe('looking');
         const card = dom.documentStub.body.children.find((node) => node.id === 'walk-card');
         const buttons = [];
@@ -327,7 +331,7 @@ describe('main.js, booted without a browser', () => {
         return { card, press: (words) => buttons.find((b) => b.textContent === words).click(), walk: () => main.getState().walk };
     }
 
-    test('THE WALK, on a local address: a card, then W walks, Escape stops it, and it goes on (2026-12-24)', async () => {
+    test('THE WALK IS THE GAME: a card, then W walks, Escape stops it, and it goes on (2026-12-24)', async () => {
         const { card, press, walk } = await bootWalk();
         expect(card.getAttribute('aria-modal')).toBe('true');
         expect(card.classList.contains('hidden')).toBe(false);
@@ -397,8 +401,32 @@ describe('main.js, booted without a browser', () => {
     /** Walk on until something ends it. */
     const until = (walk, seconds) => { for (let i = 0; i < seconds * 20 && walk().phase === 'playing'; i++) tick(1, 1 / 20); };
 
+    test('STOPPING FOR THE ONE WITH NO EYES IS SEEN TO WORK: they are told it has stopped, then that they can walk on, and they can (Steve, 2026-12-24: "I don\'t know how to make it stop chasing me")', async () => {
+        const { press, walk } = await bootWalk({ search: '?lanterns=3&seed=2' });
+        press('Begin');
+        key('keydown', 'KeyW');
+        for (let i = 0; i < 1200 && walk().prompt !== 'Stand still. It moves only when you do.'; i++) tick(1, 1 / 20);
+        expect(walk()).toMatchObject({ phase: 'playing', prompt: 'Stand still. It moves only when you do.' });
+        // They do as they are told, for as long as it takes to be told more.
+        key('keyup', 'KeyW');
+        const said = [];
+        for (let i = 0; i < 400 && said[said.length - 1] !== 'It is leaving. You can walk on.'; i++) {
+            tick(1, 1 / 20);
+            if (walk().prompt && walk().prompt !== said[said.length - 1]) said.push(walk().prompt);
+        }
+        const stayed = said.indexOf('It has stopped. Stay still until it leaves.');
+        expect(stayed).toBeGreaterThanOrEqual(0);
+        expect(said[said.length - 1]).toBe('It is leaving. You can walk on.');
+        expect(said.length - 1).toBeGreaterThan(stayed);
+        // AND THEN IT IS TRUE: ten steps on, it has not got them.
+        key('keydown', 'KeyW');
+        until(walk, 4);
+        expect(walk().phase).toBe('playing');
+        key('keyup', 'KeyW');
+    }, 60000);
+
     test('TO BE CAUGHT COSTS THE WAY FROM THE LAST LANTERN: they are told whose rule it was, and go on from there, or begin again', async () => {
-        const { card, press, walk } = await bootWalk({ search: '?walk&lanterns=3&seed=2' });
+        const { card, press, walk } = await bootWalk({ search: '?lanterns=3&seed=2' });
         const words = () => {
             const all = [];
             const read = (node) => { all.push(node.textContent || ''); (node.children || []).forEach(read); };
@@ -417,7 +445,7 @@ describe('main.js, booted without a browser', () => {
             tick(1, 1 / 20);
             said.add(walk().prompt);
         }
-        expect([...said]).toContain('Light does not stop this one. Stand still.');
+        expect([...said]).toContain('Stand still. It moves only when you do.');
         expect(walk()).toMatchObject({ walk: 'caught', by: 'blind', leg: 3 });
         tick(80, 1 / 20);
         expect(walk().phase).toBe('over');
@@ -434,12 +462,12 @@ describe('main.js, booted without a browser', () => {
     }, 60000);
 
     test('HOME IS NOT THE END OF IT: they are told to look behind them, and the card waits until they have', async () => {
-        const { card, press, walk } = await bootWalk({ search: '?walk&lanterns=5&seed=23' });
+        const { card, press, walk } = await bootWalk({ search: '?lanterns=5&seed=23' });
         press('Begin');
         const from = main.getState().view.yaw;
         // The flashlight well to one side of the way, and walk crabwise.
         key('keydown', 'ArrowRight');
-        for (let i = 0; i < 200 && main.getState().view.yaw - from < 0.7; i++) tick(1, 1 / 60);
+        for (let i = 0; i < 200 && main.getState().view.yaw - from < Math.atan(WALK.me.side) + 0.025; i++) tick(1, 1 / 60);
         key('keyup', 'ArrowRight');
         key('keydown', 'KeyW');
         key('keydown', 'KeyA');
@@ -482,15 +510,15 @@ describe('main.js, booted without a browser', () => {
         expect(Math.hypot(walk().me.x - rest.x, walk().me.z - rest.z)).toBeLessThan(0.02);
     }, 60000);
 
-    test('THE WALK\'S OWN VOICES ARE ON THE SOUND BOARD, for whoever asks for both, and there is no walk behind it', async () => {
-        await boot({ hostname: 'localhost', search: '?board&walk' });
+    test('THE WALK\'S OWN VOICES ARE ON THE SOUND BOARD, with no walk behind it, and the seated game\'s board has only its own', async () => {
+        await boot({ hostname: 'localhost', search: '?board' });
         for (let i = 0; i < 400 && main.getState().phase === 'loading'; i++) await new Promise((go) => { setImmediate(go); });
         expect(main.getState().walk).toBe(null);
         const names = [];
         const read = (node) => { names.push(node.textContent || ''); (node.children || []).forEach(read); };
         read(boardPanel());
-        for (const voice of ['gasp', 'giggle', 'croak', 'bellow', 'sting']) expect(names).toContain(voice);
-        await boot({ hostname: 'localhost', search: '?board' });
+        for (const voice of ['gasp', 'giggle', 'croak', 'bellow', 'sting', 'mine']) expect(names).toContain(voice);
+        await boot({ seated: true, search: '?board' });
         for (let i = 0; i < 400 && main.getState().phase === 'loading'; i++) await new Promise((go) => { setImmediate(go); });
         names.length = 0;
         read(boardPanel());
@@ -498,35 +526,98 @@ describe('main.js, booted without a browser', () => {
         expect(names).toContain('sting');
     }, 60000);
 
-    test('nobody else is given it', async () => {
-        await boot({ search: '?walk' });
+    /** The walk's card, and what is on it. */
+    const walkCard = () => dom.documentStub.body.children.find((node) => node.id === 'walk-card') || null;
+    const within = (node, tag) => (node.children || []).flatMap((child) => [...(child.tagName === tag ? [child] : []), ...within(child, tag)]);
+
+    test('EVERY VISITOR GETS THE WALK (Steve, 2026-12-24), and the game before it is not theirs to ask for', async () => {
+        for (const search of ['', '?seated', '?figure=2&board']) {
+            await boot({ search });
+            expect(main.getState().walk).toMatchObject({ phase: 'card', leg: 0, card: true });
+            expect(walkCard().classList.contains('hidden')).toBe(false);
+            // Nothing of the seated game is over it, or behind it.
+            expect(main.getState().card).toBe(null);
+            expect(main.getState().night).toBe(null);
+            expect(main.getState().figures).toBe(0);
+            expect(boardPanel()).toBe(null);
+            expect(dom.documentStub.body.children.some((node) => node.id === 'stranger-panel')).toBe(false);
+            expect(dom.documentStub.body.classList.contains('is-walk')).toBe(true);
+            expect(dom.el('load-status').textContent).toBe('Ready');
+        }
+        // On a local address it is, and nothing of the walk is with it.
+        await boot({ seated: true });
         expect(main.getState().walk).toBe(null);
         expect(main.getState().phase).toBe('welcome');
-        expect(dom.documentStub.body.children.some((node) => node.id === 'walk-card')).toBe(false);
-    });
+        expect(walkCard()).toBe(null);
+        expect(dom.documentStub.body.classList.contains('is-walk')).toBe(false);
+    }, 60000);
 
-    test('and a visitor to the site who asks for one has the welcome card, as anybody does', async () => {
-        await boot({ search: '?figure=2' });
-        expect(main.getState().phase).toBe('welcome');
-        expect(dom.documentStub.body.children.some((node) => node.id === 'stranger-panel')).toBe(false);
-    });
+    test('a visitor\'s address cannot light the lanterns for them, or name the walk they get, and a local one can', async () => {
+        await boot({ search: '?lanterns=4&seed=2&fuel=0&torch=off' });
+        expect(main.getState().walk).toMatchObject({ leg: 0, torch: { on: true } });
+        within(walkCard(), 'BUTTON').find((b) => b.textContent === 'Begin').click();
+        expect(main.getState().walk).toMatchObject({ phase: 'playing', leg: 0 });
+        await boot({ hostname: 'localhost', search: '?lanterns=4&seed=2' });
+        within(walkCard(), 'BUTTON').find((b) => b.textContent === 'Begin').click();
+        expect(main.getState().walk).toMatchObject({ phase: 'playing', leg: 4 });
+    }, 60000);
 
-    test('A VISITOR HEARS NOTHING UNTIL THEY BEGIN: no audio context behind the card, and none at all for a night begun with the sound off', async () => {
+    test('HOW TO PLAY, THE SETTINGS AND THE WAY HOME are on its card, before it begins and while it is stopped, and each goes back to it', async () => {
+        const { card, press, walk } = await bootWalk();
+        const hidden = (id) => dom.el(id).classList.contains('hidden');
+        const [home] = within(card, 'A');
+        expect(home.textContent).toBe('Back to SceneXP');
+        expect(home.getAttribute('href')).toBe(CONFIG.site.home.path);
+        const both = () => {
+            for (const [words, id, done] of [['How to play', 'walk-help-card', 'walk-help-done-btn'], ['Settings', 'settings-card', 'settings-done-btn']]) {
+                press(words);
+                expect([id, hidden(id), card.classList.contains('hidden')]).toEqual([id, false, true]);
+                expect(dom.el(done).focused).toBe(true);
+                // Done goes back to it, and so does Escape.
+                if (id === 'settings-card') key('keydown', 'Escape');
+                else dom.el(done).click();
+                expect([id, hidden(id), card.classList.contains('hidden')]).toEqual([id, true, false]);
+                expect(within(card, 'BUTTON').find((b) => b.textContent === words).focused).toBe(true);
+            }
+        };
+        both();
+        press('Begin');
+        key('keydown', 'Escape');
+        expect(walk().phase).toBe('paused');
+        both();
+        expect(walk().phase).toBe('paused');
+        // WHAT IS SET THERE IS SET: how bright it is, judged with the card
+        // out of the way, and kept.
+        press('Settings');
+        dom.el('brightness').value = '1.5';
+        fire(dom.el('brightness'), 'input');
+        expect(dom.el('settings-card').classList.contains('is-checking')).toBe(true);
+        fire(dom.el('brightness'), 'change');
+        expect(main.getState().settings.brightness).toBe(1.5);
+        jest.advanceTimersByTime(1500);
+        expect(dom.el('settings-card').classList.contains('is-checking')).toBe(false);
+        dom.el('settings-done-btn').click();
+        press('Resume');
+        expect(walk().phase).toBe('playing');
+    }, 60000);
+
+    test('A VISITOR HEARS NOTHING UNTIL THEY BEGIN: no audio context behind the card, and none at all for a walk begun with the sound off', async () => {
         await boot({ search: '?board&listen=headphones' });
         key('keydown', 'ArrowRight');
         tick(120);
         expect(dom.audio.contexts).toHaveLength(0);
-        beginSilent();
-        key('keydown', 'ArrowRight');
+        const off = within(walkCard(), 'INPUT').find((input) => input.value === 'none');
+        off.checked = true;
+        fire(off, 'change');
+        within(walkCard(), 'BUTTON').find((b) => b.textContent === 'Begin').click();
+        key('keydown', 'KeyW');
         tick(240);
-        expect(main.getState().phase).toBe('playing');
+        expect(main.getState().walk.phase).toBe('playing');
         expect(dom.audio.contexts).toHaveLength(0);
         expect(main.getState().sound).toMatchObject({ mode: 'none', on: false, built: false, level: 0 });
-        // And the board is not theirs to ask for: no panel, and the card
-        // they came for is still what they met.
         expect(boardPanel()).toBe(null);
         expect(main.getState().board.on).toBe(false);
-    });
+    }, 60000);
 
     test('a visitor is never sent the sound board: the page and the scene name it nowhere but the one import', async () => {
         const html = await readFile(PAGE, 'utf8');
@@ -747,7 +838,7 @@ describe('the page', () => {
 
     test('the build\'s list of modules names everything main.js imports', () => {
         const block = html.slice(html.indexOf('BEGIN generated modulepreload'), html.indexOf('END generated modulepreload'));
-        for (const name of ['main', 'config', 'woods', 'light', 'stage', 'woodsview', 'watcherview', 'fireview', 'carving', 'qa', 'look', 'air', 'airview', 'audio', 'sound', 'night', 'fire', 'watchers', 'lesson', 'cues', 'hud', 'store', 'ending']) {
+        for (const name of ['main', 'config', 'woods', 'light', 'stage', 'woodsview', 'watcherview', 'fireview', 'carving', 'qa', 'look', 'air', 'airview', 'audio', 'sound', 'night', 'fire', 'watchers', 'lesson', 'cues', 'hud', 'store', 'ending', 'walkplay', 'walk', 'walkers', 'walkground', 'walkview', 'walkvoices', 'voicebox', 'footfall', 'bark']) {
             expect(block).toContain(`js/${name}.min.js`);
         }
         // And the shared part the end card's Share button is.
@@ -1020,7 +1111,7 @@ describe('the page', () => {
         for (const button of card.match(/<button[^>]*>/g)) expect(button).toContain('type="button"');
         // Every control has its name, said in words.
         expect(card).toMatch(/<label for="look-speed" class="nm-label">Look speed<\/label>/);
-        const checks = [...card.matchAll(/<label class="nm-check"><input id="([\w-]+)" type="checkbox"( checked)?><span>([^<]+)<\/span><\/label>/g)].map((m) => [m[1], Boolean(m[2]), m[3]]);
+        const checks = [...card.matchAll(/<label class="nm-check(?: nm-seated)?"><input id="([\w-]+)" type="checkbox"( checked)?><span>([^<]+)<\/span><\/label>/g)].map((m) => [m[1], Boolean(m[2]), m[3]]);
         expect(checks).toEqual([
             ['invert-look', false, 'Invert looking up and down'],
             ['show-cues', true, 'Show sounds on screen'],
@@ -1283,6 +1374,20 @@ describe('the page', () => {
         expect(read).not.toMatch(/being built|found this one early|when it is done|in the meantime|early look/i);
         // The comments are where it is still said, so the search can find it.
         expect(html).toMatch(/STILL BEING BUILT/);
+    });
+
+    test('HOW TO PLAY THE WALK: a dialog with a name, one way out, each of the three by the one thing it moves for, and every control', () => {
+        const from = html.indexOf('<div id="walk-help-card"');
+        const card = html.slice(from, html.indexOf('<!--', from));
+        expect(card).toMatch(/^<div id="walk-help-card" class="nm-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="walk-help-title" aria-describedby="walk-help-words">/);
+        expect(card.match(/class="nm-primary[ "]/g)).toHaveLength(1);
+        for (const rule of [/wet hair<\/strong> moves only in the dark/, /smiles<\/strong> moves only in the light/, /no eyes<\/strong> moves only when you do. Stand still and it stops/]) expect(card).toMatch(rule);
+        for (const list of ['nm-for-keys', 'nm-for-touch']) {
+            const keys = card.slice(card.indexOf(list), card.indexOf('</dl>', card.indexOf(list)));
+            expect([...keys.matchAll(/<dt>([^<]+)</g)].map((m) => m[1])).toEqual(['Walk', 'Look', 'Light a lantern', 'Look behind', 'Zoom', 'Sound', 'Pause']);
+        }
+        // What the settings hold that is only the seated game's is marked so.
+        for (const id of ['teach-again', 'forget-btn']) expect(html.slice(html.lastIndexOf('nm-seated', html.indexOf(`id="${id}"`)), html.indexOf(`id="${id}"`)).length).toBeLessThan(120);
     });
 
     test('the page\'s own words keep the house style', () => {

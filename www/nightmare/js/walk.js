@@ -3,12 +3,13 @@
  * walk.js - THE WALK (2026-12-24): what happens when a visitor leaves the
  * fire. PURE: no three.js and no DOM.
  *
- * Steve, of the game as it stands: "it just isn't scary. And it still feels
- * kind of boring." It is played sitting down, everything comes to the seat,
- * and every one of them is met the same way. So here the visitor gets up.
+ * Steve, of the game before this one: "it just isn't scary. And it still feels
+ * kind of boring." It was played sitting down, everything came to the seat,
+ * and every one of them was met the same way. So here the visitor gets up.
  * With one lantern and one figure he said "Now that is what I call creepy!",
- * and this is the whole of it. It is at a local address (`?walk`, qa.js), and
- * the game itself is as it was.
+ * and this is the whole of it. IT IS THE GAME NOW ("we're good to replace the
+ * preview camp fire game with the new walk game play"), and the one before it
+ * is at `?seated` on a local address (qa.js).
  *
  * FIVE LANTERNS, most of the way round the camp, and then back to the fire.
  * Only the next one shows, and only once the last is lit. Each is a few
@@ -99,6 +100,9 @@ function stepMe(walk, input, dt) {
     const went = flat(at, me);
     me.x = at.x;
     me.z = at.z;
+    // SOMEBODY SETTING OFF PUTS A FOOT DOWN AT ONCE, and not a whole stride
+    // later.
+    if (l > 0 && me.pace < 0.1) me.gone = Math.max(me.gone, (me.steps + 1 - M.first) * M.stride);
     me.pace = dt > 0 ? went / dt : 0;
     me.gone += went;
     if (me.gone >= (me.steps + 1) * M.stride) {

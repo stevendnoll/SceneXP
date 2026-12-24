@@ -69,7 +69,8 @@ async function boot({ hostname = 'localhost', search = '?seed=47', touch = false
     dom = installDom();
     for (const [name, value] of Object.entries(storage || {})) globalThis.localStorage.setItem(name, value);
     dom.audio = installFakeAudio(dom.windowStub);
-    Object.assign(dom.windowStub.location, { hostname, search });
+    // (The game from the seat, which the walk took the place of on 2026-12-24.)
+    Object.assign(dom.windowStub.location, { hostname, search: `${search}${search ? '&' : '?'}seated` });
     dom.windowStub.matchMedia = (media) => ({ media, matches: (touch && /coarse/.test(media)) || (still && /reduced-motion/.test(media)) });
     dom.asked = 0;
     if (lockable) dom.el('game-canvas').requestPointerLock = () => { dom.asked += 1; };
@@ -224,14 +225,6 @@ describe('beginning', () => {
         beginWith('none');
         expect(dom.asked).toBe(0);
         expect(dom.documentStub.body.classList.contains('is-touch')).toBe(true);
-    });
-
-    test('a visitor\'s address cannot fix the seed or skip the lesson', async () => {
-        await boot({ hostname: 'www.scenexp.com', search: '?seed=47&lesson=off' });
-        beginWith('none');
-        expect(S().night.seed).not.toBe(47);
-        expect(S().night.lesson).toBe(true);
-        expect(S().lesson).toBe('look');
     });
 });
 
@@ -2527,16 +2520,6 @@ describe('HOW A NIGHT ENDS, on the page (TASKS N4)', () => {
         // It is the same share the hour is of the way from ten to six.
         expect(line()).toBeCloseTo(S().night.darkTime / dark, 2);
     });
-
-    test('a visitor\'s address cannot name the hour or the fire: the night is the night', async () => {
-        await boot({ hostname: 'www.scenexp.com', search: '?clock=5:50&fuel=0.05&level=hard' });
-        expect(S().level).toBe('easy');
-        beginWith('none');
-        expect(S().night).toMatchObject({ level: 'easy', fuel: CONFIG.fuel.start });
-        toTheDark();
-        tick();
-        expect(dom.el('clock').textContent).toBe('10:00 p.m.');
-    });
 });
 
 describe('THE THREE NIGHTS, AND WHAT IS KEPT', () => {
@@ -4258,7 +4241,7 @@ describe('THE FRIGHT, ON THE PAGE (2026-12-20): each piece of it at its own loca
     test('AND A VISITOR WITH NO SEED IN THE ADDRESS GETS A NIGHT OF THEIR OWN: two visits are dealt differently', async () => {
         const dealt = [];
         for (let visit = 0; visit < 2; visit++) {
-            await boot({ hostname: 'scenexp.com', search: '', storage: storage() });
+            await boot({ hostname: 'localhost', search: '', storage: storage() });
             beginWith('none');
             until(() => S().night.phase === 'dark', CONFIG.dusk.short + CONFIG.dusk.fall + 3, 'the light went');
             tick(2);

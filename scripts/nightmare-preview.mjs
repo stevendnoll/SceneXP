@@ -93,7 +93,7 @@
  *   stranger-1.png   three nearly human figures to choose between
  *   stranger-2.png   (2026-12-24, stranger.js, `?figure=`): each far off,
  *   stranger-3.png   close, and face to face. `KIND=2` draws only that one
- *   walk.png         the walk (2026-12-24, walk.js, `?walk`), a moment at a
+ *   walk.png         the walk (2026-12-24, walk.js), a moment at a
  *                    time: each of the three far off, near and caught, what
  *                    the lanterns show, two at once, and the end of it.
  *                    MOMENT=2,4 draws only those (from 0), SHEET= names the
