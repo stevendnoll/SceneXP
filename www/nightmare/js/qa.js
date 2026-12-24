@@ -28,10 +28,11 @@
  *                     with a panel to go between the three of them and to
  *                     see each from far off, close, and face to face
  *
- * AND THE WALKING PROTOTYPE (2026-12-24, walk.js):
+ * AND THE WALK (2026-12-24, walk.js):
  *
- *   ?walk             get up from the fire, light one lantern out in the
- *                     trees, and come back. `&seed=` is where she stands
+ *   ?walk             get up from the fire, light the five lanterns out in
+ *                     the trees, and come back. `&seed=` is where they stand
+ *   ?walk&lanterns=3  the same, going on from that many already lit
  *
  * AND THE LISTEN PROOF'S (TASKS N2):
  *
@@ -152,7 +153,7 @@ export function isQaHost(location = (typeof window !== 'undefined' ? window.loca
 /** Nothing asked for: the page as a visitor gets it. `proof` is an index
  *  into the config's frames, or null. Angles are degrees, or null. */
 export const NO_QA = Object.freeze({
-    proof: null, figure: null, walk: false, yaw: null, pitch: null, fuel: null, brightness: null,
+    proof: null, figure: null, walk: false, lanterns: 0, yaw: null, pitch: null, fuel: null, brightness: null,
     torch: true, fill: true, shadows: true, stats: false, board: false, listen: null,
     // The night's seed, and whether the lesson is given (TASKS N3).
     seed: null, lesson: true,
@@ -239,6 +240,8 @@ export function qaOptions(search, config) {
     const figure = numberOf(params.get('figure'));
     if (figure === 1 || figure === 2 || figure === 3) out.figure = figure - 1;
     out.walk = params.has('walk');
+    const lit = Number(params.get('lanterns'));
+    if (Number.isInteger(lit) && lit > 0 && lit <= 5) out.lanterns = lit;
     const yaw = numberOf(params.get('yaw'));
     if (yaw !== null) out.yaw = Math.max(-360, Math.min(360, yaw));
     const pitch = numberOf(params.get('pitch'));

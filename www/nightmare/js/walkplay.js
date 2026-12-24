@@ -1,6 +1,6 @@
 // © 2026 Continuum Commerce LLC. MIT licensed.
 /**
- * walkplay.js - the walking prototype, played (2026-12-24): what is held,
+ * walkplay.js - the walk, played (2026-12-24): what is held,
  * heard and written while walk.js decides what happens and walkview.js draws
  * it. See walk.js for what it is and why.
  *
@@ -18,12 +18,13 @@
  * every sound is given to it by where it is FROM THE VISITOR, and the fire
  * is moved the same way: it dies away behind whoever walks off from it.
  *
- * EVERYTHING HEARD OF HER IS WRITTEN TOO, for a visitor without the sound,
+ * EVERYTHING HEARD OF THEM IS WRITTEN TOO, for a visitor without the sound,
  * if their settings ask for it.
  */
 
-import { createWalk, stepWalk, walkRules, gapOf, dreadOf, WALK } from './walk.min.js';
+import { createWalk, stepWalk, walkRules, gapOf, nearestOf, dreadOf, WALK } from './walk.min.js';
 import { createWalkView } from './walkview.min.js';
+import { createTreeCull } from './walktrees.min.js';
 import { cueOf, earOf, heartOf, nextPop } from './sound.min.js';
 import { keyBelongsElsewhere } from './look.min.js';
 import { screenSpot, fovFor, zoomedFov, aimCamera } from './stage.min.js';
@@ -35,32 +36,50 @@ const DEG = Math.PI / 180;
 const WALK_KEYS = { KeyW: 'ahead', KeyS: 'back', KeyA: 'left', KeyD: 'right' };
 const SOUNDS = [['speakers', 'Speakers'], ['headphones', 'Headphones'], ['none', 'Off']];
 
-/** How being caught goes, in seconds: her face, then no light, then a card. */
+/** How being caught goes, in seconds: a face, then no light, then a card. */
 const CAUGHT = { turn: 0.13, dark: 1.15, card: 2.9, from: 0.62, to: 0.42, dim: 0.13 };
-const HOME = { card: 3.2 };
+/** And how getting home does: when they are told to look round, how long
+ *  they have to look, and how long to wait for somebody who does not. */
+const HOME = { turn: 1.7, look: 3, most: 12 };
 
 export const WORDS = Object.freeze({
     start: {
-        eyebrow: 'A walking prototype', title: 'Leave the fire',
-        premise: 'There is a lantern out in the trees. Walk to it, light it, and come back to the fire. Something is out there with you, and it moves only in the dark.',
+        eyebrow: 'Five lanterns', title: 'Leave the fire',
+        premise: 'Five lanterns hang in the trees around your camp. Light them one at a time, and come back to the fire. Three things are out there, and each has its own rule.',
         note: 'This one is meant to frighten. Expect darkness, sudden loud sounds, and a flashlight that fails.',
-        keys: 'W, A, S and D walk. The mouse or the arrow keys look around. Hold the left button or Space to light the lantern. B looks behind you.',
-        touch: 'Hold Walk to go forward. Drag, or hold a side of the picture, to look around. At the lantern the same button lights it.',
+        keys: 'W, A, S and D walk. The mouse or the arrow keys look around. Hold the left button or Space to light a lantern. B looks behind you.',
+        touch: 'Hold Walk to go forward. Drag, or hold a side of the picture, to look around. At a lantern the same button lights it.',
         button: 'Begin'
     },
     paused: { eyebrow: '', title: 'Paused', premise: 'Everything out there has stopped.', button: 'Resume', other: 'Start over' },
-    caught: { eyebrow: 'One lantern', title: 'She reached you', premise: 'She cannot move while your light is on her. If you hear breathing, turn around.', button: 'Try again' },
-    home: { eyebrow: 'One lantern', title: 'You made it back', button: 'Walk it again' },
-    homeIn: (time) => `The lantern is lit, and you are home. It took ${time}.`,
+    caught: {
+        her: { title: 'She reached you', premise: 'She moves only in the dark. If you hear breathing, turn around and keep your light on her.' },
+        smile: { title: 'The smile reached you', premise: 'It moves only in the light. Turn your flashlight away from it, and walk around it.' },
+        blind: { title: 'It heard you', premise: 'It has no eyes, but it hears every step. Stand still when it is near, and wait for it to go.' }
+    },
+    again: { button: 'Try again', on: 'Go on from the last lantern', other: 'Start over' },
+    home: { eyebrow: 'All five lanterns', title: 'You made it back', button: 'Walk it again' },
+    homeIn: (time, tries) => `They will not come any closer to the fire. It took ${time}${tries > 1 ? `, and ${tries} tries` : ''}.`,
+    count: (n) => (n ? `${n} of 5 lanterns lit` : 'No lanterns lit'),
     walk: 'Walk with W, A, S and D. Look with the mouse or the arrow keys.',
     walkTouch: 'Hold Walk to go forward. Drag to look around.',
     find: (side) => `A small light hangs in the trees, ${side}. Go and light it.`,
-    rule: 'She moves only in the dark. Keep your light on her.',
-    back: 'Now get back to the fire.',
+    next: (n, side) => `${n} of 5 lit. Another light shows, ${side}.`,
+    rules: {
+        her: 'She moves only in the dark. Keep your light on her.',
+        smile: 'That one moves only in the light. Keep your light off it.',
+        blind: 'Something out here has no eyes. It hears your steps. Stand still when it is near.'
+    },
+    dark: 'The lanterns are going out.',
+    back: 'Get back to the fire.',
+    behind: 'Look behind you.',
     ring: { idle: 'Hold to light it', filling: 'Keep holding' },
     captions: {
-        step: 'Footsteps', breath: 'Breathing', found: 'She is there', falter: 'Your flashlight goes out', relit: 'It comes back on',
-        gutter: 'The lantern gutters', fled: 'Something runs', lit: 'The lantern is lit'
+        step: { her: 'Footsteps', smile: 'It is closer', blind: 'Bare feet' },
+        found: { her: 'She is there', smile: 'Somebody is smiling' },
+        breath: 'Breathing', heard: 'It heard you', shown: 'Something walks by', listen: 'It is listening', throat: 'Clicking',
+        falter: 'Your flashlight goes out', relit: 'It comes back on', gutter: 'A lantern goes out', fled: 'Something runs', lit: 'The lantern is lit',
+        watched: 'All three stand where the light ends'
     }
 });
 
@@ -164,20 +183,26 @@ function createCard(doc, { mobile, signal }) {
 
 /**
  * The walk, with a card up and nothing begun. It is handed what the page has
- * built, and `W` its numbers. Returns `{ frame(delta), live(), unlocked(),
+ * built, and `lit` is how many lanterns to begin with. Returns `{ frame(delta), live(), unlocked(),
  * hide(), state() }`: `live` is whether the view is the visitor's, and
  * `unlocked` and `hide` are the mouse having been let go and the tab left.
  */
 export function installWalk({
     doc, stage, woods, woodsView, fireView, emberView, air, audio, hud, look, rules, el, settings,
-    mobile = false, still = false, seed = 1, signal, rng = Math.random
+    mobile = false, still = false, seed = 1, lit = 0, signal, rng = Math.random
 }) {
     const W = WALK;
     const view = createWalkView(stage.scene, { mobile, W });
+    const trees = createTreeCull(woodsView, { mobile });
+    if (signal) signal.addEventListener('abort', () => view.dispose());
     const card = createCard(doc, { mobile, signal });
     const held = { ahead: false, back: false, left: false, right: false };
     let round = 0;
-    let walk = createWalk(woods, rules, { seed, W });
+    const make = (from = 0) => createWalk(woods, rules, { seed: seed + Math.max(0, round - 1), W, from, ready: view.ready });
+    let walk = make();
+    // How long they have been at it, and in how many goes.
+    let spent = 0;
+    let tries = 0;
     // `card` before it begins, then `playing`, `paused`, `ending` and `over`.
     let phase = 'card';
     let t = 0;
@@ -186,7 +211,12 @@ export function installWalk({
     let popAt = 0;
     let beatAt = 0;
     let creakAt = 4;
-    let ruleAt = Infinity;
+    let throatAt = 0;
+    // The rule being told, and whose have been.
+    let rule = { who: null, at: Infinity };
+    const told = new Set();
+    let nextAt = -Infinity;
+    let watchedAt = Infinity;
     let caption = { words: '', left: 0 };
     let stepSaid = -Infinity;
     let sway = { x: 0, y: 0 };
@@ -217,36 +247,86 @@ export function installWalk({
         hud.say(caption.words);
     }
 
+    function teach(who, wait) {
+        if (told.has(who)) return;
+        told.add(who);
+        rule = { who, at: t + wait };
+    }
+    /** A place no farther off than `most` meters, the same way. */
+    function nearer([x, y, z], most) {
+        const k = Math.min(1, most / (Math.hypot(x, z) || 1));
+        return [x * k, y, z * k];
+    }
+
     /** What the moment just gone sounded like. */
     function hear(events) {
         const C = WORDS.captions;
         for (const event of events) {
-            const at = event.x === undefined ? null : from(event.x, event.type === 'breath' ? 1.5 : 0.1, event.z);
+            const high = event.type === 'breath' || event.type === 'listen' || event.type === 'heard' ? 1.5 : 0.1;
+            const at = event.x === undefined ? null : from(event.x, high, event.z);
             switch (event.type) {
-            // THE VISITOR'S OWN STEPS ARE IN THE WAY OF HERS. Standing still
-            // is how to hear her.
+            // THE VISITOR'S OWN STEPS ARE IN THE WAY OF THEIRS. Standing
+            // still is how to hear them.
             case 'mine': say('step', null, { level: 0.42, pitch: 1.12 }); break;
             case 'step':
-                say(event.run ? 'run' : event.gap < 4.5 ? 'stepNear' : 'step', at, { level: event.run ? 1 : 0.9, pitch: 0.86 });
+                if (event.who === 'smile') {
+                    say('stepNear', at, { level: 0.9, pitch: 1.05 });
+                    say('teeth', at, { level: event.run ? 1 : 0.6, after: 0.04 });
+                } else {
+                    say(event.run ? 'run' : event.gap < 4.5 ? 'stepNear' : 'step', at, { level: event.run ? 1 : 0.9, pitch: event.who === 'blind' ? 0.74 : 0.86 });
+                }
                 if (t - stepSaid > 5 && event.gap < 12) {
                     stepSaid = t;
-                    write(C.step, at);
+                    write(C.step[event.who], at);
                 }
                 break;
             case 'breath': say('breath', at, { level: 1 }); write(C.breath, at, 2); break;
+            case 'out':
+                // The other two are learned on sight. This one is to be
+                // heard, and known about, before it hears.
+                if (event.who === 'blind') teach('blind', 1.2);
+                break;
             case 'found':
                 // Nothing at all, far off. It is worse.
                 if (event.gap < 5) say('sting', at, { level: event.gap < 3 ? 1 : 0.6 });
-                if (event.first) ruleAt = t + 2.5;
-                write(C.found, at, 1.6);
+                if (event.who === 'smile') say('teeth', at, { level: 1, after: 0.35 });
+                if (!event.shown) teach(event.who, event.who === 'smile' ? 0.6 : 2.5);
+                write(C.found[event.who], at, 1.6);
+                break;
+            case 'heard':
+                say('throat', at, { level: 1.1, pitch: 1.22 });
+                if (!event.shown && event.gap < 6) say('sting', at, { level: 0.5 });
+                write(event.shown ? C.shown : C.heard, at);
+                break;
+            case 'listen':
+                say('throat', at, { level: 0.9, pitch: 0.88 });
+                if (event.gap < 3) say('breath', at, { level: 0.8, pitch: 0.8, after: 0.9 });
+                if (event.gap < 5) write(C.listen, at);
+                throatAt = t + 2.4;
                 break;
             case 'falter': say('fizz', null); say('click', null, { after: 0.05 }); write(C.falter); break;
-            case 'relit': say('click', null); write(C.relit); break;
-            case 'lit': say('hiss', from(walk.lantern.x, W.lantern.high, walk.lantern.z)); write(C.lit); break;
-            case 'gutter': say('hiss', from(walk.lantern.x, W.lantern.high, walk.lantern.z), { level: 0.8 }); write(C.gutter); break;
+            case 'relit': say('click', null); break;
+            case 'lit':
+                say('click', null);
+                say('hiss', from(event.x, W.lantern.high, event.z));
+                write(C.lit);
+                break;
+            case 'next': nextAt = t; break;
+            case 'gutter':
+                say('hiss', nearer(from(event.x, W.lantern.high, event.z), 5), { level: 0.8 });
+                if (event.count) say('knock', nearer(at, 9), { level: 0.8, pitch: 0.8 });
+                write(C.gutter);
+                break;
             case 'fled':
                 for (let i = 0; i < 6; i++) say('run', at, { after: i * 0.19, level: 0.85 - i * 0.12 });
                 write(C.fled, at);
+                break;
+            case 'watched':
+                watchedAt = t;
+                say('sting', null, { level: 0.9 });
+                say('throat', null, { after: 0.7, level: 0.9 });
+                say('teeth', null, { after: 1.5, level: 0.9 });
+                hud.say(C.watched);
                 break;
             default:
             }
@@ -281,11 +361,12 @@ export function installWalk({
     on(card.first, () => {
         if (phase === 'card') {
             mode = card.sound();
-            begin();
+            begin(lit);
         } else if (phase === 'paused') resume();
-        else if (phase === 'over') begin();
+        // (Caught, they go on from the last lantern they lit.)
+        else if (phase === 'over') begin(walk.phase === 'caught' ? walk.leg : 0, walk.phase === 'caught');
     });
-    on(card.other, () => { if (phase === 'paused') begin(); });
+    on(card.other, () => { if (phase === 'paused' || phase === 'over') begin(); });
     for (const id of ['throw-btn', 'flare-btn']) if (el[id]) el[id].classList.add('hidden');
 
     function toggleSound() {
@@ -299,12 +380,22 @@ export function installWalk({
         return phase === 'playing' || (phase === 'ending' && walk.phase === 'home');
     }
 
-    function begin() {
+    /** Off they go, with so many lit. Going on (`on`) is the same walk, and
+     *  its time and its tries are added up. */
+    function begin(lanterns = 0, on = false) {
         const first = phase === 'card';
         round += 1;
-        walk = createWalk(woods, rules, { seed: seed + round - 1, W });
+        if (!on) {
+            spent = 0;
+            tries = 0;
+        }
+        tries += 1;
+        walk = make(lanterns);
         ended = 0;
-        ruleAt = Infinity;
+        rule = { who: null, at: Infinity };
+        nextAt = lanterns ? t + 0.5 : -Infinity;
+        watchedAt = Infinity;
+        throatAt = t + 2;
         stepSaid = -Infinity;
         creakAt = t + 3;
         caption = { words: '', left: 0 };
@@ -355,28 +446,36 @@ export function installWalk({
         prompt = '';
         look.reset();
         freeMouse();
-        if (walk.phase === 'home') card.open(WORDS.home, { premise: WORDS.homeIn(timeWords(walk.time)) });
-        else card.open(WORDS.caught);
+        if (walk.phase === 'home') {
+            card.open(WORDS.home, { premise: WORDS.homeIn(timeWords(spent), tries) });
+            return;
+        }
+        // (Their rule has just been told them.)
+        told.add(walk.by);
+        const A = WORDS.again;
+        card.open({ ...WORDS.caught[walk.by], eyebrow: WORDS.count(walk.leg), button: walk.leg ? A.on : A.button, other: walk.leg ? A.other : '' });
     }
 
     /** It has just ended, one way or the other. */
     function end() {
         phase = 'ending';
         ended = 0;
+        spent += walk.time;
+        look.zoomTo(1);
+        // (Home, they have one more thing to be told.)
+        if (walk.phase !== 'caught') return;
         hud.show(false);
         prompt = '';
-        look.zoomTo(1);
-        if (walk.phase !== 'caught') return;
         audio.cut();
         turnedFrom = { yaw: look.state.yaw, pitch: look.state.pitch };
         look.reset();
         say('shriek', null);
-        hud.say(WORDS.caught.title);
+        hud.say(WORDS.caught[walk.by].title);
     }
 
     // ---- A frame ----------------------------------------------------------------------
 
-    /** The view is taken: round to her face, which comes nearer, and then
+    /** The view is taken: round to a face, which comes nearer, and then
      *  every light goes. */
     function stageCaught() {
         const k = Math.min(1, ended / CAUGHT.dark);
@@ -401,17 +500,21 @@ export function installWalk({
 
     /** What to do next, in one line. */
     function promptNow() {
+        if (phase === 'ending' && walk.phase === 'home') return ended > HOME.turn && !walk.watched ? WORDS.behind : '';
         if (phase !== 'playing') return '';
-        if (t > ruleAt && t < ruleAt + 6) return WORDS.rule;
-        if (walk.leg === 'back') return walk.legTime < 7 ? WORDS.back : '';
-        if (walk.lantern.ready) return '';
-        if (walk.time < 6) return mobile ? WORDS.walkTouch : WORDS.walk;
-        const { lantern, me } = walk;
-        if (walk.time < 13 || Math.floor(walk.time / 20) % 2 === 1) {
-            const side = sideOf(earOf(from(lantern.x, 1, lantern.z), listener(), S).bearing);
-            return Math.hypot(lantern.x - me.x, lantern.z - me.z) > 6 ? WORDS.find(side) : '';
-        }
-        return '';
+        if (rule.who && t > rule.at && t < rule.at + 6.5) return WORDS.rules[rule.who];
+        const { lantern, me, leg } = walk;
+        if (walk.dark && walk.dark.out && walk.show) return WORDS.dark;
+        if (!lantern) return walk.show || walk.legTime > 24 ? '' : WORDS.back;
+        if (lantern.ready || !lantern.glow) return '';
+        if (tries === 1 && !leg && walk.time < 6) return mobile ? WORDS.walkTouch : WORDS.walk;
+        const side = sideOf(earOf(from(lantern.x, 1, lantern.z), listener(), S).bearing);
+        if (t - nextAt < 6 && t >= nextAt && leg) return WORDS.next(leg, side);
+        if (!leg && walk.time < 13) return WORDS.find(side);
+        // And again now and then, for somebody who has lost it, when there is
+        // nothing nearer to think about.
+        const far = Math.hypot(lantern.x - me.x, lantern.z - me.z) > 6;
+        return walk.legTime > 25 && Math.floor(walk.legTime / 8) % 3 === 0 && far && nearestOf(walk) > 8 ? WORDS.find(side) : '';
     }
 
     function frameHud(delta) {
@@ -423,7 +526,7 @@ export function installWalk({
         caption.left = Math.max(0, caption.left - delta);
         hud.setCues({ glints: {}, caption: phase === 'playing' && caption.left > 0 && settings().cues ? caption.words : '' });
         const { lantern, me } = walk;
-        const shown = phase === 'playing' && lantern.ready;
+        const shown = phase === 'playing' && Boolean(lantern && lantern.ready);
         const { camera } = stage;
         const spot = shown ? screenSpot({ x: lantern.x, y: W.lantern.high, z: lantern.z }, { x: me.x, y: eye(), z: me.z },
             { yaw: look.state.yaw, pitch: look.state.pitch }, zoomedFov(fovFor(camera.aspect || 1.6, rules.lens), look.state.zoomNow), camera.aspect || 1.6) : null;
@@ -443,19 +546,18 @@ export function installWalk({
         const fire = from(F.x, F.y, F.z);
         audio.moveFire(fire);
         const off = Math.hypot(...fire);
-        const her = walk.her;
-        const gap = gapOf(walk);
+        const gap = nearestOf(walk);
         const caught = walk.phase === 'caught';
         const waiting = phase === 'card' || phase === 'over';
-        // THE CRICKETS KNOW. They stop when she is anywhere near.
+        // THE CRICKETS KNOW. They stop when anything is anywhere near.
         const hush = Number.isFinite(gap) ? Math.max(0, Math.min(1, (17 - gap) / 4)) : 0;
         audio.bed({
-            fuel: W.fuel, wind: 0.32, gust, rain: 0, hush: her.mode === 'shown' ? 1 : hush,
+            fuel: W.fuel, wind: 0.32, gust, rain: 0, hush: walk.show || walk.phase === 'home' ? 1 : hush,
             drawn: 1 - (3 / Math.max(3, off)) ** 0.8, off: caught || waiting, sudden: caught
         });
         const dread = phase === 'playing' ? dreadOf(walk) : 0;
         audio.score({
-            dread, depth: walk.leg === 'back' ? 0.8 : Math.min(0.6, walk.time / 60), heard: 1,
+            dread, depth: Math.min(0.85, 0.15 + walk.leg * 0.14 + Math.min(0.1, walk.legTime / 200)), heard: 1,
             off: phase !== 'playing' || !settings().score, sudden: caught
         });
         if (phase !== 'playing' || !audio.hears()) return;
@@ -465,10 +567,19 @@ export function installWalk({
         }
         // Its handle, in the wind: there is a way to it with the eyes shut.
         if (t >= creakAt) {
-            if (!walk.lantern.lit) say('creak', from(walk.lantern.x, W.lantern.high, walk.lantern.z), { level: 0.7, pitch: 1.5 });
+            const { lantern } = walk;
+            if (lantern && lantern.glow) say('creak', from(lantern.x, W.lantern.high, lantern.z), { level: 0.7, pitch: 1.5 });
             creakAt = t + 4.5 + rng() * 3;
         }
-        if (her.mode === 'coming' && gap < S.heart.from) {
+        // The one with no eyes is always to be heard, wherever it is.
+        const { blind } = walk.figures;
+        if (blind.mode === 'coming' && t >= throatAt) {
+            const at = from(blind.x, 1.5, blind.z);
+            say('throat', at, { level: 0.9, pitch: blind.mind === 'hunt' ? 1.2 : 0.95 });
+            if (rng() < 0.3) write(WORDS.captions.throat, at, 1.6);
+            throatAt = t + (blind.mind === 'hunt' ? 0.9 : 2 + rng() * 1.6);
+        }
+        if (Object.values(walk.figures).some((one) => one.mode === 'coming' && gapOf(walk, one) === gap) && gap < S.heart.from) {
             if (t >= beatAt) {
                 const heart = heartOf(gap, S.heart);
                 say('heart', null, { level: heart.level });
@@ -494,15 +605,19 @@ export function installWalk({
         if (phase === 'playing') {
             const act = look.state.act;
             // One button on a phone: it walks, and at the lantern it lights.
-            const walks = mobile && act && !walk.lantern.ready;
+            const ready = Boolean(walk.lantern && walk.lantern.ready);
+            const walks = mobile && act && !ready;
             const events = stepWalk(walk, { yaw: look.state.yaw, pitch: look.state.pitch, sway }, {
                 forward: (held.ahead || walks ? 1 : 0) - (held.back ? 1 : 0),
                 side: (held.right ? 1 : 0) - (held.left ? 1 : 0),
-                act: act && walk.lantern.ready
+                act: act && ready
             }, delta);
             hear(events);
             if (walk.phase !== 'walking') end();
-        } else if (phase === 'ending') ended += delta;
+        } else if (phase === 'ending') {
+            ended += delta;
+            if (walk.phase === 'home') hear(stepWalk(walk, { yaw: look.state.yaw, pitch: look.state.pitch, sway }, {}, delta));
+        }
 
         const { me } = walk;
         const gust = Math.max(0, Math.sin(t * 0.23) + Math.sin(t * 0.37 + 1) - 0.9) / 1.1;
@@ -519,11 +634,12 @@ export function installWalk({
         // (The game's dust is round the seat. The walk has its own.)
         air.update(t, { yaw: 0, pitch: 0, torch: false, fuel: W.fuel }, { still, rain: 0, gust, delta: running ? delta : 0, bats: 0 });
         if (phase === 'ending' && walk.phase === 'caught') stageCaught();
-        else if (phase === 'ending' && ended >= HOME.card) finish();
+        else if (phase === 'ending' && (walk.watched >= HOME.look || ended >= HOME.most)) finish();
 
         aimCamera(stage.camera, look.state.yaw, look.state.pitch);
         stage.setZoom(look.state.zoomNow);
         stage.camera.position.set(me.x, eye() + Math.abs(Math.sin(pace)) * 0.022 * bob, me.z);
+        trees.update(me, look.state, stage.camera);
         // The sky is no nearer for having walked toward it.
         for (const far of [stage.sky, stage.stars, stage.horizon && stage.horizon.group]) {
             if (far) far.position.set(me.x, eye(), me.z);
@@ -535,13 +651,16 @@ export function installWalk({
     }
 
     /** Everything that is ever drawn, drawn once, so that the first sight of
-     *  her does not wait on a shader. */
-    function warm() {
+     *  one of them does not wait on a shader. The first of them has to have
+     *  been made for that, and the others are made meanwhile. */
+    async function warm() {
+        await view.first();
         Object.assign(walk.her, { mode: 'waiting', x: 0, z: -5, look: 1 });
-        walk.lantern.level = 1;
+        for (const one of walk.lanterns) Object.assign(one, { lit: true, level: 1 });
+        view.early.visible = true;
         frame(0);
-        walk.lantern.level = 0;
-        walk.her.mode = 'away';
+        view.early.visible = false;
+        walk = make();
     }
 
     look.set(walk.me.yaw, 0);
@@ -553,9 +672,10 @@ export function installWalk({
         unlocked: () => pause(),
         hide: () => pause(),
         state: () => ({
-            phase, walk: walk.phase, leg: walk.leg, time: walk.time, gap: gapOf(walk), her: walk.her.mode, me: { x: walk.me.x, z: walk.me.z },
-            lit: walk.lantern.lit, progress: walk.lantern.progress, torch: { on: walk.torch.on, share: walk.torch.share },
-            prompt, caption: caption.left > 0 ? caption.words : '', card: card.isOpen(), triangles: view.triangles
+            phase, walk: walk.phase, by: walk.by, leg: walk.leg, time: walk.time, gap: nearestOf(walk), me: { x: walk.me.x, z: walk.me.z },
+            figures: Object.fromEntries(Object.values(walk.figures).map((one) => [one.who, one.mode])), tries, spent,
+            progress: walk.lantern ? walk.lantern.progress : 1, torch: { on: walk.torch.on, share: walk.torch.share },
+            prompt, caption: caption.left > 0 ? caption.words : '', card: card.isOpen(), triangles: view.triangles()
         }),
         walk: () => walk
     };

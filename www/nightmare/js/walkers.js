@@ -1,0 +1,370 @@
+// © 2026 Continuum Commerce LLC. MIT licensed.
+/**
+ * walkers.js - the three who are out there on the walk, and the one rule each
+ * of them has. PURE: no three.js and no DOM. walkground.js has the numbers
+ * and the light, and walk.js says which of them is awake and when.
+ *
+ * Steve, of all three figures: "Could we use all three in the game?" They
+ * can be, because EACH WANTS SOMETHING DIFFERENT OF A VISITOR:
+ *
+ *   her     wet hair. MOVES ONLY IN THE DARK. Keep a light on her.
+ *   smile   MOVES ONLY IN THE LIGHT. Keep the flashlight off it.
+ *   blind   no eyes. HEARS EVERY STEP, and does not care about light at all.
+ *           Stand still.
+ *
+ * Alone each is a rule to learn. Two at once is what to do about it: with
+ * her behind and the smile ahead, the light is wanted on one and off the
+ * other. With no eyes near there is no backing away from either of them.
+ *
+ * EVERY ONE OF THEM CAN BE SEEN COMING, and every one is stopped by doing
+ * the right thing, from however near. Nothing here is luck.
+ *
+ * NOBODY IS SEEN TO ARRIVE. A figure is only ever put where the visitor is
+ * not looking, or where a trunk is in the way.
+ */
+
+import { pointAt, bearingOf, standable, blocked } from './woods.min.js';
+import { aimDirection } from './light.min.js';
+import { DEG, clamp, mix, flat, moved, isLit, isBeamed, lightsOf, asideOf } from './walkground.min.js';
+
+/** A figure, nowhere yet. `mode` is `away`, `waiting` (standing where it will
+ *  be found), `coming` (awake), `shown` (what a lantern shows) or `watching`
+ *  (at the edge of the firelight, at the end). `look` is which head it has. */
+export function figureOf(who) {
+    return {
+        who, mode: 'away', x: 0, z: 0, yaw: 0, look: 0, lit: false, litFor: 0, darkFor: 0, seen: 0, wait: 0, walked: 0, steps: 0,
+        // hers
+        coming: 0, breath: null, hurry: 0,
+        // the smile's
+        heat: 0, next: 0, moves: 0, dueAt: 0,
+        // the one with no eyes
+        mind: 'listen', left: 3, goal: null, going: 0
+    };
+}
+
+export const isThere = (figure) => figure.mode !== 'away';
+
+/** How far a figure is from the visitor, or Infinity if it is nowhere. */
+export function gapOf(walk, figure = walk.her) {
+    return isThere(figure) ? flat(figure, walk.me) : Infinity;
+}
+
+/** It faces whoever it has come for. */
+export function face(walk, figure) {
+    figure.yaw = bearingOf(walk.me.x - figure.x, walk.me.z - figure.z);
+}
+
+/** Stand a figure somewhere, as if it had been there all along. */
+export function stand(walk, figure, at, mode) {
+    const { moves, seen, steps, walked, who } = figure;
+    Object.assign(figure, figureOf(who), { moves, seen, steps, walked, x: at.x, z: at.z, mode });
+    face(walk, figure);
+}
+
+// ---- Where one is put ------------------------------------------------------------
+
+const spread = (walk, range) => mix(range[0], range[1], walk.random());
+const either = (walk) => (walk.random() < 0.5 ? -1 : 1);
+
+/** The ways to put one: each gives a place to try, from where the visitor is
+ *  and where they are going (`goal`). */
+export const PLACES = Object.freeze({
+    /** A little to one side of the way, to be come upon. */
+    aside: (walk, goal) => around(walk, goal, spread(walk, [20 * DEG, 36 * DEG]) * either(walk), spread(walk, [8, 12])),
+    /** Behind, and already coming. */
+    behind: (walk, goal) => around(walk, goal, Math.PI + spread(walk, [-50 * DEG, 50 * DEG]), spread(walk, [9, 13])),
+    /** In the way. */
+    way: (walk, goal) => around(walk, goal, spread(walk, [-13 * DEG, 13 * DEG]), spread(walk, [9.5, 16])),
+    /** Well off to one side, to be heard before it is seen. */
+    wide: (walk, goal) => around(walk, goal, spread(walk, [35 * DEG, 85 * DEG]) * either(walk), spread(walk, [12, 15.5]))
+});
+
+function around(walk, goal, aside, range) {
+    const { me } = walk;
+    const spot = pointAt(bearingOf(goal.x - me.x, goal.z - me.z) + aside, range);
+    return { x: me.x + spot.x, z: me.z + spot.z };
+}
+
+/** Whether a figure can be put somewhere: open ground, clear of the lanterns
+ *  and everybody else, in the dark, and out of the beam or behind a trunk. */
+function willDo(walk, figure, at) {
+    const { C, W, woods, me } = walk;
+    if (Math.hypot(at.x, at.z) > W.me.most || !standable(at.x, at.z, woods, 0.4)) return false;
+    if (lightsOf(walk, W.her.clear + 0.6).some((light) => flat(at, light) < light.radius)) return false;
+    if (walk.lanterns.some((one) => flat(at, one) < 3)) return false;
+    if (Object.values(walk.figures).some((one) => one !== figure && isThere(one) && flat(one, at) < 4)) return false;
+    const there = { ...figure, ...at, yaw: bearingOf(me.x - at.x, me.z - at.z) };
+    if (isLit(walk, there)) return false;
+    if (asideOf(walk, at) > W.torch.angle + 1.5 * DEG) return true;
+    return blocked({ x: me.x, y: C.seat.eyeHeight, z: me.z }, { x: at.x, y: W.eye - 0.1, z: at.z }, woods);
+}
+
+/** Put a figure out there, `how`. Returns whether there was anywhere. */
+export function putOut(walk, figure, how, goal) {
+    for (let i = 0; i < 30; i++) {
+        const at = PLACES[how](walk, goal);
+        if (!willDo(walk, figure, at)) continue;
+        stand(walk, figure, at, how === 'behind' || figure.who !== 'her' ? 'coming' : 'waiting');
+        return true;
+    }
+    return false;
+}
+
+// ---- Going from one place to another -------------------------------------------------
+
+/** One step of `far` meters toward `goal`, round the trunks and, for those
+ *  who stay out of the light, round that. A footstep every `stride`. */
+function go(walk, figure, goal, far, { body, stride, clear = null, run = false }) {
+    const { woods, solids, me } = walk;
+    const way = bearingOf(goal.x - figure.x, goal.z - figure.z);
+    const at = moved(figure, Math.sin(way) * far, -Math.cos(way) * far, body, woods, solids);
+    if (clear !== null) for (const light of lightsOf(walk, clear)) {
+        const off = flat(at, light);
+        if (off >= light.radius) continue;
+        const k = off > 1e-6 ? light.radius / off : 0;
+        at.x = k ? light.x + (at.x - light.x) * k : light.x + light.radius;
+        at.z = k ? light.z + (at.z - light.z) * k : light.z;
+    }
+    // (Put out of a light all at once it would be seen to jump.)
+    const went = flat(at, figure);
+    const most = Math.max(far, 0) * 1.6 + 1e-6;
+    const k = went > most ? most / went : 1;
+    figure.x += (at.x - figure.x) * k;
+    figure.z += (at.z - figure.z) * k;
+    figure.walked += went * k;
+    if (figure.walked >= (figure.steps + 1) * stride) {
+        figure.steps = Math.floor(figure.walked / stride);
+        walk.events.push({ type: 'step', who: figure.who, x: figure.x, z: figure.z, gap: flat(figure, me), run });
+    }
+}
+
+function caught(walk, figure) {
+    walk.phase = 'caught';
+    walk.by = figure.who;
+    walk.events.push({ type: 'caught', who: figure.who });
+}
+
+/** What a light on a figure does to its clocks. Returns whether it has just
+ *  come on. */
+function underLight(figure, lit, dt) {
+    // (Not each time the edge of the beam slips off and back.)
+    const fresh = lit && !figure.lit && (figure.seen === 0 || figure.darkFor > 0.5);
+    figure.lit = lit;
+    if (lit) {
+        figure.litFor += dt;
+        figure.darkFor = 0;
+        figure.seen += dt;
+    } else {
+        figure.darkFor += dt;
+        figure.litFor = 0;
+    }
+    return fresh;
+}
+
+// ---- Wet hair ------------------------------------------------------------------------
+
+/**
+ * SHE MOVES ONLY IN THE DARK. While any light is on her, the flashlight's,
+ * the fire's or a lantern's, she does not move at all.
+ *
+ * SHE GOES ROUND BEHIND. In the dark she does not come straight on: she
+ * makes for a place at the visitor's back, so whoever looks away from her
+ * and looks again finds nobody there.
+ *
+ * SHE GIVES ONE WARNING. Coming up in the dark she stops a moment, near
+ * enough to be heard breathing, and that is the time to turn round.
+ *
+ * SHE DOES NOT COME INTO THE LIGHT of the fire or a lit lantern. She stands
+ * at the edge of it.
+ */
+export function stepHer(walk, dt) {
+    const { her, me, W, falter } = walk;
+    const H = W.her;
+    const seen = her.seen;
+    const gap = flat(her, me);
+    if (underLight(her, isLit(walk, her), dt)) walk.events.push({ type: 'found', who: 'her', gap, first: seen === 0, x: her.x, z: her.z });
+
+    // THE FLASHLIGHT FALTERS, once a leg, while she is held in it.
+    const Q = W.falter;
+    if (her.lit && !falter.used && her.litFor > Q.after && gap > Q.from && gap < Q.to && asideOf(walk, her) < 16 * DEG) {
+        falter.used = true;
+        falter.left = Q.out;
+        walk.torch.on = false;
+        her.mode = 'coming';
+        her.hurry = Q.out;
+        her.darkFor = H.grace;
+        walk.events.push({ type: 'falter' });
+        return;
+    }
+    if (her.mode === 'waiting') {
+        her.wait += dt;
+        if (!her.lit) face(walk, her);
+        if ((her.seen > 0.2 && !her.lit && her.darkFor > 0.7) || her.wait > H.waits) her.mode = 'coming';
+        return;
+    }
+    if (her.lit) return;
+
+    // IN THE DARK.
+    face(walk, her);
+    her.coming += dt;
+    const hurried = her.hurry > 0;
+    her.hurry = Math.max(0, her.hurry - dt);
+    if (!hurried) her.look = gap > H.looks[0] ? 0 : gap > H.looks[1] ? 1 : 2;
+    else her.look = gap > H.looks[1] ? 1 : 2;
+    if (her.darkFor < H.grace) return;
+    if (gap > H.again) her.breath = null;
+    if (hurried && gap <= Q.stop) return;
+    if (!hurried && gap < H.near) {
+        if (her.breath === null) {
+            her.breath = H.breath;
+            walk.events.push({ type: 'breath', who: 'her', x: her.x, z: her.z, gap });
+        }
+        if (her.breath > 0) {
+            her.breath = Math.max(0, her.breath - dt);
+            return;
+        }
+    }
+    let pace = mix(H.pace[0], H.pace[1], clamp(her.coming / H.eager, 0, 1)) + H.keener * walk.leg;
+    if (hurried) pace = Q.pace;
+    // Round behind, and straight on once she is near.
+    const behind = aimDirection(me.yaw, 0);
+    const wide = hurried || gap < 4 ? 0 : Math.min(gap * 0.55, H.round);
+    go(walk, her, { x: me.x - behind.x * wide, z: me.z - behind.z * wide }, Math.min(pace * dt, hurried ? Math.max(0, gap - Q.stop) : gap),
+        { body: H.body, stride: H.step, clear: H.clear, run: hurried });
+    face(walk, her);
+    if (flat(her, me) < H.touch) {
+        her.look = 2;
+        caught(walk, her);
+    }
+}
+
+// ---- The smile -------------------------------------------------------------------------
+
+/**
+ * IT MOVES ONLY IN THE LIGHT, and only the flashlight's: she has taught a
+ * visitor to keep the light on what frightens them, and this is what that
+ * costs. It stands in the way. Found, it lets a moment pass, and then it is
+ * nearer, and nearer, A STEP AT A TIME WITH NOTHING IN BETWEEN, and the
+ * longer it is lit the faster they come.
+ *
+ * WITH THE LIGHT OFF IT, IT IS STILL, from however near, and may be walked
+ * round.
+ *
+ * LEFT BEHIND, IT IS AHEAD AGAIN.
+ */
+export function stepSmile(walk, dt) {
+    const { figures: { smile }, me, W } = walk;
+    const B = W.smile;
+    const seen = smile.seen;
+    const gap = flat(smile, me);
+    if (underLight(smile, isBeamed(walk, smile, B.heed), dt)) {
+        walk.events.push({ type: 'found', who: 'smile', gap, first: seen === 0, x: smile.x, z: smile.z });
+    }
+    if (!smile.lit) {
+        smile.heat = Math.max(0, smile.heat - dt / B.cool);
+        smile.next = 0;
+        if (smile.darkFor > 0.2) face(walk, smile);
+        const goal = walk.goal;
+        const behind = Math.abs(asideOf({ me: { ...me, yaw: bearingOf(goal.x - me.x, goal.z - me.z) } }, smile)) > 100 * DEG;
+        if (gap > B.lost || (behind && gap > 5)) {
+            const hidden = asideOf(walk, smile) > 50 * DEG || gap > B.lost;
+            if (hidden && smile.moves < B.moves) {
+                smile.moves += 1;
+                smile.mode = 'away';
+                smile.dueAt = walk.time + B.again;
+            }
+        }
+        return;
+    }
+    smile.heat = Math.min(1, smile.heat + dt / B.heat);
+    if (smile.litFor < B.grace * (1 - smile.heat * 0.7)) return;
+    smile.next -= dt;
+    if (smile.next > 0) return;
+    smile.next = mix(B.every[0], B.every[1], smile.heat);
+    go(walk, smile, me, Math.min(B.stride, Math.max(0, gap - B.touch * 0.9)), { body: B.body, stride: B.stride * 0.6, clear: B.clear, run: smile.heat > 0.55 });
+    face(walk, smile);
+    if (flat(smile, me) < B.touch) {
+        smile.look = 1;
+        caught(walk, smile);
+    }
+}
+
+// ---- No eyes ---------------------------------------------------------------------------
+
+/**
+ * IT HEARS EVERY STEP. Light is nothing to it, and neither is a lantern's
+ * circle, which is the one place she would not follow. It comes to where the
+ * last step was, faster than a visitor walks, and if there is not another it
+ * stands there and listens. Then it goes off to listen somewhere else.
+ *
+ * STANDING STILL IS ALWAYS ENOUGH, though it will stop within arm's reach.
+ */
+export function stepBlind(walk, dt) {
+    const { figures: { blind }, me, W, heard } = walk;
+    const B = W.blind;
+    const gap = flat(blind, me);
+    blind.lit = isBeamed(walk, blind);
+    const fresh = heard !== null && walk.time - heard.at < B.fresh && gap < B.hears;
+    if (fresh) {
+        if (blind.mind !== 'hunt') {
+            walk.events.push({ type: 'heard', who: 'blind', x: blind.x, z: blind.z, gap, first: blind.seen === 0 });
+            blind.seen = 1;
+        }
+        blind.mind = 'hunt';
+        blind.goal = { x: heard.x, z: heard.z };
+        // A step taken within its reach is the last one.
+        if (gap < B.touch) {
+            blind.look = 2;
+            caught(walk, blind);
+            return;
+        }
+    } else if (blind.mind === 'hunt') blind.mind = 'seek';
+
+    const listen = (range) => {
+        blind.mind = 'listen';
+        blind.left = spread(walk, range);
+        blind.look = 1;
+        walk.events.push({ type: 'listen', who: 'blind', x: blind.x, z: blind.z, gap });
+    };
+    if (blind.mind === 'listen') {
+        blind.left -= dt;
+        if (blind.left > 0) return;
+        // Somewhere else, and never so far that it is forgotten.
+        const away = bearingOf(blind.x - me.x, blind.z - me.z);
+        const turn = gap < 9 ? spread(walk, [-60 * DEG, 60 * DEG]) : spread(walk, [70 * DEG, 130 * DEG]) * either(walk);
+        const spot = pointAt(away + turn, spread(walk, B.off));
+        const at = { x: me.x + spot.x, z: me.z + spot.z };
+        const out = Math.hypot(at.x, at.z);
+        const most = W.me.most - 1;
+        blind.goal = out > most ? { x: at.x * most / out, z: at.z * most / out } : at;
+        blind.mind = 'roam';
+        blind.going = 0;
+        blind.look = 0;
+        return;
+    }
+    blind.look = 0;
+    const off = flat(blind, blind.goal);
+    // (Nor through anybody who is standing in its way.)
+    if (blind.mind === 'seek' && gap < B.stop + 0.02) { listen(B.listens); return; }
+    if (blind.mind === 'seek' && off < 0.3) { listen(B.listens); return; }
+    blind.going += dt;
+    if (blind.mind === 'roam' && (off < 0.6 || blind.going > 11)) { listen([1.6, 2.6]); return; }
+    const pace = B.pace[blind.mind === 'hunt' ? 0 : blind.mind === 'seek' ? 1 : 2];
+    let goal = blind.goal;
+    if (blind.mind === 'roam' && gap < 2) goal = { x: blind.x * 2 - me.x, z: blind.z * 2 - me.z };
+    const way = bearingOf(goal.x - blind.x, goal.z - blind.z);
+    blind.yaw += clamp(Math.atan2(Math.sin(way - blind.yaw), Math.cos(way - blind.yaw)), -4.5 * dt, 4.5 * dt);
+    const far = Math.min(pace * dt, off, blind.mind === 'roam' ? Infinity : Math.max(0, gap - B.stop));
+    go(walk, blind, goal, far, { body: B.body, stride: B.step, run: false });
+}
+
+/** How much there is to dread this moment, 0 to 1, for the high note. */
+export function dreadOf(walk) {
+    if (walk.phase !== 'walking') return 0;
+    const { her, smile, blind } = walk.figures;
+    let most = 0;
+    if (her.mode === 'coming') most = clamp((13 - gapOf(walk, her)) / 11, 0, 1) * (her.lit ? 0.3 : 1);
+    if (smile.mode === 'coming') most = Math.max(most, clamp((15 - gapOf(walk, smile)) / 12, 0, 1) * (smile.lit ? 0.45 + 0.55 * smile.heat : 0.2 + smile.heat * 0.3));
+    if (blind.mode === 'coming') most = Math.max(most, clamp((9 - gapOf(walk, blind)) / 7.5, 0, 1) * (blind.mind === 'roam' ? 0.5 : 0.95));
+    return most;
+}

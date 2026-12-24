@@ -239,7 +239,8 @@ const blend = (a, b, t) => a.map((v, i) => mix(v, b[i], clamp(t, 0, 1)));
  *           An ordinary eye at rest is about 0.0045.
  *   mouth   `wide` from the middle to a corner (0.026 is ordinary), `lift`
  *           of the corners, `open` at the middle, `low` how much farther
- *           down it is than a shut one, `teeth` or none
+ *           down it is than a shut one, `teeth` or none, and `bite` if they
+ *           are to be at its lips and not in the middle of it
  *   hair    `clear` the places on its face no lock may hang in front of,
  *           each `[x, y, radius]` in its head's frame, `stray` the share
  *           of those that do anyway, thin, `locks` how many, `long` in
@@ -411,8 +412,10 @@ export function headField(kind) {
 export function teethField(kind) {
     const M = kindOf(kind).mouth;
     return (x, y, z) => {
-        const { mid } = lipsAt(x, M);
-        const over = y > mid;
+        const { mid: middle, gap } = lipsAt(x, M);
+        const over = y > middle;
+        // (In a mouth that gapes each row stays with its own lip.)
+        const mid = M.bite ? middle + (over ? 1 : -1) * most(0, gap - 0.0092) : middle;
         const row = over ? 0 : 0.0032;
         const arc = asin(clamp(x / 0.052, -1, 1)) * 0.052 + row;
         const each = 0.0072;
@@ -665,9 +668,8 @@ export function growHair(kind, solid, frame, { strands: each = 6, step: STEP = 0
 
 /** One eye, a ball with its rings drawn round the way it looks (`gaze`, in
  *  the head's frame): a small pupil in a pale ring, and too much white. */
-function eyeball(centre, gaze, seed) {
+function eyeball(centre, gaze, seed, ROUND = 40) {
     const RINGS = [0, 6, 9.5, 10.5, 20, 25, 27.5, 29, 36, 48, 62, 80, 100, 130, 180];
-    const ROUND = 40;
     const black = linear(0x050404);
     const pale = linear(0x9fa9a6);
     const rim = linear(0x2b2f30);
@@ -726,10 +728,11 @@ function placed(part, frame) {
  * `dark`.
  * `face` is where the middle of its face is. `fine` is how closely it is
  * cut, in meters a cell at its face. `hair` thins its hair out: `strands` to
- * a lock, the `step` along each, and how `thick` one is. `only` is `head`
+ * a lock, the `step` along each, and how `thick` one is. `small` is how much
+ * more coarsely its teeth and its eyes are cut than they might be. `only` is `head`
  * (with its hair) or `body`, for one body with more than one head.
  */
-export function strangerOf(kind, { fine = 0.0026, hair = {}, only = null } = {}) {
+export function strangerOf(kind, { fine = 0.0026, hair = {}, small = 1, only = null } = {}) {
     const K = kindOf(kind);
     const frame = headFrame(kind);
     const M = K.mouth;
@@ -783,7 +786,7 @@ export function strangerOf(kind, { fine = 0.0026, hair = {}, only = null } = {})
             for (const side of [1, -1]) {
                 const gaze = frame.turnInto(0, -0.05, 1);
                 const l = hypot(...gaze);
-                parts.push({ name: 'eyes', ...placed(eyeball([EYE.x * side, EYE.y, EYE.z], gaze.map((v) => v / l), side + 4), frame) });
+                parts.push({ name: 'eyes', ...placed(eyeball([EYE.x * side, EYE.y, EYE.z], gaze.map((v) => v / l), side + 4, nearest(40 / small)), frame) });
             }
         }
         if (M.open > 0.004) {
@@ -791,7 +794,7 @@ export function strangerOf(kind, { fine = 0.0026, hair = {}, only = null } = {})
             // hole, painted black, and wet: a flashlight found a wall in there.
             const { mid } = lipsAt(0, M);
             const deep = (x, y, z) => ellipsoid(x, y, z, 0, mid + M.lift * 0.4, 0.03, M.wide * 1.02, M.open + 0.008 + M.lift * 0.4, M.teeth ? 0.034 : 0.031);
-            parts.push({ name: 'dark', ...placed(painted(sculpt(deep, { min: [-0.05, -0.13, -0.012], max: [0.05, -0.01, 0.075], cell: 0.004 }), deep, 0.01, () => [0, 0, 0]), frame) });
+            parts.push({ name: 'dark', ...placed(painted(sculpt(deep, { min: [-0.05, -0.13, -0.012], max: [0.05, -0.01, 0.075], cell: 0.004 * sqrt(small) }), deep, 0.01, () => [0, 0, 0]), frame) });
         }
         if (M.teeth) {
             const teeth = teethField(kind);
@@ -799,8 +802,9 @@ export function strangerOf(kind, { fine = 0.0026, hair = {}, only = null } = {})
             const root = linear(0x3d2a1c);
             parts.push({
                 name: 'teeth',
-                ...placed(painted(sculpt(teeth, { min: [-0.056, -0.086, 0.012], max: [0.056, -0.026, 0.09], cell: least(0.0011, fine * 0.42) }), teeth, 0.004, (p, n, open) => {
-                    const { mid } = lipsAt(p[0], M);
+                ...placed(painted(sculpt(teeth, { min: [-0.056, M.bite ? -0.116 : -0.086, 0.012], max: [0.056, -0.026, 0.09], cell: least(0.0011, fine * 0.42) * small }), teeth, 0.004, (p, n, open) => {
+                    const { mid: middle, gap } = lipsAt(p[0], M);
+                    const mid = M.bite ? middle + (p[1] > middle ? 1 : -1) * most(0, gap - 0.0092) : middle;
                     return blend(ivory, root, smooth(0.004, 0.011, abs(p[1] - mid)) * 0.8 + 0.2 * noise(p[0] * 160, p[1] * 90, 1)).map((c) => c * mix(0.25, 1, open) * mix(1, 0.45, smooth(0.02, 0.047, abs(p[0]))));
                 }), frame)
             });

@@ -1,0 +1,379 @@
+// © 2026 Continuum Commerce LLC. MIT licensed.
+/**
+ * The walk, drawn (walkview.js, walkfigures.js, walkmaker.js, walkworker.js
+ * and walktrees.js, 2026-12-24): the three figures made in pieces away from
+ * the page, the lanterns, the trees that can be seen, and what a phone is
+ * asked to draw. The rules are in tests/nightmare-walk.
+ */
+import { loadRealThree } from './helpers/real-three.mjs';
+
+const THREE = await loadRealThree();
+globalThis.THREE = THREE;
+const { NIGHTMARE_CONFIG } = await import('../www/nightmare/js/config.js');
+const K = await import('../www/nightmare/js/walk.js');
+const { buildWoods } = await import('../www/nightmare/js/woods.js');
+const { buildScene, aimCamera } = await import('../www/nightmare/js/stage.js');
+const { createWoodsView } = await import('../www/nightmare/js/woodsview.js');
+const { createCampView } = await import('../www/nightmare/js/campview.js');
+const { createFireView } = await import('../www/nightmare/js/fireview.js');
+const { createEmberView } = await import('../www/nightmare/js/emberview.js');
+const { createAirView } = await import('../www/nightmare/js/airview.js');
+const { createWalkView } = await import('../www/nightmare/js/walkview.js');
+const { createTreeCull } = await import('../www/nightmare/js/walktrees.js');
+const { createMaker } = await import('../www/nightmare/js/walkmaker.js');
+const F = await import('../www/nightmare/js/walkfigures.js');
+
+const C = K.walkRules(NIGHTMARE_CONFIG);
+const W = K.WALK;
+const woods = buildWoods(C.woods, C.camp);
+const spots = K.lanternSpots(woods, C);
+const WHO = ['her', 'smile', 'blind'];
+const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
+/** Every piece there is of a phone's figures, made the once. */
+const pieces = new Map();
+const pieceOf = (job) => {
+    const key = [job.who, job.level, job.look].join();
+    if (!pieces.has(key)) pieces.set(key, F.makePiece({ ...job, mobile: true }));
+    return pieces.get(key);
+};
+/** A worker that answers when it is told to. */
+class FakeWorker {
+    constructor(url, options) {
+        Object.assign(this, { url: String(url), options, jobs: [], heard: {}, ended: false });
+        FakeWorker.last = this;
+    }
+
+    addEventListener(type, go) { this.heard[type] = go; }
+
+    postMessage(job) { this.jobs.push(job); }
+
+    terminate() { this.ended = true; }
+
+    answer(which = () => true) {
+        const now = this.jobs.filter(which);
+        this.jobs = this.jobs.filter((job) => !now.includes(job));
+        for (const job of now) this.heard.message({ data: pieceOf(job) });
+    }
+}
+/** The walk's view, with everything made. */
+function viewIn(scene, which) {
+    const view = createWalkView(scene, { mobile: true, Kind: FakeWorker });
+    FakeWorker.last.answer(which);
+    return view;
+}
+/** A walk with some of them standing about: `[who, gap, off the view]`. */
+function staged(list, { from = 1, share = 0.5, turn = 0 } = {}) {
+    const walk = K.createWalk(woods, C, { from });
+    const a = from ? spots[from - 1] : W.start;
+    const g = walk.goal;
+    Object.assign(walk.me, { x: a.x + (g.x - a.x) * share, z: a.z + (g.z - a.z) * share, yaw: Math.atan2(g.x - a.x, a.z - g.z) + turn });
+    for (const [who, gap, off = 0] of list) {
+        const way = walk.me.yaw + off;
+        K.stand(walk, walk.figures[who], { x: walk.me.x + Math.sin(way) * gap, z: walk.me.z - Math.cos(way) * gap }, 'coming');
+    }
+    return walk;
+}
+const shownHeads = (figure) => figure.levels[figure.level].heads.map(({ head }) => head.visible);
+
+describe('the figures are made somewhere else', () => {
+    test('all of the first of them, then the others from far off, and then what is close', () => {
+        createMaker({ mobile: true, onPiece: () => {}, Kind: FakeWorker });
+        const { url, options, jobs } = FakeWorker.last;
+        expect(url).toMatch(/\/nightmare\/js\/walkworker\.min\.js$/);
+        expect(options).toEqual({ type: 'module' });
+        expect(jobs).toHaveLength(WHO.reduce((sum, who) => sum + F.jobsFor(who).length, 0));
+        const last = (test) => jobs.reduce((at, job, i) => (test(job) ? i : at), -1);
+        const first = (test) => jobs.findIndex(test);
+        expect(last((job) => job.who === 'her')).toBeLessThan(first((job) => job.who !== 'her'));
+        expect(last((job) => job.level === 'far')).toBeLessThan(first((job) => job.who !== 'her' && job.level !== 'far'));
+        expect(jobs.every((job) => job.mobile)).toBe(true);
+    });
+
+    test('one can be met once it can be drawn from far off, and the page waits for the first of them only', async () => {
+        const got = [];
+        const maker = createMaker({ mobile: true, onPiece: (piece) => got.push(piece), Kind: FakeWorker });
+        let told = false;
+        maker.first().then(() => { told = true; });
+        await Promise.resolve();
+        expect([told, maker.ready('her')]).toEqual([false, false]);
+        // (All of her: a body with no head is not somebody to meet.)
+        FakeWorker.last.answer((job) => job.who === 'her' && job.level === 'far' && job.look < 2);
+        await new Promise((go) => { setImmediate(go); });
+        expect([told, maker.ready('her')]).toEqual([false, false]);
+        FakeWorker.last.answer((job) => job.who === 'her' && job.level === 'far');
+        await maker.first();
+        expect(told).toBe(true);
+        expect(WHO.map(maker.ready)).toEqual([true, false, false]);
+        expect(got.every((piece) => piece.who === 'her')).toBe(true);
+        FakeWorker.last.answer((job) => job.who === 'smile' && job.level === 'far');
+        expect(WHO.map(maker.ready)).toEqual([true, true, false]);
+        maker.dispose();
+        expect(FakeWorker.last.ended).toBe(true);
+    });
+
+    test('with no worker, or one that will not start, they are made on the page', async () => {
+        const got = [];
+        const maker = createMaker({ mobile: true, onPiece: (piece) => got.push(piece), Kind: null });
+        await maker.first();
+        expect(got.map((piece) => [piece.who, piece.level, piece.look].join())).toEqual(F.jobsFor('her').map((job) => [job.who, job.level, job.look].join()));
+        // (The others when they are wanted.)
+        expect(maker.ready('smile')).toBe(true);
+        expect(got.filter((piece) => piece.who === 'smile')).toHaveLength(F.jobsFor('smile').length);
+        const failed = createMaker({ mobile: true, onPiece: () => {}, Kind: FakeWorker });
+        FakeWorker.last.heard.error();
+        await failed.first();
+        expect(FakeWorker.last.ended).toBe(true);
+        expect(failed.ready('her')).toBe(true);
+        const none = createMaker({ mobile: true, onPiece: () => {}, Kind: class { constructor() { throw new Error('refused'); } } });
+        await none.first();
+    }, 60000);
+
+    test('the worker answers a job with a piece, and hands it over and does not copy it', async () => {
+        const sent = [];
+        let hear = null;
+        globalThis.self = { addEventListener: (type, go) => { hear = go; }, postMessage: (...args) => sent.push(args) };
+        try {
+            await import('../www/nightmare/js/walkworker.js');
+            const [job] = F.jobsFor('blind', { mobile: true });
+            hear({ data: job });
+        } finally {
+            delete globalThis.self;
+        }
+        const [[piece, buffers]] = sent;
+        expect(piece).toMatchObject({ who: 'blind', level: 'far', look: -1 });
+        expect(buffers).toHaveLength(piece.parts.length * 4);
+        for (const part of piece.parts) expect(buffers).toContain(part.position.buffer);
+    });
+});
+
+describe('a piece', () => {
+    test('is whole: every corner it names is there, and its legs are one each side', () => {
+        for (const who of WHO) for (const job of F.jobsFor(who)) {
+            const piece = pieceOf(job);
+            let wrong = 0;
+            for (const part of piece.parts) {
+                const corners = part.position.length / 3;
+                if (part.normal.length !== corners * 3 || part.color.length !== corners * 3 || part.index.length % 3) wrong += 1;
+                for (const i of part.index) if (i >= corners) wrong += 1;
+                for (const v of part.position) if (!Number.isFinite(v)) wrong += 1;
+            }
+            expect(wrong).toBe(0);
+            const legs = piece.parts.filter((part) => part.leg).map((part) => part.leg).sort();
+            expect(legs).toEqual(job.look < 0 ? [-1, 1] : []);
+            if (job.look >= 0) expect(piece.face[1]).toBeGreaterThan(1.3);
+        }
+    }, 60000);
+
+    test('a phone\'s figure is a light one, and lighter still from far off', () => {
+        for (const who of WHO) {
+            const jobs = F.jobsFor(who);
+            const most = (level) => pieceOf(jobs.find((job) => job.level === level && job.look < 0)).triangles
+                + Math.max(...jobs.filter((job) => job.level === level && job.look >= 0).map((job) => pieceOf(job).triangles));
+            expect(most('near')).toBeLessThan(25000);
+            expect(most('far')).toBeLessThan(11000);
+        }
+    }, 60000);
+});
+
+describe('what is drawn', () => {
+    test('one cut and one head at a time, feet on the ground, facing whoever it is coming for', () => {
+        const view = viewIn(new THREE.Scene());
+        for (const who of WHO) {
+            const figure = view.figures[who];
+            for (const gap of [12, 3]) {
+                const walk = staged([[who, gap]]);
+                const heads = F.HEADS[who].length;
+                for (let pose = 0; pose < heads; pose++) {
+                    walk.figures[who].look = pose;
+                    view.show(walk, 1, { still: true });
+                    expect(figure.level).toBe(gap > 6 ? 'far' : 'near');
+                    expect(Object.values(figure.levels).filter((level) => level.node.visible)).toHaveLength(1);
+                    expect(shownHeads(figure)).toEqual(Array.from({ length: heads }, (_, i) => i === pose));
+                }
+                walk.figures[who].look = 0;
+                view.show(walk, 1, { still: true });
+                figure.group.updateMatrixWorld(true);
+                const box = new THREE.Box3().setFromObject(figure.levels[figure.level].node);
+                expect(Math.abs(box.min.y)).toBeLessThan(0.04);
+                expect(box.max.y).toBeGreaterThan(1.5);
+                const face = new THREE.Vector3(...figure.levels[figure.level].heads[0].face).applyMatrix4(figure.group.matrixWorld);
+                expect(flat(face, walk.me)).toBeLessThan(flat(walk.figures[who], walk.me));
+            }
+        }
+        // And those who are nowhere are not drawn.
+        view.show(staged([]), 1);
+        expect(WHO.map((who) => view.figures[who].group.visible)).toEqual([false, false, false]);
+    }, 60000);
+
+    test('one that is only half made is drawn from far off, however near it is', () => {
+        const view = viewIn(new THREE.Scene(), (job) => job.level === 'far');
+        view.show(staged([['smile', 2]]), 1);
+        expect(view.figures.smile.level).toBe('far');
+        expect(view.figures.smile.group.visible).toBe(true);
+    });
+
+    test('WITH THE LIGHT OFF IT THE SMILE\'S EYES AND TEETH ARE STILL SEEN, and with it on they are lit by it', () => {
+        const view = viewIn(new THREE.Scene());
+        const walk = staged([['smile', 5]]);
+        const { shining } = view.figures.smile;
+        const kinds = () => new Set(shining.map(({ mesh }) => mesh.material.type));
+        expect(new Set(shining.map(({ mesh }) => mesh.name)).size).toBeGreaterThanOrEqual(1);
+        walk.figures.smile.lit = false;
+        view.show(walk, 1);
+        expect([...kinds()]).toEqual(['MeshBasicMaterial']);
+        // Just, and no more than that.
+        expect(Math.max(...shining.map(({ mesh }) => mesh.material.color.r))).toBeLessThan(0.4);
+        walk.figures.smile.lit = true;
+        view.show(walk, 1);
+        expect([...kinds()]).not.toContain('MeshBasicMaterial');
+        // Nobody else's are.
+        expect(view.figures.her.shining).toEqual([]);
+        expect(view.figures.blind.shining).toEqual([]);
+    });
+
+    test('caught, whoever it is, the face is in the middle of the picture and nobody else is in it', () => {
+        const scene = new THREE.Scene();
+        const view = viewIn(scene);
+        for (const who of WHO) {
+            const walk = staged([[who, 1, 2], [who === 'her' ? 'smile' : 'her', 2, 0]]);
+            walk.by = who;
+            view.show(walk, 1);
+            const at = view.confront(walk);
+            const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.05, 100);
+            camera.rotation.order = 'YXZ';
+            camera.position.set(walk.me.x, C.seat.eyeHeight, walk.me.z);
+            camera.rotation.set(at.pitch, -at.yaw, 0);
+            camera.updateMatrixWorld(true);
+            scene.updateMatrixWorld(true);
+            const figure = view.figures[who];
+            const { heads } = figure.levels.face;
+            const face = new THREE.Vector3(...heads[heads.length - 1].face).applyMatrix4(figure.group.matrixWorld).project(camera);
+            expect(Math.abs(face.x)).toBeLessThan(0.05);
+            expect(Math.abs(face.y)).toBeLessThan(0.08);
+            expect(face.z).toBeLessThan(1);
+            expect(WHO.filter((one) => view.figures[one].group.visible)).toEqual([who]);
+        }
+    });
+
+    test('only the lantern to walk toward glows, and the two nearest lit ones have the light', () => {
+        const view = viewIn(new THREE.Scene(), () => false);
+        const walk = K.createWalk(woods, C, { from: 3 });
+        const lamps = view.show(walk, 1, { still: true });
+        expect(view.lanterns.list.map((one) => one.glow.visible)).toEqual([true, true, true, true, false]);
+        expect(lamps).toHaveLength(C.brand.most);
+        const near = [...walk.lanterns.slice(0, 3)].sort((a, b) => flat(a, walk.me) - flat(b, walk.me));
+        expect(lamps.map(({ x, z }) => ({ x, z }))).toEqual(near.slice(0, C.brand.most).map(({ x, z }) => ({ x, z })));
+        const last = K.createWalk(woods, C, { from: 5 });
+        expect(view.show(last, 1)).toEqual([]);
+        expect(view.lanterns.list.some((one) => one.glow.visible)).toBe(false);
+    });
+});
+
+describe('only the trees that can be seen', () => {
+    const scene = () => {
+        const built = buildScene(C, { aspect: 16 / 9, mobile: false });
+        return { built, view: createWoodsView(built.scene, C, woods) };
+    };
+
+    test('NOT ONE IS MISSING from the picture, whichever way they look, and those behind are not drawn', () => {
+        const { built, view } = scene();
+        const all = view.trees.map((mesh) => ({ mesh, trunks: mesh.userData.trunks, was: mesh.instanceMatrix.array.slice() }));
+        const cull = createTreeCull(view);
+        const { camera } = built;
+        const total = all.reduce((sum, { trunks }) => sum + trunks.length, 0);
+        let missing = 0;
+        let most = 0;
+        for (const at of [W.start, spots[1], spots[3]]) for (let yaw = 0; yaw < 6.2; yaw += 0.7) for (const pitch of [-0.6, 0, 0.5]) {
+            aimCamera(camera, yaw, pitch);
+            camera.position.set(at.x, W.eye, at.z);
+            camera.updateMatrixWorld(true);
+            const { drawn } = cull.update(at, { yaw, pitch }, camera);
+            if (pitch === 0) most = Math.max(most, drawn);
+            for (const { mesh, trunks, was } of all) {
+                const has = new Set();
+                for (let i = 0; i < mesh.count; i++) has.add(mesh.instanceMatrix.array.slice(i * 16, i * 16 + 16).join());
+                trunks.forEach((trunk, i) => {
+                    if (flat(trunk, at) > 60) return;
+                    const inPicture = [0, 1.5, 4, 8].some((y) => {
+                        const p = new THREE.Vector3(trunk.x, y, trunk.z).project(camera);
+                        return Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && p.z < 1;
+                    });
+                    if (inPicture && !has.has(was.slice(i * 16, i * 16 + 16).join())) missing += 1;
+                });
+            }
+        }
+        expect(missing).toBe(0);
+        expect(most).toBeLessThan(total * 0.6);
+    }, 60000);
+
+    test('and only those in the beam are asked for a shadow', () => {
+        const { built, view } = scene();
+        const cull = createTreeCull(view);
+        const { drawn, lit } = cull.update(spots[1], { yaw: 4, pitch: 0 }, built.camera);
+        expect(lit).toBeGreaterThan(0);
+        expect(lit).toBeLessThan(drawn / 2);
+        const mesh = view.trees.find((one) => one.count > 0);
+        const count = mesh.count;
+        mesh.onBeforeShadow();
+        expect(mesh.count).toBeLessThan(count);
+        mesh.onAfterShadow();
+        expect(mesh.count).toBe(count);
+        // Everything drawn in the beam is at the front of the list.
+        const turned = cull.update(spots[1], { yaw: 4, pitch: 0 }, built.camera);
+        expect(turned).toEqual({ drawn, lit });
+    });
+});
+
+test('A PHONE CAN DRAW IT, with two of them close: 60 draws and 100,000 triangles, as the game has', () => {
+    const built = buildScene(C, { aspect: 9 / 19.5, mobile: true });
+    const woodsView = createWoodsView(built.scene, C, woods, { mobile: true });
+    createAirView(built.scene, C, { mobile: true, woods });
+    createFireView(built.scene, C);
+    createEmberView(built.scene, C, { mobile: true });
+    createCampView(built.scene, C, woods, { mobile: true });
+    const view = viewIn(built.scene);
+    const cull = createTreeCull(woodsView, { mobile: true });
+    const passes = (o) => (Array.isArray(o.material) ? o.geometry.groups.length : 1);
+    const triangles = (o) => {
+        if (!o.isMesh) return 0;
+        const { index, attributes } = o.geometry;
+        return (index ? index.count : attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1);
+    };
+    const { camera, torch } = built;
+    const worst = { draws: 0, triangles: 0 };
+    for (const from of [2, 4, 5]) for (const share of [0.1, 0.5, 0.9]) for (let turn = 0; turn < 6.2; turn += 0.52) {
+        const [one, two] = W.legs[from].figures.map(({ who }) => who);
+        const walk = staged([[one, 4, 0.12], [two, 9, -0.15]], { from, share, turn });
+        view.show(walk, 1);
+        aimCamera(camera, walk.me.yaw, 0);
+        camera.position.set(walk.me.x, W.eye, walk.me.z);
+        cull.update(walk.me, walk.me, camera);
+        camera.updateProjectionMatrix();
+        built.scene.updateMatrixWorld(true);
+        camera.updateMatrixWorld(true);
+        const seen = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+        torch.shadow.updateMatrices(torch);
+        const beam = torch.shadow.getFrustum();
+        const now = { draws: 0, triangles: 0 };
+        const add = (o) => {
+            if (o.isInstancedMesh && !o.count) return;
+            now.draws += passes(o);
+            now.triangles += triangles(o);
+        };
+        built.scene.traverseVisible((o) => {
+            if (!o.isMesh && !o.isPoints && !o.isLine) return;
+            if (!o.frustumCulled || seen.intersectsObject(o)) add(o);
+            if (o.castShadow && (!o.frustumCulled || beam.intersectsObject(o))) {
+                o.onBeforeShadow();
+                add(o);
+                o.onAfterShadow();
+            }
+        });
+        for (const key of Object.keys(worst)) worst[key] = Math.max(worst[key], now[key]);
+    }
+    // (And the figures are in what was counted.)
+    expect(worst.triangles).toBeGreaterThan(50000);
+    expect(worst.draws).toBeLessThanOrEqual(60);
+    expect(worst.triangles).toBeLessThanOrEqual(100000);
+}, 60000);

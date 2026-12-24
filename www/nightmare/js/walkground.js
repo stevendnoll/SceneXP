@@ -1,0 +1,277 @@
+// © 2026 Continuum Commerce LLC. MIT licensed.
+/**
+ * walkground.js - the walk's numbers, where its lanterns hang, and the light
+ * out there. PURE: no three.js and no DOM. walkers.js has what the three
+ * figures do about it, and walk.js has the walk itself.
+ *
+ * THE RULE AND THE PICTURE ARE STILL ONE THING. The light on a figure is
+ * light.js's own, moved to where the visitor stands (`beamOn`), and a trunk
+ * between the flashlight and a figure shelters it in both.
+ *
+ * Units are meters and radians, the fire is where the config has it, and a
+ * yaw is measured from straight ahead (-z), positive to the right.
+ */
+
+import { pointAt, bearingOf, standable, blocked, tentHeightAt, turnBetween } from './woods.min.js';
+import { beamAt, torchPlace, circleOf, fireAt, distanceAttenuation } from './light.min.js';
+
+export const DEG = Math.PI / 180;
+export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+export const mix = (a, b, t) => a + (b - a) * t;
+export const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
+/**
+ * THE NUMBERS OF IT.
+ *   woods    whole trees as far as a visitor can walk, and the bushes, which
+ *            are flat pictures that face the seat, kept beyond that.
+ *   torch    a wider beam with a softer edge than the seat's, and `fill`
+ *            the night's own light: enough to walk by, and enough that
+ *            something pale out of the beam is almost there.
+ *   me       `pace` in meters a second, `back` and `side` the share of it
+ *            going backward and sideways, `body` how wide, `stride` from
+ *            step to step, `most` how far out the woods let anybody go.
+ *   lantern  `places` is where the five of them hang, each a bearing from the
+ *            fire in degrees and how far from it: most of the way round the
+ *            camp, so the fire is always on the same hand and never near.
+ *            `reach` and `view` are how near and how nearly faced one must
+ *            be to light, `seconds` how long that takes, `circle` what it
+ *            lights, `catch` the moment of dark before the flame takes, and
+ *            `next` how long after it the next one shows.
+ *   legs     who is out there on the way to each lantern, and home. `how` is
+ *            where they are put (walkers.js `PLACES`) and `after` how many
+ *            meters into the leg. `shows` is what a lantern shows as it is
+ *            lit. NEVER MORE THAN TWO OF THEM, each met alone first, and
+ *            each two together once.
+ *   her      wet hair. `pace` as she begins and once she has been coming
+ *            for `eager` seconds, and `keener` more with every lantern.
+ *            `grace` the moment of dark she lets pass. `breath` the pause
+ *            that is the warning, inside `near`. `touch` is near enough.
+ *   falter   the flashlight goes out once a leg, for `out` seconds, when
+ *            she has been held in it for `after`. She is nearer when it
+ *            comes back, and never nearer than `stop`.
+ *   smile    `heed` is how much of the holding light is light enough to come
+ *            in. It lets `grace` seconds of it pass, and then it comes
+ *            `stride` meters at a time, every `every` seconds: the first
+ *            when the light has just found it, the second once it has been
+ *            lit for `heat`. It cools in `cool`. Left `lost` meters behind
+ *            it is ahead again, `moves` times a leg at the most.
+ *   blind    no eyes. `hears` is how far off it hears a step, and for how
+ *            long after (`fresh`). `pace` is with a step to go to, going to
+ *            where the last one was, and wandering off. It stops `stop`
+ *            from whoever is standing still, and `listens` that long. A
+ *            step inside `touch` is the last.
+ */
+export const WALK = Object.freeze({
+    fuel: 0.8,
+    woods: { near: { to: 46, count: 235, spacing: 2.8 }, far: { to: 64, count: 60, spacing: 4.8 }, shrubs: 50 },
+    eye: 1.6,
+    // Beside the seat, clear of the woodpile. They begin faced between the
+    // fire and the lantern, with both in the picture.
+    start: { x: 1.3, z: 1.1 },
+    torch: { angle: 17 * DEG, penumbra: 0.6 }, fill: 0.16,
+    me: { pace: 1.55, back: 0.66, side: 0.8, ease: 7, body: 0.26, stride: 0.68, most: 43 },
+    lantern: {
+        places: [[36, 35], [80, 37], [122, 31], [166, 37], [213, 33]], search: 26 * DEG, give: 4,
+        high: 1.32, reach: 1.9, view: 26 * DEG, seconds: 3.6, circle: 6.5, body: 0.2, catch: 0.4, next: 2.4
+    },
+    home: 3.3,
+    legs: [
+        { figures: [{ who: 'her', how: 'aside', after: 8.5 }], shows: 'her' },
+        { figures: [{ who: 'smile', how: 'way', after: 1.5 }], shows: 'smile' },
+        { figures: [{ who: 'her', how: 'behind', after: 5 }, { who: 'smile', how: 'way', after: 7 }], shows: null },
+        { figures: [{ who: 'blind', how: 'wide', after: 3 }], shows: 'blind' },
+        { figures: [{ who: 'blind', how: 'wide', after: 2 }, { who: 'her', how: 'behind', after: 9 }], shows: 'dark' },
+        { figures: [{ who: 'smile', how: 'way', after: 4 }, { who: 'blind', how: 'wide', after: 10 }], shows: null }
+    ],
+    her: {
+        waits: 8, pace: [1.35, 2.05], keener: 0.05, eager: 40, grace: 0.4, step: 0.58, body: 0.24, round: 6,
+        near: 2.7, breath: 1.5, again: 5.5, touch: 0.85, clear: 0.45, looks: [8.5, 3.3]
+    },
+    falter: { after: 2.1, from: 2.6, to: 8.5, out: 0.85, pace: 6, stop: 1.7 },
+    smile: {
+        heed: 0.45, grace: 0.7, stride: 0.52, every: [0.46, 0.15], heat: 3.2, cool: 2.4, body: 0.24, touch: 0.95, clear: 0.45,
+        lost: 17, moves: 3, again: 2.5, keep: 8
+    },
+    blind: {
+        hears: 10, fresh: 0.75, pace: [1.9, 1.05, 1.75], step: 0.62, body: 0.24, stop: 1.05, touch: 1.15,
+        listens: [2.8, 3.8], off: [12.5, 15.5]
+    },
+    // The fifth lantern: how long it burns, and then how long from one
+    // lantern going out to the next.
+    dark: { after: 2.2, each: 0.6 },
+    // What the flashlight is turned down to for what it is on: all of it at
+    // `far` meters and beyond, `least` of it at arm's length.
+    dim: { far: 6, curve: 0.85, least: 0.13, rate: 5 }
+});
+
+/** Two sounds of their own (sound.js has what a layer is). Neither has a
+ *  tone in it, as nothing in these woods has. */
+const VOICES = Object.freeze({
+    // A DRY CLICKING IN A THROAT, which is how the one with no eyes finds
+    // its way about, and how a visitor knows where it is.
+    throat: {
+        bus: 'figures', ref: 4, wet: 0.1, gap: 0.3, vary: { pitch: 0.12, level: 0.15 },
+        layers: [0, 0.07, 0.13, 0.18, 0.225, 0.262, 0.3, 0.35].flatMap((at, i) => [
+            { noise: 'bandpass', hz: 1150 - i * 45, q: 4, gain: 0.05 * (1 - i * 0.07), at, attack: 0.0008, decay: 0.014 },
+            { noise: 'bandpass', hz: 420, q: 2, gain: 0.03 * (1 - i * 0.07), at, attack: 0.001, decay: 0.012 }
+        ])
+    },
+    // TEETH, tapped together.
+    teeth: {
+        bus: 'figures', ref: 4, wet: 0.06, gap: 0.12, vary: { pitch: 0.1, level: 0.15 },
+        layers: [0, 0.052, 0.101, 0.155, 0.2].map((at, i) => (
+            { noise: 'bandpass', hz: 3100 - (i % 2) * 500, q: 3, gain: 0.05, at, attack: 0.0005, decay: 0.008 }
+        ))
+    }
+});
+
+/** The config as the walk has it: standing up, and with trees all the way. */
+export function walkRules(config, W = WALK) {
+    const S = config.sound;
+    return {
+        ...config,
+        seat: { ...config.seat, eyeHeight: W.eye },
+        torch: { ...config.torch, ...W.torch },
+        night: { ...config.night, fill: { ...config.night.fill, intensity: W.fill } },
+        woods: {
+            ...config.woods, near: W.woods.near, far: W.woods.far,
+            shrubs: { ...config.woods.shrubs, from: W.woods.shrubs }
+        },
+        // THE HIGH NOTE IS TO BE HEARD HERE (Steve could not hear it in the
+        // game). Away from the fire there is little over it, and it is at
+        // most as loud as a full fire is.
+        sound: {
+            ...S, voices: { ...S.voices, ...VOICES },
+            score: { ...S.score, whine: { ...S.score.whine, level: S.score.whine.level * 1.75, swell: 0.7 } }
+        }
+    };
+}
+
+// ---- The place ------------------------------------------------------------------
+
+/**
+ * Where the lanterns hang, in the order they are lit: each as near its
+ * wanted place as these woods allow it to be SEEN FROM THE ONE BEFORE IT
+ * (the first from where a visitor begins), with room to stand round it. The
+ * last has the fire in sight.
+ */
+export function lanternSpots(woods, C, W = WALK) {
+    const L = W.lantern;
+    const spots = [];
+    const seen = (from, spot) => {
+        // (A hand's width to each side too, or it is seen by a sliver.)
+        const run = bearingOf(spot.x - from.x, spot.z - from.z);
+        return [-0.25, 0, 0.25].every((aside) => !blocked(
+            { x: from.x, y: W.eye, z: from.z },
+            { x: spot.x + Math.cos(run) * aside, y: L.high, z: spot.z + Math.sin(run) * aside }, woods
+        ));
+    };
+    L.places.forEach(([degrees, out], i) => {
+        const from = i ? spots[i - 1] : W.start;
+        const last = i === L.places.length - 1;
+        const find = () => {
+            for (let off = 0; off <= L.search; off += 0.5 * DEG) for (const side of off ? [1, -1] : [1]) {
+                for (let give = 0; give <= L.give; give += 0.5) for (const way of give ? [1, -1] : [1]) {
+                    const bearing = degrees * DEG + side * off;
+                    const range = out + way * give;
+                    const spot = pointAt(bearing, range);
+                    if (range > W.me.most - 1.5 || !standable(spot.x, spot.z, woods, 1.1) || !seen(from, spot)) continue;
+                    if (last && blocked({ ...spot, y: W.eye }, { x: C.fire.at.x, y: 0.5, z: C.fire.at.z }, woods)) continue;
+                    return { ...spot, bearing, range };
+                }
+            }
+            return { ...pointAt(degrees * DEG, out), bearing: degrees * DEG, range: out };
+        };
+        spots.push(find());
+    });
+    return spots;
+}
+
+/** Move a round body out of whatever solid thing it is in. */
+export function pushOut(at, body, woods, solids) {
+    for (const solid of [...solids, ...woods.trunks]) {
+        const dx = at.x - solid.x;
+        const dz = at.z - solid.z;
+        const least = solid.radius + body;
+        const d = Math.hypot(dx, dz);
+        if (d >= least) continue;
+        const k = d > 1e-6 ? least / d : 0;
+        at.x = k ? solid.x + dx * k : solid.x + least;
+        at.z = k ? solid.z + dz * k : solid.z;
+    }
+    return at;
+}
+
+/** A step from one place toward another: round the trunks, and not into the
+ *  tent. */
+export function moved(from, dx, dz, body, woods, solids) {
+    const at = pushOut({ x: from.x + dx, z: from.z + dz }, body, woods, solids);
+    if (tentHeightAt(at.x, at.z, woods.tent) > 0) return { x: from.x, z: from.z };
+    return at;
+}
+
+// ---- The light out there -------------------------------------------------------------
+
+/** A lit lantern's lamp, as three.js's PointLight takes it: what makes its
+ *  light at the edge of its circle exactly the holding level. */
+export function lanternIntensity(C, W = WALK) {
+    return C.light.hold / distanceAttenuation(W.lantern.circle, C.brand.cutoff, C.brand.decay);
+}
+
+/** The flashlight's light at a point, from wherever the visitor stands:
+ *  light.js's own beam, with the point brought to its seat, and whatever
+ *  stands between. */
+export function beamOn(point, me, torch, C, woods) {
+    if (!torch.on || !(torch.share > 0)) return 0;
+    const view = { yaw: me.yaw, pitch: me.pitch, sway: torch.sway };
+    const light = beamAt({ x: point.x - me.x, y: point.y, z: point.z - me.z }, view, C);
+    if (!(light > 0)) return 0;
+    const hand = torchPlace(me.yaw, me.pitch, C);
+    if (C.torch.cover && blocked({ x: hand.x + me.x, y: hand.y, z: hand.z + me.z }, point, woods)) return 0;
+    return light * torch.share;
+}
+
+/** The places on a figure a light is measured at: its head, both shoulders,
+ *  its hands and its feet. */
+export function pointsOf(figure) {
+    const across = { x: Math.cos(figure.yaw) * 0.17, z: Math.sin(figure.yaw) * 0.17 };
+    const at = (y, side) => ({ x: figure.x + across.x * side, y, z: figure.z + across.z * side });
+    return [at(1.58, 0), at(1.32, 1), at(1.32, -1), at(0.86, 1.2), at(0.86, -1.2), at(0.3, 0)];
+}
+
+/** Whether there is light enough on a figure to hold it, from anything. */
+export function isLit(walk, figure = walk.her) {
+    const { C, W, woods, me, torch } = walk;
+    // (At arm's length the beam goes by one side of her or the other, and
+    // whoever is looking straight at her has her lit.)
+    if (torch.on && flat(figure, me) < 1.7 && asideOf(walk, figure) < 30 * DEG) return true;
+    const lamps = walk.lanterns.filter((one) => one.level > 0 && flat(one, figure) < C.brand.cutoff + 1);
+    return pointsOf(figure).some((point) => {
+        let light = fireAt(point, W.fuel, C);
+        for (const one of lamps) {
+            const off = Math.hypot(point.x - one.x, point.y - W.lantern.high, point.z - one.z);
+            light += lanternIntensity(C, W) * one.level * distanceAttenuation(off, C.brand.cutoff, C.brand.decay);
+        }
+        return light + beamOn(point, me, torch, C, woods) >= C.light.hold;
+    });
+}
+
+/** Whether the flashlight is on a figure, to `share` of the holding level. */
+export function isBeamed(walk, figure, share = 1) {
+    const { C, woods, me, torch } = walk;
+    return pointsOf(figure).some((point) => beamOn(point, me, torch, C, woods) >= C.light.hold * share);
+}
+
+/** The circles of light, `clear` meters wider than they are: `[{ x, z, radius }]`. */
+export function lightsOf(walk, clear) {
+    const { C, W } = walk;
+    return [
+        { x: C.fire.at.x, z: C.fire.at.z, radius: circleOf(W.fuel, C) + clear },
+        ...walk.lanterns.filter((one) => one.level > 0).map((one) => ({ x: one.x, z: one.z, radius: W.lantern.circle + clear }))
+    ];
+}
+
+/** How far to one side of the view a ground point is, in radians. */
+export function asideOf(walk, at) {
+    return turnBetween(bearingOf(at.x - walk.me.x, at.z - walk.me.z), walk.me.yaw);
+}

@@ -2661,9 +2661,9 @@ async function init() {
     if (walking) {
         walk = walking.installWalk({
             doc: document, stage, woods, woodsView, fireView, emberView, air, audio, hud, look, rules, el,
-            settings: () => state.settings, mobile: state.mobile, still: state.still, seed: qa.seed === null ? state.nextSeed : qa.seed, signal
+            settings: () => state.settings, mobile: state.mobile, still: state.still, seed: qa.seed === null ? state.nextSeed : qa.seed, lit: qa.lanterns, signal
         });
-        walk.warm();
+        await walk.warm();
     }
     // One frame's worth of everything in place, with a figure standing, so
     // the shaders warmed below are the ones the night draws and the first

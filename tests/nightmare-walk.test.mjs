@@ -1,41 +1,43 @@
 // © 2026 Continuum Commerce LLC. MIT licensed.
 /**
- * The walking prototype (walk.js and walkview.js, `?walk` on a local
- * address, 2026-12-24). The page with it on is in tests/nightmare-init.
+ * The walk (walk.js, walkers.js and walkground.js, `?walk` on a local
+ * address, 2026-12-24): five lanterns, and three figures who each want
+ * something different. What is drawn of it is in tests/nightmare-walkview,
+ * and the page with it on is in tests/nightmare-init.
  *
- * What is held here is its one rule, that she moves only in the dark, and
- * that a walk can be finished and can be lost. Whether it frightens is for
- * somebody walking it.
+ * What is held here is the three rules, that doing the right thing is always
+ * enough, and that every part of the way can be walked and can be lost.
+ * Whether it frightens is for somebody walking it.
  */
-import { loadRealThree } from './helpers/real-three.mjs';
-
-const THREE = await loadRealThree();
-globalThis.THREE = THREE;
 const { NIGHTMARE_CONFIG } = await import('../www/nightmare/js/config.js');
 const K = await import('../www/nightmare/js/walk.js');
 const { buildWoods, standable, blocked } = await import('../www/nightmare/js/woods.js');
 const { beamAt, circleOf } = await import('../www/nightmare/js/light.js');
-const { createWalkView } = await import('../www/nightmare/js/walkview.js');
 
 const C = K.walkRules(NIGHTMARE_CONFIG);
 const W = K.WALK;
 const woods = buildWoods(C.woods, C.camp);
+const spots = K.lanternSpots(woods, C);
 const DT = 1 / 30;
+const DEG = Math.PI / 180;
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const toward = (a, b) => Math.atan2(b.x - a.x, -(b.z - a.z));
+const placeOf = ({ x, z }) => ({ x, z });
 
-/** A walk with her put `gap` meters off, `off` radians from the view, in
- *  open ground a good way from any light but the visitor's. */
-function meeting({ gap = 6, off = 0, mode = 'coming', torch = true } = {}) {
+/** A walk with one of them put `gap` meters off, `off` radians from the
+ *  view, in open ground a good way from any light but the visitor's. */
+function meeting({ who = 'her', gap = 6, off = 0, mode = 'coming', torch = true } = {}) {
     const walk = K.createWalk(woods, C, { seed: 3 });
+    // (Nobody else is to come, and they are not on their way anywhere.)
+    walk.due = [];
     for (let bearing = 1.2; bearing < 6; bearing += 0.07) for (const range of [16, 18, 20]) for (let yaw = 0; yaw < 6; yaw += 0.5) {
         const me = { x: Math.sin(bearing) * range, z: -Math.cos(bearing) * range };
-        const her = { x: me.x + Math.sin(yaw + off) * gap, z: me.z - Math.cos(yaw + off) * gap };
-        const clear = [0.15, 0.35, 0.5, 0.65, 0.85, 1].every((k) => standable(me.x + (her.x - me.x) * k, me.z + (her.z - me.z) * k, woods, 0.7));
-        if (!clear || !standable(me.x, me.z, woods, 0.7) || flat(me, walk.lantern) < 12 || flat(her, walk.lantern) < 12) continue;
+        const at = { x: me.x + Math.sin(yaw + off) * gap, z: me.z - Math.cos(yaw + off) * gap };
+        const clear = [0.15, 0.35, 0.5, 0.65, 0.85, 1].every((k) => standable(me.x + (at.x - me.x) * k, me.z + (at.z - me.z) * k, woods, 0.7));
+        if (!clear || !standable(me.x, me.z, woods, 0.7) || walk.lanterns.some((one) => flat(me, one) < 10 || flat(at, one) < 10)) continue;
         Object.assign(walk.me, me, { yaw });
-        Object.assign(walk.her, her, { mode, yaw: toward(her, me) });
+        if (mode !== 'away') K.stand(walk, walk.figures[who], at, mode);
         walk.torch.on = torch;
         return walk;
     }
@@ -47,22 +49,41 @@ const run = (walk, seconds, input = {}, view = null) => {
     for (let t = 0; t < seconds && walk.phase === 'walking'; t += DT) events.push(...K.stepWalk(walk, view || look(walk), input, DT));
     return events;
 };
+const typesOf = (events) => events.map((e) => e.type);
+
+/** Standing at the next lantern, with a hand's reach to it. */
+function atLantern(from, seed = 1) {
+    const walk = K.createWalk(woods, C, { seed, from });
+    const { lantern } = walk;
+    walk.due = [];
+    for (let yaw = 0; yaw < 6.28; yaw += 0.2) {
+        const at = { x: lantern.x - Math.sin(yaw) * 1.3, z: lantern.z + Math.cos(yaw) * 1.3 };
+        if (!standable(at.x, at.z, woods, 0.3)) continue;
+        Object.assign(walk.me, at, { yaw });
+        return walk;
+    }
+    throw new Error('no way to it');
+}
 
 describe('the place', () => {
-    test('the lantern can be seen from where a visitor begins, and there is room to stand at it', () => {
-        // (It was looked for from the seat, and a trunk hid it from here.)
-        const spot = K.lanternSpot(woods);
-        expect(blocked({ ...W.start, y: W.eye }, { x: spot.x, y: W.lantern.high, z: spot.z }, woods)).toBe(false);
-        expect(standable(spot.x, spot.z, woods, 1)).toBe(true);
-        expect(spot.range).toBeGreaterThanOrEqual(W.lantern.range[0]);
-        expect(spot.range).toBeLessThan(W.me.most);
+    test('each of five lanterns can be seen from the one before it, with room to stand at it, and the fire from the last', () => {
+        // (It was looked for from the seat, once, and a trunk hid it.)
+        expect(spots).toHaveLength(5);
+        spots.forEach((spot, i) => {
+            const from = i ? spots[i - 1] : W.start;
+            expect(blocked({ x: from.x, y: W.eye, z: from.z }, { x: spot.x, y: W.lantern.high, z: spot.z }, woods)).toBe(false);
+            expect(standable(spot.x, spot.z, woods, 1)).toBe(true);
+            expect(Math.hypot(spot.x, spot.z)).toBeLessThan(W.me.most);
+            // Far enough to be a walk.
+            expect(flat(spot, from)).toBeGreaterThan(20);
+        });
+        expect(blocked({ x: spots[4].x, y: W.eye, z: spots[4].z }, { x: C.fire.at.x, y: 0.5, z: C.fire.at.z }, woods)).toBe(false);
     });
 
-    test('from where a visitor begins, the way to the lantern is clear of the camp, and both lights are in the picture', () => {
+    test('from where a visitor begins, the way is clear of the camp, and both lights are in the picture', () => {
         // (They began boxed in, between the fire and the woodpile.)
         const walk = K.createWalk(woods, C, { seed: 1 });
-        const fire = toward(walk.me, C.fire.at);
-        expect(Math.abs(wrap(fire - walk.me.yaw))).toBeLessThan(0.7);
+        expect(Math.abs(wrap(toward(walk.me, C.fire.at) - walk.me.yaw))).toBeLessThan(0.7);
         expect(Math.abs(wrap(toward(walk.me, walk.lantern) - walk.me.yaw))).toBeLessThan(0.7);
         const from = { ...walk.me };
         run(walk, 5, { forward: 1 }, { yaw: toward(walk.me, walk.lantern), pitch: 0 });
@@ -79,6 +100,7 @@ describe('the place', () => {
     test('the game has the numbers it always had', () => {
         expect(NIGHTMARE_CONFIG.seat.eyeHeight).toBe(1.15);
         expect(NIGHTMARE_CONFIG.woods.near.to).toBe(25);
+        expect(NIGHTMARE_CONFIG.sound.voices.throat).toBe(undefined);
         expect(C.light).toBe(NIGHTMARE_CONFIG.light);
     });
 });
@@ -86,7 +108,6 @@ describe('the place', () => {
 describe('the visitor', () => {
     test('walks the way they face, and as fast as they are meant to', () => {
         const walk = meeting({ mode: 'away' });
-        walk.her.wait = Infinity;
         const at = { ...walk.me };
         run(walk, 1.6, { forward: 1 });
         const went = flat(walk.me, at);
@@ -95,7 +116,7 @@ describe('the visitor', () => {
         expect(went).toBeLessThanOrEqual(W.me.pace * 1.6 + 0.06);
     });
 
-    test('is never inside a tree, the fire, the tent, or her', () => {
+    test('is never inside a tree, the fire, the tent, or any of them', () => {
         const walk = K.createWalk(woods, C, { seed: 2 });
         let inside = 0;
         let yaw = 0;
@@ -108,9 +129,9 @@ describe('the visitor', () => {
             if (Math.hypot(walk.me.x, walk.me.z) > W.me.most + 0.01) inside += 1;
         }
         expect(inside).toBe(0);
-        const met = meeting({ gap: 2 });
         // (All the way, and not only where they end: through her and out the
         // other side is a long way off again.)
+        const met = meeting({ gap: 2 });
         let nearest = Infinity;
         for (let i = 0; i < 120; i++) {
             run(met, DT, { forward: 1 });
@@ -122,12 +143,12 @@ describe('the visitor', () => {
     });
 });
 
-describe('SHE MOVES ONLY IN THE DARK', () => {
+describe('WET HAIR MOVES ONLY IN THE DARK', () => {
     test('with the light on her she does not move at all, near or far', () => {
-        for (const gap of [1.6, 4, 9]) {
+        for (const gap of [1.2, 1.6, 4, 9]) {
             const walk = meeting({ gap });
             // (Its one failing is another test's.)
-            walk.falter.used.out = true;
+            walk.falter.used = true;
             const at = { ...walk.her };
             const events = run(walk, 8);
             expect(walk.her.lit).toBe(true);
@@ -138,9 +159,9 @@ describe('SHE MOVES ONLY IN THE DARK', () => {
 
     test('looked away from, she comes, breathes once, and has them', () => {
         const walk = meeting({ gap: 6, off: Math.PI });
-        const events = run(walk, 20);
-        const types = events.map((e) => e.type);
+        const types = typesOf(run(walk, 20));
         expect(walk.phase).toBe('caught');
+        expect(walk.by).toBe('her');
         expect(types.filter((type) => type === 'breath')).toHaveLength(1);
         expect(types.indexOf('step')).toBeLessThan(types.indexOf('breath'));
         // THE WARNING IS WORTH HAVING: more than a second to turn round in.
@@ -154,11 +175,10 @@ describe('SHE MOVES ONLY IN THE DARK', () => {
 
     test('turning round at the breath stops her', () => {
         const walk = meeting({ gap: 6, off: Math.PI });
-        walk.falter.used.out = true;
+        walk.falter.used = true;
         while (!K.stepWalk(walk, look(walk), {}, DT).some((e) => e.type === 'breath'));
-        const yaw = toward(walk.me, walk.her);
-        const events = run(walk, 3, {}, { yaw, pitch: 0 });
-        expect(events.some((e) => e.type === 'found')).toBe(true);
+        const events = run(walk, 3, {}, { yaw: toward(walk.me, walk.her), pitch: 0 });
+        expect(typesOf(events)).toContain('found');
         expect(walk.phase).toBe('walking');
         expect(flat(walk.me, walk.her)).toBeGreaterThan(1.5);
     });
@@ -188,25 +208,21 @@ describe('SHE MOVES ONLY IN THE DARK', () => {
 
     test('she does not come into the light of the fire', () => {
         const walk = K.createWalk(woods, C, { seed: 5 });
-        const yaw = 0;
-        Object.assign(walk.her, { mode: 'coming', x: 9.5, z: 9.5 });
-        walk.leg = 'out';
+        walk.due = [];
+        K.stand(walk, walk.her, { x: 9.5, z: 9.5 }, 'coming');
         let nearest = Infinity;
         for (let t = 0; t < 40; t += DT) {
-            K.stepWalk(walk, { yaw, pitch: 0 }, {}, DT);
+            K.stepWalk(walk, { yaw: 0, pitch: 0 }, {}, DT);
             nearest = Math.min(nearest, flat(walk.her, C.fire.at));
         }
         expect(walk.phase).toBe('walking');
         expect(nearest).toBeGreaterThan(circleOf(W.fuel, C));
         expect(nearest).toBeLessThan(circleOf(W.fuel, C) + 1.5);
     });
-});
 
-describe('the flashlight', () => {
-    test('goes out once each way while she is held in it, and she is nearer when it is back, and not on them', () => {
+    test('the flashlight goes out once a leg while she is held in it, and she is nearer when it is back, and not on them', () => {
         const walk = meeting({ gap: 7 });
-        const events = run(walk, 12);
-        const types = events.map((e) => e.type);
+        const types = typesOf(run(walk, 12));
         expect(types.filter((type) => type === 'falter')).toHaveLength(1);
         expect(types.filter((type) => type === 'relit')).toHaveLength(1);
         const gap = flat(walk.me, walk.her);
@@ -216,112 +232,458 @@ describe('the flashlight', () => {
         expect(walk.torch.on).toBe(true);
     });
 
-    test('is turned down for what is close, and never so far that it stops holding her', () => {
-        const near = meeting({ gap: 1.6 });
-        near.falter.used.out = true;
-        run(near, 2);
-        const far = meeting({ gap: 9 });
-        far.falter.used.out = true;
-        run(far, 2);
+    test('and is turned down for what is close, and never so far that it stops holding her', () => {
+        const [near, far] = [1.6, 9].map((gap) => {
+            const walk = meeting({ gap });
+            walk.falter.used = true;
+            run(walk, 2);
+            return walk;
+        });
         expect(near.torch.share).toBeLessThan(0.45);
         expect(far.torch.share).toBeGreaterThan(near.torch.share);
         expect(K.isLit(near)).toBe(true);
     });
 });
 
-describe('a walk, from the fire and back to it', () => {
-    /** Somebody who walks to the lantern and back. With `wary` they look
-     *  round every few seconds and when they hear her, and hold her until
-     *  they have backed off. */
-    function walked(seed, wary) {
-        const walk = K.createWalk(woods, C, { seed });
-        let { yaw } = walk.me;
-        let since = 0;
-        let back = false;
-        let stuck = 0;
+describe('THE SMILE MOVES ONLY IN THE LIGHT', () => {
+    test('with the flashlight off it, it does not move, from however near and for however long', () => {
+        for (const [gap, off] of [[1.3, 1.2], [3, 0.7], [8, 0.6], [8, Math.PI]]) {
+            const walk = meeting({ who: 'smile', gap, off });
+            const { smile } = walk.figures;
+            smile.moves = W.smile.moves;
+            const at = placeOf(smile);
+            const events = run(walk, 20);
+            expect(smile.lit).toBe(false);
+            expect(placeOf(smile)).toEqual(at);
+            expect(events).toEqual([]);
+        }
+    });
+
+    test('found, it is nearer and nearer, a step at a time with nothing in between, and faster, and then it has them', () => {
+        const walk = meeting({ who: 'smile', gap: 9 });
+        const { smile } = walk.figures;
+        const jumps = [];
+        let was = placeOf(smile);
+        let t = 0;
+        for (; t < 30 && walk.phase === 'walking'; t += DT) {
+            K.stepWalk(walk, look(walk), {}, DT);
+            const far = flat(was, smile);
+            if (far > 0) jumps.push({ t, far });
+            was = placeOf(smile);
+        }
+        expect(walk.by).toBe('smile');
+        // It lets a moment pass first, long enough to take the light away.
+        expect(jumps[0].t).toBeGreaterThan(W.smile.grace * 0.7);
+        // Each is a whole step (the last is what is left), and between them
+        // it does not move at all.
+        for (const { far } of jumps.slice(0, -2)) expect(far).toBeGreaterThan(W.smile.stride * 0.7);
+        const waits = jumps.slice(1).map((jump, i) => jump.t - jumps[i].t);
+        expect(waits[0]).toBeGreaterThan(waits[waits.length - 1] * 1.8);
+        expect(Math.min(...waits)).toBeGreaterThan(DT * 2);
+        // THERE IS TIME TO LEARN IT IN.
+        expect(t).toBeGreaterThan(3.5);
+        expect(t).toBeLessThan(12);
+    });
+
+    test('and it stops where it is when the light is taken away', () => {
+        const walk = meeting({ who: 'smile', gap: 8 });
+        const { smile } = walk.figures;
+        run(walk, 2.5);
+        const at = placeOf(smile);
+        expect(flat(smile, walk.me)).toBeLessThan(7.6);
+        run(walk, 8, {}, { yaw: walk.me.yaw + 0.8, pitch: 0 });
+        expect(placeOf(smile)).toEqual(at);
+        expect(walk.phase).toBe('walking');
+        expect(smile.heat).toBe(0);
+    });
+
+    test('a lantern\'s light and the fire\'s are nothing to it', () => {
+        const walk = atLantern(2);
+        const { smile } = walk.figures;
+        walk.lanterns[1].level = 1;
+        K.stand(walk, smile, { x: walk.lanterns[1].x + 2, z: walk.lanterns[1].z }, 'coming');
+        expect(K.isLit(walk, smile)).toBe(true);
+        expect(K.isBeamed(walk, smile, W.smile.heed)).toBe(false);
+    });
+
+    test('left behind, it is ahead again, and nobody sees it arrive', () => {
+        const walk = meeting({ who: 'smile', gap: 7, off: Math.PI });
+        const { smile } = walk.figures;
+        walk.goal = { x: walk.me.x + Math.sin(walk.me.yaw) * 30, z: walk.me.z - Math.cos(walk.me.yaw) * 30 };
+        let gone = false;
+        let back = null;
+        for (let t = 0; t < 30 && !back; t += DT) {
+            K.stepWalk(walk, look(walk), {}, DT);
+            if (smile.mode === 'away') gone = true;
+            else if (gone) back = { ...smile };
+        }
+        expect(gone).toBe(true);
+        expect(back).not.toBe(null);
+        expect(Math.abs(wrap(toward(walk.me, back) - walk.me.yaw))).toBeLessThan(20 * DEG);
+        expect(K.isBeamed(walk, back, W.smile.heed)).toBe(false);
+        expect(flat(back, walk.me)).toBeGreaterThan(9);
+    });
+});
+
+describe('THE ONE WITH NO EYES HEARS EVERY STEP', () => {
+    test('standing still is always enough, wherever it is and whatever it was doing', () => {
+        for (const gap of [1.2, 2, 5, 9]) for (const mind of ['hunt', 'listen', 'seek', 'roam']) {
+            const walk = meeting({ who: 'blind', gap, off: 1 });
+            const { blind } = walk.figures;
+            Object.assign(blind, { mind, goal: placeOf(walk.me), left: 1 });
+            let nearest = Infinity;
+            for (let t = 0; t < 40; t += DT) {
+                K.stepWalk(walk, look(walk), {}, DT);
+                nearest = Math.min(nearest, flat(walk.me, blind));
+            }
+            expect(walk.phase).toBe('walking');
+            // It comes as near as that, and no nearer.
+            expect(nearest).toBeGreaterThan(0.65);
+            // And it does go.
+            expect(flat(walk.me, blind)).toBeGreaterThan(gap < 3 ? 2 : 1);
+        }
+    }, 40000);
+
+    test('it comes to where the last step was, and stops within reach, and listens, and goes', () => {
+        const walk = meeting({ who: 'blind', gap: 7, off: 2 });
+        const { blind } = walk.figures;
+        const heard = run(walk, 0.8, { forward: 1 });
+        expect(typesOf(heard)).toContain('heard');
+        const events = run(walk, 14);
+        expect(typesOf(events)).toContain('listen');
+        const nearest = events.filter((e) => e.type === 'listen')[0];
+        expect(nearest.gap).toBeLessThan(2.4);
+        expect(walk.phase).toBe('walking');
+        expect(flat(walk.me, blind)).toBeGreaterThan(nearest.gap + 2);
+    });
+
+    test('and a step taken within its reach is the last one', () => {
+        const walk = meeting({ who: 'blind', gap: 1.1, off: 2 });
+        run(walk, 1);
+        expect(walk.phase).toBe('walking');
+        run(walk, 2, { side: 1 });
+        expect(walk.phase).toBe('caught');
+        expect(walk.by).toBe('blind');
+    });
+
+    test('it is faster than anybody walks, so there is no walking away from it', () => {
+        expect(W.blind.pace[0]).toBeGreaterThan(W.me.pace);
+        const walk = meeting({ who: 'blind', gap: 5, off: Math.PI });
+        run(walk, 25, { forward: 1 });
+        expect(walk.by).toBe('blind');
+    });
+
+    test('light is nothing to it, on or off', () => {
+        const [lit, dark] = [true, false].map((torch) => {
+            const walk = meeting({ who: 'blind', gap: 6 });
+            const { blind } = walk.figures;
+            for (let t = 0; t < 6; t += DT) {
+                if (!torch) walk.falter.left = 1;
+                K.stepWalk(walk, look(walk), { side: t < 1 ? 1 : 0 }, DT);
+            }
+            return placeOf(blind);
+        });
+        expect(lit).toEqual(dark);
+    });
+
+    test('and it does not hear one far off', () => {
+        const walk = meeting({ who: 'blind', gap: W.blind.hears + 3, off: 2 });
+        expect(typesOf(run(walk, 0.7, { side: 1 }))).not.toContain('heard');
+    });
+});
+
+describe('who is out there, and when', () => {
+    test('EACH IS MET ALONE FIRST, there are never more than two, and each two of them once', () => {
+        const met = new Set();
+        const pairs = [];
+        for (const { figures } of W.legs) {
+            const names = figures.map(({ who }) => who);
+            expect(names.length).toBeLessThanOrEqual(2);
+            if (names.length === 1) met.add(names[0]);
+            else {
+                for (const who of names) expect(met.has(who)).toBe(true);
+                pairs.push([...names].sort().join());
+            }
+        }
+        expect(pairs.sort()).toEqual(['blind,her', 'blind,smile', 'her,smile']);
+        expect(W.legs).toHaveLength(W.lantern.places.length + 1);
+    });
+
+    test('nobody is seen to arrive, and nobody arrives near', () => {
+        let out = 0;
+        for (let from = 0; from < 6; from++) for (const seed of [1, 2]) {
+            const walk = K.createWalk(woods, C, { seed, from });
+            for (let t = 0; t < 14 && walk.phase === 'walking'; t += DT) {
+                const yaw = toward(walk.me, walk.goal);
+                for (const event of K.stepWalk(walk, { yaw, pitch: 0 }, { forward: 1 }, DT)) {
+                    if (event.type !== 'out') continue;
+                    out += 1;
+                    const figure = walk.figures[event.who];
+                    expect(K.isLit(walk, figure)).toBe(false);
+                    expect(flat(figure, walk.me)).toBeGreaterThan(7.5);
+                    // Out of the beam, or behind a tree.
+                    const seen = K.asideOf(walk, figure) < W.torch.angle
+                        && !blocked({ x: walk.me.x, y: W.eye, z: walk.me.z }, { x: figure.x, y: W.eye - 0.1, z: figure.z }, woods);
+                    expect(seen).toBe(false);
+                }
+            }
+        }
+        expect(out).toBeGreaterThan(8);
+    });
+
+    test('nobody comes who cannot be drawn yet', () => {
+        const walk = K.createWalk(woods, C, { seed: 1, from: 1, ready: () => false });
+        for (let t = 0; t < 12; t += DT) K.stepWalk(walk, { yaw: toward(walk.me, walk.goal), pitch: 0 }, { forward: 1 }, DT);
+        expect(K.nearestOf(walk)).toBe(Infinity);
+        expect(walk.due).toHaveLength(W.legs[1].figures.length);
+    });
+});
+
+describe('a lantern', () => {
+    test('is lit by a hold, faced and near, and what is done of it is kept', () => {
+        const walk = atLantern(0);
+        const { yaw } = walk.me;
+        const { lantern } = walk;
+        run(walk, 1, { act: true });
+        const part = lantern.progress;
+        expect(part).toBeGreaterThan(0.2);
+        run(walk, 0.5);
+        expect(lantern.progress).toBe(part);
+        // Turned away, a hold does nothing.
+        run(walk, 0.5, { act: true }, { yaw: yaw + 2, pitch: 0 });
+        expect(lantern.progress).toBe(part);
+        expect(typesOf(run(walk, 4, { act: true }, { yaw, pitch: 0 }))).toContain('lit');
+        expect(walk.leg).toBe(1);
+        expect(walk.lantern).toBe(walk.lanterns[1]);
+    });
+
+    test('the next shows only when what this one shows is over, and there is only ever one to walk toward', () => {
+        for (let from = 0; from < 4; from++) {
+            const walk = atLantern(from);
+            run(walk, W.lantern.seconds + 0.2, { act: true });
+            expect(walk.leg).toBe(from + 1);
+            expect(walk.lanterns.filter((one) => !one.lit && one.glow > 0)).toHaveLength(0);
+            let shown = null;
+            for (let t = 0; t < 40 && !shown; t += DT) {
+                // (Round and round, as anybody would.)
+                const events = K.stepWalk(walk, { yaw: walk.me.yaw + 0.05, pitch: 0 }, {}, DT);
+                shown = events.find((e) => e.type === 'next') || null;
+                if (shown) expect(walk.show).toBe(null);
+            }
+            expect(shown).not.toBe(null);
+            expect(walk.lanterns.filter((one) => !one.lit && one.glow > 0)).toEqual([walk.lantern]);
+        }
+    });
+
+    test('THE FIRST SHOWS HER, standing in its light behind them, and she goes only when it goes dark', () => {
+        const walk = atLantern(0);
+        K.stand(walk, walk.her, { x: walk.me.x - 7, z: walk.me.z + 5 }, 'coming');
+        run(walk, 4.4, { act: true });
+        expect(walk.lanterns[0].lit).toBe(true);
+        expect(walk.her.mode).toBe('shown');
+        expect(K.asideOf(walk, walk.her)).toBeGreaterThan(Math.PI * 0.6);
+        run(walk, 1.5);
+        const at = placeOf(walk.her);
+        expect(K.isLit(walk)).toBe(true);
+        const yaw = toward(walk.me, walk.her);
+        run(walk, 2, {}, { yaw, pitch: 0 });
+        expect(placeOf(walk.her)).toEqual(at);
+        const types = typesOf(run(walk, 1.2, {}, { yaw: yaw + 2.5, pitch: 0 }));
+        expect(types.indexOf('gutter')).toBeGreaterThanOrEqual(0);
+        expect(types.indexOf('fled')).toBeGreaterThan(types.indexOf('gutter'));
+    });
+
+    test('THE SECOND SHOWS THE SMILE past it, where they are looking, and then nearer, and then not at all', () => {
+        const walk = atLantern(1);
+        run(walk, 4.4, { act: true });
+        const { smile } = walk.figures;
+        expect(smile.mode).toBe('shown');
+        expect(K.asideOf(walk, smile)).toBeLessThan(45 * DEG);
+        const first = flat(smile, walk.me);
+        const events = run(walk, 2);
+        const second = flat(smile, walk.me);
+        expect(second).toBeLessThan(first - 0.8);
+        // (And the flame was down when it moved.)
+        expect(typesOf(events)).toContain('gutter');
+        // It frightens, and nobody is caught by it.
+        run(walk, 4);
+        expect(smile.mode).toBe('away');
+        expect(walk.phase).toBe('walking');
+    });
+
+    test('THE FOURTH SHOWS THE ONE WITH NO EYES going by, and a step makes it stop and turn its head', () => {
+        const quiet = atLantern(3);
+        run(quiet, 4.4, { act: true });
+        const { blind } = quiet.figures;
+        expect(blind.mode).toBe('shown');
+        const at = placeOf(blind);
+        expect(typesOf(run(quiet, 2))).not.toContain('listen');
+        expect(flat(at, blind)).toBeGreaterThan(1);
+        const loud = atLantern(3);
+        run(loud, 4.4, { act: true });
+        run(loud, 0.8);
+        expect(typesOf(run(loud, 1, { side: 1 }))).toContain('listen');
+        expect(loud.figures.blind.look).toBe(1);
+        const still = placeOf(loud.figures.blind);
+        run(loud, 0.8);
+        expect(placeOf(loud.figures.blind)).toEqual(still);
+        run(loud, 3);
+        expect(loud.phase).toBe('walking');
+    });
+
+    test('AFTER THE FIFTH THEY ALL GO OUT, one at a time, the first of them first', () => {
+        const walk = atLantern(4);
+        const events = run(walk, W.lantern.seconds + W.dark.after + 0.5, { act: true });
+        expect(walk.leg).toBe(5);
+        expect(walk.lantern).toBe(null);
+        expect(walk.goal).toBe(C.fire.at);
+        const levels = walk.lanterns.map((one) => one.level > 0.5);
+        expect(levels).toEqual([false, true, true, true, true]);
+        events.push(...run(walk, 5));
+        expect(walk.lanterns.every((one) => one.level === 0)).toBe(true);
+        expect(events.filter((e) => e.type === 'gutter').map((e) => e.count)).toEqual([1, 2, 3, 4, 5]);
+        expect(walk.show).toBe(null);
+    });
+});
+
+describe('going on from a lantern', () => {
+    test('those lit are lit, they stand by the last with the next one showing, and nobody is there yet', () => {
+        for (let from = 1; from < 5; from++) {
+            const walk = K.createWalk(woods, C, { seed: 1, from });
+            expect(walk.lanterns.map((one) => one.lit)).toEqual([0, 1, 2, 3, 4].map((i) => i < from));
+            expect(flat(walk.me, walk.lanterns[from - 1])).toBeLessThan(2);
+            expect(walk.lantern).toBe(walk.lanterns[from]);
+            expect(walk.lantern.glow).toBe(1);
+            expect(K.asideOf(walk, walk.lantern)).toBeLessThan(0.1);
+            expect(K.nearestOf(walk)).toBe(Infinity);
+        }
+        // From the fifth it is dark, and there is the fire.
+        const last = K.createWalk(woods, C, { seed: 1, from: 5 });
+        expect(last.lanterns.every((one) => one.level === 0)).toBe(true);
+        expect(last.lantern).toBe(null);
+        expect(K.asideOf(last, C.fire.at)).toBeLessThan(0.1);
+    });
+});
+
+describe('home', () => {
+    const home = () => {
+        const walk = K.createWalk(woods, C, { seed: 1, from: 5 });
+        walk.due = [];
+        const yaw = toward(walk.me, C.fire.at);
+        Object.assign(walk.me, { x: C.fire.at.x - Math.sin(yaw) * 3.6, z: C.fire.at.z + Math.cos(yaw) * 3.6, yaw });
+        const events = run(walk, 3, { forward: 1 });
+        return { walk, events };
+    };
+
+    test('is the fire, and only with all five lit', () => {
+        const { walk, events } = home();
+        expect(walk.phase).toBe('home');
+        expect(typesOf(events)).toContain('home');
+        const early = K.createWalk(woods, C, { seed: 1 });
+        run(early, 1);
+        expect(flat(early.me, C.fire.at)).toBeLessThan(W.home);
+        expect(early.phase).toBe('walking');
+    });
+
+    test('ALL THREE STAND WHERE THE LIGHT ENDS, behind them, and come no nearer, and looking round is noticed', () => {
+        const { walk } = home();
+        const all = Object.values(walk.figures);
+        expect(all.map((one) => one.mode)).toEqual(['watching', 'watching', 'watching']);
+        const at = all.map(placeOf);
+        for (const one of all) {
+            const out = flat(one, C.fire.at);
+            expect(out).toBeGreaterThan(circleOf(W.fuel, C));
+            expect(out).toBeLessThan(circleOf(W.fuel, C) + 1.6);
+            expect(K.asideOf(walk, one)).toBeGreaterThan(Math.PI / 2);
+        }
+        for (let t = 0; t < 2; t += DT) K.stepWalk(walk, look(walk), {}, DT);
+        expect(walk.watched).toBe(0);
+        const events = [];
+        const yaw = toward(walk.me, walk.figures.smile);
+        for (let t = 0; t < 3; t += DT) events.push(...K.stepWalk(walk, { yaw, pitch: 0 }, {}, DT));
+        expect(events.filter((e) => e.type === 'watched')).toHaveLength(1);
+        expect(walk.watched).toBeGreaterThan(2);
+        // (The smile has its eyes from the flashlight now.)
+        expect(walk.figures.smile.lit).toBe(true);
+        expect(all.map(placeOf)).toEqual(at);
+    });
+});
+
+describe('a walk', () => {
+    /** Somebody who does each thing right: the light kept off the smile, a
+     *  stop for the one with no eyes, and a look behind for her. Or, not
+     *  `careful`, somebody who walks to the light and nothing else. */
+    function walked(seed, { from = 0, careful = true, until = 6 } = {}) {
+        const walk = K.createWalk(woods, C, { seed, from });
+        const { her, smile, blind } = walk.figures;
+        const { me } = walk;
+        let { yaw } = me;
+        let [since, stuck, side, waiting, round] = [0, 0, 1, false, false];
         const said = [];
-        for (let t = 0; t < 400 && walk.phase === 'walking'; t += DT) {
+        const off = (want, most = Infinity) => {
+            const gap = K.gapOf(walk, smile);
+            if (smile.mode !== 'coming' || gap > 16) return want;
+            const d = wrap(want - toward(me, smile));
+            const need = 21 * DEG + Math.atan2(0.34, gap);
+            return Math.abs(d) < need ? want + (d >= 0 ? 1 : -1) * Math.min(most, need - Math.abs(d)) : want;
+        };
+        for (let t = 0; t < 500 && walk.phase === 'walking' && walk.leg < until; t += DT) {
             since += DT;
-            const goal = walk.leg === 'out' ? walk.lantern : C.fire.at;
-            const gap = K.gapOf(walk);
-            const input = { forward: 1, side: stuck > 0.6 ? 1 : 0, act: false };
-            let want = toward(walk.me, goal);
-            if (walk.lantern.ready) Object.assign(input, { forward: 0, side: 0, act: true });
-            if (wary && Number.isFinite(gap)) {
-                if (!back && (since > 5 || walk.events.some((e) => e.type === 'breath'))) { back = true; since = 0; }
-                if (back) {
-                    want = toward(walk.me, walk.her);
-                    Object.assign(input, { forward: walk.her.lit && gap < 6 ? -1 : 0, side: 0, act: false });
-                    if ((since > 3 && gap >= 6) || since > 8) { back = false; since = 0; }
+            const to = toward(me, walk.goal);
+            let want = to;
+            const input = { forward: walk.show ? 0 : 1, side: 0, act: false };
+            if (walk.lantern && walk.lantern.ready && flat(walk.goal, me) < 1.7) Object.assign(input, { forward: 0, act: true });
+            if (careful) {
+                const [near, gap] = [K.gapOf(walk, blind), K.gapOf(walk, her)];
+                waiting = blind.mode === 'coming' && near < (waiting ? 8.5 : 4.2);
+                if (waiting) input.forward = 0;
+                if (her.mode !== 'coming' && !(her.mode === 'waiting' && her.seen > 0)) round = false;
+                else if (!round && (since > 5.5 || walk.events.some((e) => e.type === 'breath') || (waiting && gap < 7))) { round = true; since = 0; }
+                if (round) {
+                    want = off(toward(me, her), 14 * DEG);
+                    Object.assign(input, { forward: !waiting && her.lit && gap < 6 ? -1 : 0, act: false });
+                    if ((since > 1.2 && gap >= 6) || since > 7) { round = false; since = 0; }
+                } else {
+                    const shy = off(want);
+                    const turn = wrap(want - shy);
+                    input.side = Math.sin(turn) * (input.forward > 0 ? 1 : 0);
+                    input.forward *= Math.cos(turn);
+                    want = shy;
+                    if (input.act && Math.abs(wrap(want - to)) > 26 * DEG) input.side = 0.6;
                 }
             }
             yaw += Math.max(-3.2 * DT, Math.min(3.2 * DT, wrap(want - yaw)));
-            stuck = input.forward > 0 && walk.me.pace < 0.5 ? stuck + DT : Math.max(0, stuck - DT);
-            said.push(...K.stepWalk(walk, { yaw, pitch: 0 }, input, DT).map((e) => e.type));
+            if (input.forward > 0 && me.pace < 0.5) {
+                stuck += DT;
+                if (stuck > 0.6) input.side = side;
+                if (stuck > 2.5) { side = -side; stuck = 0; }
+            } else stuck = Math.max(0, stuck - DT);
+            said.push(...K.stepWalk(walk, { yaw, pitch: 0 }, input, DT).map((e) => `${e.who || ''} ${e.type}`.trim()));
         }
         return { walk, said };
     }
 
-    test('somebody who looks behind them can get home, with the lantern lit and all of it met on the way', () => {
-        const all = [1, 2, 3, 4].map((seed) => walked(seed, true));
-        const home = all.filter(({ walk }) => walk.phase === 'home');
-        expect(home.length).toBeGreaterThan(0);
-        for (const { walk, said } of home) {
-            expect(walk.lantern.lit).toBe(true);
-            for (const type of ['found', 'step', 'breath', 'lit', 'gutter', 'fled']) expect(said).toContain(type);
-        }
-    });
+    test.each([0, 1, 2, 3, 4, 5])('somebody careful can go on from %i lit', (from) => {
+        const done = [1, 2, 3, 4].some((seed) => {
+            const { walk } = walked(seed, { from, until: from + 1 });
+            return from === 5 ? walk.phase === 'home' : walk.leg === from + 1;
+        });
+        expect(done).toBe(true);
+    }, 60000);
 
-    test('and somebody who never does will be caught', () => {
-        const all = [1, 2, 3, 4].map((seed) => walked(seed, false).walk.phase);
-        expect(all).toContain('caught');
-    });
+    test('and somebody who only walks to the light does not get home', () => {
+        for (const seed of [1, 2, 3]) {
+            const { walk } = walked(seed, { careful: false });
+            expect(walk.phase).toBe('caught');
+            expect(walk.leg).toBeLessThan(5);
+        }
+    }, 60000);
 
     test('the same seed is the same walk', () => {
-        expect(walked(2, true).said).toEqual(walked(2, true).said);
-    });
-});
-
-describe('the lantern', () => {
-    const atLantern = () => {
-        const walk = K.createWalk(woods, C, { seed: 1 });
-        const { lantern } = walk;
-        const yaw = lantern.bearing;
-        Object.assign(walk.me, { x: lantern.x - Math.sin(yaw) * 1.3, z: lantern.z + Math.cos(yaw) * 1.3, yaw });
-        return walk;
-    };
-
-    test('is lit by a hold, faced and near, and what is done of it is kept', () => {
-        const walk = atLantern();
-        run(walk, 1, { act: true });
-        const part = walk.lantern.progress;
-        expect(part).toBeGreaterThan(0.2);
-        run(walk, 0.5);
-        expect(walk.lantern.progress).toBe(part);
-        // Turned away, a hold does nothing.
-        run(walk, 0.5, { act: true }, { yaw: walk.me.yaw + 2, pitch: 0 });
-        expect(walk.lantern.progress).toBe(part);
-        expect(run(walk, 4, { act: true }, { yaw: walk.lantern.bearing, pitch: 0 }).map((e) => e.type)).toContain('lit');
-        expect(walk.leg).toBe('back');
-    });
-
-    test('SHOWS HER, standing in its light behind them, and she goes only when it goes dark', () => {
-        const walk = atLantern();
-        Object.assign(walk.her, { mode: 'coming', x: walk.me.x - 7, z: walk.me.z + 5 });
-        run(walk, 4.2, { act: true });
-        expect(walk.lantern.lit).toBe(true);
-        expect(walk.her.mode).toBe('shown');
-        expect(K.asideOf(walk, walk.her)).toBeGreaterThan(Math.PI * 0.6);
-        run(walk, 1.5);
-        const at = { x: walk.her.x, z: walk.her.z };
-        expect(K.isLit(walk)).toBe(true);
-        const yaw = toward(walk.me, walk.her);
-        run(walk, 2, {}, { yaw, pitch: 0 });
-        expect({ x: walk.her.x, z: walk.her.z }).toEqual(at);
-        const events = run(walk, 1.2, {}, { yaw: yaw + 2.5, pitch: 0 }).map((e) => e.type);
-        expect(events.indexOf('gutter')).toBeGreaterThanOrEqual(0);
-        expect(events.indexOf('fled')).toBeGreaterThan(events.indexOf('gutter'));
-    });
+        const [one, two] = [walked(2, { until: 2 }), walked(2, { until: 2 })];
+        expect(one.said).toEqual(two.said);
+        expect(one.said.length).toBeGreaterThan(50);
+    }, 60000);
 });
 
 describe('what is heard', () => {
@@ -349,56 +711,19 @@ describe('what is heard', () => {
         plain.dispose();
     });
 
-    test('the high note is nothing until she is coming, more of it the nearer she is, and little while she is lit', () => {
-        const walk = meeting({ gap: 9, off: Math.PI, mode: 'waiting' });
-        expect(K.dreadOf(walk)).toBe(0);
-        walk.her.mode = 'coming';
-        const far = K.dreadOf(walk);
-        Object.assign(walk.her, { x: walk.me.x + 2, z: walk.me.z });
-        const near = K.dreadOf(walk);
-        expect(near).toBeGreaterThan(far);
-        expect(near).toBeGreaterThan(0.9);
-        walk.her.lit = true;
-        expect(K.dreadOf(walk)).toBeLessThan(near * 0.4);
-    });
-});
-
-describe('what is drawn', () => {
-    test('one head at a time, her feet on the ground, facing whoever she is coming for', () => {
-        const view = createWalkView(new THREE.Scene(), { mobile: true });
-        const walk = meeting({ gap: 5 });
-        for (const pose of [0, 1, 2]) {
-            walk.her.look = pose;
-            view.show(walk, 1);
-            expect(view.her.heads.map(({ head }) => head.visible)).toEqual([0, 1, 2].map((i) => i === pose));
-        }
-        walk.her.look = 1;
-        view.show(walk, 1);
-        view.her.group.updateMatrixWorld(true);
-        const box = new THREE.Box3().setFromObject(view.her.group);
-        expect(Math.abs(box.min.y)).toBeLessThan(0.02);
-        expect(box.max.y).toBeGreaterThan(1.6);
-        const face = new THREE.Vector3(...view.her.heads[1].face).applyMatrix4(view.her.group.matrixWorld);
-        expect(flat(face, walk.me)).toBeLessThan(flat(walk.her, walk.me));
-        walk.her.mode = 'gone';
-        view.show(walk, 1);
-        expect(view.her.group.visible).toBe(false);
-    });
-
-    test('caught, her face is in the middle of the picture', () => {
-        const scene = new THREE.Scene();
-        const view = createWalkView(scene, { mobile: true });
-        const walk = meeting({ gap: 1, off: 2 });
-        const at = view.confront(walk);
-        const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.05, 100);
-        camera.rotation.order = 'YXZ';
-        camera.position.set(walk.me.x, C.seat.eyeHeight, walk.me.z);
-        camera.rotation.set(at.pitch, -at.yaw, 0);
-        camera.updateMatrixWorld(true);
-        scene.updateMatrixWorld(true);
-        const face = new THREE.Vector3(...view.her.heads[2].face).applyMatrix4(view.her.group.matrixWorld).project(camera);
-        expect(Math.abs(face.x)).toBeLessThan(0.05);
-        expect(Math.abs(face.y)).toBeLessThan(0.08);
-        expect(face.z).toBeLessThan(1);
+    test('the high note is more of it the nearer they are, and little while each is doing nothing', () => {
+        const dread = (who, gap, more = {}) => {
+            const walk = meeting({ who, gap: 9, off: Math.PI });
+            Object.assign(walk.figures[who], { x: walk.me.x + gap, z: walk.me.z }, more);
+            return K.dreadOf(walk);
+        };
+        expect(dread('her', 2)).toBeGreaterThan(dread('her', 9));
+        expect(dread('her', 2)).toBeGreaterThan(0.9);
+        expect(dread('her', 2, { lit: true })).toBeLessThan(0.4);
+        expect(dread('her', 2, { mode: 'waiting' })).toBe(0);
+        expect(dread('smile', 3, { lit: true, heat: 1 })).toBeGreaterThan(0.9);
+        expect(dread('smile', 3)).toBeLessThan(0.4);
+        expect(dread('blind', 1.5, { mind: 'hunt' })).toBeGreaterThan(0.9);
+        expect(dread('blind', 1.5, { mind: 'roam' })).toBeLessThan(0.6);
     });
 });

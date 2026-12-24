@@ -315,7 +315,7 @@ describe('main.js, booted without a browser', () => {
         tick(3);
     }, 60000);
 
-    /** Boot the walking prototype, which takes a real moment to make. */
+    /** Boot the walk, which takes a real moment to make. */
     async function bootWalk(options = {}) {
         await boot({ hostname: 'localhost', search: '?walk&seed=2', ...options });
         for (let i = 0; i < 800 && main.getState().phase === 'loading'; i++) await new Promise((go) => { setImmediate(go); });
@@ -327,11 +327,11 @@ describe('main.js, booted without a browser', () => {
         return { card, press: (words) => buttons.find((b) => b.textContent === words).click(), walk: () => main.getState().walk };
     }
 
-    test('THE WALKING PROTOTYPE, on a local address: a card, then W walks, Escape stops it, and it goes on (2026-12-24)', async () => {
+    test('THE WALK, on a local address: a card, then W walks, Escape stops it, and it goes on (2026-12-24)', async () => {
         const { card, press, walk } = await bootWalk();
         expect(card.getAttribute('aria-modal')).toBe('true');
         expect(card.classList.contains('hidden')).toBe(false);
-        expect(walk()).toMatchObject({ phase: 'card', her: 'away', lit: false });
+        expect(walk()).toMatchObject({ phase: 'card', leg: 0, figures: { her: 'away', smile: 'away', blind: 'away' } });
         // Nothing moves, and nothing is heard, behind the card.
         key('keydown', 'KeyW');
         const start = walk().me;
@@ -383,9 +383,71 @@ describe('main.js, booted without a browser', () => {
         expect(walk().phase).toBe('over');
         expect(card.classList.contains('hidden')).toBe(false);
         expect(dom.el('veil').classList.contains('is-down')).toBe(true);
+        // (Nothing was lit, so there is nothing to go on from.)
         press('Try again');
-        expect(walk()).toMatchObject({ phase: 'playing', walk: 'walking', time: 0, her: 'away' });
+        expect(walk()).toMatchObject({ phase: 'playing', walk: 'walking', leg: 0, time: 0, tries: 2, figures: { her: 'away' } });
         expect(dom.el('veil').classList.contains('is-down')).toBe(false);
+    }, 60000);
+
+    /** Walk on until something ends it. */
+    const until = (walk, seconds) => { for (let i = 0; i < seconds * 20 && walk().phase === 'playing'; i++) tick(1, 1 / 20); };
+
+    test('TO BE CAUGHT COSTS THE WAY FROM THE LAST LANTERN: they are told whose rule it was, and go on from there, or begin again', async () => {
+        const { card, press, walk } = await bootWalk({ search: '?walk&lanterns=3&seed=2' });
+        const words = () => {
+            const all = [];
+            const read = (node) => { all.push(node.textContent || ''); (node.children || []).forEach(read); };
+            read(card);
+            return all.join('\n');
+        };
+        press('Begin');
+        expect(walk().leg).toBe(3);
+        // Straight for the light, with something out there that listens.
+        key('keydown', 'KeyW');
+        until(walk, 60);
+        expect(walk()).toMatchObject({ walk: 'caught', by: 'blind', leg: 3 });
+        tick(80, 1 / 20);
+        expect(walk().phase).toBe('over');
+        expect(words()).toContain('It heard you');
+        expect(words()).toContain('3 of 5 lanterns lit');
+        press('Go on from the last lantern');
+        expect(walk()).toMatchObject({ phase: 'playing', walk: 'walking', leg: 3, time: 0, tries: 2 });
+        expect(walk().spent).toBeGreaterThan(3);
+        key('keydown', 'KeyW');
+        until(walk, 60);
+        tick(80, 1 / 20);
+        press('Start over');
+        expect(walk()).toMatchObject({ phase: 'playing', leg: 0, tries: 1, spent: 0 });
+    }, 60000);
+
+    test('HOME IS NOT THE END OF IT: they are told to look behind them, and the card waits until they have', async () => {
+        const { card, press, walk } = await bootWalk({ search: '?walk&lanterns=5&seed=21' });
+        press('Begin');
+        const from = main.getState().view.yaw;
+        // The flashlight well to one side of the way, and walk crabwise.
+        key('keydown', 'ArrowRight');
+        for (let i = 0; i < 200 && main.getState().view.yaw - from < 0.64; i++) tick(1, 1 / 60);
+        key('keyup', 'ArrowRight');
+        key('keydown', 'KeyW');
+        key('keydown', 'KeyA');
+        until(walk, 60);
+        expect(walk()).toMatchObject({ phase: 'ending', walk: 'home', figures: { her: 'watching', smile: 'watching', blind: 'watching' } });
+        key('keyup', 'KeyW');
+        key('keyup', 'KeyA');
+        tick(60, 1 / 20);
+        expect(walk().prompt).toBe('Look behind you.');
+        expect(walk().phase).toBe('ending');
+        // Round they go, and stop at the first of them.
+        key('keydown', 'ArrowRight');
+        for (let i = 0; i < 400 && walk().prompt; i++) tick(1, 1 / 60);
+        key('keyup', 'ArrowRight');
+        expect(walk().prompt).toBe('');
+        expect(card.classList.contains('hidden')).toBe(true);
+        tick(80, 1 / 20);
+        expect(walk().phase).toBe('over');
+        expect(card.classList.contains('hidden')).toBe(false);
+        press('Walk it again');
+        expect(walk()).toMatchObject({ phase: 'playing', leg: 0, tries: 1, spent: 0 });
     }, 60000);
 
     test('on a phone one button walks, and at the lantern the same one lights it', async () => {

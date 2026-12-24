@@ -1,123 +1,154 @@
 // © 2026 Continuum Commerce LLC. MIT licensed.
 /**
- * walkview.js - the walking prototype, drawn (2026-12-24): the figure, the
- * lantern, and the dust in the flashlight's beam. walk.js says where all of
+ * walkview.js - the walk, drawn (2026-12-24): the three figures, the five
+ * lanterns, and the dust in the flashlight's beam. walk.js says where all of
  * it is, and `show` puts it there.
  *
  * NEVER FETCHED BY A VISITOR: walkplay.js brings it, and main.js brings that
  * only for a local address that asks (`?walk`).
  *
- * SHE IS stranger.js's WET HAIR, CUT MORE LIGHTLY, with one body and THREE
- * HEADS. Far off hers hangs and there is no face to see. Nearer she has
- * raised it, and that is the figure Steve approved. Within arm's reach it is
- * over on her shoulder and her mouth is open. Only one is ever drawn, and
- * they are only ever changed in the dark, so nobody sees it move.
+ * THE FIGURES COME IN PIECES, as they are made (walkmaker.js): each once for
+ * far off and once for near, and only one of those is ever drawn, with one
+ * of its heads (walkfigures.js). They are changed over a little way inside
+ * the beam's edge of sight, and a head only in the dark.
  *
- * SHE IS NEVER SEEN TO WALK, but she may be made out, just, where there is
- * no light on her. So she goes as something with weight does: a leg at a
- * time, her body over whichever is down.
+ * SHE AND THE ONE WITH NO EYES WALK as something with weight does: a leg at
+ * a time, the body over whichever is down. THE SMILE DOES NOT WALK AT ALL. It
+ * is somewhere, and then it is somewhere nearer. AND WITH THE LIGHT OFF IT,
+ * ITS EYES AND ITS TEETH CAN STILL BE SEEN, just: it has to be walked round,
+ * and a black gown in black woods could not be.
  */
 
-import { strangerOf, KINDS } from './stranger.min.js';
 import { meshOf } from './strangerview.min.js';
 import { seeded } from './woods.min.js';
-import { lanternIntensity, WALK } from './walk.min.js';
+import { lanternIntensity, isThere, gapOf, WALK } from './walk.min.js';
+import { createMaker } from './walkmaker.min.js';
 
 const DEG = Math.PI / 180;
 const HIP = 0.7;
+/** Where near begins, in meters, and how much farther it goes on for. */
+const NEAR = { from: 6, slack: 0.8 };
+/** What of a figure is worth a shadow, and what of it a phone can afford,
+ *  which is nothing of one that is far off. */
+const CASTS = {
+    desktop: { far: ['skin', 'cloth', 'hair'], near: ['skin', 'cloth', 'hair'], face: ['skin', 'cloth', 'hair'] },
+    phone: { far: [], near: ['skin', 'cloth'], face: ['skin'] }
+};
 
-/** How she holds her head: hanging, raised, and over on her shoulder. */
-export const HEADS = Object.freeze([
-    { ...KINDS.veiled, head: { roll: 5, pitch: 33 }, hair: { ...KINDS.veiled.hair, clear: [] } },
-    KINDS.veiled,
-    {
-        ...KINDS.veiled, head: { roll: 31, pitch: 2 }, eyes: 0.0082,
-        mouth: { wide: 0.031, lift: -0.002, open: 0.0225, low: 0.014, teeth: false },
-        hair: { ...KINDS.veiled.hair, clear: [[0.034, 0.008, 0.02], [0.012, -0.072, 0.024], [0.03, -0.045, 0.014]] }
-    }
-]);
+/** How brightly the smile is seen in the dark, of what it is in the light. */
+const GLIMMER = { eyes: 0.3, teeth: 0.24 };
 
-/** One half of a sculpted pair of legs, hung from the hip. */
-function legOf(part, side) {
-    const index = [];
-    for (let t = 0; t < part.index.length; t += 3) {
-        const three = [part.index[t], part.index[t + 1], part.index[t + 2]];
-        if (three.reduce((sum, i) => sum + part.position[i * 3], 0) * side > 0) index.push(...three);
-    }
-    const mesh = meshOf({ ...part, index: new Uint32Array(index) });
-    mesh.position.y = -HIP;
-    const leg = new THREE.Group();
-    leg.position.y = HIP;
-    leg.add(mesh);
-    return leg;
-}
-
-function buildHer({ mobile }) {
-    const cut = mobile
-        ? { fine: 0.0062, hair: { strands: 2, step: 0.034, thick: 2.6 } }
-        : { fine: 0.0042, hair: { strands: 4, step: 0.024, thick: 1.4 } };
+/** One of them, with nothing made of it yet. */
+function createFigure(who) {
     const group = new THREE.Group();
-    group.name = 'her';
-    const body = strangerOf(KINDS.veiled, { ...cut, only: 'body' });
-    const legs = [];
-    let triangles = body.triangles;
-    for (const part of body.parts) {
-        if (part.legs) for (const side of [1, -1]) legs.push(legOf(part, side));
-        else group.add(meshOf(part));
-    }
-    for (const leg of legs) group.add(leg);
-    const heads = HEADS.map((kind) => {
-        const { parts, face, triangles: more } = strangerOf(kind, { ...cut, only: 'head' });
-        const head = new THREE.Group();
-        for (const part of parts) head.add(meshOf(part));
-        group.add(head);
-        return { head, face, triangles: more };
-    });
-    triangles += Math.max(...heads.map((one) => one.triangles));
+    group.name = who;
     group.rotation.order = 'YXZ';
-    return { group, legs, heads, triangles };
+    group.visible = false;
+    const levels = {};
+    for (const name of ['far', 'near', 'face']) {
+        const node = new THREE.Group();
+        node.visible = false;
+        group.add(node);
+        levels[name] = { node, legs: [], heads: [], pieces: 0, triangles: 0 };
+    }
+    return { who, group, levels, swing: 0, last: 0, level: 'far', triangles: 0, shining: [], lit: true };
 }
 
-/** The lantern on its iron post, dark but for the ember of its wick, which
- *  is what there is to walk toward. */
-function buildLantern(W) {
+function addPiece(figure, piece, { casts, glimmer }) {
+    const level = figure.levels[piece.level];
+    const holder = new THREE.Group();
+    for (const part of piece.parts) {
+        const mesh = meshOf(part);
+        mesh.castShadow = casts[piece.level].includes(part.name);
+        if (figure.who === 'smile' && glimmer[part.name]) {
+            const dark = glimmer[part.name];
+            figure.shining.push({ mesh, bright: mesh.material, dark });
+            if (!figure.lit) mesh.material = dark;
+        }
+        if (part.leg) {
+            mesh.position.y = -HIP;
+            const leg = new THREE.Group();
+            leg.position.y = HIP;
+            leg.add(mesh);
+            holder.add(leg);
+            level.legs[part.leg > 0 ? 0 : 1] = leg;
+        } else holder.add(mesh);
+    }
+    level.node.add(holder);
+    level.pieces += 1;
+    if (piece.look >= 0) {
+        holder.visible = false;
+        level.heads[piece.look] = { head: holder, face: piece.face, triangles: piece.triangles };
+    } else level.triangles = piece.triangles;
+}
+
+/** Several shapes made one, so five lanterns' iron is one draw. */
+function welded(list) {
+    const parts = list.map((geometry) => (geometry.index ? geometry.toNonIndexed() : geometry));
+    const geometry = new THREE.BufferGeometry();
+    for (const name of ['position', 'normal']) {
+        const arrays = parts.map((part) => part.attributes[name].array);
+        const all = new Float32Array(arrays.reduce((sum, array) => sum + array.length, 0));
+        let at = 0;
+        for (const array of arrays) {
+            all.set(array, at);
+            at += array.length;
+        }
+        geometry.setAttribute(name, new THREE.BufferAttribute(all, 3));
+    }
+    return geometry;
+}
+
+/** The lanterns on their iron posts, dark but for the ember of whichever is
+ *  the next to light, which is what there is to walk toward. */
+function buildLanterns(W, count) {
     const group = new THREE.Group();
-    group.name = 'lantern';
-    const iron = new THREE.MeshLambertMaterial({ color: 0x5d564b, dithering: true });
-    const add = (geometry, x, y, z, material = iron) => {
-        const mesh = new THREE.Mesh(geometry, material);
-        mesh.position.set(x, y, z);
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        group.add(mesh);
-        return mesh;
-    };
+    group.name = 'lanterns';
     const high = W.lantern.high;
+    const at = (geometry, x, y, z) => geometry.translate(x, y, z);
     // The post stands to one side, and the lantern hangs from its arm.
-    add(new THREE.CylinderGeometry(0.016, 0.022, 1.86, 7), 0.2, 0.93, 0);
-    add(new THREE.BoxGeometry(0.24, 0.018, 0.018), 0.09, 1.82, 0);
-    add(new THREE.CylinderGeometry(0.004, 0.004, 0.2, 5), 0, 1.72, 0);
-    add(new THREE.ConeGeometry(0.088, 0.075, 8), 0, high + 0.155, 0);
-    add(new THREE.TorusGeometry(0.03, 0.005, 5, 12), 0, high + 0.215, 0);
-    add(new THREE.CylinderGeometry(0.075, 0.082, 0.045, 8), 0, high - 0.135, 0);
+    const iron = [
+        at(new THREE.CylinderGeometry(0.016, 0.022, 1.86, 7), 0.2, 0.93, 0),
+        at(new THREE.BoxGeometry(0.24, 0.018, 0.018), 0.09, 1.82, 0),
+        at(new THREE.CylinderGeometry(0.004, 0.004, 0.2, 5), 0, 1.72, 0),
+        at(new THREE.ConeGeometry(0.088, 0.075, 8), 0, high + 0.155, 0),
+        at(new THREE.TorusGeometry(0.03, 0.005, 5, 12), 0, high + 0.215, 0),
+        at(new THREE.CylinderGeometry(0.075, 0.082, 0.045, 8), 0, high - 0.135, 0)
+    ];
     for (let i = 0; i < 4; i++) {
         const a = Math.PI / 4 + i * Math.PI / 2;
-        add(new THREE.CylinderGeometry(0.005, 0.005, 0.24, 4), Math.cos(a) * 0.066, high, Math.sin(a) * 0.066);
+        iron.push(at(new THREE.CylinderGeometry(0.005, 0.005, 0.24, 4), Math.cos(a) * 0.066, high, Math.sin(a) * 0.066));
     }
-    const flame = add(new THREE.ConeGeometry(0.02, 0.085, 7), 0, high - 0.06, 0, new THREE.MeshBasicMaterial({ color: 0xffc878, fog: false }));
-    flame.castShadow = false;
+    const frame = welded(iron);
+    const metal = new THREE.MeshLambertMaterial({ color: 0x5d564b, dithering: true });
     // Its glow: a disc that is brightest in the middle, turned to the eye.
-    const disc = new THREE.CircleGeometry(1, 24);
-    const count = disc.attributes.position.count;
-    const colors = new Float32Array(count * 3);
-    // (The first corner is the middle, and the rim is nothing at all.)
-    [1, 0.62, 0.28].forEach((c, i) => { colors[i] = c; });
+    // (In rings, and it falls away as an eye sees it: a light that fell
+    // evenly to its rim was a ball of glass with an edge to it.)
+    const disc = new THREE.RingGeometry(0.0001, 1, 28, 9);
+    const spots = disc.attributes.position;
+    const colors = new Float32Array(spots.count * 3);
+    for (let i = 0; i < spots.count; i++) {
+        const k = Math.max(0, 1 - Math.hypot(spots.array[i * 3], spots.array[i * 3 + 1])) ** 5;
+        colors.set([k, k * 0.62, k * 0.28], i * 3);
+    }
     disc.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    const glow = add(disc, 0, high - 0.03, 0, new THREE.MeshBasicMaterial({
-        color: 0xffffff, vertexColors: true, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending
-    }));
-    glow.castShadow = false;
-    return { group, flame, glow };
+    const wick = new THREE.ConeGeometry(0.02, 0.085, 7);
+    const list = Array.from({ length: count }, () => {
+        const one = new THREE.Group();
+        const post = new THREE.Mesh(frame, metal);
+        post.castShadow = true;
+        post.receiveShadow = true;
+        const flame = new THREE.Mesh(wick, new THREE.MeshBasicMaterial({ color: 0xffc878, fog: false }));
+        flame.position.y = high - 0.06;
+        const glow = new THREE.Mesh(disc, new THREE.MeshBasicMaterial({
+            color: 0xffffff, vertexColors: true, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending
+        }));
+        glow.position.y = high - 0.03;
+        one.add(post, flame, glow);
+        group.add(one);
+        return { group: one, post, flame, glow };
+    });
+    return { group, list };
 }
 
 /** Dust, which is only seen in the beam: a box of it that goes round and
@@ -182,71 +213,135 @@ function buildDust({ mobile }) {
 /**
  * All of it in the scene. `show(walk, t, { still })` draws a walk as it
  * stands, `t` seconds in, and returns the lamps to light (stage.js
- * `setBrands`). `confront(walk)` puts her face to face with whoever she has
- * caught and returns the view that is on her, `{ yaw, pitch }`.
+ * `setBrands`). `confront(walk, range)` puts whoever has caught them face to
+ * face and returns the view that is on it, `{ yaw, pitch }`. `ready(who)` is
+ * whether one can be drawn yet, and `first()` a promise of the first.
  */
-export function createWalkView(scene, { mobile = false, W = WALK } = {}) {
-    const her = buildHer({ mobile });
-    const lantern = buildLantern(W);
+export function createWalkView(scene, { mobile = false, W = WALK, Kind } = {}) {
+    const figures = Object.fromEntries(['her', 'smile', 'blind'].map((who) => [who, createFigure(who)]));
+    const lanterns = buildLanterns(W, W.lantern.places.length);
     const dust = buildDust({ mobile });
-    scene.add(her.group, lantern.group, dust.points);
-    let swing = 0;
-    let last = 0;
+    scene.add(...Object.values(figures).map(({ group }) => group), lanterns.group, dust.points);
+    const glimmer = Object.fromEntries(Object.entries(GLIMMER).map(([name, share]) => {
+        const dark = new THREE.MeshBasicMaterial({ vertexColors: true });
+        dark.color.setScalar(share);
+        return [name, dark];
+    }));
+    // Drawn once, too small to see, while the page is still loading: the
+    // first sight of those eyes is no moment to be waiting for a shader.
+    const early = new THREE.Mesh(new THREE.RingGeometry(0.0001, 0.0002, 3), glimmer.eyes);
+    early.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(early.geometry.attributes.position.count * 3), 3));
+    early.frustumCulled = false;
+    early.visible = false;
+    scene.add(early);
+    const worn = { casts: CASTS[mobile ? 'phone' : 'desktop'], glimmer };
+    const maker = createMaker({ mobile, onPiece: (piece) => addPiece(figures[piece.who], piece, worn), ...(Kind === undefined ? {} : { Kind }) });
 
-    function headed(look) {
-        her.heads.forEach(({ head }, i) => { head.visible = i === look; });
+    /** Show one cut of a figure, with one head. */
+    function wear(figure, name, look) {
+        figure.level = name;
+        for (const [key, level] of Object.entries(figure.levels)) {
+            level.node.visible = key === name || (name === 'face' && key === 'near' && level.pieces > 0);
+        }
+        // (The one for face to face is a head alone, on the near one's body.)
+        const heads = figure.levels[name].heads;
+        for (const level of Object.values(figure.levels)) level.heads.forEach((one) => { one.head.visible = false; });
+        const worn = heads[look] || heads.find(Boolean);
+        if (worn) worn.head.visible = true;
+        const body = figure.levels[name === 'face' ? 'near' : name];
+        figure.triangles = body.triangles + (worn ? worn.triangles : 0);
+        return { worn, legs: body.legs };
+    }
+    /** Whether the smile is drawn by the light on it or by its own. */
+    function light(figure, lit) {
+        if (figure.lit === lit) return;
+        figure.lit = lit;
+        for (const { mesh, bright, dark } of figure.shining) mesh.material = lit ? bright : dark;
+    }
+    const whole = (figure, name) => figure.levels[name].pieces > figure.levels.far.heads.length;
+
+    function showFigure(figure, walk, she, still) {
+        figure.group.visible = isThere(she) && figure.levels.far.pieces > 0;
+        if (!figure.group.visible) return;
+        if (figure.shining.length) light(figure, she.lit);
+        const gap = gapOf(walk, she);
+        const near = whole(figure, 'near') && gap < NEAR.from + (figure.level === 'near' ? NEAR.slack : 0);
+        const { legs } = wear(figure, near ? 'near' : 'far', she.look);
+        const step = she.who === 'blind' ? W.blind.step : W.her.step;
+        // A stride is two steps. It is over the leg that is down, and it
+        // stops as it is when it stops.
+        const stride = she.walked / step * Math.PI;
+        const going = Math.abs(she.walked - figure.last) > 1e-5 && she.who !== 'smile' ? 1 : 0;
+        figure.swing += (going - figure.swing) * (she.lit && she.who === 'her' ? 0 : 0.2);
+        figure.last = she.walked;
+        const k = still ? 0 : figure.swing;
+        legs.forEach((leg, i) => { leg.rotation.x = (i ? -1 : 1) * Math.sin(stride) * 17 * DEG * k; });
+        let lean = she.who === 'her' && she.look === 2 ? 5 * DEG : 0;
+        let over = Math.cos(stride) * 2.6 * DEG * k;
+        if (she.who === 'smile') {
+            // Each time it is somewhere it is standing a little otherwise.
+            lean = 7 * DEG * she.heat;
+            over = Math.sin(she.steps * 2.4) * 5 * DEG;
+        } else if (she.who === 'blind') lean = she.mind === 'hunt' ? 11 * DEG : she.look === 1 && gap < 2.5 ? 13 * DEG : 2 * DEG;
+        figure.group.position.set(she.x, 0, she.z);
+        figure.group.rotation.set(lean, Math.PI - she.yaw, over);
+    }
+
+    function showLantern(one, L, me, t, still) {
+        one.group.position.set(L.x, 0, L.z);
+        // The post is on the side that is not in the way.
+        one.group.rotation.y = -L.bearing;
+        const far = Math.hypot(L.x - me.x, L.z - me.z);
+        const flicker = still ? 1 : 1 + 0.05 * Math.sin(t * 9.1 + L.bearing) * Math.sin(t * 5.3);
+        const awake = L.lit ? L.level > 0 : L.glow > 0;
+        one.flame.visible = awake;
+        one.glow.visible = awake;
+        if (!awake) return 0;
+        const wick = 0.16 + 0.05 * Math.sin(t * 1.4);
+        const burning = L.lit ? L.level * flicker : Math.max(wick, L.progress * 0.6);
+        one.flame.scale.setScalar(L.lit ? 0.25 + 0.75 * L.level : 0.3 + L.progress * 0.5);
+        one.flame.material.color.setRGB(burning, burning * 0.6, burning * 0.24);
+        // The wick's glow is as wide in the picture far off as near: it is
+        // the one thing to walk toward. So is one that is lit, and more.
+        one.glow.scale.setScalar(L.lit ? 0.8 + far * 0.04 : Math.min(0.75, 0.09 + far * 0.026));
+        one.glow.material.color.setScalar(L.lit ? 0.8 * burning : 0.5 + 0.12 * Math.sin(t * 1.4) + L.progress * 0.3);
+        one.glow.rotation.y = Math.atan2(me.x - L.x, me.z - L.z) + L.bearing;
+        return L.lit ? L.level * flicker : 0;
     }
 
     function show(walk, t, { still = false } = {}) {
-        const { her: she, lantern: L, me } = walk;
-        const there = she.mode !== 'away' && she.mode !== 'gone';
-        her.group.visible = there;
-        if (there) {
-            headed(she.look);
-            // A stride is two steps. She is over the leg that is down, and
-            // she stops as she is when a light finds her.
-            const stride = she.walked / W.her.step * Math.PI;
-            const going = Math.min(1, Math.abs(she.walked - last) * 20);
-            swing += ((she.mode === 'coming' && going > 0 ? 1 : 0) - swing) * (she.lit ? 0 : 0.2);
-            last = she.walked;
-            const k = still ? 0 : swing;
-            her.legs[0].rotation.x = Math.sin(stride) * 17 * DEG * k;
-            her.legs[1].rotation.x = -Math.sin(stride) * 17 * DEG * k;
-            her.group.position.set(she.x, 0, she.z);
-            her.group.rotation.set(she.look === 2 ? 5 * DEG : 0, Math.PI - she.yaw, Math.cos(stride) * 2.6 * DEG * k);
-        }
-        lantern.group.position.set(L.x, 0, L.z);
-        // The post is on the side that is not in the way.
-        lantern.group.rotation.y = -L.bearing;
-        const flicker = still ? 1 : 1 + 0.05 * Math.sin(t * 9.1) * Math.sin(t * 5.3);
-        const wick = 0.16 + 0.05 * Math.sin(t * 1.4);
-        const burning = L.lit ? L.level * flicker : Math.max(wick, L.progress * 0.6);
-        lantern.flame.scale.setScalar(L.lit ? 0.25 + 0.75 * L.level : 0.3 + L.progress * 0.5);
-        lantern.flame.material.color.setRGB(burning, burning * 0.6, burning * 0.24);
-        const far = Math.hypot(L.x - me.x, L.z - me.z);
-        // The wick's glow is as wide in the picture far off as near: it is
-        // the one thing to walk toward.
-        lantern.glow.scale.setScalar(L.lit ? 0.55 : Math.min(0.42, 0.05 + far * 0.014));
-        lantern.glow.material.color.setScalar(L.lit ? 0.8 * burning : 0.5 + 0.12 * Math.sin(t * 1.4) + L.progress * 0.3);
-        lantern.glow.rotation.y = Math.atan2(me.x - L.x, me.z - L.z) + L.bearing;
+        for (const figure of Object.values(figures)) showFigure(figure, walk, walk.figures[figure.who], still);
+        const lamps = [];
+        walk.lanterns.forEach((L, i) => {
+            const level = showLantern(lanterns.list[i], L, walk.me, t, still);
+            if (level > 0) lamps.push({ x: L.x, y: W.lantern.high, z: L.z, intensity: lanternIntensity(walk.C, W) * level, off: Math.hypot(L.x - walk.me.x, L.z - walk.me.z) });
+        });
         dust.update(walk, t, still);
-        return L.level > 0 ? [{ x: L.x, y: W.lantern.high, z: L.z, intensity: lanternIntensity(walk.C, W) * L.level * flicker }] : [];
+        // (There are two lamps to go round, and the nearest want them.)
+        return lamps.sort((a, b) => a.off - b.off).slice(0, walk.C.brand.most);
     }
 
     function confront(walk, range = 0.46) {
-        const { me, her: she } = walk;
+        const { me } = walk;
+        const she = walk.figures[walk.by || 'her'];
+        const figure = figures[she.who];
+        for (const other of Object.values(figures)) other.group.visible = other === figure;
+        const name = figure.levels.face.pieces ? 'face' : whole(figure, 'near') ? 'near' : 'far';
+        const look = figure.levels.far.heads.length - 1;
+        light(figure, true);
+        const { worn, legs } = wear(figure, name, look);
+        const face = worn ? worn.face : [0, 1.55, 0.08];
         const yaw = Math.atan2(she.x - me.x, -(she.z - me.z));
-        const { face } = her.heads[2];
-        headed(2);
-        her.group.visible = true;
-        const eye = walk.C.seat.eyeHeight;
         const round = yaw - Math.atan2(face[0], range);
         const out = range + face[2];
-        her.group.position.set(me.x + Math.sin(round) * out, eye + 0.01 - face[1], me.z - Math.cos(round) * out);
-        her.group.rotation.set(0, -round, 0);
-        her.legs.forEach((leg) => { leg.rotation.x = 0; });
+        figure.group.position.set(me.x + Math.sin(round) * out, walk.C.seat.eyeHeight + 0.01 - face[1], me.z - Math.cos(round) * out);
+        figure.group.rotation.set(0, -round, 0);
+        legs.forEach((leg) => { leg.rotation.x = 0; });
         return { yaw, pitch: 0.01 / range };
     }
 
-    return { show, confront, her, lantern, dust, triangles: her.triangles };
+    return {
+        show, confront, early, figures, lanterns, dust, ready: maker.ready, first: maker.first, dispose: maker.dispose,
+        triangles: () => Object.fromEntries(Object.values(figures).map((figure) => [figure.who, figure.group.visible ? figure.triangles : 0]))
+    };
 }
