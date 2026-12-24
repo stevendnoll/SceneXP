@@ -63,6 +63,9 @@ export function defaultSettings(limits) {
     return {
         speed: limits.speed.start, invert: false, cues: true, brightness: limits.brightness.start,
         volume: limits.volume.start, taught: false,
+        // The score (2026-12-23): a high note held is hard on some ears,
+        // so it is a visitor's to turn off.
+        score: true,
         // Which kinds have been met, and so explained, and whether the
         // first flare has been told of (config `words.tips`).
         // (`metKnock` was `metCaller` until a knock drew the fire down,
@@ -76,7 +79,7 @@ export function defaultSettings(limits) {
 
 /**
  * Stored settings as real ones: a look speed, a brightness and a volume
- * inside their limits and on their steps, and seven plain switches. Anything missing or
+ * inside their limits and on their steps, and its plain switches. Anything missing or
  * mangled is its default.
  */
 export function cleanSettings(raw, limits) {
@@ -88,7 +91,7 @@ export function cleanSettings(raw, limits) {
     if (brightness !== null) out.brightness = brightness;
     const volume = onStep(raw.volume, limits.volume);
     if (volume !== null) out.volume = volume;
-    for (const key of ['invert', 'cues', 'taught', 'metSmall', 'metGiant', 'metKnock', 'metFlare', 'metFalter', 'metRun', 'metBlackout', 'metFight', 'metFar']) {
+    for (const key of ['invert', 'cues', 'score', 'taught', 'metSmall', 'metGiant', 'metKnock', 'metFlare', 'metFalter', 'metRun', 'metBlackout', 'metFight', 'metFar']) {
         if (typeof raw[key] === 'boolean') out[key] = raw[key];
     }
     return out;

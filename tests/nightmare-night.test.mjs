@@ -1723,3 +1723,100 @@ describe('THE WEATHER IN A NIGHT (PLANNING 8)', () => {
         expect(night.figures.map((figure) => figure.state)).toEqual(states);
     });
 });
+
+// 2026-12-23: what the score follows (config `sound.score`, sound.js
+// `scoreOf`).
+describe('HOW MUCH THERE IS TO DREAD, AND HOW DEEP THE NIGHT IS, in a night (`dreadNow`, `depthNow`, 2026-12-23)', () => {
+    const D = C.sound.score.dread;
+    const sky = { yaw: 0, pitch: 1, act: false };
+
+    test('the night\'s depth is nothing until the dark, and then the share of the dark that has gone', () => {
+        const night = N.createNight(C, 'easy', { seed: 5, lesson: false });
+        expect(N.depthNow(night, C)).toBe(0);
+        run(night, 2);
+        expect(night.phase).toBe('dusk');
+        expect(N.depthNow(night, C)).toBe(0);
+        const dark = nightAtDark('easy', { seed: 5, lesson: false });
+        expect(N.depthNow(dark, C)).toBeLessThan(0.01);
+        run(dark, 30);
+        expect(N.depthNow(dark, C)).toBeCloseTo(dark.darkTime / EASY.dark, 12);
+        expect(N.depthNow(dark, C)).toBeGreaterThan(0);
+        // On every level it is the level's own night, and never past it.
+        for (const level of ['easy', 'medium', 'hard']) {
+            const one = nightAtDark(level, { seed: 5, lesson: false });
+            one.darkTime = C.levels[level].dark / 2;
+            expect(N.depthNow(one, C)).toBeCloseTo(0.5, 12);
+            one.darkTime = C.levels[level].dark * 3;
+            expect(N.depthNow(one, C)).toBe(1);
+        }
+    });
+
+    test('there is nothing to dread at dusk, and it is the night\'s own figures that are: the worst of them that are coming', () => {
+        const night = N.createNight(C, 'easy', { seed: 5, lesson: false });
+        run(night, 2);
+        expect(N.dreadNow(night, C)).toBe(0);
+        const dark = nightAtDark('easy', { seed: 5, lesson: false });
+        // As the dark falls nobody is out, and the first of them are at
+        // the trees, which is far.
+        expect(N.dreadNow(dark, C)).toBe(0);
+        run(dark, 4);
+        expect(N.dreadNow(dark, C)).toBe(0);
+        const out = dark.figures.filter((figure) => figure.state === 'coming');
+        expect(out.length).toBeGreaterThan(0);
+        // Put one of them close with no light on it, and then light it.
+        const one = out[0];
+        one.x = 0;
+        one.z = -4;
+        one.held = false;
+        expect(N.dreadNow(dark, C)).toBeCloseTo((D.from - 4) / (D.from - D.full), 12);
+        expect(N.dreadNow(dark, C)).toBe(W.dreadOf(dark.figures, D));
+        one.held = true;
+        expect(N.dreadNow(dark, C)).toBeCloseTo((D.from - 4) / (D.from - D.full) * D.held, 12);
+    });
+
+    test('NO NIGHT IS LOST WITHOUT ALL OF IT FIRST: a visitor who does nothing hears it climb, and it is at its height before one of them has them', () => {
+        for (const [level, seed] of [['easy', 5], ['medium', 11], ['hard', 23]]) {
+            const night = N.createNight(C, level, { seed, lesson: false });
+            const heard = [];
+            let grabbedAt = null;
+            let guard = 0;
+            while (night.phase !== 'lost') {
+                const events = N.stepNight(night, sky, C, woods);
+                if (grabbedAt === null && events.some((event) => event.type === 'grabbed')) grabbedAt = heard.length;
+                heard.push(N.dreadNow(night, C));
+                if (guard++ > 60 * 700) throw new Error('the night never ended');
+            }
+            expect(grabbedAt).not.toBeNull();
+            // It was all there before the hand was on them, and it stays
+            // while they are held.
+            expect(Math.max(...heard.slice(0, grabbedAt))).toBe(1);
+            expect(heard[grabbedAt]).toBe(1);
+            // And the night did not begin at its height: for the first of
+            // the dark there was little of it, or none.
+            const first = heard.findIndex((dread) => dread >= 1);
+            expect(first).toBeGreaterThan(60 * 15);
+            expect(heard.slice(0, 60 * 5).every((dread) => dread === 0)).toBe(true);
+            // It never leaves 0 to 1.
+            expect(heard.every((dread) => dread >= 0 && dread <= 1)).toBe(true);
+        }
+    });
+
+    test('A FIRE KEPT FED IS A QUIETER NIGHT: with its light on all of them there is far less to dread than with none', () => {
+        const dreadOver = (fed) => {
+            const night = nightAtDark('easy', { seed: 5, lesson: false });
+            let sum = 0;
+            let count = 0;
+            for (let i = 0; i < 60 * 40 && night.phase === 'dark'; i++) {
+                if (fed) night.fire.fuel = 1;
+                N.stepNight(night, sky, C, woods);
+                sum += N.dreadNow(night, C);
+                count += 1;
+            }
+            return sum / count;
+        };
+        const kept = dreadOver(true);
+        const let_ = dreadOver(false);
+        expect(kept).toBeLessThan(let_ * 0.75);
+        expect(kept).toBeLessThan(0.45);
+    });
+});

@@ -46,9 +46,9 @@
  * side the wind blows from (weather.js `starSpots`). They do not twinkle:
  * nothing in this picture flickers that does not have to.
  *
- * AND PAST THE TREES, THE HORIZON (horizonview.js, 2026-12-22): a moon, the
- * clouds going over it and the mountains under it. It is told what the sky is
- * told, in the one place the sky is made (`applyNight`), and lights nothing.
+ * AND OVER THE TREES, THE HORIZON (horizonview.js, 2026-12-22): a moon, and
+ * the clouds going over it. It is told what the sky is told, in the one place
+ * the sky is made (`applyNight`), and lights nothing.
  *
  * THE NIGHT FADES TO BLACK WITH DISTANCE. That is three.js's fog, set to
  * pure black, and it reads as night, not as weather. Two facts about it,

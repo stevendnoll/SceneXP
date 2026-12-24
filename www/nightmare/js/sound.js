@@ -331,6 +331,50 @@ export function bedOf({ fuel = 0, wind = 0, gust = 0, rain = 0, hush = 0, drawn 
 }
 
 /**
+ * THE SCORE'S MOMENT (2026-12-23, config `sound.score`): `{ whine, cents,
+ * rate, shake, drone }`.
+ *
+ * THE WHINE is the high note, and it follows `dread` (0 to 1, watchers.js
+ * `dreadOf`): silent with nothing to dread, and with more of it louder
+ * (`whine`, its level), higher (`cents` above where it began), and shaking
+ * faster and deeper (`rate` in hertz, `shake` the share of its level the
+ * shaking takes). THE DRONE is the low one, and it is the night's: at
+ * `floor` of its level as the dark falls and all of it by morning (`depth`,
+ * 0 to 1), and never less than there is to dread.
+ *
+ * `heard` is the share of it a SILENCE leaves (1 is all of it): what takes
+ * the wind and the insects takes this too, so the quiet before a knock is
+ * quiet. `off` is none of it: a night that is not being played, the sound
+ * board's switch, and a visitor who has turned the music off.
+ */
+export function scoreOf({ dread = 0, depth = 0, heard = 1, off = false } = {}, K) {
+    const d = clamp(dread, 0, 1);
+    const n = clamp(depth, 0, 1);
+    const h = off ? 0 : clamp(heard, 0, 1);
+    const W = K.whine;
+    const D = K.drone;
+    const between = (pair, share) => pair[0] + (pair[1] - pair[0]) * share;
+    return {
+        whine: W.level * d ** W.curve * h,
+        cents: W.rise * d,
+        rate: between(W.tremolo.rate, d),
+        shake: between(W.tremolo.depth, d),
+        drone: D.level * (D.floor + (1 - D.floor) * Math.max(n, d)) * h
+    };
+}
+
+/**
+ * What each tone of a part of the score is turned up to, so that THE PART'S
+ * LEVEL IS ITS LOUDNESS, as a layer's gain is: the tones' own `gain`s are
+ * only their shares of it. Each is divided by what its wave carries through
+ * the part's filter (`toneShare`), and the lot by the root of their sum.
+ */
+export function toneGains(part, sampleRate) {
+    const norm = Math.sqrt(part.tones.reduce((sum, tone) => sum + tone.gain ** 2, 0));
+    return part.tones.map((tone) => tone.gain / norm / Math.sqrt(toneShare(tone.wave || 'sine', tone.hz, part.through || null, sampleRate)));
+}
+
+/**
  * When the fire next cracks after `from` seconds, for a fuel level: sooner
  * and oftener the more there is to burn, and never for a fire that is out
  * (Infinity). `P` is the config's `bed.fire.pops`.

@@ -116,9 +116,11 @@ import { createEmberView } from './emberview.min.js';
 import { createAirView } from './airview.min.js';
 import { createLook, wrapYaw } from './look.min.js';
 import { isQaHost, qaOptions, stageProof, playFor, NO_QA, fpsOf, statsLines } from './qa.min.js';
-import { lightFrom, figureLightWith, figureShineWith } from './light.min.js';
+import { lightFrom, figureLightWith, figureShineWith, figurePlace } from './light.min.js';
+import { standOf } from './carving.min.js';
 import { createBrandView } from './brandview.min.js';
 import { createHandView } from './handview.min.js';
+import { loadSaved } from '../../shared/js/cameo-1.0.0.min.js';
 import { createFlareView } from './flareview.min.js';
 import { createStormView } from './stormview.min.js';
 import { flareRefusal } from './flares.min.js';
@@ -131,7 +133,7 @@ import { createAudio } from './audio.min.js';
 import { cueOf, nextPop, hear, createHearing, heartOf } from './sound.min.js';
 import {
     createNight, advanceNight, lightState, standing, glints, ringed, farNow, throwStick, lightFlare, settleNight, hushNow,
-    anyHeld, clockAt, levelOf
+    anyHeld, clockAt, levelOf, dreadNow, depthNow
 } from './night.min.js';
 import { onFire, canFeed, hasRoom, drawnAt } from './fire.min.js';
 import { createLesson, stepLesson, promptFor } from './lesson.min.js';
@@ -272,7 +274,8 @@ let cues = null;
 let hearing = null;
 // What the sound board has asked for: the bed's state, and voices waiting
 // for their moment, each `{ at, voice, spot, draws }` on the page's own clock.
-const board = { off: false, wind: 0, rain: 0, drawn: 0, drawAt: -Infinity, gusts: null, pending: [] };
+// (`score` is the board's own say over the score, or null for the night's.)
+const board = { off: false, wind: 0, rain: 0, drawn: 0, drawAt: -Infinity, gusts: null, pending: [], score: null };
 // When the fire next cracks, and the visitor's heart next beats, on the
 // page's own clock.
 let popAt = 0;
@@ -639,12 +642,37 @@ function fovNow(aspect) {
 }
 
 /** Where one of them is on the screen, as shares of the frame: its chest,
- *  so a ring drawn there leaves its face to be seen. */
+ *  so a ring drawn there leaves its face to be seen. (Its chest WHERE ITS
+ *  POSE HAS IT: one squatting by the seat has it under a meter up.) */
 function figureOnScreen(figure, view) {
     const aspect = window.innerWidth / Math.max(1, window.innerHeight);
     const eye = { x: 0, y: rules.seat.eyeHeight, z: 0 };
-    const chest = { x: figure.x, y: rules.figure.points.shoulder * 0.8 * figure.size, z: figure.z };
+    const chest = figurePlace(figure, 0, rules.figure.points.shoulder * 0.8, rules);
     return screenSpot(chest, eye, view, fovNow(aspect), aspect);
+}
+
+/**
+ * THE VISITOR'S OWN ARM (Steve, 2026-12-23: "For user's with a custom
+ * avatar, could we use their avatar as the player?"). Whoever has saved an
+ * avatar on /avatar/ puts the log on with its arm: its skin, its sleeve,
+ * whatever it wears on its arms, and the hand it leads with. Whoever has
+ * not sees the arm this scene always had, and downloads nothing for this:
+ * the avatar's module is fetched only when one is saved (shared cameo-1.0.0
+ * `loadSaved`), after the scene is up, and anything going wrong on the way
+ * is the same as nothing saved. NOTHING IS KEPT OR SENT: it is read from
+ * this browser's own storage, where the avatar page put it.
+ *
+ * (A local address can ask for the scene's own arm, or for either side:
+ * qa.js `?arm=`.)
+ */
+function dressHand() {
+    if (!handView || qa.arm === 'own') return;
+    const side = qa.arm === 'left' || qa.arm === 'right' ? qa.arm : null;
+    if (side) handView.dress(null, side);
+    loadSaved().then((saved) => {
+        if (!saved || !handView) return;
+        handView.dress(saved.kit.armOf(saved.avatar), side);
+    }).catch(() => {});
 }
 
 /** The events at which the figures' view has something to redraw. */
@@ -879,7 +907,7 @@ function stepBurning(events) {
     watchers.glint([...glints(night), ...going.map(() => 0)]);
     state.flames = pyreView.update(state.seconds, going.map(({ one, burn }) => ({ ...one.figure, flame: burn.flame })), { still: state.still });
     for (const { one, burn } of going) {
-        const high = rules.figure.height * (one.figure.size > 0 ? one.figure.size : 1);
+        const high = rules.figure.height * (one.figure.size > 0 ? one.figure.size : 1) * standOf(one.figure.pose);
         const due = sparksBy(burn.since, B);
         if (due <= one.thrown) continue;
         // Sparks off the length of it, a different height each time.
@@ -1286,7 +1314,7 @@ function stepPyre(t) {
     const lamps = [];
     burns.forEach((burn, i) => {
         const figure = P.here[i];
-        const high = rules.figure.height * (figure.size > 0 ? figure.size : 1);
+        const high = rules.figure.height * (figure.size > 0 ? figure.size : 1) * standOf(figure.pose);
         const due = sparksBy(burn.since, B);
         if (due > P.thrown[i]) {
             // As it catches it is heard, as one broken in the firelight is.
@@ -1969,6 +1997,7 @@ function syncSettingsCard() {
     if (el['look-speed']) el['look-speed'].value = String(S.speed);
     if (el['invert-look']) el['invert-look'].checked = S.invert;
     if (el['show-cues']) el['show-cues'].checked = S.cues;
+    if (el['play-score']) el['play-score'].checked = S.score;
     if (el['teach-again']) el['teach-again'].checked = !S.taught;
     setText('forget-status', '');
 }
@@ -2021,6 +2050,12 @@ function installSettings(signal) {
     });
     on('show-cues', 'change', () => {
         state.settings.cues = Boolean(el['show-cues'].checked);
+        saveSettings();
+    });
+    // The score is read each frame (`frameSound`), so there is nothing to
+    // apply: it is gone, or back, as the box is changed.
+    on('play-score', 'change', () => {
+        state.settings.score = Boolean(el['play-score'].checked);
         saveSettings();
     });
     on('teach-again', 'change', () => {
@@ -2176,6 +2211,19 @@ function frameSound() {
         fuel, wind: air.wind * heard, gust: air.gust, rain: air.rain * heard, drawn: drawnNow(), off: board.off || quiet, sudden: quiet,
         hush: state.phase === 'playing' ? Math.max(hushNow(night, rules), stillNow()) : 0
     });
+    // THE SCORE (2026-12-23): a high note for how much there is to dread
+    // and a low one for how deep the night is. It is a played night's and
+    // nothing else's, a silence takes it as it takes the wind, and a
+    // visitor who has turned it off hears none of it. (The sound board
+    // plays it by hand, to be judged alone.)
+    const playing = state.phase === 'playing';
+    audio.score(board.score ? { ...board.score, off: board.score.off || quiet, sudden: quiet } : {
+        dread: playing ? dreadNow(night, rules) : 0,
+        depth: playing ? depthNow(night, rules) : 0,
+        heard,
+        off: !playing || quiet || !state.settings.score,
+        sudden: quiet
+    });
     if (!audio.hears()) {
         // Nothing asked for in silence is kept to sound later, all at once,
         // when the sound comes on.
@@ -2233,6 +2281,10 @@ async function installSoundBoard() {
             for (const one of boardSequence(name, rules.sound)) {
                 board.pending.push({ at: state.seconds + one.after, voice: one.voice, spot: one.at, draws: Boolean(one.draws) });
             }
+        },
+        onScore(score) {
+            audio.wake();
+            board.score = score;
         },
         onBed(bed) {
             audio.wake();
@@ -2390,7 +2442,7 @@ const IDS = ['game-canvas', 'veil', 'welcome-card', 'pause-card', 'settings-card
     'level-easy', 'level-medium', 'level-hard', 'level-help', 'welcome-home-link',
     'sound-speakers', 'sound-headphones', 'sound-none', 'help-done-btn',
     'pause-words', 'resume-btn', 'restart-btn', 'pause-help-btn', 'pause-settings-btn', 'pause-home-link',
-    'volume', 'volume-value', 'sound-btn', 'look-speed', 'invert-look', 'show-cues', 'teach-again', 'forget-btn', 'forget-status', 'settings-done-btn',
+    'volume', 'volume-value', 'sound-btn', 'look-speed', 'invert-look', 'show-cues', 'play-score', 'teach-again', 'forget-btn', 'forget-status', 'settings-done-btn',
     'end-eyebrow', 'end-title', 'end-words', 'end-best', 'again-btn', 'end-share-btn',
     'share-card', 'share-stage', 'share-progress', 'share-picture-btn', 'share-video-btn', 'share-link-btn', 'share-done-btn', 'share-status',
     'end-level-btn', 'end-home-link', 'pause-btn', 'act-btn', 'behind-btn', 'throw-btn', 'flare-btn'];
@@ -2444,6 +2496,7 @@ async function init() {
     campView = createCampView(stage.scene, rules, woods, { mobile: state.mobile });
     brandView = createBrandView(stage.scene, rules);
     handView = rules.play.hand ? createHandView(stage.scene, rules) : null;
+    dressHand();
     flareView = createFlareView(stage.scene, rules, { still: state.still });
     storm = createStormView(stage.scene, stage.camera, rules, NIGHTMARE_LIGHTNING, {
         still: state.still, seed: state.nextSeed

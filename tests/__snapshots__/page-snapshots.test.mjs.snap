@@ -5556,8 +5556,10 @@ html [lang="en"]
     link [href="js/look.min.js" rel="modulepreload"]
     link [href="js/qa.min.js" rel="modulepreload"]
     link [href="js/light.min.js" rel="modulepreload"]
+    link [href="js/carving.min.js" rel="modulepreload"]
     link [href="js/brandview.min.js" rel="modulepreload"]
     link [href="js/handview.min.js" rel="modulepreload"]
+    link [href="../shared/js/cameo-1.0.0.min.js" rel="modulepreload"]
     link [href="js/flareview.min.js" rel="modulepreload"]
     link [href="js/stormview.min.js" rel="modulepreload"]
     link [href="js/flares.min.js" rel="modulepreload"]
@@ -5584,7 +5586,6 @@ html [lang="en"]
     link [href="js/horizonview.min.js" rel="modulepreload"]
     link [href="js/camp.min.js" rel="modulepreload"]
     link [href="js/understory.min.js" rel="modulepreload"]
-    link [href="js/carving.min.js" rel="modulepreload"]
     link [href="js/embers.min.js" rel="modulepreload"]
     link [href="js/air.min.js" rel="modulepreload"]
     link [href="../shared/js/lightning-1.0.0.min.js" rel="modulepreload"]
@@ -5782,6 +5783,10 @@ html [lang="en"]
             span
               "Show sounds on screen"
           label.nm-check
+            input#play-score [checked type="checkbox"]
+            span
+              "Play the tension music"
+          label.nm-check
             input#teach-again [type="checkbox"]
             span
               "Show the lesson on my next night"
@@ -5836,6 +5841,10 @@ html [lang="en"]
             strong
               "Listen."
             "Every step they take is a crunch in the leaves, and it tells you where to point your light. Some sounds are only an owl."
+          li
+            strong
+              "The high note"
+            "rises as one of them comes close with no light on it, and falls away when your light finds it. You can turn the music off in Settings."
           li
             strong
               "A knock on wood"
@@ -5907,7 +5916,7 @@ html [lang="en"]
           dt
             "Look"
           dd
-            "Drag a finger across the picture"
+            "Drag a finger across the picture, or hold a side of it to keep turning that way"
           dt
             "Burn one"
           dd
@@ -6871,7 +6880,7 @@ html [lang="en"]
             li
               strong
                 "Your longest nights in The Tree Line."
-              "The Tree Line keeps the hour your longest night ended on each difficulty, just a time on its own clock such as 3:12 a.m., along with the difficulty you chose last and your settings, in your browser's local storage. The settings are the brightness, the sound volume, the look speed, whether looking up and down is inverted, whether sounds are shown on screen, and whether you have had its opening lesson and its nine later tips. How you chose to listen is never kept: the sound starts on Speakers on every visit. The Forget my longest nights button in its settings clears the hours on the spot. A picture or a short video you make of your night is made right on your device and handed only to your own share sheet or downloads folder."
+              "The Tree Line keeps the hour your longest night ended on each difficulty, just a time on its own clock such as 3:12 a.m., along with the difficulty you chose last and your settings, in your browser's local storage. The settings are the brightness, the sound volume, the look speed, whether looking up and down is inverted, whether sounds are shown on screen, whether the tension music is played, and whether you have had its opening lesson and its nine later tips. How you chose to listen is never kept: the sound starts on Speakers on every visit. If you have saved an avatar, the arm that feeds your fire is dressed to match it, read from where the Your Avatar page keeps it, and nothing about it is kept again or sent anywhere. The Forget my longest nights button in its settings clears the hours on the spot. A picture or a short video you make of your night is made right on your device and handed only to your own share sheet or downloads folder."
             li
               strong
                 "Your avatar."
@@ -6921,7 +6930,7 @@ html [lang="en"]
             ". We are happy to explain anything in more detail."
           p
             em
-              "Last updated December 20, 2026."
+              "Last updated December 23, 2026."
     footer.site-footer
       div.container.site-footer-inner
         div.footer-brand

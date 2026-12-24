@@ -15,6 +15,7 @@
 
 import { tongueAt } from './pyre.min.js';
 import { mostOf } from './watchers.min.js';
+import { standOf } from './carving.min.js';
 
 /** One tongue: a spike a meter tall on a base a meter across, four sides
  *  and no floor, as `[x, y, z]` corners, three to a triangle. */
@@ -53,7 +54,9 @@ export function createPyreView(scene, config) {
         for (const one of burning || []) {
             if (!(one.flame > 0)) continue;
             for (let j = 0; j < B.tongues && drawn < room; j++) {
-                const at = tongueAt(one, j, B.tongues, one.flame, t, config.figure.height, B, still);
+                // (Up the length of it AS IT IS: one that squats is under
+                // half as tall as one that stands.)
+                const at = tongueAt(one, j, B.tongues, one.flame, t, config.figure.height * standOf(one.pose), B, still);
                 if (!(at.tall > 0.01)) continue;
                 stand.position.set(at.x, at.y, at.z);
                 stand.rotation.set(0, j * 1.3, 0);

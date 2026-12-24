@@ -361,3 +361,80 @@ describe('the panel', () => {
         expect(buttons().find((b) => b.textContent === 'Fire full').getAttribute('aria-pressed')).toBe('false');
     });
 });
+
+// 2026-12-23: the score, played by hand, to be judged alone.
+describe('THE SCORE ON THE BOARD (`DREADS`, `onScore`, 2026-12-23)', () => {
+    let dom;
+    let calls;
+    let panel;
+    const buttons = () => {
+        const out = [];
+        const walk = (node) => {
+            for (const child of node.children || []) {
+                if (child.tagName === 'BUTTON') out.push(child);
+                walk(child);
+            }
+        };
+        walk(panel);
+        return out;
+    };
+    const press = (words) => {
+        const found = buttons().find((b) => b.textContent === words);
+        expect(`a button says "${words}": ${Boolean(found)}`).toBe(`a button says "${words}": true`);
+        found.click();
+        return found;
+    };
+    beforeEach(() => {
+        installThree();
+        dom = installDom();
+        calls = [];
+        panel = B.installBoard({
+            doc: dom.documentStub, mode: 'none', onMode: () => {}, onVoice: () => {}, onSequence: () => {}, onBed: () => {},
+            onScore: (score) => calls.push(score)
+        });
+    });
+    afterEach(() => {
+        dom.uninstall();
+    });
+
+    test('what can be asked for: off, nothing near, and one of them coming from far to on a visitor, each more to dread than the last', () => {
+        expect(B.DREADS[0]).toMatchObject({ name: 'off', off: true });
+        expect(B.DREADS[1]).toMatchObject({ dread: 0 });
+        expect(B.DREADS[B.DREADS.length - 1].dread).toBe(1);
+        const rest = B.DREADS.slice(1);
+        for (let i = 1; i < rest.length; i++) expect(rest[i].dread).toBeGreaterThan(rest[i - 1].dread);
+        for (const one of rest) expect(Boolean(one.off)).toBe(false);
+        expect(new Set(B.DREADS.map((one) => one.name)).size).toBe(B.DREADS.length);
+        // What a light on it leaves is one of the steps down, near enough
+        // to be pressed for: close, then what is heard as it is found.
+        const found = 0.75 * C.sound.score.dread.held;
+        expect(Math.min(...rest.map((one) => Math.abs(one.dread - found)))).toBeLessThan(0.06);
+    });
+
+    test('IT IS OFF AS THE BOARD OPENS, each press says all of it, and how late it is can be turned over and back', () => {
+        const off = buttons().find((b) => b.textContent === 'off');
+        expect(off.getAttribute('aria-pressed')).toBe('true');
+        expect(calls).toEqual([]);
+        const close = press('close');
+        expect(calls.pop()).toEqual({ off: false, dread: 0.75, depth: 0 });
+        expect(close.getAttribute('aria-pressed')).toBe('true');
+        expect(off.getAttribute('aria-pressed')).toBe('false');
+        const late = press('Late in the night');
+        expect(calls.pop()).toEqual({ off: false, dread: 0.75, depth: 1 });
+        expect(late.textContent).toBe('Early in the night');
+        press('nothing near');
+        expect(calls.pop()).toEqual({ off: false, dread: 0, depth: 1 });
+        press('Early in the night');
+        expect(calls.pop()).toEqual({ off: false, dread: 0, depth: 0 });
+        press('on you');
+        expect(calls.pop()).toEqual({ off: false, dread: 1, depth: 0 });
+        press('off');
+        expect(calls.pop()).toEqual({ off: true, dread: 0, depth: 0 });
+    });
+
+    test('a board made by a page that has no score to play is still a board', () => {
+        panel = B.installBoard({ doc: dom.documentStub, mode: 'none', onMode: () => {}, onVoice: () => {}, onSequence: () => {}, onBed: () => {} });
+        expect(() => press('close')).not.toThrow();
+        expect(calls).toEqual([]);
+    });
+});

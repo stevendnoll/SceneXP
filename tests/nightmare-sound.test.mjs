@@ -25,6 +25,7 @@
 const { NIGHTMARE_CONFIG: C } = await import('../www/nightmare/js/config.js');
 const K = await import('../www/nightmare/js/sound.js');
 const L = await import('../www/nightmare/js/light.js');
+const WT = await import('../www/nightmare/js/watchers.js');
 
 const S = C.sound;
 const B = S.bed;
@@ -1061,5 +1062,254 @@ describe('NOTHING RINGS', () => {
 
     test('the wind is a wind and not a hiss: none of its bands is centered above two kilohertz', () => {
         for (const band of B.wind.bands) expect(band.hz).toBeLessThan(2000);
+    });
+});
+
+// Steve, 2026-12-23: "Could we add a creepy sound track, or work on using
+// audio to our advantage a little more? For example, most horror movies use
+// a high-pitched sound to get the hairs on the backs of people's necks to
+// stand up. Something about the high pitch really puts people on high
+// alert."
+describe('THE SCORE: a high note for how much there is to dread, and a low one for the night (2026-12-23)', () => {
+    const SC = S.score;
+    const D = SC.dread;
+    const full = heardFire(1);
+    const low = heardFire(0.2);
+    /** One of them `range` meters off, coming unless said. */
+    const one = (range, fields = {}) => ({ state: 'coming', x: 0, z: -range, held: false, ...fields });
+    /** A part of the score as heard at a level: its tones through its
+     *  filter, harmonic by harmonic, by this file's own ear. `lo` counts
+     *  only what is over that many hertz. */
+    const heardPart = (part, level, { lo = 0, bend = 1 } = {}) => {
+        const norm = Math.sqrt(part.tones.reduce((sum, tone) => sum + tone.gain ** 2, 0));
+        let heard = 0;
+        for (const tone of part.tones) {
+            const amps = [];
+            for (let n = 1; n * tone.hz < 24000 && n <= 400; n++) {
+                const a = tone.wave === 'sawtooth' ? 2 / (Math.PI * n) : n === 1 ? 1 : 0;
+                if (a) amps.push({ f: n * tone.hz * bend, p: (a * a / 2) * (part.through ? H2(part.through.type, part.through.hz, part.through.q, n * tone.hz) : 1) });
+            }
+            const whole = amps.reduce((sum, h) => sum + h.p, 0);
+            const g = level * tone.gain / norm;
+            for (const h of amps) if (h.f >= lo) heard += (h.p / whole) * g * g * aWeight(h.f);
+        }
+        return heard;
+    };
+    /** The share of its power a note keeps while it shakes by `shake`. */
+    const shaken = (shake) => (1 - shake / 2) ** 2 + (shake / 2) ** 2 / 2;
+    /** The whine as heard for a dread. */
+    const heardWhine = (dread) => {
+        const at = K.scoreOf({ dread }, SC);
+        return heardPart(SC.whine, at.whine, { bend: 2 ** (at.cents / 1200) }) * shaken(at.shake);
+    };
+
+    test('HOW MUCH THERE IS TO DREAD: nothing with nobody near, more the nearer one of them comes, and all of it before it has a visitor', () => {
+        expect(WT.dreadOf([], D)).toBe(0);
+        expect(WT.dreadOf([one(D.from)], D)).toBe(0);
+        expect(WT.dreadOf([one(40)], D)).toBe(0);
+        let last = 0;
+        for (let range = D.from - 0.5; range >= D.full; range -= 0.5) {
+            const dread = WT.dreadOf([one(range)], D);
+            expect(dread).toBeGreaterThan(last);
+            last = dread;
+        }
+        expect(WT.dreadOf([one(D.full)], D)).toBe(1);
+        expect(WT.dreadOf([one(0.4)], D)).toBe(1);
+        // All of it while there is still something to be done about it.
+        expect(D.full).toBeGreaterThan(C.figure.reach * 1.5);
+        // FIRST THE INSECTS THIN, THEN THIS, THEN THE HEART: three things
+        // an ear is told with, one inside the other.
+        expect(D.from).toBeLessThan(C.watch.hush.from);
+        expect(D.from).toBeGreaterThan(S.heart.from + 2);
+        // And wherever in the round it is.
+        expect(WT.dreadOf([{ state: 'coming', x: 3, z: 4, held: false }], D)).toBeCloseTo(WT.dreadOf([one(5)], D), 12);
+    });
+
+    test('ONE THAT A LIGHT HAS IS MOSTLY NOT DREADED: found, the dread of it falls to a share, and comes back when the light is taken off', () => {
+        const range = 3.4;
+        const free = WT.dreadOf([one(range)], D);
+        const found = WT.dreadOf([one(range, { held: true })], D);
+        expect(found).toBeCloseTo(free * D.held, 12);
+        expect(D.held).toBeGreaterThan(0.15);
+        expect(D.held).toBeLessThan(0.5);
+        // IT IS THE WORST OF THEM, NOT THE SUM: four at the fire's edge
+        // with the fire on them are as one is.
+        const ring = [one(5.2, { held: true }), one(5.4, { held: true, x: 5.4, z: 0 }), one(5.3, { held: true }), one(5.6, { held: true })];
+        expect(WT.dreadOf(ring, D)).toBeCloseTo(WT.dreadOf([ring[0]], D), 12);
+        // And one in the dark behind them counts for more than they do.
+        expect(WT.dreadOf([...ring, one(5.5)], D)).toBeCloseTo(WT.dreadOf([one(5.5)], D), 12);
+        expect(WT.dreadOf([one(5.5)], D)).toBeGreaterThan(WT.dreadOf(ring, D) * 2);
+        // One waiting in the trees, and one going back to them, is nothing.
+        expect(WT.dreadOf([one(3, { state: 'waiting' }), one(3, { state: 'going' })], D)).toBe(0);
+    });
+
+    test('the moment of it: silent with nothing to dread, and with more of it louder, higher, and shaking faster and deeper', () => {
+        const none = K.scoreOf({ dread: 0, depth: 0.5 }, SC);
+        expect(none.whine).toBe(0);
+        expect(none.cents).toBe(0);
+        let last = none;
+        for (let dread = 0.1; dread <= 1.0001; dread += 0.1) {
+            const at = K.scoreOf({ dread, depth: 0.5 }, SC);
+            for (const key of ['whine', 'cents', 'rate', 'shake']) expect(at[key]).toBeGreaterThan(last[key]);
+            last = at;
+        }
+        expect(last.whine).toBeCloseTo(SC.whine.level, 12);
+        expect(last.cents).toBeCloseTo(SC.whine.rise, 12);
+        expect(last.rate).toBeCloseTo(SC.whine.tremolo.rate[1], 12);
+        expect(last.shake).toBeCloseTo(SC.whine.tremolo.depth[1], 12);
+        // Nonsense is no dread, and too much is all of it.
+        expect(K.scoreOf({ dread: -3 }, SC).whine).toBe(0);
+        expect(K.scoreOf({ dread: 9 }, SC).whine).toBeCloseTo(SC.whine.level, 12);
+        expect(K.scoreOf(undefined, SC)).toMatchObject({ whine: 0, cents: 0 });
+    });
+
+    test('THE LOW ONE IS THE NIGHT\'S: a share of it as the dark falls, all of it by morning, and never less than there is to dread', () => {
+        const drone = (fields) => K.scoreOf(fields, SC).drone;
+        expect(drone({ depth: 0 })).toBeCloseTo(SC.drone.level * SC.drone.floor, 12);
+        expect(drone({ depth: 1 })).toBeCloseTo(SC.drone.level, 12);
+        let last = 0;
+        for (let depth = 0; depth <= 1.0001; depth += 0.125) {
+            expect(drone({ depth })).toBeGreaterThan(last);
+            last = drone({ depth });
+        }
+        // Early in the night with one of them on a visitor it is all there.
+        expect(drone({ depth: 0.1, dread: 1 })).toBeCloseTo(SC.drone.level, 12);
+        expect(drone({ depth: 0.8, dread: 0.2 })).toBeCloseTo(drone({ depth: 0.8 }), 12);
+        expect(SC.drone.floor).toBeGreaterThan(0.1);
+        expect(SC.drone.floor).toBeLessThan(0.6);
+    });
+
+    test('A SILENCE TAKES IT, as it takes the wind, and off is none of it', () => {
+        const loud = K.scoreOf({ dread: 0.8, depth: 0.6 }, SC);
+        const half = K.scoreOf({ dread: 0.8, depth: 0.6, heard: 0.5 }, SC);
+        expect(half.whine).toBeCloseTo(loud.whine / 2, 12);
+        expect(half.drone).toBeCloseTo(loud.drone / 2, 12);
+        expect(K.scoreOf({ dread: 0.8, depth: 0.6, heard: 0 }, SC)).toMatchObject({ whine: 0, drone: 0 });
+        expect(K.scoreOf({ dread: 1, depth: 1, off: true }, SC)).toMatchObject({ whine: 0, drone: 0 });
+        // Its pitch is where the dread has it all the same, so it comes
+        // back where it left off and does not slide up from the bottom.
+        expect(K.scoreOf({ dread: 0.8, off: true }, SC).cents).toBe(loud.cents);
+    });
+
+    test('A PART\'S LEVEL IS ITS LOUDNESS (`toneGains`): its tones are shares of it, whatever their waves and whatever they go through', () => {
+        for (const part of [SC.whine, SC.drone]) {
+            const gains = K.toneGains(part, 48000);
+            expect(gains).toHaveLength(part.tones.length);
+            const power = part.tones.reduce((sum, tone, i) => sum + gains[i] ** 2 * K.toneShare(tone.wave || 'sine', tone.hz, part.through || null, 48000), 0);
+            expect(power).toBeCloseTo(1, 9);
+            // Each in its own proportion.
+            const share = (i) => gains[i] ** 2 * K.toneShare(part.tones[i].wave || 'sine', part.tones[i].hz, part.through || null, 48000);
+            for (let i = 1; i < gains.length; i++) expect(share(i) / share(0)).toBeCloseTo((part.tones[i].gain / part.tones[0].gain) ** 2, 9);
+        }
+        // A sine of height one carries a half, so one tone alone at a level
+        // of one is the root of two high.
+        expect(K.toneGains({ tones: [{ hz: 2000, gain: 3 }] }, 48000)[0]).toBeCloseTo(Math.SQRT2, 9);
+    });
+
+    test('THE HIGH NOTE IS WHERE AN EAR IS KEENEST, and it is a note that grates: two tones that beat, a semitone over them, and a tritone', () => {
+        const hz = SC.whine.tones.map((tone) => tone.hz).sort((a, b) => a - b);
+        for (const f of hz) {
+            // Over nothing on the A curve is the two to five thousand hertz
+            // an ear canal rings at.
+            expect(aWeight(f)).toBeGreaterThan(1);
+            expect(f).toBeGreaterThan(1800);
+            expect(f).toBeLessThan(3600);
+        }
+        // Two a hair apart: a slow beat, not a third pitch.
+        expect(hz[1] - hz[0]).toBeGreaterThan(1);
+        expect(hz[1] - hz[0]).toBeLessThan(8);
+        // (To each ear its own, so in headphones the beat is in the head.)
+        const side = (f) => SC.whine.tones.find((tone) => tone.hz === f).pan;
+        expect(Math.sign(side(hz[0]))).toBe(-Math.sign(side(hz[1])));
+        const semitones = (a, b) => 12 * Math.log2(b / a);
+        expect(semitones(hz[0], hz[2])).toBeCloseTo(1, 1);
+        expect(semitones(hz[0], hz[3])).toBeCloseTo(6, 1);
+        // IT IS NOT THE INSECTS, at its lowest or at its highest.
+        const top = hz[3] * 2 ** (SC.whine.rise / 1200);
+        for (const insect of B.insects.voices) expect(insect.hz - top).toBeGreaterThan(400);
+        // It climbs a tone or so, and it never shakes all the way to
+        // nothing, which would be a pulse and not a held note.
+        expect(SC.whine.rise).toBeGreaterThanOrEqual(100);
+        expect(SC.whine.rise).toBeLessThanOrEqual(300);
+        expect(SC.whine.tremolo.depth[1]).toBeLessThan(0.6);
+        expect(SC.whine.tremolo.rate[1]).toBeLessThan(16);
+        // IT GOES FASTER THAN IT COMES, and its pitch is the slowest of it.
+        expect(SC.whine.ease).toBeLessThan(SC.whine.swell / 2);
+        expect(SC.whine.bend).toBeGreaterThan(SC.whine.swell);
+    });
+
+    test('NOTHING IS LOUD, AND THIS IS NOT: by ear the high note at its height is under a full fire, and plain over a low one', () => {
+        const most = heardWhine(1);
+        expect(dB(most, full)).toBeLessThan(-3);
+        expect(dB(most, full)).toBeGreaterThan(-9);
+        // Over a fire let down, which is when it is wanted, it is as loud
+        // as the fire is.
+        expect(dB(most, low)).toBeGreaterThan(-2);
+        expect(dB(most, low)).toBeLessThan(4);
+        // Far under anything that is let be loud, and under a near step.
+        expect(dB(most, full)).toBeLessThan(S.ceiling - 6);
+        expect(dB(most, heardFrom('stepNear', 2.5))).toBeLessThan(-3);
+        // IT IS HEARD ALL THE SAME, BEING A NOTE WHERE THE FIRE IS A ROAR.
+        // An ear tells a tone from a noise by what of the noise is at the
+        // tone's own pitch, a band a few hundred hertz wide, and there the
+        // note is over the fire.
+        const round = B.fire.bands.reduce((sum, band) => sum + heardNoise(band.type, band.hz, band.q, K.bedOf({ fuel: 1 }, B).fire * band.gain, { lo: 1900, hi: 2500 }), 0);
+        expect(dB(most, round)).toBeGreaterThan(3);
+        expect(dB(most, round)).toBeLessThan(10);
+        // The insects are still under it.
+        const insects = B.insects.voices.reduce((sum, voice) => sum + (B.insects.level ** 2 / 2) * aWeight(voice.hz) * 0.25, 0);
+        expect(dB(most, insects)).toBeGreaterThan(6);
+    });
+
+    test('FOUND, IT FALLS AWAY: one close with a light on it is heard a dozen decibels under the same one with none', () => {
+        for (const range of [2.5, 3.4, 4.6]) {
+            const free = heardWhine(WT.dreadOf([one(range)], D));
+            const found = heardWhine(WT.dreadOf([one(range, { held: true })], D));
+            expect(dB(free, found)).toBeGreaterThan(11);
+            expect(dB(free, found)).toBeLessThan(18);
+        }
+        // WHERE THEY STAND AND WAIT IT IS NEARLY NOTHING. They stand in the
+        // dark six and eight meters off for a long while, and a note that
+        // never stops says nothing: there it is far under a full fire, and
+        // inside four meters it is not.
+        for (const range of [6, 7, 8, 10, 20]) expect(dB(heardWhine(WT.dreadOf([one(range)], D)), full)).toBeLessThan(-18);
+        for (const range of [2.2, 3, 3.8]) expect(dB(heardWhine(WT.dreadOf([one(range)], D)), full)).toBeGreaterThan(-10);
+        // AND A FED FIRE WITH ALL OF THEM AT THE EDGE OF IT IS A QUIET
+        // NIGHT: held there by its light, they are heard far under it.
+        const edge = heardWhine(WT.dreadOf([one(5.2, { held: true })], D));
+        expect(dB(edge, full)).toBeLessThan(-15);
+        // One coming through the dark is heard sooner over a fire let down.
+        const coming = heardWhine(WT.dreadOf([one(7)], D));
+        expect(dB(coming, low)).toBeGreaterThan(dB(coming, full) + 5);
+        expect(dB(coming, full)).toBeLessThan(dB(heardWhine(1), full) - 4);
+    });
+
+    test('the low one is low, under the high one and well under the fire, and a phone can still play some of it', () => {
+        for (const tone of SC.drone.tones) {
+            expect(tone.hz).toBeLessThan(200);
+            expect(tone.hz).toBeGreaterThan(60);
+        }
+        expect(SC.drone.through.type).toBe('lowpass');
+        const most = heardPart(SC.drone, SC.drone.level);
+        expect(dB(most, full)).toBeLessThan(-9);
+        expect(dB(most, full)).toBeGreaterThan(-20);
+        expect(dB(most, heardWhine(1))).toBeLessThan(-3);
+        // Over three hundred hertz, which is about where a phone begins.
+        expect(heardPart(SC.drone, SC.drone.level, { lo: 300 }) / most).toBeGreaterThan(0.2);
+        // Two of its tones are a fraction apart, so it turns over slowly.
+        const hz = SC.drone.tones.map((tone) => tone.hz).sort((a, b) => a - b);
+        expect(hz[1] - hz[0]).toBeGreaterThan(0.2);
+        expect(hz[1] - hz[0]).toBeLessThan(2);
+        // And it comes and goes slower than anything else here does.
+        expect(SC.drone.swell).toBeGreaterThan(SC.whine.swell);
+        expect(SC.drone.swell).toBeGreaterThan(B.swell);
+    });
+
+    test('what is not sent is too small to hear: a step of the level is a hundredth of the high note, and of the pitch a few cents', () => {
+        expect(SC.still.level).toBeLessThan(SC.whine.level / 20);
+        expect(SC.still.level).toBeLessThan(SC.drone.level * SC.drone.floor / 10);
+        expect(SC.still.cents).toBeLessThanOrEqual(5);
+        expect(SC.still.rate).toBeLessThan((SC.whine.tremolo.rate[1] - SC.whine.tremolo.rate[0]) / 10);
+        expect(SC.still.shake).toBeLessThan((SC.whine.tremolo.depth[1] - SC.whine.tremolo.depth[0]) / 10);
     });
 });

@@ -1,17 +1,21 @@
 // © 2026 Continuum Commerce LLC. MIT licensed.
 /**
- * horizon.js - what stands past the last tree: the mountains, the moon and
- * the clouds, as plain arrays (Steve, 2026-12-22: "a mountain range in the
- * far distance, clouds in the sky").
+ * horizon.js - what is over the last tree: the moon and the clouds, as plain
+ * arrays (Steve, 2026-12-22: "clouds in the sky").
  *
  * PURE. No three.js and no DOM, so the page (horizonview.js), the preview
- * script and the tests all have the same mountains.
+ * script and the tests all have the same sky.
+ *
+ * THERE WERE MOUNTAINS HERE FOR A DAY (2026-12-22, asked for with the
+ * clouds), and Steve had them out again after one look: "Could we please
+ * remove the mountains from the background?" (2026-12-23). They are gone
+ * whole, and nothing of them is left to switch back on.
  *
  * WHY THERE IS A MOON. The sky behind the treetops at night is two, three
- * and six of 255. Mountains and clouds put up there by themselves were black
- * shapes on black, seen at dusk, in a stroke of lightning and at sunrise,
- * and not for one second of the night between. So something up there gives
- * light. The moon does, and it is what the snow and the clouds are seen by.
+ * and six of 255. Clouds put up there by themselves were black shapes on
+ * black, seen at dusk, in a stroke of lightning and at sunrise, and not for
+ * one second of the night between. So something up there gives light. The
+ * moon does, and it is what the clouds are seen by.
  *
  * IT LIGHTS NOTHING ELSE. There is no moonlight on the ground, on a trunk or
  * on any of them: the rule of light has never counted the sky (PRD 5.1), and
@@ -19,8 +23,8 @@
  * bare trees to be black against.
  *
  * AND THE STORM PUTS IT OUT. The cloud that comes over the stars in the
- * second act comes over the moon as well (`moonOut`), and the mountains go
- * with it. The last of the night is darker than the first.
+ * second act comes over the moon as well (`moonOut`). The last of the night
+ * is darker than the first.
  *
  * Every direction here is a bearing from straight ahead, positive to the
  * right, and an elevation, both in radians and both from the visitor's eye.
@@ -52,169 +56,6 @@ export function linearOf(hex) {
 export function wayOf(bearing, elevation) {
     const flat = Math.cos(elevation);
     return [Math.sin(bearing) * flat, Math.sin(elevation), -Math.cos(bearing) * flat];
-}
-
-/** The turn from one bearing to another, from -PI to PI. */
-function turnTo(from, to) {
-    let d = (to - from) % TURN;
-    if (d > Math.PI) d -= TURN;
-    if (d < -Math.PI) d += TURN;
-    return d;
-}
-
-// ---- The mountains ------------------------------------------------------------
-
-/**
- * How high the mountains stand at a place on them, as an elevation in
- * radians. `bearing` is which way it is from the seat and `back` how far up
- * the slope toward the crest, 0 at their feet and 1 along the skyline.
- *
- * Each peak is a cone whose sides are cut into ridges and gullies (`cuts`
- * of them, `cut` deep), and the mountains are whichever peak is highest
- * there. A peak's ridges are its own, by its place in the list.
- */
-export function slopeAt(R, bearing, back) {
-    let high = 0;
-    for (let i = 0; i < R.peaks.length; i++) {
-        const peak = R.peaks[i];
-        const aside = turnTo(peak.at, bearing) / peak.wide;
-        const under = 1 - back;
-        const out = Math.hypot(aside, under);
-        const round = Math.atan2(under, aside);
-        // Two waves that do not keep time, so no two ridges are alike.
-        const ridge = 0.6 * Math.abs(Math.sin(round * R.cuts / 2 + i * 1.7)) + 0.4 * Math.abs(Math.sin(round * R.cuts * 0.81 + i * 2.9));
-        const fall = out * (1 + R.cut * (ridge - 0.5) * Math.min(1, out * 3));
-        high = Math.max(high, peak.high * (1 - clamp01(fall)) ** R.curve);
-    }
-    return high;
-}
-
-/** The skyline: how high the mountains stand at a bearing, in radians. */
-export function skylineAt(R, bearing) {
-    return slopeAt(R, bearing, 1);
-}
-
-/** The bearings the mountains are built along, least first: every `step`
- *  from one end to the other, with the nearest one to each peak moved onto
- *  it, so every summit is a point and none is cut flat between two. */
-export function rangeColumns(R) {
-    const [from, to] = R.span;
-    const count = Math.round((to - from) / R.step);
-    const columns = Array.from({ length: count + 1 }, (_, i) => mix(from, to, i / count));
-    for (const peak of R.peaks) {
-        let nearest = 0;
-        columns.forEach((bearing, i) => {
-            if (Math.abs(bearing - peak.at) < Math.abs(columns[nearest] - peak.at)) nearest = i;
-        });
-        columns[nearest] = peak.at;
-    }
-    return columns;
-}
-
-/**
- * The mountains, as `{ position, night, moon, day, triangles }`: every
- * triangle its own three corners, each with one flat color, which is how
- * everything else in this scene is cut. `position` is from the eye.
- *
- * THREE COLORS A CORNER, for three kinds of light, and the view adds them
- * up: `night` is what the sky itself gives them (multiplied by however
- * bright the sky is, so a stroke of lightning lights them with it), `moon`
- * is the moon full on them, and `day` is a morning. `sun` is the bearing the
- * sun comes up at.
- *
- * THE MOON THAT LIGHTS THEM IS NOT QUITE WHERE THE MOON IS. It stands over
- * the mountains, so every slope the visitor can see has its back to it, and
- * a true one would light none of them. The light comes from its side of the
- * sky (`R.lit`), and nobody has ever asked a painting why.
- */
-export function rangeArrays(R, sun = 0) {
-    const random = seeded(R.seed);
-    const columns = rangeColumns(R);
-    const rows = R.rows;
-    const summit = Math.max(...R.peaks.map((peak) => peak.high));
-    const [near, far] = R.out;
-    // Each corner twice: where it is drawn, and where it stands to be
-    // lit, with the slopes laid back as far as real ones are. (What is
-    // drawn is only as deep as the room between the trees and the stars.)
-    const grid = columns.map((bearing, i) => Array.from({ length: rows + 1 }, (_, k) => {
-        const back = k / rows;
-        const edge = i === 0 || i === columns.length - 1;
-        const loose = k === 0 || k === rows || edge ? 0 : 1;
-        const at = bearing + (random() - 0.5) * R.step * R.loose * loose;
-        const up = clamp01(back + (random() - 0.5) / rows * R.loose * loose);
-        const rise = slopeAt(R, at, up) * (1 + (random() - 0.5) * R.rough * loose);
-        const elevation = k === 0 ? -R.sunk : Math.max(-R.sunk, rise);
-        const range = mix(near, far, up);
-        const deep = far - (1 - up) * R.laid;
-        const flat = [Math.sin(at), -Math.cos(at)];
-        const tall = Math.tan(elevation) * range;
-        return {
-            drawn: [flat[0] * range, tall, flat[1] * range],
-            stands: [flat[0] * deep, tall, flat[1] * deep],
-            share: clamp01(elevation / summit)
-        };
-    }));
-
-    const rock = linearOf(R.rock);
-    const snow = linearOf(R.snow);
-    const cold = linearOf(R.night);
-    const pale = linearOf(R.moon.color);
-    const gray = linearOf(R.day.sky);
-    const warm = linearOf(R.day.sun);
-    const haze = linearOf(R.day.haze);
-    const moonWay = wayOf(R.lit.bearing, R.lit.elevation);
-    const sunWay = wayOf(sun, R.day.elevation);
-
-    const position = [];
-    const night = [];
-    const moon = [];
-    const day = [];
-    const face = (a, b, c) => {
-        const u = b.stands.map((v, i) => v - a.stands[i]);
-        const w = c.stands.map((v, i) => v - a.stands[i]);
-        let n = unit([u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]);
-        if (n[1] < 0) n = n.map((v) => -v);
-        const share = (a.share + b.share + c.share) / 3;
-        // SNOW LIES HIGH, AND NOT ON WHAT IS TOO STEEP TO HOLD IT.
-        const held = share + (n[1] - 0.6) * R.steep + (random() - 0.5) * R.patchy;
-        const white = smooth(R.snowline - 0.05, R.snowline + 0.05, held);
-        const own = 1 + (random() - 0.5) * R.grain;
-        const stuff = rock.map((v, i) => mix(v, snow[i], white) * own);
-        // They come up out of the dark: the feet of them are the night's.
-        const out = mix(R.feet, 1, smooth(0.1, 0.65, share));
-        const turned = Math.max(0, dot(n, moonWay));
-        const byMoon = (R.moon.least + (1 - R.moon.least) * turned ** R.moon.hard) * R.moon.level * out;
-        // (By the sky's own light too, so lightning finds the shape of them.)
-        const bySky = out * (0.45 + 0.75 * turned);
-        const bySun = Math.max(0, dot(n, sunWay)) * R.day.level;
-        const veil = R.day.veil * (1 - share * 0.6);
-        for (const corner of [a, b, c]) {
-            position.push(...corner.drawn);
-            for (let i = 0; i < 3; i++) {
-                night.push(stuff[i] * cold[i] * bySky);
-                moon.push(stuff[i] * pale[i] * byMoon);
-                day.push(mix(stuff[i] * (gray[i] + warm[i] * bySun), haze[i], veil));
-            }
-        }
-    };
-    for (let i = 0; i + 1 < grid.length; i++) {
-        for (let k = 0; k < rows; k++) {
-            const [a, b, c, d] = [grid[i][k], grid[i + 1][k], grid[i][k + 1], grid[i + 1][k + 1]];
-            // Wound to face the seat, and split one way and then the
-            // other, so no row of facets all lean alike.
-            if ((i + k) % 2) {
-                face(a, b, c);
-                face(c, b, d);
-            } else {
-                face(a, b, d);
-                face(a, d, c);
-            }
-        }
-    }
-    return {
-        position: Float32Array.from(position), night: Float32Array.from(night),
-        moon: Float32Array.from(moon), day: Float32Array.from(day), triangles: position.length / 9
-    };
 }
 
 // ---- Noise that has no edge -----------------------------------------------------

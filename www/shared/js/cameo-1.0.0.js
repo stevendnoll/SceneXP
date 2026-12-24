@@ -71,6 +71,30 @@ async function importAvatar() {
 }
 
 /**
+ * THE SAVED AVATAR ITSELF, AND NOT A FIGURE OF IT (2026-12-23): `{ avatar,
+ * kit }`, the visitor's saved fields and avatar-1.0.0 beside them (for its
+ * `armOf`, `personConfig`, `colorOf`), or null with nothing saved or with
+ * anything failing on the way. For a scene that shows the visitor without
+ * standing their figure anywhere: Camp Fire is seen through the visitor's
+ * own eyes, and what it draws of them is one arm.
+ *
+ * The same promise as `loadCameo`: with nothing saved nothing is imported,
+ * and only avatar-1.0.0 is imported here (about a quarter of what a built
+ * figure needs). `load` is the import, for tests.
+ */
+export async function loadSaved({ load = () => import('./avatar-1.0.0.min.js') } = {}) {
+    if (!hasSavedAvatar()) return null;
+    try {
+        const kit = await load();
+        const store = kit.createAvatarStore();
+        if (!store.hasSaved()) return null;
+        return { avatar: store.load(), kit };
+    } catch (e) {
+        return null;
+    }
+}
+
+/**
  * The visitor's saved avatar, built and shaped as a cameo with createPerson's
  * `role` ('customer' for a scene's wandering visitors), or null: nothing
  * saved, or anything failing on the way (a module that will not load), in

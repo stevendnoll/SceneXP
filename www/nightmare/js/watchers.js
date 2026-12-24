@@ -547,7 +547,15 @@ export function posesAt(range, W) {
  * away from one and back does not find the same thing a step closer.
  */
 export function poseAfter(figure, range, W) {
-    if (range < W.reachWithin) return 'reach';
+    // CLOSE, IT IS DOWN AT THE VISITOR'S HEIGHT (`reachAs`, 2026-12-23),
+    // one way round and then the other as it steps.
+    // (A kind with a way of its own uses that: a small one is not so far
+    // down, or its face would be under the beam.)
+    if (range < W.reachWithin) {
+        const kind = W.kinds && W.kinds[figure.kind];
+        const ways = (kind && kind.reachAs) || W.reachAs;
+        return ways && ways.length ? ways[figure.steps % ways.length] : 'reach';
+    }
     const poses = posesAt(range, W);
     // It has come out from its trunk.
     if (LEANS.includes(figure.pose)) return poses[0];
@@ -1020,8 +1028,11 @@ export function stepWatchers(figures, now, dt, C, woods) {
         figure.leg = figure.leg === 'left' ? 'right' : 'left';
         // NOR TO BEND INTO IT: a pose that would put its head forward into
         // light it is not standing in is not taken, and it stands.
+        // (And one close enough to squat that would put its face into the
+        // light by it reaches instead, as it did before it could squat.
+        // That is a pose that stands, in the dark it is standing in.)
         const pose = leaning || poseAfter(figure, rangeOf(figure), W);
-        figure.pose = pose === leaning || dark(pose) ? pose : 'stand';
+        figure.pose = pose === leaning || dark(pose) ? pose : (rangeOf(figure) < W.reachWithin ? 'reach' : 'stand');
         // ONE KNOCK, ONE STEP: one that has stepped while the fire is drawn
         // down waits until it is back, however quick it is.
         figure.timer = Math.max(now.stepEvery * K.pace, now.drawnFor || 0);
@@ -1067,4 +1078,23 @@ export function nearestOf(figures) {
 export function hushOf(nearest, W) {
     const H = W.hush;
     return Math.max(0, Math.min(1, (H.from - nearest) / (H.from - H.full)));
+}
+
+/**
+ * HOW MUCH THERE IS TO DREAD, 0 to 1 (2026-12-23, what the score follows:
+ * config `sound.score.dread`, sound.js `scoreOf`). It is the worst of them
+ * that are coming: nothing until one is inside `from` meters, all of it by
+ * `full`, AND ONLY `held` OF THAT WHILE A LIGHT HAS IT. One that a light
+ * holds cannot take a step, so most of the dread of it goes the moment it
+ * is found, and comes back the moment the light is taken off it. One going
+ * back to the trees, and one still waiting in them, is nothing to dread.
+ */
+export function dreadOf(figures, D) {
+    let most = 0;
+    for (const figure of figures) {
+        if (figure.state !== 'coming') continue;
+        const near = Math.max(0, Math.min(1, (D.from - rangeOf(figure)) / (D.from - D.full)));
+        most = Math.max(most, near * (figure.held ? D.held : 1));
+    }
+    return most;
 }

@@ -48,13 +48,19 @@
  *   hand-tall.png    as the hold has it, from the view a visitor feeding
  *                    the fire has, looking lower, and by a low and a full
  *                    fire; and on a phone held upright
+ *   arm.png          the visitor's own arm (2026-12-23): the same reach
+ *                    dressed as eight avatars would have it, each on the
+ *                    hand it leads with, beside the scene's own
+ *   close.png        close, it comes down to the visitor (2026-12-23): the
+ *   close-tall.png   view LEVEL and one of them at 6 m in to 2.4 m, as it
+ *                    is at each, every kind of them; and upright
  *   woods.png        how deep the woods look (2026-12-19): the tree line at
  *   woods-tall.png   dusk ahead, to the left, behind and looking up, with
  *                    dusk half gone, at night, in lightning and in the
  *                    morning; and on a phone held upright
  *   horizon.png      the landscape round the camp (2026-12-22): the first
  *   horizon-tall.png picture of a night at dusk and once it is dark, the
- *                    moon, the mountains to the left, the clouds overhead,
+ *                    moon, the sky to the left, the clouds overhead,
  *                    the same view with the storm's cloud closed, in
  *                    lightning and in the morning, the undergrowth in the
  *                    flashlight and by day, and the dead leaves in the
@@ -513,7 +519,7 @@ async function drawHorizon(world) {
     const tw = Math.round(640 * TALL);
     const tall = [{ ...home, dusk: 1 }, { ...home, dusk: 0 }, { ...level, yaw: 14 * DEG }, { ...level, flash: true, cloud: 1 }].map((frame) => shoot(world, frame, tw, 640));
     const other = await writeSheet('horizon-tall.png', tall, tw, 640, 4);
-    console.log(`horizon: the first picture at dusk, at night / the moon, the mountains / overhead, the cloud closed / lightning, morning / undergrowth by flashlight zoomed, by day / leaves by flashlight zoomed, sunrise -> ${file}, and upright -> ${other}`);
+    console.log(`horizon: the first picture at dusk, at night / the moon, the sky to the left / overhead, the cloud closed / lightning, morning / undergrowth by flashlight zoomed, by day / leaves by flashlight zoomed, sunrise -> ${file}, and upright -> ${other}`);
 }
 
 // ---- play.png --------------------------------------------------------------------
@@ -682,6 +688,42 @@ async function drawNearer(world) {
     });
     const file = await writeSheet('nearer.png', cells, w, H, 4);
     console.log(`nearer: ${shots.map(([range, pose]) => `${pose} at ${range} m`).join(', ')} -> ${file}`);
+}
+
+// ---- close.png --------------------------------------------------------------------
+
+/** ONE OF THEM CLOSE, WITH THE VIEW LEVEL (Steve, 2026-12-23: "the user's
+ *  flashlight usually ends up at waist level - so I'm basically looking at
+ *  the figures' stomachs"). Each is in the pose a night gives it at that
+ *  distance, and nothing is aimed at it: the view is as a flashlight swept
+ *  round the camp has it. */
+async function drawClose(world) {
+    const H = 420;
+    const w = Math.round(H * WIDE);
+    const K = C.watch.kinds;
+    const { poseAfter } = await import('../www/nightmare/js/watchers.js');
+    // (By its kind as well as its distance: a small one is not so far down
+    // as the rest, `kinds.small.reachAs`.)
+    const shots = [
+        [6, 'tall'], [4.6, 'tall'], [3.4, 'tall'], [2.4, 'tall'],
+        [3.4, 'small'], [2.4, 'small'], [4.6, 'giant'], [2.8, 'giant']
+    ];
+    const cells = shots.map(([range, kind]) => {
+        const pose = poseAfter({ steps: 0, pose: 'stand', kind }, range, C.watch);
+        const frame = stageProof({ name: 'close', follow: true, yaw: 150, pitch: 0, fuel: 0.12, figures: [{ bearing: 150, range, pose }] }, world.woods, C);
+        frame.figures[0].size = K[kind].size;
+        return shoot(world, frame, w, H);
+    });
+    const file = await writeSheet('close.png', cells, w, H, 4);
+    const tw = Math.round(640 * TALL);
+    const tall = [[3.4, 'tall'], [2.4, 'tall'], [2.4, 'small'], [2.8, 'giant']].map(([range, kind]) => {
+        const pose = poseAfter({ steps: 0, pose: 'stand', kind }, range, C.watch);
+        const frame = stageProof({ name: 'close', follow: true, yaw: 150, pitch: 0, fuel: 0.12, figures: [{ bearing: 150, range, pose }] }, world.woods, C);
+        frame.figures[0].size = K[kind].size;
+        return shoot(world, frame, tw, 640);
+    });
+    const other = await writeSheet('close-tall.png', tall, tw, 640, 4);
+    console.log(`close: the view level, a tall one at 6, 4.6, 3.4 and 2.4 m / a small one at 3.4 and 2.4 m, the tallest at 4.6 and 2.8 m -> ${file}, and upright (a tall one at 3.4 and 2.4 m, a small one at 2.4 m, the tallest at 2.8 m) -> ${other}`);
 }
 
 // ---- tallest.png -----------------------------------------------------------------
@@ -973,6 +1015,45 @@ async function drawHand(world) {
     console.log(`hand: all the way out from home, the hold at 0.6 / 0.85, 1 / looking lower, lower and left / a fire nearly out, a full one -> ${file}, and upright from home and at the fire -> ${other}`);
 }
 
+// ---- arm.png ---------------------------------------------------------------------
+
+/**
+ * THE VISITOR'S OWN ARM (2026-12-23): the arm that puts the log on, dressed
+ * as six avatars would have it and on the hand each leads with, beside the
+ * scene's own. Each look is what shared avatar-1.0.0's `armOf` makes of a
+ * saved avatar, through the real module, so a field this misreads is seen
+ * here. The top row is all the way out over the fire, the bottom the same
+ * arms from a little to their own side, where more of the sleeve is.
+ */
+async function drawArm(world) {
+    const A = await import('../www/shared/js/avatar-1.0.0.js');
+    const H = 400;
+    const w = Math.round(H * 1.25);
+    const home = { ...frameOf(world, 'home'), fuel: 0.6, torch: true, dusk: 0, figures: [] };
+    const aim = { ...home, yaw: 0, pitch: -26 * DEG, hand: 1 };
+    const looks = [
+        ['the scene\'s own, with nothing saved', null],
+        ['the default avatar: right-handed, a rust red shirt with long sleeves', A.armOf(A.DEFAULT_AVATAR)],
+        ['left-handed, short sleeves', A.armOf({ ...A.DEFAULT_AVATAR, handedness: 'left', sleeves: 'short', shirt: A.SHIRTS[3].id, skin: A.SKINS[A.SKINS.length - 1].id })],
+        ['a tank top and XL hands, buff', A.armOf({ ...A.DEFAULT_AVATAR, sleeves: 'tank', handSize: 'xl', muscles: 'buff', skin: A.SKINS[Math.floor(A.SKINS.length / 2)].id })],
+        ['long gloves under a tank top, left-handed', A.armOf({ ...A.DEFAULT_AVATAR, handedness: 'left', sleeves: 'tank', armwear: 'longGloves', armwearColor: 'red' })],
+        ['arm warmers and short sleeves, small hands', A.armOf({ ...A.DEFAULT_AVATAR, sleeves: 'short', armwear: 'armWarmers', armwearColor: 'purple', handSize: 'small', shirt: 'xf2f2f2' })],
+        ['a white long sleeve', A.armOf({ ...A.DEFAULT_AVATAR, shirt: 'xffffff' })],
+        ['a black hoodie, left-handed', A.armOf({ ...A.DEFAULT_AVATAR, handedness: 'left', sleeves: 'hoodie', shirt: 'x101012' })]
+    ];
+    const cells = [];
+    for (const off of [0, 1]) {
+        for (const [, look] of looks) {
+            const side = world.hand.dress(look);
+            const turn = off ? (side === 'right' ? 16 : -16) * DEG : 0;
+            cells.push(shoot(world, { ...aim, yaw: turn, pitch: off ? -38 * DEG : aim.pitch }, w, H));
+        }
+    }
+    world.hand.dress(null);
+    const file = await writeSheet('arm.png', cells, w, H, looks.length);
+    console.log(`arm: ${looks.map(([name]) => name).join(' / ')}; over the fire, and from each arm's own side -> ${file}`);
+}
+
 // ---- camp.png --------------------------------------------------------------------
 
 async function drawCamp(world) {
@@ -1107,8 +1188,10 @@ if (want('proof')) {
 }
 if (want('camp')) await drawCamp(world);
 if (want('nearer')) await drawNearer(world);
+if (want('close')) await drawClose(world);
 if (want('tallest')) await drawTallest(world);
 if (want('hand')) await drawHand(world);
+if (want('arm')) await drawArm(world);
 if (want('woods')) await drawWoods(world);
 if (want('horizon')) await drawHorizon(world);
 if (want('night')) await drawNight(world);

@@ -179,6 +179,22 @@ export function sequenceLength(name, S) {
     return boardSequence(name, S).reduce((most, one) => Math.max(most, one.after), 0);
 }
 
+/**
+ * THE SCORE BY HAND (2026-12-23, config `sound.score`): how much there is to
+ * dread, as what a night would make it. Off, then one of them coming with
+ * no light on it from where the high note is first heard to where it is
+ * all there, and the same one with a light on it, which is what is heard
+ * as it is FOUND. `dread` is 0 to 1.
+ */
+export const DREADS = Object.freeze([
+    { name: 'off', off: true, dread: 0 },
+    { name: 'nothing near', dread: 0 },
+    { name: 'far', dread: 0.25 },
+    { name: 'nearer', dread: 0.5 },
+    { name: 'close', dread: 0.75 },
+    { name: 'on you', dread: 1 }
+]);
+
 /** The fire's three states on the board, as fuel. */
 export const FIRES = Object.freeze([{ name: 'full', fuel: 1 }, { name: 'low', fuel: 0.2 }, { name: 'out', fuel: 0 }]);
 
@@ -189,10 +205,11 @@ export const FIRES = Object.freeze([{ name: 'full', fuel: 1 }, { name: 'low', fu
  *   onVoice(voice, degrees, range) one voice, from the chosen side
  *   onSequence(name)               a piece
  *   onBed({ off, fuel, wind, rain })   the bed's state
+ *   onScore({ off, dread, depth })     the score, played by hand
  * `mode` is how the visitor is listening as the board opens. Returns the
  * panel.
  */
-export function installBoard({ doc, mode = 'none', onMode, onVoice, onSequence, onBed }) {
+export function installBoard({ doc, mode = 'none', onMode, onVoice, onSequence, onBed, onScore = () => {} }) {
     const panel = doc.createElement('div');
     panel.id = 'qa-board';
     panel.setAttribute('role', 'region');
@@ -267,6 +284,21 @@ export function installBoard({ doc, mode = 'none', onMode, onVoice, onSequence, 
         bed.rain = bed.rain ? 0 : 1;
         rainButton.textContent = bed.rain ? 'Rain off' : 'Rain on';
         onBed({ ...bed });
+    });
+
+    // The score: how much there is to dread, how late it is, and one press
+    // for what is heard as a light finds the one that is close.
+    const score = { off: true, dread: 0, depth: 0 };
+    const scoreRow = row('The score');
+    choice(scoreRow, DREADS.map((one) => ({ label: one.name, value: one })), DREADS[0], (value) => {
+        score.off = Boolean(value.off);
+        score.dread = value.dread;
+        onScore({ ...score });
+    });
+    const lateButton = button(scoreRow, 'Late in the night', () => {
+        score.depth = score.depth ? 0 : 1;
+        lateButton.textContent = score.depth ? 'Early in the night' : 'Late in the night';
+        onScore({ ...score });
     });
 
     const pieces = row('Pieces');

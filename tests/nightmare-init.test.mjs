@@ -591,8 +591,9 @@ describe('the page', () => {
 
         const all = lines(help);
         // (Nine until 2026-12-20, then twelve. Fourteen with the burn, its
-        // fight, and what an hour brings.)
-        expect(all).toHaveLength(14);
+        // fight, and what an hour brings. Fifteen with the score's high
+        // note, 2026-12-23.)
+        expect(all).toHaveLength(15);
         // What the flashlight does by itself, which is only to stop one.
         expect(all[0]).toBe('Your flashlight stops the one it is pointed at, for as long as it stays there.');
         // WHAT A HOLD DOES, that it is back, AND THAT IT TAKES ONE THAT HAS
@@ -610,14 +611,18 @@ describe('the page', () => {
         // knocks, what an hour brings, the weather, that they are not all
         // alike, and what to do when one of them gets all the way in.
         expect(all[7]).toMatch(/^Listen\. Every step they take is a crunch in the leaves.* Some sounds are only an owl\.$/);
-        expect(all[8]).toBe('A knock on wood draws your fire down for a moment, and each of them takes a step in the dark. One of them stands off in the trees and keeps knocking. Find it and burn it.');
-        expect(all[9]).toBe('Three quick knocks put out your fire and your flashlight for a moment, and one of them runs at you in the dark. Be ready when the light comes back.');
-        expect(all[10]).toBe('Every hour brings something. A pack of small ones, two at once from opposite sides, a wind that lays your fire down to its embers. No two nights run the same.');
-        expect(all[11]).toMatch(/^The weather gets worse as the night goes on\. .*gust of wind draws your fire's light in.*rain hides the sound of their steps\.$/);
-        expect(all[12]).toBe('They are not all alike. A small one is quick, and burns quickly. Some of them run at you. The tallest never does, and takes the longest to burn.');
+        // THE HIGH NOTE MEANS SOMETHING (2026-12-23), so it is said what:
+        // that it rises with one close and unlit, that finding it ends it,
+        // and that a visitor who would sooner not have it can turn it off.
+        expect(all[8]).toBe('The high note rises as one of them comes close with no light on it, and falls away when your light finds it. You can turn the music off in Settings.');
+        expect(all[9]).toBe('A knock on wood draws your fire down for a moment, and each of them takes a step in the dark. One of them stands off in the trees and keeps knocking. Find it and burn it.');
+        expect(all[10]).toBe('Three quick knocks put out your fire and your flashlight for a moment, and one of them runs at you in the dark. Be ready when the light comes back.');
+        expect(all[11]).toBe('Every hour brings something. A pack of small ones, two at once from opposite sides, a wind that lays your fire down to its embers. No two nights run the same.');
+        expect(all[12]).toMatch(/^The weather gets worse as the night goes on\. .*gust of wind draws your fire's light in.*rain hides the sound of their steps\.$/);
+        expect(all[13]).toBe('They are not all alike. A small one is quick, and burns quickly. Some of them run at you. The tallest never does, and takes the longest to burn.');
         // IT IS NOT THROWN OFF FOR THE VISITOR ANY MORE: it is shaken off,
         // by pressing, and the line says how.
-        expect(all[13]).toBe('If one reaches you, shake it off. Press the button again and again, as fast as you can. It scatters your fire and damages your flashlight, and each one after holds on harder.');
+        expect(all[14]).toBe('If one reaches you, shake it off. Press the button again and again, as fast as you can. It scatters your fire and damages your flashlight, and each one after holds on harder.');
         // NOTHING OF THE OLD RULE IS LEFT ON THE CARD: no light that only
         // has to be kept on one, nobody giving up, nobody thrown off.
         for (const line of all) expect(line).not.toMatch(/gives up|steady look|throw it off|goes back to the trees for a while/);
@@ -796,6 +801,8 @@ describe('the page', () => {
         expect(checks).toEqual([
             ['invert-look', false, 'Invert looking up and down'],
             ['show-cues', true, 'Show sounds on screen'],
+            // The score, on unless a visitor says not (2026-12-23).
+            ['play-score', true, 'Play the tension music'],
             ['teach-again', false, 'Show the lesson on my next night']
         ]);
         // What is kept can be forgotten, and it says when it has been.

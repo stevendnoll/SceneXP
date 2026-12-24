@@ -611,7 +611,13 @@ describe('MANY OF THEM (PRD 5.2 and 6.3): where each comes from, and who comes o
             const visitor = seed < 0 ? holder() : sweeper(seed * 7 + 1);
             runNight(Math.abs(seed), 300, (night, input, events, before) => {
                 if (visitor.watch) visitor.watch(night);
-                const landed = events.filter((event) => event.type === 'step' && Math.hypot(event.at[0], event.at[2]) < C.watch.lead);
+                // (A step AWAY is not one that comes on: one that has given
+                // up goes back out past whoever is there, and the lead is
+                // not asked of it. This counted those until 2026-12-23,
+                // when a small one walking out from two meters, with a
+                // tall one nearer and the light on a third, read as a
+                // promise broken. Nothing had been.)
+                const landed = events.filter((event) => event.type === 'step' && !event.away && Math.hypot(event.at[0], event.at[2]) < C.watch.lead);
                 if (!landed.length) return;
                 // Never two of them in the same moment.
                 expect(landed).toHaveLength(1);
@@ -839,7 +845,7 @@ describe('the grace, the nerve and the breath', () => {
         expect(event.at).toEqual([6, C.figure.points.shoulder, -8]);
     });
 
-    test('a step swaps the leg, a pose changes every few steps, and close in it reaches', () => {
+    test('a step swaps the leg, a pose changes every few steps, and close in it is down at the visitor\'s height', () => {
         const far = { ...W.createWatcher(0, 0, 1), state: 'coming', x: 0, z: 20, timer: 0 };
         const now = { time: 0, lightOn: () => 0, dark: () => true, stepEvery: 0.001, stopAt: 1.2, rng: seeded(4) };
         const legs = [];
@@ -856,7 +862,9 @@ describe('the grace, the nerve and the breath', () => {
         for (const pose of poses) expect(every).toContain(pose);
         // A pose is kept for a few steps at a time.
         expect(poses[0]).toBe(poses[1]);
-        expect(W.poseAfter({ steps: 5, pose: 'tilt' }, C.watch.reachWithin - 0.1, C.watch)).toBe('reach');
+        expect(W.poseAfter({ steps: 5, pose: 'tilt' }, C.watch.reachWithin - 0.1, C.watch)).toBe(C.watch.reachAs[5 % C.watch.reachAs.length]);
+        // (A night that says no way to squat reaches, as every night did.)
+        expect(W.poseAfter({ steps: 5, pose: 'tilt' }, C.watch.reachWithin - 0.1, { ...C.watch, reachAs: null })).toBe('reach');
         expect(W.poseAfter({ steps: 5, pose: 'tilt' }, C.watch.reachWithin + 0.1, C.watch)).toBe('tilt');
     });
 
@@ -939,6 +947,104 @@ describe('the grace, the nerve and the breath', () => {
             const other = { ...W.createWatcher(0, 0, 1), state: 'coming', x: 0, z: edge + C.watch.step, timer: 0, steps: C.watch.poseEvery * P[0].of.length - 1, pose: 'tilt' };
             W.stepWatchers([other], { ...now, lightOn: () => 0 }, 1 / 60, C, open);
             expect(other.pose).toBe('loom');
+        });
+    });
+
+    // Steve, 2026-12-23: "I'm basically looking at the figures' stomachs".
+    describe('CLOSE, IT COMES DOWN TO THE VISITOR (2026-12-23)', () => {
+        const open = { trunks: [], tent: null };
+        const near = C.watch.reachWithin - 0.1;
+
+        test('inside the reach it squats, one way round and then the other as it steps, and every way of it is a pose that folds', () => {
+            const R = C.watch.reachAs;
+            expect(R.length).toBeGreaterThanOrEqual(2);
+            expect(new Set(R).size).toBe(R.length);
+            for (const name of R) {
+                expect(Object.keys(POSES)).toContain(name);
+                expect(POSES[name].squat).toBeDefined();
+                expect(POSES[name].gape).toBe(1);
+            }
+            const taken = [0, 1, 2, 3].map((steps) => W.poseAfter({ steps, pose: 'loom' }, near, C.watch));
+            expect(taken).toEqual([R[0], R[1 % R.length], R[2 % R.length], R[3 % R.length]]);
+            expect(taken[0]).not.toBe(taken[1]);
+            // Even from behind a trunk it has just looked round.
+            expect(R).toContain(W.poseAfter({ steps: 2, pose: 'lean' }, near, C.watch));
+            // And a hair outside it, it is what it was.
+            expect(R).not.toContain(W.poseAfter({ steps: 3, pose: 'loom' }, C.watch.reachWithin + 0.1, C.watch));
+        });
+
+        // A whole night found this (2026-12-23, the same day): a small one
+        // squatting as the rest do, a meter and a half off, had its face
+        // under a flashlight held level, and the light did not hold it.
+        test('A SMALL ONE IS NOT SO FAR DOWN (`kinds.small.reachAs`): it is found its own two ways, turn about, and every other kind the way the rest are', () => {
+            const own = C.watch.kinds.small.reachAs;
+            expect(own).toEqual(['hunch', 'hunchRight']);
+            for (const name of own) {
+                expect(POSES[name].squat[0]).toBeLessThan(POSES.crouch.squat[0]);
+                expect(POSES[name].gape).toBe(1);
+            }
+            expect([0, 1, 2, 3].map((steps) => W.poseAfter({ steps, pose: 'loom', kind: 'small' }, near, C.watch))).toEqual([own[0], own[1], own[0], own[1]]);
+            for (const kind of Object.keys(C.watch.kinds)) {
+                if (kind === 'small') continue;
+                expect(C.watch.kinds[kind].reachAs).toBeUndefined();
+                expect([0, 1].map((steps) => W.poseAfter({ steps, pose: 'loom', kind }, near, C.watch))).toEqual(C.watch.reachAs);
+            }
+            // Outside the reach a small one is as any of them is.
+            expect(own).not.toContain(W.poseAfter({ steps: 3, pose: 'loom', kind: 'small' }, C.watch.reachWithin + 0.1, C.watch));
+            // WALKED IN, it is hunched at every step, and never a deep squat.
+            const one = { ...W.createWatcher(0, 0, 1, 'small'), size: C.watch.kinds.small.size, state: 'coming', x: 0, z: C.watch.reachWithin + C.watch.step * 0.5, timer: 0 };
+            const now = { time: 0, lightOn: () => 0, dark: () => true, stepEvery: 0.001, stopAt: 1.2, rng: seeded(4) };
+            const seen = [];
+            for (let i = 0; i < 400 && W.rangeOf(one) > 2; i++) {
+                const before = one.steps;
+                W.stepWatchers([one], now, 1 / 60, C, open);
+                if (one.steps !== before && W.rangeOf(one) < C.watch.reachWithin) seen.push(one.pose);
+            }
+            expect(seen.length).toBeGreaterThanOrEqual(2);
+            for (const pose of seen) expect(own).toContain(pose);
+            // AND A LEVEL FLASHLIGHT TURNED TO IT HOLDS IT, as near as it
+            // comes, which is what that night asked.
+            for (let range = C.figure.reach + 0.05; range < C.watch.reachWithin; range += 0.1) {
+                for (const pose of own) {
+                    const lit = L.figureLight({ x: 0, z: -range, size: one.size, pose }, { yaw: 0, pitch: 0, torch: true, fuel: 0 }, C, open);
+                    expect(`${pose} ${range.toFixed(2)} ${lit >= HOLD}`).toBe(`${pose} ${range.toFixed(2)} true`);
+                }
+            }
+        });
+
+        test('WALKED IN THROUGH THE DARK, every step it lands inside the reach leaves it squatting, and never the same way twice running', () => {
+            const one = { ...W.createWatcher(0, 0, 1), state: 'coming', x: 0, z: C.watch.reachWithin + C.watch.step * 0.5, timer: 0 };
+            const now = { time: 0, lightOn: () => 0, dark: () => true, stepEvery: 0.001, stopAt: 1.2, rng: seeded(4) };
+            const seen = [];
+            for (let i = 0; i < 12 && W.rangeOf(one) > C.figure.reach + C.watch.step; i++) {
+                one.timer = 0;
+                W.stepWatchers([one], now, 1 / 60, C, open);
+                if (W.rangeOf(one) < C.watch.reachWithin) seen.push(one.pose);
+            }
+            expect(seen.length).toBeGreaterThanOrEqual(2);
+            for (const pose of seen) expect(C.watch.reachAs).toContain(pose);
+            for (let i = 1; i < seen.length; i++) expect(seen[i]).not.toBe(seen[i - 1]);
+        });
+
+        test('NEVER DOWN INTO LIGHT: where squatting would put its face in light its feet are not in, it reaches, which stands, and it is still free', () => {
+            // Light that begins a forearm nearer the seat than its footing.
+            const edge = 3;
+            const lit = (spot) => (Math.max(...L.figurePoints(spot, C).map((point) => -point.z)) > -edge + 0.2 ? 1 : 0) * HOLD;
+            const fresh = () => ({ ...W.createWatcher(0, 0, 1), state: 'coming', x: 0, z: edge + C.watch.step, timer: 0, steps: 3, pose: 'loom' });
+            const now = { time: 0, lightOn: lit, dark: (level) => level < HOLD, stepEvery: 1, stopAt: 1.2, rng: seeded(4) };
+            expect(lit({ x: 0, z: edge, size: 1, pose: 'stand' })).toBe(0);
+            expect(lit({ x: 0, z: edge, size: 1, pose: 'reach' })).toBe(0);
+            for (const name of C.watch.reachAs) expect(lit({ x: 0, z: edge, size: 1, pose: name })).toBe(HOLD);
+            const one = fresh();
+            // (This close it is heard to breathe as well, which is no part of this.)
+            expect(W.stepWatchers([one], now, 1 / 60, C, open).map((event) => event.type).filter((type) => type !== 'breath')).toEqual(['step']);
+            expect(one.z).toBeCloseTo(edge, 9);
+            expect(one.pose).toBe('reach');
+            expect(now.dark(now.lightOn(one))).toBe(true);
+            // In the dark, the same step is the squat.
+            const other = fresh();
+            W.stepWatchers([other], { ...now, lightOn: () => 0 }, 1 / 60, C, open);
+            expect(C.watch.reachAs).toContain(other.pose);
         });
     });
 
@@ -2205,7 +2311,7 @@ describe('LOOKING ROUND A TRUNK (TASKS N8, config `watch.lean`)', () => {
                         after += 1;
                         // Out from behind it, as it is at that distance
                         // (or standing, where that would bend it into light).
-                        expect([W.posesAt(W.rangeOf(now), CAST.watch)[0], 'stand', 'reach']).toContain(now.pose);
+                        expect([W.posesAt(W.rangeOf(now), CAST.watch)[0], 'stand', 'reach', ...CAST.watch.reachAs]).toContain(now.pose);
                     }
                 }
             }, { config: DEEP, fuel: 0.6 });

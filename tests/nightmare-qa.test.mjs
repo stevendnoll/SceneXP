@@ -78,7 +78,9 @@ describe('what an address asks for', () => {
             // And no one piece of it is the whole night.
             scare: null,
             // The whole of the landscape (2026-12-22).
-            scenery: { moon: true, clouds: true, range: true, shrubs: true, leaves: true }
+            scenery: { moon: true, clouds: true, shrubs: true, leaves: true },
+            // And the visitor's own arm (2026-12-23).
+            arm: null
         });
         expect(Object.isFrozen(Q.NO_QA)).toBe(true);
         expect(Object.isFrozen(Q.NO_QA.play)).toBe(true);
@@ -99,7 +101,7 @@ describe('what an address asks for', () => {
             proof: 1, yaw: -75, pitch: 12, fuel: 0.3, brightness: 1.5, torch: false, fill: false, shadows: false,
             stats: true, board: true, listen: 'headphones', seed: 47, lesson: false, level: null, clock: null,
             play: Q.NO_QA.play, ending: null, hold: false, act: null, flare: false, flash: false, scare: null,
-            scenery: Q.NO_QA.scenery
+            scenery: Q.NO_QA.scenery, arm: null
         });
         // A seed is a whole number, and the lesson is on unless turned off.
         expect(Q.qaOptions('?seed=4.5', C).seed).toBe(null);
@@ -153,12 +155,24 @@ describe('what an address asks for', () => {
             expect(config.scenery).toEqual({ ...C.scenery, [name]: false });
             expect(config.play).toEqual(C.play);
         }
-        expect(Object.values(Q.playFor(C, Q.qaOptions('?scenery=off', C)).scenery)).toEqual([false, false, false, false, false]);
+        expect(Object.values(Q.playFor(C, Q.qaOptions('?scenery=off', C)).scenery)).toEqual([false, false, false, false]);
         // What the config has off stays off, and it is not written on.
         const clear = { ...C, scenery: { ...C.scenery, clouds: false } };
         expect(Q.playFor(clear, Q.NO_QA).scenery).toEqual({ ...C.scenery, clouds: false });
         expect(Q.playFor(C, null).scenery).toEqual(C.scenery);
         expect(C.scenery.moon).toBe(true);
+    });
+
+    test('WHICH ARM PUTS THE LOG ON (2026-12-23): the visitor\'s own unless the address asks for the scene\'s, or for a side', () => {
+        expect(Q.NO_QA.arm).toBeNull();
+        expect(Q.qaOptions('', C).arm).toBeNull();
+        expect(Q.ARMS).toEqual(['own', 'left', 'right']);
+        for (const arm of Q.ARMS) expect(Q.qaOptions(`?arm=${arm}`, C).arm).toBe(arm);
+        for (const odd of ['both', 'RIGHT', '', 'off', '1']) expect(Q.qaOptions(`?arm=${odd}`, C).arm).toBeNull();
+        // It is the arm's and nothing else's: `?hand=off` is still no hand.
+        expect(Q.qaOptions('?arm=right', C).play).toEqual(Q.NO_QA.play);
+        expect(Q.qaOptions('?hand=off', C).arm).toBeNull();
+        expect(Q.qaOptions('?hand=off', C).play.hand).toBe(false);
     });
 
     test('ONE PIECE OF THE FRIGHT, BY ITSELF AND SOON (?scare=): a night that is that piece, with no lesson in the way', () => {
@@ -336,11 +350,13 @@ describe('the proof\'s frames, in the woods as they are', () => {
             // Each is cut its own way.
             expect(new Set(shot.figures.map((figure) => figure.seed)).size).toBe(shot.figures.length);
             // AND EACH IS AS A NIGHT WOULD HAVE IT AT THAT DISTANCE
-            // (`watch.poses`, 2026-12-19): reaching close in, and otherwise
+            // (`watch.poses`, 2026-12-19): close in it is down at the
+            // visitor's height (`reachAs`, 2026-12-23) or reaching, where
+            // squatting would have put it in the light, and otherwise it is
             // one of the poses of its band, or looking round a trunk. A frame
             // staged otherwise is a look no visitor is ever shown.
             for (const figure of frame.figures) {
-                const allowed = figure.range < C.watch.reachWithin ? ['reach'] : [...posesAt(figure.range, C.watch), 'lean', 'leanRight'];
+                const allowed = figure.range < C.watch.reachWithin ? [...C.watch.reachAs, 'reach'] : [...posesAt(figure.range, C.watch), 'lean', 'leanRight'];
                 expect(`${frame.name} at ${figure.range} m: ${figure.pose} ${allowed.includes(figure.pose)}`).toBe(`${frame.name} at ${figure.range} m: ${figure.pose} true`);
             }
         }
@@ -432,7 +448,11 @@ describe('the proof\'s frames, in the woods as they are', () => {
         expect(figure.range).toBe(3);
         expect(figure.range).toBeLessThan(woods.clearing);
         expect(L.held(L.figureLight(figure, { ...shot, torch: false }, C, woods), C)).toBe(true);
-        // And with the view on it, the beam is on its head too.
+        // And with the view on it, the beam is on its head too. THE VIEW
+        // IS LEVEL (2026-12-23): it is down at the visitor's height, and
+        // nobody has to look up to find its face.
+        expect(shot.pitch).toBe(0);
+        expect(C.watch.reachAs).toContain(figure.pose);
         expect(L.beamAt(L.figurePoints(figure, C)[0], shot, C, woods)).toBeGreaterThan(0);
     });
 

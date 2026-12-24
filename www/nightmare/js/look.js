@@ -46,6 +46,21 @@
  *   is as wide as it was and points where the view points, so what a
  *   closer look costs is the edges of the picture, and nothing else.
  *
+ *   A THUMB HELD ON A SIDE OF THE PICTURE TURNS THE VIEW THAT WAY (Steve,
+ *   2026-12-23: "The last time I tested on a phone panning left and right
+ *   got a little tedious. Instead of having to swipe to look left and
+ *   right, could the user simple tap and hold a side of the screen?"). A
+ *   whole turn was five or six swipes, and a night is spent turning. Now a
+ *   finger that RESTS on the left or right of the picture (`aim.hold`:
+ *   `after` seconds without wandering `slack` pixels) turns the view that
+ *   way for as long as it stays down, building to its rate as a held key
+ *   does, so a short hold is a nudge and a long one is a sweep. A SWIPE IS
+ *   STILL A SWIPE: a finger that moves before it has rested is dragging,
+ *   as it always did, and is never taken for a hold. While it holds, up
+ *   and down under the thumb still tilt the view, sliding to the other
+ *   side turns the other way, and the middle of the picture turns nothing.
+ *   The other thumb is free for the action button all the while.
+ *
  *   No taps.
  *
  * Three ways in, and any of them alone is enough.
@@ -58,7 +73,8 @@
  *   half a second, so a tap is a nudge and a hold is a sweep.
  *
  *   TOUCH. A finger dragged on the canvas turns the view, as on a
- *   trackpad. The action button is held under the other thumb, each
+ *   trackpad, and one held still on a side of it keeps the view turning
+ *   that way. The action button is held under the other thumb, each
  *   followed by its own pointer id, so the two thumbs never borrow each
  *   other's movement.
  *
@@ -95,6 +111,29 @@ export function clampPitch(pitch, seat) {
 export function keyRate(held, aim) {
     const k = Math.max(0, Math.min(1, held / aim.keyRamp));
     return aim.keyRate * (aim.keyFloor + (1 - aim.keyFloor) * k);
+}
+
+/**
+ * Which side of the picture a finger is on, for a hold: -1 for the left,
+ * 1 for the right, and 0 in the middle, which turns nothing. `x` is where
+ * the finger is, `left` and `width` the picture's own edge and width, in
+ * the same pixels, and `hold` the config's `aim.hold`, whose `side` is the
+ * share of the width at each edge that turns. A picture with no width has
+ * no sides.
+ */
+export function holdSide(x, left, width, hold) {
+    if (!hold || !(width > 0)) return 0;
+    const share = (x - left) / width;
+    if (share < hold.side) return -1;
+    if (share > 1 - hold.side) return 1;
+    return 0;
+}
+
+/** How fast a thumb held for `held` seconds turns the view, radians a
+ *  second: from `floor` of its rate to all of it over `ramp` seconds. */
+export function holdRate(held, hold) {
+    const k = hold.ramp > 0 ? Math.max(0, Math.min(1, held / hold.ramp)) : 1;
+    return hold.rate * (hold.floor + (1 - hold.floor) * k);
 }
 
 const KEYS = {
@@ -216,12 +255,15 @@ export function turnShare(t, seconds) {
  * Returns `{ state, update(delta), lock(), canLock(), reset(),
  * set(yaw, pitch), zoomTo(zoom, glide), configure({ speed, invert, still }),
  * setSide(side), lookBehind(), takePresses(), setStruggle(on) }`. `state` is
- * `{ yaw, pitch, act, locked, turning, zoom, zoomNow }`, read after
- * `update`.
+ * `{ yaw, pitch, act, locked, turning, zoom, zoomNow, panning }`, read after
+ * `update`. (`panning` is which way a held thumb is turning the view, -1,
+ * 0 or 1.)
  *
  * `actButton` is the touch button that is held, and `pressButtons` is
  * `{ flare, behind, brand }`, the touch buttons that are pressed. `seat` is the
- * config's (`pitchUp`, `pitchDown`) and `aim` its `aim`. `sight` is the
+ * config's (`pitchUp`, `pitchDown`) and `aim` its `aim`, whose `hold` is
+ * the thumb held on a side of the picture (without it there is no such
+ * thing, and a finger only drags). `sight` is the
  * zoom's settings (`{ min, max, stops, wheel, rate }`, the config's
  * `lens.zoom`), without which the view has no zoom at all. `still` makes a
  * look behind a cut, and a zoom one too. `onLockError` is told when the browser refuses the
@@ -233,7 +275,7 @@ export function createLook({
     isActive = () => true, onLock = () => {}, onLockError = () => {}, relock = false,
     doc = document, win = window
 } = {}) {
-    const state = { yaw: 0, pitch: 0, act: false, locked: false, turning: false, zoom: 1, zoomNow: 1 };
+    const state = { yaw: 0, pitch: 0, act: false, locked: false, turning: false, zoom: 1, zoomNow: 1, panning: 0 };
     // The second finger of a pinch, and how far apart the two were.
     const pinch = { id: null, x: 0, y: 0, gap: 0 };
     // The visitor's settings: every way of turning is scaled by `speed`,
@@ -244,7 +286,12 @@ export function createLook({
     // Seconds each axis has been held, for the build-up.
     const ramp = { x: 0, y: 0 };
     const press = { mouse: false, touch: false };
-    const drag = { id: null, x: 0, y: 0 };
+    // The finger on the picture: where it is, where it came down, how long
+    // it has rested there (`rest`), whether it has wandered off (`moved`,
+    // which makes it a swipe for good), whether it is holding the view in
+    // a turn (`holding`), and for how long it has turned it (`ramp`).
+    const drag = { id: null, x: 0, y: 0, fromX: 0, fromY: 0, rest: 0, moved: false, holding: false, ramp: 0 };
+    const hold = aim && aim.hold ? aim.hold : null;
     let actId = null;
     // Whether one of them has hold of the visitor (`setStruggle`).
     let struggle = false;
@@ -397,14 +444,19 @@ export function createLook({
             pinch.x = event.clientX;
             pinch.y = event.clientY;
             pinch.gap = Math.hypot(pinch.x - drag.x, pinch.y - drag.y);
+            // Two fingers are a pinch, and the first is no longer a hold.
+            drag.moved = true;
+            drag.holding = false;
             if (canvas.setPointerCapture) {
                 try { canvas.setPointerCapture(event.pointerId); } catch (e) { /* not capturable */ }
             }
             return;
         }
         drag.id = event.pointerId;
-        drag.x = event.clientX;
-        drag.y = event.clientY;
+        drag.x = drag.fromX = event.clientX;
+        drag.y = drag.fromY = event.clientY;
+        drag.rest = drag.ramp = 0;
+        drag.moved = drag.holding = false;
         if (canvas.setPointerCapture) {
             try { canvas.setPointerCapture(event.pointerId); } catch (e) { /* not capturable */ }
         }
@@ -421,7 +473,13 @@ export function createLook({
             return;
         }
         if (event.pointerId !== drag.id) return;
-        if (isActive()) turnBy((event.clientX - drag.x) * aim.touch, -(event.clientY - drag.y) * aim.touch);
+        // A finger that wanders before it has rested is a swipe, for as
+        // long as it is down.
+        if (!drag.holding && Math.hypot(event.clientX - drag.fromX, event.clientY - drag.fromY) > (hold ? hold.slack : 0)) drag.moved = true;
+        // HOLDING, the turn is the hold's (`update`): what the thumb does
+        // from side to side says which way, and only up and down drags.
+        const across = drag.holding ? 0 : event.clientX - drag.x;
+        if (isActive()) turnBy(across * aim.touch, -(event.clientY - drag.y) * aim.touch);
         drag.x = event.clientX;
         drag.y = event.clientY;
     });
@@ -446,6 +504,7 @@ export function createLook({
             return;
         }
         drag.id = null;
+        drag.holding = false;
     });
     // A touch the browser took away (a system gesture) ends the drag too,
     // and a pinch with it.
@@ -457,6 +516,7 @@ export function createLook({
         if (event.pointerId === pinch.id) pinch.id = null;
         if (event.pointerId === drag.id) {
             drag.id = null;
+            drag.holding = false;
             pinch.id = null;
         }
     });
@@ -490,9 +550,43 @@ export function createLook({
 
     // ---- The frame ----------------------------------------------------------
 
-    /** Spend the held keys and any look behind into this frame's turn, move
-     *  the lens toward the zoom asked for, and say whether the action is
-     *  held. */
+    /** Where the picture is on the screen: its left edge and its width. */
+    function pictureBox() {
+        const box = canvas && canvas.getBoundingClientRect ? canvas.getBoundingClientRect() : null;
+        if (box && box.width > 0) return { left: box.left, width: box.width };
+        return { left: 0, width: (win && win.innerWidth) || 0 };
+    }
+
+    /** A THUMB HELD ON A SIDE OF THE PICTURE (`aim.hold`): once it has
+     *  rested long enough it holds, and holding it turns the view toward
+     *  the side it is on. Returns which way it turned, -1, 0 or 1. */
+    function spendHold(delta, live) {
+        if (!hold || drag.id === null || pinch.id !== null || struggle || !live) {
+            drag.holding = false;
+            drag.ramp = 0;
+            return 0;
+        }
+        if (!drag.holding) {
+            if (drag.moved) return 0;
+            drag.rest += Math.max(0, delta);
+            if (drag.rest < hold.after) return 0;
+            drag.holding = true;
+        }
+        const box = pictureBox();
+        const way = holdSide(drag.x, box.left, box.width, hold);
+        // In the middle it turns nothing, and begins again from a nudge.
+        if (!way) {
+            drag.ramp = 0;
+            return 0;
+        }
+        drag.ramp += Math.max(0, delta);
+        turnBy(way * holdRate(drag.ramp, hold) * Math.max(0, delta), 0);
+        return way;
+    }
+
+    /** Spend the held keys, a held thumb and any look behind into this
+     *  frame's turn, move the lens toward the zoom asked for, and say
+     *  whether the action is held. */
     function update(delta) {
         const live = isActive();
         if (sight) state.zoomNow = easedZoom(state.zoomNow, state.zoom, delta, sight, feel.still);
@@ -503,6 +597,7 @@ export function createLook({
         if (live && (x || y)) {
             turnBy(x * keyRate(ramp.x, aim) * delta, y * keyRate(ramp.y, aim) * delta);
         }
+        state.panning = spendHold(delta, live);
         if (turn) {
             // The turn is the view's own, so the visitor's speed setting
             // does not stretch it: behind is always half way round.
@@ -561,10 +656,13 @@ export function createLook({
         held.left = held.right = held.up = held.down = held.act = false;
         press.mouse = press.touch = false;
         drag.id = null;
+        drag.holding = false;
+        drag.ramp = 0;
         pinch.id = null;
         actId = null;
         ramp.x = ramp.y = 0;
         state.act = false;
+        state.panning = 0;
         presses.flare = presses.behind = presses.brand = false;
         if (turn) {
             state.yaw = wrapYaw(state.yaw + turn.side * Math.PI * (1 - turn.done));

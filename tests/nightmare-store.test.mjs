@@ -46,7 +46,8 @@ describe('where it is kept', () => {
                 'brightness', 'cues', 'invert',
                 // (And, 2026-12-20, the fright's five: each is told of once.)
                 'metBlackout', 'metFalter', 'metFar', 'metFight', 'metFlare', 'metGiant', 'metKnock', 'metRun', 'metSmall',
-                'speed', 'taught', 'volume'
+                // (And, 2026-12-23, whether the score is played.)
+                'score', 'speed', 'taught', 'volume'
             ]);
     });
 
@@ -85,6 +86,8 @@ describe('the settings', () => {
     test('a visitor with nothing kept gets the page as it is made', () => {
         expect(store(fakeStorage()).settings()).toEqual({
             speed: C.settings.speed.start, invert: false, cues: true, brightness: B.start, volume: 1, taught: false,
+            // The score is played unless a visitor says not (2026-12-23).
+            score: true,
             metSmall: false, metGiant: false, metKnock: false, metFlare: false,
             metFalter: false, metRun: false, metBlackout: false, metFight: false, metFar: false
         });
@@ -95,7 +98,7 @@ describe('the settings', () => {
     test('they come back as they were kept', () => {
         const storage = fakeStorage();
         const wanted = {
-            speed: 1.4, invert: true, cues: false, brightness: 1.35, volume: 0.45, taught: true, metSmall: true, metGiant: true, metKnock: false, metFlare: true,
+            speed: 1.4, invert: true, cues: false, score: false, brightness: 1.35, volume: 0.45, taught: true, metSmall: true, metGiant: true, metKnock: false, metFlare: true,
             metFalter: true, metRun: false, metBlackout: true, metFight: false, metFar: true
         };
         expect(store(storage).setSettings(wanted)).toBe(true);
@@ -121,6 +124,12 @@ describe('the settings', () => {
         // A switch is on or off, and a word is neither.
         expect(clean({ invert: 'yes', cues: 0, taught: 'true' })).toEqual(made);
         expect(clean({ invert: true, cues: false, taught: true })).toMatchObject({ invert: true, cues: false, taught: true });
+        // THE SCORE IS ONE OF THEM (2026-12-23): off only for a visitor who
+        // turned it off, so one who kept their settings before there was a
+        // score has it, and a word in its place is not a no.
+        expect(clean({ score: false }).score).toBe(false);
+        expect(clean({ speed: 1.4, cues: false }).score).toBe(true);
+        for (const odd of ['off', 0, null, 'false', {}]) expect(clean({ score: odd }).score).toBe(true);
         // The kinds that have been met are switches like any other.
         expect(clean({ metSmall: 1, metGiant: 1, metKnock: 'yes', metFlare: 'true' })).toEqual(made);
         expect(clean({ metSmall: true, metKnock: true, metFlare: true })).toMatchObject({ metSmall: true, metGiant: false, metKnock: true, metFlare: true });

@@ -63,10 +63,17 @@
  *
  *   ?moon=off         no moon, and nothing lit by it
  *   ?clouds=off       a clear sky
- *   ?range=off        no mountains
  *   ?shrubs=off       no undergrowth
  *   ?leaves=off       every leaf off the trees
- *   ?scenery=off      all five off at once: the woods as they were
+ *   ?scenery=off      all four off at once: the woods as they were
+ *
+ * AND THE ARM'S (2026-12-23). A visitor with an avatar saved puts the log
+ * on with that avatar's arm, on the hand it leads with:
+ *
+ *   ?arm=own          the scene's own arm, whatever is saved
+ *   ?arm=left         the arm there would be, from the left
+ *   ?arm=right        and from the right, whichever hand the avatar leads
+ *                     with (and with none saved, the scene's own arm there)
  *
  * AND THE STORM'S (TASKS N5), for a look or a capture:
  *
@@ -144,7 +151,11 @@ export const NO_QA = Object.freeze({
         falter: true, rush: true, grabs: true, strain: true, pieces: true
     }),
     // The landscape round the camp, each part of it there unless turned off.
-    scenery: Object.freeze({ moon: true, clouds: true, range: true, shrubs: true, leaves: true }),
+    scenery: Object.freeze({ moon: true, clouds: true, shrubs: true, leaves: true }),
+    // Which arm puts the log on: null for the visitor's own (their avatar's,
+    // on its leading hand, or the scene's with none saved), `own` for the
+    // scene's whatever is saved, `left` or `right` for that side.
+    arm: null,
     ending: null,
     // One piece of the fright, alone and a few seconds in (2026-12-20).
     scare: null,
@@ -160,13 +171,16 @@ export const PLAY = Object.freeze(['stare', 'kinds', 'brands', 'tremor', 'hand',
     'falter', 'rush', 'grabs', 'strain', 'pieces']);
 
 /** The parts of config `scenery`, by name. */
-export const SCENERY = Object.freeze(['moon', 'clouds', 'range', 'shrubs', 'leaves']);
+export const SCENERY = Object.freeze(['moon', 'clouds', 'shrubs', 'leaves']);
 
 /** The pieces a local address may ask a night for, alone (`?scare=`,
  *  scares.js), and `grab` for one of them at the seat in a few seconds. */
 export const SCARES = Object.freeze(['falter', 'blackout', 'silence', 'lure', 'pack', 'twins', 'gutter', 'grab']);
 
 const LISTEN = ['headphones', 'speakers'];
+
+/** What `?arm=` can ask for. */
+export const ARMS = Object.freeze(['own', 'left', 'right']);
 
 /**
  * An hour of the night from a query value like `3:10` or `11`, in minutes
@@ -232,6 +246,7 @@ export function qaOptions(search, config) {
     out.flash = params.has('flash');
     const all = params.get('play') !== 'off';
     out.play = Object.fromEntries(PLAY.map((name) => [name, all && params.get(name) !== 'off']));
+    if (ARMS.includes(params.get('arm'))) out.arm = params.get('arm');
     const whole = params.get('scenery') !== 'off';
     out.scenery = Object.fromEntries(SCENERY.map((name) => [name, whole && params.get(name) !== 'off']));
     // AN ENDING, A MINUTE AWAY. Each is only a clock and a fire: the night

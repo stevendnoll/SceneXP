@@ -937,6 +937,43 @@ export function personConfig(avatar, overrides = {}) {
     };
 }
 
+/** The shirts that leave the whole arm bare (avatar-figure's tank top and
+ *  avatar-layers' leotard): no sleeve at all. */
+const SLEEVELESS = Object.freeze(['tank', 'leotard']);
+
+/**
+ * AN AVATAR'S ARM, FOR A SCENE THAT SHOWS ONLY THAT (2026-12-23, Camp Fire:
+ * the visitor is never seen there, only the arm that puts a log on the
+ * fire). A scene seen through the visitor's own eyes cannot stand their
+ * figure anywhere, so this is everything about the figure that an arm and a
+ * hand say, as plain values and with no three.js:
+ *
+ *   handed        'right' or 'left': the hand that leads (HANDEDNESS)
+ *   skin, shirt   display hex, as `colorOf` has them
+ *   sleeve        how far the shirt's own sleeve comes down the arm: 'long'
+ *                 (to the wrist), 'short' (the upper arm) or 'none' (a tank
+ *                 top or a leotard, which bare the whole arm)
+ *   armwear       the ARMWEAR id, 'none' for none, and `armwearColor` its
+ *                 display hex
+ *   hand          the hand's size against a standard one: 1 for Standard
+ *   muscles       the MUSCLES id
+ *
+ * Takes anything `normalizeAvatar` does, so it always answers.
+ */
+export function armOf(avatar) {
+    const a = normalizeAvatar(avatar);
+    return {
+        handed: a.handedness === 'left' ? 'left' : 'right',
+        skin: colorOf('skin', a.skin),
+        shirt: colorOf('shirt', a.shirt),
+        sleeve: optionOf(SLEEVES, a.sleeves).long ? 'long' : SLEEVELESS.includes(a.sleeves) ? 'none' : 'short',
+        armwear: a.armwear,
+        armwearColor: colorOf('armwearColor', a.armwearColor),
+        hand: optionOf(HAND_SIZES, a.handSize).scale / optionOf(HAND_SIZES, 'standard').scale,
+        muscles: a.muscles
+    };
+}
+
 /**
  * The figure in one sentence, for a screen reader: "A figure with fair skin,
  * dark brown eyes, a gentle smile and short dark brown hair, a straight

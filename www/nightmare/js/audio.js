@@ -50,7 +50,7 @@
  * a browser with no Web Audio at all, which is simply a quiet night.
  */
 
-import { levelOf, bedOf, noiseShare, toneShare, layerEnd, holdOf, cleanMode, listenerAxes, earOf } from './sound.min.js';
+import { levelOf, bedOf, scoreOf, toneGains, noiseShare, toneShare, layerEnd, holdOf, cleanMode, listenerAxes, earOf } from './sound.min.js';
 
 // White noise drawn evenly from -1 to 1 has this RMS level.
 const NOISE_RMS = 1 / Math.sqrt(3);
@@ -140,6 +140,10 @@ export function createAudio(S, {
     let bedParts = null;
     let bedWant = { fuel: 0, wind: 0, gust: 0, rain: 0, hush: 0, drawn: 0, off: false };
     let bedSent = null;
+    // THE SCORE (`score`): off until a night is being played.
+    let scoreParts = null;
+    let scoreWant = { dread: 0, depth: 0, heard: 1, off: true, sudden: false };
+    let scoreSent = null;
     let sleepTimer = null;
     // Where the view points, as the listener was last told.
     let facing = null;
@@ -257,7 +261,7 @@ export function createAudio(S, {
                 mix.connect(master);
                 fed = mix;
             }
-            for (const name of ['visitor', 'figures', 'world', 'bed']) {
+            for (const name of ['visitor', 'figures', 'world', 'bed', 'score']) {
                 buses[name] = ctx.createGain();
                 buses[name].connect(mix);
             }
@@ -288,6 +292,7 @@ export function createAudio(S, {
                 back.connect(mix);
             }
             buildBed();
+            if (S.score) buildScore();
             return true;
         } catch (e) {
             ctx = null;
@@ -453,6 +458,118 @@ export function createAudio(S, {
         // what is heard getting up is what is drawing the fire in.
         if (moved('gust')) glide(bedParts.gust.gain, want.gust, B.gustFollow);
         for (const key of Object.keys(bedSent)) if (moved(key)) bedSent[key] = want[key];
+    }
+
+    // ---- The score ----------------------------------------------------------
+
+    /**
+     * THE SCORE (2026-12-23, config `sound.score`, sound.js `scoreOf`): a
+     * high note that follows how much there is to dread, and a low one that
+     * follows the night. Always running while the sound is on, each at
+     * whatever level it is at, as the bed is, so neither ever begins.
+     *
+     * IT IS NOT IN THE WOODS, SO IT IS NOT PLACED: each high tone is a
+     * little to one side and stays there, however the view turns. And each
+     * part's level is its loudness (`toneGains`), as a layer's gain is.
+     */
+    function buildScore() {
+        const K = S.score;
+        const now = ctx.currentTime;
+        const sources = [];
+
+        // The high note: its tones, shaken together by one slow wave.
+        const whine = ctx.createGain();
+        whine.gain.value = 0;
+        whine.connect(buses.score);
+        const shaker = ctx.createGain();
+        shaker.gain.value = 1;
+        shaker.connect(whine);
+        const lfo = ctx.createOscillator();
+        lfo.type = 'sine';
+        lfo.frequency.value = K.whine.tremolo.rate[0];
+        const depth = ctx.createGain();
+        depth.gain.value = 0;
+        lfo.connect(depth);
+        depth.connect(shaker.gain);
+        lfo.start(now);
+        sources.push(lfo);
+        const high = toneGains(K.whine, ctx.sampleRate);
+        const tones = K.whine.tones.map((tone, i) => {
+            const osc = ctx.createOscillator();
+            osc.type = tone.wave || 'sine';
+            osc.frequency.value = tone.hz;
+            const g = ctx.createGain();
+            g.gain.value = high[i];
+            osc.connect(g);
+            let head = g;
+            if (tone.pan && ctx.createStereoPanner) {
+                const pan = ctx.createStereoPanner();
+                pan.pan.value = tone.pan;
+                head.connect(pan);
+                head = pan;
+            }
+            head.connect(shaker);
+            osc.start(now);
+            sources.push(osc);
+            return osc;
+        });
+
+        // The low one: its tones through one filter.
+        const drone = ctx.createGain();
+        drone.gain.value = 0;
+        drone.connect(buses.score);
+        const T = K.drone.through;
+        const through = T ? filter(T.type, T.hz, T.q) : null;
+        if (through) through.connect(drone);
+        const low = toneGains(K.drone, ctx.sampleRate);
+        K.drone.tones.forEach((tone, i) => {
+            const osc = ctx.createOscillator();
+            osc.type = tone.wave || 'sine';
+            osc.frequency.value = tone.hz;
+            const g = ctx.createGain();
+            g.gain.value = low[i];
+            osc.connect(g);
+            g.connect(through || drone);
+            osc.start(now);
+            sources.push(osc);
+        });
+
+        scoreParts = { whine, shaker, lfo, depth, tones, drone, sources };
+        scoreSent = null;
+        applyScore();
+    }
+
+    /** Send the score's moment, but only what has moved enough to hear. */
+    function applyScore() {
+        if (!ctx || !scoreParts) return;
+        const K = S.score;
+        const want = scoreOf(scoreWant, K);
+        if (!scoreSent) scoreSent = { whine: NaN, cents: NaN, rate: NaN, shake: NaN, drone: NaN };
+        const step = { whine: K.still.level, drone: K.still.level, cents: K.still.cents, rate: K.still.rate, shake: K.still.shake };
+        // (As the bed has it: what was never sent has always moved, and
+        // silence is always sent.)
+        const moved = (key) => !(Math.abs(want[key] - scoreSent[key]) <= step[key]) || (want[key] === 0 && scoreSent[key] !== 0);
+        const sudden = scoreWant.sudden;
+        if (moved('whine')) {
+            // IT GOES FASTER THAN IT COMES. Found by a light it falls away
+            // while the visitor is still looking at what they found, and it
+            // creeps back.
+            const tau = sudden ? S.fade : (want.whine < scoreSent.whine ? K.whine.ease : K.whine.swell);
+            glide(scoreParts.whine.gain, want.whine, tau);
+        }
+        if (moved('drone')) glide(scoreParts.drone.gain, want.drone, sudden ? S.fade : K.drone.swell);
+        // Its pitch is slower than its level, so a step nearer is a slide.
+        if (moved('cents')) {
+            const ratio = 2 ** (want.cents / 1200);
+            scoreParts.tones.forEach((osc, i) => glide(osc.frequency, K.whine.tones[i].hz * ratio, K.whine.bend));
+        }
+        if (moved('rate')) glide(scoreParts.lfo.frequency, want.rate, K.whine.bend);
+        if (moved('shake')) {
+            // It swings between all of its level and that less the shake.
+            glide(scoreParts.shaker.gain, 1 - want.shake / 2, K.whine.bend);
+            glide(scoreParts.depth.gain, want.shake / 2, K.whine.bend);
+        }
+        for (const key of Object.keys(scoreSent)) if (moved(key)) scoreSent[key] = want[key];
     }
 
     // ---- The silences -------------------------------------------------------
@@ -689,6 +806,19 @@ export function createAudio(S, {
             applyBed();
         },
 
+        /** The score's moment (sound.js `scoreOf`): how much there is to
+         *  dread, how deep into the dark the night is, the share of it a
+         *  silence leaves, whether it is off (no night being played, or a
+         *  visitor who does not want it), and whether it stops at once
+         *  (`sudden`). Cheap to call every frame. */
+        score(want) {
+            scoreWant = {
+                dread: want.dread || 0, depth: want.depth || 0, heard: want.heard === undefined ? 1 : want.heard,
+                off: Boolean(want.off), sudden: Boolean(want.sudden)
+            };
+            applyScore();
+        },
+
         /** Where the view points. The listener is turned to it, so a placed
          *  sound stays where it is, and on speakers the fire is moved to
          *  the side it is now on. Cheap to call every frame: the audio
@@ -779,6 +909,7 @@ export function createAudio(S, {
             return {
                 mode, on: mode !== 'none', built: Boolean(ctx), failed, held, over, taping, level: level(), volume,
                 bed: bedSent ? { ...bedSent } : null,
+                score: scoreSent ? { ...scoreSent } : null,
                 fire: bedParts ? bedParts.fire.kind : null,
                 running: ctx ? ctx.state : null,
                 live: sounding.length,
@@ -792,6 +923,7 @@ export function createAudio(S, {
             if (ctx && ctx.close) quietly(ctx.close());
             ctx = null;
             bedParts = null;
+            scoreParts = null;
             live = [];
             tap = null;
             tapOut = null;

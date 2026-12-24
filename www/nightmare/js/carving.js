@@ -82,6 +82,21 @@
  * `watch.poses`, watchers.js `poseAfter`): far off it stands as it always
  * did, and by the fire's edge it is bent over the camp with its hands open
  * and its mouth down to its chest.
+ *
+ * AND CLOSE, IT COMES DOWN TO THE VISITOR (Steve, 2026-12-23: "When the
+ * figures are really close to the user, the user's flashlight usually ends up
+ * at waist level - so I'm basically looking at the figures' stomachs, which
+ * isn't very scary. Would it make sense to have the figures bend over and
+ * looking at the user with their hands up in a scary pose"). It did make
+ * sense, and a still made the case: a flashlight held level from a seat is
+ * under a meter off the ground, and three meters away its whole circle is
+ * below the hips of a thing three meters tall. A back that bends from the
+ * hips cannot bring a face down that far, so the carving was given TWO MORE
+ * JOINTS, A KNEE AND AN ELBOW (`KNEE`, `ELBOW`, `foldOf`). With them it
+ * squats on its heels, its knees up and out to either side, leans in between
+ * them, and holds a face at the height the flashlight is held at, with a
+ * hand open on either side of it (`crouch`, `squat`). Still never seen to move: a
+ * pose is taken in the dark, as every pose is.
  */
 
 import { seeded } from './woods.min.js';
@@ -321,6 +336,14 @@ export const JOINTS = Object.freeze({
     hips: { x: 0, y: 1.4, z: 0 }
 });
 
+/** WHERE A LEG AND AN ARM FOLD (2026-12-23), at the drawn height: the ankle
+ *  a leg stands on, its knee, and an arm's elbow, which is the knob the arm
+ *  is already cut with. A ring cut at a joint's own height is the joint,
+ *  and turns half as far as what is past it. */
+export const ANKLE = Object.freeze({ y: 0.05, z: 0 });
+export const KNEE = Object.freeze({ y: 0.7, z: 0 });
+export const ELBOW = Object.freeze({ y: 1.54, z: 0.004 });
+
 /**
  * The poses, in radians.
  *   tilt   the head toward its own left shoulder.
@@ -334,12 +357,54 @@ export const JOINTS = Object.freeze({
  *   gape   how far the mouth is open, 0 (a notch) to 1 (`GAPE`).
  *   stoop  everything above the hips forward, over the seat.
  *   splay  how far the fingers are open, 0 to 1 (`SPLAY`).
+ *
+ * And three a pose has only if it folds (2026-12-23, `foldOf`):
+ *   squat  `[drop, back]`: how far the hips come down and how far back
+ *          they go behind the heels, in meters at the drawn height. The
+ *          knees go wherever that puts them, which is up and forward.
+ *   knees  how far each knee is turned out from straight ahead.
+ *   bendLeft, bendRight   each elbow as `[bend, twist, turn]`: how far
+ *          the forearm comes up toward the front of the arm, how far the
+ *          whole arm is turned outward about its own length first (which
+ *          says which way "the front of the arm" is), and how far the
+ *          forearm is turned about its own length before either, which
+ *          is what faces a palm toward somebody.
  */
+// CLOSE, IT IS DOWN WHERE THE VISITOR IS (2026-12-23, the note at the top).
+// Squatting on its heels with its knees up and out to either side, leant in
+// between them as far as a back goes, its head thrown back to look along
+// the ground at somebody sitting, and a hand open on either side of that
+// face: one up beside it and one lower and nearer. THE NUMBERS WERE SOLVED
+// AND NOT GUESSED: a flashlight held level from the seat is 0.87 m off the
+// ground (a forearm under the eye, in the hand), so the squat is what puts
+// the middle of a tall one's face at 0.9 m, and each arm is the five angles
+// that put its elbow, wrist and fingertips nearest to where they were
+// wanted, with the palm turned toward the seat. (The first squat drawn had
+// the face at the visitor's EYE, 1.05 m, which is where it seems it should
+// be. The beam had only its chin, two and a half meters off, so the hips
+// came down another twelve centimeters. tests/nightmare-carving holds it.)
+const CROUCHING = Object.freeze({
+    tilt: 0.35, turn: 0, nod: -0.86, left: [0.88, 1.37], right: [0.94, 1.28], lean: 0, apart: 0, gape: 1, stoop: 1, splay: 1,
+    squat: [1.1, 0.3], knees: 0.75, bendLeft: [2.29, 2.04, 0.94], bendRight: [2.23, 1.63, 0.8]
+});
+
+// A SMALL ONE DOES NOT COME DOWN SO FAR (2026-12-23, the same day). It is
+// two thirds of a tall one, so the squat that puts a tall one's face at the
+// flashlight put a small one's at 0.59 m, UNDER a beam held level: a visitor
+// who turned and found it close found nothing, and the light did not hold
+// it (a whole night in tests/nightmare-watchers said so before anyone
+// played one). The same body on higher hips: this much of a squat is what
+// puts a small one's face at 0.87 m. (The tallest keeps the deep one. Its
+// face is at 1.2 m, in a level beam from two meters, and the squat that
+// would bring it to 0.87 has its knees over its head.)
+const HUNCHING = Object.freeze({ ...CROUCHING, squat: [0.73, 0.3] });
+
 const LEANING = Object.freeze({ tilt: -0.24, turn: -0.1, nod: 0.1, left: [0.04, 0.16], right: [0.02, 0.01], lean: 0.27, apart: 0.012, gape: 0.35, stoop: 0, splay: 0.3 });
 
 /** A pose as it is in a mirror. */
 function mirrored(pose) {
-    return { ...pose, tilt: -pose.tilt, turn: -pose.turn, left: pose.right, right: pose.left, lean: -pose.lean };
+    const bends = pose.bendLeft || pose.bendRight ? { bendLeft: pose.bendRight, bendRight: pose.bendLeft } : {};
+    return { ...pose, tilt: -pose.tilt, turn: -pose.turn, left: pose.right, right: pose.left, lean: -pose.lean, ...bends };
 }
 
 export const POSES = Object.freeze({
@@ -380,8 +445,25 @@ export const POSES = Object.freeze({
     // lower, since nothing in the carving bends at the knee.)
     maw: { tilt: 0.3, turn: 0, nod: 0.02, left: [1.2, 0.95], right: [1.3, 0.9], lean: 0, apart: 0.03, gape: 1, stoop: 0.2, splay: 1 },
     lean: LEANING,
-    leanRight: mirrored(LEANING)
+    leanRight: mirrored(LEANING),
+    // AND CLOSE (2026-12-23): down at the visitor's own height, and the
+    // same again in a mirror, so one found twice is not found the same.
+    crouch: CROUCHING,
+    crouchRight: mirrored(CROUCHING),
+    hunch: HUNCHING,
+    hunchRight: mirrored(HUNCHING)
 });
+
+/**
+ * How tall a pose stands, as a share of the same figure standing straight:
+ * 1 for one on straight legs with a straight back, and well under a half
+ * for one that squats. (What is asked how high a figure is, to put
+ * something on the length of it, asks this.)
+ */
+export function standOf(name) {
+    const top = DRAWN_HEIGHT - 0.2;
+    return leaned(0, top, name, DRAWN_HEIGHT).y / top;
+}
 
 /**
  * Where a point of a standing figure is once it leans or stoops, for a pose
@@ -394,13 +476,28 @@ export const POSES = Object.freeze({
  */
 export function leaned(side, y, name, height = DRAWN_HEIGHT, depth = 0) {
     const pose = POSES[name];
-    const hips = { x: 0, y: JOINTS.hips.y * height / DRAWN_HEIGHT, z: 0 };
-    if (!pose || !(pose.lean || pose.stoop) || y <= hips.y) return { side, y, fore: 0 };
+    const k = height / DRAWN_HEIGHT;
+    const hips = { x: 0, y: JOINTS.hips.y * k, z: 0 };
+    const fold = foldOf(pose);
+    if (fold && y <= hips.y) {
+        // ONE THAT SQUATS HAS ITS LEGS WHERE THEY ARE FOLDED TO: a place on
+        // a leg is as far along the shin or the thigh as it was, and to the
+        // side by as far as the knees are turned out. (A place between the
+        // legs goes as far forward and no way to the side.)
+        const at = alongLeg(y / k, fold);
+        const ahead = at.z + fold.back;
+        const out = Math.sign(side) * ahead * Math.sin(fold.out);
+        return { side: side + out * k, y: at.y * k, fore: (ahead * Math.cos(fold.out) - fold.back) * k };
+    }
+    if (!pose || !(pose.lean || pose.stoop || fold) || y <= hips.y) return { side, y, fore: 0 };
     // `depth` is how far in front of the hips the point began: a few
     // centimeters for a shoulder, which a back bent a long way over (one
     // running, 2026-12-20) turns into as many up or down.
     const [x, up, fore] = bent([side, y, depth], hips, pose);
-    return { side: x, y: up, fore: fore - depth };
+    // And the hips of one that squats have come down and gone back.
+    const low = fold ? fold.drop * k : 0;
+    const behind = fold ? fold.back * k : 0;
+    return { side: x, y: up - low, fore: fore - depth - behind };
 }
 
 /** A point above the hips, bent as a pose bends the back: forward by its
@@ -408,6 +505,58 @@ export function leaned(side, y, name, height = DRAWN_HEIGHT, depth = 0) {
 function bent(p, hips, pose) {
     const q = pose.stoop ? swing(p, hips, -pose.stoop) : p;
     return pose.lean ? roll(q, hips, pose.lean) : q;
+}
+
+/** How long a shin and a thigh are, at the drawn height. */
+const SHIN = KNEE.y - ANKLE.y;
+const THIGH = JOINTS.legLeft.y - KNEE.y;
+
+/** Each pose's fold, worked out once. */
+const FOLDS = new WeakMap();
+
+/**
+ * HOW A POSE FOLDS ITS LEGS (2026-12-23), at the drawn height, or null for
+ * one that stands on straight ones: `{ drop, back, shin, thigh, knee, hip,
+ * out }`. A pose says where its hips are (`squat`: so far down, so far back
+ * behind the heels) and THE KNEE IS FOUND, NOT PLACED: it is the one spot a
+ * shin's length from the ankle and a thigh's from the hip, in front of both.
+ * `shin` and `thigh` are how far each leans from upright toward the front,
+ * in radians (a thigh that runs back and down from the knee leans more than
+ * a right angle backward), `knee` and `hip` are where those joints are, up
+ * and forward of where the leg stands, and `out` is how far the knees are
+ * turned outward. Hips asked for where no leg reaches are held to where one
+ * does, and `drop` and `back` are where they came to.
+ */
+export function foldOf(pose) {
+    if (!pose || !pose.squat) return null;
+    if (FOLDS.has(pose)) return FOLDS.get(pose);
+    const up = JOINTS.legLeft.y - pose.squat[0] - ANKLE.y;
+    const along = -pose.squat[1] - ANKLE.z;
+    const asked = Math.hypot(up, along) || 1;
+    const d = Math.max(Math.abs(THIGH - SHIN) + 0.01, Math.min((SHIN + THIGH) * 0.999, asked));
+    const hip = { y: ANKLE.y + up * d / asked, z: ANKLE.z + along * d / asked };
+    const toward = Math.atan2(hip.z - ANKLE.z, hip.y - ANKLE.y);
+    const open = Math.acos(Math.max(-1, Math.min(1, (SHIN * SHIN + d * d - THIGH * THIGH) / (2 * SHIN * d))));
+    const shin = toward + open;
+    const knee = { y: ANKLE.y + SHIN * Math.cos(shin), z: ANKLE.z + SHIN * Math.sin(shin) };
+    const fold = {
+        drop: JOINTS.legLeft.y - hip.y, back: -hip.z, shin, thigh: Math.atan2(hip.z - knee.z, hip.y - knee.y),
+        knee, hip, out: pose.knees || 0
+    };
+    FOLDS.set(pose, fold);
+    return fold;
+}
+
+/** Where the middle of a folded leg is that was `y` up it standing
+ *  straight: `{ y, z }`, at the drawn height, before the knees turn out. */
+function alongLeg(y, fold) {
+    if (y <= ANKLE.y) return { y, z: 0 };
+    if (y <= KNEE.y) {
+        const t = (y - ANKLE.y) / SHIN;
+        return { y: ANKLE.y + (fold.knee.y - ANKLE.y) * t, z: ANKLE.z + (fold.knee.z - ANKLE.z) * t };
+    }
+    const t = Math.min(1, (y - KNEE.y) / THIGH);
+    return { y: fold.knee.y + (fold.hip.y - fold.knee.y) * t, z: fold.knee.z + (fold.hip.z - fold.knee.z) * t };
 }
 
 /** How far a leg swings forward and the other back, in a step. */
@@ -436,7 +585,7 @@ export function faceIn(name, height = DRAWN_HEIGHT) {
             // The bottom of the mouth goes down as it opens (`piecesOf`).
             const open = block.jaw && level < block.jaw ? (pose.gape || 0) : 0;
             for (const sx of [-1, 1]) {
-                const q = posed([block.x + dx + sx * w / 2, y - open * GAPE.drop, z + d / 2 + open * GAPE.forward], block, pose);
+                const q = posed([block.x + dx + sx * w / 2, y - open * GAPE.drop, z + d / 2 + open * GAPE.forward], block, pose, y);
                 for (let i = 0; i < 3; i++) {
                     low[i] = Math.min(low[i], q[i]);
                     high[i] = Math.max(high[i], q[i]);
@@ -493,9 +642,15 @@ function spin(p, pivot, angle) {
     return [pivot.x + x * c + z * s, p[1], pivot.z - x * s + z * c];
 }
 
-/** A point of one block, put where the pose has it. */
-function posed(p, block, pose) {
+/**
+ * A point of one block, put where the pose has it. `y` is the height its
+ * ring is cut at, standing straight (and not the point's own, which its
+ * figure's seed has pulled about): it says which side of a knee or an
+ * elbow the point is on.
+ */
+function posed(p, block, pose, y = p[1]) {
     const part = block.part;
+    const fold = foldOf(pose);
     let q = p;
     // A finger opens from its knuckle, in the flat of the hand, before the
     // arm it is on goes anywhere.
@@ -507,18 +662,47 @@ function posed(p, block, pose) {
         q = roll(q, J, pose.tilt);
     } else if (part === 'armLeft' || part === 'armRight') {
         const J = JOINTS[part];
-        const [forward, out] = part === 'armLeft' ? pose.left : pose.right;
+        const left = part === 'armLeft';
+        const [forward, out] = left ? pose.left : pose.right;
+        // AN ELBOW: the forearm, the hand and the fingers come up toward
+        // the front of the arm, and the arm is turned about its own length
+        // to say which way that is, before the shoulder swings any of it.
+        const bend = left ? pose.bendLeft : pose.bendRight;
+        if (bend) {
+            // (And the forearm about ITS own length before that, which is
+            // what turns a palm to face somebody.)
+            if (bend[2] && y < ELBOW.y) q = spin(q, { x: J.x, z: ELBOW.z }, left ? bend[2] : -bend[2]);
+            if (y <= ELBOW.y) q = swing(q, { y: ELBOW.y, z: ELBOW.z }, y < ELBOW.y ? bend[0] : bend[0] / 2);
+            if (bend[1]) q = spin(q, J, left ? bend[1] : -bend[1]);
+        }
         q = swing(q, J, forward);
         // Out from the body is toward +x for the left arm, -x for the right.
-        q = roll(q, J, part === 'armLeft' ? -out : out);
+        q = roll(q, J, left ? -out : out);
     } else if (part === 'legLeft' || part === 'legRight') {
         const J = JOINTS[part];
+        const side = part === 'legLeft' ? 1 : -1;
+        // FOLDED, a leg takes no stride: its foot is where it stands, the
+        // shin leans forward off the ankle, the thigh runs from the knee
+        // back to the hip, and all of it is turned outward under that hip.
+        if (fold) {
+            if (!/^foot-/.test(block.name)) {
+                if (y < KNEE.y) {
+                    q = swing(q, ANKLE, -fold.shin);
+                } else {
+                    q = [q[0], q[1] + fold.knee.y - KNEE.y, q[2] + fold.knee.z - KNEE.z];
+                    q = swing(q, fold.knee, y > KNEE.y ? -fold.thigh : -(fold.shin + fold.thigh) / 2);
+                }
+            }
+            return spin(q, { x: J.x, z: fold.hip.z }, side * fold.out);
+        }
         q = swing(q, J, pose[part]);
         q = roll(q, J, part === 'legLeft' ? -pose.apart : pose.apart);
+        return q;
     }
-    // A back bends at the hips: the legs stay where they are planted.
-    const legs = part === 'legLeft' || part === 'legRight';
-    return legs ? q : bent(q, JOINTS.hips, pose);
+    // A back bends at the hips: the legs stay where they are planted. And
+    // the hips of one that squats have come down and gone back.
+    q = bent(q, JOINTS.hips, pose);
+    return fold ? [q[0], q[1] - fold.drop, q[2] - fold.back] : q;
 }
 
 /**
@@ -555,7 +739,7 @@ export function piecesOf(seed, pose, { height = DRAWN_HEIGHT, cut = 0.07 } = {})
                 const jy = (random() * 2 - 1) * cut * Math.min(tall, 0.25) * loose;
                 const jz = (random() * 2 - 1) * cut * d * loose;
                 const p = [block.x + dx + sx * w / 2 + jx, (y <= 0 ? 0 : y + jy) - open * GAPE.drop, z + sz * d / 2 + proud + jz + open * GAPE.forward];
-                const q = posed(p, block, pose);
+                const q = posed(p, block, pose, y);
                 return [q[0] * scale, Math.max(0, q[1]) * scale, q[2] * scale];
             });
         });

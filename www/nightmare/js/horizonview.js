@@ -1,21 +1,20 @@
 // © 2026 Continuum Commerce LLC. MIT licensed.
 /**
- * horizonview.js - the mountains, the moon and the clouds, drawn (horizon.js
- * has their shapes and why there is a moon at all).
+ * horizonview.js - the moon and the clouds, drawn (horizon.js has their
+ * shapes, why there is a moon at all, and where the mountains went).
  *
- * FOUR DRAWS: the mountains, the moon's face, the clouds, and the glow over
- * them both. All of it is unlit, because none of it is lit by anything in the
- * camp. Each corner's color is made here out of what is in the sky this
- * moment (`light`), and written only when that has changed.
+ * THREE DRAWS: the moon's face, the clouds, and the glow over them both. All
+ * of it is unlit, because none of it is lit by anything in the camp. Each
+ * corner's color is made here out of what is in the sky this moment
+ * (`light`), and written only when that has changed.
  *
- * WHAT IS IN FRONT OF WHAT. The mountains are solid, past the painted woods
- * and nearer than the stars, so every tree is in front of them and no star
- * is. The moon and the clouds are blended, and are drawn before anything
- * else that is blended (`renderOrder` under zero: the stars, the moon, the
- * clouds, the glow), so rain, sparks and flames are never behind a cloud.
+ * WHAT IS IN FRONT OF WHAT. The moon and the clouds are blended, and are
+ * drawn before anything else that is blended (`renderOrder` under zero: the
+ * stars, the moon, the clouds, the glow), so rain, sparks and flames are
+ * never behind a cloud.
  */
 
-import { rangeArrays, moonPixels, glowPixels, cloudPixels, cloudArrays, wayOf, moonOut, driftClouds } from './horizon.min.js';
+import { moonPixels, glowPixels, cloudPixels, cloudArrays, wayOf, moonOut, driftClouds } from './horizon.min.js';
 
 /** Where each comes among the blended things, the stars first. */
 export const SKY_ORDER = Object.freeze({ stars: -4, moon: -3, clouds: -2, glow: -1 });
@@ -36,8 +35,8 @@ function picture(data, side, wrap) {
 
 /**
  * The horizon in the scene, round an eye `eyeHeight` over the ground.
- * `config.scenery` says which of it there is. Returns `{ group, range, moon,
- * glow, clouds, light, drift, setMoon, state, triangles }`:
+ * `config.scenery` says which of it there is. Returns `{ group, moon, glow,
+ * clouds, light, drift, setMoon, state, triangles }`:
  *
  *   light(sky)     what is in the sky this moment: `gain` (the night sky's
  *                  own brightness as stage.js has it, the last light and any
@@ -48,7 +47,7 @@ function picture(data, side, wrap) {
  *                  night the brightness slider is judged by (main.js)
  */
 export function createHorizon(scene, config) {
-    const { moon: M, clouds: K, range: R } = config.horizon;
+    const { moon: M, clouds: K } = config.horizon;
     const has = config.scenery;
     const toMoon = wayOf(M.bearing, M.elevation);
     const sun = config.night.morning.sun;
@@ -82,10 +81,6 @@ export function createHorizon(scene, config) {
             }
         };
     };
-
-    const range = has.range ? painted(rangeArrays(R, sun.bearing), new THREE.MeshBasicMaterial({
-        color: 0xffffff, vertexColors: true, fog: false, side: THREE.DoubleSide
-    }), 'range') : null;
 
     // The moon, and its glow: two flat pictures square to the eye.
     const facing = (across, map, order, blending, name) => {
@@ -133,7 +128,6 @@ export function createHorizon(scene, config) {
         state.moon = out;
         const night = gain * (1 - morning);
         const day = brightness * morning;
-        if (range) range.paint(night, out * brightness, day);
         if (clouds) clouds.paint(night, out * brightness, day);
         if (moon) {
             moon.visible = out > 0;
@@ -159,7 +153,7 @@ export function createHorizon(scene, config) {
     drift(0, 0);
     scene.add(group);
     return {
-        group, range: range && range.mesh, moon, glow, clouds: clouds && clouds.mesh,
+        group, moon, glow, clouds: clouds && clouds.mesh,
         light, drift, setMoon, state, triangles
     };
 }

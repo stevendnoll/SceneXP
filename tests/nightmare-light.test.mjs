@@ -744,6 +744,91 @@ describe('ONE THAT LEANS IS LIT WHERE IT LEANS (TASKS N8)', () => {
             }
         }
     });
+
+    // Steve, 2026-12-23: "the user's flashlight usually ends up at waist
+    // level - so I'm basically looking at the figures' stomachs".
+    test('AND ONE THAT SQUATS (2026-12-23) is measured where it squats: A FLASHLIGHT HELD LEVEL is on its head, which it never was on the head of one standing that close, and a beam where that head used to be has nothing in it', () => {
+        const HOLD = C.light.hold;
+        for (const bearing of [0, 140, 250]) {
+            for (const kind of ['tall', 'small']) {
+                const size = C.watch.kinds[kind].size;
+                for (const range of [2.4, 3.4]) {
+                    const spot = { ...pointAt(bearing * DEG, range), size };
+                    const level = { ...view(bearing, 0), torch: true, fuel: 0 };
+                    const head = (pose) => L.figurePoints({ ...spot, pose }, C)[0];
+                    // Standing, its head is in the dark over the beam.
+                    expect(L.beamAt(head('reach'), level, C, OPEN)).toBe(0);
+                    // (Each kind the way IT is found close: a small one is
+                    // not so far down, config `kinds.small.reachAs`.)
+                    for (const pose of C.watch.kinds[kind].reachAs || C.watch.reachAs) {
+                        expect(`${kind} ${pose} ${range} ${L.beamAt(head(pose), level, C, OPEN) > HOLD}`).toBe(`${kind} ${pose} ${range} true`);
+                        // Far under where it was (a tall one under half as
+                        // high), and nearer the seat.
+                        expect(head(pose).y).toBeLessThan(head('reach').y * (kind === 'tall' ? 0.5 : 0.55));
+                        expect(Math.hypot(head(pose).x, head(pose).z)).toBeLessThan(range - 0.3 * size);
+                        // Looking up to where the head of one standing is,
+                        // the beam has gone over all of it.
+                        const up = { ...view(bearing, Math.atan2(head('reach').y - C.seat.eyeHeight - C.torch.hand.y, range) / DEG), torch: true, fuel: 0 };
+                        expect(L.beamAt(head('reach'), up, C, OPEN)).toBeGreaterThan(HOLD);
+                        if (kind === 'tall') for (const point of L.figurePoints({ ...spot, pose }, C)) expect(L.beamAt(point, up, C, OPEN)).toBe(0);
+                    }
+                }
+            }
+        }
+    });
+
+    // THE RULE OF LIGHT, AT THE DISTANCE IT MATTERS MOST. The test above
+    // asked at 2.4 and 3.4 m, and at both a small one squatting as deep as
+    // a tall one had its head in a level beam. At a meter and a half the
+    // beam is a hand across and went over it: a visitor who turned to one
+    // that close found nothing, and it came on. (A whole night in
+    // tests/nightmare-watchers found that, 2026-12-23.) So this asks at
+    // every distance one of them is found squatting, from any side.
+    test('AS NEAR AS IT COMES, A FLASHLIGHT HELD LEVEL AND TURNED TO IT HOLDS IT: every kind, each way it is found close, from just outside the reach to where it stops squatting', () => {
+        const HOLD = C.light.hold;
+        let asked = 0;
+        for (const [kind, spec] of Object.entries(C.watch.kinds)) {
+            for (const pose of spec.reachAs || C.watch.reachAs) {
+                for (const bearing of [0, 77, 140, 250]) {
+                    for (let range = C.figure.reach + 0.05; range < C.watch.reachWithin; range += 0.1) {
+                        const spot = { ...pointAt(bearing * DEG, range), size: spec.size, pose };
+                        const lit = L.figureLight(spot, { ...view(bearing, 0), torch: true, fuel: 0 }, C, OPEN);
+                        asked += 1;
+                        if (lit < HOLD * 4) throw new Error(`a ${kind} one, ${pose}, ${range.toFixed(2)} m off at ${bearing} degrees has ${lit.toFixed(3)} of a level flashlight on it`);
+                    }
+                }
+            }
+        }
+        expect(asked).toBeGreaterThan(800);
+        // AND IT IS THE SMALL ONE'S OWN WAY THAT DOES IT: as deep as a tall
+        // one squats, there is no light on it at all.
+        const small = C.watch.kinds.small;
+        expect(small.reachAs).toBeDefined();
+        const deep = { ...pointAt(0, 1.5), size: small.size, pose: 'crouch' };
+        expect(L.figureLight(deep, { ...view(0, 0), torch: true, fuel: 0 }, C, OPEN)).toBeLessThan(HOLD);
+        expect(L.figureLight({ ...deep, pose: small.reachAs[0] }, { ...view(0, 0), torch: true, fuel: 0 }, C, OPEN)).toBeGreaterThan(HOLD * 4);
+    });
+
+    test('every place on one of them is where `figurePlace` says, which is what anything drawn on a figure asks', () => {
+        const P = C.figure.points;
+        for (const pose of ['stand', 'loom', 'lean', 'crouch', 'crouchRight']) {
+            const one = { ...pointAt(200 * DEG, 5), size: 1.15, pose };
+            const points = L.figurePoints(one, C);
+            expect(L.figurePlace(one, 0, P.head, C)).toEqual(points[0]);
+            expect(L.figurePlace(one, P.half, P.shoulder, C)).toEqual(points[1]);
+            expect(L.figurePlace(one, -P.half, P.shoulder, C)).toEqual(points[2]);
+            expect(points).toHaveLength(3 + P.body.length * 3);
+        }
+        // Its chest, standing, is over where it stands at four fifths of its
+        // shoulders' height. Squatting it is under a meter up.
+        const stood = L.figurePlace({ x: 0, z: -3, size: 1, pose: 'stand' }, 0, P.shoulder * 0.8, C);
+        expect(stood).toEqual({ x: 0, y: P.shoulder * 0.8, z: -3 });
+        const down = L.figurePlace({ x: 0, z: -3, size: 1, pose: 'crouch' }, 0, P.shoulder * 0.8, C);
+        expect(down.y).toBeLessThan(1);
+        expect(down.y).toBeGreaterThan(0.3);
+        // A figure that says no size is full size.
+        expect(L.figurePlace({ x: 0, z: -3, pose: 'crouch' }, 0, P.head, C)).toEqual(L.figurePlace({ x: 0, z: -3, size: 1, pose: 'crouch' }, 0, P.head, C));
+    });
 });
 
 describe('THE BEAM DRAWN IN (2026-12-20, evening, config `torch.focus`): a hold on one of them tightens the flashlight onto it', () => {

@@ -420,6 +420,20 @@ export function figureShineWith(figure, level, lit, C, woods = null) {
  */
 export function figurePoints(figure, C) {
     const P = C.figure.points;
+    const place = (side, y) => figurePlace(figure, side, y, C);
+    const points = [place(0, P.head), place(P.half, P.shoulder), place(-P.half, P.shoulder)];
+    for (const [y, half] of P.body) points.push(place(0, y), place(half, y), place(-half, y));
+    return points;
+}
+
+/**
+ * Where in the world one place on a figure is: `side` meters to its own
+ * left of its middle and `y` up it, AS IT WOULD BE STANDING STRAIGHT AT
+ * SIZE ONE, put where its pose and its size have it. One that squats
+ * (carving.js `crouch`, 2026-12-23) has every one of them under half as
+ * high and well forward, so whatever is drawn on a figure asks here too.
+ */
+export function figurePlace(figure, side, y, C) {
     const k = figure.size > 0 ? figure.size : 1;
     const range = Math.hypot(figure.x, figure.z) || 1;
     // Across the line from the seat to the figure, toward its own left,
@@ -428,13 +442,8 @@ export function figurePoints(figure, C) {
     const az = figure.x / range;
     const fx = -figure.x / range;
     const fz = -figure.z / range;
-    const place = (side, y) => {
-        const at = leaned(side, y, figure.pose, C.figure.height);
-        return { x: figure.x + (ax * at.side + fx * at.fore) * k, y: at.y * k, z: figure.z + (az * at.side + fz * at.fore) * k };
-    };
-    const points = [place(0, P.head), place(P.half, P.shoulder), place(-P.half, P.shoulder)];
-    for (const [y, half] of P.body) points.push(place(0, y), place(half, y), place(-half, y));
-    return points;
+    const at = leaned(side, y, figure.pose, C.figure.height);
+    return { x: figure.x + (ax * at.side + fx * at.fore) * k, y: at.y * k, z: figure.z + (az * at.side + fz * at.fore) * k };
 }
 
 /** The most light on any of the places a figure's light is measured. */

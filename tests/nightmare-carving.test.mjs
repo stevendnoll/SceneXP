@@ -268,6 +268,10 @@ describe('the cut', () => {
         const post = cutOf(1009, 'post');
         const FLUNG = ['run', 'lunge', 'maw'];
         for (const name of FLUNG) expect(Math.max(K.POSES[name].left[0], K.POSES[name].right[0])).toBeGreaterThan(1.1);
+        // (And one lifted out from its side to hold a hand up by a face
+        // has turned as far the other way, 2026-12-23.)
+        const RAISED = ['crouch', 'crouchRight', 'hunch', 'hunchRight'];
+        for (const name of RAISED) expect(Math.min(K.POSES[name].left[1], K.POSES[name].right[1])).toBeGreaterThan(1.1);
         for (const name of POSES) {
             const posed = cutOf(1009, name);
             for (const side of ['left', 'right']) {
@@ -279,7 +283,7 @@ describe('the cut', () => {
                 // (An arm thrown out ahead, of one running or at the seat,
                 // has turned most of a right angle in its shoulder, and its
                 // top has gone a little farther round with it.)
-                const within = FLUNG.includes(name) ? 0.14 : 0.09;
+                const within = FLUNG.includes(name) || RAISED.includes(name) ? 0.14 : 0.09;
                 expect(`${name} ${side} ${Math.hypot(over.side - b[0], over.y - b[1], a[2] + over.fore - b[2]) < within}`).toBe(`${name} ${side} true`);
             }
         }
@@ -616,6 +620,266 @@ describe('the poses', () => {
     });
 });
 
+// Steve, 2026-12-23: "When the figures are really close to the user, the
+// user's flashlight usually ends up at waist level - so I'm basically looking
+// at the figures' stomachs, which isn't very scary. Would it make sense to
+// have the figures bend over and looking at the user with their hands up in
+// a scary pose".
+describe('CLOSE, IT COMES DOWN TO THE VISITOR: a knee, an elbow, and a squat (2026-12-23)', () => {
+    const CROUCHES = ['crouch', 'crouchRight'];
+    /** Every pose that folds: those, and a small one's, which is the same
+     *  squat on higher hips (`hunch`). */
+    const SQUATS = [...CROUCHES, 'hunch', 'hunchRight'];
+    /** The middle of each ring of a block, bottom to top. */
+    const ringsOf = (pieces, name) => {
+        const mid = (ring) => [0, 1, 2].map((k) => ring.reduce((sum, c) => sum + c[k], 0) / ring.length);
+        const out = [];
+        blockOf(pieces, name).forEach((piece, i) => {
+            const n = piece.corners.length / 2;
+            if (i === 0) out.push(mid(piece.corners.slice(0, n)));
+            out.push(mid(piece.corners.slice(n)));
+        });
+        return out;
+    };
+    const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    /** The box round what is cut into its mask. */
+    const faceOf = (pieces) => boxOf(pieces.filter((piece) => ['brow', 'nose', 'hollow-left', 'hollow-right', 'mouth'].includes(piece.block)));
+    /** Whether a flashlight held LEVEL from the seat has any of its circle
+     *  on a place `y` up and `fore` nearer the seat than a figure `range`
+     *  meters off. The beam is from the hand, which is below the eye. */
+    const inLevelBeam = (y, fore, range) => {
+        const held = C.seat.eyeHeight + C.torch.hand.y;
+        return Math.abs(y - held) < (range - fore) * Math.tan(C.torch.angle);
+    };
+
+    test('THE COMPLAINT, MEASURED: standing, a tall one three meters off has no part of its face in a flashlight held level, and squatting it has the middle of it', () => {
+        const size = C.watch.kinds.tall.size;
+        const cut = (name) => K.piecesOf(1009, K.poseOf(name), { height: F.height * size, cut: F.cut });
+        for (const range of [2.4, 3.4]) {
+            const stood = faceOf(cut('reach'));
+            expect(inLevelBeam(stood.min[1], stood.max[2], range)).toBe(false);
+            for (const name of CROUCHES) {
+                const face = faceOf(cut(name));
+                expect(inLevelBeam((face.min[1] + face.max[1]) / 2, face.max[2], range)).toBe(true);
+            }
+        }
+        // ITS FACE IS AT THE HEIGHT THE FLASHLIGHT IS HELD AT, which is a
+        // forearm under the visitor's eye: the middle of it within a hand
+        // of that, and its brow just under the eye looking at it.
+        const face = faceOf(cut('crouch'));
+        const held = C.seat.eyeHeight + C.torch.hand.y;
+        expect(Math.abs((face.min[1] + face.max[1]) / 2 - held)).toBeLessThan(0.1);
+        expect(face.max[1]).toBeLessThan(C.seat.eyeHeight + 0.05);
+        expect(face.max[1]).toBeGreaterThan(C.seat.eyeHeight - 0.15);
+    });
+
+    // (THIS ASKED AT ONE DISTANCE, 2.8 m, AND OF ONE SQUAT, and passed with
+    // a small one's face under the beam at every distance nearer than that.
+    // A whole night in tests/nightmare-watchers found it: the light went
+    // over the head of a small one a meter and a half off, and did not
+    // hold it. So it is asked from as near as one of them stands to as far
+    // off as it squats, and of the way each kind is found there.)
+    test('and so has every kind there is, AS NEAR AS IT COMES AND AS FAR OFF AS IT SQUATS: the middle of a tall one\'s face, and of a small one\'s, and of the tallest its mouth', () => {
+        const ranges = [];
+        for (let range = C.figure.reach + 0.05; range < C.watch.reachWithin; range += 0.15) ranges.push(range);
+        expect(ranges.length).toBeGreaterThan(15);
+        for (const [kind, spec] of Object.entries(C.watch.kinds)) {
+            for (const name of spec.reachAs || C.watch.reachAs) {
+                const face = faceOf(K.piecesOf(1009, K.poseOf(name), { height: F.height * spec.size, cut: F.cut }));
+                const mid = (face.min[1] + face.max[1]) / 2;
+                for (const range of ranges) {
+                    // The tallest is too tall to bring all the way down: the
+                    // bottom of its open mouth is in the beam wherever it
+                    // is, and a third of the way up its face from 2.8 m.
+                    const asked = kind !== 'giant' ? mid : range < 2.8 ? face.min[1] : face.min[1] + (face.max[1] - face.min[1]) * 0.3;
+                    expect(`${kind} ${name} ${range.toFixed(2)} ${inLevelBeam(asked, face.max[2], range)}`).toBe(`${kind} ${name} ${range.toFixed(2)} true`);
+                }
+            }
+        }
+    });
+
+    test('A SMALL ONE DOES NOT COME DOWN SO FAR (`hunch`): the same squat on higher hips, which is what puts ITS face at the flashlight, where the deep one put it under the beam', () => {
+        const held = C.seat.eyeHeight + C.torch.hand.y;
+        const size = C.watch.kinds.small.size;
+        const face = (name) => faceOf(K.piecesOf(1009, K.poseOf(name), { height: F.height * size, cut: F.cut }));
+        const mid = (box) => (box.min[1] + box.max[1]) / 2;
+        // The same pose in everything but how far down its hips are.
+        const { squat: deep, ...rest } = K.POSES.crouch;
+        const { squat: high, ...same } = K.POSES.hunch;
+        expect(same).toEqual(rest);
+        expect(high[0]).toBeLessThan(deep[0] * 0.75);
+        expect(high[1]).toBe(deep[1]);
+        expect(K.foldOf(K.POSES.hunch)).not.toBe(null);
+        // Its face is at the flashlight, within three fingers.
+        for (const name of ['hunch', 'hunchRight']) expect(Math.abs(mid(face(name)) - held)).toBeLessThan(0.05);
+        // And squatting as a tall one does, the middle of its face was
+        // under a level beam a meter and a half off: the complaint again.
+        const low = face('crouch');
+        expect(inLevelBeam(mid(low), low.max[2], 1.5)).toBe(false);
+        expect(inLevelBeam(mid(face('hunch')), face('hunch').max[2], 1.5)).toBe(true);
+        // THE OTHER WAY ROUND IS THE SAME ONE IN A MIRROR.
+        expect(K.POSES.hunchRight.squat).toEqual(K.POSES.hunch.squat);
+        expect(K.POSES.hunchRight.tilt).toBe(-K.POSES.hunch.tilt);
+        expect(K.POSES.hunchRight.bendLeft).toEqual(K.POSES.hunch.bendRight);
+        // It still stands well under its height, and over a deep squat.
+        expect(K.standOf('hunch')).toBeGreaterThan(K.standOf('crouch'));
+        expect(K.standOf('hunch')).toBeLessThan(0.75);
+    });
+
+    test('A KNEE IS FOUND, NOT PLACED: the hips are where the pose says, and the knee is a shin from the ankle and a thigh from the hip, up in front of both', () => {
+        const fold = K.foldOf(K.POSES.crouch);
+        const [drop, back] = K.POSES.crouch.squat;
+        expect(fold.drop).toBeCloseTo(drop, 9);
+        expect(fold.back).toBeCloseTo(back, 9);
+        expect(fold.hip.y).toBeCloseTo(K.JOINTS.legLeft.y - drop, 9);
+        const shin = K.KNEE.y - K.ANKLE.y;
+        const thigh = K.JOINTS.legLeft.y - K.KNEE.y;
+        expect(Math.hypot(fold.knee.y - K.ANKLE.y, fold.knee.z - K.ANKLE.z)).toBeCloseTo(shin, 9);
+        expect(Math.hypot(fold.hip.y - fold.knee.y, fold.hip.z - fold.knee.z)).toBeCloseTo(thigh, 9);
+        expect(fold.knee.z).toBeGreaterThan(K.ANKLE.z + 0.2);
+        expect(fold.knee.y).toBeGreaterThan(fold.hip.y);
+        // Hips asked for where no leg reaches are held to where one does.
+        const far = K.foldOf({ squat: [0.2, 3] });
+        expect(Math.hypot(far.hip.y - K.ANKLE.y, far.hip.z - K.ANKLE.z)).toBeLessThan(shin + thigh);
+        expect(Number.isFinite(far.shin) && Number.isFinite(far.thigh)).toBe(true);
+        // And one that stands folds nothing.
+        for (const name of POSES.filter((pose) => !SQUATS.includes(pose))) expect(K.foldOf(K.POSES[name])).toBeNull();
+        for (const name of SQUATS) expect(K.foldOf(K.POSES[name])).not.toBeNull();
+        expect(K.foldOf(null)).toBeNull();
+    });
+
+    test('CUT, IT SQUATS ON ITS OWN FEET: both soles on the ground where it stands, each knee up and out past its foot, and the hips down behind them', () => {
+        for (const seed of [1009, 8928]) {
+            const post = cutOf(seed, 'post');
+            const down = cutOf(seed, 'crouch');
+            for (const side of ['left', 'right']) {
+                const sign = side === 'left' ? 1 : -1;
+                const foot = boxOf(blockOf(down, `foot-${side}`));
+                expect(foot.min[1]).toBe(0);
+                // A leg is as long as it was: the shin and the thigh are
+                // turned, not stretched.
+                const was = ringsOf(post, `leg-${side}`);
+                const now = ringsOf(down, `leg-${side}`);
+                const knee = was.findIndex((ring) => Math.abs(ring[1] - K.KNEE.y) < 0.03);
+                expect(knee).toBeGreaterThan(0);
+                expect(far(now[0], now[knee])).toBeCloseTo(far(was[0], was[knee]), 1);
+                expect(far(now[knee], now[now.length - 1])).toBeCloseTo(far(was[knee], was[was.length - 1]), 1);
+                // The knee is the highest of the leg and the farthest out.
+                expect(now[knee][1]).toBeGreaterThan(now[now.length - 1][1] + 0.08);
+                expect(sign * now[knee][0]).toBeGreaterThan(sign * now[0][0] + 0.15);
+                expect(now[knee][2]).toBeGreaterThan(now[now.length - 1][2] + 0.4);
+                // The top of the thigh is still in the hips.
+                const hips = ringsOf(down, 'body')[0];
+                expect(Math.abs(now[now.length - 1][1] - hips[1])).toBeLessThan(0.12);
+                expect(Math.abs(now[now.length - 1][2] - hips[2])).toBeLessThan(0.12);
+            }
+        }
+    });
+
+    test('IT TAKES NO STRIDE: with either leg forward it is the same squat', () => {
+        for (const name of SQUATS) {
+            expect(cutOf(1009, name, 'left')).toEqual(cutOf(1009, name));
+            expect(cutOf(1009, name, 'right')).toEqual(cutOf(1009, name));
+        }
+    });
+
+    test('AN ELBOW: each upper arm and forearm is as long as it was, the wrist is above the elbow, and the hand is up beside the face with its fingers higher still', () => {
+        for (const name of SQUATS) {
+            const post = cutOf(1009, 'post');
+            const down = cutOf(1009, name);
+            const face = faceOf(down);
+            const middle = (face.min[1] + face.max[1]) / 2;
+            for (const side of ['left', 'right']) {
+                const sign = side === 'left' ? 1 : -1;
+                const was = ringsOf(post, `arm-${side}`);
+                const now = ringsOf(down, `arm-${side}`);
+                const elbow = was.findIndex((ring) => Math.abs(ring[1] - K.ELBOW.y) < 0.03);
+                expect(elbow).toBeGreaterThan(0);
+                expect(far(now[0], now[elbow])).toBeCloseTo(far(was[0], was[elbow]), 1);
+                expect(far(now[elbow], now[now.length - 1])).toBeCloseTo(far(was[elbow], was[was.length - 1]), 1);
+                // (Hanging, the wrist is the bottom of it.)
+                expect(was[0][1]).toBeLessThan(was[elbow][1]);
+                expect(now[0][1]).toBeGreaterThan(now[elbow][1] + 0.3);
+                const tip = footOf(down, `middle-${side}`);
+                expect(tip[1]).toBeGreaterThan(now[0][1] + 0.2);
+                expect(tip[1]).toBeGreaterThan(middle);
+                // To its own side of the face, clear of it, and in front
+                // of the shoulders it hangs from.
+                expect(sign * tip[0]).toBeGreaterThan(sign > 0 ? face.max[0] + 0.1 : -face.min[0] + 0.1);
+                expect(tip[2]).toBeGreaterThan(now[now.length - 1][2] + 0.2);
+            }
+        }
+    });
+
+    test('ITS MOUTH IS WIDE OPEN AND ITS HANDS ARE, and its head is thrown back as far as its back is bent, so it is the seat it looks at', () => {
+        for (const name of SQUATS) {
+            const pose = K.POSES[name];
+            expect(pose).toMatchObject({ gape: 1, splay: 1 });
+            expect(Math.abs(pose.stoop + pose.nod)).toBeLessThan(0.25);
+            expect(Math.abs(pose.tilt)).toBeGreaterThan(0.2);
+            // The front of its face is forward of everything but its hands.
+            const down = cutOf(1009, name);
+            expect(faceOf(down).max[2]).toBeGreaterThan(boxOf(blockOf(down, 'body')).max[2]);
+        }
+    });
+
+    test('THE OTHER WAY ROUND IS THE SAME SQUAT IN A MIRROR: its head over on the other side, and the high hand the other hand', () => {
+        const tipsOf = (name) => ['left', 'right'].map((side) => footOf(cutOf(1009, name), `middle-${side}`));
+        const [left, right] = tipsOf('crouch');
+        const [otherLeft, otherRight] = tipsOf('crouchRight');
+        expect(left[1] - right[1]).toBeGreaterThan(0.05);
+        expect(otherRight[1] - otherLeft[1]).toBeGreaterThan(0.05);
+        expect(Math.abs(left[1] - otherRight[1])).toBeLessThan(0.05);
+        expect(K.POSES.crouchRight.tilt).toBe(-K.POSES.crouch.tilt);
+        expect(K.POSES.crouchRight.bendLeft).toEqual(K.POSES.crouch.bendRight);
+        expect(K.POSES.crouchRight.left).toEqual(K.POSES.crouch.right);
+    });
+
+    test('THE RULE MEASURES ONE THAT SQUATS WHERE IT IS DRAWN (`leaned`): down each leg, and at its head', () => {
+        const post = cutOf(1009, 'post');
+        for (const name of SQUATS) {
+            const down = cutOf(1009, name);
+            for (const block of ['leg-left', 'leg-right', 'foot-left', 'foot-right']) {
+                const was = ringsOf(post, block);
+                ringsOf(down, block).forEach((ring, i) => {
+                    const at = K.leaned(was[i][0], was[i][1], name, F.height);
+                    expect(`${name} ${block} ${i} ${far([at.side, at.y, was[i][2] + at.fore], ring) < 0.06}`).toBe(`${name} ${block} ${i} true`);
+                });
+            }
+            // The place the rule calls its head is inside the head.
+            const head = boxOf(blockOf(down, 'head'));
+            const at = K.leaned(0, C.figure.points.head, name, F.height);
+            expect(at.y).toBeGreaterThan(head.min[1]);
+            expect(at.y).toBeLessThan(head.max[1]);
+            expect(at.fore).toBeGreaterThan(head.min[2] - 0.05);
+            expect(at.fore).toBeLessThan(head.max[2] + 0.05);
+            // And what a picture of its face is aimed at is on its mask.
+            const face = faceOf(down);
+            const aim = K.faceIn(name, F.height);
+            expect(aim.y).toBeGreaterThan(face.min[1]);
+            expect(aim.y).toBeLessThan(face.max[1]);
+            expect(aim.fore).toBeCloseTo(face.max[2], 0);
+        }
+        // Between its legs a place goes forward and to neither side.
+        expect(K.leaned(0, 0.62, 'crouch', F.height).side).toBe(0);
+    });
+
+    test('HOW TALL IT STANDS (`standOf`): all of its height on straight legs, and well under half of it squatting', () => {
+        for (const name of ['post', 'stand', 'tilt', 'reach']) expect(K.standOf(name)).toBe(1);
+        expect(K.standOf('no such pose')).toBe(1);
+        expect(K.standOf('loom')).toBeGreaterThan(0.9);
+        for (const name of SQUATS) {
+            // (A small one's is not so deep: `hunch`.)
+            expect(K.standOf(name)).toBeLessThan(CROUCHES.includes(name) ? 0.5 : 0.65);
+            expect(K.standOf(name)).toBeGreaterThan(CROUCHES.includes(name) ? 0.3 : 0.5);
+            // Which is where its head is.
+            const head = boxOf(blockOf(cutOf(1009, name), 'head'));
+            expect(K.standOf(name) * F.height).toBeGreaterThan(head.min[1]);
+            expect(K.standOf(name) * F.height).toBeLessThan(head.max[1] + 0.1);
+        }
+    });
+});
+
 describe('the triangles', () => {
     const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
     const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -762,9 +1026,12 @@ describe('the triangles', () => {
             const at = K.leaned(shoulders[0], shoulders[1], name, F.height, shoulders[2]);
             expect(`${name} ${Math.hypot(at.side - drawn[0], at.y - drawn[1], shoulders[2] + at.fore - drawn[2]) < 0.002}`).toBe(`${name} true`);
             // And not told, as the rule of light asks, it is within a
-            // hand's width even for one bent double.
+            // hand's width even for one bent double. (One that squats is
+            // bent a whole radian, which turns the six centimeters its
+            // shoulders begin ahead of its hips into six of error: 0.058.)
             const rough = K.leaned(shoulders[0], shoulders[1], name, F.height);
-            expect(`${name} ${Math.hypot(rough.side - drawn[0], rough.y - drawn[1], shoulders[2] + rough.fore - drawn[2]) < 0.05}`).toBe(`${name} true`);
+            const hand = K.foldOf(K.POSES[name]) ? 0.065 : 0.05;
+            expect(`${name} ${Math.hypot(rough.side - drawn[0], rough.y - drawn[1], shoulders[2] + rough.fore - drawn[2]) < hand}`).toBe(`${name} true`);
         }
         // Stooped, they are well forward of where they were, and no higher.
         const loom = K.leaned(0, C.figure.points.head, 'loom', F.height);

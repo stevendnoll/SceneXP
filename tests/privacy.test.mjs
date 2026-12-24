@@ -222,7 +222,13 @@ test('and the policy actually describes them, in words a visitor would use', () 
     // ended, the difficulty and the settings, each setting named, that the
     // way of listening is not kept, and how to clear the hours.
     expect(text).toMatch(/The Tree Line keeps the hour your longest night ended on each difficulty, just a time on its own clock/i);
-    expect(text).toMatch(/The settings are the brightness, the sound volume, the look speed, whether looking up and down is inverted, whether sounds are shown on screen, and whether you have had its opening lesson and its \w+ later tips/i);
+    // (And, 2026-12-23, whether the score is played: a setting like the rest.)
+    expect(text).toMatch(/The settings are the brightness, the sound volume, the look speed, whether looking up and down is inverted, whether sounds are shown on screen, whether the tension music is played, and whether you have had its opening lesson and its \w+ later tips/i);
+    // EVERY SWITCH IT KEEPS IS ONE THE PAGE NAMES. The store's plain
+    // switches that are not tips: counted from the store, as the tips are.
+    const switches = readFileSync(join(WWW, 'nightmare/js/store.js'), 'utf8').match(/for \(const key of \[([^\]]+)\]\)/)[1]
+        .split(',').map((word) => word.trim().replace(/'/g, '')).filter((word) => !word.startsWith('met') && word !== 'taught');
+    expect(switches.sort()).toEqual(['cues', 'invert', 'score']);
     // HOW MANY TIPS IS COUNTED FROM THE STORE, NOT REMEMBERED (2026-12-20).
     // The page said "four" on the day the fright added five more, and the
     // sentence above matched all the same. Each tip is one `met...` setting.
@@ -240,6 +246,15 @@ test('and the policy actually describes them, in words a visitor would use', () 
     const nightmare = readFileSync(join(WWW, 'nightmare/js/main.js'), 'utf8');
     expect(nightmare).toMatch(/from '\.\.\/\.\.\/shared\/js\/sharefile-1\.0\.0\.min\.js'/);
     expect(nightmare).not.toMatch(/\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket|FormData/);
+    // THE VISITOR'S OWN ARM (2026-12-23): a saved avatar dresses the arm
+    // that feeds the fire. It is read through the shared cameo part, which
+    // only reads, and the scene never names the avatar's key itself, so it
+    // cannot keep it again.
+    expect(text).toMatch(/If you have saved an avatar, the arm that feeds your fire is dressed to match it, read from where the Your Avatar page keeps it, and nothing about it is kept again or sent anywhere/i);
+    expect(nightmare).toMatch(/import \{ loadSaved \} from '\.\.\/\.\.\/shared\/js\/cameo-1\.0\.0\.min\.js'/);
+    expect(nightmare).not.toMatch(/scenexp-avatar/);
+    const cameo = readFileSync(join(WWW, 'shared/js/cameo-1.0.0.js'), 'utf8');
+    expect(cameo).not.toMatch(/setItem|removeItem|\.save\(|\.forget\(/);
 
     // Derby Day's garage (M3, 2026-10-19): the cars, and how to clear them.
     expect(text).toMatch(/Derby Day saves your cars/i);

@@ -14,7 +14,27 @@
  * is done (`fed`) the log leaves the hand and falls to the flames, and the
  * hand goes back empty.
  *
- * THE LEFT HAND, since the flashlight is in the right.
+ * THE LEFT HAND, since the flashlight is in the right. UNLESS THE VISITOR
+ * HAS AN AVATAR AND IT IS RIGHT-HANDED (Steve, 2026-12-23: "For user's with
+ * a custom avatar, could we use their avatar as the player? The only thing
+ * we'd see is the arm that gets extended to place a log on the camp fire,
+ * but I was hoping we could a. style the arm/hand/clothes to match the
+ * avatar; b. use the appropriate arm based on the avatar's handedness").
+ * So an arm can be DRESSED (`dressed`): its skin is the avatar's, its
+ * sleeve is the avatar's shirt and comes as far down the arm as that shirt
+ * does (to the wrist, to above the elbow, or not at all), gloves, arm
+ * warmers and thermal or fishnet sleeves go on over that, the hand is a
+ * little bigger or smaller as the avatar's is, and the arm a little
+ * thicker for one with muscles. AND IT IS THE AVATAR'S OWN LEADING HAND:
+ * a right-handed one reaches from the right, which is the same arm in a
+ * mirror (`sided`), thumb and all. A visitor with no avatar has the arm
+ * this scene always had, on the left, to the last corner
+ * (tests/nightmare-stage).
+ *
+ * (THE FLASHLIGHT DOES NOT CHANGE HANDS. Its beam comes from the right of
+ * the eye whoever is holding it (config `torch.hand`), because the rule of
+ * light and every shadow in these woods are measured from there, and
+ * nothing a visitor can see says which hand it is in.)
  *
  * AN ARM, AND NOT A POLE (Steve, 2026-12-19: "It's a little too long and
  * straight"). Until then it was one tube, stretched from the visitor's side
@@ -46,6 +66,145 @@
  */
 
 import { logShape, shape, stack, tube, arraysOf, rgbOf } from './camp.min.js';
+
+/** The two sides an arm can reach from. */
+export const SIDES = Object.freeze(['left', 'right']);
+
+/** The sleeves an avatar's shirt can have, as shared avatar-1.0.0's `armOf`
+ *  says them, and how far down the UPPER arm each one comes, 0 to 1. A
+ *  short sleeve ends above the elbow. */
+export const SLEEVE_TO = Object.freeze({ long: 1, short: 0.5, none: 0 });
+
+/** What can be worn on an arm under or over that (avatar-1.0.0's ARMWEAR). */
+export const ARMWEAR = Object.freeze(['none', 'fishnetSleeves', 'longGloves', 'armWarmers', 'thermalSleeves']);
+
+/** How much thicker an arm with muscles is (avatar-1.0.0's MUSCLES). */
+const MUSCLE = Object.freeze({ standard: 1, athletic: 1.08, buff: 1.18 });
+
+/** How bright a color is, 0 to 1, from its linear shares. */
+const brightOf = (rgb) => 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+
+/**
+ * THE SAME ARM ON THE OTHER SIDE: a hand's config in a mirror, so its
+ * shoulder, its rest, its reach and the way its elbow hangs are as far to
+ * the right as they were to the left, and the log is held by the end that
+ * is nearer the visitor on that side. `H.side` says which it is ('left'
+ * unless it says). Twice is the arm it began as.
+ */
+export function sided(H) {
+    const over = (p) => ({ ...p, x: -p.x });
+    return {
+        ...H, side: H.side === 'right' ? 'left' : 'right',
+        shoulder: over(H.shoulder), lean: over(H.lean), rest: over(H.rest), over: over(H.over), elbow: over(H.elbow), hold: -H.hold
+    };
+}
+
+/**
+ * HOW MUCH OF ITS OWN COLOR A PIECE OF CLOTH SHOWS BY THE FIRE (`hand.glow`).
+ * The scene's own sleeve is nearly black and is shown at `sleeve` times its
+ * color, or it would be a hole in the picture. A white shirt shown at that
+ * would be a lamp. So cloth is shown at `sleeve` when it is black, at
+ * `palm` (which is skin's) when it is as bright as the scene's own skin or
+ * brighter, and in between by how bright it is. `rgb` is linear shares.
+ */
+export function clothGlow(rgb, H) {
+    const skin = brightOf(rgbOf(H.palm.color)) || 1;
+    const dark = Math.max(0, Math.min(1, 1 - brightOf(rgb) / skin));
+    return H.glow.palm + (H.glow.sleeve - H.glow.palm) * dark;
+}
+
+/**
+ * A hand's config DRESSED AS AN AVATAR'S ARM. `look` is shared
+ * avatar-1.0.0's `armOf(avatar)`: `{ handed, skin, shirt, sleeve, armwear,
+ * armwearColor, hand, muscles }`. With no look it is the config's own arm,
+ * untouched. What comes back is a config like the one it was given, on the
+ * avatar's leading side (`sided`), with:
+ *
+ *   wear   what each stretch of the arm is cut in: `upper` and `fore`, each
+ *          a list of `{ to, color, glow, bare }` from the shoulder (or the
+ *          elbow) down, `to` being how far along that part the stretch
+ *          runs, 0 to 1. `cuff` is the band at the wrist, or null for an
+ *          arm that ends in skin. `glow` is how much of its color it shows
+ *          by the fire (skin as the palm does, cloth by `clothGlow`).
+ *   palm, fingers, thumb   the avatar's skin (or its glove), and sized as
+ *          its hand is: HALF as far from standard as the avatar's own, since
+ *          an avatar's XL is a cartoon's, and this hand is seen from a
+ *          forearm away.
+ *   sleeve the arm's own radii: thicker with muscles, and thinner wherever
+ *          it is bare (`bare`), since a sleeve stands off an arm.
+ *
+ * Anything a look does not say, or says wrongly, is the config's own.
+ */
+export function dressed(H, look = null) {
+    if (!look || typeof look !== 'object') return H;
+    const S = H.sleeve;
+    const number = (value, fallback) => (Number.isFinite(value) ? value : fallback);
+    const skin = number(look.skin, H.palm.color);
+    const shirt = number(look.shirt, S.color);
+    const layer = number(look.armwearColor, S.color);
+    const armwear = ARMWEAR.includes(look.armwear) ? look.armwear : 'none';
+    const down = SLEEVE_TO[look.sleeve] ?? SLEEVE_TO.long;
+    const SKIN = { color: skin, glow: H.glow.palm, bare: true };
+    const cloth = (color, extra = {}) => ({ color, glow: clothGlow(rgbOf(color), H), bare: false, ...extra });
+    // What is on the skin where the shirt is not: a thermal sleeve is
+    // cloth, and a fishnet one is the skin seen through it, darker.
+    const net = rgbOf(skin).map((share, i) => share * 0.45 + rgbOf(layer)[i] * 0.25);
+    const under = armwear === 'thermalSleeves' ? cloth(layer, { bare: true })
+        : armwear === 'fishnetSleeves' ? { rgb: net, glow: H.glow.palm, bare: true }
+            : SKIN;
+    const upper = [];
+    if (down > 0) upper.push({ to: down, ...cloth(shirt) });
+    if (down < 1) upper.push({ to: 1, ...under });
+    let fore;
+    let cuff = null;
+    if (down >= 1) {
+        // The shirt, to the wrist, with a cuff a shade off it. (Only a
+        // glove's hand shows under a long sleeve: avatar-layers.)
+        fore = [{ to: 1, ...cloth(shirt) }];
+        const band = rgbOf(shirt).map((share) => (brightOf(rgbOf(shirt)) > 0.25 ? share * 0.78 : share * 1.35 + 0.01));
+        cuff = { rgb: band, glow: clothGlow(band, H), radius: S.cuff.radius };
+    } else if (armwear === 'longGloves') {
+        fore = [{ to: 1, ...cloth(layer, { bare: true }) }];
+    } else if (armwear === 'armWarmers') {
+        // Baggy over the forearm, from a little below the elbow to the wrist.
+        fore = [{ to: 0.22, ...under }, { to: 1, ...cloth(layer) }];
+        cuff = { rgb: rgbOf(layer).map((share) => share * 0.85), glow: clothGlow(rgbOf(layer), H), radius: S.cuff.radius * 0.95 };
+    } else {
+        fore = [{ to: 1, ...under }];
+    }
+    const gloved = armwear === 'longGloves';
+    const hand = 1 + (Math.max(0.6, Math.min(1.6, number(look.hand, 1))) - 1) * 0.5;
+    const thick = MUSCLE[look.muscles] || 1;
+    // A glove is cloth, and is shown as cloth is, by the palm's own glow.
+    const handColor = gloved ? rgbOf(layer).map((share) => share * clothGlow(rgbOf(layer), H) / H.glow.palm) : rgbOf(skin);
+    const out = {
+        ...H, side: 'left',
+        wear: { upper, fore, cuff, bare: 0.86 },
+        sleeve: { ...S, radius: S.radius.map((radius) => radius * thick) },
+        palm: { ...H.palm, rgb: handColor, width: H.palm.width * hand, thick: H.palm.thick * hand, length: H.palm.length * hand },
+        fingers: { ...H.fingers, width: H.fingers.width.map((w) => w * hand), thick: H.fingers.thick.map((t) => t * hand) },
+        thumb: { ...H.thumb, radius: H.thumb.radius.map((radius) => radius * hand) }
+    };
+    return look.handed === 'right' ? sided(out) : out;
+}
+
+/** A cut shape's arrays in a mirror, left for right: every corner's x the
+ *  other way, and each triangle wound the other way so it still faces out. */
+export function mirroredArrays(arrays) {
+    const flip = (from, sign) => {
+        const out = new Float32Array(from.length);
+        for (let i = 0; i < from.length; i += 9) {
+            // The first corner, then the third, then the second.
+            [0, 6, 3].forEach((source, k) => {
+                out[i + k * 3] = from[i + source] * sign;
+                out[i + k * 3 + 1] = from[i + source + 1];
+                out[i + k * 3 + 2] = from[i + source + 2];
+            });
+        }
+        return out;
+    };
+    return { position: flip(arrays.position, -1), normal: flip(arrays.normal, -1), color: flip(arrays.color, 1), triangles: arrays.triangles };
+}
 
 /** GLSL's smoothstep, from 0 to 1. */
 function ease(t) {
@@ -182,32 +341,67 @@ function slab(z, wide, thick, y = 0) {
  * `H` is the config's `hand`, `P` its `camp.woodpile` and `fire` where the
  * fire is: each face is as bright as `formOf` has it with the arm at the
  * end of its reach.
+ *
+ * AN ARM THAT IS DRESSED (`dressed`, `H.wear`) is cut in what it wears,
+ * stretch by stretch, and is as thick as a bare arm where it is bare. AN
+ * ARM ON THE RIGHT (`H.side`) is cut as the left one and then turned over
+ * in a mirror (`mirroredArrays`), so its thumb is on the other side and
+ * every face still has the fire on the side the fire is.
  */
 export function armShapes(H, P, fire) {
+    if (H.side === 'right') {
+        const cut = armShapes(sided(H), P, { ...fire, x: -fire.x });
+        return { upper: mirroredArrays(cut.upper), fore: mirroredArrays(cut.fore), hand: mirroredArrays(cut.hand), log: mirroredArrays(cut.log) };
+    }
     const full = armAt(1, H, fire);
     const lit = (from, to) => within(unitOf(minus(fire, plus(from, minus(to, from), 0.5))), frameOf(unitOf(minus(to, from))));
     const S = H.sleeve;
+    const W = H.wear || null;
     const cloth = worn(rgbOf(S.color), S.worn);
+    // What a stretch of a dressed arm is cut in. Each is cut at its own
+    // glow over the sleeve's, since both halves of the arm are drawn in the
+    // one material and that material is as bright as the sleeve's glow.
+    const wornIn = (stretch) => worn((stretch.rgb || rgbOf(stretch.color)).map((share) => share * stretch.glow / H.glow.sleeve), S.worn);
+    const stretchAt = (list, share) => list.find((stretch) => share <= stretch.to) || list[list.length - 1];
+    const paint = (list, length) => {
+        const made = list.map(wornIn);
+        return (middle, normal) => made[list.indexOf(stretchAt(list, middle[2] / length))](middle, normal);
+    };
+    // How thick the arm is at a place: a sleeve's own, or a bare arm's.
+    const thin = (list, share) => (W && stretchAt(list, share).bare ? W.bare : 1);
 
     const upper = shape();
     tube(upper, [[0, 0, -S.back], [0, 0, H.upper * 0.4], [0, 0, H.upper], [0, 0, H.upper + S.radius[1] * 0.55], [0, 0, H.upper + S.radius[1]]],
-        [S.radius[0], S.radius[0], S.radius[1], S.radius[1] * 0.8, S.radius[1] * 0.4], S.sides, cloth);
+        W ? [S.radius[0] * thin(W.upper, 0), S.radius[0] * thin(W.upper, 0.4), S.radius[1] * thin(W.upper, 1), S.radius[1] * 0.8 * thin(W.upper, 1), S.radius[1] * 0.4 * thin(W.upper, 1)]
+            : [S.radius[0], S.radius[0], S.radius[1], S.radius[1] * 0.8, S.radius[1] * 0.4], S.sides,
+        W ? paint(W.upper, H.upper) : cloth);
     formed(upper, lit(full.shoulder, full.elbow), H.form);
 
     // The forearm: rounded off behind the elbow, so the two meet as one
     // sleeve however the arm is bent, and ending in a cuff.
     const fore = shape();
     const cuff = H.fore - S.cuff.length;
-    const band = rgbOf(S.cuff.color);
-    tube(fore, [[0, 0, -S.radius[1]], [0, 0, -S.radius[1] * 0.55], [0, 0, 0], [0, 0, H.fore * 0.35], [0, 0, cuff - 0.006], [0, 0, cuff], [0, 0, H.fore + 0.004]],
-        [S.radius[1] * 0.4, S.radius[1] * 0.8, S.radius[1], S.radius[1] * 0.96, S.radius[2], S.cuff.radius, S.cuff.radius * 0.97], S.sides,
-        (middle, normal) => (middle[2] > cuff - 0.003 ? band : cloth(middle, normal)));
+    if (W) {
+        const band = W.cuff ? wornIn(W.cuff) : null;
+        const wrist = S.radius[2] * thin(W.fore, 1);
+        const end = W.cuff ? W.cuff.radius : wrist;
+        const over = paint(W.fore, H.fore);
+        tube(fore, [[0, 0, -S.radius[1]], [0, 0, -S.radius[1] * 0.55], [0, 0, 0], [0, 0, H.fore * 0.35], [0, 0, cuff - 0.006], [0, 0, cuff], [0, 0, H.fore + 0.004]],
+            [S.radius[1] * 0.4 * thin(W.fore, 0), S.radius[1] * 0.8 * thin(W.fore, 0), S.radius[1] * thin(W.fore, 0), S.radius[1] * 0.96 * thin(W.fore, 0.35), wrist, end, end * 0.97], S.sides,
+            (middle, normal) => (band && middle[2] > cuff - 0.003 ? band(middle, normal) : over(middle, normal)));
+    } else {
+        const band = rgbOf(S.cuff.color);
+        tube(fore, [[0, 0, -S.radius[1]], [0, 0, -S.radius[1] * 0.55], [0, 0, 0], [0, 0, H.fore * 0.35], [0, 0, cuff - 0.006], [0, 0, cuff], [0, 0, H.fore + 0.004]],
+            [S.radius[1] * 0.4, S.radius[1] * 0.8, S.radius[1], S.radius[1] * 0.96, S.radius[2], S.cuff.radius, S.cuff.radius * 0.97], S.sides,
+            (middle, normal) => (middle[2] > cuff - 0.003 ? band : cloth(middle, normal)));
+    }
     formed(fore, lit(full.elbow, full.wrist), H.form);
 
     // The hand, down its own +z from the wrist.
     const hand = shape();
     const A = H.palm;
-    const skin = worn(rgbOf(A.color), A.worn);
+    const tone = A.rgb || rgbOf(A.color);
+    const skin = worn(tone, A.worn);
     stack(hand, [slab(-0.025, A.width * 0.62, A.thick * 0.95), slab(A.length * 0.25, A.width * 0.84, A.thick),
         slab(A.length * 0.68, A.width, A.thick), slab(A.length, A.width * 0.97, A.thick * 0.86)], skin);
     // The fingers go round the log: its middle is `under` the palm, and a
@@ -232,7 +426,7 @@ export function armShapes(H, P, fire) {
             return [[x - w, y + up[0] * t, z + up[1] * t], [x + w, y + up[0] * t, z + up[1] * t],
                 [x + w, y - up[0] * t, z - up[1] * t], [x - w, y - up[0] * t, z - up[1] * t]];
         });
-        stack(hand, rings, worn(rgbOf(A.color).map((share) => share * (1 - G.shade * (i % 2))), A.worn));
+        stack(hand, rings, worn(tone.map((share) => share * (1 - G.shade * (i % 2))), A.worn));
     });
     // The thumb: off the side of the palm that is toward the visitor's
     // middle, and along the top of the log.
@@ -291,11 +485,16 @@ function meshOf(arrays, material, name) {
  * `feed` is how far the hold has got, 0 to 1 (fire.js), `fed` whether a
  * log has just gone on, and `fuel` how well the fire is burning, which is
  * what the arm is seen by. Returns `{ group, upper, fore, palm, log, state,
- * update, reset }`: `upper` and `fore` are the sleeve's two halves, and
- * `palm` is the whole hand.
+ * update, reset, dress, hand }`: `upper` and `fore` are the sleeve's two
+ * halves, and `palm` is the whole hand.
+ *
+ * `dress(look, side)` makes it an avatar's arm (`dressed`), or the scene's
+ * own again with no look, at any time: the avatar is read after the scene
+ * is up, and never while a log is in the hand. `hand()` is the config the
+ * arm is cut from now, with its `side`.
  */
-export function createHandView(scene, config) {
-    const H = config.hand;
+export function createHandView(scene, config, look = null) {
+    let H = dressed(config.hand, look);
     const P = config.camp.woodpile;
     const F = { x: config.fire.at.x, y: config.fire.at.y, z: config.fire.at.z };
     const group = new THREE.Group();
@@ -308,7 +507,7 @@ export function createHandView(scene, config) {
     const cloth = unlit();
     const skin = unlit();
     const wood = unlit();
-    const shapes = armShapes(H, P, F);
+    let shapes = armShapes(H, P, F);
     const upper = meshOf(shapes.upper, cloth, 'upper-arm');
     const fore = meshOf(shapes.fore, cloth, 'forearm');
     const palm = meshOf(shapes.hand, skin, 'palm');
@@ -394,6 +593,22 @@ export function createHandView(scene, config) {
         log.visible = false;
     }
 
+    /** Cut the arm again as an avatar's (`dressed`), or as the scene's own
+     *  with no look, and on `side` if one is named, whatever hand the look
+     *  leads with. The hand is put away first: an arm does not change its
+     *  sleeve, or its side, half way to the fire. Returns the side. */
+    function dress(next = null, side = null) {
+        reset();
+        H = dressed(config.hand, next);
+        if (SIDES.includes(side) && (H.side || 'left') !== side) H = sided(H);
+        shapes = armShapes(H, P, F);
+        for (const [mesh, arrays] of [[upper, shapes.upper], [fore, shapes.fore], [palm, shapes.hand], [log, shapes.log]]) {
+            for (const name of ['position', 'normal', 'color']) mesh.geometry.setAttribute(name, new THREE.BufferAttribute(arrays[name], 3));
+            if (mesh.geometry.computeBoundingSphere) mesh.geometry.computeBoundingSphere();
+        }
+        return H.side || 'left';
+    }
+
     scene.add(group);
-    return { group, upper, fore, palm, log, state, update, reset };
+    return { group, upper, fore, palm, log, state, update, reset, dress, hand: () => H };
 }

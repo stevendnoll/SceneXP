@@ -65,12 +65,12 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     // THE LANDSCAPE ROUND THE CAMP (2026-12-22), each part of which can be
     // left out on a local address to see the place without it (qa.js,
     // `?moon=off` and so on). None of it is any part of the rule of light.
-    //   moon, clouds, range   what is past the trees (`horizon`)
+    //   moon, clouds   what is over the trees (`horizon`)
     //   shrubs                the undergrowth out by the deep woods
     //                         (`woods.shrubs`)
     //   leaves                the dead leaves still on the near trees
     //                         (`woods.foliage`)
-    scenery: { moon: true, clouds: true, range: true, shrubs: true, leaves: true },
+    scenery: { moon: true, clouds: true, shrubs: true, leaves: true },
 
     // ---- THE N0 NUMBERS ---------------------------------------------------
 
@@ -234,17 +234,19 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         }
     },
 
-    // THE HORIZON (horizon.js, horizonview.js; Steve, 2026-12-22: "a mountain
-    // range in the far distance, clouds in the sky"). Everything here is
-    // past the last tree, and none of it lights anything in the camp.
+    // THE SKY OVER THE TREES (horizon.js, horizonview.js; Steve, 2026-12-22:
+    // "clouds in the sky"). Everything here is past the last tree, and none
+    // of it lights anything in the camp. (The mountains asked for with it
+    // were taken out again on 2026-12-23: "Could we please remove the
+    // mountains from the background?")
     horizon: {
-        // THE MOON, WHICH IS WHAT THE REST IS SEEN BY. The night's own sky
-        // is under ten of 255 behind the treetops, and mountains and clouds
-        // put up there without it were black on black.
+        // THE MOON, WHICH IS WHAT THE CLOUDS ARE SEEN BY. The night's own
+        // sky is under ten of 255 behind the treetops, and clouds put up
+        // there without it were black on black.
         //   bearing, elevation  where it is: to the right of the fire, low
         //                  enough to be in the first picture of a night
         //                  (whose top is 22 degrees up) and among the
-        //                  branches, over the low end of the mountains
+        //                  branches
         //   size           how wide its face is. A real one is half a
         //                  degree. This is a storybook's.
         //   seas, wane     how dark its seas are, and how far past full
@@ -288,41 +290,6 @@ export const NIGHTMARE_CONFIG = Object.freeze({
             moon: { color: 0x9fb0d0, close: 0.14, within: 7 * DEG, round: 0.045, reach: 34 * DEG, far: 0.009 },
             day: { color: 0xa3a9b3, sun: 0xffcf9c, reach: 42 * DEG },
             speed: [1.2, 5], start: [160, 80]
-        },
-        // THE MOUNTAINS, from behind the visitor's left shoulder round to
-        // the right of the fire, where they run out under the moon. Each of
-        // `peaks` is where it stands, how high it is seen to be and how far
-        // round it spreads to either side (horizon.js `slopeAt`). THEY ARE
-        // AS HIGH AS THEY ARE BECAUSE OF THE TREES: the deep woods reach
-        // eight degrees up the view nearly everywhere and eighteen in
-        // places. AND THEY STAND WHERE THE TREES DO NOT: the one at -58 was
-        // at -54, exactly behind the highest clump in the painted woods,
-        // and nobody would have seen it (tests/nightmare-horizon).
-        //   out            how far off their feet and their crest are drawn:
-        //                  past the painted woods, nearer than the stars
-        //   laid           how deep they are for the light's sake
-        //   lit            where the moonlight on them comes from
-        //   snowline       how far up the highest of them snow begins to
-        //                  lie, `steep` how much a steep face sheds of it
-        //                  and `patchy` how ragged that line is
-        //   grain          how unlike each other two facets are
-        //   feet           how dark they are at the bottom
-        range: {
-            seed: 1893, span: [-150 * DEG, 52 * DEG], step: 2.05 * DEG, rows: 7, out: [79, 94], sunk: 0.2 * DEG, laid: 40,
-            peaks: [
-                { at: -19 * DEG, high: 22.5 * DEG, wide: 25 * DEG }, { at: -36 * DEG, high: 18.5 * DEG, wide: 22 * DEG },
-                { at: -4 * DEG, high: 17 * DEG, wide: 19 * DEG }, { at: 10 * DEG, high: 13 * DEG, wide: 20 * DEG },
-                { at: 27 * DEG, high: 8.5 * DEG, wide: 18 * DEG }, { at: 41 * DEG, high: 6 * DEG, wide: 16 * DEG },
-                { at: -58 * DEG, high: 20 * DEG, wide: 23 * DEG }, { at: -73 * DEG, high: 16 * DEG, wide: 23 * DEG },
-                { at: -92 * DEG, high: 17.5 * DEG, wide: 24 * DEG }, { at: -112 * DEG, high: 12 * DEG, wide: 22 * DEG },
-                { at: -131 * DEG, high: 8 * DEG, wide: 20 * DEG }
-            ],
-            curve: 1.12, cuts: 9, cut: 0.62, loose: 0.6, rough: 0.16,
-            lit: { bearing: 88 * DEG, elevation: 26 * DEG },
-            rock: 0x4b4d58, snow: 0xd3dcea, snowline: 0.47, steep: 0.75, patchy: 0.24, grain: 0.3, feet: 0.25,
-            night: 0x10151e,
-            moon: { color: 0xa9bbdc, level: 0.11, least: 0.05, hard: 1.4 },
-            day: { sky: 0x9aa5b8, sun: 0xffc489, level: 0.75, elevation: 14 * DEG, haze: 0xb4b6ba, veil: 0.45 }
         }
     },
 
@@ -436,13 +403,28 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     //                 Titans': their gun covers a quarter turn, and this
     //                 view has the whole circle to cover.
     //   behind        looking behind: half a turn, eased over this long.
+    //   hold          A THUMB HELD ON A SIDE OF THE PICTURE TURNS THE VIEW
+    //                 THAT WAY (Steve, 2026-12-23: "panning left and right
+    //                 got a little tedious. Instead of having to swipe ...
+    //                 could the user simple tap and hold a side of the
+    //                 screen?"). `side` is the share of the picture's width
+    //                 at each edge that turns: the middle quarter of it,
+    //                 where the fire is, turns nothing. `after` is how long
+    //                 a finger must rest before it is a hold, and `slack`
+    //                 how many pixels it may wander and still be resting: a
+    //                 swipe is past that in its first frames, so a swipe is
+    //                 never a hold. `rate` is radians a second, reached
+    //                 over `ramp` seconds from `floor` of it, as a held key
+    //                 is: a little under the keys', since a thumb cannot
+    //                 feel for the moment to let go the way a key can.
     aim: {
         mouse: 0.0016,
         touch: 0.00336,
         keyRate: 1.9,
         keyRamp: 0.45,
         keyFloor: 0.12,
-        behind: { seconds: 0.33 }
+        behind: { seconds: 0.33 },
+        hold: { side: 0.38, after: 0.18, slack: 14, rate: 1.6, ramp: 0.6, floor: 0.2 }
     },
 
     // WHAT HANGS IN THE AIR (air.js, airview.js): dust that is only seen
@@ -1254,6 +1236,86 @@ export const NIGHTMARE_CONFIG = Object.freeze({
             drawFollow: 0.08
         },
 
+        // THE SCORE (2026-12-23, sound.js `scoreOf`, audio.js `score`).
+        // Steve: "Could we add a creepy sound track, or work on using audio
+        // to our advantage a little more? For example, most horror movies
+        // use a high-pitched sound to get the hairs on the backs of
+        // people's necks to stand up. Something about the high pitch really
+        // puts people on high alert."
+        //
+        // EVERYTHING ELSE HERE IS IN THE WOODS, AND THIS IS NOT. It is the
+        // one thing a visitor hears that nothing out there is making, so it
+        // is never placed, and it never begins: it has no attack to be a
+        // ding. Two parts, both made here from oscillators (no file, so the
+        // security policy still needs no media-src).
+        //
+        //   whine  THE HIGH NOTE, AND IT MEANS SOMETHING. Four tones round
+        //          two thousand hertz, which is where an ear is keenest and
+        //          where a scream is: two a hair apart, so they beat (to
+        //          each ear its own in headphones, which is felt inside the
+        //          head), one a semitone over them, which grates, and one
+        //          a tritone over. It follows DREAD (`dread`, watchers.js
+        //          `dreadOf`): silent until one of them that is coming is
+        //          inside `from` meters, all of it by `full`, and only
+        //          `held` of that while a light has it. So it climbs as one
+        //          comes up behind a visitor, FALLS AWAY WHEN THEY TURN AND
+        //          FIND IT, and climbs again when they look away to feed
+        //          the fire. With more dread it is louder (`level` at all
+        //          of it, along `curve`), higher (`rise` cents) and it
+        //          shakes faster and deeper (`tremolo`). It comes up over
+        //          `swell` seconds and goes in `ease`, and its pitch takes
+        //          `bend` to follow, so a step nearer is a slide upward.
+        //   drone  THE LOW ONE, AND IT IS THE NIGHT'S. Two saws a fraction
+        //          apart and a third a tritone over, through a lowpass. At
+        //          `floor` of its level as the dark falls, and all of it by
+        //          morning, and never less than there is to dread.
+        //
+        // NOTHING IS LOUD, AND THIS IS NOT EITHER. As an ear takes it the
+        // whine at its very height is five decibels under a full fire, and
+        // the drone further under (tests/nightmare-sound holds both). IT IS
+        // HEARD ALL THE SAME, being a note where the fire is a roar: in
+        // the band it sounds in it is five over the fire. A fire let down
+        // is a quieter fire, so the whine is plainer over it, which is when
+        // it is wanted. And found by a light it is thirteen decibels down.
+        //
+        // IT IS SILENT MOST OF A NIGHT, WHICH IS WHY IT MEANS SOMETHING.
+        // The first `dread` began at twelve meters, and measured over whole
+        // nights it was at half its level or more most of the time: they
+        // stand in the dark six and eight meters off for a long while, and
+        // a note that never stops is a tap left running. From seven and a
+        // half, with a fed fire it is under a third of its level nine
+        // tenths of the time, and all of it for the last few seconds. A SILENCE TAKES IT, as it takes the wind, and with
+        // one of them in a visitor's face there is nothing but that. A
+        // visitor can turn it off (Settings), since a high note held is
+        // hard on some ears: it tells nothing the steps and the heart do
+        // not.
+        score: {
+            dread: { from: 7.5, full: 2.2, held: 0.28 },
+            whine: {
+                level: 0.011,
+                curve: 1.3,
+                tones: [
+                    { hz: 2093, gain: 1, pan: -0.5 }, { hz: 2096.4, gain: 0.8, pan: 0.5 },
+                    { hz: 2217.5, gain: 0.7, pan: 0.3 }, { hz: 2960, gain: 0.45, pan: -0.3 }
+                ],
+                rise: 200,
+                tremolo: { rate: [4, 11], depth: [0.1, 0.45] },
+                swell: 1.2,
+                ease: 0.3,
+                bend: 1.6
+            },
+            drone: {
+                level: 0.016,
+                floor: 0.3,
+                tones: [{ wave: 'sawtooth', hz: 98, gain: 1 }, { wave: 'sawtooth', hz: 98.7, gain: 0.9 }, { wave: 'sawtooth', hz: 138.6, gain: 0.6 }],
+                through: { type: 'lowpass', hz: 420, q: -3 },
+                swell: 3
+            },
+            // A change smaller than these is not sent: a level, a pitch in
+            // cents, a rate in hertz and a share.
+            still: { level: 0.0002, cents: 3, rate: 0.2, shake: 0.02 }
+        },
+
         // THE VISITOR'S OWN HEART (TASKS N7, sound.js `heartOf`): heard from
         // when one of them is inside `from` meters until none is inside
         // `till`, louder and quicker down to `full`. A fed fire holds them
@@ -1840,7 +1902,8 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         // light late in the night, it waits less before it dares again.
         nerveByAct: [1, 0.8, 0.6],
         // One step in this many also changes how it holds itself, and
-        // inside `reachWithin` meters it reaches.
+        // inside `reachWithin` meters it is down at the visitor's height
+        // with its hands up (`reachAs`, below).
         //
         // THE NEARER IT HAS COME, THE WORSE IT IS TO FIND (Steve,
         // 2026-12-19: "The figures still don't look scary"). It was the
@@ -1857,6 +1920,24 @@ export const NIGHTMARE_CONFIG = Object.freeze({
             { within: Infinity, of: ['stand', 'tilt', 'stand', 'lift'] }
         ],
         reachWithin: 4,
+        // CLOSE, IT COMES DOWN TO THE VISITOR (Steve, 2026-12-23: "the
+        // user's flashlight usually ends up at waist level - so I'm
+        // basically looking at the figures' stomachs"). It reached, which
+        // is a pose that stands: three meters of it, with its face well
+        // over two meters up, and a flashlight held level from a seat is
+        // under one. So what a visitor turned and found was a pair of legs.
+        // Now it squats, with its face at the height of theirs and a hand
+        // open either side of it (carving.js `crouch`), and `reachAs` is
+        // the two ways round it does that, taken turn about as it steps:
+        // found twice, it is not found the same. One that could not squat
+        // without putting its face into light reaches as it used to, which
+        // stands where it stands (watchers.js).
+        //
+        // HOW FAR DOWN IS BY HOW TALL IT IS. The face is wanted where the
+        // flashlight is, 0.87 m up, and the same squat does not put a
+        // small one's there: a kind that has a `reachAs` of its own
+        // (`kinds.small`) uses that.
+        reachAs: ['crouch', 'crouchRight'],
         // ONE BEHIND A TRUNK LOOKS ROUND IT (PRD 6.2, TASKS N8): a step
         // that lands it within `near` meters of a trunk that is between it
         // and the seat, and no more than `beside` past that trunk's edge,
@@ -1970,7 +2051,9 @@ export const NIGHTMARE_CONFIG = Object.freeze({
             // whether it ever breaks into a run (`scare.rush`): the tallest
             // is too heavy to.
             tall: { size: 1.15, pace: 1, will: 1, nerve: 1 },
-            small: { size: 0.75, pace: 0.5, will: 0.3, nerve: 0.5 },
+            // (`reachAs` is how a small one is found close: not so far down
+            // as the rest, or its face is under a level beam. `watch.reachAs`.)
+            small: { size: 0.75, pace: 0.5, will: 0.3, nerve: 0.5, reachAs: ['hunch', 'hunchRight'] },
             caller: { size: 1.15, pace: 1, will: 0.8, nerve: 1 },
             giant: { size: 1.5, pace: 1.2, will: 1.5, nerve: 1, runs: false }
         },
@@ -2358,7 +2441,7 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     // style (tests/nightmare-cues). The cards' own words are in the page.
     words: {
         look: {
-            touch: 'Drag to look around. Turn all the way around.',
+            touch: 'Drag to look around, or hold a side of the screen to turn. Look all the way around.',
             locked: 'Move the mouse to look around. Turn all the way around.',
             lockable: 'Click the view to look around with the mouse, or use the arrow keys.',
             keys: 'Use the arrow keys to look around. Turn all the way around.',
@@ -2669,8 +2752,9 @@ export const NIGHTMARE_CONFIG = Object.freeze({
             // 2. At the fire's edge, by firelight: the beam is on the
             //    ground in front of it.
             { name: 'edge', follow: true, yaw: -140, pitch: -20, fuel: 1, figures: [{ bearing: -140, range: 5.3, pose: 'crook' }] },
-            // 3. At 3 m, in the camp, as it is when the view is on it.
-            { name: 'near', follow: true, yaw: 158, pitch: 20, fuel: 1, figures: [{ bearing: 158, range: 3, pose: 'reach' }] },
+            // 3. At 3 m, in the camp, as it is when the view is on it: down
+            //    at the visitor's height, with the view LEVEL (2026-12-23).
+            { name: 'near', follow: true, yaw: 158, pitch: 0, fuel: 1, figures: [{ bearing: 158, range: 3, pose: 'crouch' }] },
             // 4. At arm's length, in the beam alone: the glimpse (PRD 4.7).
             //    The view is turned and raised so that the BEAM, which comes
             //    from the hand, is on its face, and the flashlight is at half
@@ -2684,8 +2768,8 @@ export const NIGHTMARE_CONFIG = Object.freeze({
                 figures: [
                     { bearing: -24, range: 7.4, pose: 'loom' }, { bearing: 9, range: 9.2, pose: 'tilt' },
                     { bearing: 33, range: 6.6, pose: 'crook' }, { bearing: -52, range: 5.2, pose: 'loom' },
-                    { bearing: 78, range: 4.4, pose: 'crook' }, { bearing: 126, range: 3.6, pose: 'reach' },
-                    { bearing: -110, range: 4.1, pose: 'loom' }, { bearing: -164, range: 3.2, pose: 'reach' },
+                    { bearing: 78, range: 4.4, pose: 'crook' }, { bearing: 126, range: 3.6, pose: 'crouch' },
+                    { bearing: -110, range: 4.1, pose: 'loom' }, { bearing: -164, range: 3.2, pose: 'crouchRight' },
                     { bearing: 172, range: 6.4, pose: 'crook' }
                 ]
             },

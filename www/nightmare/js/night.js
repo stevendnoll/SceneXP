@@ -113,7 +113,7 @@
 import { seeded, bearingOf, turnBetween } from './woods.min.js';
 import { figureLightWith, figureBeamWith, figureShineWith, lightFrom, held } from './light.min.js';
 import { createFire, stepFire, onFire, drawnAt } from './fire.min.js';
-import { createWatcher, stepWatchers, nearestOf, hushOf, kindOf, driveBack, stir, rangeOf, leave, comeFrom, setRunning, arrivalFor, burstOf } from './watchers.min.js';
+import { createWatcher, stepWatchers, nearestOf, hushOf, dreadOf, kindOf, driveBack, stir, rangeOf, leave, comeFrom, setRunning, arrivalFor, burstOf } from './watchers.min.js';
 import { createDeck, falterPlan, gapAt, within, scareRng, PIECES } from './scares.min.js';
 import { throwBrand, stepBrands, burning } from './brands.min.js';
 import { createFlare, flareShare, flareRefusal, burnFlare } from './flares.min.js';
@@ -1400,6 +1400,18 @@ export function farNow(night) {
 /** How much the insects have thinned, 0 to 1. */
 export function hushNow(night, C) {
     return hushOf(nearestOf(night.figures), C.watch);
+}
+
+/** How much there is to dread this moment, 0 to 1 (watchers.js `dreadOf`):
+ *  what the score's high note follows. */
+export function dreadNow(night, C) {
+    return dreadOf(night.figures, C.sound.score.dread);
+}
+
+/** How deep into the dark the night is, 0 as it falls to 1 at morning: what
+ *  the score's low note follows. */
+export function depthNow(night, C) {
+    return Math.max(0, Math.min(1, night.darkTime / levelOf(C, night.level).dark));
 }
 
 /** Whether any figure is held just now. */

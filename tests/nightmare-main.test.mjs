@@ -2020,6 +2020,8 @@ describe('HOW A NIGHT ENDS, on the page (TASKS N4)', () => {
         expect(shown('clock')).toBe(false);
         expect(shown('end-card')).toBe(false);
         expect(S().sound.bed).toMatchObject({ fire: 0, insects: 0, wind: 0, rain: 0 });
+        // (The score with them, 2026-12-23.)
+        expect(S().sound.score).toMatchObject({ whine: 0, drone: 0 });
         // Not the long silence of a night that is over: it is still to be
         // heard.
         expect(S().sound).toMatchObject({ over: false, held: false });
@@ -2490,7 +2492,9 @@ describe('THE THREE NIGHTS, AND WHAT IS KEPT', () => {
         expect(dom.el('welcome-best').textContent).toBe('Welcome back. Your longest night on Medium so far ended at 2:10 a.m.');
         expect(shown('welcome-best')).toBe(true);
         expect(dom.el('brightness').value).toBe('1.4');
-        expect(S().settings).toEqual({ speed: 1.5, invert: true, cues: false, brightness: 1.4, volume: 1, taught: true, metSmall: false, metGiant: false, metKnock: false, metFlare: false, ...UNMET });
+        // (Kept before there was any music to keep a choice about, 2026-12-23:
+        // it is played.)
+        expect(S().settings).toEqual({ speed: 1.5, invert: true, cues: false, score: true, brightness: 1.4, volume: 1, taught: true, metSmall: false, metGiant: false, metKnock: false, metFlare: false, ...UNMET });
         choose('level-easy');
         expect(dom.el('welcome-best').textContent).toBe('Welcome back. You have made it to morning on Easy.');
         choose('level-medium');
@@ -2514,7 +2518,7 @@ describe('THE THREE NIGHTS, AND WHAT IS KEPT', () => {
         expect(S().level).toBe('easy');
         expect(shown('welcome-best')).toBe(false);
         expect(S().settings).toEqual({
-            speed: 1, invert: false, cues: true, brightness: CONFIG.night.brightness.start, volume: 1, taught: false, metSmall: false, metGiant: false, metKnock: false, metFlare: false,
+            speed: 1, invert: false, cues: true, score: true, brightness: CONFIG.night.brightness.start, volume: 1, taught: false, metSmall: false, metGiant: false, metKnock: false, metFlare: false,
             ...UNMET
         });
     });
@@ -2617,7 +2621,7 @@ describe('THE SETTINGS', () => {
         choose('show-cues', false);
         choose('teach-again', false);
         expect(kept('settings')).toEqual({
-            speed: 1.8, invert: true, cues: false, brightness: CONFIG.night.brightness.start, volume: 1, taught: true, metSmall: false, metGiant: false, metKnock: false, metFlare: false,
+            speed: 1.8, invert: true, cues: false, score: true, brightness: CONFIG.night.brightness.start, volume: 1, taught: true, metSmall: false, metGiant: false, metKnock: false, metFlare: false,
             ...UNMET
         });
         dom.el('settings-done-btn').click();
@@ -3752,6 +3756,10 @@ describe('THE FRIGHT, ON THE PAGE (2026-12-20): each piece of it at its own loca
         wait(1);
         const insects = S().sound.bed.insects;
         expect(insects).toBeGreaterThan(0);
+        // (And the score, 2026-12-23: the low one is there from the first.)
+        const drone = S().sound.score.drone;
+        expect(drone).toBeGreaterThan(0);
+        let lowest = Infinity;
         const heard = listen();
         const first = follow(() => S().night.piece === 'silence', SC.deck.only + 6, 'the woods went quiet');
         expect(first.said).toContain(W.status.hush);
@@ -3764,12 +3772,15 @@ describe('THE FRIGHT, ON THE PAGE (2026-12-20): each piece of it at its own loca
         const end = follow(() => {
             stillest = Math.max(stillest, S().night.stillness);
             quietest = Math.min(quietest, S().sound.bed.insects);
+            lowest = Math.min(lowest, S().sound.score.drone + S().sound.score.whine);
             const knocked = heard.includes('slam');
             if (!knocked) for (const one of S().night.figures) if (one.id in stood) expect(`${one.id}: ${one.steps}`).toBe(`${one.id}: ${stood[one.id]}`);
             return knocked;
         }, SC.silence.fall + SC.silence.quiet[1] + 2, 'the knock came');
         expect(stillest).toBeGreaterThan(0.98);
         expect(quietest).toBeLessThan(insects * 0.05);
+        // THE SCORE GOES WITH THEM: a silence with music under it is not one.
+        expect(lowest).toBeLessThan(drone * 0.05);
         // One knock, loud, captioned as beside the seat.
         expect(heard.filter((voice) => voice === 'slam')).toHaveLength(1);
         expect(CONFIG.sound.voices.slam.loud).toBe(true);
@@ -3778,6 +3789,7 @@ describe('THE FRIGHT, ON THE PAGE (2026-12-20): each piece of it at its own loca
         until(() => S().night.piece === null && S().night.stillness < 0.05, 6, 'the woods came back');
         wait(CONFIG.sound.bed.swell * 2);
         expect(S().sound.bed.insects).toBeGreaterThan(0);
+        expect(S().sound.score.drone).toBeGreaterThan(drone * 0.8);
     });
 
     test('SOMETHING SHAKES THE TENT (?scare=lure): heard and captioned from where the tent is, seen to shake, and still for a visitor who asks for less motion', async () => {
@@ -3958,6 +3970,11 @@ describe('THE FRIGHT, ON THE PAGE (2026-12-20): each piece of it at its own loca
         expect(S()).toMatchObject({ lightsOut: true, torchShare: 0 });
         expect(shown('night-hud')).toBe(false);
         tick();
+        // WITH ONE OF THEM IN A VISITOR'S FACE THERE IS NOTHING BUT IT
+        // (the score too, 2026-12-23): the night is still being played and
+        // there has never been more to dread, and the music is stopped.
+        expect(S().phase).toBe('playing');
+        expect(S().sound.score).toMatchObject({ whine: 0, drone: 0 });
         expect(shown('shake')).toBe(true);
         expect(dom.el('shake-words').textContent).toBe(W.shake.desktop);
         expect(W.shake.desktop).toBe('Press Space or click, fast, to shake it off.');
@@ -4872,5 +4889,274 @@ describe('THE BATS, THE SUN ON THEM, AND THE NIGHT HANDED ON, ON THE PAGE (2026-
         expect(S().endedFor).toBe(before.endedFor);
         expect(S().phase).toBe('over');
         expect(S().bats).toBe(0);
+    });
+});
+
+// Steve, 2026-12-23: "For user's with a custom avatar, could we use their
+// avatar as the player? ... right-handed avatars should use their right arm
+// to place the logs on the fire, while left-handed avatars should use the
+// left arm (with the left arm being the current behavior)."
+describe('THE VISITOR\'S OWN ARM, ON THE PAGE (2026-12-23)', () => {
+    // The avatar page's own key (shared avatar-1.0.0 STORAGE_KEYS.avatar,
+    // held equal to the cameo part's by tests/shared-cameo).
+    const KEY = 'scenexp-avatar';
+    const saved = (fields = {}) => ({ [KEY]: JSON.stringify({ v: 1, handedness: 'right', sleeves: 'long', shirt: 'teal', skin: 'tan', ...fields }) });
+    /** Let the avatar's own module arrive: it is fetched after the scene is up. */
+    const arrive = async () => {
+        for (let i = 0; i < 12; i++) await flushAsync(10);
+    };
+    const hand = () => main.__test__.handView().hand();
+
+    test('WITH NO AVATAR SAVED it is the arm this scene always had: from the left, cut from the config itself, and nothing is kept for it', async () => {
+        await boot({ search: '?seed=47&lesson=off' });
+        await arrive();
+        expect(hand()).toBe(main.__test__.rules().hand);
+        expect(hand().side).toBeUndefined();
+        expect(hand().wear).toBeUndefined();
+        expect(hand().shoulder.x).toBeLessThan(0);
+        expect(globalThis.localStorage.getItem(KEY)).toBe(null);
+    });
+
+    test('A RIGHT-HANDED AVATAR puts the log on with its right arm, in its own shirt and skin, and a left-handed one with its left', async () => {
+        await boot({ search: '?seed=47&lesson=off', storage: saved() });
+        await arrive();
+        expect(hand().side).toBe('right');
+        expect(hand().shoulder.x).toBeGreaterThan(0);
+        expect(hand().wear.upper[0].color).toBe(0x1f8a8a);
+        expect(hand().wear.cuff).not.toBeNull();
+        // The night is the same night, and the log goes on from that hand.
+        beginWith('none');
+        toTheDark();
+        aimAtFire();
+        const logs = S().night.logs;
+        key('keydown', 'Space');
+        until(() => S().night.logs === logs - 1, CONFIG.fuel.feed.seconds + 1, 'a log went on');
+        expect(main.__test__.handView().state.tossed.from.x).toBeGreaterThan(0);
+        key('keyup', 'Space');
+        if (main.__test__) main.__test__.dispose();
+        dom.uninstall();
+        await boot({ search: '?seed=47&lesson=off', storage: saved({ handedness: 'left', sleeves: 'tank' }) });
+        await arrive();
+        expect(hand().side).toBe('left');
+        expect(hand().shoulder.x).toBeLessThan(0);
+        expect(hand().wear.upper[0].bare).toBe(true);
+        // Nothing was written: it is read where the avatar page left it.
+        expect(JSON.parse(globalThis.localStorage.getItem(KEY)).sleeves).toBe('tank');
+    });
+
+    test('whatever was typed into that key by hand is a real avatar or none, and the night begins either way', async () => {
+        await boot({ search: '?seed=47&lesson=off', storage: { [KEY]: '{"handedness":"both","skin":"<img src=x>","sleeves":' } });
+        await arrive();
+        // The key exists, so an avatar is saved: the default one.
+        expect(hand().side).toBe('right');
+        expect(Number.isFinite(hand().wear.upper[0].color)).toBe(true);
+        beginWith('none');
+        expect(S().phase).toBe('playing');
+    });
+
+    test('A LOCAL ADDRESS CAN ASK FOR THE SCENE\'S OWN ARM, OR FOR A SIDE, and a visitor\'s address cannot', async () => {
+        await boot({ search: '?seed=47&lesson=off&arm=own', storage: saved() });
+        await arrive();
+        expect(hand()).toBe(main.__test__.rules().hand);
+        if (main.__test__) main.__test__.dispose();
+        dom.uninstall();
+        await boot({ search: '?seed=47&lesson=off&arm=left', storage: saved() });
+        await arrive();
+        expect(hand().side).toBe('left');
+        expect(hand().wear).toBeDefined();
+        if (main.__test__) main.__test__.dispose();
+        dom.uninstall();
+        // With none saved, the scene's own arm from the right.
+        await boot({ search: '?seed=47&lesson=off&arm=right' });
+        await arrive();
+        expect(hand().side).toBe('right');
+        expect(hand().wear).toBeUndefined();
+        if (main.__test__) main.__test__.dispose();
+        dom.uninstall();
+        // On the site itself the address is not listened to.
+        await boot({ hostname: 'scenexp.com', search: '?arm=own', storage: saved({ handedness: 'left' }) });
+        await arrive();
+        expect(hand().side).toBe('left');
+        expect(hand().wear).toBeDefined();
+    });
+
+    test('with no hand drawn at all (`?hand=off`) nothing is dressed and nothing breaks', async () => {
+        await boot({ search: '?seed=47&lesson=off&hand=off', storage: saved() });
+        await arrive();
+        expect(main.__test__.handView()).toBe(null);
+        beginWith('none');
+        expect(S().phase).toBe('playing');
+    });
+});
+
+// Steve, 2026-12-23: "Could we add a creepy sound track, or work on using
+// audio to our advantage a little more? For example, most horror movies use
+// a high-pitched sound to get the hairs on the backs of people's necks to
+// stand up."
+describe('THE SCORE, ON THE PAGE (2026-12-23)', () => {
+    const SC = CONFIG.sound.score;
+    const told = { taught: true, metSmall: true, metGiant: true, metKnock: true, metFlare: true, metFalter: true, metRun: true, metBlackout: true, metFight: true, metFar: true };
+    const kept = (more = {}) => ({ [CONFIG.storage.settings]: JSON.stringify({ ...told, ...more }) });
+    let watchersModule;
+    let soundModule;
+    let nightModule;
+    beforeAll(async () => {
+        watchersModule = await import('../www/nightmare/js/watchers.min.js');
+        soundModule = await import('../www/nightmare/js/sound.min.js');
+        nightModule = await import('../www/nightmare/js/night.min.js');
+    });
+    const night = () => main.__test__.night();
+    const score = () => S().sound.score;
+    /** A night in the dark with nobody in it and nothing knocking. */
+    const alone = async ({ search = '', storage = kept(), how = 'speakers' } = {}) => {
+        await boot({ search: `?seed=47&lesson=off${QUIET}${search}`, storage });
+        beginWith(how);
+        until(() => S().night.phase === 'dark', CONFIG.arc.dusk + CONFIG.dusk.fall + 3, 'the light went');
+        night().figures = [];
+        night().knocks = [];
+    };
+    /** One of them put `range` meters off to the right, and kept there. */
+    const put = (range) => {
+        night().figures = [Object.assign(watchersModule.createWatcher(0, 0, 900), { state: 'coming', x: range, z: 0, timer: 999, nerve: 999 })];
+    };
+    /** What the score should be at, from the night as it stands. */
+    const wanted = () => soundModule.scoreOf({
+        dread: nightModule.dreadNow(night(), main.__test__.rules()), depth: nightModule.depthNow(night(), main.__test__.rules())
+    }, SC);
+    const near = (got, want, step) => Math.abs(got - want) <= step;
+
+    test('NOT BEFORE A NIGHT, and from its first moment the low one only: there is nothing out there yet to dread', async () => {
+        await boot({ search: `?seed=47&lesson=off${QUIET}`, storage: kept() });
+        // No sound at all until a visitor begins.
+        expect(S().sound.built).toBe(false);
+        beginWith('speakers');
+        tick(3);
+        expect(S().night.phase).toBe('dusk');
+        expect(score().whine).toBe(0);
+        expect(near(score().drone, SC.drone.level * SC.drone.floor, SC.still.level)).toBe(true);
+        until(() => S().night.phase === 'dark', CONFIG.arc.dusk + CONFIG.dusk.fall + 3, 'the light went');
+        night().figures = [];
+        night().knocks = [];
+        const first = score().drone;
+        wait(20);
+        expect(score().whine).toBe(0);
+        // The night is deeper, and the low one with it.
+        expect(score().drone).toBeGreaterThan(first);
+        expect(near(score().drone, wanted().drone, SC.still.level)).toBe(true);
+    });
+
+    test('IT CLIMBS AS ONE COMES UP WITH NO LIGHT ON IT, FALLS AWAY WHEN THE FLASHLIGHT FINDS IT, and is back when the light is taken off', async () => {
+        await alone();
+        // Out in the dark past the fire's light, and nearer each time.
+        const heard = [];
+        for (const range of [9, 7, 6.4, 5.8]) {
+            put(range);
+            aimAwayFromFigure();
+            tick(4);
+            expect(figure().held).toBe(false);
+            expect(near(score().whine, wanted().whine, SC.still.level)).toBe(true);
+            expect(near(score().cents, wanted().cents, SC.still.cents)).toBe(true);
+            heard.push(score().whine);
+        }
+        expect(heard[0]).toBe(0);
+        for (let i = 1; i < heard.length; i++) expect(heard[i]).toBeGreaterThan(heard[i - 1]);
+        const free = score().whine;
+        const high = score().cents;
+        expect(high).toBeGreaterThan(0);
+        // FOUND. The light is on it, it cannot take a step, and most of the
+        // dread of it goes.
+        aimAtFigure();
+        until(() => figure().held, 2, 'the light held it', aimAtFigure);
+        tick(2);
+        expect(score().whine).toBeLessThan(free * 0.4);
+        expect(score().whine).toBeGreaterThan(0);
+        expect(near(score().whine, wanted().whine, SC.still.level)).toBe(true);
+        // Looked away from, it is free again and so is the note.
+        aimAwayFromFigure();
+        until(() => !figure().held, 3, 'it was let go', aimAwayFromFigure);
+        tick(2);
+        expect(near(score().whine, free, SC.still.level * 2)).toBe(true);
+        // And with it gone there is nothing to dread.
+        night().figures = [];
+        tick(2);
+        expect(score().whine).toBe(0);
+    });
+
+    test('ONE INSIDE THE FIRE\'S LIGHT IS HELD BY IT, AND IS HEARD AS A HELD ONE IS: a fed fire is a quiet night', async () => {
+        await alone();
+        night().fire.fuel = 1;
+        put(3.2);
+        aimAwayFromFigure();
+        until(() => figure().held, 2, 'the fire held it', () => { night().fire.fuel = 1; aimAwayFromFigure(); });
+        tick(2);
+        const D = SC.dread;
+        const all = soundModule.scoreOf({ dread: (D.from - 3.2) / (D.from - D.full) }, SC).whine;
+        expect(score().whine).toBeLessThan(all * 0.3);
+        expect(near(score().whine, wanted().whine, SC.still.level)).toBe(true);
+    });
+
+    test('A VISITOR CAN TURN IT OFF, at once, and it is kept: neither note is played, and the rest of the night is heard as it was', async () => {
+        await alone();
+        put(5.8);
+        aimAwayFromFigure();
+        tick(4);
+        expect(score().whine).toBeGreaterThan(0);
+        expect(score().drone).toBeGreaterThan(0);
+        const roar = S().sound.bed.fire;
+        choose('play-score', false);
+        tick(2);
+        expect(score()).toMatchObject({ whine: 0, drone: 0 });
+        expect(S().sound.bed.fire).toBeGreaterThan(roar * 0.9);
+        expect(S().sound.on).toBe(true);
+        expect(JSON.parse(globalThis.localStorage.getItem(CONFIG.storage.settings)).score).toBe(false);
+        choose('play-score', true);
+        tick(2);
+        expect(score().whine).toBeGreaterThan(0);
+        expect(JSON.parse(globalThis.localStorage.getItem(CONFIG.storage.settings)).score).toBe(true);
+        // KEPT OFF, it is off from the first moment of the next visit, and
+        // the box on the settings card says so.
+        if (main.__test__) main.__test__.dispose();
+        dom.uninstall();
+        await alone({ storage: kept({ score: false }) });
+        put(3);
+        aimAwayFromFigure();
+        tick(6);
+        expect(score()).toMatchObject({ whine: 0, drone: 0 });
+        fire(dom.documentStub, 'keydown', { code: 'Escape', target: dom.documentStub.body });
+        tick(1);
+        dom.el('pause-settings-btn').click();
+        expect(dom.el('play-score').checked).toBe(false);
+    });
+
+    test('IT IS A PLAYED NIGHT\'S AND NOTHING ELSE\'S: the morning is heard, and there is no music under it', async () => {
+        await boot({ search: '?seed=47&ending=won&hold', storage: kept() });
+        beginWith('speakers');
+        // While the night is still being played it is there.
+        tick(3);
+        expect(score().drone).toBeGreaterThan(0);
+        until(() => S().phase === 'ending', 60, 'morning came');
+        wait(2);
+        expect(S().phase).toBe('ending');
+        expect(score()).toMatchObject({ whine: 0, drone: 0 });
+        // And the morning itself is not silent.
+        expect(S().sound.level).toBeGreaterThan(0);
+        expect(S().sound.over).toBe(false);
+    });
+
+    test('PAUSED IT IS SILENT WITH EVERYTHING ELSE, and a visitor who chose no sound has none of it', async () => {
+        await alone();
+        put(5.8);
+        aimAwayFromFigure();
+        tick(4);
+        expect(S().sound.level).toBeGreaterThan(0);
+        fire(dom.documentStub, 'keydown', { code: 'Escape', target: dom.documentStub.body });
+        tick(1);
+        expect(S().sound).toMatchObject({ held: true, level: 0 });
+        if (main.__test__) main.__test__.dispose();
+        dom.uninstall();
+        await alone({ how: 'none' });
+        put(3);
+        tick(4);
+        expect(S().sound).toMatchObject({ on: false, built: false, score: null });
     });
 });

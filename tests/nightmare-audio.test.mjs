@@ -479,7 +479,7 @@ describe('THE FIRE IS PLACED TOO', () => {
 // ---- The sound itself ---------------------------------------------------------------
 
 describe('the graph', () => {
-    test('it is four parts of a mix, through a limiter, to the master', () => {
+    test('it is five parts of a mix, through a limiter, to the master', () => {
         const audio = make();
         audio.setMode('headphones');
         const limiter = record.nodes.find((n) => n.kind === 'compressor');
@@ -488,8 +488,9 @@ describe('the graph', () => {
         expect(limiter.to).toContain(masterOf());
         const mix = record.nodes.find((n) => n.kind === 'gain' && n.to.includes(limiter));
         const buses = record.nodes.filter((n) => n.kind === 'gain' && n.to.includes(mix) && n.to.length === 1);
-        // The four buses, and the echo's way back.
-        expect(buses.length).toBe(5);
+        // The four buses and the score's (2026-12-23), and the echo's way
+        // back.
+        expect(buses.length).toBe(6);
         expect(audio.state().running).toBe('suspended');
     });
 
@@ -962,5 +963,251 @@ describe('THE NIGHT, TAPED (`tape`, for the share\'s video, 2026-12-21)', () => 
         audio.dispose();
         expect(audio.isTaping()).toBe(false);
         expect(audio.tape(false)).toBeNull();
+    });
+});
+
+// Steve, 2026-12-23: "most horror movies use a high-pitched sound to get the
+// hairs on the backs of people's necks to stand up."
+describe('THE SCORE, PLAYED (`score`, config `sound.score`, 2026-12-23)', () => {
+    const SC = S.score;
+    const oscAt = (hz, type = 'sine') => kinds(record.nodes, 'oscillator').find((o) => o.frequency.values[0] === hz && o.type === type);
+    /** The graph's parts, found from the tones themselves. */
+    const parts = () => {
+        const tones = SC.whine.tones.map((tone) => oscAt(tone.hz));
+        // tone -> its own gain -> (its side) -> the shaker -> the level.
+        const after = (osc) => {
+            let n = osc.to[0];
+            const own = n;
+            n = n.to[0];
+            const side = n.kind === 'panner' ? n : null;
+            if (side) n = n.to[0];
+            return { own, side, shaker: n, level: n.to[0] };
+        };
+        const high = tones.map(after);
+        const lows = SC.drone.tones.map((tone) => oscAt(tone.hz, tone.wave));
+        const through = lows[0].to[0].to[0];
+        return { tones, high, shaker: high[0].shaker, whine: high[0].level, lows, through, drone: through.to[0] };
+    };
+    const limiterOf = () => record.nodes.find((n) => n.kind === 'compressor');
+
+    test('IT IS BUILT WITH THE REST AND IS SILENT: every tone running, each part at nothing until a night says', () => {
+        const audio = make();
+        audio.setMode('headphones');
+        const P = parts();
+        for (const osc of [...P.tones, ...P.lows]) {
+            expect(Boolean(osc)).toBe(true);
+            expect(osc.started).toBe(10);
+            expect(osc.stopped).toBeUndefined();
+        }
+        // One shaker and one level for the high note, one filter and one
+        // level for the low one.
+        for (const one of P.high) {
+            expect(one.shaker).toBe(P.shaker);
+            expect(one.level).toBe(P.whine);
+        }
+        for (const low of P.lows) expect(low.to[0].to[0]).toBe(P.through);
+        expect(P.through.kind).toBe('filter');
+        expect(P.through.type).toBe(SC.drone.through.type);
+        expect(P.through.frequency.value).toBe(SC.drone.through.hz);
+        expect(P.through.Q.assigned).toBe(true);
+        expect(P.through.Q.value).toBe(SC.drone.through.q);
+        expect(P.whine.gain.values[0]).toBe(0);
+        expect(P.drone.gain.values[0]).toBe(0);
+        // Nothing has been asked of it, and it is off until something is.
+        expect(lastTarget(P.whine.gain)[1]).toBe(0);
+        expect(lastTarget(P.drone.gain)[1]).toBe(0);
+        expect(audio.state().score).toMatchObject({ whine: 0, drone: 0 });
+    });
+
+    test('IT IS NOT IN THE WOODS: it goes to the mix by a way of its own, through the limiter, and nothing places it', () => {
+        const audio = make();
+        audio.setMode('headphones');
+        const P = parts();
+        const limiter = limiterOf();
+        const mix = record.nodes.find((n) => n.kind === 'gain' && n.to.includes(limiter));
+        // Both parts feed one bus, which feeds the mix and nothing else.
+        expect(P.whine.to).toHaveLength(1);
+        expect(P.drone.to).toEqual(P.whine.to);
+        expect(P.whine.to[0].to).toEqual([mix]);
+        // Nothing else is on that bus: not the fire, and no voice.
+        const fed = record.nodes.filter((n) => n.to.includes(P.whine.to[0]));
+        expect(fed.sort()).toEqual([P.whine, P.drone].sort());
+        audio.play([K.cueOf('step', spot(5), LISTENER, S), K.cueOf('heart', null, LISTENER, S)]);
+        expect(record.nodes.filter((n) => n.to.includes(P.whine.to[0]))).toHaveLength(2);
+        // No tone of it passes through a place in the world, in headphones
+        // or out of them, and none goes to the echo.
+        const placed = kinds(record.nodes, 'panner3d');
+        expect(placed.length).toBeGreaterThan(0);
+        const convolver = record.nodes.find((n) => n.kind === 'convolver');
+        for (const osc of [...P.tones, ...P.lows]) {
+            for (const place of placed) expect(reaches(osc, place)).toBe(false);
+            expect(reaches(osc, convolver)).toBe(false);
+            expect(reaches(osc, masterOf())).toBe(true);
+            expect(reaches(osc, limiter)).toBe(true);
+        }
+        // Each high tone is a little to one side, as the config has it, and
+        // turning the view does not move it.
+        P.high.forEach((one, i) => {
+            expect(one.side.pan.value).toBe(SC.whine.tones[i].pan);
+        });
+        const sides = P.high.map((one) => one.side.pan.calls.length);
+        audio.listen(2.1, 0.3);
+        expect(P.high.map((one) => one.side.pan.calls.length)).toEqual(sides);
+    });
+
+    test('A PART\'S LEVEL IS ITS LOUDNESS: each tone is turned up to its share, by this file\'s own arithmetic', () => {
+        make().setMode('speakers');
+        const P = parts();
+        // The high note: sines, and a sine of height one carries a half.
+        const high = P.high.reduce((sum, one) => sum + one.own.gain.value ** 2 / 2, 0);
+        expect(high).toBeCloseTo(1, 9);
+        const norm = Math.sqrt(SC.whine.tones.reduce((sum, tone) => sum + tone.gain ** 2, 0));
+        P.high.forEach((one, i) => expect(one.own.gain.value).toBeCloseTo(SC.whine.tones[i].gain / norm * Math.SQRT2, 9));
+        // The low one: each saw's harmonics through the filter, summed.
+        let low = 0;
+        P.lows.forEach((osc) => {
+            expect(osc.type).toBe('sawtooth');
+            const g = osc.to[0].gain.value;
+            for (let n = 1; n * osc.frequency.value < 24000; n++) {
+                low += g * g * (2 / (Math.PI * n)) ** 2 / 2 * response(P.through.type, P.through.frequency.value, P.through.Q.value, n * osc.frequency.value, 48000);
+            }
+        });
+        expect(low).toBeGreaterThan(0.98);
+        expect(low).toBeLessThan(1.02);
+    });
+
+    test('IT FOLLOWS THE DREAD: louder, higher and shaking harder with more of it, and what has not moved is not sent again', () => {
+        const audio = make();
+        audio.setMode('headphones');
+        const P = parts();
+        const lfo = kinds(record.nodes, 'oscillator').find((o) => o.to.length === 1 && o.to[0].to.includes(P.shaker.gain));
+        expect(Boolean(lfo)).toBe(true);
+        const depth = lfo.to[0];
+        audio.score({ dread: 0.5, depth: 0.25 });
+        const half = K.scoreOf({ dread: 0.5, depth: 0.25 }, SC);
+        expect(lastTarget(P.whine.gain)[1]).toBeCloseTo(half.whine, 12);
+        expect(lastTarget(P.whine.gain)[3]).toBe(SC.whine.swell);
+        expect(lastTarget(P.drone.gain)[1]).toBeCloseTo(half.drone, 12);
+        expect(lastTarget(P.drone.gain)[3]).toBe(SC.drone.swell);
+        P.tones.forEach((osc, i) => {
+            expect(lastTarget(osc.frequency)[1]).toBeCloseTo(SC.whine.tones[i].hz * 2 ** (half.cents / 1200), 9);
+            expect(lastTarget(osc.frequency)[3]).toBe(SC.whine.bend);
+        });
+        expect(lastTarget(lfo.frequency)[1]).toBeCloseTo(half.rate, 12);
+        // It swings between all of its level and that less the shake.
+        expect(lastTarget(P.shaker.gain)[1] + lastTarget(depth.gain)[1]).toBeCloseTo(1, 12);
+        expect(lastTarget(P.shaker.gain)[1] - lastTarget(depth.gain)[1]).toBeCloseTo(1 - half.shake, 12);
+        // Every change is from a moment ahead of the clock.
+        expect(lastTarget(P.whine.gain)[2]).toBeCloseTo(10 + S.ahead, 12);
+        expect(audio.state().score).toMatchObject({ whine: half.whine, cents: half.cents, drone: half.drone });
+        // The same again, and a hair off it, is nothing sent.
+        const count = () => [P.whine.gain, P.drone.gain, P.tones[0].frequency, lfo.frequency, P.shaker.gain].map((param) => param.calls.length);
+        const sent = count();
+        audio.score({ dread: 0.5, depth: 0.25 });
+        audio.score({ dread: 0.5 + SC.still.level / SC.whine.level / 4, depth: 0.25 });
+        expect(count()).toEqual(sent);
+        // More of it.
+        audio.score({ dread: 1, depth: 0.25 });
+        const all = K.scoreOf({ dread: 1, depth: 0.25 }, SC);
+        expect(lastTarget(P.whine.gain)[1]).toBeCloseTo(SC.whine.level, 12);
+        expect(lastTarget(P.tones[0].frequency)[1]).toBeGreaterThan(SC.whine.tones[0].hz * 1.1);
+        expect(lastTarget(lfo.frequency)[1]).toBeCloseTo(all.rate, 12);
+        expect(lastTarget(P.drone.gain)[1]).toBeCloseTo(SC.drone.level, 12);
+    });
+
+    test('IT GOES FASTER THAN IT COMES: found by a light it falls away at once, and it creeps back', () => {
+        const audio = make();
+        audio.setMode('headphones');
+        const P = parts();
+        audio.score({ dread: 0.9, depth: 0.5 });
+        expect(lastTarget(P.whine.gain)[3]).toBe(SC.whine.swell);
+        audio.score({ dread: 0.9 * SC.dread.held, depth: 0.5 });
+        expect(lastTarget(P.whine.gain)[1]).toBeCloseTo(K.scoreOf({ dread: 0.9 * SC.dread.held }, SC).whine, 12);
+        expect(lastTarget(P.whine.gain)[3]).toBe(SC.whine.ease);
+        audio.score({ dread: 0.9, depth: 0.5 });
+        expect(lastTarget(P.whine.gain)[3]).toBe(SC.whine.swell);
+        // Its pitch is not in that hurry either way.
+        expect(lastTarget(P.tones[0].frequency)[3]).toBe(SC.whine.bend);
+    });
+
+    test('A SILENCE TAKES IT, OFF IS NONE OF IT, and with one of them in a visitor\'s face it stops as the bed does: at once', () => {
+        const audio = make();
+        audio.setMode('headphones');
+        const P = parts();
+        audio.score({ dread: 0.8, depth: 0.6 });
+        audio.score({ dread: 0.8, depth: 0.6, heard: 0 });
+        expect(lastTarget(P.whine.gain)[1]).toBe(0);
+        expect(lastTarget(P.drone.gain)[1]).toBe(0);
+        // At its own pace: a hush, not a cut.
+        expect(lastTarget(P.whine.gain)[3]).toBe(SC.whine.ease);
+        expect(lastTarget(P.drone.gain)[3]).toBe(SC.drone.swell);
+        audio.score({ dread: 0.8, depth: 0.6 });
+        expect(lastTarget(P.whine.gain)[1]).toBeGreaterThan(0);
+        audio.score({ dread: 0.8, depth: 0.6, off: true, sudden: true });
+        for (const part of [P.whine, P.drone]) {
+            expect(lastTarget(part.gain)[1]).toBe(0);
+            expect(lastTarget(part.gain)[3]).toBe(S.fade);
+        }
+        // SILENCE IS ALWAYS SENT, however small the step down to it is.
+        audio.score({ dread: SC.still.level / SC.whine.level / 2, depth: 0 });
+        audio.score({ dread: 0, depth: 0, off: true });
+        expect(lastTarget(P.whine.gain)[1]).toBe(0);
+        expect(lastTarget(P.drone.gain)[1]).toBe(0);
+        expect(audio.state().score).toMatchObject({ whine: 0, drone: 0 });
+    });
+
+    test('asked for before there is any sound, it is nothing until there is, and then it is where it was asked to be', () => {
+        const audio = make();
+        audio.score({ dread: 0.7, depth: 0.4 });
+        expect(record.contexts).toHaveLength(0);
+        expect(audio.state().score).toBeNull();
+        audio.setMode('speakers');
+        const P = parts();
+        const want = K.scoreOf({ dread: 0.7, depth: 0.4 }, SC);
+        expect(lastTarget(P.whine.gain)[1]).toBeCloseTo(want.whine, 12);
+        expect(lastTarget(P.drone.gain)[1]).toBeCloseTo(want.drone, 12);
+        // The three silences are the master's, so a paused night and a
+        // muted one are silent without it being told.
+        audio.silence({ held: true, over: false });
+        expect(lastTarget(masterOf().gain)[1]).toBe(0);
+        audio.setMode('none');
+        expect(lastTarget(masterOf().gain)[1]).toBe(0);
+    });
+
+    test('IT IS ON THE TAPE: a video of the night has the score in it, whatever the speakers are doing', () => {
+        record.Ctx.prototype.createMediaStreamDestination = function tapeOut() {
+            return this.node('tape', { stream: { getAudioTracks: () => [{ kind: 'audio' }] } });
+        };
+        try {
+            // A visitor who chose no sound: the tape is the first context.
+            const audio = make();
+            const stream = audio.tape(true);
+            expect(stream).not.toBeNull();
+            const P = parts();
+            const out = record.nodes.find((n) => n.kind === 'tape');
+            for (const osc of [...P.tones, ...P.lows]) expect(reaches(osc, out)).toBe(true);
+            audio.score({ dread: 1, depth: 1 });
+            expect(lastTarget(P.whine.gain)[1]).toBeCloseTo(SC.whine.level, 12);
+            // And their speakers have none of it.
+            expect(lastTarget(masterOf().gain)[1]).toBe(0);
+            audio.tape(false);
+        } finally {
+            delete record.Ctx.prototype.createMediaStreamDestination;
+        }
+    });
+
+    test('a browser with no stereo panner still has all of it, down the middle, and one put away has none', () => {
+        delete record.Ctx.prototype.createStereoPanner;
+        const audio = make();
+        audio.setMode('speakers');
+        const tones = SC.whine.tones.map((tone) => oscAt(tone.hz));
+        for (const osc of tones) {
+            expect(osc.to[0].to[0].kind).toBe('gain');
+            expect(reaches(osc, masterOf())).toBe(true);
+        }
+        audio.score({ dread: 1 });
+        expect(audio.state().score.whine).toBeCloseTo(SC.whine.level, 12);
+        audio.dispose();
+        expect(() => audio.score({ dread: 0.5 })).not.toThrow();
     });
 });
