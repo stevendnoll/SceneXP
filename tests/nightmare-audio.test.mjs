@@ -547,6 +547,31 @@ describe('the graph', () => {
         expect(nodes[0].to).toContain(air);
     });
 
+    test('A CRY IS PLAYED AS IT WAS MADE: its own samples, handed over once, at the pitch and the loudness asked for', () => {
+        const samples = Float32Array.from([0, 0.5, -0.5, 0]);
+        const asked = [];
+        const spec = { bus: 'figures', ref: 5, wet: 0, gap: 0, vary: { pitch: 0, level: 0 }, layers: [{ cry: 'moan', gain: 0.03, at: 0.2, attack: 0.002, hold: 1, decay: 0.01 }] };
+        const mine = { ...S, voices: { ...S.voices, moan: spec }, cries: { rate: 24000, next: (name) => { asked.push(name); return samples; } } };
+        const audio = createAudio(mine, { ear: EAR, fire: FIRE, win: () => win, nav: () => nav, rng: still, timers: handTimers() });
+        audio.setMode('speakers');
+        const from = record.nodes.length;
+        const cue = { ...K.cueOf('moan', null, LISTENER, mine, { rng: still }), gain: 0.5, rate: 0.9 };
+        expect(audio.play([cue, cue])).toBe(2);
+        const sources = kinds(record.nodes.slice(from), 'source');
+        expect(sources).toHaveLength(2);
+        expect(asked).toEqual(['moan', 'moan']);
+        expect(sources[0].buffer).toBe(sources[1].buffer);
+        expect(sources[0].buffer.sampleRate).toBe(24000);
+        expect(Array.from(sources[0].buffer.getChannelData(0))).toEqual(Array.from(samples));
+        expect([sources[0].loop, sources[0].playbackRate.value]).toEqual([false, 0.9]);
+        expect(sources[0].started).toBeCloseTo(10 + S.ahead + 0.2, 6);
+        // Nothing between it and its own loudness: no filter.
+        const [env] = sources[0].to;
+        expect(env.kind).toBe('gain');
+        expect(JSON.stringify(env.gain)).toContain('0.015');
+        audio.dispose();
+    });
+
     test('A LAYER\'S GAIN IS ITS LOUDNESS, whatever its filter\'s width', () => {
         // Each layer's envelope peak, times the root of what its filter
         // passes, times the noise's own level, is its gain in the config.

@@ -304,7 +304,9 @@ export function treeOf(seed, T) {
         segments.push({
             from: root,
             to: [root[0] + way[0] * reach, y + way[1] * reach, root[2] + way[2] * reach],
-            r0: girth, r1: girth * 0.55, depth: 0, stub: true
+            // (Snapped off to a point. It was an open tube, and a light close
+            // to the trunk could see down it.)
+            r0: girth, r1: girth * 0.12, depth: 0, stub: true
         });
     }
 

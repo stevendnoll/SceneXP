@@ -103,7 +103,9 @@ describe('THE TRUNK DOES NOT MOVE: it is the rule\'s', () => {
         let v = 0;
         const ends = [];
         for (const limb of tree.segments) {
-            const sides = limb.stub ? 3 : C.woods.sides[Math.min(C.woods.sides.length - 1, limb.depth)];
+            // (A trunk's ring and a first limb's have a corner more, where
+            // the bark's picture meets itself.)
+            const sides = limb.stub ? 3 : C.woods.sides[Math.min(C.woods.sides.length - 1, limb.depth)] + (limb.depth < 2 ? 1 : 0);
             const from = arrays.bend[v];
             const to = arrays.bend[v + 1];
             for (let j = 0; j < sides; j++) {

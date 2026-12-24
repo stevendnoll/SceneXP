@@ -335,8 +335,13 @@ describe('main.js, booted without a browser', () => {
         // Nothing moves, and nothing is heard, behind the card.
         key('keydown', 'KeyW');
         const start = walk().me;
+        const { unmade } = walk();
+        expect(unmade).toBeGreaterThan(0);
         tick(30, 1 / 30);
         expect(walk().me).toEqual(start);
+        // THEIR VOICES ARE MADE WHILE THE CARD IS UP, one a frame, so none
+        // of them has to be in the middle of a fright.
+        expect(walk().unmade).toBe(0);
         key('keyup', 'KeyW');
         expect(dom.audio.contexts).toHaveLength(0);
         press('Begin');
@@ -402,7 +407,8 @@ describe('main.js, booted without a browser', () => {
         };
         press('Begin');
         expect(walk().leg).toBe(3);
-        // Straight for the light, with something out there that listens.
+        // Straight on and never stopping, with something out there that
+        // listens, and is slower than they are, and is in the way.
         // THEY ARE TOLD WHILE THERE IS STILL TIME, and not only on the card
         // (Steve took its rule for a light that was broken).
         key('keydown', 'KeyW');
@@ -428,12 +434,12 @@ describe('main.js, booted without a browser', () => {
     }, 60000);
 
     test('HOME IS NOT THE END OF IT: they are told to look behind them, and the card waits until they have', async () => {
-        const { card, press, walk } = await bootWalk({ search: '?walk&lanterns=5&seed=21' });
+        const { card, press, walk } = await bootWalk({ search: '?walk&lanterns=5&seed=23' });
         press('Begin');
         const from = main.getState().view.yaw;
         // The flashlight well to one side of the way, and walk crabwise.
         key('keydown', 'ArrowRight');
-        for (let i = 0; i < 200 && main.getState().view.yaw - from < 0.64; i++) tick(1, 1 / 60);
+        for (let i = 0; i < 200 && main.getState().view.yaw - from < 0.7; i++) tick(1, 1 / 60);
         key('keyup', 'ArrowRight');
         key('keydown', 'KeyW');
         key('keydown', 'KeyA');

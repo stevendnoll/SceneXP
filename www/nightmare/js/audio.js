@@ -153,6 +153,8 @@ export function createAudio(S, {
     let played = 0;
     let dropped = 0;
     const shares = new Map();
+    // The cries this context has been given, by their samples.
+    const cried = new Map();
     const cap = mobile ? S.mobileCap : S.cap;
     const placedCap = mobile ? S.mobilePlaced : S.placed;
 
@@ -188,6 +190,21 @@ export function createAudio(S, {
         // Always set: an unset Q is the browser's default, which rings.
         f.Q.value = q;
         return f;
+    }
+
+    /** A cry (voicebox.js), as the browser plays it. `S.cries` keeps the
+     *  samples, and each is handed over once. */
+    function crySource(name, rate) {
+        const samples = S.cries.next(name);
+        if (!cried.has(samples)) {
+            const buffer = ctx.createBuffer(1, samples.length, S.cries.rate);
+            buffer.getChannelData(0).set(samples);
+            cried.set(samples, buffer);
+        }
+        const source = ctx.createBufferSource();
+        source.buffer = cried.get(samples);
+        source.playbackRate.value = rate;
+        return source;
     }
 
     function noiseSource() {
@@ -677,6 +694,13 @@ export function createAudio(S, {
                     source.connect(env);
                 }
                 peak = toneGain(layer, layer.gain);
+                source.start(start);
+            } else if (layer.cry) {
+                // ONE OF THE WALK'S (walkvoices.js): a throat, and it is
+                // already as loud as it says.
+                source = crySource(layer.cry, rate);
+                source.connect(env);
+                peak = layer.gain;
                 source.start(start);
             } else {
                 source = noiseSource();

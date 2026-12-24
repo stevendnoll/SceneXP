@@ -501,7 +501,8 @@ describe('what is built into the scene', () => {
 
     test('THE PIECES OF A TRUNK MEET, with nothing to be seen between them, and every dead stub comes out of the trunk (Steve, 2026-12-24)', () => {
         const { height, radius } = C.woods.tree.reference;
-        const sides = C.woods.sides[0];
+        // (And one more, where the picture of the bark meets itself.)
+        const sides = C.woods.sides[0] + 1;
         for (let variant = 0; variant < C.woods.variants; variant++) {
             const tree = W.treeOf(C.woods.seed + 101 * (variant + 1), C.woods.tree);
             const arrays = WV.treeArrays(tree, C.woods.tree, C.woods.sides);
@@ -1312,7 +1313,14 @@ describe('THE DEEP WOODS (Steve, 2026-12-19: "fill in the distant background wit
         // And the trees Steve approved are as they were: the same meshes,
         // the same bark, in front of it.
         expect(woodsView.trees.reduce((sum, mesh) => sum + mesh.count, 0)).toBe(woods.trunks.length);
-        for (const mesh of woodsView.trees) expect(mesh.material.color.getHex()).toBe(C.woods.bark);
+        // (As bright as they were, too: the bark is painted darker than
+        // white, and the color is made up for it. tests/nightmare-bark.)
+        const plain = new THREE.Color(C.woods.bark);
+        for (const { material: { color } } of woodsView.trees) {
+            const by = color.r / plain.r;
+            expect(by).toBeGreaterThan(1);
+            expect([color.g / plain.g, color.b / plain.b].every((k) => Math.abs(k - by) < 1e-6)).toBe(true);
+        }
     });
 
     test('THICK LOW DOWN AND LACE AT THE TOP: no sky under the trees, most of it painted to the height of a tall tree, and thinning out to nothing', () => {

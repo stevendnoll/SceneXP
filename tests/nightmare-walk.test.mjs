@@ -341,6 +341,18 @@ describe('THE SMILE MOVES ONLY IN THE LIGHT', () => {
     });
 });
 
+/** Nothing in the way for a very long way, and one of them `gap` meters
+ *  ahead. */
+function open(who, gap, seed = 1) {
+    const walk = K.createWalk(woods, C, { seed, W: { ...W, me: { ...W.me, most: 1e6 } } });
+    Object.assign(walk, { woods: { ...woods, trunks: [], tent: null, props: [] }, solids: [], due: [] });
+    for (const one of walk.lanterns) one.x = 9000;
+    Object.assign(walk.me, { x: 500, z: 500, yaw: 0 });
+    K.stand(walk, walk.figures[who], { x: 500, z: 500 - gap }, 'coming');
+    walk.figures[who].moves = W.smile.moves;
+    return walk;
+}
+
 describe('THE ONE WITH NO EYES HEARS EVERY STEP', () => {
     test('standing still is always enough, wherever it is and whatever it was doing', () => {
         for (const gap of [1.2, 2, 5, 9]) for (const mind of ['hunt', 'listen', 'seek', 'roam']) {
@@ -373,13 +385,54 @@ describe('THE ONE WITH NO EYES HEARS EVERY STEP', () => {
         expect(flat(walk.me, blind)).toBeGreaterThan(nearest.gap + 2);
     });
 
-    test('and a step taken within its reach is the last one', () => {
-        const walk = meeting({ who: 'blind', gap: 1.1, off: 2 });
-        run(walk, 1);
-        expect(walk.phase).toBe('walking');
-        run(walk, 2, { side: 1 });
-        expect(walk.phase).toBe('caught');
-        expect(walk.by).toBe('blind');
+    test('WHOEVER STANDS STILL FOR IT IS RID OF IT, and can walk on (Steve, 2026-12-24: "it seems to catch me every time")', () => {
+        // Walking straight at one, and stopping late, and later than that,
+        // and then going on the very moment it turns away. The first step
+        // of that used to bring it back.
+        // (Dead ahead of them, and to either side of the way.)
+        for (const stops of [6, 4, 2.5, 1.7]) for (const [seed, off] of [[1, 0], [2, 0], [3, 0], [1, 0.45], [2, 0.45], [3, -0.45], [4, -0.45]]) {
+            const walk = open('blind', 9, seed);
+            const { blind } = walk.figures;
+            Object.assign(blind, { x: 500 + Math.sin(off) * 9, z: 500 - Math.cos(off) * 9 });
+            let stopped = false;
+            for (let t = 0; t < 25 && !(stopped && blind.mind === 'roam'); t += DT) {
+                if (K.gapOf(walk, blind) < stops) stopped = true;
+                // (One that has been walked past is behind them for good.)
+                if (!stopped && Math.abs(toward(walk.me, blind)) > Math.PI / 2) break;
+                K.stepWalk(walk, { yaw: 0, pitch: 0 }, stopped ? {} : { forward: 1 }, DT);
+            }
+            expect([stops, seed, off, walk.phase]).toEqual([stops, seed, off, 'walking']);
+            if (!stopped) continue;
+            expect(blind.mind).toBe('roam');
+            const after = run(walk, 4, { forward: 1 }, { yaw: 0, pitch: 0 });
+            expect([stops, seed, walk.phase]).toEqual([stops, seed, 'walking']);
+            expect(typesOf(after)).not.toContain('heard');
+            // AND IT HAS GONE TO ONE SIDE, not on ahead of them.
+            expect(Math.abs(toward(walk.me, blind))).toBeGreaterThan(35 * DEG);
+        }
+    });
+
+    test('it stops out of reach, so one step too soon is not the last, unless it is into its arms', () => {
+        expect(W.blind.stop).toBeGreaterThan(W.blind.touch + 0.3);
+        for (const [way, end] of [[Math.PI, 'walking'], [0, 'caught']]) {
+            const walk = open('blind', W.blind.stop);
+            Object.assign(walk.figures.blind, { mind: 'listen', left: 3 });
+            run(walk, 3, { forward: 1 }, { yaw: way, pitch: 0 });
+            expect(walk.phase).toBe(end);
+        }
+    });
+
+    test('ITS HEAD COMES ROUND BEFORE IT SETS OFF', () => {
+        const walk = open('blind', 8);
+        const { blind } = walk.figures;
+        const at = placeOf(blind);
+        run(walk, W.blind.turns * 0.8, { side: 1 }, { yaw: 0, pitch: 0 });
+        expect(blind.mind).toBe('hunt');
+        expect(placeOf(blind)).toEqual(at);
+        // Then it comes, and slower than anybody walks.
+        run(walk, 1.5, { side: 1 }, { yaw: 0, pitch: 0 });
+        expect(flat(blind, at)).toBeGreaterThan(1);
+        expect(W.blind.pace[0]).toBeLessThan(W.me.pace * 0.9);
     });
 
     test('A LIGHT ON IT IS ANSWERED, and changes nothing (Steve, 2026-12-24: "doesn\'t stop when the light is shined on it")', () => {
@@ -408,18 +461,6 @@ describe('THE ONE WITH NO EYES HEARS EVERY STEP', () => {
 });
 
 describe('GETTING AWAY (Steve, 2026-12-24: "it\'s too fast to get away from")', () => {
-    /** Nothing in the way for a very long way, and one of the two that a
-     *  light does not stop, `gap` meters ahead. */
-    const open = (who, gap) => {
-        const walk = K.createWalk(woods, C, { seed: 1, W: { ...W, me: { ...W.me, most: 1e6 } } });
-        Object.assign(walk, { woods: { ...woods, trunks: [], tent: null, props: [] }, solids: [], due: [] });
-        for (const one of walk.lanterns) one.x = 9000;
-        Object.assign(walk.me, { x: 500, z: 500, yaw: 0 });
-        K.stand(walk, walk.figures[who], { x: 500, z: 500 - gap }, 'coming');
-        walk.figures[who].moves = W.smile.moves;
-        return walk;
-    };
-
     test.each(['smile', 'blind'])('whoever turns round and walks gets away from the %s, from however near', (who) => {
         for (const gap of [2, 5, 9]) {
             const walk = open(who, gap);
@@ -435,6 +476,14 @@ describe('GETTING AWAY (Steve, 2026-12-24: "it\'s too fast to get away from")', 
         for (; t < 40 && walk.phase === 'walking'; t += DT) K.stepWalk(walk, { yaw: 0, pitch: 0 }, { forward: -1 }, DT);
         expect(walk.by).toBe(who);
         expect(t).toBeGreaterThan(8);
+    });
+
+    test('STOPPING COUNTS AT ONCE: the step before it does not', () => {
+        const walk = open('blind', 5);
+        for (let t = 0; t < 12 && K.gapOf(walk, walk.figures.blind) > 1.5; t += DT) K.stepWalk(walk, { yaw: 0, pitch: 0 }, { forward: 0.6 }, DT);
+        expect(walk.phase).toBe('walking');
+        run(walk, 8);
+        expect(walk.phase).toBe('walking');
     });
 
     test('she is the one there is no walking away from: turn round', () => {

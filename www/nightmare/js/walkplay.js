@@ -219,6 +219,7 @@ export function installWalk({
     let creakAt = 4;
     let throatAt = 0;
     let murmurIn = 3.5;
+    let warmAt = 0;
     // The rule being told, and whose have been.
     let rule = { who: null, at: Infinity };
     const told = new Set();
@@ -279,7 +280,8 @@ export function installWalk({
         if (close) say(pick(own.close), at, { level: gap < 3 ? 1 : 0.6 });
         if (!close && t - spoke[who] < 1.5) return;
         spoke[who] = t;
-        say(pick(own.found), at, { after: close ? 0.75 : 0.12 });
+        // (A loud one is most of two seconds, and is let finish.)
+        say(pick(own.found), at, { after: close ? 1.6 : 0.12 });
     }
 
     /** What the moment just gone sounded like. */
@@ -647,6 +649,11 @@ export function installWalk({
 
     function frame(delta) {
         const running = phase !== 'paused';
+        // Their voices are made while there is a card to read, one a frame,
+        // and the rest of them now and then if nobody read it.
+        if (phase === 'card' || t >= warmAt) {
+            warmAt = S.cries.warm() ? t + 0.4 : Infinity;
+        }
         if (running) t += delta;
         look.update(delta);
         look.takePresses();
@@ -730,7 +737,7 @@ export function installWalk({
         unlocked: () => pause(),
         hide: () => pause(),
         state: () => ({
-            phase, walk: walk.phase, by: walk.by, leg: walk.leg, time: walk.time, gap: nearestOf(walk), me: { x: walk.me.x, z: walk.me.z },
+            phase, unmade: S.cries.left(), walk: walk.phase, by: walk.by, leg: walk.leg, time: walk.time, gap: nearestOf(walk), me: { x: walk.me.x, z: walk.me.z },
             figures: Object.fromEntries(Object.values(walk.figures).map((one) => [one.who, one.mode])), tries, spent,
             progress: walk.lantern ? walk.lantern.progress : 1, torch: { on: walk.torch.on, share: walk.torch.share },
             prompt, caption: caption.left > 0 ? caption.words : '', card: card.isOpen(), triangles: view.triangles()

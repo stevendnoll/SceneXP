@@ -64,6 +64,7 @@
 
 import { treeOf, seeded, pointAt } from './woods.min.js';
 import { arraysOf, logShape } from './camp.min.js';
+import { barkPixels, meanOf, layOf, acrossOf } from './bark.min.js';
 import { shrubSpots, shrubPixels, shrubArrays, leafArrays, KINDS } from './understory.min.js';
 
 const unit = (v) => {
@@ -84,19 +85,25 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
  * was cut square to its own way up, and where the trunk bends the two cuts
  * stood open at the outside of it, by as much as four centimeters. Now
  * both are cut half way between, and the light goes round the bend too.
+ *
+ * `tile` is the meters of bark one picture of it is (bark.js), for `uv`. A
+ * ring of the trunk or of a first limb has its first corner twice, since
+ * the picture ends there as well as beginning.
  */
-export function treeArrays(tree, T, sides, limbs = Infinity, curve = 1) {
+export function treeArrays(tree, T, sides, limbs = Infinity, curve = 1, tile = [0.8, 1.6]) {
     const H = T.reference.height;
     const R = T.reference.radius;
     const kept = tree.segments.filter((s) => s.depth <= limbs);
     const sidesOf = (s) => (s.stub ? 3 : sides[Math.min(sides.length - 1, s.depth)]);
+    const lays = kept.map((s, i) => layOf(s, i, T.reference, tile));
     let count = 0;
-    for (const s of kept) count += sidesOf(s);
+    kept.forEach((s, i) => { count += sidesOf(s) + (lays[i].open ? 0 : 1); });
     const position = new Float32Array(count * 2 * 3);
     const normal = new Float32Array(count * 2 * 3);
     // How much of the wind each corner takes (`bendAt`): one number for
     // the whole ring at each end of a limb, so a ring moves as one.
     const bend = new Float32Array(count * 2);
+    const uv = new Float32Array(count * 2 * 2);
     const index = [];
     const wayOf = (s) => unit([(s.to[0] - s.from[0]) * H, (s.to[1] - s.from[1]) * H, (s.to[2] - s.from[2]) * H]);
     const isTrunk = (s) => s !== undefined && s.depth === 0 && !s.stub;
@@ -125,20 +132,23 @@ export function treeArrays(tree, T, sides, limbs = Infinity, curve = 1) {
         const to = [s.to[0] * H, s.to[1] * H, s.to[2] * H];
         const cuts = [cutOf(s, kept[i - 1]), cutOf(s, kept[i + 1])];
         const base = v;
-        for (let j = 0; j < n; j++) {
-            const a = (j / n) * Math.PI * 2;
-            for (const [end, radius, taken, cut] of [[from, s.r0 * R, bends[0], cuts[0]], [to, s.r1 * R, bends[1], cuts[1]]]) {
+        const lay = lays[i];
+        const ring = lay.open ? n : n + 1;
+        for (let j = 0; j < ring; j++) {
+            const a = ((j % n) / n) * Math.PI * 2;
+            for (const [end, radius, taken, cut, up] of [[from, s.r0 * R, bends[0], cuts[0], lay.foot], [to, s.r1 * R, bends[1], cuts[1], lay.head]]) {
                 const out = outOf(cut, a);
                 position.set([end[0] + out[0] * radius, end[1] + out[1] * radius, end[2] + out[2] * radius], v * 3);
                 normal.set(out, v * 3);
                 bend[v] = taken;
+                uv.set([acrossOf(j, n, lay), up], v * 2);
                 v += 1;
             }
         }
         for (let j = 0; j < n; j++) {
             const a = base + j * 2;
             const b = a + 1;
-            const c = base + ((j + 1) % n) * 2;
+            const c = base + ((j + 1) % ring) * 2;
             const d = c + 1;
             // Wound to face out: round the tube the way `other` follows
             // `side` (`outOf`), which is counter-clockwise seen from
@@ -146,7 +156,7 @@ export function treeArrays(tree, T, sides, limbs = Infinity, curve = 1) {
             index.push(a, c, b, b, c, d);
         }
     }
-    return { position, normal, bend, index, triangles: index.length / 3 };
+    return { position, normal, uv, bend, index, triangles: index.length / 3 };
 }
 
 // ---- The wind in the branches -------------------------------------------------
@@ -654,7 +664,19 @@ export function createWoodsView(scene, config, woods, { mobile = false } = {}) {
     };
 
     // The trees: each variant once in full and once as a far trunk.
-    const bark = matte(W.bark);
+    const grain = barkPixels(W.grain, mobile ? W.grain.mobile : W.grain.texels);
+    const rind = new THREE.DataTexture(grain, ...(mobile ? W.grain.mobile : W.grain.texels));
+    rind.wrapS = THREE.RepeatWrapping;
+    rind.wrapT = THREE.RepeatWrapping;
+    rind.colorSpace = THREE.SRGBColorSpace;
+    rind.magFilter = THREE.LinearFilter;
+    rind.minFilter = THREE.LinearMipmapLinearFilter;
+    rind.generateMipmaps = true;
+    // (A trunk is mostly seen from its foot, looking up it.)
+    rind.anisotropy = 4;
+    rind.needsUpdate = true;
+    const bark = matte(W.bark, { map: rind });
+    bark.color.multiplyScalar(1 / meanOf(grain));
     bark.onBeforeCompile = (shader) => { swayTrees(shader, wind); };
     bark.customProgramCacheKey = () => 'nightmare-tree-sway';
     // THE SHADOW PASS SWINGS TOO: three's own depth material (as
@@ -671,7 +693,7 @@ export function createWoodsView(scene, config, woods, { mobile = false } = {}) {
         for (const near of [true, false]) {
             const mine = woods.trunks.filter((t) => t.variant === variant && t.near === near);
             if (!mine.length) continue;
-            const arrays = treeArrays(tree, W.tree, W.sides, near ? Infinity : 1, Y.curve);
+            const arrays = treeArrays(tree, W.tree, W.sides, near ? Infinity : 1, Y.curve, W.grain.tile);
             const mesh = new THREE.InstancedMesh(geometryOf(arrays), bark, mine.length);
             mesh.customDepthMaterial = shade;
             mesh.name = `trees-${variant}-${near ? 'near' : 'far'}`;

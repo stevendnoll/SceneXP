@@ -38,7 +38,7 @@ export function figureOf(who) {
         // the smile's
         heat: 0, next: 0, moves: 0, dueAt: 0,
         // the one with no eyes
-        mind: 'listen', left: 3, goal: null, going: 0, known: false
+        mind: 'listen', left: 3, goal: null, going: 0, turning: 0, sure: 0, known: false
     };
 }
 
@@ -75,8 +75,8 @@ export const PLACES = Object.freeze({
     behind: (walk, goal) => around(walk, goal, Math.PI + spread(walk, [-50 * DEG, 50 * DEG]), spread(walk, [7.8, 10.5])),
     /** In the way. */
     way: (walk, goal) => around(walk, goal, spread(walk, [-9 * DEG, 9 * DEG]), spread(walk, [9.5, 14])),
-    /** Well off to one side, to be heard before it is seen. */
-    wide: (walk, goal) => around(walk, goal, spread(walk, [26 * DEG, 62 * DEG]) * either(walk), spread(walk, [10.5, 13.5]))
+    /** Off to one side, to be heard before it is seen. */
+    wide: (walk, goal) => around(walk, goal, spread(walk, walk.W.blind.wide) * either(walk), spread(walk, walk.W.blind.out))
 });
 
 function around(walk, goal, aside, range) {
@@ -297,7 +297,8 @@ export function stepSmile(walk, dt) {
  * last step was, nearly as fast as a visitor walks, and if there is not
  * another it stands there and listens. Then it goes off to listen somewhere else.
  *
- * STANDING STILL IS ALWAYS ENOUGH, though it will stop within arm's reach.
+ * STANDING STILL IS ALWAYS ENOUGH, though it will stop within reach of a
+ * hand, and once it has gone it is some time before it can be brought back.
  *
  * A LIGHT ON IT CHANGES NOTHING, AND IS ANSWERED (`found`). It said nothing
  * at all, once, and a visitor with their light on it and it still coming
@@ -308,16 +309,23 @@ export function stepBlind(walk, dt) {
     const B = W.blind;
     const gap = flat(blind, me);
     if (underLight(blind, isBeamed(walk, blind), dt)) walk.events.push({ type: 'found', who: 'blind', gap, first: !blind.known, x: blind.x, z: blind.z });
-    const fresh = heard !== null && walk.time - heard.at < B.fresh && gap < B.hears;
+    // (Until when it is sure there is nobody there.)
+    const hears = walk.time < blind.sure ? B.under : B.hears;
+    const walking = me.pace > 0.4;
+    const fresh = heard !== null && walk.time - heard.at < B.fresh && gap < hears;
     if (fresh) {
         if (blind.mind !== 'hunt') {
+            // One that was already on its way has no need to look round.
+            if (blind.mind !== 'seek') blind.turning = B.turns;
+            blind.sure = 0;
             walk.events.push({ type: 'heard', who: 'blind', x: blind.x, z: blind.z, gap, first: !blind.known });
             blind.known = true;
         }
         blind.mind = 'hunt';
         blind.goal = { x: heard.x, z: heard.z };
-        // A step taken within its reach is the last one.
-        if (gap < B.touch) {
+        // A step taken within its reach is the last one. (And whoever has
+        // just stopped has stopped: the step before does not count.)
+        if (gap < B.touch && walking) {
             blind.look = 2;
             caught(walk, blind);
             return;
@@ -333,15 +341,20 @@ export function stepBlind(walk, dt) {
     if (blind.mind === 'listen') {
         blind.left -= dt;
         if (blind.left > 0) return;
-        // Somewhere else, and never so far that it is forgotten.
+        // Somewhere else, and never so far that it is forgotten. TO ONE
+        // SIDE, out of the way of whoever has been waiting to go on, and
+        // the side it is on already, or it would cross in front of them.
         const away = bearingOf(blind.x - me.x, blind.z - me.z);
-        const turn = gap < 9 ? spread(walk, [-60 * DEG, 60 * DEG]) : spread(walk, [70 * DEG, 130 * DEG]) * either(walk);
+        const aside = Math.atan2(Math.sin(away - me.yaw), Math.cos(away - me.yaw));
+        const side = Math.abs(aside) > 5 * DEG ? Math.sign(aside) : either(walk);
+        const turn = spread(walk, gap < 9 ? [55 * DEG, 90 * DEG] : [70 * DEG, 130 * DEG]) * side;
         const spot = pointAt(away + turn, spread(walk, B.off));
         const at = { x: me.x + spot.x, z: me.z + spot.z };
         const out = Math.hypot(at.x, at.z);
         const most = W.me.most - 1;
         blind.goal = out > most ? { x: at.x * most / out, z: at.z * most / out } : at;
         blind.mind = 'roam';
+        blind.sure = walk.time + B.sure;
         blind.going = 0;
         blind.look = 0;
         return;
@@ -355,10 +368,17 @@ export function stepBlind(walk, dt) {
     if (blind.mind === 'roam' && (off < 0.6 || blind.going > 11)) { listen([1.6, 2.6]); return; }
     const pace = B.pace[blind.mind === 'hunt' ? 0 : blind.mind === 'seek' ? 1 : 2];
     let goal = blind.goal;
-    if (blind.mind === 'roam' && gap < 2) goal = { x: blind.x * 2 - me.x, z: blind.z * 2 - me.z };
+    if (blind.mind === 'roam' && gap < 1.25) goal = { x: blind.x * 2 - me.x, z: blind.z * 2 - me.z };
     const way = bearingOf(goal.x - blind.x, goal.z - blind.z);
     blind.yaw += clamp(Math.atan2(Math.sin(way - blind.yaw), Math.cos(way - blind.yaw)), -4.5 * dt, 4.5 * dt);
-    const far = Math.min(pace * dt, off, blind.mind === 'roam' ? Infinity : Math.max(0, gap - B.stop));
+    // Its head comes round first, and then the rest of it.
+    if (blind.turning > 0) {
+        blind.turning -= dt;
+        return;
+    }
+    // ONLY SOMEBODY STANDING STILL IS STOPPED SHORT OF. One that is still
+    // making steps for it to go to, it reaches.
+    const far = Math.min(pace * dt, off, blind.mind === 'roam' ? Infinity : Math.max(0, gap - (blind.mind === 'hunt' && walking ? B.touch * 0.9 : B.stop)));
     go(walk, blind, goal, far, { body: B.body, stride: B.step, run: false });
 }
 

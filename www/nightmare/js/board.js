@@ -87,7 +87,7 @@ export const PLACED = Object.freeze([
  *  `?board&walk`: each where a light finds one of them, the three loud ones
  *  last. */
 export const WALKED = Object.freeze([
-    ...['gasp', 'moan', 'sob', 'giggle', 'hum', 'slurp', 'croak', 'rasp', 'sniff', 'throat', 'teeth'].map((voice) => ({ voice, ranges: [12, 7, 4], height: 1.5 })),
+    ...['gasp', 'moan', 'sob', 'whisper', 'giggle', 'hum', 'slurp', 'croak', 'rasp', 'sniff', 'throat', 'teeth'].map((voice) => ({ voice, ranges: [12, 7, 4], height: 1.5 })),
     ...['wail', 'cackle', 'bellow'].map((voice) => ({ voice, ranges: [4.5, 3, 1.5], height: 1.5 }))
 ]);
 

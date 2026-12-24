@@ -567,6 +567,17 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         },
         sides: [7, 5, 4, 3, 3],
         bark: 0x74695c,
+        // THE BARK ITSELF (bark.js; Steve, 2026-12-24): a picture painted
+        // in code, `texels` across and up (`mobile` on a phone), that is
+        // `tile` meters of trunk. `ridges` are how many lumps of it there
+        // are across and up (few up, so they are long), `wide` how gently a
+        // furrow's sides come up, `bend` how far one strays, `crack` how
+        // much of the light is left in the bottom of one, and `lichen` how
+        // much of that there is.
+        grain: {
+            seed: 9173, texels: [256, 512], mobile: [128, 256], tile: [0.8, 1.6], ridges: [16, 4], wide: 0.7,
+            bend: 0.09, crack: 0.16, lichen: 0.6
+        },
         // THE WIND IN THE BRANCHES (woodsview.js `stepSway`, Steve
         // 2026-12-20: "have some of the tree branches and background
         // forest canopy sway in the wind"). Every tree swings above its

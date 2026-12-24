@@ -14,7 +14,8 @@
 
 import { pointAt, bearingOf, standable, blocked, tentHeightAt, turnBetween } from './woods.min.js';
 import { beamAt, torchPlace, circleOf, fireAt, distanceAttenuation } from './light.min.js';
-import { VOICES } from './walkvoices.min.js';
+import { VOICES, CRIES } from './walkvoices.min.js';
+import { createCries } from './voicebox.min.js';
 
 export const DEG = Math.PI / 180;
 export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -60,13 +61,23 @@ export const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
  *            it is ahead again, `moves` times a leg at the most. AT ITS
  *            FASTEST IT IS SLOWER THAN A WALK, and so is the one with no
  *            eyes (Steve, 2026-12-24: "it's too fast to get away from"):
- *            whoever turns and goes gets away, and whoever backs off with
- *            an eye on it does not.
+ *            whoever turns and goes gets away. Whoever backs off with
+ *            their light on the smile does not.
  *   blind    no eyes. `hears` is how far off it hears a step, and for how
- *            long after (`fresh`). `pace` is with a step to go to, going to
- *            where the last one was, and wandering off. It stops `stop`
- *            from whoever is standing still, and `listens` that long. A
- *            step inside `touch` is the last.
+ *            long after (`fresh`). It stands `turns` seconds with its head
+ *            coming round before it sets off. `pace` is with a step to go
+ *            to, going to where the last one was, and wandering off. It
+ *            stops `stop` from whoever is standing still, and `listens`
+ *            that long. A step inside `touch` is the last. It is put
+ *            `wide` of the way ahead and `out` meters off: near enough to
+ *            the way to be met, since it is slower than whoever it is
+ *            after.
+ *            WHOEVER STANDS STILL FOR IT IS RID OF IT (Steve, 2026-12-24:
+ *            "it seems to catch me every time"): having heard nothing it is
+ *            sure there is nothing there, and for `sure` seconds hears only
+ *            what is inside `under` meters. Before, it was brought back by
+ *            the first step after it had gone, so standing still only ever
+ *            let it get nearer.
  */
 export const WALK = Object.freeze({
     fuel: 0.8,
@@ -100,8 +111,9 @@ export const WALK = Object.freeze({
         lost: 17, moves: 3, again: 2.5, keep: 8
     },
     blind: {
-        hears: 13, fresh: 0.75, pace: [1.75, 1.05, 1.6], step: 0.62, body: 0.24, stop: 1.05, touch: 1.15,
-        listens: [2.8, 3.8], off: [12.5, 15.5]
+        wide: [10 * DEG, 34 * DEG], out: [10.5, 13.5],
+        hears: 10, fresh: 0.75, turns: 0.8, pace: [1.6, 0.95, 2], step: 0.62, body: 0.24,
+        stop: 1.4, touch: 1, listens: [2.4, 3.2], off: [13, 17], sure: 9, under: 1
     },
     // The fifth lantern: how long it burns, and then how long from one
     // lantern going out to the next.
@@ -127,7 +139,7 @@ export function walkRules(config, W = WALK) {
         // game). Away from the fire there is little over it, and it is at
         // most as loud as a full fire is.
         sound: {
-            ...S, voices: { ...S.voices, ...VOICES },
+            ...S, voices: { ...S.voices, ...VOICES }, cries: createCries(CRIES),
             score: { ...S.score, whine: { ...S.score.whine, level: S.score.whine.level * 1.75, swell: 0.7 } }
         }
     };

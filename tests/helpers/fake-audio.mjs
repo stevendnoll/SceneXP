@@ -103,7 +103,7 @@ export function installFakeAudio(win, { throws = false } = {}) {
         }
 
         createBufferSource() {
-            const n = this.node('source', { buffer: null, loop: false });
+            const n = this.node('source', { buffer: null, loop: false, playbackRate: param(1) });
             n.start = (t, offset) => { n.started = t; n.offset = offset; };
             n.stop = (t) => { n.stopped = t; };
             return n;
