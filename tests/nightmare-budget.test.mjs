@@ -131,7 +131,9 @@ describe('what a frame costs', () => {
     test('EVERY VIEW THE PAGE MAKES IS COUNTED HERE: one that main.js builds and this does not is a cost nobody sees', async () => {
         const source = await readFile(new URL('../www/nightmare/js/main.js', import.meta.url), 'utf8');
         const made = [...new Set([...source.matchAll(/= (?:[^;\n]*\? )?(create\w+View)\(/g)].map((match) => match[1]))];
-        expect(made.slice().sort()).toEqual(Object.keys(VIEWS).sort());
+        // (The three figures to choose between are fetched and built only for
+        // a local address that asks, `?figure=`: no visitor pays for them.)
+        expect(made.filter((name) => name !== 'createStrangerView').sort()).toEqual(Object.keys(VIEWS).sort());
     });
 
     test('a desktop, at its worst, is inside the budget', () => {

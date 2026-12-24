@@ -63,7 +63,7 @@ describe('what an address asks for', () => {
         expect(Q.qaOptions('', C)).toEqual(Q.NO_QA);
         expect(Q.qaOptions('?utm_source=x&proof=&yaw=abc&fuel=lots', C)).toEqual(Q.NO_QA);
         expect(Q.NO_QA).toEqual({
-            proof: null, yaw: null, pitch: null, fuel: null, brightness: null,
+            proof: null, figure: null, walk: false, yaw: null, pitch: null, fuel: null, brightness: null,
             torch: true, fill: true, shadows: true, stats: false, board: false, listen: null, seed: null, lesson: true,
             level: null, clock: null,
             // Everything a visitor can do about them is on, and no ending
@@ -97,10 +97,20 @@ describe('what an address asks for', () => {
         }
     });
 
+    test('one of the three figures to choose between, by its number (2026-12-24)', () => {
+        expect([1, 2, 3].map((n) => Q.qaOptions(`?figure=${n}`, C).figure)).toEqual([0, 1, 2]);
+        for (const bad of ['0', '4', '1.5', 'two', '']) expect(Q.qaOptions(`?figure=${bad}`, C).figure).toBe(null);
+    });
+
+    test('the walking prototype, by its name alone (2026-12-24)', () => {
+        expect(Q.qaOptions('?walk', C).walk).toBe(true);
+        expect(Q.qaOptions('?walk&seed=4', C)).toMatchObject({ walk: true, seed: 4 });
+    });
+
     test('the view, the fire and the switches', () => {
         const asked = Q.qaOptions('?proof=2&yaw=-75&pitch=12&fuel=0.3&torch=off&fill=off&shadows=off&brightness=1.5&stats&board&listen=headphones&seed=47&lesson=off', C);
         expect(asked).toEqual({
-            proof: 1, yaw: -75, pitch: 12, fuel: 0.3, brightness: 1.5, torch: false, fill: false, shadows: false,
+            proof: 1, figure: null, walk: false, yaw: -75, pitch: 12, fuel: 0.3, brightness: 1.5, torch: false, fill: false, shadows: false,
             stats: true, board: true, listen: 'headphones', seed: 47, lesson: false, level: null, clock: null,
             play: Q.NO_QA.play, ending: null, hold: false, act: null, flare: false, flash: false, scare: null,
             scenery: Q.NO_QA.scenery, arm: null

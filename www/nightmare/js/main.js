@@ -115,7 +115,7 @@ import { createCampView } from './campview.min.js';
 import { createEmberView } from './emberview.min.js';
 import { createAirView } from './airview.min.js';
 import { createLook, wrapYaw } from './look.min.js';
-import { isQaHost, qaOptions, stageProof, playFor, NO_QA, fpsOf, statsLines } from './qa.min.js';
+import { isQaHost, qaOptions, stageProof, clearTurn, playFor, NO_QA, fpsOf, statsLines } from './qa.min.js';
 import { lightFrom, figureLightWith, figureShineWith, figurePlace } from './light.min.js';
 import { standOf } from './carving.min.js';
 import { createBrandView } from './brandview.min.js';
@@ -266,6 +266,9 @@ let store = null;
 // or a proof's.
 let staged = null;
 let stats = null;
+// The walking prototype (`?walk`, walkplay.js), which has the whole frame
+// while it is on. Null for the game, and for every visitor.
+let walk = null;
 let audio = null;
 // The night under way, and what follows it.
 let night = null;
@@ -316,6 +319,7 @@ function updateLoadingStatus(message, progress) {
 /** Whether the view is the visitor's to turn: not behind a card. In the
  *  morning it still is, so they can look at what is standing in the camp. */
 function viewIsLive() {
+    if (walk) return walk.live();
     return state.phase === 'playing' || state.phase === 'looking' || (state.phase === 'ending' && Boolean(state.result) && state.result.won);
 }
 
@@ -2318,12 +2322,36 @@ async function installSoundBoard() {
     });
 }
 
+/**
+ * Three figures to choose between (`?figure=1`, `2` or `3`, stranger.js),
+ * each far off, close, and face to face, in the camp as it is lit in a
+ * night. Fetched only when asked for, so no visitor ever downloads it.
+ */
+async function installFigures() {
+    const { createStrangerView, installStrangerPanel, NAMES, LOOKS } = await import('./strangerview.min.js');
+    const { bearing, fuel } = rules.qa.figure;
+    const clear = bearing * DEG + clearTurn(bearing * DEG, LOOKS[0].range, woods, rules, { yaw: bearing * DEG, pitch: 0 });
+    const strangers = createStrangerView(stage.scene, rules, { bearing: clear });
+    const show = (kind, name) => {
+        staged = { ...stageProof(rules.qa.home, woods, rules, qa), fuel: qa.fuel === null ? fuel : qa.fuel, ...strangers.show(kind, name) };
+        applyFrame(staged);
+    };
+    const kind = NAMES[qa.figure];
+    show(kind, LOOKS[0].name);
+    installStrangerPanel({ doc: document, kind, look: LOOKS[0].name, onPick: show });
+}
+
 // ---- The frame ------------------------------------------------------------------
 
 /** One frame: the view turns, the night goes on, the fire shimmers, the
  *  air drifts. */
 export function frame(delta) {
     state.seconds += delta;
+    if (walk) {
+        walk.frame(delta);
+        if (stats) updateStats(delta);
+        return;
+    }
     look.update(delta);
     // With one of them in the visitor's face the view is on it, and stays.
     if (state.face && state.face.aim) look.set(state.face.aim.yaw, state.face.aim.pitch);
@@ -2482,6 +2510,10 @@ async function init() {
     rules = playFor(coverFor(CONFIG, state.shadows), qa);
     // A flare held for a look does not burn down.
     if (qa.flare) rules = { ...rules, flare: { ...rules.flare, burn: Infinity } };
+    // THE WALKING PROTOTYPE (2026-12-24): standing up, in more trees.
+    // Fetched only for a local address that asks.
+    const walking = qa.walk ? await import('./walkplay.min.js') : null;
+    if (walking) rules = walking.walkRules(rules);
     state.nextSeed = freshSeed();
     for (const id of ['welcome-home-link', 'pause-home-link', 'end-home-link']) {
         if (el[id]) el[id].setAttribute('href', CONFIG.site.home.path);
@@ -2544,16 +2576,18 @@ async function init() {
         onLock: (locked) => {
             if (locked) state.wasLocked = true;
             // Escape let the mouse go: that is a pause.
+            else if (walk) walk.unlocked();
             else if (state.phase === 'playing') setPaused(true);
         },
-        relock: !state.mobile
+        relock: !state.mobile,
+        letters: !walking
     });
     applySettings();
     refreshWelcome();
     // A frame held for a capture, the sound board's camp, or the welcome.
-    const held = qa.proof !== null || qa.board;
+    const held = qa.proof !== null || qa.board || qa.figure !== null || qa.walk;
     if (qa.proof !== null) staged = stageProof(rules.qa.proof[qa.proof], woods, rules, qa);
-    else if (qa.board) staged = stageProof(rules.qa.home, woods, rules, qa);
+    else if (qa.board || qa.figure !== null || qa.walk) staged = stageProof(rules.qa.home, woods, rules, qa);
     else staged = welcomeFrame();
     applyFrame(staged);
 
@@ -2570,6 +2604,7 @@ async function init() {
     // A tab nobody is looking at makes no sound, and its night waits.
     document.addEventListener('visibilitychange', () => {
         if (tabHidden() && state.phase === 'playing') setPaused(true);
+        if (tabHidden() && walk) walk.hide();
         // A video cannot be made of a page nobody is drawing.
         if (tabHidden() && state.clip) stopClip(rules.words.share.stopped);
         syncSilence();
@@ -2622,6 +2657,14 @@ async function init() {
         else if (state.phase === 'paused' && state.card === 'pause' && state.seconds - state.pausedAt > 0.3) setPaused(false);
     }, { signal });
 
+    if (qa.figure !== null) await installFigures();
+    if (walking) {
+        walk = walking.installWalk({
+            doc: document, stage, woods, woodsView, fireView, emberView, air, audio, hud, look, rules, el,
+            settings: () => state.settings, mobile: state.mobile, still: state.still, seed: qa.seed === null ? state.nextSeed : qa.seed, signal
+        });
+        walk.warm();
+    }
     // One frame's worth of everything in place, with a figure standing, so
     // the shaders warmed below are the ones the night draws and the first
     // of them does not arrive with a hitch.
@@ -2645,6 +2688,7 @@ async function init() {
     if (held) {
         state.phase = 'looking';
         showCard(null);
+        if (walk) walk.open();
     } else {
         state.phase = 'welcome';
         showCard('welcome');
@@ -2755,7 +2799,8 @@ export function getState() {
         sway: woodsView ? { swing: woodsView.sway.swing, lean: woodsView.sway.lean } : null,
         trunks: woods ? woods.trunks.length : 0,
         treeTriangles: woodsView ? woodsView.triangles : 0,
-        figures: watchers ? watchers.count() : 0
+        figures: watchers ? watchers.count() : 0,
+        walk: walk ? walk.state() : null
     };
 }
 
@@ -2764,6 +2809,7 @@ function dispose() {
     if (stage && stage.renderer && stage.renderer.setAnimationLoop) stage.renderer.setAnimationLoop(null);
     if (cleanupController) cleanupController.abort();
     cleanupController = null;
+    walk = null;
     if (checkTimer !== null) clearTimeout(checkTimer);
     checkTimer = null;
     stats = null;

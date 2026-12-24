@@ -292,6 +292,134 @@ describe('main.js, booted without a browser', () => {
 
     // ---- The sound (N2) -----------------------------------------------------
 
+    test('THREE FIGURES TO CHOOSE BETWEEN, on a local address: a panel, nothing over the camp, and a press or a key goes between them (2026-12-24)', async () => {
+        await boot({ hostname: 'localhost', search: '?figure=2' });
+        // (Fetched and cut as the page starts, so it takes a real moment.)
+        for (let i = 0; i < 400 && main.getState().phase === 'loading'; i++) await new Promise((go) => { setImmediate(go); });
+        const panel = () => dom.documentStub.body.children.find((node) => node.id === 'stranger-panel') || null;
+        const buttons = () => panel().children.flatMap((line) => line.children);
+        const chosen = () => buttons().filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent);
+        expect(main.getState().phase).toBe('looking');
+        expect(dom.el('welcome-card').classList.contains('hidden')).toBe(true);
+        expect(buttons()).toHaveLength(6);
+        expect(chosen()).toEqual(['2. The smile', 'Far']);
+        const far = main.getState().frame.dim;
+        // The space bar brings it nearer, and by the last look the
+        // flashlight has been turned well down.
+        key('keydown', 'Space');
+        key('keydown', 'Space');
+        expect(chosen()).toEqual(['2. The smile', 'Face to face']);
+        expect(main.getState().frame.dim).toBeLessThan(far / 2);
+        buttons().find((b) => b.textContent === 'Far').click();
+        expect(chosen()).toEqual(['2. The smile', 'Far']);
+        tick(3);
+    }, 60000);
+
+    /** Boot the walking prototype, which takes a real moment to make. */
+    async function bootWalk(options = {}) {
+        await boot({ hostname: 'localhost', search: '?walk&seed=2', ...options });
+        for (let i = 0; i < 800 && main.getState().phase === 'loading'; i++) await new Promise((go) => { setImmediate(go); });
+        expect(main.getState().phase).toBe('looking');
+        const card = dom.documentStub.body.children.find((node) => node.id === 'walk-card');
+        const buttons = [];
+        const walkIn = (node) => { for (const child of node.children || []) { if (child.tagName === 'BUTTON') buttons.push(child); walkIn(child); } };
+        walkIn(card);
+        return { card, press: (words) => buttons.find((b) => b.textContent === words).click(), walk: () => main.getState().walk };
+    }
+
+    test('THE WALKING PROTOTYPE, on a local address: a card, then W walks, Escape stops it, and it goes on (2026-12-24)', async () => {
+        const { card, press, walk } = await bootWalk();
+        expect(card.getAttribute('aria-modal')).toBe('true');
+        expect(card.classList.contains('hidden')).toBe(false);
+        expect(walk()).toMatchObject({ phase: 'card', her: 'away', lit: false });
+        // Nothing moves, and nothing is heard, behind the card.
+        key('keydown', 'KeyW');
+        const start = walk().me;
+        tick(30, 1 / 30);
+        expect(walk().me).toEqual(start);
+        key('keyup', 'KeyW');
+        expect(dom.audio.contexts).toHaveLength(0);
+        press('Begin');
+        expect(dom.audio.contexts).toHaveLength(1);
+        expect(walk().phase).toBe('playing');
+        expect(card.classList.contains('hidden')).toBe(true);
+        expect(dom.el('night-hud').classList.contains('hidden')).toBe(false);
+        const yaw = main.getState().view.yaw;
+        key('keydown', 'KeyW');
+        tick(60, 1 / 30);
+        const { me, prompt } = walk();
+        // (And nothing in the camp is in the way of the first of it.)
+        expect(Math.hypot(me.x - start.x, me.z - start.z)).toBeGreaterThan(2);
+        expect(prompt).toMatch(/^Walk with W, A, S and D/);
+        // W walks, and does not tip the view as it does at the fire.
+        expect(main.getState().view.pitch).toBe(0);
+        // The arrows still turn it.
+        key('keyup', 'KeyW');
+        key('keydown', 'ArrowRight');
+        tick(15, 1 / 30);
+        key('keyup', 'ArrowRight');
+        expect(main.getState().view.yaw).toBeGreaterThan(yaw);
+        key('keydown', 'Escape');
+        expect(walk().phase).toBe('paused');
+        const was = walk();
+        tick(30, 1 / 30);
+        expect(walk().time).toBe(was.time);
+        press('Resume');
+        tick(3, 1 / 30);
+        expect(walk().time).toBeGreaterThan(was.time);
+    }, 60000);
+
+    test('and standing about in the dark out there ends one way, with a card and another go', async () => {
+        const { card, press, walk } = await bootWalk();
+        press('Begin');
+        key('keydown', 'KeyW');
+        for (let i = 0; i < 1800 && walk().phase === 'playing'; i++) {
+            if (Math.hypot(walk().me.x, walk().me.z) > 13) key('keyup', 'KeyW');
+            tick(1, 1 / 20);
+        }
+        expect(walk().walk).toBe('caught');
+        expect(walk().phase).toBe('ending');
+        tick(80, 1 / 20);
+        expect(walk().phase).toBe('over');
+        expect(card.classList.contains('hidden')).toBe(false);
+        expect(dom.el('veil').classList.contains('is-down')).toBe(true);
+        press('Try again');
+        expect(walk()).toMatchObject({ phase: 'playing', walk: 'walking', time: 0, her: 'away' });
+        expect(dom.el('veil').classList.contains('is-down')).toBe(false);
+    }, 60000);
+
+    test('on a phone one button walks, and at the lantern the same one lights it', async () => {
+        const { press, walk } = await bootWalk({ touch: true });
+        press('Begin');
+        const act = dom.el('act-btn');
+        tick(1, 1 / 30);
+        expect(act.textContent).toBe('Walk');
+        expect(walk().prompt).toMatch(/^Hold Walk/);
+        const start = walk().me;
+        fire(act, 'pointerdown', { pointerId: 1, button: 0, pointerType: 'touch' });
+        tick(45, 1 / 30);
+        const { me } = walk();
+        expect(Math.hypot(me.x - start.x, me.z - start.z)).toBeGreaterThan(1.5);
+        fire(act, 'pointerup', { pointerId: 1, button: 0, pointerType: 'touch' });
+        tick(20, 1 / 30);
+        const rest = walk().me;
+        tick(20, 1 / 30);
+        expect(Math.hypot(walk().me.x - rest.x, walk().me.z - rest.z)).toBeLessThan(0.02);
+    }, 60000);
+
+    test('nobody else is given it', async () => {
+        await boot({ search: '?walk' });
+        expect(main.getState().walk).toBe(null);
+        expect(main.getState().phase).toBe('welcome');
+        expect(dom.documentStub.body.children.some((node) => node.id === 'walk-card')).toBe(false);
+    });
+
+    test('and a visitor to the site who asks for one has the welcome card, as anybody does', async () => {
+        await boot({ search: '?figure=2' });
+        expect(main.getState().phase).toBe('welcome');
+        expect(dom.documentStub.body.children.some((node) => node.id === 'stranger-panel')).toBe(false);
+    });
+
     test('A VISITOR HEARS NOTHING UNTIL THEY BEGIN: no audio context behind the card, and none at all for a night begun with the sound off', async () => {
         await boot({ search: '?board&listen=headphones' });
         key('keydown', 'ArrowRight');

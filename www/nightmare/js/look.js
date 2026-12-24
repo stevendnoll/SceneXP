@@ -268,11 +268,12 @@ export function turnShare(t, seconds) {
  * `lens.zoom`), without which the view has no zoom at all. `still` makes a
  * look behind a cut, and a zoom one too. `onLockError` is told when the browser refuses the
  * mouse. `relock` asks for the mouse again on a click of the canvas while
- * the view is live without it.
+ * the view is live without it. `letters` off leaves W, A, S and D to
+ * somebody else (the walk, walkplay.js), and the arrows still turn the view.
  */
 export function createLook({
     canvas, actButton = null, pressButtons = {}, sight = null, seat, aim, signal, still = false,
-    isActive = () => true, onLock = () => {}, onLockError = () => {}, relock = false,
+    isActive = () => true, onLock = () => {}, onLockError = () => {}, relock = false, letters = true,
     doc = document, win = window
 } = {}) {
     const state = { yaw: 0, pitch: 0, act: false, locked: false, turning: false, zoom: 1, zoomNow: 1, panning: 0 };
@@ -345,7 +346,7 @@ export function createLook({
             state.zoom = nextStop(state.zoom, way, sight);
             return;
         }
-        const key = keyOf(event.code);
+        const key = letters || !/^Key/.test(event.code) ? keyOf(event.code) : null;
         // A HELD KEY NEVER PRESSES A BUTTON (Ember Titans' accessibility
         // sweep). Holding Space, a visitor may still be holding it when a
         // card comes up and its button takes the focus. A browser presses a

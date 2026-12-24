@@ -2834,6 +2834,9 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     // by as much as its first figure was moved.
     qa: {
         home: { yaw: 0, pitch: -8, fuel: 0.85, figures: [] },
+        // Where the three figures to choose between stand (`?figure=`), in
+        // degrees round from the fire, and how high the fire is.
+        figure: { bearing: 34, fuel: 0.45 },
         // THE BRIGHTNESS CHECK (PRD 10.1): night, no fire, no flashlight,
         // looking up into the bare trees against the sky. THE TREES, AND NOT
         // A FIGURE, which is what the plan said: measured in a still, a

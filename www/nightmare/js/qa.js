@@ -22,6 +22,17 @@
  *   ?stats            a readout of the frame rate and what is drawn, for
  *                     the first reading on a phone
  *
+ * AND THREE FIGURES TO CHOOSE BETWEEN (2026-12-24, stranger.js):
+ *
+ *   ?figure=1..3      a nearly human figure in place of the carved ones,
+ *                     with a panel to go between the three of them and to
+ *                     see each from far off, close, and face to face
+ *
+ * AND THE WALKING PROTOTYPE (2026-12-24, walk.js):
+ *
+ *   ?walk             get up from the fire, light one lantern out in the
+ *                     trees, and come back. `&seed=` is where she stands
+ *
  * AND THE LISTEN PROOF'S (TASKS N2):
  *
  *   ?board            the sound board (board.js), fetched only when asked
@@ -141,7 +152,7 @@ export function isQaHost(location = (typeof window !== 'undefined' ? window.loca
 /** Nothing asked for: the page as a visitor gets it. `proof` is an index
  *  into the config's frames, or null. Angles are degrees, or null. */
 export const NO_QA = Object.freeze({
-    proof: null, yaw: null, pitch: null, fuel: null, brightness: null,
+    proof: null, figure: null, walk: false, yaw: null, pitch: null, fuel: null, brightness: null,
     torch: true, fill: true, shadows: true, stats: false, board: false, listen: null,
     // The night's seed, and whether the lesson is given (TASKS N3).
     seed: null, lesson: true,
@@ -225,6 +236,9 @@ export function qaOptions(search, config) {
     const out = { ...NO_QA };
     const proof = numberOf(params.get('proof'));
     if (proof !== null && Number.isInteger(proof) && proof >= 1 && proof <= config.qa.proof.length) out.proof = proof - 1;
+    const figure = numberOf(params.get('figure'));
+    if (figure === 1 || figure === 2 || figure === 3) out.figure = figure - 1;
+    out.walk = params.has('walk');
     const yaw = numberOf(params.get('yaw'));
     if (yaw !== null) out.yaw = Math.max(-360, Math.min(360, yaw));
     const pitch = numberOf(params.get('pitch'));

@@ -104,7 +104,7 @@ export function fillReverb(channels, rate, R, seconds, rng = Math.random) {
  * the smaller caps and the shorter echo. `win` and `nav` are the window
  * and navigator, read when a way to listen is first chosen.
  *
- * Returns { mode, isOn, setMode, wake, play, bed, listen, setVolume,
+ * Returns { mode, isOn, setMode, wake, play, bed, listen, moveFire, setVolume,
  * silence, cut, tape, isTaping, hears, state, dispose }.
  */
 export function createAudio(S, {
@@ -831,6 +831,19 @@ export function createAudio(S, {
             if (bedParts && bedParts.fire.kind === 'stereo') {
                 glide(bedParts.fire.place.pan, earOf(fire, { ...ear, yaw }, S).pan, 0.03);
             }
+            return true;
+        },
+
+        /** The fire is somewhere else from the ear now ([x, y, z]): the
+         *  visitor has walked (walkplay.js). Told only when it has moved
+         *  enough to hear. */
+        moveFire(at) {
+            if (Math.hypot(at[0] - fire[0], at[1] - fire[1], at[2] - fire[2]) < 0.15) return false;
+            fire = [at[0], at[1], at[2]];
+            if (!ctx || !bedParts) return true;
+            const F = bedParts.fire;
+            if (F.kind === 'placed') setThree(F.place, ['positionX', 'positionY', 'positionZ'], fire, 'setPosition');
+            else if (F.kind === 'stereo') glide(F.place.pan, earOf(fire, { ...ear, yaw: facing ? facing.yaw : 0 }, S).pan, 0.05);
             return true;
         },
 

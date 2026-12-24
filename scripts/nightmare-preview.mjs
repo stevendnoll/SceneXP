@@ -90,6 +90,14 @@
  *                    it has; and on a phone held upright, where the top row
  *                    is the frame's own zoom and the bottom row the fitted
  *                    one (the one whose head hangs was off both sides)
+ *   stranger-1.png   three nearly human figures to choose between
+ *   stranger-2.png   (2026-12-24, stranger.js, `?figure=`): each far off,
+ *   stranger-3.png   close, and face to face. `KIND=2` draws only that one
+ *   walk.png         the walking prototype (2026-12-24, walk.js, `?walk`), as
+ *                    it goes: from the fire, into the trees, the first sight
+ *                    of her, nearer, turning round, the lantern, her in its
+ *                    light, the flashlight out, and caught. MOMENT=2,4 draws
+ *                    only those (from 0), and SHEET= names the file
  *   burn.png         what a visitor does about them now (2026-12-20,
  *                    evening): one of them inside the flashlight's reach
  *                    in the beam as it is and as a hold draws it in, on
@@ -140,7 +148,7 @@ const { createCampView } = await import('../www/nightmare/js/campview.js');
 const { createEmberView } = await import('../www/nightmare/js/emberview.js');
 const { createAirView } = await import('../www/nightmare/js/airview.js');
 const { poseOf, POSES } = await import('../www/nightmare/js/carving.js');
-const { stageProof, NO_QA } = await import('../www/nightmare/js/qa.js');
+const { stageProof, clearTurn, NO_QA } = await import('../www/nightmare/js/qa.js');
 const { createPerson } = await import('../www/shared/js/people-1.0.0.js');
 const WX = await import('../www/nightmare/js/weather.js');
 const { glimpseFrame, faceFrame, struggleFrame } = await import('../www/nightmare/js/finale.js');
@@ -420,6 +428,105 @@ async function drawFigure() {
     }
     const file = await writeSheet('figure.png', cells, CELL.w, CELL.h, names.length);
     console.log(`figure: rows 1 and 2 are ${names.join(', ')} from in front and from three quarters. Row 3: a step, three more cuts, then beside a person and beside the mannequin -> ${file}`);
+}
+
+// ---- stranger-1.png, stranger-2.png, stranger-3.png -------------------------------
+
+/** The three to choose between, as `?figure=` shows them. */
+async function drawStrangers(world) {
+    const { createStrangerView, LOOKS } = await import('../www/nightmare/js/strangerview.js');
+    const { NAMES } = await import('../www/nightmare/js/stranger.js');
+    const Q = C.qa.figure;
+    const bearing = Q.bearing * DEG + clearTurn(Q.bearing * DEG, LOOKS[0].range, world.woods, C, { yaw: Q.bearing * DEG, pitch: 0 });
+    const strangers = createStrangerView(world.built.scene, C, { bearing });
+    const height = Number(process.env.TALL) || 450;
+    const w = Math.round(height * WIDE);
+    for (const [i, kind] of NAMES.entries()) {
+        if (process.env.KIND && Number(process.env.KIND) !== i + 1) continue;
+        const cells = LOOKS.map((look) => shoot(world, { ...frameOf(world, 'home'), fuel: Q.fuel, ...strangers.show(kind, look.name) }, w, height));
+        const file = await writeSheet(`stranger-${i + 1}.png`, cells, w, height, LOOKS.length);
+        console.log(`stranger ${i + 1}, ${kind}: ${LOOKS.map((look) => look.name).join(', ')}, ${strangers.triangles(kind)} triangles -> ${file}`);
+    }
+    world.built.scene.remove(strangers.group);
+}
+
+// ---- walk.png ----------------------------------------------------------------------
+
+/** The walking prototype, moment by moment, staged by its own rules. */
+async function drawWalk() {
+    const K = await import('../www/nightmare/js/walk.js');
+    const { createWalkView } = await import('../www/nightmare/js/walkview.js');
+    const { beamOnto } = await import('../www/nightmare/js/finale.js');
+    const R = K.walkRules(C);
+    const built = buildScene(R, { aspect: WIDE });
+    built.sky.visible = false;
+    const woods = W.buildWoods(R.woods, R.camp);
+    createWoodsView(built.scene, R, woods);
+    const fire = createFireView(built.scene, R);
+    createCampView(built.scene, R, woods);
+    const view = createWalkView(built.scene);
+    const h = Number(process.env.TALL) || 420;
+    const w = Math.round(h * WIDE);
+    const L = K.lanternSpot(woods);
+    const back = Math.atan2(-L.x, L.z - R.fire.at.z);
+    /** `me` a share of the way to the lantern, and her `gap` meters off, `off`
+     *  radians to one side of the view. */
+    const moment = ({ share, at = null, yaw, pitch = 0, gap = null, off = 0, look = 0, lit = false, progress = 0, torch = true, caught = false }) => {
+        const walk = K.createWalk(woods, R, { seed: 1 });
+        Object.assign(walk.me, at || { x: L.x * share, z: L.z * share }, { yaw, pitch });
+        Object.assign(walk.lantern, { lit, level: lit ? 1 : 0, progress });
+        if (gap !== null) {
+            const x = walk.me.x + Math.sin(yaw + off) * gap;
+            const z = walk.me.z - Math.cos(yaw + off) * gap;
+            Object.assign(walk.her, { mode: 'coming', x, z, yaw: Math.atan2(walk.me.x - x, z - walk.me.z), look });
+        }
+        walk.torch.on = torch;
+        // The flashlight as it settles for what is in front of it.
+        const settled = { ...walk, her: { ...walk.her }, me: { ...walk.me }, lantern: { ...walk.lantern }, events: [] };
+        if (torch) for (let i = 0; i < 40; i++) K.stepWalk(settled, { yaw, pitch }, {}, 0.001 + 0.03 * (gap === null ? 1 : 0));
+        const dim = Math.max(K.WALK.dim.least, Math.min(1, ((gap === null ? 99 : gap - 0.15) / K.WALK.dim.far) ** K.WALK.dim.curve));
+        walk.torch.share = gap === null ? settled.torch.share : Math.min(dim, 1);
+        const lamps = view.show(walk, 2);
+        let aim = { yaw, pitch };
+        built.setSway(null);
+        if (caught) {
+            aim = view.confront(walk);
+            walk.torch.share = 0.13;
+            built.setSway(beamOnto(0.46, R));
+        }
+        built.setFire(K.WALK.fuel, { dip: 0 });
+        fire.update(0, K.WALK.fuel, { still: true, gust: 0, drawn: 0 });
+        built.setTorch(torch, walk.torch.share);
+        built.setBrands(lamps);
+        const camera = built.camera;
+        camera.aspect = w / h;
+        camera.fov = fovFor(w / h, R.lens);
+        camera.updateProjectionMatrix();
+        aimCamera(camera, aim.yaw, aim.pitch);
+        camera.position.set(walk.me.x, R.seat.eyeHeight, walk.me.z);
+        for (const far of [built.stars, built.horizon.group]) far.position.set(walk.me.x, R.seat.eyeHeight, walk.me.z);
+        built.scene.updateMatrixWorld(true);
+        return render(built.scene, camera, w, h, {
+            bg: skyOf(built, camera), lights: lightsOf(built), ambient: ambientOf(built),
+            fade: { near: built.fade.near, far: built.fade.far, eye: camera.position.toArray() }, instances: true
+        });
+    };
+    const out = L.bearing;
+    const MOMENTS = [
+        ['from the fire', { at: K.WALK.start, yaw: out * 0.22 }],
+        ['into the trees', { share: 0.4, yaw: out }],
+        ['first sight', { share: 0.4, yaw: out - 0.3, gap: 11, look: 0 }],
+        ['nearer', { share: 0.55, yaw: out + 2.6, gap: 5, look: 1 }],
+        ['turning round', { share: 0.7, yaw: back + 0.3, pitch: -0.04, gap: 2, look: 2 }],
+        ['the lantern', { at: { x: L.x - Math.sin(out) * 1.4, z: L.z + Math.cos(out) * 1.4 }, yaw: out, pitch: -0.12, progress: 0.4 }],
+        ['in its light', { at: { x: L.x - Math.sin(out) * 1.4, z: L.z + Math.cos(out) * 1.4 }, yaw: back, gap: 3.4, look: 1, lit: true }],
+        ['the light out', { share: 0.6, yaw: back, gap: 4, look: 1, torch: false }],
+        ['caught', { share: 0.5, yaw: back, gap: 1, look: 2, caught: true }]
+    ];
+    const only = process.env.MOMENT ? process.env.MOMENT.split(',').map(Number) : MOMENTS.map((_, i) => i);
+    const cells = only.map((i) => moment(MOMENTS[i][1]));
+    const file = await writeSheet(process.env.SHEET || 'walk.png', cells, w, h, Math.min(3, cells.length));
+    console.log(`walk: ${only.map((i) => MOMENTS[i][0]).join(', ')} -> ${file}`);
 }
 
 // ---- proof-wide.png, proof-tall.png -----------------------------------------------
@@ -1260,6 +1367,8 @@ if (want('proof')) {
     await drawProof(world, 'tall', TALL, 520, 8);
 }
 if (want('camp')) await drawCamp(world);
+if (want('stranger')) await drawStrangers(world);
+if (want('walk')) await drawWalk();
 if (want('nearer')) await drawNearer(world);
 if (want('close')) await drawClose(world);
 if (want('found')) await drawFound(world);

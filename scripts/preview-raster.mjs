@@ -153,7 +153,23 @@ export function clipNear(corners, near) {
  * material's own `emissive` (times its `emissiveIntensity`) as three adds
  * it, an unlit one is its own color, the result is encoded to sRGB with no
  * tone mapping, and a material with `visible` off is not drawn.
+ *
+ * AND A HIGHLIGHT (2026-12-24, for wet skin and wet hair): a
+ * MeshStandardMaterial with a `roughness` has three's own added to it (GGX,
+ * four hundredths of the light straight on), for no metal and no
+ * environment. Every other material is as it was.
  */
+const shineOf = (n, toward, look, rough) => {
+    const half = norm([toward[0] + look[0], toward[1] + look[1], toward[2] + look[2]]);
+    const nl = Math.max(0, dot(n, toward));
+    const nv = Math.max(1e-4, dot(n, look));
+    const nh = Math.max(0, dot(n, half));
+    const a2 = Math.max(0.0525, rough) ** 4;
+    const spread = a2 / (Math.PI * (nh * nh * (a2 - 1) + 1) ** 2);
+    const seen = 0.5 / (nl * Math.sqrt(a2 + (1 - a2) * nv * nv) + nv * Math.sqrt(a2 + (1 - a2) * nl * nl) + 1e-6);
+    const edge = 0.04 + 0.96 * (1 - Math.max(0, dot(look, half))) ** 5;
+    return spread * seen * edge;
+};
 const toLinear = (c) => {
     const v = Math.max(0, Math.min(1, c / 255));
     return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
@@ -373,6 +389,7 @@ export function render(object, camera, w, h, {
                     glow: mat && mat.emissive && !mat.isMeshBasicMaterial
                         ? [mat.emissive.r, mat.emissive.g, mat.emissive.b].map((c) => c * (mat.emissiveIntensity === undefined ? 1 : mat.emissiveIntensity))
                         : null,
+                    shine: mat && mat.isMeshStandardMaterial ? mat.roughness : null,
                     depthWrite: !mat || mat.depthWrite !== false, blend: Boolean(mat && mat.transparent),
                     shadowTest: mesh.customDepthMaterial ? mesh.customDepthMaterial.alphaTest || 0 : null,
                     sample, uvs: sample ? piece.map((c) => c.uv) : null,
@@ -443,6 +460,9 @@ export function render(object, camera, w, h, {
         if (tri.unlit) out = albedo.map(toScreen8);
         else {
             const e = [0, 0, 0];
+            const wet = [0, 0, 0];
+            const from = camera.matrixWorld.elements;
+            const look = tri.shine === null ? null : norm([from[12] - p[0], from[13] - p[1], from[14] - p[2]]);
             if (ambient) {
                 const k = 0.5 + 0.5 * n[1];
                 for (let ch = 0; ch < 3; ch++) e[ch] += ambient.ground[ch] + (ambient.sky[ch] - ambient.ground[ch]) * k;
@@ -462,9 +482,13 @@ export function render(object, camera, w, h, {
                 if (facing <= 0) continue;
                 const shaded = cast.get(L);
                 if (shaded && shaded(p, n)) continue;
-                for (let ch = 0; ch < 3; ch++) e[ch] += L.color[ch] * reach * facing;
+                const sheen = look ? shineOf(n, toward, look, tri.shine) : 0;
+                for (let ch = 0; ch < 3; ch++) {
+                    e[ch] += L.color[ch] * reach * facing;
+                    wet[ch] += L.color[ch] * reach * facing * sheen;
+                }
             }
-            out = albedo.map((c, ch) => toScreen8(c * e[ch] / Math.PI + (tri.glow ? tri.glow[ch] : 0)));
+            out = albedo.map((c, ch) => toScreen8(c * e[ch] / Math.PI + wet[ch] + (tri.glow ? tri.glow[ch] : 0)));
         }
         if (fade && tri.fades) {
             const k = 1 - smoothstep(fade.near, fade.far, Math.hypot(p[0] - fade.eye[0], p[1] - fade.eye[1], p[2] - fade.eye[2]));
