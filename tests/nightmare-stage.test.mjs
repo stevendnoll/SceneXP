@@ -16,11 +16,12 @@ import { loadRealThree } from './helpers/real-three.mjs';
 
 const { NIGHTMARE_CONFIG: C } = await import('../www/nightmare/js/config.js');
 const L = await import('../www/nightmare/js/light.js');
+const K = await import('../www/nightmare/js/carving.js');
 const S = await import('../www/nightmare/js/stage.js');
 const W = await import('../www/nightmare/js/woods.js');
 const WV = await import('../www/nightmare/js/woodsview.js');
 const FV = await import('../www/nightmare/js/fireview.js');
-const { createWatcherView, facingOf, eyeWidth } = await import('../www/nightmare/js/watcherview.js');
+const { createWatcherView, facingOf, eyeWidth, lurchAt } = await import('../www/nightmare/js/watcherview.js');
 const HV = await import('../www/nightmare/js/handview.js');
 const FR = await import('../www/nightmare/js/fire.js');
 const { createEmberView } = await import('../www/nightmare/js/emberview.js');
@@ -858,6 +859,295 @@ describe('WHAT A VISITOR CAN DO ABOUT THEM, IN THE SCENE (2026-12-13)', () => {
         built.scene.updateMatrixWorld(true);
         expect(new THREE.Vector3(0, 0, 1).transformDirection(mesh.matrixWorld).dot(outward)).toBeCloseTo(-1, 9);
         watchers.place([]);
+    });
+
+    // Steve, 2026-12-23: "the figures still aren't scary enough". What each
+    // of the six LOOKS like is in tests/nightmare-carving. Here it is drawn.
+    describe('HOW THEY ARE FOUND, DRAWN (2026-12-23)', () => {
+        const eyeAt = (view, index) => {
+            const matrix = new THREE.Matrix4();
+            view.eyes.getMatrixAt(index, matrix);
+            // (Read from the matrix itself: three will not take apart one
+            // that has no size, and an eye that is not there has none.)
+            const e = matrix.elements;
+            return { at: new THREE.Vector3(e[12], e[13], e[14]), wide: Math.hypot(e[0], e[1], e[2]) };
+        };
+        const LURCH = C.figure.shine.lurch;
+
+        test('A POSE CAN TURN THE WHOLE OF IT: one with its back to the seat is drawn turned that far, on top of facing the seat, and one going is turned again', () => {
+            const spot = W.pointAt(0.7, 12);
+            const facing = facingOf(spot.x, spot.z);
+            const turnOf = (pose, away = false) => {
+                watchers.place([{ ...spot, pose, leg: null, seed: 1009, away }]);
+                return watchers.group.children[0].rotation.y;
+            };
+            expect(turnOf('stand')).toBeCloseTo(facing, 12);
+            expect(turnOf('back')).toBeCloseTo(facing + K.yawIn('back'), 12);
+            expect(turnOf('over')).toBeCloseTo(facing + K.yawIn('over'), 12);
+            expect(turnOf('overRight')).toBeCloseTo(facing - K.yawIn('over'), 12);
+            expect(turnOf('cling')).toBeCloseTo(facing + Math.PI, 12);
+            expect(turnOf('stand', true)).toBeCloseTo(facing + Math.PI, 12);
+            // ITS FACE IS WHERE THE RULE OF LIGHT HAS ITS HEAD, whichever
+            // way it is turned: the carving and the rule turn together.
+            for (const pose of ['back', 'over', 'overRight', 'cling', 'stride']) {
+                watchers.place([{ ...spot, pose, leg: null, seed: 1009, size: 1.15 }]);
+                const mesh = watchers.group.children[0];
+                mesh.updateMatrixWorld(true);
+                const eyes = mesh.geometry.userData.eyes.map((eye) => new THREE.Vector3(...eye).applyMatrix4(mesh.matrixWorld));
+                const middle = eyes[0].clone().add(eyes[1]).multiplyScalar(0.5);
+                const head = L.figurePoints({ ...spot, pose, size: 1.15 }, C)[0];
+                expect(Math.hypot(middle.x - head.x, middle.z - head.z)).toBeLessThan(0.3);
+                expect(Math.abs(middle.y - head.y)).toBeLessThan(0.45);
+            }
+            watchers.place([]);
+        });
+
+        test('ONE UP A TREE is drawn that far up, and the rule of light has it there', () => {
+            const spot = W.pointAt(-1.2, 11);
+            const up = C.watch.climb.up;
+            watchers.place([{ ...spot, pose: 'cling', leg: null, seed: 1009, size: 1.15, up }, { ...spot, x: spot.x + 2, pose: 'stand', leg: null, seed: 1010 }]);
+            const [high, low] = watchers.group.children;
+            expect(high.position.toArray()).toEqual([spot.x, up, spot.z]);
+            expect(low.position.y).toBe(0);
+            high.updateMatrixWorld(true);
+            high.geometry.computeBoundingBox();
+            const box = high.geometry.boundingBox.clone().applyMatrix4(high.matrixWorld);
+            expect(box.min.y).toBeCloseTo(up, 6);
+            // Every place the rule measures on it is inside what is drawn.
+            for (const point of L.figurePoints({ ...spot, pose: 'cling', size: 1.15, up }, C)) {
+                expect(point.y).toBeGreaterThan(box.min.y - 0.05);
+                expect(point.y).toBeLessThan(box.max.y + 0.05);
+                expect(Math.hypot(point.x - spot.x, point.z - spot.z)).toBeLessThan(0.9);
+            }
+            // (Nothing is drawn under the ground for a number that is not a height.)
+            watchers.place([{ ...spot, pose: 'stand', leg: null, seed: 1009, up: -3 }]);
+            expect(watchers.group.children[0].position.y).toBe(0);
+            // And a face is still put where it is asked for, under it.
+            watchers.place([{ ...spot, pose: 'stand', leg: null, seed: 1009, y: -1.5 }]);
+            expect(watchers.group.children[0].position.y).toBe(-1.5);
+            watchers.place([]);
+        });
+
+        test('NO TWO ALIKE: each carving is a geometry of its own, cut once, and the one with half a head has one eye and one glint', () => {
+            const spot = W.pointAt(0.4, 8);
+            const geometryOf = (make) => {
+                watchers.place([{ ...spot, pose: 'stand', leg: null, seed: 1009, make }]);
+                return watchers.group.children[0].geometry;
+            };
+            const cut = C.figure.makes.map((make) => geometryOf(make));
+            expect(new Set(cut).size).toBe(C.figure.makes.length);
+            // The same one again is the same geometry, and one that says no
+            // make is the whole one's shape.
+            C.figure.makes.forEach((make, i) => expect(geometryOf(make)).toBe(cut[i]));
+            const whole = cut[C.figure.makes.indexOf('whole')];
+            const plain = geometryOf(undefined);
+            expect(Array.from(plain.attributes.position.array)).toEqual(Array.from(whole.attributes.position.array));
+            // None costs more to draw than the whole one.
+            for (const geometry of cut) expect(geometry.attributes.position.count).toBeLessThanOrEqual(whole.attributes.position.count);
+            // ONE EYE: the one it has is drawn, and the one it has not is nothing.
+            watchers.place([{ ...spot, pose: 'stand', leg: null, seed: 1009, make: 'split' }, { ...W.pointAt(1.4, 8), pose: 'stand', leg: null, seed: 1010, make: 'blank' }]);
+            expect(watchers.group.children[0].geometry.userData.eyes).toHaveLength(1);
+            watchers.setShine(1);
+            expect(eyeAt(watchers, 0).wide).toBeGreaterThan(0);
+            expect(eyeAt(watchers, 1).wide).toBe(0);
+            expect(watchers.eyesNow()[0][1]).toBeNull();
+            expect(watchers.eyesNow()[0][0]).toHaveLength(3);
+            // The one with no face has both of its eyes.
+            expect(eyeAt(watchers, 2).wide).toBeGreaterThan(0);
+            expect(eyeAt(watchers, 3).wide).toBeGreaterThan(0);
+            expect(watchers.eyesNow()[1].every((at) => at !== null)).toBe(true);
+            // A lone eye is drawn at its own size, not pinched to a pair's gap.
+            const lone = eyeAt(watchers, 0);
+            const off = lone.at.distanceTo(new THREE.Vector3(0, C.seat.eyeHeight, 0));
+            expect(lone.wide).toBeCloseTo(eyeWidth(off + C.figure.shine.ahead, Infinity, C.figure.shine), 6);
+            expect(lone.wide / off).toBeGreaterThan(C.figure.shine.least * 0.99);
+            // And the next one stood there has two again.
+            watchers.place([{ ...spot, pose: 'stand', leg: null, seed: 1009, make: 'whole' }]);
+            expect(eyeAt(watchers, 1).wide).toBeGreaterThan(0);
+            watchers.setShine(0);
+            watchers.place([]);
+        });
+
+        test('ONE THAT HAS NOT LOOKED ROUND HAS NO EYES TO SEE, whatever it is told to show, and they are there when its head comes round', () => {
+            const spots = [W.pointAt(0.4, 12), W.pointAt(-2.1, 12)];
+            watchers.place([{ ...spots[0], pose: 'back', leg: null, seed: 1009 }, { ...spots[1], pose: 'over', leg: null, seed: 1010 }]);
+            watchers.setShine(0.8);
+            expect(watchers.shining()).toEqual([0, 0.8]);
+            watchers.place([{ ...spots[0], pose: 'over', leg: null, seed: 1009 }, { ...spots[1], pose: 'back', leg: null, seed: 1010 }]);
+            watchers.glint([0.8, 0.8]);
+            expect(watchers.shining()).toEqual([0.8, 0]);
+            // Every pose that has its face to the seat has them.
+            for (const pose of Object.keys(K.POSES)) {
+                watchers.place([{ ...spots[0], pose, leg: null, seed: 1009 }]);
+                watchers.glint([0.5]);
+                expect(`${pose} ${watchers.shining()[0]}`).toBe(`${pose} ${K.seesIn(pose) ? 0.5 : 0}`);
+            }
+            watchers.setShine(0);
+            watchers.place([]);
+        });
+
+        test('HOW A PAIR OF EYES COMES ON (`lurchAt`): slow off the mark, fastest as it arrives, there at the end and no farther, with the weight coming down in the middle', () => {
+            const at = (t) => lurchAt(t, LURCH);
+            expect(at(0)).toEqual({ along: 0, dip: 0 });
+            expect(at(1).along).toBe(1);
+            expect(at(1).dip).toBeCloseTo(0, 12);
+            expect(at(-3)).toEqual(at(0));
+            expect(at(7).along).toBe(1);
+            let last = 0;
+            for (let t = 0.05; t <= 1.0001; t += 0.05) {
+                expect(at(t).along).toBeGreaterThan(last);
+                last = at(t).along;
+            }
+            // Behind a steady walk all the way, and quickest at the end.
+            expect(at(0.5).along).toBeLessThan(0.35);
+            expect(at(1).along - at(0.9).along).toBeGreaterThan((at(0.2).along - at(0.1).along) * 2);
+            expect(at(0.5).dip).toBeCloseTo(LURCH.dip, 12);
+            // IT IS QUICK AND IT IS SMALL: under a quarter of a second, and
+            // a dip a hand deep. A step is not a walk.
+            expect(LURCH.seconds).toBeLessThan(0.25);
+            expect(LURCH.dip).toBeLessThan(0.1);
+            // The reach is every step a night has, down from a tree
+            // included, and not a place across the woods.
+            expect(LURCH.reach).toBeGreaterThan(C.watch.climb.up + C.watch.step * 0.5);
+            expect(LURCH.reach).toBeLessThan(C.watch.from[0] / 3);
+        });
+
+        test('ITS EYES ARE SEEN TO COME: a step puts the body there at once and its eyes go from where they were, by who it is, AND STOP DEAD WHEN A LIGHT HAS IT', () => {
+            const scene = new THREE.Scene();
+            const view = createWatcherView(scene, C, { lurch: true });
+            expect(view.lurches).toBe(true);
+            expect(watchers.lurches).toBe(false);
+            expect(createWatcherView(new THREE.Scene(), C, { lurch: false }).lurches).toBe(false);
+            const pairOf = (list) => list.map((pair) => pair.map((at) => (at ? new THREE.Vector3(...at) : null)));
+            const from = W.pointAt(0.4, 8);
+            const to = W.pointAt(0.4, 8 - C.watch.step);
+            const one = (spot, pose = 'stride', id = 7) => ({ ...spot, id, pose, leg: null, seed: 1009, size: 1.15 });
+            view.place([one(from)]);
+            const began = pairOf(view.eyesNow())[0];
+            // Stood for the first time, its eyes are where its carving has them.
+            expect(view.lurch(0.01)).toBe(0);
+            view.place([one(to, 'strideRight')]);
+            // THE BODY IS THERE AT ONCE.
+            expect(view.group.children[0].position.toArray()).toEqual([to.x, 0, to.z]);
+            // Its eyes have not left yet.
+            const still = pairOf(view.eyesNow())[0];
+            still.forEach((at, side) => expect(at.distanceTo(began[side])).toBeLessThan(1e-9));
+            // Half way through the time, they are a third of the way and
+            // under the line by the dip.
+            expect(view.lurch(LURCH.seconds / 2)).toBe(1);
+            const mid = pairOf(view.eyesNow())[0];
+            view.place([one(to, 'strideRight')]);
+            // (Placed again where it is, as it is every frame, it goes on
+            // from where its eyes are drawn. Nothing starts over.)
+            const kept = pairOf(view.eyesNow())[0];
+            kept.forEach((at, side) => expect(at.distanceTo(mid[side])).toBeLessThan(1e-9));
+            // To the end of it.
+            let going = 1;
+            let guard = 0;
+            const path = [mid];
+            while (going && guard++ < 200) {
+                going = view.lurch(1 / 60);
+                path.push(pairOf(view.eyesNow())[0]);
+            }
+            expect(guard).toBeLessThan(LURCH.seconds * 60 + 3);
+            // They end where its carving has them, exactly, and stay.
+            view.group.children[0].updateMatrixWorld(true);
+            const carved = view.group.children[0].geometry.userData.eyes.map((eye) => new THREE.Vector3(...eye).applyMatrix4(view.group.children[0].matrixWorld));
+            const ended = path[path.length - 1];
+            ended.forEach((at, side) => expect(at.distanceTo(carved[side])).toBeLessThan(1e-9));
+            expect(view.lurch(1)).toBe(0);
+            // On the way they only ever got nearer to it.
+            for (let i = 1; i < path.length; i++) expect(path[i][0].distanceTo(carved[0])).toBeLessThanOrEqual(path[i - 1][0].distanceTo(carved[0]) + 1e-9);
+            // And half way, they were under the straight line between.
+            const line = began[0].clone().lerp(carved[0], lurchAt(0.5, LURCH).along);
+            expect(mid[0].x).toBeCloseTo(line.x, 9);
+            expect(mid[0].z).toBeCloseTo(line.z, 9);
+            expect(line.y - mid[0].y).toBeCloseTo(LURCH.dip, 9);
+            // What is drawn is what `eyesNow` says: a hair toward the seat of it.
+            expect(eyeAt(view, 0).at.distanceTo(ended[0])).toBeCloseTo(C.figure.shine.ahead, 6);
+
+            // THE MOMENT A LIGHT HAS IT, THEY ARE WHERE IT IS: nothing of one
+            // that is held is seen to move.
+            const next = W.pointAt(0.4, 8 - 2 * C.watch.step);
+            view.place([one(next)]);
+            expect(view.lurch(1 / 60, [false])).toBe(1);
+            expect(view.lurch(1 / 60, [true])).toBe(0);
+            view.group.children[0].updateMatrixWorld(true);
+            const there = view.group.children[0].geometry.userData.eyes.map((eye) => new THREE.Vector3(...eye).applyMatrix4(view.group.children[0].matrixWorld));
+            pairOf(view.eyesNow())[0].forEach((at, side) => expect(at.distanceTo(there[side])).toBeLessThan(1e-9));
+            expect(view.lurch(1 / 60, [false])).toBe(0);
+
+            // ONE PUT SOMEWHERE ELSE ALTOGETHER is not followed across the woods.
+            view.place([one(W.pointAt(2.4, 12))]);
+            expect(view.lurch(1 / 60)).toBe(0);
+            // DOWN OUT OF A TREE, its eyes are seen to drop.
+            const trunk = W.pointAt(1.0, 11);
+            view.place([{ ...one(trunk, 'cling'), up: C.watch.climb.up }]);
+            expect(view.lurch(1 / 60)).toBe(0);
+            const high = pairOf(view.eyesNow())[0];
+            view.place([one(W.pointAt(1.0, 11 - C.watch.step))]);
+            expect(view.lurch(LURCH.seconds / 2)).toBe(1);
+            const falling = pairOf(view.eyesNow())[0];
+            expect(falling[0].y).toBeLessThan(high[0].y);
+            expect(falling[0].y).toBeGreaterThan(1);
+            while (view.lurch(1 / 60)) { /* to the ground */ }
+            expect(pairOf(view.eyesNow())[0][0].y).toBeLessThan(high[0].y - 1);
+
+            // BY WHO IT IS, NOT WHERE IT IS IN THE LIST. Two of them, and the
+            // first goes: the other's eyes come from where its own were.
+            const a = W.pointAt(-1, 8);
+            const b = W.pointAt(1, 9);
+            view.place([one(a, 'stride', 1), one(b, 'stride', 2)]);
+            view.lurch(1);
+            const mine = pairOf(view.eyesNow())[1];
+            view.place([one(W.pointAt(1, 9 - C.watch.step), 'strideRight', 2)]);
+            pairOf(view.eyesNow())[0].forEach((at, side) => expect(at.distanceTo(mine[side])).toBeLessThan(1e-9));
+            expect(view.lurch(1 / 60)).toBe(1);
+            view.lurch(1);
+            // Another one stood a step from where that one's eyes are is
+            // not that one, and its eyes are its own at once.
+            const settled = pairOf(view.eyesNow())[0];
+            view.place([one(W.pointAt(1, 9 - 2 * C.watch.step), 'stride', 3)]);
+            expect(view.lurch(1 / 60)).toBe(0);
+            expect(pairOf(view.eyesNow())[0][0].distanceTo(settled[0])).toBeGreaterThan(0.3);
+            // One that says nothing of who it is has no eyes to follow.
+            view.place([{ ...one(W.pointAt(1, 9 - 3 * C.watch.step), 'strideRight'), id: undefined }]);
+            expect(view.lurch(1 / 60)).toBe(0);
+            // ONE WITH ONE EYE: the one it has comes on, and the other is
+            // still nothing.
+            view.place([{ ...one(a, 'stride', 5), make: 'split' }]);
+            view.lurch(1);
+            view.place([{ ...one(W.pointAt(-1, 8 - C.watch.step), 'strideRight', 5), make: 'split' }]);
+            expect(view.lurch(LURCH.seconds / 2)).toBe(1);
+            expect(view.eyesNow()[0][1]).toBeNull();
+            expect(view.eyesNow()[0][0]).toHaveLength(3);
+            view.lurch(1);
+            // One that has gone takes its eyes with it: nothing is left on its way.
+            view.place([one(a, 'stride', 5)]);
+            view.place([]);
+            expect(view.lurch(1 / 60)).toBe(0);
+            expect(view.eyesNow()).toEqual([]);
+        });
+
+        test('WITHOUT IT (`?lurch=off`, and under reduced motion) a step puts its eyes there at once, as it always did', () => {
+            const from = W.pointAt(0.4, 8);
+            const to = W.pointAt(0.4, 8 - C.watch.step);
+            watchers.place([{ ...from, id: 7, pose: 'stride', leg: null, seed: 1009 }]);
+            watchers.place([{ ...to, id: 7, pose: 'strideRight', leg: null, seed: 1009 }]);
+            const mesh = watchers.group.children[0];
+            mesh.updateMatrixWorld(true);
+            const carved = mesh.geometry.userData.eyes.map((eye) => new THREE.Vector3(...eye).applyMatrix4(mesh.matrixWorld));
+            watchers.eyesNow()[0].forEach((at, side) => expect(new THREE.Vector3(...at).distanceTo(carved[side])).toBeLessThan(1e-9));
+            expect(watchers.lurch(1 / 60)).toBe(0);
+            expect(watchers.lurch(1 / 60, [true])).toBe(0);
+            // A view asked for it in a scene whose config has none does nothing either.
+            const none = createWatcherView(new THREE.Scene(), { ...C, figure: { ...C.figure, shine: { ...C.figure.shine, lurch: null } } }, { lurch: true });
+            none.place([{ ...from, id: 7, pose: 'stride', leg: null, seed: 1009 }]);
+            none.place([{ ...to, id: 7, pose: 'strideRight', leg: null, seed: 1009 }]);
+            expect(none.lurch(1 / 60)).toBe(0);
+            expect(none.lurches).toBe(false);
+            watchers.place([]);
+        });
     });
 
     test('EACH HAS ITS OWN EYES: the one being stared down glints, and the one beside it does not', () => {

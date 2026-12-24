@@ -1336,13 +1336,92 @@ describe('THE HAND, THE UNSTEADY BEAM AND THE FIRST MEETINGS, ON THE PAGE (2026-
         expect(knocked).toBe(true);
     });
 
+    test('THEIR EYES COME ON WITH A STEP, ON THE PAGE (2026-12-23): the view is one that does it, and every frame it is told how long has gone by and which of them a light has', async () => {
+        await boot({ search: `?seed=47&lesson=off${QUIET}` });
+        beginWith('none');
+        until(() => S().night.figures.length === 1 && Math.hypot(figure().x, figure().z) < REACH - 0.3, 45, 'the first of them has come inside the reach');
+        const view = main.__test__.watchers();
+        expect(view.lurches).toBe(true);
+        const told = [];
+        const real = view.lurch;
+        view.lurch = (...args) => { told.push(args); return real(...args); };
+        aimAwayFromFigure();
+        tick(3);
+        expect(told).toHaveLength(3);
+        for (const [delta, held] of told) {
+            // The time the frame took, and one answer for each of them.
+            expect(delta).toBeCloseTo(FRAME, 9);
+            expect(held).toEqual(S().night.figures.map(() => false));
+        }
+        // WITH THE LIGHT ON IT, IT IS SAID TO BE HELD, the same frame the
+        // night says so: nothing of one that is held is seen to move.
+        aimAtFigure();
+        tick(2);
+        expect(figure().held).toBe(true);
+        expect(told[told.length - 1][1][0]).toBe(true);
+        // ONE THAT IS BURNING IS DRAWN FOR A MOMENT MORE, AND IS HELD TOO:
+        // nothing of it moves.
+        const out = S().night.figures.length;
+        key('keydown', 'Space');
+        until(() => !S().night.figures.some((one) => one.id === 0), CONFIG.watch.stare.seconds + 1, 'it went up');
+        key('keyup', 'Space');
+        const after = told[told.length - 1][1];
+        expect(after).toHaveLength(S().night.figures.length + 1);
+        expect(after[after.length - 1]).toBe(true);
+        expect(S().night.figures.length).toBe(out - 1);
+        view.lurch = real;
+    });
+
+    test('NOT UNDER REDUCED MOTION, AND NOT WITH IT OFF: there a step puts its eyes where it is, at once', async () => {
+        await boot({ search: `?seed=47&lesson=off${QUIET}`, still: true });
+        expect(main.__test__.watchers().lurches).toBe(false);
+        await boot({ search: `?seed=47&lesson=off&lurch=off${QUIET}` });
+        expect(main.__test__.watchers().lurches).toBe(false);
+        expect(S().play.lurch).toBe(false);
+        await boot({ search: `?seed=47&lesson=off&play=off` });
+        expect(main.__test__.watchers().lurches).toBe(false);
+    });
+
+    test('EACH OF A NIGHT\'S OWN IS DRAWN AS THE CARVING IT IS, up a tree if it is up one, and ONE THAT BURNS IS DRAWN BURNING AS IT WAS (2026-12-23)', async () => {
+        await boot({ search: `?seed=47&lesson=off${QUIET}` });
+        beginWith('none');
+        until(() => S().night.figures.length === 1 && Math.hypot(figure().x, figure().z) < REACH - 0.3, 45, 'the first of them has come inside the reach');
+        const view = main.__test__.watchers();
+        const placed = [];
+        const place = view.place;
+        view.place = (list) => { placed.push(list.map((one) => ({ ...one }))); return place(list); };
+        // The first of a night is the whole one, on the ground. Make it
+        // another, up a tree, and have it burn there.
+        const night = main.__test__.night();
+        const one = night.figures.find((each) => each.id === 0);
+        expect(one.make).toBe('whole');
+        Object.assign(one, { make: 'hang', up: CONFIG.watch.climb.up, pose: CONFIG.watch.climb.pose, timer: 99 });
+        aim(Math.atan2(one.x, -one.z), Math.atan2(CONFIG.watch.climb.up + 1.5 - CONFIG.seat.eyeHeight, Math.hypot(one.x, one.z)));
+        key('keydown', 'Space');
+        until(() => !night.figures.some((each) => each.id === 0 && each.state !== 'waiting'), CONFIG.watch.stare.seconds + 2, 'it went up, up its tree');
+        key('keyup', 'Space');
+        // The frame it went, it was put back to be drawn burning: the same
+        // carving, the same pose, as far up.
+        const burning = placed[placed.length - 1].find((each) => each.make === 'hang');
+        expect(burning).toMatchObject({ make: 'hang', up: CONFIG.watch.climb.up, pose: CONFIG.watch.climb.pose, x: one.x, z: one.z });
+        // And those still out there are told of with theirs.
+        for (const list of placed) {
+            for (const each of list) expect(CONFIG.figure.makes).toContain(each.make);
+        }
+        view.place = place;
+    });
+
     test('?play=off IS THE NIGHT AS IT WAS BEFORE ANY OF IT: nobody at dusk, all of them alike, nothing to throw, a steady hand and no hand', async () => {
         await boot({ search: '?seed=47&lesson=off&play=off', touch: true });
         expect(S().play).toEqual({
             stare: false, kinds: false, brands: false, tremor: false, hand: false, flares: false, storm: false,
             calls: false, alarms: false, heart: false, shine: false, lean: false, lull: false,
             // And none of the fright (2026-12-20).
-            falter: false, rush: false, grabs: false, strain: false, pieces: false
+            falter: false, rush: false, grabs: false, strain: false, pieces: false,
+            // Nor of how they are found (2026-12-23): all of them the whole
+            // carving, nobody pointing, on all fours or up a tree, and
+            // their eyes where they stand.
+            makes: false, point: false, crawl: false, climb: false, lurch: false
         });
         expect(S().figures).toBe(0);
         expect(S().frame.figures).toEqual([]);
@@ -2888,7 +2967,22 @@ describe('THE FLARE AND THE STORM, ON THE PAGE (TASKS N5)', () => {
 
     test('EACH ACT\'S WEATHER IS TOLD OF ONCE: the first gust, and the rain, and that it has stopped', async () => {
         await beginIn(2);
-        until(() => S().notice === W.status.wind, 45, 'the wind was told of');
+        // THE WIND IS TOLD OF EVEN WHEN ITS FIRST GUST HAS NO ROOM FOR THE
+        // WORDS (2026-12-23). On this night a pack comes in with the first
+        // gust and its line is the one being read. The first gust used to
+        // count as the telling whether or not anything was shown, and this
+        // night's wind was never explained. It is told at the next gust
+        // that finds the line free.
+        const before = [];
+        let crowded = 0;
+        until(() => {
+            const notice = S().notice;
+            before.push(notice);
+            if (notice && notice !== W.status.wind && S().night.dip > 0.02) crowded += 1;
+            return notice === W.status.wind;
+        }, 45, 'the wind was told of');
+        expect(before).toContain(W.status.pack);
+        expect(crowded).toBeGreaterThan(0);
         expect(S().status).toBe(W.status.wind);
         const dips = [];
         const sent = watch('setFire');
@@ -2899,9 +2993,17 @@ describe('THE FLARE AND THE STORM, ON THE PAGE (TASKS N5)', () => {
             expect(sent[sent.length - 1][1].dip).toBeCloseTo(1 - (1 - S().night.dip) * (1 - S().night.drawn), 12);
         }
         expect(Math.max(...dips)).toBeGreaterThan(0.05);
-        expect(Math.min(...dips)).toBe(0);
+        // (Between gusts it is let go: all but, this far into the act.)
+        expect(Math.min(...dips)).toBeLessThan(0.005);
         wait(CONFIG.lesson.noticeFor);
         expect(S().notice).not.toBe(W.status.wind);
+        // ONCE: no gust after it brings the words back.
+        let again = 0;
+        for (let i = 0; i < 30 / FRAME; i++) {
+            step();
+            if (S().notice === W.status.wind) again += 1;
+        }
+        expect(again).toBe(0);
     });
 
     test('THE RAIN AND THE LIGHTNING: heard, said, lit by one number, and put out with the night', async () => {

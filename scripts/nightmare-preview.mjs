@@ -52,6 +52,10 @@
  *                    dressed as eight avatars would have it, each on the
  *                    hand it leads with, beside the scene's own
  *   close.png        close, it comes down to the visitor (2026-12-23): the
+ *   found.png        how one is found on its way in (2026-12-23): its back,
+ *                    its head come round, a stride, half way down,
+ *                    pointing, on all fours, and one up a tree
+ *   makes.png        every carving there is, at 6.6 m and at 3 m
  *   close-tall.png   view LEVEL and one of them at 6 m in to 2.4 m, as it
  *                    is at each, every kind of them; and upright
  *   woods.png        how deep the woods look (2026-12-19): the tree line at
@@ -81,6 +85,11 @@
  *                    run from the view a visitor turns round with, the
  *                    three frames of the face for a tall one, and the last
  *                    of them for the tallest and for a small one
+ *   faces.png        the last of the face's frames for each of the carvings
+ *   faces-tall.png   (2026-12-24), as the page fits the picture to the face
+ *                    it has; and on a phone held upright, where the top row
+ *                    is the frame's own zoom and the bottom row the fitted
+ *                    one (the one whose head hangs was off both sides)
  *   burn.png         what a visitor does about them now (2026-12-20,
  *                    evening): one of them inside the flashlight's reach
  *                    in the beam as it is and as a hold draws it in, on
@@ -679,7 +688,10 @@ async function drawEyes(world) {
 async function drawNearer(world) {
     const H = 420;
     const w = Math.round(H * WIDE);
-    const shots = [[24, 'stand'], [18, 'tilt'], [13, 'crook'], [11, 'lift'], [8, 'loom'], [6.5, 'crook'], [5, 'loom'], [3.4, 'reach']];
+    // (Each as a night has it at that distance, `watch.poses`: its back,
+    // its head come round, a stride, half way down, and the crouch.)
+    const { poseAfter } = await import('../www/nightmare/js/watchers.js');
+    const shots = [24, 18, 13, 11, 9.5, 7.5, 5, 3.4].map((range) => [range, poseAfter({ steps: 0, pose: 'stand', kind: 'tall' }, range, C.watch)]);
     const cells = shots.map(([range, pose]) => {
         // Aimed at its chest, so the whole of it is in the picture.
         const pitch = Math.atan2(1.75 - C.seat.eyeHeight, range) / DEG;
@@ -724,6 +736,36 @@ async function drawClose(world) {
     });
     const other = await writeSheet('close-tall.png', tall, tw, 640, 4);
     console.log(`close: the view level, a tall one at 6, 4.6, 3.4 and 2.4 m / a small one at 3.4 and 2.4 m, the tallest at 4.6 and 2.8 m -> ${file}, and upright (a tall one at 3.4 and 2.4 m, a small one at 2.4 m, the tallest at 2.8 m) -> ${other}`);
+}
+
+// ---- found.png, makes.png --------------------------------------------------------
+
+/** HOW ONE IS FOUND (Steve, 2026-12-23: "the figures still aren't scary
+ *  enough"): each of the new ways, in the beam, at the distance a night has
+ *  it there, with the view aimed at it. And every carving there is, in one
+ *  pose at one distance, to be told apart. */
+async function drawFound(world) {
+    const H = 420;
+    const w = Math.round(H * WIDE);
+    const K = C.watch.kinds;
+    const alone = (range, pose, { kind = 'tall', make = 'whole', level = false, bearing = 18 } = {}) => {
+        const size = K[kind].size;
+        const high = C.figure.height * size * 0.62 * (level ? 0 : 1);
+        const pitch = level ? 0 : Math.atan2(Math.min(high, 1.75) - C.seat.eyeHeight, range) / DEG;
+        const frame = stageProof({ name: 'found', follow: true, yaw: bearing, pitch, fuel: 0.2, figures: [{ bearing, range, pose, make, size }] }, world.woods, C);
+        return shoot(world, frame, w, H);
+    };
+    const cells = [
+        alone(12.4, 'back'), alone(9.6, 'over', { make: 'hang' }), alone(7.6, 'stride', { make: 'longarm' }), alone(6.9, 'strideRight', { make: 'split' }),
+        alone(5.4, 'prowl', { make: 'blank' }), alone(8.4, 'point'), alone(6.2, 'crawl', { level: true }), alone(4.6, 'crawlRight', { kind: 'small', level: true }),
+        shoot(world, proofFrame(world, 'caught'), w, H), shoot(world, proofFrame(world, 'tree'), w, H),
+        shoot(world, { ...proofFrame(world, 'tree'), pitch: 0 }, w, H), shoot(world, { ...proofFrame(world, 'tree'), yaw: proofFrame(world, 'tree').yaw + 17 * DEG, pitch: 4 * DEG }, w, H)
+    ];
+    const file = await writeSheet('found.png', cells, w, H, 4);
+    const makes = C.figure.makes.map((make) => alone(6.6, 'stride', { make }));
+    const near = C.figure.makes.map((make) => alone(3, 'crouch', { make, level: true, bearing: 150 }));
+    const other = await writeSheet('makes.png', [...makes, ...near], w, H, 5);
+    console.log(`found: its back at 12.4 m, its head round at 9.6, a stride at 7.6 and 6.9, half way down at 5.4, pointing at 8.4, on all fours at 6.2 and a small one at 4.6 / all four in one beam, one up a tree with the view on it, the same with the view level, and with the beam beside it -> ${file}, and every carving at 6.6 m and at 3 m -> ${other}`);
 }
 
 // ---- tallest.png -----------------------------------------------------------------
@@ -800,6 +842,37 @@ async function drawFright(world) {
     ].map((frame) => shoot(world, frame, w, H));
     const file = await writeSheet('fright.png', cells, w, H, 3);
     console.log(`fright: a tall one at the fire's edge ahead (8 m) and behind (5 m), one caught running at 6 m / at the end of its run at 3 m and 2.4 m, the tallest at 5 m / the face's three frames for a tall one / its last for the tallest and a small one, and its second for the tallest -> ${file}`);
+}
+
+// ---- faces.png -------------------------------------------------------------------
+
+/** THE FACE OF EACH CARVING (2026-12-24): the last of the face's frames, on
+ *  a wide screen and on a phone held upright, as finale.js `faceFrame` fits
+ *  the picture to the face it has. */
+async function drawFaces(world) {
+    const E = C.ending.face;
+    const last = E.frames[E.frames.length - 1];
+    const size = C.watch.kinds.tall.size;
+    const pictureOf = (aspect) => {
+        const up = Math.tan(fovFor(aspect, C.lens) * DEG / 2);
+        return { across: up * aspect, up };
+    };
+    const face = (make, aspect, fitted) => {
+        const G = faceFrame({ yaw: -100 * DEG, pitch: 0 }, C, size, last, make, fitted ? pictureOf(aspect) : null);
+        return {
+            ...frameOf(world, 'home'), dusk: 0, torch: true, yaw: G.yaw, pitch: G.pitch, fuel: 0, dim: G.dim, sway: G.sway,
+            zoom: G.zoom, shine: false, figures: [{ ...G.figure, leg: null, seed: 1009, size, away: false, make }]
+        };
+    };
+    const H = 420;
+    const w = Math.round(H * WIDE);
+    const wide = C.figure.makes.map((make) => shoot(world, face(make, WIDE, true), w, H));
+    const file = await writeSheet('faces.png', wide, w, H, 5);
+    const h = 560;
+    const narrow = Math.round(h * TALL);
+    const tall = [false, true].flatMap((fitted) => C.figure.makes.map((make) => shoot(world, face(make, narrow / h, fitted), narrow, h)));
+    const other = await writeSheet('faces-tall.png', tall, narrow, h, 5);
+    console.log(`faces: ${C.figure.makes.join(', ')}, the last of the face's frames, fitted / upright: the frame's own zoom, then fitted -> ${file}, ${other}`);
 }
 
 // ---- burn.png ---------------------------------------------------------------------
@@ -1189,6 +1262,7 @@ if (want('proof')) {
 if (want('camp')) await drawCamp(world);
 if (want('nearer')) await drawNearer(world);
 if (want('close')) await drawClose(world);
+if (want('found')) await drawFound(world);
 if (want('tallest')) await drawTallest(world);
 if (want('hand')) await drawHand(world);
 if (want('arm')) await drawArm(world);
@@ -1203,6 +1277,7 @@ if (want('knock')) await drawKnock(world);
 if (want('dress')) await drawDress(world);
 if (want('eyes')) await drawEyes(world);
 if (want('fright')) await drawFright(world);
+if (want('faces')) await drawFaces(world);
 if (want('burn')) await drawBurn(world);
 if (want('share')) await drawShare(world);
 if (want('full')) await drawFull(world);

@@ -132,7 +132,7 @@ import { createPyreView } from './pyreview.min.js';
 import { createAudio } from './audio.min.js';
 import { cueOf, nextPop, hear, createHearing, heartOf } from './sound.min.js';
 import {
-    createNight, advanceNight, lightState, standing, glints, ringed, farNow, throwStick, lightFlare, settleNight, hushNow,
+    createNight, advanceNight, lightState, standing, glints, heldNow, ringed, farNow, throwStick, lightFlare, settleNight, hushNow,
     anyHeld, clockAt, levelOf, dreadNow, depthNow
 } from './night.min.js';
 import { onFire, canFeed, hasRoom, drawnAt } from './fire.min.js';
@@ -757,7 +757,7 @@ function playNight(delta) {
     if (!state.face) {
         // The beam, drawn in onto one that is burning (light.js `focusOf`).
         stage.setTorch(night.torch, 1, night.focus);
-        stepBurning(events);
+        stepBurning(events, delta);
     }
     // The pile is the count: a log on the fire is a log off it.
     if (events.some((event) => event.type === 'fed')) {
@@ -838,10 +838,15 @@ function playNight(delta) {
     if (!state.notice && events.some((event) => event.type === 'spent')) setNotice(S.spent);
     // Each act's weather is told of as it comes: what it is, and what it
     // does. (And then the wind is not told of again.)
+    // THE WIND IS TOLD OF ONCE, AND IT IS TOLD (2026-12-23). The first gust
+    // used to be the telling of it whether or not there was room for the
+    // words, so a pack that came in with that gust had its line read and
+    // the wind was never explained at all. A gust that comes while
+    // something else is being read is not the telling: the next one is.
     const told = weatherWords(events);
     if (told && !state.notice) setNotice(told);
-    if (events.some((event) => event.type === 'gust')) state.windTold = true;
     if (tip) setNotice(tip);
+    if (state.notice === S.wind) state.windTold = true;
     if (state.notice && !prompt && !struggling) {
         state.noticeFor -= delta;
         if (state.noticeFor <= 0) setNotice('');
@@ -883,13 +888,16 @@ function playNight(delta) {
  * it, black, thin, and gone. NOTHING OF IT MOVES, and it lights nothing:
  * a lamp the rule does not count would show the others stepping in it.
  */
-function stepBurning(events) {
+function stepBurning(events, delta = 0) {
     const B = { ...rules.ending.won.burn, ...rules.scare.pyre };
     let changed = events.some((event) => REDRAWN.includes(event.type));
     for (const event of events) {
         if (event.type !== 'burst') continue;
         state.burning.push({
-            figure: { x: event.at[0], z: event.at[2], pose: event.pose, leg: event.leg, seed: event.seed, size: event.size, away: event.away },
+            figure: {
+                x: event.at[0], z: event.at[2], pose: event.pose, leg: event.leg, seed: event.seed, size: event.size, away: event.away,
+                make: event.make, up: event.up || 0
+            },
             at: state.seconds, thrown: 0
         });
     }
@@ -905,6 +913,8 @@ function stepBurning(events) {
     // The eyes of one that is burning dim as it goes, and one in flames
     // has none.
     watchers.glint([...glints(night), ...going.map(() => 0)]);
+    // And they come on with a step, in the dark (watcherview.js `lurch`).
+    watchers.lurch(delta, [...heldNow(night), ...going.map(() => true)]);
     state.flames = pyreView.update(state.seconds, going.map(({ one, burn }) => ({ ...one.figure, flame: burn.flame })), { still: state.still });
     for (const { one, burn } of going) {
         const high = rules.figure.height * (one.figure.size > 0 ? one.figure.size : 1) * standOf(one.figure.pose);
@@ -1137,6 +1147,9 @@ function beginFace(over, id, { skip = 0, from = null } = {}) {
     const one = night.figures.find((figure) => figure.id === id) || null;
     state.face = {
         over, glimpse: !state.still, id, size: from ? from.size : (one ? one.size : 1),
+        // Which of the carvings it is: one whose head hangs has its face
+        // somewhere else (finale.js `faceFrame`).
+        make: one ? one.make : null,
         // (One that had hold of the visitor and is now the end of the
         // night is shown from where the struggle had the view, `from`,
         // and from the last of its frames, `skip` seconds in.)
@@ -1164,11 +1177,19 @@ function beginFace(over, id, { skip = 0, from = null } = {}) {
     if (hears()) audio.play([cueOf('click', null, listenerNow(), rules.sound)]);
 }
 
+/** The shape of a picture `aspect` wide for its height, as a face is
+ *  fitted to it (finale.js `faceFrame`): the tangents of half its width
+ *  and half its height, with no zoom. */
+function pictureOf(aspect) {
+    const up = Math.tan(fovFor(aspect, rules.lens) * Math.PI / 360);
+    return { across: up * aspect, up };
+}
+
 /** Stand it where the next flash will find it, and turn the view and the
  *  flashlight to its face. ALWAYS IN THE DARK, so neither is seen to move. */
 function stageFace(index, frame = rules.ending.face.frames[index]) {
     const F = state.face;
-    const G = faceFrame(F.view, rules, F.size, frame);
+    const G = faceFrame(F.view, rules, F.size, frame, F.make, pictureOf(window.innerWidth / Math.max(1, window.innerHeight)));
     F.staged = index;
     F.aim = { yaw: G.yaw, pitch: G.pitch };
     F.sway = G.sway;
@@ -1403,7 +1424,7 @@ function faceOf() {
             if (!one || Math.hypot(figure.x, figure.z) < Math.hypot(one.x, one.z)) one = figure;
         }
     }
-    return { id: one ? one.id : null, size: one && one.size > 0 ? one.size : 1, seed: one ? one.seed : 1009 };
+    return { id: one ? one.id : null, size: one && one.size > 0 ? one.size : 1, seed: one ? one.seed : 1009, make: one ? one.make : null };
 }
 
 /** How wide the visitor's view is for its height: what a picture and a
@@ -1434,14 +1455,14 @@ function pictureFrame(size) {
     const aspect = size.width / size.height;
     // Up out of the words that go across the picture's foot.
     const G = frameClear(
-        faceFrame(lastView(), rules, who.size, rules.ending.face.frames[index]),
+        faceFrame(lastView(), rules, who.size, rules.ending.face.frames[index], who.make, pictureOf(aspect)),
         clearOf(size.width, size.height),
         (zoom) => zoomedFov(fovFor(aspect, rules.lens), zoom)
     );
     return {
         name: 'share', yaw: G.yaw, pitch: G.pitch, fuel: 0, torch: true, dim: G.dim, sway: G.sway, zoom: G.zoom,
         flare: false, flash: false, dusk: 0,
-        figures: [{ ...G.figure, leg: null, seed: who.seed, size: who.size, away: false }]
+        figures: [{ ...G.figure, leg: null, seed: who.seed, size: who.size, make: who.make, away: false }]
     };
 }
 
@@ -2486,7 +2507,9 @@ async function init() {
     updateLoadingStatus('Counting the trees…', 45);
     woods = buildWoods(rules.woods, rules.camp);
     woodsView = createWoodsView(stage.scene, rules, woods, { mobile: state.mobile });
-    watchers = createWatcherView(stage.scene, rules);
+    // (Their eyes are seen to come on a step, in the dark, for a visitor
+    // who has not asked for less motion: watcherview.js `lurch`.)
+    watchers = createWatcherView(stage.scene, rules, { lurch: Boolean(rules.play.lurch) && !state.still });
     air = createAirView(stage.scene, rules, { mobile: state.mobile, woods });
 
     updateLoadingStatus('Lighting the fire…', 65);

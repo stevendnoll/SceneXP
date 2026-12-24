@@ -18,6 +18,7 @@ import { readFile } from 'node:fs/promises';
 const { NIGHTMARE_CONFIG: C } = await import('../www/nightmare/js/config.js');
 const L = await import('../www/nightmare/js/light.js');
 const { buildWoods, tentOf, pointAt } = await import('../www/nightmare/js/woods.js');
+const K = await import('../www/nightmare/js/carving.js');
 
 const DEG = Math.PI / 180;
 const THREE_SOURCE = new URL('../www/lib/three/r186/three.module.js', import.meta.url);
@@ -213,13 +214,24 @@ describe('the flashlight', () => {
         expect(range).toBeLessThan(C.torch.reach - 5);
     });
 
-    test('a figure three meters off is lit, not burned out to white', () => {
+    test('a figure three meters off is lit, not burned out to white: A PALE FACE AND PALE HANDS ON A DARK BODY', () => {
         // The first stills had the beam four times this strong up close,
         // and a near figure drew as a flat white shape.
-        const wood = L.toLinear((C.figure.wood >> 8) & 255);
+        // (SHOW LESS, 2026-12-23: the body was the one weathered tone, and
+        // drew between 110 and 200 here. Now it is the dark of wet bark,
+        // there and not looked over, and what is lit is its face and its
+        // hands, neither of them white.)
+        const green = (color) => L.toLinear((color >> 8) & 255);
         const v = view(0, 0);
-        expect(L.drawnLevel(wood, L.beamAt(downBeam(3, v), v, C))).toBeLessThan(200);
-        expect(L.drawnLevel(wood, L.beamAt(downBeam(3, v), v, C))).toBeGreaterThan(110);
+        const at = (color) => L.drawnLevel(green(color), L.beamAt(downBeam(3, v), v, C));
+        expect(at(C.figure.wood)).toBeGreaterThan(40);
+        expect(at(C.figure.wood)).toBeLessThan(75);
+        for (const pale of [C.figure.mask, C.figure.claw]) {
+            expect(at(pale)).toBeGreaterThan(170);
+            expect(at(pale)).toBeLessThan(225);
+            // More than three times the body it is on.
+            expect(at(pale)).toBeGreaterThan(at(C.figure.wood) * 3);
+        }
     });
 });
 
@@ -436,7 +448,7 @@ describe('what a number draws', () => {
         expect(L.drawnLevel(0.5, 0)).toBe(0);
     });
 
-    test('a held figure is plainly lit, even at the very edge of being held: ITS FACE, and its body not far behind', () => {
+    test('a held figure is plainly lit, even at the very edge of being held: ITS FACE AND ITS HANDS, on a body that is nearly not there', () => {
         // PLANNING 4.6. At 24 of 255, where the first stills had it, the
         // beam lit nothing a visitor would notice. The wood was one pale
         // tone then. Steve asked for the figure darker (2026-12-13), so
@@ -446,9 +458,24 @@ describe('what a number draws', () => {
         const face = L.drawnLevel(channel(C.figure.mask, 8), C.light.hold);
         expect(face).toBeGreaterThan(36);
         expect(face).toBeLessThan(60);
+        // SHOW LESS (Steve, 2026-12-23: "the figures still aren't scary
+        // enough"). The body was "not far behind" the face, over 27, and
+        // the whole of one was there to be looked over. Now it is under a
+        // fifth of the face at the edge of being held, AND ITS HANDS ARE AS
+        // PLAIN AS ITS FACE, which is what one with its back turned is
+        // found by. Where one of them is first met, a dozen meters off in
+        // the middle of the beam (four times this light), the body is a
+        // shape against the trees and no more.
         const body = L.drawnLevel(woodGreen, C.light.hold);
-        expect(body).toBeGreaterThan(27);
-        expect(body).toBeLessThan(face - 5);
+        expect(body).toBeGreaterThan(4);
+        expect(body).toBeLessThan(face / 5);
+        const hands = L.drawnLevel(channel(C.figure.claw, 8), C.light.hold);
+        expect(hands).toBeGreaterThan(36);
+        expect(hands).toBeLessThan(face);
+        const met = L.drawnLevel(woodGreen, C.torch.intensity / 12);
+        expect(C.torch.intensity / 12 / C.light.hold).toBeGreaterThan(4);
+        expect(met).toBeGreaterThan(18);
+        expect(met).toBeLessThan(34);
         // AND THE HOLLOWS ARE HOLES (2026-12-19). They were the darkest wood
         // of it, 0x453f36, and a flashlight made a pair of brown patches of
         // them. Now there is next to nothing in them at the edge of being
@@ -456,20 +483,29 @@ describe('what a number draws', () => {
         // meters) they are still darker than the body is at the edge.
         const hollow = L.drawnLevel(channel(C.figure.dark, 8), C.light.hold);
         expect(hollow).toBeLessThan(3);
-        expect(L.drawnLevel(channel(C.figure.dark, 8), C.light.hold * 10)).toBeLessThan(body * 0.6);
+        expect(L.drawnLevel(channel(C.figure.dark, 8), C.light.hold * 10)).toBeLessThan(L.drawnLevel(woodGreen, C.light.hold * 10) * 0.3);
         expect(L.drawnLevel(channel(C.figure.dark, 8), C.light.hold * 10)).toBeLessThan(L.drawnLevel(channel(C.figure.mask, 8), C.light.hold * 10) * 0.2);
     });
 
-    test('the same figure by the night\'s fill alone is barely there', () => {
+    test('the same figure by the night\'s fill alone is not there, and its face barely', () => {
         // A hemisphere lights an upright face with the mean of its two colors.
         const fill = C.night.fill;
         const blue = (channel(fill.sky, 0) + channel(fill.ground, 0)) / 2 * fill.intensity;
         const red = (channel(fill.sky, 16) + channel(fill.ground, 16)) / 2 * fill.intensity;
         const unlitBlue = L.drawnLevel(channel(C.figure.wood, 0), blue);
         const unlitRed = L.drawnLevel(channel(C.figure.wood, 16), red);
-        expect(unlitBlue).toBeGreaterThan(2);
-        expect(unlitBlue).toBeLessThan(10);
+        // (Its body was between 2 and 10 here until 2026-12-23. Dark as it
+        // is now, the night's own light shows none of it.)
+        expect(unlitBlue).toBeLessThan(1);
         expect(unlitRed).toBeLessThan(unlitBlue);
+        // Its face and its hands are the most there is of it, and that is
+        // a fifth of what they are held.
+        for (const pale of [C.figure.mask, C.figure.claw]) {
+            const unlit = L.drawnLevel(channel(pale, 0), blue);
+            expect(unlit).toBeGreaterThan(4);
+            expect(unlit).toBeLessThan(12);
+            expect(L.drawnLevel(channel(pale, 8), C.light.hold)).toBeGreaterThan(unlit * 4);
+        }
         // And far under a figure that is held.
         expect(L.drawnLevel(woodGreen, C.light.hold)).toBeGreaterThan(unlitBlue * 4);
     });
@@ -807,6 +843,90 @@ describe('ONE THAT LEANS IS LIT WHERE IT LEANS (TASKS N8)', () => {
         const deep = { ...pointAt(0, 1.5), size: small.size, pose: 'crouch' };
         expect(L.figureLight(deep, { ...view(0, 0), torch: true, fuel: 0 }, C, OPEN)).toBeLessThan(HOLD);
         expect(L.figureLight({ ...deep, pose: small.reachAs[0] }, { ...view(0, 0), torch: true, fuel: 0 }, C, OPEN)).toBeGreaterThan(HOLD * 4);
+    });
+
+    // AND ON ITS WAY IN (2026-12-23, evening). One is now found in the
+    // middle of a step, half way down, on all fours, pointing, and far off
+    // with its back turned. Each of those puts it somewhere a standing one
+    // is not, and the rule has to find it there: a visitor who turns a level
+    // flashlight to one of them and is not holding it has been lied to.
+    test('ON ITS WAY IN, A FLASHLIGHT HELD LEVEL AND TURNED TO IT HOLDS IT: every kind, in every pose a night finds it in, at every distance of that pose', () => {
+        const HOLD = C.light.hold;
+        const W = C.watch;
+        const bands = [];
+        let from = W.reachWithin;
+        for (const band of W.poses) {
+            bands.push({ from, to: Math.min(band.within, W.from[1] + 1), of: band.of });
+            from = band.within;
+        }
+        bands.push({ from: W.crawl.band[0], to: W.crawl.band[1], of: W.crawl.as });
+        bands.push({ from: W.point.band[0], to: W.point.band[1], of: ['point', 'pointRight'] });
+        // (One that has faced the seat keeps the stride however far off.)
+        bands.push({ from: W.poses[1].within, to: W.from[1] + 1, of: W.poses[1].of });
+        expect(bands.flatMap((band) => band.of)).toEqual(expect.arrayContaining(['back', 'over', 'overRight', 'stride', 'strideRight', 'prowl', 'prowlRight', 'crawl', 'crawlRight', 'point', 'pointRight']));
+        let asked = 0;
+        for (const [kind, spec] of Object.entries(W.kinds)) {
+            for (const band of bands) {
+                for (const pose of band.of) {
+                    for (const bearing of [0, 77, 140, 250]) {
+                        for (let range = band.from; range < band.to; range += 0.1) {
+                            const spot = { ...pointAt(bearing * DEG, range), size: spec.size, pose };
+                            const lit = L.figureLight(spot, { ...view(bearing, 0), torch: true, fuel: 0 }, C, OPEN);
+                            asked += 1;
+                            if (lit < HOLD * 3) throw new Error(`a ${kind} one, ${pose}, ${range.toFixed(2)} m off at ${bearing} degrees has ${lit.toFixed(3)} of a level flashlight on it`);
+                        }
+                    }
+                }
+            }
+        }
+        expect(asked).toBeGreaterThan(5000);
+    });
+
+    test('ONE WITH ITS BACK TO THE SEAT IS MEASURED THE WAY ROUND IT IS DRAWN, and one up a tree as high as it is', () => {
+        const P = C.figure.points;
+        // Bent over the camp, facing the seat, its head is nearer the seat
+        // than its feet. `stride` leans its head a long way forward.
+        const facing = L.figurePlace({ x: 0, z: -8, size: 1, pose: 'stride' }, 0, P.head, C);
+        expect(facing.z).toBeGreaterThan(-8 + 0.5);
+        // The same body turned right round would have it farther off than
+        // its feet: that is what `yaw` is. `cling` is turned half a turn.
+        expect(K.yawIn('cling')).toBeCloseTo(Math.PI, 9);
+        expect(K.yawIn('stride')).toBe(0);
+        const flat = { x: 0, z: -8, size: 1, pose: 'cling' };
+        for (const [side, y] of [[0, P.head], [P.half, P.shoulder], [-P.half, P.shoulder], [0.17, 1.2]]) {
+            const own = K.leaned(side, y, 'cling', C.figure.height);
+            const at = L.figurePlace(flat, side, y, C);
+            // Its own left is the seat's right of it now, and its front is
+            // away from the seat.
+            expect(at.x).toBeCloseTo(-own.side, 9);
+            expect(at.z).toBeCloseTo(-8 - own.fore, 9);
+            expect(at.y).toBeCloseTo(own.y, 9);
+        }
+        // A quarter and more round, by the same turn the view gives it.
+        for (const pose of ['back', 'over', 'overRight']) {
+            const yaw = K.yawIn(pose);
+            expect(Math.abs(yaw)).toBeGreaterThan(2);
+            const own = K.leaned(P.half, P.shoulder, pose, C.figure.height);
+            const at = L.figurePlace({ x: 0, z: -8, size: 1, pose }, P.half, P.shoulder, C);
+            expect(at.x).toBeCloseTo(own.side * Math.cos(yaw) + own.fore * Math.sin(yaw), 9);
+            expect(at.z).toBeCloseTo(-8 + own.fore * Math.cos(yaw) - own.side * Math.sin(yaw), 9);
+        }
+        expect(K.yawIn('overRight')).toBeCloseTo(-K.yawIn('over'), 9);
+        // From any side of the seat: turned with the line to the seat.
+        const round = { ...pointAt(130 * DEG, 8), size: 1, pose: 'cling' };
+        const there = L.figurePlace(round, 0.17, 1.2, C);
+        const here = L.figurePlace(flat, 0.17, 1.2, C);
+        expect(Math.hypot(there.x - round.x, there.z - round.z)).toBeCloseTo(Math.hypot(here.x - flat.x, here.z - flat.z), 9);
+        // UP A TREE, every place on it is that much higher and nowhere else.
+        const up = L.figurePoints({ ...flat, up: 2 }, C);
+        L.figurePoints(flat, C).forEach((point, i) => {
+            expect(up[i]).toEqual({ x: point.x, y: point.y + 2, z: point.z });
+        });
+        // (And nothing under the ground counts as up one.)
+        expect(L.figurePoints({ ...flat, up: -1 }, C)).toEqual(L.figurePoints(flat, C));
+        // A size scales the pose and not the tree.
+        const small = L.figurePlace({ ...flat, size: 0.5, up: 2 }, 0, P.head, C);
+        expect(small.y).toBeCloseTo(L.figurePlace(flat, 0, P.head, C).y * 0.5 + 2, 9);
     });
 
     test('every place on one of them is where `figurePlace` says, which is what anything drawn on a figure asks', () => {

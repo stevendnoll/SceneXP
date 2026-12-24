@@ -133,7 +133,9 @@ export const LEAST = 0.05;
  *
  * `part` is the joint a block turns with, and `tone` what it is cut from:
  * the wood of the body, the paler wood of the mask (the face is what the
- * light is looking for, so it is the last of it to go dark), the dark of
+ * light is looking for, so it is the last of it to go dark), the pale of a
+ * hand and its fingers (`claw`, 2026-12-23: with the body as dark as the
+ * bark behind it, a face and two hands are what a light finds), the dark of
  * a hollow, or the glint of an eye. `face` and `fine` mark the only cuts
  * finer than `LEAST`: the face's own, and the fingers.
  *
@@ -231,12 +233,12 @@ function sideBlocks(side) {
             },
             // A hand: narrow and flat, the back of it to the front.
             {
-                name: `hand-${which}`, part: arm, tone: 'wood', round: ROUND, x: 0.17 * side,
+                name: `hand-${which}`, part: arm, tone: 'claw', round: ROUND, x: 0.17 * side,
                 sections: out([[0.865, 0.066, 0.03, 0.01, CARRY], [0.93, 0.072, 0.036, 0.012, CARRY], [1.005, 0.05, 0.046, 0.014, CARRY]])
             },
             // Each finger opens from its own knuckle (`open`, `knuckle`).
             ...FINGERS.map((finger) => ({
-                name: `${finger.name}-${which}`, part: arm, tone: 'wood', round: BONE, fine: true, x: 0.17 * side,
+                name: `${finger.name}-${which}`, part: arm, tone: 'claw', round: BONE, fine: true, x: 0.17 * side,
                 open: finger.open * side, knuckle: { x: (0.17 + CARRY + finger.at) * side, y: finger.y },
                 sections: out(fingerSections(finger))
             })),
@@ -244,7 +246,7 @@ function sideBlocks(side) {
             // and then down: it lies in front of the thigh's corner and
             // not through it.
             {
-                name: `thumb-${which}`, part: arm, tone: 'wood', round: BONE, fine: true, x: 0.17 * side,
+                name: `thumb-${which}`, part: arm, tone: 'claw', round: BONE, fine: true, x: 0.17 * side,
                 open: -1.5 * side, knuckle: { x: (0.17 - 0.022) * side, y: 0.985 },
                 sections: out([[0.85, 0.005, 0.005, 0.052, -0.048], [0.912, 0.016, 0.017, 0.05, -0.042], [0.985, 0.022, 0.022, 0.018, -0.022]])
             }
@@ -279,8 +281,13 @@ export const BLOCKS = Object.freeze([
     // person's, which at this height is small. ITS CHIN DROPS (`jaw`: the
     // lowest ring of it goes down with a pose's `gape`), so the mask is
     // longer the wider the mouth in it is open.
+    // AND ONLY THE FRONT OF IT IS A MASK (2026-12-23): the two planes of its
+    // face are the pale wood (`front`, which sides of its ring those are),
+    // and its back, its sides and its crown are the dark of the body
+    // (`shell`). So one with its back turned has no face to find, and what
+    // a light picks out of the trees is a face and not a pale head.
     {
-        name: 'head', part: 'head', tone: 'mask', x: 0, ridge: 0.028, jaw: 1,
+        name: 'head', part: 'head', tone: 'mask', shell: 'wood', front: [2, 3], x: 0, ridge: 0.028, jaw: 1,
         sections: [[2.26, 0.1, 0.125, 0.09], [2.39, 0.165, 0.185, 0.095], [2.525, 0.192, 0.205, 0.1], [2.635, 0.17, 0.185, 0.088], [2.7, 0.1, 0.115, 0.076]]
     },
     { name: 'brow', part: 'head', tone: 'mask', x: 0, face: true, ridge: 0.026, sections: [[2.515, 0.2, 0.07, 0.188], [2.562, 0.19, 0.056, 0.182]] },
@@ -303,6 +310,69 @@ export const BLOCKS = Object.freeze([
     // of its figure's seed, and is the block it was.)
     { name: 'mouth', part: 'head', tone: 'dark', x: 0, face: true, jaw: 1, sections: [[2.318, 0.034, 0.02, 0.197], [2.372, 0.06, 0.02, 0.209]] }
 ]);
+
+/**
+ * NO TWO ALIKE (Steve, 2026-12-23: "the figures still aren't scary enough").
+ * Every one of them was the same carving, pulled about a little by its seed,
+ * which is a difference nobody sees at ten meters: so a night was one thing
+ * met a dozen times. A MAKE is what is wrong with one of them, and it is
+ * wrong in its outline, which is what is seen from across a camp:
+ *
+ *   whole    as it was cut.
+ *   blank    NO FACE. The mask is there, long and pale, and nothing is cut
+ *            into it: no brow, no nose, no hollows and no mouth.
+ *   split    HALF ITS HEAD IS GONE. The mask was split from the crown to
+ *            the chin and its own left half is not there: what is left is
+ *            half a face, one hollow and half a mouth, leaning a little
+ *            the way it fell (`cleft`, radians), with the raw cut dark
+ *            down its inner side. IT HAS ONE EYE. (The first cut of it
+ *            kept both halves, fallen apart. From across a camp that was a
+ *            pair of ears, and a still stopped it.)
+ *   longarm  ONE ARM IS TOO LONG, AND THE OTHER TOO SHORT: everything below
+ *            each elbow is `forearm` times the size (its own left, and its
+ *            right), so one hand trails at its ankle, half as big again,
+ *            and the other is a child's at its hip.
+ *   hang     ITS NECK IS BROKEN: whatever its pose says of its head, the
+ *            head lies over on a shoulder (`hang` radians, to the side the
+ *            pose leans it) and has dropped forward by `sag`.
+ *
+ * A make changes nothing a figure does and nothing the rule of light asks
+ * (light.js measures a body, and a body is the same in all of them). It is
+ * the same from pose to pose, so one found twice is known again.
+ */
+export const MAKES = Object.freeze({
+    whole: Object.freeze({}),
+    blank: Object.freeze({ faceless: true }),
+    split: Object.freeze({ cleft: 0.1 }),
+    longarm: Object.freeze({ forearm: Object.freeze([1.55, 0.68]) }),
+    hang: Object.freeze({ hang: 1.35, sag: 0.3 })
+});
+
+/** Where a split head opens from: just over its chin, at the drawn height. */
+const CLEFT = Object.freeze({ x: 0, y: 2.3 });
+
+/** The blocks of one with half its head gone: its own right half of the
+ *  mask is a block that leans outward (`half`), with a thin dark slab down
+ *  the side that was cut, and the hollow, the eye and what is left of the
+ *  mouth go with it. Everything of its own left is gone, and so are the
+ *  brow and the nose, which were across both. */
+const CLEFT_BLOCKS = Object.freeze(BLOCKS.flatMap((block) => {
+    if (block.name === 'head') {
+        return [
+            { ...block, ridge: 0, front: [2], half: -1, sections: block.sections.map(([y, w, d, z]) => [y, w / 2, d, z, -w / 4]) },
+            { name: 'cut', part: 'head', tone: 'dark', x: 0, face: true, half: -1, jaw: 1, sections: block.sections.map(([y, , d, z]) => [y, 0.008, d * 0.94, z, 0.003]) }
+        ];
+    }
+    if (block.name === 'brow' || block.name === 'nose' || /-left$/.test(block.name) && block.part === 'head') return [{ ...block, gone: true }];
+    if (/^(hollow|eye)-right$/.test(block.name)) return [{ ...block, half: -1 }];
+    if (block.name === 'mouth') return [{ ...block, half: -1, x: -0.02, sections: block.sections.map(([y, w, d, z]) => [y, w * 0.6, d, z]) }];
+    return [block];
+}));
+
+/** A make by name, and nothing done to it for a name nobody knows. */
+export function makeOf(name) {
+    return MAKES[name] || MAKES.whole;
+}
 
 /** The corners of a block's ring, each `[x, z, proud]`: where it is on a
  *  ring one unit across and one deep, and how far its ridge stands out. */
@@ -357,12 +427,19 @@ export const ELBOW = Object.freeze({ y: 1.54, z: 0.004 });
  *   gape   how far the mouth is open, 0 (a notch) to 1 (`GAPE`).
  *   stoop  everything above the hips forward, over the seat.
  *   splay  how far the fingers are open, 0 to 1 (`SPLAY`).
+ *   yaw    how far round the whole of it is turned from facing the seat
+ *          (2026-12-23). Nothing here turns it: whatever stands a figure in
+ *          the world does (watcherview.js, light.js `figurePlace`).
  *
  * And three a pose has only if it folds (2026-12-23, `foldOf`):
  *   squat  `[drop, back]`: how far the hips come down and how far back
  *          they go behind the heels, in meters at the drawn height. The
  *          knees go wherever that puts them, which is up and forward.
  *   knees  how far each knee is turned out from straight ahead.
+ *   feet   `{ left, right }`, each `[lift, ahead, toe]`: how far that foot
+ *          is off the ground, how far ahead of where it stands (or behind,
+ *          below nothing), and how far its toes hang down. A pose with
+ *          `feet` is caught in the middle of a step.
  *   bendLeft, bendRight   each elbow as `[bend, twist, turn]`: how far
  *          the forearm comes up toward the front of the arm, how far the
  *          whole arm is turned outward about its own length first (which
@@ -399,12 +476,84 @@ const CROUCHING = Object.freeze({
 // would bring it to 0.87 has its knees over its head.)
 const HUNCHING = Object.freeze({ ...CROUCHING, squat: [0.73, 0.3] });
 
+// ---- CAUGHT IN THE ACT, AND WHERE ITS ATTENTION IS (2026-12-23) ----
+//
+// Steve, the same day the crouch went in: "the figures still aren't scary
+// enough", of how they look and how they move. Every pose above is COMPOSED:
+// a thing standing with its weight on both feet, arranged, and facing the
+// seat from the moment it is first seen. A statue is found like that. What
+// is frightening to find is a thing that was DOING something the moment
+// before the light arrived, and that has only now noticed.
+//
+// So a foot can be off the ground (`feet`, `foldOf`), a body can be turned
+// away (`yaw`), and these are what one of them is found as, on its way in
+// (config `watch.poses`, watchers.js `poseAfter`):
+//
+//   back     FAR OFF, ITS BACK IS TO THE SEAT. Its head is bowed, away. A
+//            head is a mask in front and dark behind, so what the light
+//            finds is a thing with no face and two pale hands.
+//   over     NEARER, IT HAS TURNED ITS HEAD: the body is still going the
+//            other way, three quarters round, and the face is over its
+//            shoulder and down at the seat, farther than a neck turns.
+//   stride   NEARER STILL IT FACES THE SEAT, IN THE MIDDLE OF A STEP: a knee
+//            up and out, the foot under it off the ground, the weight
+//            thrown past the other foot, one hand up by its head and the
+//            other flung out. Nobody could stand like it. (THE FIRST CUT OF
+//            IT WAS A STEP TAKEN STRAIGHT AT THE SEAT, and from the seat a
+//            step straight at the seat is nothing: a line down the line of
+//            sight is a point. So everything it does it does ACROSS the
+//            view: the knee out to the side, the lean to the side, a hand
+//            up and a hand out.)
+//   prowl    AND BY THE FIRE'S EDGE IT IS HALF WAY DOWN: on bent legs, bent
+//            over, its head up, one hand to the ground and one coming.
+//   halt     THE SAME STEP, STOPPED SHORT. A stride throws its head most of
+//            a meter ahead of its feet, and at the edge of the firelight
+//            that is into the light, which nothing of them does. There it
+//            is found upright with the knee still up and a hand by its
+//            head: what a stride is with nothing thrown forward
+//            (watchers.js, a band's `else`).
+//   point    ONE THAT IS NOT LOOKING AT THE SEAT. It stands straight, an arm
+//            out level to its side with the hand flat, and its head turned
+//            to where the hand is: at another of them, behind whoever is
+//            looking at this one (watchers.js).
+//   crawl    ON ALL FOURS, belly down, elbows and knees out to either side
+//            like a spider's, its hands flat on the ground ahead of it and
+//            its head thrown back to look along the ground.
+//   cling    UP A TRUNK, its belly to the bark, knees wide, one hand over
+//            its head, and its face turned right round and down at the
+//            seat (watchers.js stands it there: `perch`).
+//
+// Each arm below is solved, as the crouch's were, and each is still a pose
+// taken in the dark and found.
+const STRIDING = Object.freeze({
+    tilt: -0.32, turn: 0, nod: -0.1, left: [-0.1, 0.38], right: [1.5, 0.5], lean: -0.13, apart: 0, gape: 0.75, stoop: 0.34, splay: 1,
+    squat: [0.14, -0.4], knees: 0.38, feet: { left: [0.42, 0.8, 0.7], right: [0, 0] }, bendLeft: [0.5, 0.2, 0], bendRight: [1.25, 0.9, 0.3]
+});
+const HALTED = Object.freeze({
+    tilt: -0.36, turn: 0, nod: 0.12, left: [-0.1, 0.38], right: [0.5, 1.15], lean: -0.13, apart: 0, gape: 0.75, stoop: 0.06, splay: 1,
+    squat: [0.1, 0], knees: 0.38, feet: { left: [0.42, 0.25, 0.7], right: [0, 0] }, bendLeft: [0.5, 0.2, 0], bendRight: [1.5, 0.9, 0.3]
+});
+const PROWLING = Object.freeze({
+    tilt: 0.34, turn: 0, nod: -0.8, left: [1.5, 0.75], right: [1.2, 0.5], lean: 0.1, apart: 0, gape: 0.95, stoop: 0.95, splay: 1,
+    squat: [0.6, 0.05], knees: 0.5, feet: { left: [0, -0.3], right: [0.18, 0.5, 0.5] }, bendLeft: [1.5, 1.1, 0.4], bendRight: [0.9, 0.7, 0.2]
+});
+const OVER = Object.freeze({ tilt: 0.3, turn: -2.25, nod: 0.35, left: [0.03, 0.02], right: [0.05, 0.03], lean: 0, apart: 0.012, gape: 0.7, stoop: 0.05, splay: 0.3, yaw: 2.3 });
+const POINTING = Object.freeze({ tilt: -0.25, turn: 0.6, nod: 0.05, left: [0.75, 1.45], right: [0.03, 0.02], lean: 0.05, apart: 0.012, gape: 0.35, stoop: 0, splay: 0.1 });
+const CRAWLING = Object.freeze({
+    tilt: 0.25, turn: 0, nod: -1.2, left: [0.17, 1.88], right: [0.07, 1.13], lean: 0, apart: 0, gape: 1, stoop: 1.35, splay: 1,
+    // (Each elbow is bent until its lowest fingertip is on the ground and
+    // not under it: a corner under the ground is cut off flat there.)
+    squat: [0.92, 0.1], knees: 1.05, feet: { left: [0, 0.35], right: [0, -0.2] }, bendLeft: [1.9, 0.64, -1.65], bendRight: [2.18, 0.42, 4.08]
+});
+
 const LEANING = Object.freeze({ tilt: -0.24, turn: -0.1, nod: 0.1, left: [0.04, 0.16], right: [0.02, 0.01], lean: 0.27, apart: 0.012, gape: 0.35, stoop: 0, splay: 0.3 });
 
 /** A pose as it is in a mirror. */
 function mirrored(pose) {
     const bends = pose.bendLeft || pose.bendRight ? { bendLeft: pose.bendRight, bendRight: pose.bendLeft } : {};
-    return { ...pose, tilt: -pose.tilt, turn: -pose.turn, left: pose.right, right: pose.left, lean: -pose.lean, ...bends };
+    const feet = pose.feet ? { feet: { left: pose.feet.right, right: pose.feet.left } } : {};
+    const yaw = pose.yaw ? { yaw: -pose.yaw } : {};
+    return { ...pose, tilt: -pose.tilt, turn: -pose.turn, left: pose.right, right: pose.left, lean: -pose.lean, ...bends, ...feet, ...yaw };
 }
 
 export const POSES = Object.freeze({
@@ -451,8 +600,50 @@ export const POSES = Object.freeze({
     crouch: CROUCHING,
     crouchRight: mirrored(CROUCHING),
     hunch: HUNCHING,
-    hunchRight: mirrored(HUNCHING)
+    hunchRight: mirrored(HUNCHING),
+    // CAUGHT IN THE ACT (2026-12-23, the note above `STRIDING`).
+    back: { tilt: 0.16, turn: 0, nod: 0.3, left: [0.02, 0.015], right: [0.03, 0.015], lean: 0, apart: 0.012, gape: 0, stoop: 0.07, splay: 0, yaw: 2.95 },
+    over: OVER,
+    overRight: mirrored(OVER),
+    stride: STRIDING,
+    strideRight: mirrored(STRIDING),
+    halt: HALTED,
+    haltRight: mirrored(HALTED),
+    prowl: PROWLING,
+    prowlRight: mirrored(PROWLING),
+    // (`point` is with its own left arm, which is to the right of whoever
+    // it is facing.)
+    point: POINTING,
+    pointRight: mirrored(POINTING),
+    crawl: CRAWLING,
+    crawlRight: mirrored(CRAWLING),
+    cling: {
+        tilt: 0.3, turn: 2.85, nod: 0.6, left: [0.07, 1.94], right: [-0.23, 0.57], lean: 0, apart: 0, gape: 1, stoop: 0, splay: 1,
+        squat: [0.75, 0], knees: 1.3, feet: { left: [0.45, 0], right: [0, 0] }, bendLeft: [1.84, -5.04, -0.53], bendRight: [2.66, 0.2, -2.95], yaw: Math.PI
+    }
 });
+
+/**
+ * How far round a pose has its BODY turned from facing the seat, in radians
+ * (`yaw`): nothing for all but the few that have their backs to it.
+ */
+export function yawIn(name) {
+    const pose = POSES[name];
+    return (pose && pose.yaw) || 0;
+}
+
+/**
+ * Whether one in a pose HAS ITS FACE TO THE SEAT: its body's turn and its
+ * head's together are within `SEES` of straight at it. One with its back
+ * turned and its head with it does not, and has no eyes to be seen. One
+ * with its back turned and its head right round does.
+ */
+export const SEES = 1.2;
+export function seesIn(name) {
+    const pose = POSES[name] || POSES.stand;
+    const turned = (pose.yaw || 0) + pose.turn;
+    return Math.abs(Math.atan2(Math.sin(turned), Math.cos(turned))) < SEES;
+}
 
 /**
  * How tall a pose stands, as a share of the same figure standing straight:
@@ -483,11 +674,20 @@ export function leaned(side, y, name, height = DRAWN_HEIGHT, depth = 0) {
         // ONE THAT SQUATS HAS ITS LEGS WHERE THEY ARE FOLDED TO: a place on
         // a leg is as far along the shin or the thigh as it was, and to the
         // side by as far as the knees are turned out. (A place between the
-        // legs goes as far forward and no way to the side.)
-        const at = alongLeg(y / k, fold);
-        const ahead = at.z + fold.back;
-        const out = Math.sign(side) * ahead * Math.sin(fold.out);
-        return { side: side + out * k, y: at.y * k, fore: (ahead * Math.cos(fold.out) - fold.back) * k };
+        // legs goes as far forward and no way to the side.) AND EACH LEG IS
+        // WHERE ITS OWN FOOT IS (`feet`): a place on its left is on its left
+        // leg, and one between them is half way from one to the other.
+        const on = (leg, way) => {
+            const at = alongLeg(y / k, leg, fold.hip);
+            const ahead = at.z + fold.back;
+            return { side: way * ahead * Math.sin(fold.out), y: at.y, fore: ahead * Math.cos(fold.out) - fold.back };
+        };
+        const way = Math.sign(side);
+        const at = way > 0 ? on(fold.left, 1) : (way < 0 ? on(fold.right, -1) : null);
+        if (at) return { side: side + at.side * k, y: at.y * k, fore: at.fore * k };
+        const one = on(fold.left, 0);
+        const other = on(fold.right, 0);
+        return { side, y: (one.y + other.y) / 2 * k, fore: (one.fore + other.fore) / 2 * k };
     }
     if (!pose || !(pose.lean || pose.stoop || fold) || y <= hips.y) return { side, y, fore: 0 };
     // `depth` is how far in front of the hips the point began: a few
@@ -517,53 +717,88 @@ const FOLDS = new WeakMap();
 /**
  * HOW A POSE FOLDS ITS LEGS (2026-12-23), at the drawn height, or null for
  * one that stands on straight ones: `{ drop, back, shin, thigh, knee, hip,
- * out }`. A pose says where its hips are (`squat`: so far down, so far back
- * behind the heels) and THE KNEE IS FOUND, NOT PLACED: it is the one spot a
- * shin's length from the ankle and a thigh's from the hip, in front of both.
- * `shin` and `thigh` are how far each leans from upright toward the front,
- * in radians (a thigh that runs back and down from the knee leans more than
- * a right angle backward), `knee` and `hip` are where those joints are, up
- * and forward of where the leg stands, and `out` is how far the knees are
- * turned outward. Hips asked for where no leg reaches are held to where one
- * does, and `drop` and `back` are where they came to.
+ * out, left, right }`. A pose says where its hips are (`squat`: so far
+ * down, so far back behind the heels) and THE KNEE IS FOUND, NOT PLACED: it
+ * is the one spot a shin's length from the ankle and a thigh's from the hip,
+ * in front of both. `shin` and `thigh` are how far each leans from upright
+ * toward the front, in radians (a thigh that runs back and down from the
+ * knee leans more than a right angle backward), `knee` and `hip` are where
+ * those joints are, up and forward of where the leg stands, and `out` is
+ * how far the knees are turned outward. Hips asked for where no leg reaches
+ * are held to where one does, and `drop` and `back` are where they came to.
+ *
+ * AND EACH FOOT MAY BE SOMEWHERE OF ITS OWN (`feet`, the same day): a pose
+ * that is caught in the middle of a step has one foot off the ground and
+ * ahead of it, and the other planted behind. `left` and `right` are each
+ * leg's own `{ ankle, shin, thigh, knee, toe }`, found the same way from
+ * the same hips, and with no `feet` they are the same leg twice. A foot
+ * asked for where its leg does not reach is brought in to where it does:
+ * the hips of such a pose are where the pose says.
  */
 export function foldOf(pose) {
-    if (!pose || !pose.squat) return null;
+    if (!pose || !(pose.squat || pose.feet)) return null;
     if (FOLDS.has(pose)) return FOLDS.get(pose);
-    const up = JOINTS.legLeft.y - pose.squat[0] - ANKLE.y;
-    const along = -pose.squat[1] - ANKLE.z;
+    const [drop, back] = pose.squat || [0, 0];
+    const up = JOINTS.legLeft.y - drop - ANKLE.y;
+    const along = -back - ANKLE.z;
     const asked = Math.hypot(up, along) || 1;
-    const d = Math.max(Math.abs(THIGH - SHIN) + 0.01, Math.min((SHIN + THIGH) * 0.999, asked));
+    const d = pose.feet ? asked : heldTo(asked);
     const hip = { y: ANKLE.y + up * d / asked, z: ANKLE.z + along * d / asked };
-    const toward = Math.atan2(hip.z - ANKLE.z, hip.y - ANKLE.y);
-    const open = Math.acos(Math.max(-1, Math.min(1, (SHIN * SHIN + d * d - THIGH * THIGH) / (2 * SHIN * d))));
-    const shin = toward + open;
-    const knee = { y: ANKLE.y + SHIN * Math.cos(shin), z: ANKLE.z + SHIN * Math.sin(shin) };
+    const own = legOf(hip, 0, 0, 0);
+    const foot = (which) => (pose.feet && pose.feet[which] ? legOf(hip, ...pose.feet[which]) : own);
     const fold = {
-        drop: JOINTS.legLeft.y - hip.y, back: -hip.z, shin, thigh: Math.atan2(hip.z - knee.z, hip.y - knee.y),
-        knee, hip, out: pose.knees || 0
+        drop: JOINTS.legLeft.y - hip.y, back: -hip.z, shin: own.shin, thigh: own.thigh, knee: own.knee, hip,
+        out: pose.knees || 0, left: foot('left'), right: foot('right')
     };
     FOLDS.set(pose, fold);
     return fold;
 }
 
+/** How far a hip may be from an ankle: no nearer than a folded leg puts
+ *  it, and not quite as far as a straight one. */
+function heldTo(far) {
+    return Math.max(Math.abs(THIGH - SHIN) + 0.01, Math.min((SHIN + THIGH) * 0.999, far));
+}
+
+/**
+ * One leg, from hips at `hip` to a foot `lift` meters off the ground and
+ * `ahead` of where it stands, its toes turned down by `toe` radians:
+ * `{ ankle, shin, thigh, knee, toe }`. The ankle is where the foot came to,
+ * which is where it was asked for unless the leg does not reach.
+ */
+function legOf(hip, lift = 0, ahead = 0, toe = 0) {
+    let ankle = { y: ANKLE.y + lift, z: ANKLE.z + ahead };
+    const asked = Math.hypot(hip.y - ankle.y, hip.z - ankle.z) || 1;
+    const d = heldTo(asked);
+    if (d !== asked) ankle = { y: hip.y - (hip.y - ankle.y) * d / asked, z: hip.z - (hip.z - ankle.z) * d / asked };
+    const toward = Math.atan2(hip.z - ankle.z, hip.y - ankle.y);
+    const open = Math.acos(Math.max(-1, Math.min(1, (SHIN * SHIN + d * d - THIGH * THIGH) / (2 * SHIN * d))));
+    const shin = toward + open;
+    const knee = { y: ankle.y + SHIN * Math.cos(shin), z: ankle.z + SHIN * Math.sin(shin) };
+    return { ankle, shin, thigh: Math.atan2(hip.z - knee.z, hip.y - knee.y), knee, toe };
+}
+
 /** Where the middle of a folded leg is that was `y` up it standing
- *  straight: `{ y, z }`, at the drawn height, before the knees turn out. */
-function alongLeg(y, fold) {
-    if (y <= ANKLE.y) return { y, z: 0 };
+ *  straight: `{ y, z }`, at the drawn height, before the knees turn out.
+ *  `leg` is one of a fold's two, and `hip` the fold's. */
+function alongLeg(y, leg, hip) {
+    if (y <= ANKLE.y) return { y: y + leg.ankle.y - ANKLE.y, z: leg.ankle.z };
     if (y <= KNEE.y) {
         const t = (y - ANKLE.y) / SHIN;
-        return { y: ANKLE.y + (fold.knee.y - ANKLE.y) * t, z: ANKLE.z + (fold.knee.z - ANKLE.z) * t };
+        return { y: leg.ankle.y + (leg.knee.y - leg.ankle.y) * t, z: leg.ankle.z + (leg.knee.z - leg.ankle.z) * t };
     }
     const t = Math.min(1, (y - KNEE.y) / THIGH);
-    return { y: fold.knee.y + (fold.hip.y - fold.knee.y) * t, z: fold.knee.z + (fold.hip.z - fold.knee.z) * t };
+    return { y: leg.knee.y + (hip.y - leg.knee.y) * t, z: leg.knee.z + (hip.z - leg.knee.z) * t };
 }
 
 /** How far a leg swings forward and the other back, in a step. */
 /**
- * THE MIDDLE OF ITS FACE in a pose, by name: `{ side, y, fore }` as `leaned`
- * gives a point (meters to its own left, up, and toward its front, from
- * where it stands), for a figure `height` tall. It is the middle of what
+ * THE MIDDLE OF ITS FACE in a pose, by name: `{ side, y, fore, wide, tall }`.
+ * The first three are as `leaned` gives a point (meters to its own left,
+ * up, and toward its front, from where it stands), for a figure `height`
+ * tall. `wide` and `tall` are HOW FAR IT GOES FROM THAT MIDDLE, to either
+ * side and up and down (2026-12-24): a face that hangs over on a broken
+ * neck lies on its side, and is wider than it is tall. It is the middle of what
  * is cut INTO the mask (every block marked `face`): from the top of its
  * brow to the bottom of its mouth, as far as the pose has that open, and
  * from one hollow to the other, wherever the pose has tilted its head to.
@@ -575,17 +810,19 @@ function alongLeg(y, fold) {
  * its forehead, with the open mouth off the bottom, and with its head over
  * on one side (`tilt`) half of the face was off the side of a phone.
  */
-export function faceIn(name, height = DRAWN_HEIGHT) {
+export function faceIn(name, height = DRAWN_HEIGHT, make = null) {
     const pose = POSES[name] || POSES.stand;
+    const made = makeOf(make);
     const low = [Infinity, Infinity, Infinity];
     const high = [-Infinity, -Infinity, -Infinity];
-    for (const block of BLOCKS) {
-        if (!block.face) continue;
+    for (const block of made.cleft ? CLEFT_BLOCKS : BLOCKS) {
+        // (What a half head has lost is not where its face is.)
+        if (!block.face || block.gone) continue;
         block.sections.forEach(([y, w, d, z, dx = 0], level) => {
             // The bottom of the mouth goes down as it opens (`piecesOf`).
             const open = block.jaw && level < block.jaw ? (pose.gape || 0) : 0;
             for (const sx of [-1, 1]) {
-                const q = posed([block.x + dx + sx * w / 2, y - open * GAPE.drop, z + d / 2 + open * GAPE.forward], block, pose, y);
+                const q = posed([block.x + dx + sx * w / 2, y - open * GAPE.drop, z + d / 2 + open * GAPE.forward], block, pose, y, made);
                 for (let i = 0; i < 3; i++) {
                     low[i] = Math.min(low[i], q[i]);
                     high[i] = Math.max(high[i], q[i]);
@@ -594,7 +831,10 @@ export function faceIn(name, height = DRAWN_HEIGHT) {
         });
     }
     const k = height / DRAWN_HEIGHT;
-    return { side: (low[0] + high[0]) / 2 * k, y: (low[1] + high[1]) / 2 * k, fore: high[2] * k };
+    return {
+        side: (low[0] + high[0]) / 2 * k, y: (low[1] + high[1]) / 2 * k, fore: high[2] * k,
+        wide: (high[0] - low[0]) / 2 * k, tall: (high[1] - low[1]) / 2 * k
+    };
 }
 
 export const STRIDE = Object.freeze({ forward: 0.2, back: 0.13 });
@@ -648,7 +888,7 @@ function spin(p, pivot, angle) {
  * figure's seed has pulled about): it says which side of a knee or an
  * elbow the point is on.
  */
-function posed(p, block, pose, y = p[1]) {
+function posed(p, block, pose, y = p[1], make = null) {
     const part = block.part;
     const fold = foldOf(pose);
     let q = p;
@@ -657,13 +897,23 @@ function posed(p, block, pose, y = p[1]) {
     if (block.open && pose.splay) q = roll(q, block.knuckle, -block.open * SPLAY * pose.splay);
     if (part === 'head') {
         const J = JOINTS.head;
-        q = swing(q, J, -pose.nod);
+        // A head in two: each half falls outward from over the chin.
+        if (make && make.cleft && block.half) q = roll(q, CLEFT, block.half * make.cleft);
+        // (On a broken neck it has dropped forward, and lies over on the
+        // side its pose leans it, however far the pose meant.)
+        q = swing(q, J, -(pose.nod + ((make && make.sag) || 0)));
         q = spin(q, J, pose.turn);
-        q = roll(q, J, pose.tilt);
+        q = roll(q, J, make && make.hang ? (pose.tilt < 0 ? -make.hang : make.hang) : pose.tilt);
     } else if (part === 'armLeft' || part === 'armRight') {
         const J = JOINTS[part];
         const left = part === 'armLeft';
         const [forward, out] = left ? pose.left : pose.right;
+        // ONE ARM TOO LONG: all of an arm below the elbow is that much
+        // bigger, from the elbow, before the elbow bends any of it.
+        if (make && make.forearm && y < ELBOW.y) {
+            const k = make.forearm[left ? 0 : 1];
+            q = [J.x + (q[0] - J.x) * k, ELBOW.y + (q[1] - ELBOW.y) * k, ELBOW.z + (q[2] - ELBOW.z) * k];
+        }
         // AN ELBOW: the forearm, the hand and the fingers come up toward
         // the front of the arm, and the arm is turned about its own length
         // to say which way that is, before the shoulder swings any of it.
@@ -684,14 +934,18 @@ function posed(p, block, pose, y = p[1]) {
         // FOLDED, a leg takes no stride: its foot is where it stands, the
         // shin leans forward off the ankle, the thigh runs from the knee
         // back to the hip, and all of it is turned outward under that hip.
+        // (And each leg is its own: a foot may be off the ground and
+        // ahead, `feet`, and then the foot goes with its ankle, toes down.)
         if (fold) {
-            if (!/^foot-/.test(block.name)) {
-                if (y < KNEE.y) {
-                    q = swing(q, ANKLE, -fold.shin);
-                } else {
-                    q = [q[0], q[1] + fold.knee.y - KNEE.y, q[2] + fold.knee.z - KNEE.z];
-                    q = swing(q, fold.knee, y > KNEE.y ? -fold.thigh : -(fold.shin + fold.thigh) / 2);
-                }
+            const leg = side > 0 ? fold.left : fold.right;
+            const moved = (at) => [at[0], at[1] + leg.ankle.y - ANKLE.y, at[2] + leg.ankle.z - ANKLE.z];
+            if (/^foot-/.test(block.name)) {
+                q = moved(leg.toe ? swing(q, ANKLE, -leg.toe) : q);
+            } else if (y < KNEE.y) {
+                q = moved(swing(q, ANKLE, -leg.shin));
+            } else {
+                q = [q[0], q[1] + leg.knee.y - KNEE.y, q[2] + leg.knee.z - KNEE.z];
+                q = swing(q, leg.knee, y > KNEE.y ? -leg.thigh : -(leg.shin + leg.thigh) / 2);
             }
             return spin(q, { x: J.x, z: fold.hip.z }, side * fold.out);
         }
@@ -718,11 +972,13 @@ function posed(p, block, pose, y = p[1]) {
  * in the same way whatever the pose, so a figure is recognizably itself
  * from one pose to the next. Corners on the ground stay on the ground.
  */
-export function piecesOf(seed, pose, { height = DRAWN_HEIGHT, cut = 0.07 } = {}) {
+export function piecesOf(seed, pose, { height = DRAWN_HEIGHT, cut = 0.07, make = null } = {}) {
     const random = seeded(seed);
     const scale = height / DRAWN_HEIGHT;
     const pieces = [];
-    for (const block of BLOCKS) {
+    // What is wrong with this one (`MAKES`), by name.
+    const made = makeOf(make);
+    for (const block of made.cleft ? CLEFT_BLOCKS : BLOCKS) {
         // What glints is not cut about at all, and a hollow only a little.
         const loose = block.tone === 'eye' ? 0 : (block.tone === 'dark' ? 0.4 : 1);
         const round = ringOf(block);
@@ -739,14 +995,21 @@ export function piecesOf(seed, pose, { height = DRAWN_HEIGHT, cut = 0.07 } = {})
                 const jy = (random() * 2 - 1) * cut * Math.min(tall, 0.25) * loose;
                 const jz = (random() * 2 - 1) * cut * d * loose;
                 const p = [block.x + dx + sx * w / 2 + jx, (y <= 0 ? 0 : y + jy) - open * GAPE.drop, z + sz * d / 2 + proud + jz + open * GAPE.forward];
-                const q = posed(p, block, pose, y);
+                const q = posed(p, block, pose, y, made);
                 return [q[0] * scale, Math.max(0, q[1]) * scale, q[2] * scale];
             });
         });
+        // What a make has taken off: cut all the same, so every other block
+        // is cut by the numbers it always was, and then left out. (Its
+        // eyes are places and not wood, and one with no face has them.)
+        if (block.gone || (made.faceless && block.face && block.tone !== 'eye')) continue;
         for (let level = 0; level + 1 < rings.length; level++) {
             pieces.push({
                 name: rings.length > 2 ? `${block.name}-${level}` : block.name,
                 block: block.name, part: block.part, tone: block.tone,
+                // A block that is one tone in front and another round the
+                // rest of it says which sides are its front.
+                ...(block.shell ? { shell: block.shell, front: block.front } : {}),
                 corners: [...rings[level], ...rings[level + 1]]
             });
         }

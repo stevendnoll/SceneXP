@@ -222,13 +222,17 @@ describe('main.js, booted without a browser', () => {
             expect(dom.el('night-hud').classList.contains('hidden')).toBe(true);
             expect(state.night).toBe(null);
             expect(state.frame.name).toBe(frame.name);
-            expect(state.figures).toBe(frame.behind ? 1 : frame.figures.length);
+            // (One behind a trunk, or up one, is found in the woods and is
+            // not in the frame's own list.)
+            expect(state.figures).toBe(frame.figures.length + (frame.behind ? 1 : 0) + (frame.perch ? 1 : 0));
             expect(state.frame.flare).toBe(Boolean(frame.flare));
             expect(state.frame.flash).toBe(Boolean(frame.flash));
             // Turned no farther from where the frame points than a figure
             // may be moved to stand in the open.
-            // (One behind a trunk is wherever there is a trunk for it.)
-            if (!frame.behind) expect(Math.abs(state.frame.yaw - frame.yaw * DEG)).toBeLessThanOrEqual(14 * DEG + 1e-9);
+            // (One behind a trunk is wherever there is a trunk for it, and
+            // so is one up a trunk: the view is turned to the tree.)
+            if (!frame.behind && !frame.perch) expect(Math.abs(state.frame.yaw - frame.yaw * DEG)).toBeLessThanOrEqual(14 * DEG + 1e-9);
+            if (frame.perch) expect(Math.abs(state.frame.yaw - frame.perch.bearing * DEG)).toBeLessThanOrEqual(40 * DEG);
             // The view starts where the frame is staged, and turns.
             expect(state.view.yaw).toBeCloseTo(state.frame.yaw, 12);
             expect(state.view.pitch).toBeCloseTo(state.frame.pitch, 12);

@@ -59,7 +59,12 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         // that runs, a grab that has to be shaken off, the lights giving
         // out while one of them burns (`strain`), and the night's own set
         // pieces, one to an hour.
-        falter: true, rush: true, grabs: true, strain: true, pieces: true
+        falter: true, rush: true, grabs: true, strain: true, pieces: true,
+        // HOW THEY ARE FOUND (2026-12-23, evening: carving.js MAKES,
+        // `watch.point`, `watch.crawl`, `watch.climb`, and the eyes that are
+        // seen to come on a step, `figure.shine.lurch`). Each can be left
+        // out on a local address (qa.js).
+        makes: true, point: true, crawl: true, climb: true, lurch: true
     },
 
     // THE LANDSCAPE ROUND THE CAMP (2026-12-22), each part of which can be
@@ -712,7 +717,21 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     // as a share of the block.
     figure: {
         height: 2.7,
-        wood: 0x857e70,
+        // SHOW LESS (Steve, 2026-12-23: "the figures still aren't scary
+        // enough"). The whole of one was weathered wood, 0x857e70, and in
+        // the beam it was all there to be looked over: a wooden mannequin,
+        // and a mannequin is not frightening. Now its body is the dark of
+        // wet bark, which a flashlight lifts only a little off the dark
+        // behind it, and what the light finds is a face and two hands
+        // (`mask`, `claw`) coming out of the trees. A head is a mask in
+        // front and this dark behind (carving.js `shell`), so one with its
+        // back turned has no face at all.
+        wood: 0x3b362f,
+        claw: 0xc4bca8,
+        // NO TWO ALIKE (carving.js MAKES): which carving each of a night's
+        // is, in turn (night.js `makeFor`). The first of a night is the
+        // first of these.
+        makes: ['whole', 'hang', 'blank', 'longarm', 'split'],
         // PALER (2026-12-20, it was 0xaea696): a face is what is looked for,
         // and at twenty meters it is ten dots of the screen.
         mask: 0xd6cfbd,
@@ -753,7 +772,27 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         //               brightest. It holds nobody and lights nothing else.
         shine: {
             from: 0.22, full: 0.62, most: 0.85, ease: 0.12, size: 0.032, least: 0.0052, ahead: 0.02, figures: 16,
-            spill: { angle: 21 * DEG, reach: 26, most: 0.7 }
+            spill: { angle: 21 * DEG, reach: 26, most: 0.7 },
+            // EYES THAT ARE SEEN TO COME (2026-12-23, evening). A figure is
+            // never seen to move, and its eyes were two dots that were in
+            // one place and then in another. Now, WHILE NO LIGHT HAS IT, a
+            // pair of eyes that is showing goes from where it was to where
+            // the step has put it over `seconds`: slow off the mark and
+            // fastest as it arrives, where it stops dead, with a `dip`
+            // (meters) in the middle as the weight comes down. Nothing but
+            // the two dots: the body is where the step put it, at once, in
+            // the dark. THE MOMENT A LIGHT HAS IT THEY ARE WHERE IT IS
+            // (night.js `heldNow`). A pair that would have farther than
+            // `reach` to go (it has been put somewhere else altogether) is
+            // not followed. THE REACH IS EVERY STEP A NIGHT HAS: the plain
+            // ones are under a meter, one that goes from standing with its
+            // head over its shoulder into the middle of a stride is two
+            // (its head goes a meter forward as its feet go one step), and
+            // ONE COMING DOWN OUT OF A TREE is a little over two, so its
+            // eyes are seen to drop. (At 1.4, where this began, exactly
+            // those were the ones that were not followed.) None of it under
+            // reduced motion.
+            lurch: { seconds: 0.22, dip: 0.07, reach: 2.6, power: 1.7 }
         }
     },
 
@@ -1913,12 +1952,68 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         // (carving.js POSES): bent over the camp with its hands open,
         // then its head over on its shoulder, and far off as it always
         // stood. Its mouth is wider open in each.
+        //
+        // AND THEN (Steve, 2026-12-23: "the figures still aren't scary
+        // enough") WHAT IS FOUND IS NOT A THING THAT HAS BEEN STANDING
+        // THERE. Every pose above was composed, on both feet, facing the
+        // seat from the first. Now, farthest first:
+        //   past 10.4 m   its BACK is to the seat (`back`). That is past
+        //                 where one can be burned (`stare.reach`), so by
+        //                 the time anything can be done about it, it is
+        //                 looking.
+        //   to 9          its head has come round OVER its shoulder, the
+        //                 body still turned away (`over`)
+        //   to 6.4        it faces the seat in the middle of a STRIDE, a
+        //                 foot off the ground, the other way round at each
+        //                 step (`every: 1`)
+        //   to 4          half way down, a hand to the ground (`prowl`)
+        // and inside `reachWithin` it is the crouch, as it was. A band
+        // marked `far` is one where it has not yet faced the seat, and one
+        // that has faced it (watchers.js `noticed`) is never in one again.
+        // WHERE A POSE WOULD PUT ITS HEAD INTO LIGHT IT IS NOT STANDING IN,
+        // which at the edge of the firelight a stride always would, it has
+        // the band's `else`: the same step stopped short, upright.
+        // (`loom`, `crook`, `tilt` and `lift` are still carved, and a
+        // caller still stands with its head lifted.) INSIDE NINE METERS IT
+        // HAS FACED THE SEAT, which is the same nine inside which one
+        // caught by the flashlight is heard to stop (`sound.close`).
         poseEvery: 3,
         poses: [
-            { within: 9, of: ['loom', 'crook'] },
-            { within: 16, of: ['crook', 'tilt', 'lift'] },
-            { within: Infinity, of: ['stand', 'tilt', 'stand', 'lift'] }
+            { within: 6.4, of: ['prowl', 'prowlRight'], every: 1, else: ['halt', 'haltRight'] },
+            { within: 9, of: ['stride', 'strideRight'], every: 1, else: ['halt', 'haltRight'] },
+            { within: 10.4, of: ['over', 'overRight'], far: true },
+            { within: Infinity, of: ['back'], far: true }
         ],
+        // IT POINTS (watchers.js `pointFor`). One that steps to between
+        // `band` meters, while another of them is coming, free, inside
+        // `within` meters and more than `turn` round the seat from it, is
+        // found with an arm out to the side that other is round on. For
+        // `steps` steps each time it comes.
+        point: { band: [6, 10.4], turn: 130 * DEG, within: 9, steps: 2 },
+        // IT COMES ON ALL FOURS (watchers.js `crawlFor`). One in `every`,
+        // by who it is and how many times it has come (`at` is which of
+        // them), crawls this time out: between `band` meters it is down on
+        // its hands, one way round and then the other (`as`), wherever the
+        // ground ahead of it and beside it is clear (`room`, each
+        // `[ahead, beside]` in meters at size one). Not the giant: on its
+        // hands it is as long as the tent. AND NOT THE ONE WITH THE LONG
+        // ARM (`never`, by carving): an arm half as long again does not
+        // reach the ground, it goes a forearm under it.
+        crawl: {
+            every: 3, at: 1, band: [4, 9], as: ['crawl', 'crawlRight'], kinds: ['tall', 'small'], never: ['longarm'],
+            room: [[0.8, 0], [1.5, 0], [0.5, 0.7]]
+        },
+        // IT IS UP A TREE (watchers.js `perchFor`). One in `every` climbs
+        // this time out: it is not found on the ground where it arrives but
+        // on the nearest trunk within `near` meters of there, on the side
+        // facing the seat, `off` of its own size out from the bark, with
+        // its feet `up` meters off the ground and its face turned down to
+        // the seat (`pose`). The trunk must stand in `band` meters. It
+        // stays `stay` seconds at the least before the step that brings
+        // it down. A trunk is bare to four and a half meters at the least
+        // (`woods.tree.trunk.share`), and the top of one up it is under
+        // that.
+        climb: { every: 4, at: 2, band: [9.5, 13.5], near: 2.6, off: 0.3, up: 2, stay: 8, pose: 'cling', kinds: ['tall', 'small'] },
         reachWithin: 4,
         // CLOSE, IT COMES DOWN TO THE VISITOR (Steve, 2026-12-23: "the
         // user's flashlight usually ends up at waist level - so I'm
@@ -2269,6 +2364,9 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         //   card     when the card comes, on a night that is lost
         //   back     when the lights come back, on a night that is not
         //   aside    where it stands from the middle of the view
+        //   most     how far toward the edge of the picture its face may
+        //            go, as a share of the way (finale.js `faceFrame`): a
+        //            face that lies on its side is zoomed on less
         // THREE FLASHES IN A LITTLE OVER A SECOND, never more than three in
         // any one second (PRD 12, held by a test).
         face: {
@@ -2278,7 +2376,7 @@ export const NIGHTMARE_CONFIG = Object.freeze({
                 { at: 0.78, till: 1.02, range: 1.4, pose: 'lunge', dim: 0.3, above: 0.35, zoom: 1.4 },
                 { at: 1.2, till: 1.72, range: 0.96, pose: 'maw', dim: 0.19, above: 0.05, zoom: 2 }
             ],
-            black: 1.72, card: 3.2, back: 2.5, aside: 0,
+            black: 1.72, card: 3.2, back: 2.5, aside: 0, most: 0.86,
             // A STRUGGLE (2026-12-20, evening, finale.js `struggleAt`): one
             // of them has hold of the visitor and is being shaken off
             // (`scare.grab`). It is shown in a flash every `every` seconds,
@@ -2748,10 +2846,13 @@ export const NIGHTMARE_CONFIG = Object.freeze({
         calibrate: { name: 'calibrate', yaw: 24, pitch: 16, fuel: 0, figures: [] },
         proof: [
             // 1. At 30 m, in the beam.
-            { name: 'thirty', follow: true, yaw: 18, pitch: 1, fuel: 0.7, figures: [{ bearing: 18, range: 30, pose: 'tilt' }] },
+            { name: 'thirty', follow: true, yaw: 18, pitch: 1, fuel: 0.7, figures: [{ bearing: 18, range: 30, pose: 'back' }] },
             // 2. At the fire's edge, by firelight: the beam is on the
             //    ground in front of it.
-            { name: 'edge', follow: true, yaw: -140, pitch: -20, fuel: 1, figures: [{ bearing: -140, range: 5.3, pose: 'crook' }] },
+            //    (HALF WAY DOWN, as one is found there, its head is nearer the
+            //    fire than its feet are: it stands a step farther out than
+            //    the one that stood straight did, at 5.3.)
+            { name: 'edge', follow: true, yaw: -140, pitch: -20, fuel: 1, figures: [{ bearing: -140, range: 6.1, pose: 'prowl' }] },
             // 3. At 3 m, in the camp, as it is when the view is on it: down
             //    at the visitor's height, with the view LEVEL (2026-12-23).
             { name: 'near', follow: true, yaw: 158, pitch: 0, fuel: 1, figures: [{ bearing: 158, range: 3, pose: 'crouch' }] },
@@ -2766,20 +2867,20 @@ export const NIGHTMARE_CONFIG = Object.freeze({
             {
                 name: 'ring', yaw: 0, pitch: -2, fuel: 0.35, flare: true,
                 figures: [
-                    { bearing: -24, range: 7.4, pose: 'loom' }, { bearing: 9, range: 9.2, pose: 'tilt' },
-                    { bearing: 33, range: 6.6, pose: 'crook' }, { bearing: -52, range: 5.2, pose: 'loom' },
-                    { bearing: 78, range: 4.4, pose: 'crook' }, { bearing: 126, range: 3.6, pose: 'crouch' },
-                    { bearing: -110, range: 4.1, pose: 'loom' }, { bearing: -164, range: 3.2, pose: 'crouchRight' },
-                    { bearing: 172, range: 6.4, pose: 'crook' }
+                    { bearing: -24, range: 7.4, pose: 'stride', make: 'hang' }, { bearing: 9, range: 9.2, pose: 'over', make: 'blank' },
+                    { bearing: 33, range: 6.6, pose: 'strideRight', make: 'longarm' }, { bearing: -52, range: 5.2, pose: 'prowl', make: 'split' },
+                    { bearing: 78, range: 4.4, pose: 'prowlRight' }, { bearing: 126, range: 3.6, pose: 'crouch', make: 'hang' },
+                    { bearing: -110, range: 4.1, pose: 'crawl', make: 'blank' }, { bearing: -164, range: 3.2, pose: 'crouchRight', make: 'longarm' },
+                    { bearing: 172, range: 6.4, pose: 'stride', make: 'split' }
                 ]
             },
             // 6. Among the trees, in a flash of lightning.
             {
                 name: 'flash', yaw: 62, pitch: 3, fuel: 0.5, flash: true,
                 figures: [
-                    { bearing: 44, range: 13.5, pose: 'crook' }, { bearing: 58, range: 19, pose: 'tilt' },
-                    { bearing: 71, range: 12.2, pose: 'lean' }, { bearing: 83, range: 24, pose: 'stand' },
-                    { bearing: 96, range: 15.5, pose: 'lift' }
+                    { bearing: 44, range: 13.5, pose: 'back' }, { bearing: 58, range: 19, pose: 'back', make: 'longarm' },
+                    { bearing: 71, range: 12.2, pose: 'lean', make: 'hang' }, { bearing: 83, range: 24, pose: 'back' },
+                    { bearing: 96, range: 15.5, pose: 'strideRight', make: 'split' }
                 ]
             },
             // 7. Eyes where the fire's light gives out (TASKS N8), with the
@@ -2787,13 +2888,28 @@ export const NIGHTMARE_CONFIG = Object.freeze({
             {
                 name: 'eyes', yaw: 14, pitch: 3, fuel: 0.42,
                 figures: [
-                    { bearing: -30, range: 7.4, pose: 'loom' }, { bearing: -13, range: 8.3, pose: 'crook' },
-                    { bearing: 34, range: 7.9, pose: 'loom' }, { bearing: 46, range: 6.6, pose: 'crook' }
+                    { bearing: -30, range: 7.4, pose: 'stride' }, { bearing: -13, range: 8.3, pose: 'strideRight', make: 'hang' },
+                    { bearing: 34, range: 7.9, pose: 'stride', make: 'split' }, { bearing: 46, range: 6.6, pose: 'strideRight', make: 'blank' }
                 ]
             },
             // 8. One of them looking round a trunk (TASKS N8): the trunk is
             //    found in the woods there are, as near `bearing` as may be.
-            { name: 'lean', yaw: 0, pitch: 3, fuel: 0.5, behind: { bearing: 20, from: 11, to: 16 }, figures: [] }
+            { name: 'lean', yaw: 0, pitch: 3, fuel: 0.5, behind: { bearing: 20, from: 11, to: 16 }, figures: [] },
+            // 9. HOW ONE IS FOUND ON ITS WAY IN (2026-12-23, `watch.poses`),
+            //    all four in one beam, a low fire: its back, its head come
+            //    round, a stride, and half way down. Each a different carving.
+            {
+                name: 'caught', yaw: 0, pitch: 2, fuel: 0.25,
+                figures: [
+                    { bearing: -9, range: 11.6, pose: 'back' }, { bearing: -3.5, range: 9.5, pose: 'over', make: 'hang' },
+                    { bearing: 2.5, range: 7.5, pose: 'stride', make: 'longarm' }, { bearing: 10, range: 5.4, pose: 'prowl', make: 'split' }
+                ]
+            },
+            // 10. One of them up a tree (`watch.climb`), on whichever trunk
+            //     will have it, with the view raised to it.
+            { name: 'tree', yaw: -20, pitch: 12, fuel: 0.35, perch: { bearing: -20, size: 1.15 }, figures: [] },
+            // 11. And one on all fours, at five meters, in the beam.
+            { name: 'crawl', follow: true, yaw: 150, pitch: -6, fuel: 0.3, figures: [{ bearing: 150, range: 5.2, pose: 'crawl', size: 1.15 }] }
         ]
     }
 });

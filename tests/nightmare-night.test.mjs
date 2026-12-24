@@ -295,7 +295,11 @@ describe('the first of the dark', () => {
         expect(N.standing(night)[0]).toEqual({
             x: night.figures[0].x, z: night.figures[0].z, pose: night.figures[0].pose, leg: night.figures[0].leg, seed: night.figures[0].seed,
             // Its size, for the carving, and that it is coming and not going.
-            size: C.watch.kinds.tall.size, away: false
+            size: C.watch.kinds.tall.size, away: false,
+            // Who it is from one moment to the next (what the glide of its
+            // eyes goes by), which carving it is, and how far up a tree
+            // (2026-12-23).
+            id: night.figures[0].id, make: night.figures[0].make, up: 0
         });
     });
 
@@ -794,6 +798,74 @@ describe('WHO COMES TONIGHT (config `levels.*.cast`, `play.kinds`)', () => {
         expect(night.figures.map((figure) => figure.at)).toEqual(C.levels.hard.arrivals);
         const kinds = N.createNight(C, 'hard', { seed: 5 });
         expect(night.figures.map((figure) => figure.seed)).toEqual(kinds.figures.map((figure) => figure.seed));
+    });
+
+    test('NO TWO ALIKE (2026-12-23, `figure.makes`): each of a night\'s own is the next carving in turn, the first of them the whole one, and a night without it has only that', () => {
+        const makes = C.figure.makes;
+        for (const level of ['easy', 'medium', 'hard']) {
+            const night = N.createNight(C, level, { seed: 5 });
+            expect(night.figures.map((figure) => figure.make)).toEqual(night.figures.map((figure, i) => makes[i % makes.length]));
+            expect(night.figures[0].make).toBe('whole');
+            // Everything a level has out at once is a different thing, as
+            // far as there are different things.
+            expect(new Set(night.figures.slice(0, makes.length).map((figure) => figure.make)).size).toBe(Math.min(makes.length, night.figures.length));
+            // What it is is not drawn for: the same night, with and without.
+            const plain = N.createNight({ ...C, play: { ...C.play, makes: false } }, level, { seed: 5 });
+            expect(plain.figures.every((figure) => figure.make === 'whole')).toBe(true);
+            expect(plain.figures.map((figure) => [figure.seed, figure.at, figure.kind])).toEqual(night.figures.map((figure) => [figure.seed, figure.at, figure.kind]));
+        }
+        expect(N.makeFor(0, C)).toBe('whole');
+        expect(N.makeFor(makes.length + 2, C)).toBe(makes[2]);
+        expect(N.makeFor(3, { ...C, play: { ...C.play, makes: false } })).toBe('whole');
+        expect(N.makeFor(3, { ...C, figure: { ...C.figure, makes: [] } })).toBe('whole');
+        expect(N.makeFor(3, { figure: C.figure })).toBe('whole');
+    });
+
+    test('WHAT THE VIEW IS GIVEN of each of them: who it is, which carving, how far up a tree, and whether a light has it', () => {
+        const night = nightAtDark('easy', { seed: 5 });
+        run(night, 20);
+        const out = night.figures.filter((figure) => figure.state !== 'waiting');
+        expect(out.length).toBeGreaterThan(1);
+        out[0].held = true;
+        out[1].held = false;
+        out[1].up = 2;
+        const shown = N.standing(night);
+        expect(shown.map((one) => one.id)).toEqual(out.map((figure) => figure.id));
+        expect(shown.map((one) => one.make)).toEqual(out.map((figure) => figure.make));
+        expect(shown[0].up).toBe(0);
+        expect(shown[1].up).toBe(2);
+        // In the same order, so the view can ask of the same one.
+        expect(N.heldNow(night)).toEqual(out.map((figure) => Boolean(figure.held)));
+        expect(N.heldNow(night).slice(0, 2)).toEqual([true, false]);
+        expect(N.heldNow(night)).toHaveLength(shown.length);
+    });
+
+    test('A NIGHT TELLS ITS FIGURES WHETHER THEY MAY POINT, CRAWL AND CLIMB (`play`): with all three off nobody ever does, and with them on the second of a night is one that crawls', () => {
+        const strange = /^(point|crawl|cling)/;
+        const played = (config) => {
+            const night = N.createNight(config, 'easy', { seed: 5 });
+            const seen = { crawler: 0, climber: 0, poses: new Set() };
+            for (let i = 0; i < 60 * 70; i++) {
+                N.stepNight(night, { yaw: (i / 400) % (2 * Math.PI), pitch: 0.6, act: false }, config, woods);
+                night.fire.fuel = 0.5;
+                for (const figure of night.figures) {
+                    if (figure.state === 'waiting') continue;
+                    seen.crawler += figure.crawler ? 1 : 0;
+                    seen.climber += figure.climber ? 1 : 0;
+                    seen.poses.add(figure.pose);
+                }
+            }
+            return seen;
+        };
+        const off = played({ ...C, play: { ...C.play, point: false, crawl: false, climb: false } });
+        expect(off.crawler).toBe(0);
+        expect(off.climber).toBe(0);
+        expect([...off.poses].filter((pose) => strange.test(pose))).toEqual([]);
+        const on = played(C);
+        expect(on.crawler).toBeGreaterThan(0);
+        expect([...on.poses].some((pose) => /^crawl/.test(pose))).toBe(true);
+        // Either way they are found as the new bands have them.
+        for (const seen of [off, on]) expect([...seen.poses]).toEqual(expect.arrayContaining(['back']));
     });
 
     test('a night begun part way through has them a little apart, as before', () => {

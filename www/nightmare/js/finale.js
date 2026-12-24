@@ -228,8 +228,20 @@ export function beamOnto(distance, C) {
  * The view is turned the least it takes for that ground to be somewhere a
  * figure can stand, as `glimpseFrame` turns it, and the same way for every
  * frame: it does not walk round the visitor between one flash and the next.
+ *
+ * AND THE PICTURE IS FITTED TO THE FACE IT HAS (2026-12-24). The frames'
+ * zooms were set for a face that is upright, which is taller than it is
+ * wide. One of the carvings has its head hanging over on its shoulder, so
+ * its face lies on its side, and at the last frame's zoom on an upright
+ * phone its brow was off one side of the picture and the bottom of its
+ * mouth off the other. With the shape of the picture to go by (`picture`:
+ * `{ across, up }`, the tangents of half its width and half its height
+ * with no zoom), the zoom is no more than has its face `most` of the way
+ * to the nearer edge. An upright face is inside that at every frame's own
+ * zoom, so this changes nothing for one. With no `picture` the zoom is
+ * the frame's.
  */
-export function faceFrame(view, C, size, frame) {
+export function faceFrame(view, C, size, frame, make = null, picture = null) {
     const E = C.ending.face;
     const k = size > 0 ? size : 1;
     const eye = C.seat.eyeHeight;
@@ -238,7 +250,9 @@ export function faceFrame(view, C, size, frame) {
     // seat from wherever it stands, and its face is in front of its feet
     // and off to the side its head is over on).
     const standFor = (one) => {
-        const face = faceIn(one.pose, C.figure.height * k);
+        // (Whichever of the carvings it is, `make`: one whose head hangs on
+        // its neck has its face well off to that side.)
+        const face = faceIn(one.pose, C.figure.height * k, make);
         const out = one.range * k;
         const side = Math.max(-out, Math.min(out, face.side));
         return { face, out, feet: face.fore + Math.sqrt(out * out - side * side), round: -Math.asin(side / out) };
@@ -263,11 +277,16 @@ export function faceFrame(view, C, size, frame) {
     // by the frame, the view and the light went over its head.)
     const lift = Math.min(0, eye + frame.above - stand.face.y);
     const above = stand.face.y + lift - eye;
+    // The most zoom that keeps all of its face in the picture, and never
+    // less than no zoom at all.
+    const far = Math.hypot(stand.out, above);
+    const fits = picture && E.most > 0 && stand.face.wide > 0 && stand.face.tall > 0
+        ? Math.max(1, E.most * far * Math.min(picture.across / stand.face.wide, picture.up / stand.face.tall)) : Infinity;
     return {
         yaw: yaw + E.aside,
         pitch: Math.max(-C.seat.pitchDown, Math.min(C.seat.pitchUp, Math.atan2(above, stand.out))),
         sway: beamOnto(Math.hypot(stand.out, above), C),
-        zoom: frame.zoom || 1,
+        zoom: Math.min(frame.zoom || 1, fits),
         dim: frame.dim * k,
         figure: { ...spot(stand, yaw + E.aside), y: lift, pose: frame.pose }
     };

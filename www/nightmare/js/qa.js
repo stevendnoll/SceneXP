@@ -56,7 +56,12 @@
  *   ?lean=off         nobody looks round a trunk
  *   ?lull=off         the woods are left empty between one of them and the
  *                     next, as they were (2026-12-20)
- *   ?play=off         all thirteen off at once: the night as it was
+ *   ?makes=off        every one of them is the whole carving (2026-12-23)
+ *   ?point=off        nobody is found pointing behind the seat
+ *   ?crawl=off        nobody comes on all fours
+ *   ?climb=off        nobody is found up a tree
+ *   ?lurch=off        eyes are where they are, and are not seen to come
+ *   ?play=off         all of them off at once: the night as it was
  *
  * AND THE LANDSCAPE'S (2026-12-22, config `scenery`), to see the place with
  * and without each part of it:
@@ -116,7 +121,7 @@
 
 import { pointAt, bearingOf, standable, blocked } from './woods.min.js';
 import { torchPlace, figurePoints } from './light.min.js';
-import { leanFor, inSight } from './watchers.min.js';
+import { leanFor, inSight, perchFor } from './watchers.min.js';
 
 const DEG = Math.PI / 180;
 
@@ -148,7 +153,8 @@ export const NO_QA = Object.freeze({
     play: Object.freeze({
         stare: true, kinds: true, brands: true, tremor: true, hand: true, flares: true, storm: true, calls: true,
         alarms: true, heart: true, shine: true, lean: true, lull: true,
-        falter: true, rush: true, grabs: true, strain: true, pieces: true
+        falter: true, rush: true, grabs: true, strain: true, pieces: true,
+        makes: true, point: true, crawl: true, climb: true, lurch: true
     }),
     // The landscape round the camp, each part of it there unless turned off.
     scenery: Object.freeze({ moon: true, clouds: true, shrubs: true, leaves: true }),
@@ -168,7 +174,7 @@ export const NO_QA = Object.freeze({
 
 /** The switches of config `play`, by name. */
 export const PLAY = Object.freeze(['stare', 'kinds', 'brands', 'tremor', 'hand', 'flares', 'storm', 'calls', 'alarms', 'heart', 'shine', 'lean', 'lull',
-    'falter', 'rush', 'grabs', 'strain', 'pieces']);
+    'falter', 'rush', 'grabs', 'strain', 'pieces', 'makes', 'point', 'crawl', 'climb', 'lurch']);
 
 /** The parts of config `scenery`, by name. */
 export const SCENERY = Object.freeze(['moon', 'clouds', 'shrubs', 'leaves']);
@@ -388,6 +394,24 @@ export function behindTrunk(behind, woods, C) {
 }
 
 /**
+ * One of them up a tree, as near a bearing as these woods allow (`perch` is
+ * a frame's: `{ bearing, size }`, degrees and its size): `{ x, z, up, pose,
+ * size }`, where a night would have put it (watchers.js `perchFor`), or
+ * null if no trunk will do.
+ */
+export function upTrunk(perch, woods, C) {
+    const B = C.watch.climb;
+    if (!B) return null;
+    const off = (trunk) => Math.abs(Math.atan2(Math.sin(bearingOf(trunk.x, trunk.z) - perch.bearing * DEG), Math.cos(bearingOf(trunk.x, trunk.z) - perch.bearing * DEG)));
+    const size = perch.size > 0 ? perch.size : 1;
+    for (const trunk of [...woods.trunks].sort((a, b) => off(a) - off(b))) {
+        const found = perchFor({ x: trunk.x, z: trunk.z }, { size }, [], C, woods, () => 0, () => true);
+        if (found && Math.hypot(found.x - trunk.x, found.z - trunk.z) < 1) return { ...found, pose: B.pose, size };
+    }
+    return null;
+}
+
+/**
  * A frame of the config's, staged in these woods:
  * `{ name, yaw, pitch, fuel, torch, dim, flare, flash, figures }`, angles
  * in radians now, `dim` the share of its strength the flashlight is at, and
@@ -406,7 +430,9 @@ export function stageProof(frame, woods, C, overrides = NO_QA) {
         const spot = pointAt(bearing + turn, figure.range);
         return {
             x: spot.x, z: spot.z, bearing: bearing + turn, range: figure.range,
-            pose: figure.pose, leg: figure.leg || null, seed: 1009 + i * 7919
+            pose: figure.pose, leg: figure.leg || null, seed: 1009 + i * 7919,
+            // Which of the carvings it is, and its size, if the frame says.
+            ...(figure.make ? { make: figure.make } : {}), ...(figure.size ? { size: figure.size } : {})
         };
     });
     // The one behind a trunk is wherever there is a trunk for it, and the
@@ -416,10 +442,19 @@ export function stageProof(frame, woods, C, overrides = NO_QA) {
         yaw = bearingOf(found.x, found.z);
         figures.push({ ...found, bearing: yaw, range: Math.hypot(found.x, found.z), leg: null, seed: 1009 });
     }
+    // And the one up a tree is on whichever trunk will have it, with the
+    // view raised to it.
+    const perched = frame.perch ? upTrunk(frame.perch, woods, C) : null;
+    let pitched = pitch;
+    if (perched) {
+        yaw = bearingOf(perched.x, perched.z);
+        pitched = Math.atan2(perched.up + C.figure.height * perched.size * 0.3 - C.seat.eyeHeight, Math.hypot(perched.x, perched.z));
+        figures.push({ ...perched, bearing: yaw, range: Math.hypot(perched.x, perched.z), leg: null, seed: 1009 + 2 * 7919, make: frame.perch.make || 'whole' });
+    }
     return {
         name: frame.name,
         yaw: overrides.yaw !== null ? overrides.yaw * DEG : yaw,
-        pitch: overrides.pitch !== null ? overrides.pitch * DEG : pitch,
+        pitch: overrides.pitch !== null ? overrides.pitch * DEG : pitched,
         fuel: overrides.fuel !== null ? overrides.fuel : frame.fuel,
         torch: overrides.torch !== false,
         dim: frame.dim === undefined ? 1 : frame.dim,

@@ -14,8 +14,8 @@ const { NIGHTMARE_CONFIG: BASE } = await import('../www/nightmare/js/config.js')
 const N = await import('../www/nightmare/js/night.js');
 const W = await import('../www/nightmare/js/watchers.js');
 const L = await import('../www/nightmare/js/light.js');
-const { buildWoods, seeded, tentSpan, tentBlocks, tentHeightAt, turnBetween, behindTent } = await import('../www/nightmare/js/woods.js');
-const { POSES } = await import('../www/nightmare/js/carving.js');
+const { buildWoods, seeded, tentSpan, tentBlocks, tentHeightAt, turnBetween, behindTent, pointAt, bearingOf, blocked } = await import('../www/nightmare/js/woods.js');
+const { POSES, standOf, seesIn, yawIn } = await import('../www/nightmare/js/carving.js');
 
 // Dusk is another file's business: here the night is dark at once. ONE of
 // them comes, at once, so a manner can be followed on one figure. `CAST`
@@ -227,6 +227,14 @@ describe('THE MANNERS, over whole nights with a visitor sweeping the light about
             runNight(seed, 90, (night) => {
                 for (const figure of night.figures) {
                     if (figure.state === 'waiting') continue;
+                    // (ONE UP A TREE IS ON ITS TRUNK, which is the one place
+                    // nobody stands: an arm's length out from the bark, on
+                    // the seat's side of it. 2026-12-23.)
+                    if (figure.up > 0) {
+                        const gaps = woods.trunks.map((trunk) => Math.hypot(trunk.x - figure.x, trunk.z - figure.z) - trunk.radius);
+                        expect(Math.min(...gaps)).toBeCloseTo(C.watch.climb.off * figure.size, 6);
+                        continue;
+                    }
                     expect(W.clearAt(figure.x, figure.z, figure, [], C, woods)).toBe(true);
                 }
             }, { visitor: () => ({ yaw: 0, pitch: 1, act: false }), fuel: 0 });
@@ -845,27 +853,43 @@ describe('the grace, the nerve and the breath', () => {
         expect(event.at).toEqual([6, C.figure.points.shoulder, -8]);
     });
 
-    test('a step swaps the leg, a pose changes every few steps, and close in it is down at the visitor\'s height', () => {
+    test('a step swaps the leg, a pose changes as it comes on, and close in it is down at the visitor\'s height', () => {
         const far = { ...W.createWatcher(0, 0, 1), state: 'coming', x: 0, z: 20, timer: 0 };
         const now = { time: 0, lightOn: () => 0, dark: () => true, stepEvery: 0.001, stopAt: 1.2, rng: seeded(4) };
         const legs = [];
         const poses = [];
-        for (let i = 0; i < 12; i++) {
+        for (let i = 0; i < 20; i++) {
             far.timer = 0;
-            W.stepWatchers([far], now, 1 / 60, C, woods);
+            W.stepWatchers([far], now, 1 / 60, C, { trunks: [], tent: null });
             legs.push(far.leg);
             poses.push(far.pose);
         }
         expect(legs.slice(0, 4)).toEqual(['left', 'right', 'left', 'right']);
-        expect(new Set(poses).size).toBeGreaterThan(1);
+        expect(new Set(poses).size).toBeGreaterThan(4);
         const every = C.watch.poses.flatMap((band) => band.of);
         for (const pose of poses) expect(every).toContain(pose);
-        // A pose is kept for a few steps at a time.
+        // Far off, a pose is kept from one step to the next.
         expect(poses[0]).toBe(poses[1]);
+        // AND ONCE IT HAS FACED THE SEAT IT IS NEVER FOUND THE SAME WAY TWICE
+        // RUNNING (a band's `every`, 2026-12-23).
+        const facing = poses.filter((pose) => !W.farIn(pose, C.watch));
+        expect(facing.length).toBeGreaterThan(5);
+        for (let i = 1; i < facing.length; i++) expect(facing[i]).not.toBe(facing[i - 1]);
         expect(W.poseAfter({ steps: 5, pose: 'tilt' }, C.watch.reachWithin - 0.1, C.watch)).toBe(C.watch.reachAs[5 % C.watch.reachAs.length]);
         // (A night that says no way to squat reaches, as every night did.)
         expect(W.poseAfter({ steps: 5, pose: 'tilt' }, C.watch.reachWithin - 0.1, { ...C.watch, reachAs: null })).toBe('reach');
-        expect(W.poseAfter({ steps: 5, pose: 'tilt' }, C.watch.reachWithin + 0.1, C.watch)).toBe('tilt');
+        // A POSE OF ITS BAND IS KEPT FOR AS MANY STEPS AS THE BAND SAYS, or
+        // as a night says (`poseEvery`), and one that is not of its band is
+        // changed for one that is at once.
+        const out = C.watch.poses[C.watch.poses.length - 2];
+        expect(out.every).toBeUndefined();
+        expect(C.watch.poseEvery).toBeGreaterThan(1);
+        const there = out.within - 0.1;
+        expect(W.poseAfter({ steps: 1, pose: out.of[1] }, there, C.watch)).toBe(out.of[1]);
+        expect(W.poseAfter({ steps: C.watch.poseEvery, pose: out.of[0] }, there, C.watch)).toBe(out.of[1]);
+        expect(W.poseAfter({ steps: 1, pose: 'tilt' }, there, C.watch)).toBe(out.of[0]);
+        expect(W.poseAfter({ steps: 5, pose: 'tilt' }, C.watch.reachWithin + 0.1, C.watch)).toBe(C.watch.poses[0].of[5 % 2]);
+        expect(W.poseAfter({ steps: 5, pose: C.watch.poses[0].of[0] }, C.watch.reachWithin + 0.1, C.watch)).toBe(C.watch.poses[0].of[1]);
     });
 
     describe('THE NEARER IT HAS COME, THE WORSE IT IS TO FIND (Steve, 2026-12-19: "The figures still don\'t look scary")', () => {
@@ -879,26 +903,93 @@ describe('the grace, the nerve and the breath', () => {
             expect(P.length).toBeGreaterThanOrEqual(3);
             for (let i = 1; i < P.length; i++) expect(P[i].within).toBeGreaterThan(P[i - 1].within);
             expect(P[P.length - 1].within).toBe(Infinity);
-            expect(P[0].within).toBeGreaterThan(C.watch.reachWithin + 3);
+            // (Three steps of it, at the least, before it is close enough to
+            // come down to the visitor.)
+            expect(P[0].within).toBeGreaterThan(C.watch.reachWithin + C.watch.step * 3);
             for (const band of P) {
                 expect(band.of.length).toBeGreaterThan(0);
-                for (const name of band.of) expect(Object.keys(POSES)).toContain(name);
+                for (const name of [...band.of, ...(band.else || [])]) expect(Object.keys(POSES)).toContain(name);
             }
             expect(W.posesAt(P[0].within - 0.1, C.watch)).toBe(P[0].of);
             expect(W.posesAt(P[0].within + 0.1, C.watch)).toBe(P[1].of);
             expect(W.posesAt(500, C.watch)).toBe(P[P.length - 1].of);
+            expect(W.bandAt(500, C.watch)).toBe(P[P.length - 1]);
+            // THE BANDS WHERE IT HAS NOT YET FACED THE SEAT (`far`) are the
+            // farthest of them, and ONE THAT HAS FACED IT is never in one:
+            // it has the farthest of the others, however far off it stands.
+            const first = P.findIndex((band) => band.far);
+            expect(first).toBeGreaterThan(0);
+            expect(P.slice(first).every((band) => band.far)).toBe(true);
+            expect(P.slice(0, first).some((band) => band.far)).toBe(false);
+            for (const range of [P[first - 1].within + 0.1, 12, 500]) {
+                expect(W.bandAt(range, C.watch, true)).toBe(P[first - 1]);
+                expect(W.posesAt(range, C.watch, true)).toBe(P[first - 1].of);
+                expect(W.bandAt(range, C.watch, false).far).toBe(true);
+            }
+            expect(W.bandAt(P[0].within - 0.1, C.watch, true)).toBe(P[0]);
+            // (A night whose bands are all far ones has them for everybody.)
+            const allFar = { ...C.watch, poses: P.map((band) => ({ ...band, far: true })) };
+            expect(W.bandAt(500, allFar, true)).toBe(allFar.poses[P.length - 1]);
+            for (const band of P) {
+                for (const name of band.of) expect(W.farIn(name, C.watch)).toBe(Boolean(band.far));
+            }
+            for (const name of ['stand', 'reach', 'lean', 'point', 'crawl', 'cling', 'halt', 'nobody']) expect(W.farIn(name, C.watch)).toBe(false);
         });
 
-        test('FAR OFF IT STANDS AS IT ALWAYS DID, and each band nearer has its mouth wider, until it is bent over the camp with its hands open', () => {
-            expect(P[P.length - 1].of).toEqual(['stand', 'tilt', 'stand', 'lift']);
-            for (const name of P[P.length - 1].of) expect(POSES[name].stoop).toBe(0);
-            for (let i = 1; i < P.length; i++) expect(mean(P[i - 1].of)).toBeGreaterThan(mean(P[i].of) + 0.1);
-            // The nearest band is never a plain stand, and one of its
-            // poses is bent well over with its hands fully open.
-            expect(P[0].of).not.toContain('stand');
-            expect(P[0].of.some((name) => POSES[name].stoop >= 0.25 && POSES[name].splay === 1)).toBe(true);
-            // And reaching, inside that, it is wide open.
+        // ITS ATTENTION ARRIVES (2026-12-23, Steve: "the figures still aren't
+        // scary enough"). Far off it stood as it always did, facing the
+        // seat with its head a little over, and each band nearer it was
+        // the same thing with its mouth wider. Now what changes as it comes
+        // is WHAT IT IS DOING.
+        test('FAR OFF ITS BACK IS TO THE SEAT, nearer its head has come round over its shoulder, nearer still it is caught in the middle of a step, and by the fire it is half way down', () => {
+            expect(P.map((band) => band.of)).toEqual([['prowl', 'prowlRight'], ['stride', 'strideRight'], ['over', 'overRight'], ['back']]);
+            expect(P.map((band) => Boolean(band.far))).toEqual([false, false, true, true]);
+            // Farthest: all of it is turned away, and it has no eyes to be seen.
+            expect(seesIn('back')).toBe(false);
+            expect(Math.cos(yawIn('back'))).toBeLessThan(-0.9);
+            // Then its body is still away and its face is this way.
+            for (const name of P[2].of) {
+                expect(seesIn(name)).toBe(true);
+                expect(Math.cos(yawIn(name))).toBeLessThan(-0.5);
+            }
+            // And nearer than that all of it faces the seat.
+            for (const name of [...P[0].of, ...P[1].of]) {
+                expect(yawIn(name)).toBe(0);
+                expect(seesIn(name)).toBe(true);
+                // Never a plain stand: its hands are fully open.
+                expect(POSES[name].splay).toBe(1);
+            }
+            // Each band nearer has its mouth at least as wide, and one that
+            // has not faced the seat has it shut.
+            for (let i = 1; i < P.length; i++) expect(mean(P[i - 1].of)).toBeGreaterThanOrEqual(mean(P[i].of));
+            expect(mean(P[P.length - 1].of)).toBe(0);
+            expect(mean(P[0].of)).toBeGreaterThan(mean(P[1].of) + 0.1);
             expect(mean(P[0].of)).toBeLessThan(gapeOf('reach'));
+            // AND EACH BAND NEARER IT IS LOWER: on its feet in the middle of
+            // a step, then half way to the ground, then (inside the reach)
+            // down at the visitor's height.
+            for (const name of P[1].of) expect(standOf(name)).toBeGreaterThan(0.85);
+            for (const name of P[0].of) {
+                expect(standOf(name)).toBeLessThan(0.7);
+                expect(standOf(name)).toBeGreaterThan(standOf(C.watch.reachAs[0]) + 0.1);
+            }
+            // What each has instead, where bending would put its head into
+            // light, stands all but straight.
+            for (const band of P.filter((one) => !one.far)) {
+                expect(band.else.length).toBeGreaterThan(0);
+                for (const name of band.else) {
+                    expect(standOf(name)).toBeGreaterThan(0.93);
+                    expect(POSES[name].stoop).toBeLessThan(0.1);
+                }
+            }
+            for (const band of P.filter((one) => one.far)) expect(band.else).toBeUndefined();
+            // WHERE THE BANDS ARE. It has faced the seat by the time a
+            // flashlight can burn it (`stare.reach`), so what burns has a face.
+            expect(P[2].within).toBeGreaterThan(C.watch.stare.reach);
+            expect(P[2].within).toBeLessThan(C.watch.stare.reach + C.watch.step);
+            expect(P[1].within).toBeLessThan(C.watch.stare.reach);
+            // And those that come arrive with their backs turned.
+            expect(C.watch.from[0]).toBeGreaterThan(P[2].within);
         });
 
         test('WALKING IN FROM THE TREES IN THE DARK, one of them is never calmer than it was a band ago, and by the fire it is one of the near poses', () => {
@@ -910,43 +1001,86 @@ describe('the grace, the nerve and the breath', () => {
                 W.stepWatchers([one], now, 1 / 60, C, open);
                 seen.push({ range: W.rangeOf(one), pose: one.pose, steps: one.steps });
             }
-            // A pose taken is one of the band it was taken in, and it is
-            // kept until the next change, a few steps on.
-            for (const at of seen) {
-                if (at.steps % C.watch.poseEvery !== 0) continue;
-                expect(W.posesAt(at.range, C.watch)).toContain(at.pose);
-            }
+            // EVERY STEP OF THE WAY it is in a pose of the band it is in:
+            // one that has come into a band takes a pose of it at once.
+            for (const at of seen) expect(`${at.range.toFixed(2)} ${at.pose} ${W.posesAt(at.range, C.watch).includes(at.pose)}`).toBe(`${at.range.toFixed(2)} ${at.pose} true`);
+            // Never calmer than it was: it goes through the bands in order.
+            const bandOf = (pose) => P.findIndex((band) => band.of.includes(pose));
+            for (let i = 1; i < seen.length; i++) expect(bandOf(seen[i].pose)).toBeLessThanOrEqual(bandOf(seen[i - 1].pose));
             const within = (near, far) => seen.filter((at) => at.range < near && at.range >= far).map((at) => at.pose);
-            const settled = within(P[0].within - C.watch.step * C.watch.poseEvery, C.watch.reachWithin);
+            const settled = within(P[0].within, C.watch.reachWithin);
             expect(settled.length).toBeGreaterThan(2);
             for (const pose of settled) expect(P[0].of).toContain(pose);
-            // More than one of them is seen on the way in.
-            expect(new Set(seen.map((at) => at.pose)).size).toBeGreaterThanOrEqual(4);
+            // All four are seen on the way in, both ways round where it
+            // faces the seat.
+            expect(new Set(seen.map((at) => bandOf(at.pose))).size).toBe(4);
+            expect(new Set(seen.map((at) => at.pose)).size).toBeGreaterThanOrEqual(6);
+            // IT HAS FACED THE SEAT (`noticed`) from the first step it is
+            // found doing so, and not before.
+            const turned = seen.findIndex((at) => !W.farIn(at.pose, C.watch));
+            expect(turned).toBeGreaterThan(10);
+            expect(one.noticed).toBe(true);
+            const again = { ...W.createWatcher(0, 0, 1), state: 'coming', x: 0, z: 30, timer: 0 };
+            for (let i = 0; i < turned; i++) {
+                expect(again.noticed).toBe(false);
+                again.timer = 0;
+                W.stepWatchers([again], now, 1 / 60, C, open);
+            }
+            expect(again.pose).toBe(seen[turned - 1].pose);
+            expect(again.noticed).toBe(false);
+            again.timer = 0;
+            W.stepWatchers([again], now, 1 / 60, C, open);
+            expect(again.noticed).toBe(true);
+            // AND HAVING FACED IT, IT DOES NOT TURN ITS BACK AGAIN: sent back
+            // out to where they stand turned away, it is still in the
+            // middle of a step.
+            again.x = 0;
+            again.z = 20;
+            again.timer = 0;
+            W.stepWatchers([again], now, 1 / 60, C, open);
+            expect(P[1].of).toContain(again.pose);
         });
 
-        test('NEVER BENT FORWARD INTO LIGHT: where stooping would put its head in light its feet are not in, it stands', () => {
-            // Light that begins a forearm nearer the seat than its footing:
-            // the head of one bent over is in it, and one standing is not.
+        test('NEVER BENT FORWARD INTO LIGHT: where its pose would put its head in light its feet are not in, it has the same step stopped short, and where that would too, it stands', () => {
+            // Light that begins so far nearer the seat than its footing.
             const edge = 6;
-            const lit = (spot) => (Math.max(...L.figurePoints(spot, C).map((point) => -point.z)) > -edge + 0.2 ? 1 : 0) * HOLD;
-            const one = { ...W.createWatcher(0, 0, 1), state: 'coming', x: 0, z: edge + C.watch.step, timer: 0, steps: C.watch.poseEvery * P[0].of.length - 1, pose: 'tilt' };
-            const now = { time: 0, lightOn: lit, dark: (level) => level < HOLD, stepEvery: 1, stopAt: 1.2, rng: seeded(4) };
-            // The footing is dark for one that stands, and not for one bent over.
-            expect(lit({ x: 0, z: edge, size: 1, pose: 'stand' })).toBe(0);
-            expect(lit({ x: 0, z: edge, size: 1, pose: 'loom' })).toBe(HOLD);
-            const events = W.stepWatchers([one], now, 1 / 60, C, open);
-            expect(events.map((event) => event.type)).toEqual(['step']);
-            expect(one.z).toBeCloseTo(edge, 9);
+            const litFrom = (ahead) => (spot) => (Math.max(...L.figurePoints(spot, C).map((point) => -point.z)) > -edge + ahead ? 1 : 0) * HOLD;
+            const fresh = () => ({ ...W.createWatcher(0, 0, 1), state: 'coming', x: 0, z: edge + C.watch.step, timer: 0, steps: 1, pose: 'stand' });
+            const stepIn = (lit) => {
+                const one = fresh();
+                const now = { time: 0, lightOn: lit, dark: (level) => level < HOLD, stepEvery: 1, stopAt: 1.2, rng: seeded(4) };
+                const events = W.stepWatchers([one], now, 1 / 60, C, open);
+                expect(events.map((event) => event.type)).toEqual(['step']);
+                expect(one.z).toBeCloseTo(edge, 9);
+                // And so the light it is in is light it is free in.
+                expect(now.dark(now.lightOn(one))).toBe(true);
+                return one;
+            };
             // (Its step count has it at the first pose of the nearest band.)
-            expect(P[0].of[0]).toBe('loom');
-            expect(W.poseAfter(one, W.rangeOf(one), C.watch)).toBe('loom');
-            expect(one.pose).toBe('stand');
-            // And so the light it is in is light it is free in.
-            expect(now.dark(now.lightOn(one))).toBe(true);
-            // In the dark, the same step is the stoop.
-            const other = { ...W.createWatcher(0, 0, 1), state: 'coming', x: 0, z: edge + C.watch.step, timer: 0, steps: C.watch.poseEvery * P[0].of.length - 1, pose: 'tilt' };
-            W.stepWatchers([other], { ...now, lightOn: () => 0 }, 1 / 60, C, open);
-            expect(other.pose).toBe('loom');
+            const asked = W.poseAfter({ ...fresh(), steps: 2 }, edge, C.watch);
+            expect(asked).toBe(P[0].of[0]);
+            const upright = W.uprightAfter({ ...fresh(), steps: 2 }, edge, C.watch);
+            expect(upright).toBe(P[0].else[0]);
+            expect(W.uprightAfter({ ...fresh(), steps: 3 }, edge, C.watch)).toBe(P[0].else[1]);
+            // A band that has no such pose says so.
+            expect(W.uprightAfter({ ...fresh(), steps: 2, noticed: false }, 30, C.watch)).toBeNull();
+            // A stride's length ahead: the head of one bent over is in it,
+            // and one stopped short is not.
+            const near = litFrom(0.8);
+            expect(near({ x: 0, z: edge, size: 1, pose: 'stand' })).toBe(0);
+            expect(near({ x: 0, z: edge, size: 1, pose: upright })).toBe(0);
+            expect(near({ x: 0, z: edge, size: 1, pose: asked })).toBe(HOLD);
+            expect(stepIn(near).pose).toBe(upright);
+            // A forearm ahead: the knee of one stopped short is in it too,
+            // and it stands.
+            const nearer = litFrom(0.2);
+            expect(nearer({ x: 0, z: edge, size: 1, pose: 'stand' })).toBe(0);
+            expect(nearer({ x: 0, z: edge, size: 1, pose: upright })).toBe(HOLD);
+            expect(stepIn(nearer).pose).toBe('stand');
+            // In the dark, the same step is the pose of its band.
+            expect(stepIn(() => 0).pose).toBe(asked);
+            // Whichever it is, it has faced the seat.
+            for (const lit of [near, nearer, () => 0]) expect(stepIn(lit).noticed).toBe(true);
         });
     });
 
@@ -1420,7 +1554,9 @@ describe('BURNING ONE (config `watch.stare`): the flashlight on it and the actio
         expect(events[1]).toEqual({
             type: 'burst', id: 0, kind: 'tall', by: 'light', range: NEAR,
             at: [0, C.figure.points.shoulder * figure.size, -NEAR],
-            size: figure.size, pose: 'stand', leg: null, seed, away: false
+            size: figure.size, pose: 'stand', leg: null, seed, away: false,
+            // Which carving it was, and how far up a tree (2026-12-23).
+            make: 'whole', up: 0
         });
         // Gone, whole again for when it comes, and not a step of it.
         expect(figure).toMatchObject({ state: 'waiting', will: 1, stared: false, reached: false, held: false, turned: false, x: 0, z: -NEAR, steps: 0, returns: 1 });
@@ -2310,8 +2446,15 @@ describe('LOOKING ROUND A TRUNK (TASKS N8, config `watch.lean`)', () => {
                     } else if (/^lean/.test(was.pose)) {
                         after += 1;
                         // Out from behind it, as it is at that distance
-                        // (or standing, where that would bend it into light).
-                        expect([W.posesAt(W.rangeOf(now), CAST.watch)[0], 'stand', 'reach', ...CAST.watch.reachAs]).toContain(now.pose);
+                        // (or stopped short or standing, where that would
+                        // bend it into light). IT HAS FACED THE SEAT, having
+                        // looked round a trunk at it, so however far off
+                        // this is, it is not found with its back turned
+                        // (2026-12-23). It may be pointing, or on all fours.
+                        expect(now.noticed).toBe(true);
+                        const band = W.bandAt(W.rangeOf(now), CAST.watch, true);
+                        expect(band.far).toBeUndefined();
+                        expect([...band.of, ...band.else, 'stand', 'reach', ...CAST.watch.reachAs, 'point', 'pointRight', ...CAST.watch.crawl.as]).toContain(now.pose);
                     }
                 }
             }, { config: DEEP, fuel: 0.6 });
@@ -2421,5 +2564,579 @@ describe('EYES IN THE DARK, over whole nights (TASKS N8)', () => {
         expect(without.shine.every((level) => level === 0)).toBe(true);
         expect(without.list.length).toBeGreaterThan(10);
         expect(without.list).toEqual(places(CAST).list);
+    });
+});
+
+// Steve, 2026-12-23: "the figures still aren't scary enough". Six things
+// were built on how they look and how they are found. What each LOOKS like
+// is in tests/nightmare-carving. Here is when a night has one of them so:
+// pointing, on all fours, and up a tree.
+describe('HOW THEY ARE FOUND (2026-12-23): pointing past the visitor, on all fours, and up a tree', () => {
+    const P = C.watch.point;
+    const R = C.watch.crawl;
+    const B = C.watch.climb;
+    const open = { trunks: [], tent: null };
+    const coming = (id, bearing, range, extra = {}) => ({
+        ...W.createWatcher(id, 0, 1 + id), state: 'coming', ...pointAt(bearing * DEG, range), size: C.watch.kinds.tall.size, timer: 99, ...extra
+    });
+    const dark = { time: 0, lightOn: () => 0, dark: (level) => level < HOLD, stepEvery: 1, stopAt: 1.2, rng: seeded(4) };
+
+    describe('IT POINTS, AND IT IS TRUE (`watch.point`)', () => {
+        const at = pointAt(0, 8);
+        const me = () => coming(0, 0, 8);
+
+        test('one stepping to a place in its band points when another is coming, free, close, and BEHIND whoever is looking at this one', () => {
+            // Round to the visitor's right of it: its own left arm, which
+            // is out to the right of the picture (carving.js `point`).
+            expect(W.pointFor(me(), at, [coming(1, 150, 6)], C.watch)).toBe('point');
+            expect(W.pointFor(me(), at, [coming(1, -150, 6)], C.watch)).toBe('pointRight');
+            // (Which way is right: a bearing grows as the view turns right.)
+            expect(bearingOf(pointAt(150 * DEG, 6).x, pointAt(150 * DEG, 6).z)).toBeCloseTo(150 * DEG, 9);
+            // Wherever round the seat this one is, it is the turn from it.
+            const round = coming(0, 100, 8);
+            expect(W.pointFor(round, round, [coming(1, -110, 6)], C.watch)).toBe('point');
+            expect(W.pointFor(round, round, [coming(1, -40, 6)], C.watch)).toBe('pointRight');
+            // NOT AT ONE THE VISITOR CAN ALREADY SEE: less than `turn` round.
+            expect(P.turn).toBeGreaterThan(110 * DEG);
+            expect(W.pointFor(me(), at, [coming(1, P.turn / DEG - 1, 6)], C.watch)).toBeNull();
+            expect(W.pointFor(me(), at, [coming(1, P.turn / DEG + 1, 6)], C.watch)).toBe('point');
+            // Not at one too far off to matter yet.
+            expect(W.pointFor(me(), at, [coming(1, 150, P.within + 0.1)], C.watch)).toBeNull();
+            expect(W.pointFor(me(), at, [coming(1, 150, P.within - 0.1)], C.watch)).toBe('point');
+            // NOT AT ONE THAT CANNOT COME: held, gone, on its way out, or
+            // knocking behind the tent.
+            for (const extra of [{ held: true }, { state: 'waiting' }, { state: 'going' }, { kind: 'caller' }]) {
+                expect(W.pointFor(me(), at, [coming(1, 150, 6, extra)], C.watch)).toBeNull();
+            }
+            // Not at itself, and not at nobody.
+            const alone = me();
+            expect(W.pointFor(alone, at, [alone], C.watch)).toBeNull();
+            expect(W.pointFor(me(), at, [], C.watch)).toBeNull();
+            // WITH TWO BEHIND, IT IS THE NEARER IT POINTS AT.
+            expect(W.pointFor(me(), at, [coming(1, 150, 7), coming(2, -150, 5)], C.watch)).toBe('pointRight');
+            expect(W.pointFor(me(), at, [coming(1, 150, 5), coming(2, -150, 7)], C.watch)).toBe('point');
+        });
+
+        test('only in its band of distances, only so many steps each time it comes, and not on a night without it', () => {
+            const behind = [coming(1, 150, 6)];
+            expect(P.band[0]).toBeGreaterThan(C.watch.reachWithin);
+            for (const [range, points] of [[P.band[0] - 0.01, false], [P.band[0], true], [P.band[1] - 0.01, true], [P.band[1], false], [20, false]]) {
+                const spot = pointAt(0, range);
+                expect(`${range} ${W.pointFor(coming(0, 0, range), spot, behind, C.watch) !== null}`).toBe(`${range} ${points}`);
+            }
+            expect(P.steps).toBe(2);
+            expect(W.pointFor({ ...me(), pointed: P.steps - 1 }, at, behind, C.watch)).toBe('point');
+            expect(W.pointFor({ ...me(), pointed: P.steps }, at, behind, C.watch)).toBeNull();
+            expect(W.pointFor(me(), at, behind, { ...C.watch, point: null })).toBeNull();
+        });
+
+        test('STEPPING, it is found pointing for those steps and then as it would be, and it is still never a step into light', () => {
+            const walk = (now, steps = 4) => {
+                const one = coming(0, 0, 9.6, { timer: 0 });
+                const other = coming(1, 150, 6);
+                const poses = [];
+                for (let i = 0; i < steps; i++) {
+                    one.timer = 0;
+                    other.timer = 99;
+                    W.stepWatchers([one, other], now, 1 / 60, C, open);
+                    poses.push(one.pose);
+                }
+                return { one, poses };
+            };
+            const found = walk({ ...dark, point: true });
+            expect(found.poses.slice(0, 2)).toEqual(['point', 'point']);
+            expect(found.one.pointed).toBe(2);
+            // After that it has said so: it is in the middle of a step, as
+            // one that has faced the seat is at that distance.
+            for (const pose of found.poses.slice(2)) expect(C.watch.poses[1].of).toContain(pose);
+            // Pointing, it has faced the seat.
+            expect(walk({ ...dark, point: true }, 1).one.noticed).toBe(true);
+            // A night without it (`?point=off`) never has one point.
+            expect(walk(dark).poses.some((pose) => /^point/.test(pose))).toBe(false);
+            expect(walk({ ...dark, point: false }).one.pointed).toBe(0);
+            // It comes again able to: what it has pointed is counted from nothing.
+            const again = found.one;
+            W.leave(again, 0);
+            W.comeFrom(again, pointAt(0, 9.6), { ...dark, point: true }, C);
+            expect(again.pointed).toBe(0);
+        });
+    });
+
+    describe('ON ALL FOURS (`watch.crawl`)', () => {
+        // (Off to one side of the seat: straight ahead of it is the fire,
+        // and nothing goes on its hands across that.)
+        const SIDE = 90;
+        const crawler = (range, extra = {}) => coming(1, SIDE, range, { crawler: true, ...extra });
+
+        test('only one that crawls this time out, only in its band, one way round and then the other as it steps', () => {
+            const spot = pointAt(SIDE * DEG, 6);
+            expect(W.crawlFor(crawler(6, { steps: 0 }), spot, C, open)).toBe(R.as[0]);
+            expect(W.crawlFor(crawler(6, { steps: 1 }), spot, C, open)).toBe(R.as[1]);
+            expect(W.crawlFor(crawler(6, { steps: 2 }), spot, C, open)).toBe(R.as[0]);
+            expect(W.crawlFor(crawler(6, { crawler: false }), spot, C, open)).toBeNull();
+            for (const [range, crawls] of [[R.band[0] - 0.01, false], [R.band[0], true], [R.band[1] - 0.01, true], [R.band[1], false]]) {
+                expect(`${range} ${W.crawlFor(crawler(range), pointAt(SIDE * DEG, range), C, open) !== null}`).toBe(`${range} ${crawls}`);
+            }
+            expect(W.crawlFor(crawler(6), spot, { ...C, watch: { ...C.watch, crawl: null } }, open)).toBeNull();
+            // IT COMES DOWN BEFORE IT IS CLOSE ENOUGH TO RISE INTO THE
+            // CROUCH, and it is down wherever a flashlight can burn it.
+            expect(R.band[0]).toBe(C.watch.reachWithin);
+            expect(R.band[1]).toBeLessThan(C.watch.stare.reach);
+        });
+
+        test('ONLY WITH ROOM: on its hands it is half as long again as it is wide standing, and nothing of the place is under it', () => {
+            // It is due right of the seat, so ahead of it (toward the seat)
+            // is -x from where it stands, and beside it is along z.
+            const spot = pointAt(SIDE * DEG, 6);
+            expect(spot.x).toBeCloseTo(6, 9);
+            const size = C.watch.kinds.tall.size;
+            const trunkAt = (ahead, beside, k = size) => ({ trunks: [{ x: spot.x - ahead * k, z: spot.z + beside * k, radius: 0.2 }], tent: null });
+            expect(R.room.length).toBeGreaterThanOrEqual(3);
+            for (const [ahead, beside] of R.room) {
+                for (const way of beside ? [1, -1] : [1]) {
+                    expect(W.crawlFor(crawler(6), spot, C, trunkAt(ahead, beside * way))).toBeNull();
+                }
+            }
+            // A trunk well off to one side, or behind it, is no matter.
+            expect(W.crawlFor(crawler(6), spot, C, trunkAt(0.5, 2.5))).toBe(R.as[0]);
+            expect(W.crawlFor(crawler(6), spot, C, trunkAt(-1.5, 0))).toBe(R.as[0]);
+            // A small one is a small one on its hands: what is in the way
+            // of a tall one at arm's length is clear of it.
+            const far = trunkAt(Math.max(...R.room.map(([ahead]) => ahead)) + 0.3, 0);
+            expect(W.crawlFor(crawler(6), spot, C, far)).toBeNull();
+            expect(W.crawlFor(crawler(6, { size: C.watch.kinds.small.size }), spot, C, far)).toBe(R.as[0]);
+            // NOT ACROSS THE FIRE: one coming from straight beyond it has
+            // the pit under its hands, and is not on all fours there.
+            const fire = C.fire.at;
+            const beyond = { x: fire.x, z: fire.z - C.watch.firePit - 1.2 * size };
+            const reach = Math.hypot(beyond.x, beyond.z);
+            expect(reach).toBeGreaterThanOrEqual(R.band[0]);
+            expect(reach).toBeLessThan(R.band[1]);
+            expect(W.crawlFor({ ...crawler(6), ...beyond }, beyond, C, open)).toBeNull();
+            // (The same distance off on a side the fire is not, it is.)
+            expect(W.crawlFor(crawler(reach), pointAt(SIDE * DEG, reach), C, open)).not.toBeNull();
+            // AND THE ROOM COVERS THE WHOLE OF IT AS IT IS DRAWN: its hands
+            // are out to about a meter and a third ahead of its feet.
+            expect(Math.max(...R.room.map(([ahead]) => ahead))).toBeGreaterThan(1.3);
+        });
+
+        test('STEPPING, a crawler is found on all fours all through its band, and rises into the crouch inside it; one that is not never is', () => {
+            const walk = (extra, now = { ...dark, crawl: true }) => {
+                const one = coming(1, SIDE, R.band[1] + 0.5, { timer: 0, ...extra });
+                const seen = [];
+                while (W.rangeOf(one) > C.watch.reachWithin - 1) {
+                    one.timer = 0;
+                    W.stepWatchers([one], now, 1 / 60, C, open);
+                    seen.push({ range: W.rangeOf(one), pose: one.pose });
+                }
+                return seen;
+            };
+            const seen = walk({ crawler: true });
+            const inBand = seen.filter((at) => at.range >= R.band[0] && at.range < R.band[1]);
+            expect(inBand.length).toBeGreaterThan(4);
+            for (const at of inBand) expect(R.as).toContain(at.pose);
+            // One way round and then the other.
+            for (let i = 1; i < inBand.length; i++) expect(inBand[i].pose).not.toBe(inBand[i - 1].pose);
+            // Inside it, it is the crouch, as every one is.
+            const close = seen.filter((at) => at.range < C.watch.reachWithin);
+            expect(close.length).toBeGreaterThan(0);
+            for (const at of close) expect(C.watch.reachAs).toContain(at.pose);
+            // One that is not a crawler this time out, and any on a night
+            // without it (`?crawl=off`).
+            expect(walk({ crawler: false }).some((at) => R.as.includes(at.pose))).toBe(false);
+            expect(walk({ crawler: true }, dark).some((at) => R.as.includes(at.pose))).toBe(false);
+            expect(walk({ crawler: true }, { ...dark, crawl: false }).some((at) => R.as.includes(at.pose))).toBe(false);
+            // WHERE GOING DOWN WOULD PUT ITS HEAD INTO LIGHT, it is as it
+            // would have been: light that begins just ahead of its hands.
+            const edge = 6;
+            const lit = (spot) => (spot.pose && /^crawl/.test(spot.pose) ? HOLD : 0);
+            const one = coming(1, SIDE, edge + C.watch.step, { timer: 0, crawler: true, noticed: true });
+            W.stepWatchers([one], { ...dark, crawl: true, lightOn: lit }, 1 / 60, C, open);
+            expect(W.rangeOf(one)).toBeCloseTo(edge, 9);
+            expect(C.watch.poses[0].of).toContain(one.pose);
+        });
+    });
+
+    describe('WHO CRAWLS AND WHO CLIMBS is who it is and how many times it has come: NOTHING IS DRAWN FOR IT', () => {
+        const arrive = (figure, now) => {
+            W.comeFrom(figure, pointAt(0, 12), now, C);
+            return figure;
+        };
+        const fresh = (id, returns = 0, kind = 'tall', make = 'whole') => ({
+            ...W.createWatcher(id, 0, 1 + id, kind), size: C.watch.kinds[kind].size, returns, make
+        });
+
+        test('one in three crawls and one in four climbs, by its number and its returns, and it is another one next time', () => {
+            const now = { ...dark, crawl: true, climb: true };
+            let crawlers = 0;
+            let climbers = 0;
+            for (let id = 0; id < 12; id++) {
+                for (let returns = 0; returns < 4; returns++) {
+                    const one = arrive(fresh(id, returns), now);
+                    expect(one.crawler).toBe((id + returns) % R.every === R.at);
+                    expect(one.climber).toBe((id + returns) % B.every === B.at);
+                    crawlers += one.crawler ? 1 : 0;
+                    climbers += one.climber ? 1 : 0;
+                }
+            }
+            expect(crawlers).toBe(16);
+            expect(climbers).toBe(12);
+            // The first of a night (number 0, first time out) is neither:
+            // the first one a visitor ever meets walks in.
+            expect(R.at).toBeGreaterThan(0);
+            expect(B.at).toBeGreaterThan(0);
+            // The same one is not the crawler every time it comes.
+            const one = fresh(1);
+            expect(arrive(one, now).crawler).toBe(true);
+            one.returns += 1;
+            expect(arrive(one, now).crawler).toBe(false);
+        });
+
+        test('never the tallest, never the one that knocks, and the one with the long arm climbs and does not crawl', () => {
+            const now = { ...dark, crawl: true, climb: true };
+            for (let id = 0; id < 12; id++) {
+                for (const kind of ['giant', 'caller']) {
+                    const one = arrive(fresh(id, 0, kind), now);
+                    expect(one.crawler).toBe(false);
+                    expect(one.climber).toBe(false);
+                }
+                const long = arrive(fresh(id, 0, 'tall', 'longarm'), now);
+                expect(long.crawler).toBe(false);
+                expect(long.climber).toBe(id % B.every === B.at);
+                const small = arrive(fresh(id, 0, 'small'), now);
+                expect(small.crawler).toBe(id % R.every === R.at);
+            }
+            expect(R.kinds).toEqual(['tall', 'small']);
+            expect(B.kinds).toEqual(['tall', 'small']);
+            expect(R.never).toEqual(['longarm']);
+            expect(B.never).toBeUndefined();
+        });
+
+        test('a night without them has none, and NOT ONE NUMBER IS DRAWN for either: a night is the same night with and without', () => {
+            for (const now of [dark, { ...dark, crawl: false, climb: false }]) {
+                for (let id = 0; id < 12; id++) {
+                    const one = arrive(fresh(id), now);
+                    expect(one.crawler).toBe(false);
+                    expect(one.climber).toBe(false);
+                }
+            }
+            const count = (now) => {
+                let drawn = 0;
+                const rng = seeded(9);
+                for (let id = 0; id < 12; id++) arrive(fresh(id), { ...now, rng: () => { drawn += 1; return rng(); } });
+                return drawn;
+            };
+            expect(count({ ...dark, crawl: true, climb: true })).toBe(0);
+            // (With runners in the night, the one draw each that says who
+            // runs, and no more.)
+            expect(count({ ...dark, runners: 0.5 })).toBe(12);
+            expect(count({ ...dark, runners: 0.5, crawl: true, climb: true, point: true })).toBe(12);
+        });
+
+        test('arriving, it is as one that far off is: its back turned, not yet having faced the seat, on the ground', () => {
+            const one = arrive(fresh(0), dark);
+            expect(one).toMatchObject({ state: 'coming', pose: 'back', noticed: false, up: 0, pointed: 0 });
+            // (One that comes in closer than they turn their backs has faced it.)
+            const near = fresh(0);
+            W.comeFrom(near, pointAt(0, 7), dark, C);
+            expect(C.watch.poses[1].of).toContain(near.pose);
+            expect(near.noticed).toBe(true);
+            // Arriving where its pose would be in light, it stands.
+            const lit = fresh(0);
+            W.comeFrom(lit, pointAt(0, 7), { ...dark, lightOn: (spot) => (spot.pose === 'stand' ? 0 : HOLD) }, C);
+            expect(lit.pose).toBe('stand');
+            // What is said of it has where it is, on the ground.
+            const events = W.comeFrom(fresh(3), pointAt(0, 12), dark, C);
+            expect(events).toEqual([{ type: 'arrived', id: 3, kind: 'tall', at: [pointAt(0, 12).x, 0, pointAt(0, 12).z] }]);
+        });
+    });
+
+    describe('UP A TREE (`watch.climb`)', () => {
+        // One trunk, a dozen meters straight ahead.
+        const trunk = { x: 0, z: -12, radius: 0.3 };
+        const one = { trunks: [trunk], tent: null };
+        const size = C.watch.kinds.tall.size;
+        const climber = (extra = {}) => ({ ...W.createWatcher(2, 0, 3), size, ...extra });
+        const lightless = () => 0;
+        const isDark = (level) => level < HOLD;
+        const perch = (spot, woodsNow = one, extra = {}, others = [], light = lightless) => W.perchFor(spot, climber(extra), others, C, woodsNow, light, isDark);
+
+        test('WHERE: on the seat\'s side of the nearest trunk, an arm\'s length out from the bark, its feet two meters up', () => {
+            const found = perch({ x: 1, z: -11.5 });
+            const range = 12 - trunk.radius - B.off * size;
+            expect(found.x).toBeCloseTo(0, 9);
+            expect(found.z).toBeCloseTo(-range, 9);
+            expect(found.up).toBe(B.up);
+            // The whole of it is in front of the trunk: nothing of it is
+            // hidden from the seat by the bark it is on.
+            const eye = { x: 0, y: C.seat.eyeHeight, z: 0 };
+            for (const point of L.figurePoints({ ...found, size, pose: B.pose }, C)) {
+                expect(blocked(eye, point, one)).toBe(false);
+                expect(point.y).toBeGreaterThan(B.up);
+            }
+            // A small one is nearer the bark, by its size.
+            const small = C.watch.kinds.small.size;
+            expect(-perch({ x: 1, z: -11.5 }, one, { size: small }).z).toBeCloseTo(12 - trunk.radius - B.off * small, 9);
+            // Off to one side of the seat, it is still on the line to the seat.
+            const aside = { trunks: [{ ...pointAt(70 * DEG, 12), radius: 0.3 }], tent: null };
+            const there = perch(pointAt(70 * DEG, 11), aside);
+            expect(bearingOf(there.x, there.z)).toBeCloseTo(70 * DEG, 9);
+            expect(Math.hypot(there.x, there.z)).toBeCloseTo(range, 9);
+        });
+
+        test('ONLY a trunk near where it has come in, in the band of distances, in sight of the seat, in the dark, and clear of the others', () => {
+            // Too far from where it arrived.
+            expect(perch({ x: 0, z: -12 + B.near + 0.1 })).toBeNull();
+            expect(perch({ x: 0, z: -12 + B.near - 0.1 })).not.toBeNull();
+            // With two near, the nearer.
+            const two = { trunks: [trunk, { x: 2, z: -12, radius: 0.3 }], tent: null };
+            expect(perch({ x: 1.6, z: -11.5 }, two).x).toBeGreaterThan(1);
+            expect(perch({ x: 0.4, z: -11.5 }, two).x).toBeCloseTo(0, 9);
+            // The band: no nearer than they arrive, no farther than the trees.
+            const at = (far) => ({ trunks: [{ x: 0, z: -far, radius: 0.3 }], tent: null });
+            const out = (range) => range + 0.3 + B.off * size;
+            expect(perch({ x: 0, z: -B.band[0] }, at(out(B.band[0] - 0.01)))).toBeNull();
+            expect(perch({ x: 0, z: -B.band[0] }, at(out(B.band[0] + 0.01)))).not.toBeNull();
+            expect(perch({ x: 0, z: -B.band[1] }, at(out(B.band[1] - 0.01)))).not.toBeNull();
+            expect(perch({ x: 0, z: -B.band[1] }, at(out(B.band[1] + 0.01)))).toBeNull();
+            // Never where light has it, asked of it as it would be up there.
+            const asked = [];
+            const light = (spot) => { asked.push(spot); return HOLD; };
+            expect(perch({ x: 1, z: -11.5 }, one, {}, [], light)).toBeNull();
+            expect(asked[0]).toMatchObject({ up: B.up, pose: B.pose, size });
+            // Never behind another trunk from the seat.
+            const hidden = { trunks: [trunk, { x: 0, z: -6, radius: 0.5 }], tent: null };
+            expect(perch({ x: 1, z: -11.5 }, hidden)).toBeNull();
+            // Never on top of another of them, and one that is not in the
+            // woods is in nobody's way.
+            const other = coming(5, 0, 12 - trunk.radius - B.off * size + 0.3);
+            expect(perch({ x: 1, z: -11.5 }, one, {}, [other])).toBeNull();
+            expect(perch({ x: 1, z: -11.5 }, one, {}, [{ ...other, state: 'waiting' }])).not.toBeNull();
+            // A night that cannot say what light is on it, or has no trees,
+            // or no climbing, puts nobody up.
+            expect(W.perchFor({ x: 1, z: -11.5 }, climber(), [], C, one, null, isDark)).toBeNull();
+            expect(W.perchFor({ x: 1, z: -11.5 }, climber(), [], C, one, lightless, null)).toBeNull();
+            expect(W.perchFor({ x: 1, z: -11.5 }, climber(), [], C, null, lightless, isDark)).toBeNull();
+            expect(W.perchFor({ x: 1, z: -11.5 }, climber(), [], { ...C, watch: { ...C.watch, climb: null } }, one, lightless, isDark)).toBeNull();
+        });
+
+        test('IN THESE WOODS there are trunks for it all round the seat, none on a line the tent is in the way of, and it is plainly up: its feet over a seated visitor\'s head', () => {
+            const found = [];
+            for (const each of woods.trunks) {
+                const far = Math.hypot(each.x, each.z);
+                const spot = { x: each.x * (far - 1) / far, z: each.z * (far - 1) / far };
+                const at = W.perchFor(spot, climber(), [], C, woods, lightless, isDark);
+                if (at) found.push(at);
+            }
+            expect(found.length).toBeGreaterThan(8);
+            for (const at of found) expect(behindTent(bearingOf(at.x, at.z), woods.tent, C.watch.tentClear || 0)).toBe(false);
+            // On every side: no gap of a third of the way round without one.
+            const bearings = found.map((at) => bearingOf(at.x, at.z)).sort((a, b) => a - b);
+            const gaps = bearings.map((bearing, i) => (i ? bearing - bearings[i - 1] : bearing + 2 * Math.PI - bearings[bearings.length - 1]));
+            expect(Math.max(...gaps)).toBeLessThan(170 * DEG);
+            expect(B.up).toBeGreaterThan(C.seat.eyeHeight + 0.5);
+            // They arrive in the band it climbs in, so a climber has a trunk to find.
+            expect(B.band[0]).toBeLessThanOrEqual(C.watch.from[0]);
+            expect(B.band[1]).toBeGreaterThanOrEqual(C.watch.from[1]);
+        });
+
+        // A ring of trunks out where they arrive, so wherever one comes in
+        // there is one within reach of it.
+        const ring = { trunks: Array.from({ length: 30 }, (_, i) => ({ ...pointAt(i * 12 * DEG, 12.4), radius: 0.3 })), tent: null };
+        const arriveIn = (figure, now) => {
+            const events = W.stepWatchers([figure], now, 1 / 60, C, ring);
+            return events;
+        };
+
+        test('A CLIMBER ARRIVES UP ITS TREE, looking at the seat, and that is what is said of it; one that is not, and any on a night without it, arrives on the ground', () => {
+            const now = { ...dark, climb: true, rng: seeded(21) };
+            const figure = climber();
+            const events = arriveIn(figure, now);
+            expect(events.map((event) => event.type)).toEqual(['arrived']);
+            expect(figure).toMatchObject({ state: 'coming', climber: true, up: B.up, pose: B.pose, noticed: true });
+            expect(events[0]).toEqual({ type: 'arrived', id: 2, kind: 'tall', at: [figure.x, B.up, figure.z], up: B.up });
+            // On a trunk of the ring, on the seat's side of it.
+            const gaps = ring.trunks.map((each) => Math.hypot(each.x - figure.x, each.z - figure.z) - each.radius);
+            expect(Math.min(...gaps)).toBeCloseTo(B.off * size, 6);
+            expect(W.rangeOf(figure)).toBeCloseTo(12.4 - 0.3 - B.off * size, 6);
+            // It is up there for a good while before it comes on.
+            expect(figure.timer).toBeGreaterThanOrEqual(B.stay);
+            expect(B.stay).toBeGreaterThan(now.stepEvery * 4);
+            // The rule of light has it where it is drawn: up.
+            for (const point of L.figurePoints(figure, C)) expect(point.y).toBeGreaterThan(B.up);
+
+            // One whose turn it is not (number 0), the same night.
+            const walker = { ...W.createWatcher(0, 0, 1), size };
+            arriveIn(walker, { ...dark, climb: true, rng: seeded(21) });
+            expect(walker).toMatchObject({ climber: false, up: 0, pose: 'back', noticed: false });
+            // A night without it (`?climb=off`).
+            for (const off of [dark, { ...dark, climb: false }]) {
+                const grounded = climber();
+                const said = arriveIn(grounded, { ...off, rng: seeded(21) });
+                expect(grounded).toMatchObject({ climber: false, up: 0, pose: 'back' });
+                expect(said[0].at[1]).toBe(0);
+                expect(said[0].up).toBeUndefined();
+            }
+            // AND IT ARRIVES WHERE IT WOULD HAVE: the trunk it is on is the
+            // one nearest where a walker with the same draw came in.
+            const same = climber();
+            arriveIn(same, { ...dark, climb: false, rng: seeded(21) });
+            expect(Math.hypot(same.x - figure.x, same.z - figure.z)).toBeLessThan(B.near + 0.6);
+            // A climber with no trunk near is on the ground, as any is.
+            const bare = climber();
+            W.stepWatchers([bare], { ...dark, climb: true, rng: seeded(21) }, 1 / 60, C, open);
+            expect(bare).toMatchObject({ climber: true, up: 0, pose: 'back' });
+        });
+
+        test('IT COMES DOWN BY A STEP, in the dark and never in the light, and from then it is one that has faced the seat', () => {
+            const now = { ...dark, climb: true, rng: seeded(21) };
+            const figure = climber();
+            arriveIn(figure, now);
+            const perched = { x: figure.x, z: figure.z };
+            const run = (seconds, moment) => {
+                const all = [];
+                for (let i = 0; i < Math.round(seconds * 60); i++) all.push(...W.stepWatchers([figure], moment, 1 / 60, C, ring));
+                return all;
+            };
+            // Left in the dark, it is still up there until its stay is out.
+            expect(run(B.stay - 0.5, now)).toEqual([]);
+            expect(figure).toMatchObject({ up: B.up, pose: B.pose, ...perched });
+            // WITH THE LIGHT ON IT, IT IS HELD UP THERE: said once, where
+            // it is, and it does not come down however long that is.
+            const lit = { ...now, lightOn: () => HOLD, beamOn: () => HOLD };
+            const held = run(B.stay * 2, lit);
+            expect(held.map((event) => event.type)).toEqual(['held']);
+            expect(held[0].at[1]).toBeCloseTo(C.figure.points.shoulder * size + B.up, 9);
+            expect(figure).toMatchObject({ up: B.up, pose: B.pose, held: true, ...perched });
+            // In the dark again it comes down: one step, onto the ground,
+            // toward the seat, and it is in the middle of a step.
+            const down = run(3, now).filter((event) => event.type === 'step');
+            expect(down.length).toBeGreaterThanOrEqual(1);
+            expect(figure.up).toBe(0);
+            expect(W.rangeOf(figure)).toBeLessThan(Math.hypot(perched.x, perched.z));
+            expect(figure.noticed).toBe(true);
+            expect(C.watch.poses[1].of).toContain(figure.pose);
+            expect(W.clearAt(figure.x, figure.z, figure, [], C, ring)).toBe(true);
+        });
+
+        test('BURNED UP THERE, IT GOES UP WHERE IT IS: what is said of it has how high, and it comes again from the ground', () => {
+            const figure = { ...climber(), state: 'coming', x: 0, z: -11.4, up: B.up, pose: B.pose, make: 'hang' };
+            const burst = W.burstOf(figure, C);
+            expect(burst).toMatchObject({ type: 'burst', up: B.up, pose: B.pose, make: 'hang', range: 11.4 });
+            expect(burst.at).toEqual([0, C.figure.points.shoulder * size + B.up, -11.4]);
+            // One on the ground says so.
+            expect(W.burstOf({ ...figure, up: 0 }, C)).toMatchObject({ up: 0, at: [0, C.figure.points.shoulder * size, -11.4] });
+            W.leave(figure, 5);
+            expect(figure).toMatchObject({ state: 'waiting', up: 0, noticed: false, pose: 'stand' });
+        });
+
+        test('SENT OFF BY A FLARE while it is up there, it is down from it as it turns, and walks out on the ground', () => {
+            const figure = { ...climber(), state: 'coming', x: 0, z: -11.4, up: B.up, pose: B.pose, noticed: true };
+            expect(W.driveBack([figure])).toBe(1);
+            const events = W.stepWatchers([figure], dark, 1 / 60, C, open);
+            expect(events.map((event) => event.type)).toEqual(['turned']);
+            expect(figure).toMatchObject({ state: 'going', turned: true, up: 0, pose: 'stand' });
+        });
+
+        test('RUNNING, nobody is up a tree: a run begins on the ground and has faced the seat', () => {
+            const figure = { ...climber(), state: 'coming', x: 0, z: -11.4, up: B.up, pose: B.pose, timer: 0 };
+            W.setRunning(figure, 1, 0.2, 2, 0);
+            W.stepWatchers([figure], dark, 1 / 60, C, open);
+            expect(figure.up).toBe(0);
+            expect(figure.noticed).toBe(true);
+            expect(W.rangeOf(figure)).toBeLessThan(11.4);
+        });
+    });
+
+    describe('ITS EYES (2026-12-23): none for one with its back turned', () => {
+        test('ONE THAT HAS NOT FACED THE SEAT HAS NO EYES TO SHOW, and they come as its head does', () => {
+            const figure = { ...W.createWatcher(1, 0, 11), state: 'coming', x: 0, z: -12, timer: 1e9, nerve: 1e9, pose: 'back' };
+            const eyes = { ...dark, stepEvery: 1e9, shineOn: () => 0.8, lightOn: () => HOLD / 2 };
+            const settle = () => {
+                for (let i = 0; i < 90; i++) W.stepWatchers([figure], eyes, 1 / 60, C, open);
+                return figure.shine;
+            };
+            expect(settle()).toBe(0);
+            // Its head over its shoulder, they are there.
+            figure.pose = 'over';
+            const seen = settle();
+            expect(seen).toBeCloseTo(0.8, 2);
+            // In every pose there is but that one.
+            for (const pose of Object.keys(POSES)) {
+                figure.pose = pose;
+                figure.shine = 0;
+                expect(`${pose} ${settle() > 0}`).toBe(`${pose} ${seesIn(pose)}`);
+            }
+            // (And held, none, as ever.)
+            // AND THEY GO OUT AS IT TURNS ITS BACK, over a moment: not a blink.
+            figure.pose = 'over';
+            settle();
+            figure.pose = 'back';
+            W.stepWatchers([figure], eyes, 1 / 60, C, open);
+            expect(figure.shine).toBeGreaterThan(0.5);
+            expect(settle()).toBeLessThan(0.01);
+        });
+    });
+
+    test('OVER WHOLE NIGHTS: one points only when it is true, crawls only where it has room, climbs only in the dark, and all three happen', () => {
+        let points = 0;
+        let crawls = 0;
+        let climbs = 0;
+        let descents = 0;
+        for (const seed of SEEDS) {
+            runNight(seed, 150, (night, input, events, before) => {
+                for (const event of events) {
+                    const now = night.figures.find((figure) => figure.id === event.id);
+                    if (event.type === 'arrived' && event.up) {
+                        climbs += 1;
+                        expect(now).toMatchObject({ pose: B.pose, up: B.up, climber: true });
+                        expect(lightOn(night, input, now)).toBeLessThan(HOLD);
+                        const gaps = woods.trunks.map((trunk) => Math.hypot(trunk.x - now.x, trunk.z - now.z) - trunk.radius);
+                        expect(Math.min(...gaps)).toBeCloseTo(B.off * now.size, 6);
+                    }
+                    if (event.type !== 'step' || !now) continue;
+                    const was = before.find((figure) => figure.id === event.id);
+                    if (was.up > 0) {
+                        descents += 1;
+                        expect(now.up).toBe(0);
+                        // Down from it is a step like any other: not into light.
+                        expect(lightOn(night, input, now)).toBeLessThan(HOLD);
+                    }
+                    if (/^point/.test(now.pose)) {
+                        points += 1;
+                        // There is one behind whoever looks at this one: as
+                        // they stood before this moment or as they stand
+                        // after it (another may have stepped in it too).
+                        const mine = bearingOf(now.x, now.z);
+                        const behind = (all) => all.some((other) => other.id !== now.id && other.state === 'coming' && other.kind !== 'caller'
+                            && W.rangeOf(other) <= P.within
+                            && Math.abs(Math.atan2(Math.sin(bearingOf(other.x, other.z) - mine), Math.cos(bearingOf(other.x, other.z) - mine))) >= P.turn);
+                        expect(behind(before) || behind(night.figures)).toBe(true);
+                        expect(W.rangeOf(now)).toBeGreaterThanOrEqual(P.band[0]);
+                        expect(W.rangeOf(now)).toBeLessThan(P.band[1]);
+                    }
+                    if (R.as.includes(now.pose)) {
+                        crawls += 1;
+                        expect(now.crawler).toBe(true);
+                        expect(R.kinds).toContain(now.kind);
+                        expect(now.make).not.toBe('longarm');
+                        expect(W.crawlFor(now, now, CAST, woods)).toBe(now.pose);
+                    }
+                    // Whatever it is doing, the step put it in the dark.
+                    if (/^(point|crawl)/.test(now.pose)) expect(lightOn(night, input, now)).toBeLessThan(HOLD);
+                }
+                // NOBODY IS UP A TREE AND GOING, RUNNING OR GONE.
+                for (const figure of night.figures) {
+                    if (figure.up > 0) expect(`${figure.state} ${figure.pose} ${figure.run}`).toBe(`coming ${B.pose} 0`);
+                }
+            }, { config: CAST, fuel: 0.6 });
+        }
+        // (Fifteen points, thirty-seven steps on all fours and three up a
+        // tree, when this was written. One up a tree is meant to be rare:
+        // two or three in a whole night.)
+        expect(points).toBeGreaterThan(5);
+        expect(crawls).toBeGreaterThan(15);
+        expect(climbs).toBeGreaterThan(1);
+        expect(descents).toBeGreaterThan(1);
     });
 });

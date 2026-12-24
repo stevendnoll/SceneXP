@@ -142,10 +142,45 @@
  * not take. And its EYES catch what light there is while that is too
  * little to hold it (`shine`, light.js figureShineWith): never one's that
  * has turned its back.
+ *
+ * AND HOW IT IS FOUND (2026-12-23, evening). Steve, with the crouch in:
+ * "the figures still aren't scary enough". Every one of them was found the
+ * same way at any distance: composed, on both feet, facing the seat. So,
+ * and none of it bending the rule at the top (each is a pose or a place
+ * taken in the dark, by a step, and held while there is light on it):
+ *
+ *   ITS ATTENTION ARRIVES (`watch.poses`, the bands marked `far`). Far off
+ *   it has its back to the seat. Nearer, its head has come round over its
+ *   shoulder. Nearer than that it faces the seat, and from then on it does
+ *   (`noticed`): one that has looked does not look away.
+ *
+ *   IT IS CAUGHT IN THE ACT. Once it faces the seat it is found in the
+ *   middle of a step, and then half way down to the ground, one way round
+ *   and then the other (the nearer bands, `every` step).
+ *
+ *   IT POINTS (`watch.point`, `pointFor`). One that is being looked at,
+ *   while another is coming up free behind whoever is looking, is found
+ *   with an arm out: to the side that other is round on. It is true, every
+ *   time. There is one behind you.
+ *
+ *   IT COMES ON ALL FOURS (`watch.crawl`, `crawlFor`). One in a few is a
+ *   crawler this time out, and across the middle of the camp it is down on
+ *   its hands, where there is room for it, until it rises into the crouch.
+ *
+ *   IT IS UP A TREE (`watch.climb`, `perchFor`). One in a few is a climber
+ *   this time out, and does not arrive on the ground: it is found on the
+ *   near side of a trunk at the tree line, two meters up, with its face
+ *   turned down to the seat (`up`). It stays a while and then comes down
+ *   by its next step, like any other step.
+ *
+ * WHICH OF THEM CRAWLS OR CLIMBS IS BY WHO IT IS AND HOW MANY TIMES IT HAS
+ * COME, and is not drawn from the night's random source: a night with these
+ * in it draws exactly what a night without them does.
  */
 
 import { standable, bearingOf, blocked, behindTent, turnBetween } from './woods.min.js';
 import { figurePoints } from './light.min.js';
+import { seesIn } from './carving.min.js';
 
 /** A figure, not yet in the woods. It arrives at `at` seconds. `kind` is
  *  one of the config's `watch.kinds`. */
@@ -207,7 +242,18 @@ export function createWatcher(id, at, seed, kind = 'tall') {
         // it comes once, and when it has gone it is `done` and does not
         // come again.
         guest: false,
-        done: false
+        done: false,
+        // HOW IT IS FOUND (2026-12-23). Which of the carvings it is
+        // (carving.js MAKES: the night says). How far up a trunk it is,
+        // in meters, or nothing for one on the ground. Whether it has
+        // faced the seat this time out. Whether this time it is one that
+        // crawls, or climbs, and how many steps it has been found pointing.
+        make: 'whole',
+        up: 0,
+        noticed: false,
+        crawler: false,
+        climber: false,
+        pointed: 0
     };
 }
 
@@ -499,9 +545,6 @@ export function mayLead(figure, figures, W, free = (other) => !other.held) {
     return true;
 }
 
-/** The two ways of looking round a trunk (carving.js POSES). */
-const LEANS = Object.freeze(['lean', 'leanRight']);
-
 /**
  * How a figure standing at `spot` would look round a trunk: 'lean' (to its
  * own left) or 'leanRight', or null with no trunk there to look round. The
@@ -533,18 +576,38 @@ export function leanFor(spot, C, woods) {
     return pose;
 }
 
-/** The poses one `range` meters off takes in turn: the first of the
- *  config's `poses` it is `within`, nearest first. */
-export function posesAt(range, W) {
-    return (W.poses.find((band) => range < band.within) || W.poses[W.poses.length - 1]).of;
+/**
+ * The band of the config's `poses` one `range` meters off is in: the first
+ * it is `within`, nearest first. ONE THAT HAS FACED THE SEAT (`noticed`) is
+ * never in a band where they have not (`far`): it has the farthest of the
+ * others, however far off it stands.
+ */
+export function bandAt(range, W, noticed = false) {
+    const near = noticed ? W.poses.filter((band) => !band.far) : W.poses;
+    const bands = near.length ? near : W.poses;
+    return bands.find((band) => range < band.within) || bands[bands.length - 1];
+}
+
+/** The poses one `range` meters off takes in turn. */
+export function posesAt(range, W, noticed = false) {
+    return bandAt(range, W, noticed).of;
+}
+
+/** Whether a pose is one of those taken by one that has not yet faced the
+ *  seat (a `far` band's). */
+export function farIn(pose, W) {
+    return W.poses.some((band) => band.far && band.of.includes(pose));
 }
 
 /**
  * How a figure holds itself after its `steps`th step, `range` meters off.
- * THE NEARER IT HAS COME, THE WORSE IT IS TO FIND (`poses`): far off it
- * stands, nearer its head is over on its shoulder, and by the fire's edge
- * it is bent over the camp with its hands open. So a visitor who looks
- * away from one and back does not find the same thing a step closer.
+ * THE NEARER IT HAS COME, THE WORSE IT IS TO FIND (`poses`): far off its
+ * back is turned, nearer its head has come round, nearer still it is in the
+ * middle of a step toward the seat, and by the fire's edge it is half way
+ * down to the ground. So a visitor who looks away from one and back does
+ * not find the same thing a step closer. A band says how many steps one of
+ * its poses lasts (`every`, or `poseEvery`), and ONE THAT HAS COME INTO A
+ * BAND takes a pose of that band at once.
  */
 export function poseAfter(figure, range, W) {
     // CLOSE, IT IS DOWN AT THE VISITOR'S HEIGHT (`reachAs`, 2026-12-23),
@@ -556,15 +619,127 @@ export function poseAfter(figure, range, W) {
         const ways = (kind && kind.reachAs) || W.reachAs;
         return ways && ways.length ? ways[figure.steps % ways.length] : 'reach';
     }
-    const poses = posesAt(range, W);
-    // It has come out from its trunk.
-    if (LEANS.includes(figure.pose)) return poses[0];
-    if (figure.steps % W.poseEvery !== 0) return figure.pose;
-    return poses[Math.floor(figure.steps / W.poseEvery) % poses.length];
+    const band = bandAt(range, W, figure.noticed);
+    const every = band.every || W.poseEvery;
+    // (One that has come out from its trunk, or into this band from
+    // another, is not in a pose of this band, and takes one.)
+    if (band.of.includes(figure.pose) && figure.steps % every !== 0) return figure.pose;
+    return band.of[Math.floor(figure.steps / every) % band.of.length];
 }
 
-/** A figure begins, from where it has just been put. */
-function arrive(figure, now, K, W, events) {
+/**
+ * How a figure holds itself where the pose of its band would put its head
+ * into light it is not standing in (the band's `else`, one way round and
+ * then the other), or null for a band that has none.
+ */
+export function uprightAfter(figure, range, W) {
+    const band = bandAt(range, W, figure.noticed);
+    return band.else && band.else.length ? band.else[figure.steps % band.else.length] : null;
+}
+
+/** The turn from one bearing to another, the short way round: -pi to pi,
+ *  and more than nothing for one that is clockwise of the first. */
+function turnTo(from, to) {
+    return Math.atan2(Math.sin(to - from), Math.cos(to - from));
+}
+
+/**
+ * WHETHER ONE STEPPING TO `at` IS FOUND POINTING, and with which arm
+ * (carving.js `point`, `pointRight`), or null. It points when another of
+ * them is coming, free, inside `point.within` meters of the seat, and more
+ * than `point.turn` round the seat from it: BEHIND WHOEVER IS LOOKING AT
+ * THIS ONE. The arm is the one on the side that other is round on, so it
+ * is out to the right of a visitor who would find the other by turning
+ * right. Only in its band of distances, and for `point.steps` steps each
+ * time it comes: after that it has said so.
+ */
+export function pointFor(figure, at, figures, W) {
+    const P = W.point;
+    if (!P || figure.pointed >= P.steps) return null;
+    const range = Math.hypot(at.x, at.z);
+    if (range < P.band[0] || range >= P.band[1]) return null;
+    const mine = bearingOf(at.x, at.z);
+    let turn = 0;
+    let least = Infinity;
+    for (const other of figures) {
+        if (other === figure || other.state !== 'coming' || other.held || other.kind === 'caller') continue;
+        const theirs = rangeOf(other);
+        if (theirs > P.within || theirs >= least) continue;
+        const round = turnTo(mine, bearingOf(other.x, other.z));
+        if (Math.abs(round) < P.turn) continue;
+        least = theirs;
+        turn = round;
+    }
+    if (least === Infinity) return null;
+    return turn > 0 ? 'point' : 'pointRight';
+}
+
+/**
+ * WHETHER ONE STEPPING TO `at` COMES DOWN ON ALL FOURS THERE, and which way
+ * round (`crawl.as`, turn about as it steps), or null. Only one that is a
+ * crawler this time out, only in the band of distances it crawls in, and
+ * ONLY WITH ROOM: on its hands it is half as long again as it is wide
+ * standing, so the ground ahead of it and to either side (`crawl.room`,
+ * each `[ahead, beside]` in meters at size one) must be clear of the place.
+ */
+export function crawlFor(figure, at, C, woods) {
+    const R = C.watch.crawl;
+    if (!R || !figure.crawler) return null;
+    const range = Math.hypot(at.x, at.z);
+    if (range < R.band[0] || range >= R.band[1]) return null;
+    const ux = -at.x / range;
+    const uz = -at.z / range;
+    const k = figure.size > 0 ? figure.size : 1;
+    for (const [ahead, beside] of R.room) {
+        for (const way of beside ? [1, -1] : [1]) {
+            const x = at.x + (ux * ahead - uz * beside * way) * k;
+            const z = at.z + (uz * ahead + ux * beside * way) * k;
+            if (inThePlace(x, z, C, woods)) return null;
+        }
+    }
+    return R.as[figure.steps % R.as.length];
+}
+
+/**
+ * WHERE ONE ARRIVING AT `spot` WOULD GO UP A TREE: `{ x, z, up }`, the
+ * ground under it and how high its feet are, or null. It is the trunk
+ * nearest the spot, within `climb.near` of it, and the figure is on the
+ * side of it that faces the seat, `climb.off` of its own size out from the
+ * bark, so the whole of it is in front of the trunk and none of it behind.
+ * Only where the seat can see it there, where no light has it, clear of
+ * every other one, and never on a line the tent is in the way of.
+ * `lightOn` and `dark` are the night's (`stepWatchers`).
+ */
+export function perchFor(spot, figure, figures, C, woods, lightOn, dark) {
+    const W = C.watch;
+    const B = W.climb;
+    if (!B || !woods || !lightOn || !dark) return null;
+    let best = null;
+    let least = B.near;
+    for (const trunk of woods.trunks) {
+        const from = Math.hypot(trunk.x - spot.x, trunk.z - spot.z);
+        if (from >= least) continue;
+        const far = Math.hypot(trunk.x, trunk.z);
+        const range = far - trunk.radius - B.off * figure.size;
+        if (!(far > 0) || range < B.band[0] || range >= B.band[1]) continue;
+        const at = { x: trunk.x * range / far, z: trunk.z * range / far };
+        if (figures.some((other) => other !== figure && other.state !== 'waiting' && Math.hypot(at.x - other.x, at.z - other.z) < W.apart)) continue;
+        if (behindTent(bearingOf(at.x, at.z), woods.tent, W.tentClear || 0)) continue;
+        const there = { ...at, up: B.up, size: figure.size, pose: B.pose };
+        if (!inSight(there, C, woods) || !dark(lightOn(there))) continue;
+        least = from;
+        best = { ...at, up: B.up };
+    }
+    return best;
+}
+
+/**
+ * A figure begins, from where it has just been put. With the woods and the
+ * others to go by (the ordinary way in), one that climbs this time is put
+ * up its tree before anything is said of it.
+ */
+function arrive(figure, now, K, C, events, woods = null, figures = null) {
+    const W = C.watch;
     figure.state = 'coming';
     figure.timer = now.stepEvery * K.pace;
     figure.will = 1;
@@ -578,11 +753,40 @@ function arrive(figure, now, K, W, events) {
     // Whether this is one that runs, this time out. Drawn only on a night
     // that has running in it, so a night without draws nothing more.
     figure.runner = now.runners > 0 && K.runs !== false && figure.kind !== 'caller' && now.rng() < now.runners;
+    // WHETHER IT CRAWLS, OR CLIMBS, THIS TIME OUT: by who it is and how
+    // many times it has come, so nothing is drawn for it.
+    const turn = figure.id + figure.returns;
+    const is = (T) => Boolean(T) && (!T.kinds || T.kinds.includes(figure.kind)) && !(T.never && T.never.includes(figure.make))
+        && turn % T.every === T.at;
+    figure.crawler = Boolean(now.crawl) && is(W.crawl);
+    figure.climber = Boolean(now.climb) && is(W.climb);
+    figure.up = 0;
+    figure.pointed = 0;
+    figure.noticed = false;
+    const lit = (spot) => Boolean(now.lightOn && now.dark) && !now.dark(now.lightOn({ ...spot, size: figure.size }));
     if (figure.kind === 'caller') {
         figure.pose = W.caller.pose;
         figure.knockAt = now.time + W.caller.first;
+        figure.noticed = true;
+    } else {
+        const perch = figure.climber && woods && figures ? perchFor(figure, figure, figures, C, woods, now.lightOn, now.dark) : null;
+        if (perch) {
+            // UP A TREE. It stays there longer than a step takes, and it
+            // is looking at the seat.
+            figure.x = perch.x;
+            figure.z = perch.z;
+            figure.up = perch.up;
+            figure.pose = W.climb.pose;
+            figure.timer = Math.max(figure.timer, W.climb.stay);
+        } else {
+            // As far off as it is, it is found as one that far off is. Never
+            // in a pose that would put any of it into light.
+            const pose = poseAfter(figure, rangeOf(figure), W);
+            figure.pose = lit({ x: figure.x, z: figure.z, pose }) ? 'stand' : pose;
+        }
+        figure.noticed = !farIn(figure.pose, W);
     }
-    events.push({ type: 'arrived', id: figure.id, kind: figure.kind, at: [figure.x, 0, figure.z] });
+    events.push({ type: 'arrived', id: figure.id, kind: figure.kind, at: [figure.x, figure.up, figure.z], ...(figure.up ? { up: figure.up } : {}) });
 }
 
 /**
@@ -597,6 +801,8 @@ function goBack(figure, figures, now, dt, C, woods, events) {
     if (!figure.turned) {
         figure.turned = true;
         figure.pose = 'stand';
+        // (One that was up a tree is down from it.)
+        figure.up = 0;
         figure.timer = S.away;
         events.push({ type: 'turned', id: figure.id, kind: figure.kind, driven: figure.driven, at: [figure.x, 0.05, figure.z] });
         return;
@@ -644,6 +850,8 @@ export function leave(figure, at) {
     figure.shine = 0;
     figure.pose = 'stand';
     figure.leg = null;
+    figure.up = 0;
+    figure.noticed = false;
     figure.run = 0;
     figure.beamed = false;
     figure.beamedFor = 0;
@@ -674,9 +882,11 @@ export function mostOf(C) {
 export function burstOf(figure, C, by = 'light') {
     return {
         type: 'burst', id: figure.id, kind: figure.kind, by, range: rangeOf(figure),
-        at: [figure.x, C.figure.points.shoulder * figure.size, figure.z],
-        // What it looked like, for the fire on it.
-        size: figure.size, pose: figure.pose, leg: figure.leg, seed: figure.seed, away: Boolean(figure.turned)
+        at: [figure.x, C.figure.points.shoulder * figure.size + (figure.up || 0), figure.z],
+        // What it looked like, for the fire on it, and how far up a tree
+        // it was.
+        size: figure.size, pose: figure.pose, leg: figure.leg, seed: figure.seed, away: Boolean(figure.turned),
+        make: figure.make, up: figure.up || 0
     };
 }
 
@@ -686,7 +896,7 @@ export function comeFrom(figure, spot, now, C) {
     const events = [];
     figure.x = spot.x;
     figure.z = spot.z;
-    arrive(figure, now, kindOf(figure, C.watch), C.watch, events);
+    arrive(figure, now, kindOf(figure, C.watch), C, events);
     return events;
 }
 
@@ -790,6 +1000,10 @@ function call(figure, figures, now, C, events) {
  *   shineOn    (figure, level) => how brightly its eyes catch the light on
  *              it, or leave it out (config `play.shine`)
  *   lean       whether one behind a trunk looks round it (`play.lean`)
+ *   point      whether one is found pointing at another behind the seat
+ *              (`play.point`), `crawl` whether any of them comes on all
+ *              fours (`play.crawl`), and `climb` whether any is found up a
+ *              tree (`play.climb`)
  *   hold       whether none of them may make a sound this moment, because
  *              something else has just made one
  *   stepEvery  seconds between steps at this point in the night
@@ -836,11 +1050,11 @@ export function stepWatchers(figures, now, dt, C, woods) {
             if (!spot) continue;
             figure.x = spot.x;
             figure.z = spot.z;
-            arrive(figure, now, K, W, events);
+            arrive(figure, now, K, C, events, woods, figures);
             continue;
         }
         const range = rangeOf(figure);
-        const high = C.figure.points.shoulder * figure.size;
+        const high = C.figure.points.shoulder * figure.size + figure.up;
         // Breath is a sound and not a movement: it is there held or not.
         // IT IS THE NEAREST ONE'S ALONE (2026-12-19): with two of them
         // inside five meters, two breaths from two sides said nothing a
@@ -865,7 +1079,9 @@ export function stepWatchers(figures, now, dt, C, woods) {
         // ITS EYES, a little behind the light, so they come up and go out
         // and never blink.
         if (now.shineOn) {
-            const bright = figure.turned ? 0 : now.shineOn(figure, level);
+            // (Never one's whose face is not to the seat: it has turned to
+            // go, or it has not yet looked round.)
+            const bright = figure.turned || !seesIn(figure.pose) ? 0 : now.shineOn(figure, level);
             figure.shine += (bright - figure.shine) * Math.min(1, dt / C.figure.shine.ease);
         }
         // BURNING ONE (2026-12-20, it was "the stare"). The flashlight must be
@@ -946,6 +1162,8 @@ export function stepWatchers(figures, now, dt, C, woods) {
             }
             figure.x = footing.x;
             figure.z = footing.z;
+            figure.up = 0;
+            figure.noticed = true;
             figure.steps += 1;
             figure.leg = figure.leg === 'left' ? 'right' : 'left';
             // Close, it is bent over the seat with its arms out. Never into
@@ -1024,15 +1242,33 @@ export function stepWatchers(figures, now, dt, C, woods) {
         const leaning = round && dark(round) ? round : null;
         figure.x = footing.x;
         figure.z = footing.z;
+        // (One that was up a tree has come down by this step.)
+        figure.up = 0;
         figure.steps += 1;
         figure.leg = figure.leg === 'left' ? 'right' : 'left';
+        // HOW IT IS FOUND THERE. Looking round its trunk, if it is behind
+        // one. Pointing, if there is one to point at. On all fours, if it
+        // is one that crawls and there is room. Otherwise as one that far
+        // off is (`poseAfter`).
+        const usual = poseAfter(figure, rangeOf(figure), W);
+        const pointing = !leaning && now.point ? pointFor(figure, footing, figures, W) : null;
+        const crawling = !leaning && !pointing && now.crawl ? crawlFor(figure, footing, C, woods) : null;
+        const pose = leaning || pointing || crawling || usual;
         // NOR TO BEND INTO IT: a pose that would put its head forward into
-        // light it is not standing in is not taken, and it stands.
+        // light it is not standing in is not taken. It has the step stopped
+        // short instead, upright (its band's `else`), and failing that it
+        // stands.
         // (And one close enough to squat that would put its face into the
         // light by it reaches instead, as it did before it could squat.
         // That is a pose that stands, in the dark it is standing in.)
-        const pose = leaning || poseAfter(figure, rangeOf(figure), W);
-        figure.pose = pose === leaning || dark(pose) ? pose : (rangeOf(figure) < W.reachWithin ? 'reach' : 'stand');
+        const upright = rangeOf(figure) < W.reachWithin ? null : uprightAfter(figure, rangeOf(figure), W);
+        if (pose === leaning || dark(pose)) figure.pose = pose;
+        else if (pose !== usual && dark(usual)) figure.pose = usual;
+        else if (upright && dark(upright)) figure.pose = upright;
+        else figure.pose = rangeOf(figure) < W.reachWithin ? 'reach' : 'stand';
+        if (pointing && figure.pose === pointing) figure.pointed += 1;
+        // Once it has faced the seat it does not turn its back again.
+        if (!farIn(figure.pose, W)) figure.noticed = true;
         // ONE KNOCK, ONE STEP: one that has stepped while the fire is drawn
         // down waits until it is back, however quick it is.
         figure.timer = Math.max(now.stepEvery * K.pace, now.drawnFor || 0);

@@ -460,9 +460,13 @@ describe('what is heard of what happens', () => {
 
     test('ONE FOUND CLOSE IS HEARD TO STOP (2026-12-19): caught by the flashlight inside nine meters it rattles, and anything else caught by light is a tick', () => {
         const held = (extra) => ({ type: 'held', ...extra });
-        // The distance is the one inside which it is bent over the camp.
-        expect(S.close).toBe(C.watch.poses[0].within);
-        expect(C.watch.poses[0].of).toContain('loom');
+        // The distance is the one inside which it has faced the seat: where
+        // it is found in the middle of a step, and no longer with its back
+        // turned (`watch.poses`, the last band that is not `far`).
+        const facing = C.watch.poses.filter((band) => !band.far);
+        expect(S.close).toBe(facing[facing.length - 1].within);
+        expect(facing[facing.length - 1].of).toContain('stride');
+        expect(C.watch.poses.filter((band) => band.far).every((band) => band.within > S.close)).toBe(true);
         // The flashlight, inside it.
         expect(K.voiceFor('held', 7, S, held({ beam: true, range: 7 }))).toBe('rattle');
         expect(K.voiceFor('held', 2, S, held({ beam: true, range: 2 }))).toBe('rattle');

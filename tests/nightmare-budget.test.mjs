@@ -48,7 +48,9 @@ afterAll(() => {
  *  in its order: the first test holds the two lists to each other. */
 const VIEWS = {
     createWoodsView: (b, woods, mobile) => createWoodsView(b.scene, C, woods, { mobile }),
-    createWatcherView: (b) => createWatcherView(b.scene, C),
+    // (With their eyes coming on with a step, as the page has them:
+    // it is the same two draws.)
+    createWatcherView: (b) => createWatcherView(b.scene, C, { lurch: true }),
     createAirView: (b, woods, mobile) => createAirView(b.scene, C, { mobile, woods }),
     createFireView: (b) => createFireView(b.scene, C),
     createEmberView: (b, woods, mobile) => createEmberView(b.scene, C, { mobile }),

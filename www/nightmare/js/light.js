@@ -44,7 +44,7 @@
  */
 
 import { blocked } from './woods.min.js';
-import { leaned } from './carving.min.js';
+import { leaned, yawIn } from './carving.min.js';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 
@@ -432,18 +432,31 @@ export function figurePoints(figure, C) {
  * SIZE ONE, put where its pose and its size have it. One that squats
  * (carving.js `crouch`, 2026-12-23) has every one of them under half as
  * high and well forward, so whatever is drawn on a figure asks here too.
+ *
+ * AND WHICH WAY ROUND IT IS, AND HOW FAR UP (2026-12-23, evening). One
+ * found with its back to the seat (carving.js `yawIn`) has its front, and
+ * whatever it holds out in front of it, on the far side of it. One up a
+ * tree (`figure.up`, watchers.js `perchFor`) has all of it that much
+ * higher. Both are where it is drawn (watcherview.js `place`).
  */
 export function figurePlace(figure, side, y, C) {
     const k = figure.size > 0 ? figure.size : 1;
     const range = Math.hypot(figure.x, figure.z) || 1;
     // Across the line from the seat to the figure, toward its own left,
-    // and along it toward the seat, which is its front.
+    // and along it toward the seat, which is its front unless it is turned.
     const ax = -figure.z / range;
     const az = figure.x / range;
     const fx = -figure.x / range;
     const fz = -figure.z / range;
     const at = leaned(side, y, figure.pose, C.figure.height);
-    return { x: figure.x + (ax * at.side + fx * at.fore) * k, y: at.y * k, z: figure.z + (az * at.side + fz * at.fore) * k };
+    const yaw = yawIn(figure.pose);
+    const across = at.side * Math.cos(yaw) + at.fore * Math.sin(yaw);
+    const along = at.fore * Math.cos(yaw) - at.side * Math.sin(yaw);
+    return {
+        x: figure.x + (ax * across + fx * along) * k,
+        y: at.y * k + (figure.up > 0 ? figure.up : 0),
+        z: figure.z + (az * across + fz * along) * k
+    };
 }
 
 /** The most light on any of the places a figure's light is measured. */

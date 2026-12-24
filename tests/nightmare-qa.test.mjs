@@ -72,7 +72,9 @@ describe('what an address asks for', () => {
                 stare: true, kinds: true, brands: true, tremor: true, hand: true, flares: true, storm: true,
                 calls: true, alarms: true, heart: true, shine: true, lean: true, lull: true,
                 // The fright (2026-12-20).
-                falter: true, rush: true, grabs: true, strain: true, pieces: true
+                falter: true, rush: true, grabs: true, strain: true, pieces: true,
+                // How they are found (2026-12-23).
+                makes: true, point: true, crawl: true, climb: true, lurch: true
             },
             ending: null, hold: false, act: null, flare: false, flash: false,
             // And no one piece of it is the whole night.
@@ -123,7 +125,7 @@ describe('what an address asks for', () => {
         // Steve compares a night with a thing against a night without it.
         expect(Q.PLAY).toEqual([
             'stare', 'kinds', 'brands', 'tremor', 'hand', 'flares', 'storm', 'calls', 'alarms', 'heart', 'shine', 'lean', 'lull',
-            'falter', 'rush', 'grabs', 'strain', 'pieces'
+            'falter', 'rush', 'grabs', 'strain', 'pieces', 'makes', 'point', 'crawl', 'climb', 'lurch'
         ]);
         expect(Q.PLAY.slice().sort()).toEqual(Object.keys(C.play).sort());
         for (const name of Q.PLAY) {
@@ -136,7 +138,8 @@ describe('what an address asks for', () => {
         expect(Q.qaOptions('?play=off', C).play).toEqual({
             stare: false, kinds: false, brands: false, tremor: false, hand: false, flares: false, storm: false,
             calls: false, alarms: false, heart: false, shine: false, lean: false, lull: false,
-            falter: false, rush: false, grabs: false, strain: false, pieces: false
+            falter: false, rush: false, grabs: false, strain: false, pieces: false,
+            makes: false, point: false, crawl: false, climb: false, lurch: false
         });
         expect(Q.qaOptions('?stare=off&hand=off', C).play).toEqual({ ...C.play, stare: false, hand: false });
     });
@@ -327,7 +330,7 @@ describe('standing in the open', () => {
 
 describe('the proof\'s frames, in the woods as they are', () => {
     test('there is a frame for each thing the look proof asks (PRD 18)', () => {
-        expect(C.qa.proof.map((frame) => frame.name)).toEqual(['thirty', 'edge', 'near', 'glimpse', 'ring', 'flash', 'eyes', 'lean']);
+        expect(C.qa.proof.map((frame) => frame.name)).toEqual(['thirty', 'edge', 'near', 'glimpse', 'ring', 'flash', 'eyes', 'lean', 'caught', 'tree', 'crawl']);
         expect(C.qa.home.figures).toEqual([]);
     });
 
@@ -335,8 +338,9 @@ describe('the proof\'s frames, in the woods as they are', () => {
         const eye = { x: 0, y: C.seat.eyeHeight, z: 0 };
         for (const frame of [...C.qa.proof, C.qa.home]) {
             const shot = Q.stageProof(frame, woods, C);
-            // (The one behind a trunk goes where there is a trunk for it.)
-            if (frame.behind) continue;
+            // (The one behind a trunk goes where there is a trunk for it,
+            // and so does the one up a trunk.)
+            if (frame.behind || frame.perch) continue;
             expect(shot.figures).toHaveLength(frame.figures.length);
             shot.figures.forEach((figure, i) => {
                 expect(W.standable(figure.x, figure.z, woods)).toBe(true);
@@ -355,11 +359,62 @@ describe('the proof\'s frames, in the woods as they are', () => {
             // squatting would have put it in the light, and otherwise it is
             // one of the poses of its band, or looking round a trunk. A frame
             // staged otherwise is a look no visitor is ever shown.
+            // (From 2026-12-23 a band is also the one it has once it has
+            // faced the seat, and it may be pointing or on all fours where
+            // a night would have it so.)
+            const within = (band, range) => range >= band[0] && range < band[1];
             for (const figure of frame.figures) {
-                const allowed = figure.range < C.watch.reachWithin ? [...C.watch.reachAs, 'reach'] : [...posesAt(figure.range, C.watch), 'lean', 'leanRight'];
+                const allowed = figure.range < C.watch.reachWithin ? [...C.watch.reachAs, 'reach'] : [
+                    ...posesAt(figure.range, C.watch), ...posesAt(figure.range, C.watch, true), 'lean', 'leanRight',
+                    ...(within(C.watch.point.band, figure.range) ? ['point', 'pointRight'] : []),
+                    ...(within(C.watch.crawl.band, figure.range) ? C.watch.crawl.as : [])
+                ];
                 expect(`${frame.name} at ${figure.range} m: ${figure.pose} ${allowed.includes(figure.pose)}`).toBe(`${frame.name} at ${figure.range} m: ${figure.pose} true`);
+                // And it is a carving there is, at a size it says.
+                if (figure.make) expect(C.figure.makes).toContain(figure.make);
             }
+            shot.figures.forEach((figure, i) => {
+                expect(figure.make).toBe(frame.figures[i].make);
+                expect(figure.size).toBe(frame.figures[i].size);
+            });
         }
+    });
+
+    test('ONE UP A TREE (2026-12-23): on the seat\'s side of a trunk near where the frame points, as a night would have it, with the view raised to it and the light on it', () => {
+        const frame = C.qa.proof.find((one) => one.name === 'tree');
+        const shot = Q.stageProof(frame, woods, C);
+        expect(shot.figures).toHaveLength(1);
+        const [one] = shot.figures;
+        const B = C.watch.climb;
+        expect(one).toMatchObject({ pose: B.pose, up: B.up, size: frame.perch.size, make: 'whole' });
+        // On a trunk: the nearest is an arm's length behind it, on the line
+        // from the seat.
+        const trunk = woods.trunks.slice().sort((a, b) => Math.hypot(a.x - one.x, a.z - one.z) - Math.hypot(b.x - one.x, b.z - one.z))[0];
+        const gap = Math.hypot(trunk.x - one.x, trunk.z - one.z);
+        expect(gap).toBeCloseTo(trunk.radius + B.off * one.size, 6);
+        expect(Math.hypot(trunk.x, trunk.z)).toBeGreaterThan(Math.hypot(one.x, one.z));
+        expect(W.bearingOf(trunk.x, trunk.z)).toBeCloseTo(W.bearingOf(one.x, one.z), 6);
+        // As near the bearing asked for as these woods have a trunk in the
+        // band a climber uses.
+        const off = (bearing) => Math.abs(Math.atan2(Math.sin(bearing - frame.perch.bearing * DEG), Math.cos(bearing - frame.perch.bearing * DEG)));
+        expect(off(one.bearing)).toBeLessThan(40 * DEG);
+        expect(Math.hypot(one.x, one.z)).toBeGreaterThanOrEqual(B.band[0]);
+        expect(Math.hypot(one.x, one.z)).toBeLessThan(B.band[1]);
+        // The view is on it, raised, and the flashlight has all of it.
+        expect(shot.yaw).toBeCloseTo(one.bearing, 9);
+        expect(shot.pitch).toBeGreaterThan(5 * DEG);
+        expect(L.held(L.figureLight(one, { ...shot, torch: true }, C, woods), C)).toBe(true);
+        const eye = { x: 0, y: C.seat.eyeHeight, z: 0 };
+        for (const point of L.figurePoints(one, C)) {
+            expect(point.y).toBeGreaterThan(B.up);
+            expect(W.blocked(eye, point, woods)).toBe(false);
+        }
+        // An address can still turn the view from it.
+        expect(Q.stageProof(frame, woods, C, { ...Q.NO_QA, pitch: 1 }).pitch).toBeCloseTo(1 * DEG, 9);
+        // And in woods with no trunk a climber could use, nobody is put up.
+        expect(Q.upTrunk(frame.perch, { ...woods, trunks: [] }, C)).toBeNull();
+        expect(Q.stageProof(frame, { ...woods, trunks: [] }, C).figures).toEqual([]);
+        expect(Q.upTrunk(frame.perch, woods, { ...C, watch: { ...C.watch, climb: null } })).toBeNull();
     });
 
     test('ONE LOOKING ROUND A TRUNK: its body is behind it, its head is out, and the view is on it', () => {

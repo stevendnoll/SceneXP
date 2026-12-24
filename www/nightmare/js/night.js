@@ -395,8 +395,21 @@ function castOf(night, L, C) {
         const kind = P.kinds && L.cast && L.cast[i] ? L.cast[i] : 'tall';
         const figure = createWatcher(i, Math.max(at, night.darkFrom + i * 0.5), 1009 + i * 7919, kind);
         figure.size = kindOf(figure, C.watch).size;
+        figure.make = makeFor(i, C);
         return figure;
     });
+}
+
+/**
+ * WHICH OF THE CARVINGS THE `i`TH OF A NIGHT IS (2026-12-23, carving.js
+ * MAKES, config `figure.makes`): each the next of them in turn, so the ones
+ * that are out together are not the same thing found twice. The first of a
+ * night is the first of the list, which is the whole one. With
+ * `play.makes` off every one of them is.
+ */
+export function makeFor(i, C) {
+    const makes = C.play && C.play.makes ? C.figure.makes : null;
+    return makes && makes.length ? makes[i % makes.length] : 'whole';
 }
 
 /** Whether a night is one a stick can be thrown in: under way. */
@@ -807,6 +820,9 @@ function guestOf(night, kind, at, C) {
     const figure = createWatcher(id, at, 1009 + id * 7919, kind);
     figure.size = kindOf(figure, C.watch).size;
     figure.guest = true;
+    // (Each the next carving on from the night's own, so a pack is not one
+    // thing six times. A pair is told what it is: `beginTwins`.)
+    figure.make = makeFor(night.guests + 1, C);
     return figure;
 }
 
@@ -860,6 +876,8 @@ function beginTwins(night, view, C, woods, events) {
     const two = guestOf(night, 'tall', night.darkTime, C);
     const second = arrivalFor(two, night.figures, C, woods, night.scareRng, lightOn, dark, T.from, null,
         { bearing: bearingOf(first.x, first.z) + Math.PI, spread: T.spread });
+    // A PAIR IS A PAIR: whatever the first of them is, the other is too.
+    two.make = one.make;
     if (second) {
         night.figures.push(two);
         for (const event of comeFrom(two, second, nowFor(night, C), C)) came.push(event);
@@ -1274,6 +1292,9 @@ export function stepNight(night, input, C, woods) {
             drawnFor: drawnFor(night, C),
             shineOn: P.shine ? (figure, level) => figureShineWith(figure, level, lit, C, woods) : null,
             lean: Boolean(P.lean),
+            point: Boolean(P.point),
+            crawl: Boolean(P.crawl),
+            climb: Boolean(P.climb),
             hold: night.darkTime < night.holdTill,
             lull: Boolean(P.lull) && night.darkTime >= night.calmTill,
             stepEvery: stepEveryAt(night, C),
@@ -1320,14 +1341,26 @@ export function advanceNight(night, input, delta, C, woods) {
 }
 
 /** The figures that are in the woods, as the view stands them:
- *  `[{ x, z, pose, leg, seed, size, away }]`. `away` is one that has
- *  turned to go, and is seen from behind. */
+ *  `[{ id, x, z, up, pose, leg, seed, size, make, away }]`. `away` is one
+ *  that has turned to go, and is seen from behind. `up` is how far up a
+ *  tree it is, `make` which of the carvings, and `id` who it is, which is
+ *  what its eyes are followed by from one step to the next. */
 export function standing(night) {
     return night.figures.filter((figure) => figure.state !== 'waiting')
         .map((figure) => ({
-            x: figure.x, z: figure.z, pose: figure.pose, leg: figure.leg, seed: figure.seed,
-            size: figure.size, away: figure.state === 'going' && figure.turned
+            id: figure.id, x: figure.x, z: figure.z, up: figure.up || 0, pose: figure.pose, leg: figure.leg, seed: figure.seed,
+            size: figure.size, make: figure.make, away: figure.state === 'going' && figure.turned
         }));
+}
+
+/**
+ * Which of those figures a light has this moment, in the order of
+ * `standing`. NOTHING OF ONE THAT IS HELD IS SEEN TO MOVE, and that goes
+ * for its eyes: a pair still on their way to where it stepped
+ * (watcherview.js `lurch`) are there at once.
+ */
+export function heldNow(night) {
+    return night.figures.filter((figure) => figure.state !== 'waiting').map((figure) => Boolean(figure.held));
 }
 
 /** The one that has hold of the visitor this moment, or null. */

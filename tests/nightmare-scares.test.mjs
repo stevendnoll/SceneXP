@@ -689,7 +689,9 @@ describe('FOUND CLOSE, TOO FAR OFF, AND BURNED WHERE IT STANDS', () => {
             expect(burst.event).toEqual({
                 type: 'burst', id: 0, kind: 'tall', by: 'light', range: expect.closeTo(range, 6),
                 at: [at[0], C.figure.points.shoulder * one.size, at[1]],
-                size: one.size, pose: 'stand', leg: null, seed: one.seed, away: false
+                size: one.size, pose: 'stand', leg: null, seed: one.seed, away: false,
+                // Which carving it was, and how far up a tree (2026-12-23).
+                make: 'whole', up: 0
             });
             // NOT A STEP OF IT: nothing moved, and nothing walked away.
             for (const type of ['step', 'turned', 'broke', 'gone']) expect(types).not.toContain(type);
@@ -1425,6 +1427,10 @@ describe('A PAIR (config `scare.twins`): two at the same moment, on opposite sid
             }
             // On opposite sides of the seat: no beam is on both.
             expect(apart(bearing(a), bearing(b))).toBeGreaterThan(Math.PI - 2 * T.spread - 1e-6);
+            // A PAIR IS A PAIR (2026-12-23): whichever carving the first of
+            // them is, the other is too.
+            expect(C.figure.makes).toContain(a.make);
+            expect(b.make).toBe(a.make);
             spans.push(Math.sign(Math.sin(bearing(a) - view.yaw)));
             // The sound is where the first of them is.
             expect([twins[0].event.at[0], twins[0].event.at[2]]).toEqual([a.x, a.z]);
@@ -1794,7 +1800,15 @@ describe('WHOLE NIGHTS, with everything in them', () => {
      *  them and holds the action on it while the ring is there, and shakes
      *  off one that has hold. (It is told where they are, which no visitor
      *  is: this is about what the night does, and tests/nightmare-knock has
-     *  the one who goes by what the page says.) */
+     *  the one who goes by what the page says.)
+     *
+     *  IT AIMS AT THE ONE IT IS LOOKING AT, and not at a height (2026-12-23).
+     *  It used to raise the light a fixed nine degrees, which is the chest
+     *  of one standing. One on all fours is under that: held by the wide
+     *  beam and never under the beam a hold draws in, so this visitor stood
+     *  with the light over a crawler's back all night and burned nothing
+     *  (a third fewer went up, and the woods went fifty seconds without
+     *  one). Nobody playing does that. They look at its face. */
     function keeper() {
         const view = { yaw: 0, pitch: 0 };
         let tick = 0;
@@ -1812,14 +1826,20 @@ describe('WHOLE NIGHTS, with everything in them', () => {
             const ring = N.ringed(night);
             let target = { yaw: view.yaw + 0.03, pitch: 0 };
             let act = false;
+            // The middle of it, wherever its pose and its place have that.
+            const aimAt = (figure) => {
+                const points = L.figurePoints(figure, C);
+                const middle = points.reduce((sum, point) => sum + point.y, 0) / points.length;
+                return { yaw: Math.atan2(figure.x, -figure.z), pitch: Math.atan2(middle - (C.seat.eyeHeight + C.torch.hand.y), rangeOf(figure)) };
+            };
             if (coming.length && rangeOf(coming[0]) < 9 && !feed) {
-                target = { yaw: Math.atan2(coming[0].x, -coming[0].z), pitch: 0.15 };
+                target = aimAt(coming[0]);
                 act = Boolean(ring);
             } else if (feed) {
                 target = F.fireAim(C);
                 act = F.onFire(view, C);
             } else if (coming.length) {
-                target = { yaw: Math.atan2(coming[0].x, -coming[0].z), pitch: 0.1 };
+                target = aimAt(coming[0]);
                 act = Boolean(ring);
             }
             turn(target);

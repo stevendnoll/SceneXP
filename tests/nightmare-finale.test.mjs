@@ -487,6 +487,112 @@ describe('THE FACE (2026-12-20): one of them at the seat, shown three times, nea
         expect(F.faceFrame(view, C, undefined, A.frames[0])).toEqual(F.faceFrame(view, C, 1, A.frames[0]));
     });
 
+    /** The shape of a picture, as the page says it (main.js `pictureOf`):
+     *  the tangents of half its width and half its height, with no zoom. */
+    const pictureOf = (aspect) => {
+        const up = Math.tan(fovFor(aspect, C.lens) * DEG / 2);
+        return { across: up * aspect, up };
+    };
+
+    test('WHICHEVER OF THE CARVINGS HAS THE VISITOR (2026-12-23), THE VIEW IS AIMED AT THE FACE IT HAS: one whose head hangs, one with half a head, and all of what is left of each is in the picture', () => {
+        const view = { yaw: -100 * DEG, pitch: 0.1 };
+        const faceAs = (G, size, make) => {
+            const face = CV.faceIn(G.figure.pose, C.figure.height * size, make);
+            return placed(G, face.side, face.y, face.fore);
+        };
+        // (Every shape of screen there is, from the tallest phone to a
+        // desk's widest, and what a grab shows on the way in as well.)
+        const SHAPES = [WIDE, UPRIGHT, 3 / 4, 4 / 3, 21 / 9];
+        const shown = [...A.frames, ...[0, 0.25, 0.5, 0.75, 1].map((near) => F.struggleFrame(near, A))];
+        let asked = 0;
+        for (const make of C.figure.makes) {
+            for (const size of SIZES) {
+                for (const frame of shown) {
+                    for (const aspect of SHAPES) {
+                        const G = F.faceFrame(view, C, size, frame, make, pictureOf(aspect));
+                        const face = faceAs(G, size, make);
+                        asked += 1;
+                        // Where it stands and where the view is aimed are
+                        // the frame's, whatever the picture's shape.
+                        if (Math.abs(Math.hypot(face.x, face.z) - frame.range * size) > 1e-6) throw new Error(`${make} ${size}: its face is ${Math.hypot(face.x, face.z)} out`);
+                        if (Math.abs(turn(Math.atan2(face.x, -face.z), G.yaw)) > 1e-6) throw new Error(`${make} ${size}: the view is not on its face`);
+                        if (Math.abs(G.pitch - Math.atan2(face.y - C.seat.eyeHeight, frame.range * size)) > 1e-9) throw new Error(`${make} ${size}: the view is not at the height of its face`);
+                        if (G.figure.y > 0) throw new Error(`${make} ${size}: it is raised`);
+                        // ALL THAT IS CUT INTO ITS FACE IS IN THE PICTURE,
+                        // as it is cut for it.
+                        const pieces = CV.piecesOf(1009, CV.poseOf(G.figure.pose, null), { height: C.figure.height * size, make });
+                        const cut = pieces.filter((piece) => ['brow', 'nose', 'hollow-left', 'hollow-right', 'eye-left', 'eye-right', 'mouth', 'cut'].includes(piece.block));
+                        for (const piece of cut) {
+                            for (const [x, y, z] of piece.corners) {
+                                const at = inPicture(G, placed(G, x, y, z), aspect);
+                                if (!(at.ahead > 0 && Math.abs(at.h) < 0.95 && Math.abs(at.v) < 0.95)) {
+                                    throw new Error(`${make} ${size} ${frame.pose} ${aspect.toFixed(2)}: ${piece.block} is at ${at.h.toFixed(2)}, ${at.v.toFixed(2)}`);
+                                }
+                            }
+                        }
+                        // NEVER ZOOMED ON MORE THAN THE FRAME SAYS, and never
+                        // let out past no zoom at all.
+                        if (G.zoom > frame.zoom + 1e-12 || G.zoom < 1) throw new Error(`${make} ${size} ${frame.pose}: zoomed ${G.zoom}`);
+                        // AN UPRIGHT FACE IS AS IT WAS: the frame's own zoom,
+                        // on every shape of screen.
+                        if (['whole', 'blank', 'longarm'].includes(make) && G.zoom !== frame.zoom) {
+                            throw new Error(`${make} ${size} ${frame.pose} ${aspect.toFixed(2)}: zoomed ${G.zoom} for ${frame.zoom}`);
+                        }
+                        // (The one with half a head has a dark cut the whole
+                        // height of its head, which is in its face's box:
+                        // it is let out a little at the nearest, on every
+                        // screen, and never by much.)
+                        if (make === 'split' && G.zoom < frame.zoom * 0.85) {
+                            throw new Error(`split ${size} ${frame.pose} ${aspect.toFixed(2)}: let out to ${G.zoom} of ${frame.zoom}`);
+                        }
+                    }
+                }
+            }
+        }
+        expect(asked).toBe(C.figure.makes.length * SIZES.length * shown.length * SHAPES.length);
+        // THE PICTURE IS FITTED TO THE FACE IT HAS (2026-12-24). The one
+        // whose head hangs has its face lying on its side: at the last
+        // frame's zoom on an upright phone its brow was off one side and
+        // the bottom of its mouth off the other (1.13 and 1.08 of the way
+        // to the edge). It is let out to where its face is `most` of the
+        // way, and on a wide screen, where there was room, it is not.
+        const last = A.frames[A.frames.length - 1];
+        const unfitted = F.faceFrame(view, C, 1, last, 'hang');
+        expect(unfitted.zoom).toBe(last.zoom);
+        const brow = CV.piecesOf(1009, CV.poseOf(last.pose, null), { height: C.figure.height, make: 'hang' }).filter((piece) => piece.block === 'brow');
+        const reach = (G) => Math.max(...brow.flatMap((piece) => piece.corners.map(([x, y, z]) => Math.abs(inPicture(G, placed(G, x, y, z), UPRIGHT).h))));
+        expect(reach(unfitted)).toBeGreaterThan(1);
+        const fitted = F.faceFrame(view, C, 1, last, 'hang', pictureOf(UPRIGHT));
+        expect(fitted.zoom).toBeLessThan(last.zoom * 0.8);
+        expect(fitted.zoom).toBeGreaterThan(1.3);
+        expect(reach(fitted)).toBeLessThan(A.most + 0.03);
+        expect(reach(fitted)).toBeGreaterThan(A.most - 0.12);
+        expect(F.faceFrame(view, C, 1, last, 'hang', pictureOf(WIDE)).zoom).toBe(last.zoom);
+        // Nothing else of the frame is changed by it.
+        const { zoom: a, ...rest } = fitted;
+        const { zoom: b, ...same } = unfitted;
+        expect(rest).toEqual(same);
+        expect(a).toBeLessThan(b);
+        // The face may go most of the way to the edge and not to it.
+        expect(A.most).toBeGreaterThan(0.75);
+        expect(A.most).toBeLessThan(0.92);
+        // A config that says no such share, and a picture with no shape, fit nothing.
+        expect(F.faceFrame(view, { ...C, ending: { ...C.ending, face: { ...A, most: 0 } } }, 1, last, 'hang', pictureOf(UPRIGHT)).zoom).toBe(last.zoom);
+        expect(F.faceFrame(view, C, 1, last, 'hang', null).zoom).toBe(last.zoom);
+        // The whole one, and one that says nothing, are the picture there was.
+        expect(F.faceFrame(view, C, 1, A.frames[0], 'whole')).toEqual(F.faceFrame(view, C, 1, A.frames[0]));
+        expect(F.faceFrame(view, C, 1, A.frames[0], 'longarm')).toEqual(F.faceFrame(view, C, 1, A.frames[0]));
+        // AND IT IS A DIFFERENT PICTURE FOR ONE WHOSE FACE IS SOMEWHERE ELSE:
+        // aimed where the whole one's face is, the hanging one's would be
+        // off to the side and low.
+        const hung = F.faceFrame(view, C, 1, A.frames[0], 'hang');
+        const whole = F.faceFrame(view, C, 1, A.frames[0]);
+        expect(Math.hypot(hung.figure.x - whole.figure.x, hung.figure.z - whole.figure.z)).toBeGreaterThan(0.025);
+        expect(hung.figure.y).toBeGreaterThan(whole.figure.y + 0.05);
+        const half = F.faceFrame(view, C, 1, A.frames[0], 'split');
+        expect(Math.hypot(half.figure.x - whole.figure.x, half.figure.z - whole.figure.z)).toBeGreaterThan(0.03);
+    });
+
     test('THE PICTURE IS OF ITS EYES AND ITS MOUTH, not its forehead: all that is cut into its face is in the picture, in every frame, for every size of them, on a wide screen and on an upright phone', () => {
         // (The first stills of this had the brow in the middle of the
         // nearest frame and the open mouth off the bottom of it, and on an
