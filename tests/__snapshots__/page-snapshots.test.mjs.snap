@@ -5539,7 +5539,7 @@ html [lang="en"]
     title
       "The Tree Line | SceneXP"
     link [as="style" href="../shared/css/styles-1.0.0.min.css?v=7" rel="preload"]
-    link [as="style" href="css/experience.min.css?v=15" rel="preload"]
+    link [as="style" href="css/experience.min.css?v=16" rel="preload"]
     link [href="../lib/three/r186/three.min.js" rel="modulepreload"]
     link [href="js/main.min.js" rel="modulepreload"]
     link [href="js/config.min.js" rel="modulepreload"]
@@ -5594,6 +5594,9 @@ html [lang="en"]
     link [href="js/walkview.min.js" rel="modulepreload"]
     link [href="js/walktrees.min.js" rel="modulepreload"]
     link [href="js/walkvoices.min.js" rel="modulepreload"]
+    link [href="js/tape.min.js" rel="modulepreload"]
+    link [href="js/walkshare.min.js" rel="modulepreload"]
+    link [href="js/bodyview.min.js" rel="modulepreload"]
     link [href="../shared/js/lightning-1.0.0.min.js" rel="modulepreload"]
     link [href="js/scares.min.js" rel="modulepreload"]
     link [href="js/comfort.min.js" rel="modulepreload"]
@@ -5603,13 +5606,15 @@ html [lang="en"]
     link [href="js/walkers.min.js" rel="modulepreload"]
     link [href="js/strangerview.min.js" rel="modulepreload"]
     link [href="js/walkmaker.min.js" rel="modulepreload"]
+    link [href="js/trailcam.min.js" rel="modulepreload"]
+    link [href="js/reel.min.js" rel="modulepreload"]
     link [href="js/voicebox.min.js" rel="modulepreload"]
     link [href="js/footfall.min.js" rel="modulepreload"]
     link [href="js/stranger.min.js" rel="modulepreload"]
     link [href="js/walkfigures.min.js" rel="modulepreload"]
     link [href="favicon.svg?v=2" rel="icon" type="image/svg+xml"]
     link [href="../shared/css/styles-1.0.0.min.css?v=7" rel="stylesheet"]
-    link [href="css/experience.min.css?v=15" rel="stylesheet"]
+    link [href="css/experience.min.css?v=16" rel="stylesheet"]
     noscript
       link [href="../shared/css/no-js-1.0.0.min.css" rel="stylesheet"]
   body
@@ -6069,6 +6074,29 @@ html [lang="en"]
         div.nm-foot
           button#walk-help-done-btn.nm-primary [type="button"]
             "Done"
+    div#walk-share-card.nm-dialog.hidden [aria-describedby="walk-share-status" aria-labelledby="walk-share-title" aria-modal="true" role="dialog"]
+      div.nm-card.nm-reel
+        div#walk-share-stage.nm-share-stage.nm-reel-stage
+        div.nm-reel-side
+          h2#walk-share-title.nm-title.nm-result
+            "What the trail camera saw"
+          p#walk-share-status.nm-help [aria-live="polite" role="status"]
+          div.nm-actions.nm-stack.nm-share-actions
+            button#walk-share-video-btn.nm-primary [disabled type="button"]
+              "Saving the video"
+            button#walk-share-picture-btn.nm-quiet.hidden [type="button"]
+              "Save the picture"
+            button#walk-share-link-btn.nm-quiet [type="button"]
+              "Share the link"
+            button#walk-share-done-btn.nm-quiet [type="button"]
+              "Done"
+          p#walk-share-avatar.nm-help.hidden
+            "Would you like to be the one in the picture?"
+            a [href="/avatar/"]
+              "Make your own avatar"
+            ", and the camera will see you."
+          p.nm-help
+            "Made on this device. Nothing is uploaded."
     div#end-card.nm-dialog.hidden [aria-describedby="end-words" aria-labelledby="end-title" aria-modal="true" role="dialog"]
       div.nm-card
         p#end-eyebrow.nm-eyebrow

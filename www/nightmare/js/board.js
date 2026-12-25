@@ -89,8 +89,11 @@ export const PLACED = Object.freeze([
 export const WALKED = Object.freeze([
     ...['gasp', 'moan', 'sob', 'whisper', 'giggle', 'hum', 'slurp', 'croak', 'rasp', 'sniff', 'throat', 'teeth'].map((voice) => ({ voice, ranges: [12, 7, 4], height: 1.5 })),
     ...['wail', 'cackle', 'bellow'].map((voice) => ({ voice, ranges: [4.5, 3, 1.5], height: 1.5 })),
-    // And the visitor's own step (footfall.js), a different one each press.
-    { voice: 'mine', ranges: [0], height: 0 }
+    // And the visitor's own step (footfall.js), a different one each press:
+    // the one the walk has, and the two it could have.
+    { voice: 'mine', ranges: [0], height: 0 },
+    { voice: 'mineLeaves', ranges: [0], height: 0 },
+    { voice: 'mineSoft', ranges: [0], height: 0 }
 ]);
 
 /** The pieces to listen to. */

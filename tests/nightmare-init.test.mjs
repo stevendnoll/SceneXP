@@ -405,18 +405,18 @@ describe('main.js, booted without a browser', () => {
         const { press, walk } = await bootWalk({ search: '?lanterns=3&seed=2' });
         press('Begin');
         key('keydown', 'KeyW');
-        for (let i = 0; i < 1200 && walk().prompt !== 'Stand still. It moves only when you do.'; i++) tick(1, 1 / 20);
-        expect(walk()).toMatchObject({ phase: 'playing', prompt: 'Stand still. It moves only when you do.' });
+        for (let i = 0; i < 1200 && walk().prompt !== 'Stand still.\nIt moves only when you do.'; i++) tick(1, 1 / 20);
+        expect(walk()).toMatchObject({ phase: 'playing', prompt: 'Stand still.\nIt moves only when you do.' });
         // They do as they are told, for as long as it takes to be told more.
         key('keyup', 'KeyW');
         const said = [];
-        for (let i = 0; i < 400 && said[said.length - 1] !== 'It is leaving. You can walk on.'; i++) {
+        for (let i = 0; i < 400 && said[said.length - 1] !== 'You can walk on.\nIt is leaving.'; i++) {
             tick(1, 1 / 20);
             if (walk().prompt && walk().prompt !== said[said.length - 1]) said.push(walk().prompt);
         }
-        const stayed = said.indexOf('It has stopped. Stay still until it leaves.');
+        const stayed = said.indexOf('Stay still.\nIt has stopped, and it will leave.');
         expect(stayed).toBeGreaterThanOrEqual(0);
-        expect(said[said.length - 1]).toBe('It is leaving. You can walk on.');
+        expect(said[said.length - 1]).toBe('You can walk on.\nIt is leaving.');
         expect(said.length - 1).toBeGreaterThan(stayed);
         // AND THEN IT IS TRUE: ten steps on, it has not got them.
         key('keydown', 'KeyW');
@@ -445,7 +445,7 @@ describe('main.js, booted without a browser', () => {
             tick(1, 1 / 20);
             said.add(walk().prompt);
         }
-        expect([...said]).toContain('Stand still. It moves only when you do.');
+        expect([...said]).toContain('Stand still.\nIt moves only when you do.');
         expect(walk()).toMatchObject({ walk: 'caught', by: 'blind', leg: 3 });
         tick(80, 1 / 20);
         expect(walk().phase).toBe('over');
@@ -459,6 +459,41 @@ describe('main.js, booted without a browser', () => {
         tick(80, 1 / 20);
         press('Start over');
         expect(walk()).toMatchObject({ phase: 'playing', leg: 0, tries: 1, spent: 0 });
+    }, 60000);
+
+    test('WHAT THE TRAIL CAMERA SAW IS ONE PRESS FROM BEING CAUGHT, on a card of its own, and Done goes back (Steve, 2026-12-24: "sharing is our best bet for going viral")', async () => {
+        const { card, press, walk } = await bootWalk({ search: '?lanterns=3&seed=2' });
+        const buttons = () => within(card, 'BUTTON').filter((b) => !b.classList.contains('hidden')).map((b) => b.textContent);
+        press('Begin');
+        // Nothing has happened yet, so there is nothing to see again.
+        key('keydown', 'Escape');
+        expect(walk()).toMatchObject({ phase: 'paused', closest: null });
+        expect(buttons()).not.toContain('See your closest call');
+        press('Resume');
+        key('keydown', 'KeyW');
+        for (let i = 0; i < 1200 && walk().phase === 'playing'; i++) tick(1, 1 / 20);
+        key('keyup', 'KeyW');
+        tick(80, 1 / 20);
+        expect(walk()).toMatchObject({ phase: 'over', walk: 'caught', by: 'blind' });
+        expect(buttons()).toContain('See what the trail camera saw');
+        const { me, spent } = walk();
+        press('See what the trail camera saw');
+        expect([card.classList.contains('hidden'), dom.el('walk-share-card').classList.contains('hidden')]).toEqual([true, false]);
+        for (let i = 0; i < 400 && !walk().share.busy; i++) await new Promise((go) => { setImmediate(go); });
+        expect(walk().share).toMatchObject({ open: true, busy: true, kind: 'caught', line: 'It heard me with 3 lanterns lit.' });
+        // (Caught within six seconds, the camera has all there is of it.)
+        expect(walk().share.shots.slice(-4)).toEqual(['cam', 'face', 'black', 'slate']);
+        // It plays out by itself, and the walk behind it does not move.
+        for (let i = 0; i < 20 * 20 && walk().share.busy; i++) tick(1, 1 / 20);
+        expect(walk().share.busy).toBe(false);
+        expect(walk()).toMatchObject({ phase: 'over', me, spent });
+        dom.el('walk-share-done-btn').click();
+        expect([card.classList.contains('hidden'), dom.el('walk-share-card').classList.contains('hidden')]).toEqual([false, true]);
+        expect(within(card, 'BUTTON').find((b) => b.textContent === 'See what the trail camera saw').focused).toBe(true);
+        // And on they go, seeing with their own eyes again.
+        press('Go on from the last lantern');
+        tick(3, 1 / 20);
+        expect(walk()).toMatchObject({ phase: 'playing', leg: 3, share: { open: false, busy: false } });
     }, 60000);
 
     test('HOME IS NOT THE END OF IT: they are told to look behind them, and the card waits until they have', async () => {

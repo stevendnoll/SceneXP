@@ -93,6 +93,8 @@
  *   stranger-1.png   three nearly human figures to choose between
  *   stranger-2.png   (2026-12-24, stranger.js, `?figure=`): each far off,
  *   stranger-3.png   close, and face to face. `KIND=2` draws only that one
+ *   trailcam.png     the visitor's last seconds from outside (2026-12-24,
+ *                    trailcam.js): caught by each of the three
  *   walk.png         the walk (2026-12-24, walk.js), a moment at a
  *                    time: each of the three far off, near and caught, what
  *                    the lanterns show, two at once, and the end of it.
@@ -553,6 +555,87 @@ async function drawWalk() {
     const cells = only.map((i) => moment(MOMENTS[i][1]));
     const file = await writeSheet(process.env.SHEET || 'walk.png', cells, w, h, Math.min(Number(process.env.COLUMNS_) || 3, cells.length));
     console.log(`walk: ${only.map((i) => MOMENTS[i][0]).join(', ')} -> ${file}`);
+}
+
+// ---- trailcam.png ------------------------------------------------------------------
+
+/** What the trail camera sees (trailcam.js): walks played by somebody who
+ *  gets it wrong, taped, and the last seconds of each from outside. The
+ *  color and the writing are the page's (reel.js), and are not in these. */
+async function drawTrailcam() {
+    const K = await import('../www/nightmare/js/walk.js');
+    const { createWalkView } = await import('../www/nightmare/js/walkview.js');
+    const { createTape, ghostAt } = await import('../www/nightmare/js/tape.js');
+    const { placeCam, chaseCam } = await import('../www/nightmare/js/trailcam.js');
+    const { createBody, heldAt } = await import('../www/nightmare/js/bodyview.js');
+    const R = K.walkRules(C);
+    const built = buildScene(R, { aspect: 9 / 16 });
+    built.sky.visible = false;
+    const woods = W.buildWoods(R.woods, R.camp);
+    createWoodsView(built.scene, R, woods);
+    const fire = createFireView(built.scene, R);
+    createCampView(built.scene, R, woods);
+    const view = createWalkView(built.scene, {});
+    const body = createBody(built.scene);
+    await body.ready();
+    const h = Number(process.env.TALL) || 640;
+    const w = Math.round(h * 9 / 16);
+    const way = (a, b) => Math.atan2(b.x - a.x, a.z - b.z);
+    /** Straight on to the next lantern from `from` lit, looking where they
+     *  are going (or at whoever it is, with `stare`), until it is over. */
+    const played = (from, seed, stare) => {
+        const walk = K.createWalk(woods, R, { seed, from });
+        const tape = createTape();
+        let t = 0;
+        for (; t < 90 && walk.phase === 'walking' && walk.leg === from; t += 1 / 30) {
+            const it = stare && K.isThere(walk.figures[stare]) ? walk.figures[stare] : walk.goal;
+            const yaw = way(walk.me, it);
+            const goal = way(walk.me, walk.goal) - yaw;
+            const near = Math.hypot(walk.goal.x - walk.me.x, walk.goal.z - walk.me.z) < 1.6;
+            // (And nobody who is to be caught by her has their mind on the lantern.)
+            K.stepWalk(walk, { yaw, pitch: 0 }, near ? { act: from > 0 } : { forward: Math.cos(goal), side: Math.sin(goal) }, 1 / 30);
+            tape.roll(walk, t);
+        }
+        return { walk, tape, end: t };
+    };
+    const still = (strip, at, cam) => {
+        const ghost = ghostAt(strip, at);
+        for (const { who } of Object.values(ghost.figures)) view.ready(who);
+        const lamps = view.show(ghost, 2, { eye: cam });
+        body.show(ghost);
+        built.carry({ ...heldAt(ghost.me), yaw: ghost.me.yaw, pitch: ghost.me.pitch });
+        built.setNightEye({ x: cam.x, y: cam.y + 0.15, z: cam.z, reach: Number(process.env.REACH) || cam.reach });
+        built.setFire(K.WALK.fuel, { dip: 0 });
+        fire.update(0, K.WALK.fuel, { still: true, gust: 0, drawn: 0 });
+        built.setTorch(ghost.torch.on, ghost.torch.share);
+        built.setBrands(lamps);
+        const camera = built.camera;
+        camera.aspect = w / h;
+        camera.fov = cam.fov;
+        camera.updateProjectionMatrix();
+        aimCamera(camera, cam.yaw, cam.pitch);
+        camera.position.set(cam.x, cam.y, cam.z);
+        for (const far of [built.stars, built.horizon.group]) far.position.set(cam.x, cam.y, cam.z);
+        built.scene.updateMatrixWorld(true);
+        return render(built.scene, camera, w, h, {
+            bg: skyOf(built, camera), lights: lightsOf(built), ambient: ambientOf(built),
+            fade: { near: built.fade.near, far: built.fade.far, eye: camera.position.toArray() }, instances: true
+        });
+    };
+    const cells = [];
+    const only = (process.env.WALKS || 'her,smile,blind').split(',');
+    for (const [from, stare, who] of [[0, null, 'her'], [1, 'smile', 'smile'], [3, null, 'blind']].filter((one) => only.includes(one[2]))) {
+        // (The first seed that ends the way it is wanted to.)
+        let one = null;
+        for (let seed = 1; seed < 40 && (!one || one.walk.by !== who); seed++) one = played(from, seed, stare);
+        const { walk, tape, end } = one;
+        const strip = tape.cut(end - 4.6, end);
+        const cam = placeCam(strip, { from: end - 4.3, to: end - 0.25 });
+        console.log(`leg ${from + 1}: ${walk.phase} by ${walk.by} at ${end.toFixed(1)} s`, cam && { worth: cam.worth.toFixed(2), fov: cam.fov.toFixed(0), far: Math.hypot(cam.x - walk.me.x, cam.z - walk.me.z).toFixed(1) });
+        for (const back of [3.6, 1.8, 0.3]) cells.push(still(strip, end - back, cam || chaseCam(ghostAt(strip, end - back))));
+    }
+    const file = await writeSheet(process.env.SHEET || 'trailcam.png', cells, w, h, 3);
+    console.log(`trailcam -> ${file}`);
 }
 
 // ---- proof-wide.png, proof-tall.png -----------------------------------------------
@@ -1395,6 +1478,7 @@ if (want('proof')) {
 if (want('camp')) await drawCamp(world);
 if (want('stranger')) await drawStrangers(world);
 if (want('walk')) await drawWalk();
+if (want('trailcam')) await drawTrailcam();
 if (want('nearer')) await drawNearer(world);
 if (want('close')) await drawClose(world);
 if (want('found')) await drawFound(world);

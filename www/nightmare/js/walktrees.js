@@ -42,7 +42,8 @@ export function within(at, me, yaw, half, reach) {
 /**
  * The trees of `woodsView`, to be thinned out each frame. `update(me, view,
  * camera)` does it, and returns how many are drawn and how many of those are
- * in the beam.
+ * in the beam. (`bearer` is whoever has the flashlight, `{ x, z, yaw }`, when
+ * that is not the eye it is seen by.)
  */
 export function createTreeCull(woodsView, { mobile = false } = {}) {
     const most = FAR[mobile ? 'phone' : 'desktop'];
@@ -52,7 +53,8 @@ export function createTreeCull(woodsView, { mobile = false } = {}) {
         mesh.onAfterShadow = () => { mesh.count = kind.drawn; };
         return kind;
     });
-    function update(me, { yaw, pitch }, camera) {
+    function update(me, { yaw, pitch }, camera, bearer = null) {
+        const lit = bearer || { x: me.x, z: me.z, yaw };
         const half = halfAround(camera.aspect || 1.6, camera.fov || 60, pitch);
         const sum = { drawn: 0, lit: 0 };
         for (const kind of kinds) {
@@ -61,7 +63,8 @@ export function createTreeCull(woodsView, { mobile = false } = {}) {
             kind.trunks.forEach((trunk, i) => {
                 const off = Math.hypot(trunk.x - me.x, trunk.z - me.z);
                 if (off > most || !within(trunk, me, yaw, half, CROWN)) return;
-                (off < BEAM.far && within(trunk, me, yaw, BEAM.half, BEAM.crown) ? first : rest).push(i);
+                const far = bearer ? Math.hypot(trunk.x - lit.x, trunk.z - lit.z) : off;
+                (far < BEAM.far && within(trunk, lit, lit.yaw, BEAM.half, BEAM.crown) ? first : rest).push(i);
             });
             const order = [...first, ...rest];
             const said = order.join();

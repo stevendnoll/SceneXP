@@ -19,6 +19,10 @@
  * every sound is given to it by where it is FROM THE VISITOR, and the fire
  * is moved the same way: it dies away behind whoever walks off from it.
  *
+ * IT IS ALL TAPED (tape.js), where everybody was and what was heard, so that
+ * the end of it can be seen again from a tree and handed on (walkshare.js).
+ * That is drawn by the same `draw` that draws the walk.
+ *
  * EVERYTHING HEARD OF THEM IS WRITTEN TOO, for a visitor without the sound,
  * if their settings ask for it.
  */
@@ -31,6 +35,9 @@ import { cueOf, earOf, heartOf, nextPop } from './sound.min.js';
 import { keyBelongsElsewhere } from './look.min.js';
 import { screenSpot, fovFor, zoomedFov, aimCamera } from './stage.min.js';
 import { beamOnto } from './finale.min.js';
+import { createTape } from './tape.min.js';
+import { createWalkShare } from './walkshare.min.js';
+import { heldAt } from './bodyview.min.js';
 
 export { walkRules };
 
@@ -59,27 +66,33 @@ export const WORDS = Object.freeze({
         smile: { title: 'The smile reached you', premise: 'It moves only in the light. Turn your flashlight away from it, and it stops. Then walk around it.' },
         blind: { title: 'It heard you', premise: 'It has no eyes, so your light does nothing. It moves only when you do. Stand still and it stops. Wait a moment longer, and it leaves.' }
     },
+    // (Not "share": this is somewhere to look, and it is shared from there.)
+    watch: { caught: 'See what the trail camera saw', home: 'See what the trail camera saw', close: 'See your closest call' },
     again: { button: 'Try again', on: 'Go on from the last lantern', other: 'Start over' },
     home: { eyebrow: 'All five lanterns', title: 'You made it back', button: 'Walk it again' },
     homeIn: (time, tries) => `They will not come any closer to the fire. It took ${time}${tries > 1 ? `, and ${tries} tries` : ''}.`,
     count: (n) => (n ? `${n} of 5 lanterns lit` : 'No lanterns lit'),
-    walk: 'Walk with W, A, S and D. Look with the mouse or the arrow keys.',
-    walkTouch: 'Hold Walk to go forward. Drag to look around.',
-    find: (side) => `A small light hangs in the trees, ${side}. Go and light it.`,
-    next: (n, side) => `${n} of 5 lit. Another light shows, ${side}.`,
+    // WHAT TO DO IS THE FIRST LINE, AND SHORT, and why is the second, which
+    // is written smaller (hud.js `setPrompt`). Steve, 2026-12-24: "I don't
+    // usually read the helper text on the screen because it is too small and
+    // I don't always notice it." It was a sentence and then the thing to do.
+    walk: 'Walk with W, A, S and D.\nLook with the mouse or the arrow keys.',
+    walkTouch: 'Hold Walk to go forward.\nDrag to look around.',
+    find: (side) => `Walk to the small light.\nIt is ${side}.`,
+    next: (n, side) => `Find the next lantern.\n${n} of 5 lit. It is ${side}.`,
     rules: {
-        her: 'She moves only in the dark. Keep your light on her.',
-        smile: 'That one moves only in the light. Keep your light off it.',
-        blind: 'Something out here has no eyes. It moves only when you do. Stand still, and it stops.'
+        her: 'Keep your light on her.\nShe moves only in the dark.',
+        smile: 'Keep your light off it.\nIt moves only in the light.',
+        blind: 'Stand still when it comes.\nIt has no eyes. It moves only when you do.'
     },
     // Said at the moment somebody is doing the one thing they should not.
     nudge: {
-        smile: 'Turn your light away from it.',
-        blind: 'Stand still. It moves only when you do.',
+        smile: 'Turn your light away.\nIt moves only in the light.',
+        blind: 'Stand still.\nIt moves only when you do.',
         // And said to somebody who is doing it, so that they know it is
         // working, and when it is over.
-        stay: 'It has stopped. Stay still until it leaves.',
-        go: 'It is leaving. You can walk on.'
+        stay: 'Stay still.\nIt has stopped, and it will leave.',
+        go: 'You can walk on.\nIt is leaving.'
     },
     dark: 'The lanterns are going out.',
     back: 'Get back to the fire.',
@@ -89,7 +102,7 @@ export const WORDS = Object.freeze({
         step: { her: 'Footsteps', smile: 'It is closer', blind: 'Bare feet' },
         found: { her: 'She is there', smile: 'Somebody is smiling', blind: 'It has no eyes' },
         breath: 'Breathing', heard: 'It heard you', shown: 'Something walks by', listen: 'It is listening', throat: 'Clicking',
-        falter: 'Your flashlight goes out', relit: 'It comes back on', gutter: 'A lantern goes out', fled: 'Something runs', lit: 'The lantern is lit',
+        falter: 'Your flashlight goes out', gone: 'She is not there', gutter: 'A lantern goes out', fled: 'Something runs', lit: 'The lantern is lit',
         watched: 'All three stand where the light ends'
     }
 });
@@ -138,7 +151,10 @@ function createCard(doc, { mobile, signal, side, home }) {
     first.type = 'button';
     const other = make('button', 'nm-quiet');
     other.type = 'button';
+    const watch = make('button', 'nm-quiet');
+    watch.type = 'button';
     actions.appendChild(first);
+    actions.appendChild(watch);
     actions.appendChild(other);
     const keys = make('p', 'nm-help', mobile ? WORDS.start.touch : WORDS.start.keys);
     const options = make('div', 'nm-options');
@@ -179,8 +195,10 @@ function createCard(doc, { mobile, signal, side, home }) {
     card.appendChild(box);
     doc.body.appendChild(card);
     return {
-        node: card, first, other, sound: () => chosen,
-        open(words, { start = false, premise: said = null } = {}) {
+        node: card, first, other, watch, sound: () => chosen,
+        /** `watch` is what the button to the trail camera says, if there is
+         *  one, and `lead` is whether that is the thing to do next. */
+        open(words, { start = false, premise: said = null, watch: seen = '', lead = false } = {}) {
             eyebrow.textContent = words.eyebrow || '';
             eyebrow.classList.toggle('hidden', !words.eyebrow);
             title.textContent = words.title;
@@ -188,13 +206,21 @@ function createCard(doc, { mobile, signal, side, home }) {
             first.textContent = words.button;
             other.textContent = words.other || '';
             other.classList.toggle('hidden', !words.other);
+            watch.textContent = seen;
+            watch.classList.toggle('hidden', !seen);
+            // Exactly one is filled.
+            for (const [button, filled] of [[first, !lead], [watch, lead]]) {
+                button.classList.toggle('nm-primary', filled);
+                button.classList.toggle('nm-quiet', !filled);
+            }
             for (const node of [note, keys, options]) {
                 // (Not a class: only some of these have a rule for one.)
                 node.hidden = !start;
                 node.style.display = start ? '' : 'none';
             }
             card.classList.remove('hidden');
-            if (first.focus) first.focus();
+            const begin = lead ? watch : first;
+            if (begin.focus) begin.focus();
         },
         close() {
             card.classList.add('hidden');
@@ -205,7 +231,7 @@ function createCard(doc, { mobile, signal, side, home }) {
         aside() { card.classList.add('hidden'); },
         back(name) {
             card.classList.remove('hidden');
-            const button = sides[name] || first;
+            const button = name === 'watch' ? watch : sides[name] || first;
             if (button.focus) button.focus();
         },
         isOpen: () => !card.classList.contains('hidden')
@@ -271,20 +297,33 @@ export function installWalk({
     let prompt = '';
     let turnedFrom = null;
     let label = '';
+    // What is kept to be seen again, when it ended, and what is to be made
+    // of it (reel.js).
+    const tape = createTape();
+    let endedAt = 0;
+    let result = null;
+    let faltered = false;
 
     const eye = () => rules.seat.eyeHeight;
     /** A place, from the visitor, as the ear is told it. */
-    const from = (x, y, z) => [x - walk.me.x, y, z - walk.me.z];
+    const from = (x, y, z, me = walk.me) => [x - me.x, y, z - me.z];
     const listener = () => ({ x: 0, y: eye(), z: 0, yaw: look.state.yaw });
     const S = rules.sound;
 
     function say(voice, at, options = {}) {
-        if (!audio.hears()) return;
         const { pitch = 1, ...rest } = options;
         const cue = cueOf(voice, at, listener(), S, { rng, ...rest });
         if (!cue) return;
         cue.rate *= pitch;
-        audio.play([cue]);
+        // (Taped whether or not their sound is on: a video of it has sound,
+        // and is made without a word out of their speakers.)
+        tape.hear([cue], t);
+        if (audio.hears()) audio.play([cue]);
+    }
+    /** Everything stops sounding, on the tape as well. */
+    function hush() {
+        audio.cut();
+        tape.hush(t);
     }
 
     /** Write what was heard, and which way it was. */
@@ -345,7 +384,11 @@ export function installWalk({
                     write(C.step[event.who], at);
                 }
                 break;
-            case 'breath': say('breath', at, { level: 1 }); write(C.breath, at, 2); break;
+            case 'breath':
+                say('breath', at, { level: 1 });
+                write(C.breath, at, 2);
+                tape.note('breath', 'her', event.gap, t);
+                break;
             case 'out':
                 // The other two are learned on sight. This one is to be
                 // heard, and known about, before it hears.
@@ -353,6 +396,7 @@ export function installWalk({
                 break;
             case 'found':
                 answer(event, from(event.x, 1.5, event.z));
+                if (!event.shown) tape.note('found', event.who, event.gap, t);
                 if (!event.shown) teach(event.who, event.who === 'her' ? 2.5 : 0.4);
                 write(C.found[event.who], at, 1.6);
                 break;
@@ -360,6 +404,7 @@ export function installWalk({
                 say('throat', at, { level: 1.1, pitch: 1.22 });
                 if (!event.shown && event.gap < 6) say('sting', at, { level: 0.5 });
                 write(event.shown ? C.shown : C.heard, at);
+                if (!event.shown) tape.note('heard', 'blind', event.gap, t);
                 break;
             case 'listen':
                 say('throat', at, { level: 0.9, pitch: 0.88 });
@@ -369,8 +414,21 @@ export function installWalk({
                 if (!event.shown) reassure('stay', event);
                 break;
             case 'leaves': reassure('go', event); break;
-            case 'falter': say('fizz', null); say('click', null, { after: 0.05 }); write(C.falter); break;
-            case 'relit': say('click', null); break;
+            case 'sputter': say('fizz', null, { level: 0.6 }); break;
+            case 'falter':
+                say('fizz', null);
+                say('click', null, { after: 0.05 });
+                write(C.falter);
+                faltered = true;
+                break;
+            case 'relit':
+                say('click', null);
+                if (event.gone) write(C.gone);
+                // WHAT SHE DID WHILE IT WAS OUT is the best thing there is to
+                // see again. (Gone from in front of them is as close as any.)
+                if (faltered) tape.note('relit', 'her', event.gone ? 1.5 : gapOf(walk), t);
+                faltered = false;
+                break;
             case 'lit':
                 say('click', null);
                 say('hiss', from(event.x, W.lantern.high, event.z));
@@ -431,6 +489,15 @@ export function installWalk({
         // (Caught, they go on from the last lantern they lit.)
         else if (phase === 'over') begin(walk.phase === 'caught' ? walk.leg : 0, walk.phase === 'caught');
     });
+    on(card.watch, () => {
+        if (phase !== 'over' && phase !== 'paused') return;
+        const wanted = resultNow();
+        if (!wanted) return;
+        card.aside();
+        darken(true);
+        side('walk-share');
+        share.open(wanted);
+    });
     on(card.other, () => { if (phase === 'paused' || phase === 'over') begin(); });
     for (const id of ['throw-btn', 'flare-btn']) if (el[id]) el[id].classList.add('hidden');
 
@@ -472,6 +539,10 @@ export function installWalk({
         look.set(walk.me.yaw, 0);
         lastYaw = look.state.yaw;
         letGo();
+        share.release();
+        tape.clear({ keep: on });
+        result = null;
+        faltered = false;
         if (first) audio.setMode(mode);
         else audio.wake();
         phase = 'playing';
@@ -491,7 +562,8 @@ export function installWalk({
         prompt = '';
         audio.silence({ held: true, over: false });
         freeMouse();
-        card.open(WORDS.paused);
+        tape.settle();
+        card.open(WORDS.paused, { watch: tape.best() ? WORDS.watch.close : '' });
     }
 
     function resume() {
@@ -513,26 +585,56 @@ export function installWalk({
         look.reset();
         freeMouse();
         if (walk.phase === 'home') {
-            card.open(WORDS.home, { premise: WORDS.homeIn(timeWords(spent), tries) });
+            card.open(WORDS.home, { premise: WORDS.homeIn(timeWords(spent), tries), watch: WORDS.watch.home, lead: true });
             return;
         }
         // (Their rule has just been told them.)
         told.add(walk.by);
         const A = WORDS.again;
-        card.open({ ...WORDS.caught[walk.by], eyebrow: WORDS.count(walk.leg), button: walk.leg ? A.on : A.button, other: walk.leg ? A.other : '' });
+        card.open({ ...WORDS.caught[walk.by], eyebrow: WORDS.count(walk.leg), button: walk.leg ? A.on : A.button, other: walk.leg ? A.other : '' },
+            { watch: WORDS.watch.caught });
+    }
+
+    /** What there is to be seen again: how it ended, or the closest call of
+     *  it so far. The same one is the same video. */
+    function resultNow() {
+        const best = tape.best();
+        if (phase === 'paused') {
+            if (!best) return null;
+            if (!result || result.best !== best) result = { kind: 'close', who: best.who, leg: walk.leg, time: spent + walk.time, last: null, best, end: 0 };
+            return result;
+        }
+        if (result && result.kind !== 'close') return result;
+        const home = walk.phase === 'home';
+        const last = tape.cut(home ? endedAt - 3 : endedAt - 12, home ? t : endedAt + 2);
+        result = {
+            kind: home ? 'home' : 'caught', who: home ? (best ? best.who : null) : walk.by, leg: walk.leg, time: spent,
+            last, best, end: endedAt, looked: Number.isFinite(watchedAt) ? watchedAt : null
+        };
+        return result;
+    }
+
+    /** The page's own picture put out while it is being drawn for another. */
+    function darken(down) {
+        const { veil } = el;
+        if (!veil) return;
+        if (veil.style && veil.style.setProperty) veil.style.setProperty('--nm-fade', '0s');
+        veil.classList.toggle('is-down', down || walk.phase === 'caught');
+        if (!down && veil.style && veil.style.removeProperty) veil.style.removeProperty('--nm-fade');
     }
 
     /** It has just ended, one way or the other. */
     function end() {
         phase = 'ending';
         ended = 0;
+        endedAt = t;
         spent += walk.time;
         look.zoomTo(1);
         // (Home, they have one more thing to be told.)
         if (walk.phase !== 'caught') return;
         hud.show(false);
         prompt = '';
-        audio.cut();
+        hush();
         turnedFrom = { yaw: look.state.yaw, pitch: look.state.pitch };
         look.reset();
         // (Its own cry is over before the dark is, and the old one is not.)
@@ -546,22 +648,26 @@ export function installWalk({
 
     /** The view is taken: round to a face, which comes nearer, and then
      *  every light goes. */
-    function stageCaught() {
-        const k = Math.min(1, ended / CAUGHT.dark);
-        const at = view.confront(walk, CAUGHT.from + (CAUGHT.to - CAUGHT.from) * (still ? 1 : k));
-        const s = still ? 1 : Math.min(1, ended / CAUGHT.turn);
-        const turn = Math.atan2(Math.sin(at.yaw - turnedFrom.yaw), Math.cos(at.yaw - turnedFrom.yaw));
-        const shake = still ? 0 : 0.008 * (1 - k * 0.6);
-        look.set(
-            turnedFrom.yaw + turn * s + Math.sin(ended * 71) * shake,
-            turnedFrom.pitch + (at.pitch - turnedFrom.pitch) * s + Math.sin(ended * 83 + 1) * shake
-        );
-        const dark = ended >= CAUGHT.dark;
-        stage.setTorch(!dark, CAUGHT.dim);
+    function face(world, seconds, before, calm) {
+        const k = Math.min(1, seconds / CAUGHT.dark);
+        const at = view.confront(world, CAUGHT.from + (CAUGHT.to - CAUGHT.from) * (calm ? 1 : k));
+        const s = calm ? 1 : Math.min(1, seconds / CAUGHT.turn);
+        const turn = Math.atan2(Math.sin(at.yaw - before.yaw), Math.cos(at.yaw - before.yaw));
+        const shake = calm ? 0 : 0.008 * (1 - k * 0.6);
+        stage.setTorch(seconds < CAUGHT.dark, CAUGHT.dim);
         stage.setSway(beamOnto(CAUGHT.to, rules));
+        return {
+            yaw: before.yaw + turn * s + Math.sin(seconds * 71) * shake,
+            pitch: before.pitch + (at.pitch - before.pitch) * s + Math.sin(seconds * 83 + 1) * shake
+        };
+    }
+    function stageCaught() {
+        const at = face(walk, ended, turnedFrom, still);
+        look.set(at.yaw, at.pitch);
+        const dark = ended >= CAUGHT.dark;
         if (dark && el.veil && !el.veil.classList.contains('is-down')) {
             el.veil.classList.add('is-down');
-            audio.cut();
+            hush();
             say('click', null);
         }
         if (ended >= CAUGHT.card) finish();
@@ -614,7 +720,7 @@ export function installWalk({
         const next = promptNow();
         if (next !== prompt) {
             prompt = next;
-            hud.setPrompt(prompt);
+            hud.setPrompt(prompt, { urgent: next === WORDS.behind || next === WORDS.nudge.smile || next === WORDS.nudge.blind });
         }
         caption.left = Math.max(0, caption.left - delta);
         hud.setCues({ glints: {}, caption: phase === 'playing' && caption.left > 0 && settings().cues ? caption.words : '' });
@@ -633,24 +739,57 @@ export function installWalk({
         }
     }
 
-    function frameSound(gust) {
-        audio.listen(look.state.yaw, look.state.pitch);
+    const depthOf = () => Math.min(0.85, 0.15 + walk.leg * 0.14 + Math.min(0.1, walk.legTime / 200));
+
+    /** The woods, as they sound to somebody in `world` facing `facing`. */
+    function woodsSound(world, facing, gust, quiet) {
+        audio.listen(facing.yaw, facing.pitch);
         const F = rules.fire.at;
-        const fire = from(F.x, F.y, F.z);
+        const fire = from(F.x, F.y, F.z, world.me);
         audio.moveFire(fire);
         const off = Math.hypot(...fire);
-        const gap = nearestOf(walk);
-        const caught = walk.phase === 'caught';
-        const waiting = phase === 'card' || phase === 'over';
+        const gap = nearestOf(world);
         // THE CRICKETS KNOW. They stop when anything is anywhere near.
-        const hush = Number.isFinite(gap) ? Math.max(0, Math.min(1, (17 - gap) / 4)) : 0;
+        const still = Number.isFinite(gap) ? Math.max(0, Math.min(1, (17 - gap) / 4)) : 0;
         audio.bed({
-            fuel: W.fuel, wind: 0.32, gust, rain: 0, hush: walk.show || walk.phase === 'home' ? 1 : hush,
-            drawn: 1 - (3 / Math.max(3, off)) ** 0.8, off: caught || waiting, sudden: caught
+            fuel: W.fuel, wind: 0.32, gust, rain: 0, hush: world.show || world.phase === 'home' ? 1 : still,
+            drawn: 1 - (3 / Math.max(3, off)) ** 0.8, off: quiet, sudden: world.phase === 'caught'
         });
-        const dread = phase === 'playing' ? dreadOf(walk) : 0;
+        return { gap, off, fire };
+    }
+
+    /** What is heard of a tape while a video is made of it (walkshare.js). */
+    const heard = {
+        start() {
+            audio.silence({ held: false, over: false });
+            const stream = audio.tape(true);
+            return stream && stream.getAudioTracks ? stream.getAudioTracks() : [];
+        },
+        play(strip, after, to) {
+            if (!strip) {
+                audio.bed({ fuel: W.fuel, wind: 0, gust: 0, rain: 0, hush: 1, drawn: 1, off: true, sudden: true });
+                audio.score({ dread: 0, depth: 0, heard: 1, off: true, sudden: true });
+                return;
+            }
+            for (const one of strip.sounds) {
+                if (one.at <= after || one.at > to) continue;
+                if (one.hush) audio.cut();
+                else audio.play([one.cue]);
+            }
+        },
+        cut: () => audio.cut(),
+        stop() {
+            audio.cut();
+            audio.tape(false);
+            audio.silence({ held: phase === 'paused', over: false });
+        }
+    };
+
+    function frameSound(gust) {
+        const caught = walk.phase === 'caught';
+        const { gap, off, fire } = woodsSound(walk, look.state, gust, caught || phase === 'card' || phase === 'over');
         audio.score({
-            dread, depth: Math.min(0.85, 0.15 + walk.leg * 0.14 + Math.min(0.1, walk.legTime / 200)), heard: 1,
+            dread: phase === 'playing' ? dreadOf(walk) : 0, depth: depthOf(), heard: 1,
             off: phase !== 'playing' || !settings().score, sudden: caught
         });
         if (phase !== 'playing' || !audio.hears()) return;
@@ -689,7 +828,78 @@ export function installWalk({
         } else beatAt = 0;
     }
 
+    /** A gust, `at` seconds in: the same one again, for the same moment. */
+    const gustAt = (at) => Math.max(0, Math.sin(at * 0.23) + Math.sin(at * 0.37 + 1) - 0.9) / 1.1;
+
+    /**
+     * A walk drawn as it stands, `at` seconds in: this one, or a moment of
+     * its tape. `facing` is the view, `{ yaw, pitch, zoomNow }`, `cam`
+     * somewhere to see it from instead of the visitor's eye (trailcam.js),
+     * and `caught` the seconds since one of them had them, or null.
+     */
+    function draw(world, { at, facing, delta = 0, sway: lean = null, bob = 0, cam = null, caught = null, before = facing, calm = still }) {
+        const { me, torch } = world;
+        const gust = gustAt(at);
+        const wind = { wind: 0.32, gust, rain: 0, cloud: 0.1 };
+        const lamps = view.show(world, at, { still: calm, ...(cam ? { eye: cam } : {}) });
+        const shimmer = fireView.update(at, W.fuel, { still: calm, gust, drawn: 0 });
+        woodsView.blow(delta, wind, { still: calm });
+        stage.blowClouds(delta, wind.wind, { still: calm });
+        stage.setFire(W.fuel, { shimmer, dip: 0 });
+        stage.setBrands(lamps);
+        stage.setTorch(torch.on, torch.share * (calm ? 1 : torch.flick));
+        stage.setSway(cam ? null : lean);
+        emberView.update(at, delta, { fuel: W.fuel, gust, drawn: 0, still: calm });
+        // (The game's dust is round the seat. The walk has its own.)
+        air.update(at, { yaw: 0, pitch: 0, torch: false, fuel: W.fuel }, { still: calm, rain: 0, gust, delta, bats: 0 });
+        const aim = caught === null ? facing : face(world, caught, before, calm);
+        const step = me.gone / W.me.stride * Math.PI;
+        const eyeAt = cam || { x: me.x, y: eye() + Math.abs(Math.sin(step)) * 0.022 * bob, z: me.z };
+        const way = cam || aim;
+        stage.carry(cam ? { ...heldAt(me), yaw: facing.yaw, pitch: facing.pitch } : null);
+        stage.setNightEye(cam ? { x: cam.x, y: cam.y + 0.15, z: cam.z, reach: cam.reach } : null);
+        stage.setLens(cam ? cam.fov : null);
+        aimCamera(stage.camera, way.yaw, way.pitch);
+        stage.setZoom(cam ? 1 : facing.zoomNow);
+        stage.camera.position.set(eyeAt.x, eyeAt.y, eyeAt.z);
+        trees.update(eyeAt, way, stage.camera, cam ? { x: me.x, z: me.z, yaw: facing.yaw } : null);
+        // The sky is no nearer for having walked toward it.
+        for (const far of [stage.sky, stage.stars, stage.horizon && stage.horizon.group]) {
+            if (far) far.position.set(eyeAt.x, cam ? eyeAt.y : eye(), eyeAt.z);
+        }
+        return aim;
+    }
+
+    const share = createWalkShare({
+        doc, el, stage, signal, mobile, still, title: rules.site.title, sound: heard,
+        /** A moment of the tape, or with nothing the walk as it is. */
+        paint(ghost, { cam = null, face: caught = null } = {}) {
+            if (!ghost) {
+                draw(walk, { at: t, facing: look.state, sway });
+                stage.draw(0);
+                return;
+            }
+            const facing = { yaw: ghost.me.yaw, pitch: ghost.me.pitch, zoomNow: ghost.zoom };
+            // (Whoever is sent this has asked for nothing less: `calm` is
+            // for the visitor's own screen, and they are not shown it.)
+            draw(ghost, { at: ghost.at + (caught || 0), facing, sway: ghost.torch.sway, bob: Math.min(1, ghost.me.pace / W.me.pace), cam, caught, calm: false });
+            if (share.isBusy()) {
+                const quiet = ghost.phase === 'caught';
+                woodsSound(ghost, facing, gustAt(ghost.at), quiet);
+                audio.score({ dread: ghost.dread, depth: ghost.depth, heard: 1, off: quiet || ghost.phase !== 'walking' || !settings().score, sudden: quiet });
+            }
+            stage.draw(0);
+        }
+    });
+    if (signal) signal.addEventListener('abort', () => share.dispose());
+
     function frame(delta) {
+        // (A video has the stage while it is made, and nothing else moves.)
+        if (share.isBusy()) {
+            share.frame(delta);
+            hud.update(delta);
+            return;
+        }
         const running = phase !== 'paused';
         // Their voices are made while there is a card to read, one a frame,
         // and the rest of them now and then if nobody read it.
@@ -719,40 +929,24 @@ export function installWalk({
                 act: act && ready
             }, delta);
             hear(events);
+            tape.roll(walk, t, { zoom: look.state.zoomNow, dread: dreadOf(walk), depth: depthOf() });
             stepNudge();
             if (walk.phase !== 'walking') end();
         } else if (phase === 'ending') {
             ended += delta;
-            if (walk.phase === 'home') hear(stepWalk(walk, { yaw: look.state.yaw, pitch: look.state.pitch, sway }, {}, delta));
+            if (walk.phase === 'home') {
+                hear(stepWalk(walk, { yaw: look.state.yaw, pitch: look.state.pitch, sway }, {}, delta));
+                tape.roll(walk, t);
+            }
         }
 
-        const { me } = walk;
-        const gust = Math.max(0, Math.sin(t * 0.23) + Math.sin(t * 0.37 + 1) - 0.9) / 1.1;
-        const wind = { wind: 0.32, gust, rain: 0, cloud: 0.1 };
-        const lamps = view.show(walk, t, { still });
-        const shimmer = fireView.update(t, W.fuel, { still, gust, drawn: 0 });
-        woodsView.blow(running ? delta : 0, wind, { still });
-        stage.blowClouds(running ? delta : 0, wind.wind, { still });
-        stage.setFire(W.fuel, { shimmer, dip: 0 });
-        stage.setBrands(lamps);
-        stage.setTorch(walk.torch.on, walk.torch.share);
-        stage.setSway(sway);
-        emberView.update(t, running ? delta : 0, { fuel: W.fuel, gust, drawn: 0, still });
-        // (The game's dust is round the seat. The walk has its own.)
-        air.update(t, { yaw: 0, pitch: 0, torch: false, fuel: W.fuel }, { still, rain: 0, gust, delta: running ? delta : 0, bats: 0 });
-        if (phase === 'ending' && walk.phase === 'caught') stageCaught();
-        else if (phase === 'ending' && (walk.watched >= HOME.look || ended >= HOME.most)) finish();
-
-        aimCamera(stage.camera, look.state.yaw, look.state.pitch);
-        stage.setZoom(look.state.zoomNow);
-        stage.camera.position.set(me.x, eye() + Math.abs(Math.sin(pace)) * 0.022 * bob, me.z);
-        trees.update(me, look.state, stage.camera);
-        // The sky is no nearer for having walked toward it.
-        for (const far of [stage.sky, stage.stars, stage.horizon && stage.horizon.group]) {
-            if (far) far.position.set(me.x, eye(), me.z);
-        }
+        draw(walk, { at: t, facing: look.state, delta: running ? delta : 0, sway, bob });
+        if (phase === 'ending' && walk.phase === 'caught') {
+            stageCaught();
+            aimCamera(stage.camera, look.state.yaw, look.state.pitch);
+        } else if (phase === 'ending' && (walk.watched >= HOME.look || ended >= HOME.most)) finish();
         frameHud(delta);
-        frameSound(gust);
+        frameSound(gustAt(t));
         hud.update(delta);
         stage.draw(delta);
     }
@@ -776,14 +970,24 @@ export function installWalk({
     return {
         frame, live, warm,
         open: () => card.open(WORDS.start, { start: true }),
-        back: (name) => card.back(name === 'walk-help' ? 'help' : name),
+        back(name) {
+            if (name === 'walk-share') {
+                share.close();
+                darken(false);
+            }
+            card.back({ 'walk-help': 'help', 'walk-share': 'watch' }[name] || name);
+        },
         unlocked: () => pause(),
-        hide: () => pause(),
+        hide() {
+            pause();
+            share.hide();
+        },
         state: () => ({
             phase, unmade: S.cries.left(), walk: walk.phase, by: walk.by, leg: walk.leg, time: walk.time, gap: nearestOf(walk), me: { x: walk.me.x, z: walk.me.z },
             figures: Object.fromEntries(Object.values(walk.figures).map((one) => [one.who, one.mode])), tries, spent,
             progress: walk.lantern ? walk.lantern.progress : 1, torch: { on: walk.torch.on, share: walk.torch.share },
-            prompt, caption: caption.left > 0 ? caption.words : '', card: card.isOpen(), triangles: view.triangles()
+            prompt, caption: caption.left > 0 ? caption.words : '', card: card.isOpen(), triangles: view.triangles(),
+            taped: tape.length(), closest: tape.best() ? { type: tape.best().type, who: tape.best().who } : null, share: share.state()
         }),
         walk: () => walk
     };

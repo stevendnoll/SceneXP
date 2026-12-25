@@ -61,10 +61,10 @@ export function createWalk(woods, C, { seed = 1, W = WALK, from = 0, ready = () 
             ...lanterns.map(({ x, z }) => ({ x, z, radius: W.lantern.body }))
         ],
         phase: 'walking', by: null, leg: from, time: 0, legTime: from ? 10 : 0, me, legFrom: { x: me.x, z: me.z },
-        torch: { on: true, share: 1, sway: null },
+        torch: { on: true, share: 1, sway: null, flick: 1 },
         lanterns, lantern: lanterns[from] || null, goal,
         figures, her: figures.her, due: [...W.legs[from].figures], heard: null,
-        show: null, dark: null, falter: { left: 0, used: false }, watched: 0, events: []
+        show: null, dark: null, falter: { left: 0, used: 0, next: null, warned: false }, watched: 0, events: []
     };
 }
 
@@ -117,12 +117,16 @@ function stepMe(walk, input, dt) {
  *  does the same), and out altogether while it falters. */
 function stepTorch(walk, dt) {
     const { torch, falter, me, W, woods } = walk;
+    // (A sputter is for the eye, and she is held through it.)
+    torch.flick += (1 - torch.flick) * (1 - Math.exp(-14 * dt));
     if (falter.left > 0) {
         falter.left = Math.max(0, falter.left - dt);
         torch.on = false;
         if (falter.left > 0) return;
         torch.on = true;
-        walk.events.push({ type: 'relit' });
+        torch.flick = 1;
+        walk.events.push({ type: 'relit', gone: falter.gone === true });
+        falter.gone = false;
     }
     const D = W.dim;
     const local = { trunks: woods.trunks.filter((t) => flat(t, me) < D.far + 1).map((t) => ({ ...t, x: t.x - me.x, z: t.z - me.z })) };
@@ -170,7 +174,7 @@ function light(walk) {
     lantern.ready = false;
     lantern.dip = W.lantern.catch;
     falter.left = Math.max(falter.left, W.lantern.catch);
-    falter.used = false;
+    Object.assign(falter, { used: 0, next: null, warned: false });
     walk.torch.on = false;
     walk.leg += 1;
     walk.legTime = 0;
@@ -394,7 +398,8 @@ function stepHome(walk, dt) {
  *   found           a light has come onto one of them
  *   breath          she is near, in the dark
  *   heard, listen   the one with no eyes has heard a step, or lost it
- *   falter, relit   the flashlight
+ *   sputter, falter, relit   the flashlight, about to go out, out, and back.
+ *                   `gone` with the last if she is not where she was
  *   lit, gutter     a lantern, and `next` the next one showing
  *   fled            whoever a lantern showed is gone
  *   caught, home    how it ended, and `watched` that they have looked round

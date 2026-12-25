@@ -163,6 +163,46 @@ function underLight(figure, lit, dt) {
 
 // ---- Wet hair ------------------------------------------------------------------------
 
+/** THE FLASHLIGHT GIVES OUT while she is held in it (walkground.js `falter`).
+ *  Returns whether it just has. */
+function giveOut(walk, dt, gap) {
+    const { her, falter, torch, me, woods, W } = walk;
+    const Q = W.falter;
+    if (falter.used >= Q.times || falter.left > 0 || gap > Q.to || asideOf(walk, her) > 16 * DEG) return false;
+    if (falter.next === null) falter.next = spread(walk, Q.after);
+    if (!falter.warned && her.litFor > falter.next - Q.warn) {
+        falter.warned = true;
+        torch.flick = 0.25;
+        walk.events.push({ type: 'sputter' });
+    }
+    if (her.litFor <= falter.next) return false;
+    falter.used += 1;
+    falter.left = spread(walk, Q.out);
+    falter.next = null;
+    falter.warned = false;
+    torch.on = false;
+    walk.events.push({ type: 'falter' });
+    if (gap < Q.face) {
+        // SHE WAS IN THEIR FACE, AND SHE IS NOT THERE. Which way to look is
+        // what the breath is for, and she has still to draw it.
+        for (let i = 0; i < 16; i++) {
+            const spot = pointAt(me.yaw + Math.PI + spread(walk, [-0.5, 0.5]), spread(walk, Q.behind));
+            const at = { x: me.x + spot.x, z: me.z + spot.z };
+            if (Math.hypot(at.x, at.z) > W.me.most || !standable(at.x, at.z, woods, 0.3) || lightsOf(walk, W.her.clear).some((light) => flat(at, light) < light.radius)) continue;
+            stand(walk, her, at, 'coming');
+            her.darkFor = -falter.left;
+            falter.gone = true;
+            // (And that is the last of it: found again, she can be kept.)
+            falter.used = Q.times;
+            return true;
+        }
+    }
+    her.mode = 'coming';
+    her.hurry = falter.left;
+    her.darkFor = W.her.grace;
+    return true;
+}
+
 /**
  * SHE MOVES ONLY IN THE DARK. While any light is on her, the flashlight's,
  * the fire's or a lantern's, she does not move at all.
@@ -176,26 +216,18 @@ function underLight(figure, lit, dt) {
  *
  * SHE DOES NOT COME INTO THE LIGHT of the fire or a lit lantern. She stands
  * at the edge of it.
+ *
+ * AND A FLASHLIGHT DOES NOT HOLD HER FOR EVER (`giveOut`).
  */
 export function stepHer(walk, dt) {
-    const { her, me, W, falter } = walk;
+    const { her, me, W } = walk;
     const H = W.her;
     const seen = her.seen;
     const gap = flat(her, me);
     if (underLight(her, isLit(walk, her), dt)) walk.events.push({ type: 'found', who: 'her', gap, first: seen === 0, x: her.x, z: her.z });
 
-    // THE FLASHLIGHT FALTERS, once a leg, while she is held in it.
     const Q = W.falter;
-    if (her.lit && !falter.used && her.litFor > Q.after && gap > Q.from && gap < Q.to && asideOf(walk, her) < 16 * DEG) {
-        falter.used = true;
-        falter.left = Q.out;
-        walk.torch.on = false;
-        her.mode = 'coming';
-        her.hurry = Q.out;
-        her.darkFor = H.grace;
-        walk.events.push({ type: 'falter' });
-        return;
-    }
+    if (her.lit && giveOut(walk, dt, gap)) return;
     if (her.mode === 'waiting') {
         her.wait += dt;
         if (!her.lit) face(walk, her);

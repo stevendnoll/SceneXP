@@ -2,9 +2,9 @@
 /**
  * The visitor's own steps on the walk (www/nightmare/js/footfall.js; Steve,
  * 2026-12-24: "The user's footsteps don't sound quite right"). Nobody can
- * hear a test. What is held is what makes it a boot in leaves and not three
- * short hisses: a heel and then a toe, a body under the crackle, and no two
- * the same.
+ * hear a test. What is held is what makes it a boot on earth: a heel and
+ * then a toe, some weight, no two the same, and NOTHING IN IT THAT RINGS,
+ * which is what made the one before sound "like the user is walking in water".
  */
 const F = await import('../www/nightmare/js/footfall.js');
 const VB = await import('../www/nightmare/js/voicebox.js');
@@ -27,23 +27,61 @@ const under = (samples, hz) => {
     return some / all;
 };
 
-test('A HEEL AND THEN A TOE: loud, then a lull, then loud again and less, and it has died away by the end', () => {
-    for (const step of TAKES) {
-        const heel = level(step, 0, 0.05);
-        const lull = level(step, 0.095, 0.14);
-        const toe = level(step, 0.17, 0.27);
-        expect(lull).toBeLessThan(heel * 0.6);
-        expect(toe).toBeLessThan(heel);
-        expect(level(step, 0.44, 0.54)).toBeLessThan(heel * 0.35);
+/** How much like a hiss or a click a sound is, and how little like a cloud of
+ *  notes: the flatness of its spectrum over 1 kHz, 10 ms at a time, the loud
+ *  parts counting for most. Plain noise is about 0.56 on it. */
+const N = 256;
+// (Worked out once: this is a great many cosines.)
+const BINS = Array.from({ length: 99 }, (_, i) => ['cos', 'sin'].map((name) => Float64Array.from({ length: N }, (__, n) => Math[name](2 * Math.PI * (i + 11) * n / N) * (0.5 - 0.5 * Math.cos(2 * Math.PI * n / N)))));
+function flatness(samples) {
+    let [sum, all] = [0, 0];
+    for (let at = 0; at + N < samples.length; at += N) {
+        let power = 0;
+        for (let n = 0; n < N; n++) power += samples[at + n] ** 2;
+        const bins = [];
+        for (const [cos, sin] of BINS) {
+            let re = 0;
+            let im = 0;
+            for (let n = 0; n < N; n++) {
+                re += samples[at + n] * cos[n];
+                im += samples[at + n] * sin[n];
+            }
+            bins.push(re * re + im * im + 1e-12);
+        }
+        const mean = bins.reduce((a, v) => a + v, 0) / bins.length;
+        sum += power * Math.exp(bins.reduce((a, v) => a + Math.log(v), 0) / bins.length) / mean;
+        all += power;
     }
-    const mean = (a, b) => TAKES.reduce((sum, step) => sum + level(step, a, b), 0) / TAKES.length;
-    expect(mean(0.17, 0.27)).toBeGreaterThan(mean(0.1, 0.14) * 1.3);
+    return sum / all;
+}
+
+test('NOTHING IN IT RINGS (Steve, 2026-12-24: "It sounds like the user is walking in water"), whatever is underfoot', () => {
+    for (const [name, M] of Object.entries(F.MATERIALS)) {
+        const mean = [0, 1, 2, 3].reduce((sum, take) => sum + flatness(F.footfall(5, take, M)), 0) / 4;
+        expect([name, mean > 0.45]).toEqual([name, true]);
+    }
+    // And the measure can tell: a few small notes at once, as each of the old
+    // step's crackles was, is nothing like it.
+    const notes = new Float32Array(4096);
+    for (let i = 0; i < 24; i++) for (let n = 0; n < 500; n++) notes[(i * 163 + n) % 4096] += Math.sin(n * (0.4 + (i % 7) * 0.13)) * Math.exp(-n / 90);
+    expect(flatness(notes)).toBeLessThan(0.3);
 });
 
-test('it has weight under the crackle, and is mostly crackle', () => {
+test('A HEEL AND THEN A TOE: loud, then less as the foot rolls, and it is over before the next', () => {
+    const mean = (a, b) => TAKES.reduce((sum, step) => sum + level(step, a, b), 0) / TAKES.length;
+    const heel = mean(0, 0.04);
+    const lull = mean(0.085, 0.11);
+    const toe = mean(0.13, 0.17);
+    expect(lull).toBeLessThan(heel * 0.45);
+    expect(toe).toBeGreaterThan(lull * 1.2);
+    expect(toe).toBeLessThan(heel * 0.8);
+    expect(mean(0.26, 0.31)).toBeLessThan(heel * 0.12);
+});
+
+test('it has weight, and grit over it', () => {
     for (const step of TAKES) {
-        expect(under(step, 150)).toBeGreaterThan(0.06);
-        expect(under(step, 400)).toBeLessThan(0.6);
+        expect(under(step, 300)).toBeGreaterThan(0.3);
+        expect(under(step, 800)).toBeLessThan(0.95);
     }
 });
 

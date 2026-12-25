@@ -11,7 +11,7 @@
  */
 const { NIGHTMARE_CONFIG } = await import('../www/nightmare/js/config.js');
 const K = await import('../www/nightmare/js/walk.js');
-const { buildWoods, standable, blocked } = await import('../www/nightmare/js/woods.js');
+const { buildWoods, standable, blocked, seeded } = await import('../www/nightmare/js/woods.js');
 const { beamAt, circleOf } = await import('../www/nightmare/js/light.js');
 const V = await import('../www/nightmare/js/walkvoices.js');
 
@@ -162,8 +162,8 @@ describe('WET HAIR MOVES ONLY IN THE DARK', () => {
     test('with the light on her she does not move at all, near or far', () => {
         for (const gap of [1.2, 1.6, 4, 9]) {
             const walk = meeting({ gap });
-            // (Its one failing is another test's.)
-            walk.falter.used = true;
+            // (Its failings are another test's.)
+            walk.falter.used = W.falter.times;
             const at = { ...walk.her };
             const events = run(walk, 8);
             expect(walk.her.lit).toBe(true);
@@ -190,7 +190,7 @@ describe('WET HAIR MOVES ONLY IN THE DARK', () => {
 
     test('turning round at the breath stops her', () => {
         const walk = meeting({ gap: 6, off: Math.PI });
-        walk.falter.used = true;
+        walk.falter.used = W.falter.times;
         while (!K.stepWalk(walk, look(walk), {}, DT).some((e) => e.type === 'breath'));
         const events = run(walk, 3, {}, { yaw: toward(walk.me, walk.her), pitch: 0 });
         expect(typesOf(events)).toContain('found');
@@ -224,7 +224,7 @@ describe('WET HAIR MOVES ONLY IN THE DARK', () => {
     test('A TREE BESIDE THE VISITOR DOES NOT LET HER GO: turning the flashlight down for it is for the eye, and not the rule', () => {
         // (It did, past eleven meters: plainly in the beam, and walking.)
         const walk = meeting({ gap: 14 });
-        walk.falter.used = true;
+        walk.falter.used = W.falter.times;
         // (On the left. The flashlight is in the right hand, and a tree on
         // that side is in its way.)
         const way = walk.me.yaw - 0.3;
@@ -250,22 +250,78 @@ describe('WET HAIR MOVES ONLY IN THE DARK', () => {
         expect(nearest).toBeLessThan(circleOf(W.fuel, C) + 1.5);
     });
 
-    test('the flashlight goes out once a leg while she is held in it, and she is nearer when it is back, and not on them', () => {
-        const walk = meeting({ gap: 7 });
-        const types = typesOf(run(walk, 12));
-        expect(types.filter((type) => type === 'falter')).toHaveLength(1);
-        expect(types.filter((type) => type === 'relit')).toHaveLength(1);
-        const gap = flat(walk.me, walk.her);
-        expect(gap).toBeGreaterThan(W.falter.stop - 0.15);
-        expect(gap).toBeLessThan(4);
-        expect(walk.phase).toBe('walking');
-        expect(walk.torch.on).toBe(true);
+    test('THE LIGHT CANNOT HOLD HER FOR EVER (Steve, 2026-12-24: "I hold the flashlight on the one that goes still, but then it teleports"): out it goes, and each time it is back she is nearer, and then she is not there', () => {
+        for (const gap of [15, 11, 7, 5]) {
+            const walk = meeting({ gap });
+            const events = [];
+            const gaps = [flat(walk.me, walk.her)];
+            let held = 0;
+            for (let t = 0; t < 20 && walk.phase === 'walking' && !events.some((e) => e.type === 'relit' && e.gone); t += DT) {
+                const some = K.stepWalk(walk, look(walk), {}, DT);
+                events.push(...some);
+                if (walk.her.lit) held = Math.max(held, walk.her.litFor);
+                // HOWEVER LONG THE LIGHT IS OUT, nobody is caught in it.
+                if (!walk.torch.on) expect(flat(walk.me, walk.her)).toBeGreaterThan(W.falter.stop - 0.15);
+                if (some.some((e) => e.type === 'relit')) gaps.push(flat(walk.me, walk.her));
+            }
+            const types = typesOf(events).filter((type) => ['sputter', 'falter', 'relit'].includes(type));
+            // It always happens, it is always seen coming, and it is soon.
+            expect(types.length % 3).toBe(0);
+            for (let i = 0; i < types.length; i += 3) expect(types.slice(i, i + 3)).toEqual(['sputter', 'falter', 'relit']);
+            expect(held).toBeLessThan(W.falter.after[1] + 0.1);
+            // Nearer every time, until they are face to face.
+            for (let i = 1; i < gaps.length - 1; i++) expect(gaps[i]).toBeLessThan(Math.max(gaps[i - 1] - 1, W.falter.stop + 0.2));
+            // AND THEN SHE IS BEHIND THEM.
+            if (events.some((e) => e.gone)) {
+                expect(Math.abs(wrap(toward(walk.me, walk.her) - walk.me.yaw))).toBeGreaterThan(2.4);
+                expect(gaps[gaps.length - 1]).toBeGreaterThan(W.her.near + 0.5);
+            }
+            expect(walk.phase).toBe('walking');
+        }
+    });
+
+    test('WHOEVER TURNS AT THE BREATH LIVES, however slow they are about it, and found again she can be kept', () => {
+        let gone = 0;
+        for (let i = 0; i < 12; i++) {
+            const walk = meeting({ gap: 6 });
+            walk.random = seeded(1 + (i * 2654435761) % 2147483647);
+            let yaw = walk.me.yaw;
+            let turnAt = Infinity;
+            let since = 0;
+            for (let t = 0; t < 30 && walk.phase === 'walking'; t += DT) {
+                const events = K.stepWalk(walk, { yaw, pitch: 0 }, {}, DT);
+                if (events.some((e) => e.type === 'relit' && e.gone)) { gone += 1; since = t; }
+                // (Half a second to know what it was, and a second to turn.)
+                if (events.some((e) => e.type === 'breath')) {
+                    turnAt = t + 0.5;
+                    // There was time to see that she had gone, as well.
+                    expect(t - since).toBeGreaterThan(0.4);
+                }
+                if (t > turnAt) yaw += Math.max(-Math.PI * DT, Math.min(Math.PI * DT, wrap(toward(walk.me, walk.her) - yaw)));
+            }
+            expect(walk.phase).toBe('walking');
+            expect(walk.her.lit).toBe(true);
+            expect(walk.falter.used).toBe(W.falter.times);
+        }
+        expect(gone).toBeGreaterThan(8);
+    });
+
+    test('a lantern lit is another leg, and her flashlight tricks begin again; a light that is on somebody else is steady', () => {
+        const walk = meeting({ gap: 5, mode: 'away' });
+        expect(typesOf(run(walk, 12))).not.toContain('falter');
+        const other = meeting({ who: 'blind', gap: 5, mode: 'coming' });
+        expect(typesOf(run(other, 6))).not.toContain('falter');
+        const at = atLantern(1);
+        at.falter.used = W.falter.times;
+        run(at, W.lantern.seconds + 0.2, { act: true });
+        expect(at.leg).toBe(2);
+        expect(at.falter.used).toBe(0);
     });
 
     test('and is turned down for what is close, and never so far that it stops holding her', () => {
         const [near, far] = [1.6, 9].map((gap) => {
             const walk = meeting({ gap });
-            walk.falter.used = true;
+            walk.falter.used = W.falter.times;
             run(walk, 2);
             return walk;
         });

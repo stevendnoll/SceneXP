@@ -257,12 +257,12 @@ export function createWalkView(scene, { mobile = false, W = WALK, Kind } = {}) {
     }
     const whole = (figure, name) => figure.levels[name].pieces > figure.levels.far.heads.length;
 
-    function showFigure(figure, walk, she, still) {
+    function showFigure(figure, walk, she, still, eye) {
         figure.group.visible = isThere(she) && figure.levels.far.pieces > 0;
         if (!figure.group.visible) return;
         if (figure.shining.length) light(figure, she.lit);
         const gap = gapOf(walk, she);
-        const near = whole(figure, 'near') && gap < NEAR.from + (figure.level === 'near' ? NEAR.slack : 0);
+        const near = whole(figure, 'near') && Math.min(gap, Math.hypot(she.x - eye.x, she.z - eye.z)) < NEAR.from + (figure.level === 'near' ? NEAR.slack : 0);
         const { legs } = wear(figure, near ? 'near' : 'far', she.look);
         const step = she.who === 'blind' ? W.blind.step : W.her.step;
         // A stride is two steps. It is over the leg that is down, and it
@@ -306,12 +306,13 @@ export function createWalkView(scene, { mobile = false, W = WALK, Kind } = {}) {
         return L.lit ? L.level * flicker : 0;
     }
 
-    function show(walk, t, { still = false } = {}) {
-        for (const figure of Object.values(figures)) showFigure(figure, walk, walk.figures[figure.who], still);
+    /** (`eye` is where it is seen from, when that is not the visitor.) */
+    function show(walk, t, { still = false, eye = walk.me } = {}) {
+        for (const figure of Object.values(figures)) showFigure(figure, walk, walk.figures[figure.who], still, eye);
         const lamps = [];
         walk.lanterns.forEach((L, i) => {
-            const level = showLantern(lanterns.list[i], L, walk.me, t, still);
-            if (level > 0) lamps.push({ x: L.x, y: W.lantern.high, z: L.z, intensity: lanternIntensity(walk.C, W) * level, off: Math.hypot(L.x - walk.me.x, L.z - walk.me.z) });
+            const level = showLantern(lanterns.list[i], L, eye, t, still);
+            if (level > 0) lamps.push({ x: L.x, y: W.lantern.high, z: L.z, intensity: lanternIntensity(walk.C, W) * level, off: Math.hypot(L.x - eye.x, L.z - eye.z) });
         });
         dust.update(walk, t, still);
         // (There are two lamps to go round, and the nearest want them.)

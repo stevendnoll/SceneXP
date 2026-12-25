@@ -16,7 +16,7 @@ import { pointAt, bearingOf, standable, blocked, tentHeightAt, turnBetween } fro
 import { beamAt, torchPlace, circleOf, fireAt, distanceAttenuation } from './light.min.js';
 import { VOICES, CRIES } from './walkvoices.min.js';
 import { createCries } from './voicebox.min.js';
-import { FOOTFALLS, OWN_STEP } from './footfall.min.js';
+import { OWN_STEP, FOOTFALLS, OTHER_STEPS } from './footfall.min.js';
 
 export const DEG = Math.PI / 180;
 export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -56,9 +56,20 @@ export const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
  *            not what stops her.
  *            `grace` the moment of dark she lets pass. `breath` the pause
  *            that is the warning, inside `near`. `touch` is near enough.
- *   falter   the flashlight goes out once a leg, for `out` seconds, when
- *            she has been held in it for `after`. She is nearer when it
- *            comes back, and never nearer than `stop`.
+ *   falter   THE LIGHT CANNOT HOLD HER FOR EVER. Held in it for `after`
+ *            seconds (a different time each time), it sputters (`warn`
+ *            seconds before) and goes out for `out`, and she comes `pace`
+ *            in the dark: nearer when it is back, and never nearer than
+ *            `stop`. IF SHE WAS INSIDE `face` ALREADY SHE IS NOT THERE AT
+ *            ALL, but `behind` meters off at their back, and is about to be
+ *            heard. After that (or `times`, which is enough to get there
+ *            from anywhere) it holds her for good, until the next lantern.
+ *            (Steve, 2026-12-24: "some of the best gameplay moments are when
+ *            I hold the flashlight on the one that goes still, but then it
+ *            teleports. I haven't seen it in the latest versions". It was
+ *            once a leg, and only from inside 8.5 meters, and she is found
+ *            at 8 to 12 and does not move while she is lit: whoever stood
+ *            and held her saw it one time in five.)
  *   smile    `heed` is how much of the holding light is light enough to come
  *            in. It lets `grace` seconds of it pass, and then it comes
  *            `stride` meters at a time, every `every` seconds: the first
@@ -113,7 +124,7 @@ export const WALK = Object.freeze({
         waits: 5, pace: [2.8, 3.3], eager: 25, grace: 0.4, step: 0.58, body: 0.24, round: 6,
         near: 2.7, breath: 1.9, again: 5.5, touch: 0.85, clear: 0.45, looks: [8.5, 3.3]
     },
-    falter: { after: 2.1, from: 2.6, to: 8.5, out: 0.85, pace: 6, stop: 1.7 },
+    falter: { after: [1.7, 3.1], to: 16, warn: 0.45, out: [0.6, 0.9], pace: 6.5, stop: 1.7, face: 3.2, behind: [3.6, 4.4], times: 6 },
     smile: {
         heed: 0.45, grace: 0.6, stride: 0.52, every: [0.44, 0.29], heat: 3, cool: 2.4, body: 0.24, touch: 0.95, clear: 0.45,
         lost: 17, moves: 3, again: 2.5, keep: 8
@@ -131,8 +142,9 @@ export const WALK = Object.freeze({
     dim: { far: 6, curve: 0.85, least: 0.13, rate: 5 }
 });
 
-/** The config as the walk has it: standing up, and with trees all the way. */
-export function walkRules(config, W = WALK) {
+/** The config as the walk has it: standing up, and with trees all the way.
+ *  `others` are the steps it does not have (footfall.js), for the board. */
+export function walkRules(config, W = WALK, { others = false } = {}) {
     const S = config.sound;
     return {
         ...config,
@@ -147,7 +159,8 @@ export function walkRules(config, W = WALK) {
         // game). Away from the fire there is little over it, and it is at
         // most as loud as a full fire is.
         sound: {
-            ...S, voices: { ...S.voices, ...VOICES, ...OWN_STEP }, cries: createCries({ ...CRIES, ...FOOTFALLS }),
+            ...S, voices: { ...S.voices, ...VOICES, ...OWN_STEP, ...(others ? OTHER_STEPS.voices : {}) },
+            cries: createCries({ ...CRIES, ...FOOTFALLS, ...(others ? OTHER_STEPS.cries : {}) }),
             score: { ...S.score, whine: { ...S.score.whine, level: S.score.whine.level * 1.75, swell: 0.7 } }
         }
     };

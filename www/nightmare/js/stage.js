@@ -518,6 +518,40 @@ export function buildScene(config, { aspect = 16 / 9, mobile = false, shadows = 
         torch.target.position.set(T.hand.x + lean.x, T.hand.y + lean.y, T.hand.z + lean.z);
     }
 
+    /**
+     * The flashlight in somebody's hand and not the viewer's, for a picture
+     * with the visitor in it (bodyview.js): `{ x, y, z, yaw, pitch }`, or
+     * null to have it back. The same lamp, so nothing is made for it.
+     */
+    const carrier = new THREE.Group();
+    carrier.name = 'carrier';
+    carrier.rotation.order = 'YXZ';
+    scene.add(carrier);
+    function carry(at) {
+        const holder = at ? carrier : camera;
+        holder.add(torch);
+        holder.add(torch.target);
+        const from = at ? { x: 0, y: 0, z: 0 } : T.hand;
+        torch.position.set(from.x, from.y, from.z);
+        torch.target.position.set(from.x, from.y, from.z - 1);
+        if (!at) return;
+        carrier.position.set(at.x, at.y, at.z);
+        carrier.rotation.set(at.pitch, -at.yaw, 0);
+    }
+
+    /**
+     * WHAT A CAMERA THAT SEES IN THE DARK SEES BY (trailcam.js): a lamp at
+     * the camera, `{ x, y, z, reach }`, that is as bright as the holding
+     * light `reach` meters off, or null for none. It is the flare's, which a
+     * walk has no use for, so again nothing is made.
+     */
+    function setNightEye(at) {
+        flare.color.set(at ? 0xffffff : L.color);
+        flare.intensity = at ? config.light.hold * at.reach ** L.decay : 0;
+        if (at) flare.position.set(at.x, at.y, at.z);
+        else flare.position.set(0, L.height, 0);
+    }
+
     /** The burning sticks, as light.js `lightFrom` has them: each
      *  `{ x, y, z, intensity }`. A light with no stick is dark. */
     function setBrands(list) {
@@ -569,7 +603,7 @@ export function buildScene(config, { aspect = 16 / 9, mobile = false, shadows = 
     applyNight();
     return {
         scene, camera, fade, sky, stars: stars.points, torch, fire, fill, flare, flash, brands, sun, sunNow, horizon,
-        setFire, setTorch, setBrightness, setFill, setDusk, setMorning, setSway, setBrands, setFlare, setFlash, setCloud, setMoon, blowClouds
+        setFire, setTorch, setBrightness, setFill, setDusk, setMorning, setSway, setBrands, setFlare, setFlash, setCloud, setMoon, blowClouds, carry, setNightEye
     };
 }
 
@@ -597,11 +631,14 @@ export function createStage(canvas, config, { mobile = false, shadows = true } =
     // A size of its own, in pixels, while a picture or a video is made of
     // it (`frameAs`), or null for the window's.
     let framed = null;
+    // And a lens of its own (`setLens`), as tall as this in degrees.
+    let lens = null;
+    const tall = () => (lens === null ? zoomedFov(fovFor(built.camera.aspect, config.lens), zoom) : lens);
 
     function resize() {
         const aspect = framed ? framed.width / framed.height : window.innerWidth / window.innerHeight;
         built.camera.aspect = aspect;
-        built.camera.fov = zoomedFov(fovFor(aspect, config.lens), zoom);
+        built.camera.fov = tall();
         built.camera.updateProjectionMatrix();
         if (framed) {
             // Exactly that many pixels, and none of the canvas's place on
@@ -634,7 +671,16 @@ export function createStage(canvas, config, { mobile = false, shadows = true } =
         const want = next > 0 ? next : 1;
         if (want === zoom) return;
         zoom = want;
-        built.camera.fov = zoomedFov(fovFor(built.camera.aspect, config.lens), zoom);
+        built.camera.fov = tall();
+        built.camera.updateProjectionMatrix();
+    }
+
+    /** A camera that is not the visitor's eye has a lens that is not theirs:
+     *  its whole height in degrees, or null for theirs. */
+    function setLens(fov) {
+        if (fov === lens) return;
+        lens = fov;
+        built.camera.fov = tall();
         built.camera.updateProjectionMatrix();
     }
 
@@ -644,5 +690,5 @@ export function createStage(canvas, config, { mobile = false, shadows = true } =
     }
 
     resize();
-    return { ...built, renderer, resolution, resize, draw, setZoom, frameAs };
+    return { ...built, renderer, resolution, resize, draw, setZoom, setLens, frameAs };
 }

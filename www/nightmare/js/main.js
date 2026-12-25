@@ -370,11 +370,12 @@ const CARDS = [
     ['help', 'help-card', 'help-done-btn'],
     ['end', 'end-card', 'again-btn'],
     ['share', 'share-card', 'share-picture-btn'],
-    ['walk-help', 'walk-help-card', 'walk-help-done-btn']
+    ['walk-help', 'walk-help-card', 'walk-help-done-btn'],
+    ['walk-share', 'walk-share-card', 'walk-share-done-btn']
 ];
 
 /** The two cards opened from another and closed back to it. */
-const SIDE_CARDS = ['settings', 'help', 'walk-help'];
+const SIDE_CARDS = ['settings', 'help', 'walk-help', 'walk-share'];
 
 /** The ways to listen that the welcome offers: the two with sound, and
  *  none at all. */
@@ -2505,7 +2506,8 @@ function updateStats(delta) {
 
 const IDS = ['game-canvas', 'veil', 'welcome-card', 'pause-card', 'settings-card', 'help-card', 'end-card', 'brightness',
     'begin-btn', 'welcome-best', 'welcome-help-btn', 'welcome-settings-btn',
-    'walk-help-card', 'walk-help-done-btn',
+    'walk-help-card', 'walk-help-done-btn', 'walk-share-card', 'walk-share-title', 'walk-share-stage', 'walk-share-status',
+    'walk-share-video-btn', 'walk-share-picture-btn', 'walk-share-link-btn', 'walk-share-avatar', 'walk-share-done-btn',
     'level-easy', 'level-medium', 'level-hard', 'level-help', 'welcome-home-link',
     'sound-speakers', 'sound-headphones', 'sound-none', 'help-done-btn',
     'pause-words', 'resume-btn', 'restart-btn', 'pause-help-btn', 'pause-settings-btn', 'pause-home-link',
@@ -2530,7 +2532,7 @@ async function init() {
     if (qa.flare) rules = { ...rules, flare: { ...rules.flare, burn: Infinity } };
     // THE WALK: standing up, in more trees.
     const walking = qa.walk;
-    if (walking) rules = walkRules(rules);
+    if (walking) rules = walkRules(rules, undefined, { others: qa.board });
     document.body.classList.toggle('is-walk', walking);
     state.nextSeed = freshSeed();
     for (const id of ['welcome-home-link', 'pause-home-link', 'end-home-link']) {

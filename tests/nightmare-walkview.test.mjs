@@ -307,6 +307,20 @@ describe('only the trees that can be seen', () => {
         expect(most).toBeLessThan(total * 0.6);
     }, 60000);
 
+    test('SEEN FROM A TREE, it is the visitor\'s beam that casts them, wherever that is (`bearer`)', () => {
+        const { built, view } = scene();
+        const cull = createTreeCull(view);
+        const facing = { yaw: 4, pitch: 0 };
+        const own = cull.update(spots[1], facing, built.camera);
+        expect(cull.update(spots[1], facing, built.camera, { ...spots[1], yaw: 4 })).toEqual(own);
+        // The same picture, with the flashlight pointed the other way, or
+        // carried off out of it.
+        const away = cull.update(spots[1], facing, built.camera, { ...spots[1], yaw: 4 + Math.PI });
+        expect(away.drawn).toBe(own.drawn);
+        expect(away.lit).toBeLessThan(own.lit);
+        expect(cull.update(spots[1], facing, built.camera, { x: 400, z: 400, yaw: 0 }).lit).toBe(0);
+    });
+
     test('and only those in the beam are asked for a shadow', () => {
         const { built, view } = scene();
         const cull = createTreeCull(view);

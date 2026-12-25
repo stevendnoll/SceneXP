@@ -600,3 +600,33 @@ describe('the flares left', () => {
         expect(shown('flares')).toBe(false);
     });
 });
+
+describe('WHAT TO DO IS LARGE AND WHY IS SMALLER (Steve, 2026-12-24: "it is too small and I don\'t always notice it")', () => {
+    const line = () => el('look-hint');
+
+    test('two lines: the second is its own, and is gone when there is only one', () => {
+        hud.setPrompt('Keep your light on her.\nShe moves only in the dark.');
+        const [why] = line().children;
+        expect(why.className).toBe('nm-why');
+        expect(why.textContent).toBe('She moves only in the dark.');
+        expect(line().textContent).toContain('Keep your light on her.');
+        hud.setPrompt('Get back to the fire.');
+        expect(line().children).toHaveLength(0);
+        expect(line().textContent).toBe('Get back to the fire.');
+    });
+
+    test('EACH NEW ONE ARRIVES, and one that is urgent says so and stops saying so', () => {
+        const arrival = () => ['is-new', 'is-newer'].filter((name) => line().classList.contains(name));
+        hud.setPrompt('Get back to the fire.');
+        const first = arrival();
+        expect(first).toHaveLength(1);
+        expect(line().classList.contains('is-urgent')).toBe(false);
+        hud.setPrompt('Stand still.\nIt moves only when you do.', { urgent: true });
+        // (The other name of the same movement, or it would not play again.)
+        expect(arrival()).toHaveLength(1);
+        expect(arrival()).not.toEqual(first);
+        expect(line().classList.contains('is-urgent')).toBe(true);
+        hud.setPrompt('You can walk on.\nIt is leaving.');
+        expect(line().classList.contains('is-urgent')).toBe(false);
+    });
+});

@@ -51,6 +51,8 @@
 .nm-flare.hidden,
 .nm-throw.hidden,
 .nm-primary.hidden,
+.nm-help.hidden,
+.nm-eyebrow.hidden,
 .nm-quiet.hidden {
     display: none;
 }
@@ -95,6 +97,73 @@
     border: 1px solid var(--nm-hairline);
     border-radius: 3px;
     pointer-events: none;
+}
+
+/* ON THE WALK IT IS LARGE, AND WHERE THE EYES ARE ALREADY (Steve, 2026-12-24:
+   "I don't usually read the helper text on the screen because it is too
+   small and I don't always notice it"). It was fourteen pixels at the very
+   foot of the view. Now what to do is one short line in the cards' own
+   serif, a fifth of the way up, and why is a smaller one under it. Every
+   face named is one the device has. THE DARK BEHIND IT IS STILL THERE, and
+   fades away at both ends, so it is a shadow and not a box. */
+body.is-walk .nm-hint {
+    --nm-ends: clamp(1.4rem, 7vw, 5rem);
+    bottom: max(20vh, calc(env(safe-area-inset-bottom) + 118px));
+    width: max-content;
+    max-width: min(96vw, 52rem);
+    padding: 0.7rem var(--nm-ends) 0.8rem;
+    font-family: "Hoefler Text", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+    font-size: clamp(1.5rem, 1.1rem + 1.5vw, 2.4rem);
+    line-height: 1.2;
+    letter-spacing: 0.01em;
+    text-wrap: balance;
+    background: linear-gradient(to right, rgba(4, 6, 10, 0), rgba(4, 6, 10, 0.8) var(--nm-ends), rgba(4, 6, 10, 0.8) calc(100% - var(--nm-ends)), rgba(4, 6, 10, 0));
+    border: 0;
+    border-radius: 0;
+}
+
+.nm-why {
+    display: block;
+    margin-top: 0.3rem;
+    font-size: clamp(1.05rem, 0.9rem + 0.5vw, 1.35rem);
+    line-height: 1.35;
+    letter-spacing: 0;
+    color: #d3dbe6;
+}
+
+/* Somebody is doing the one thing they should not, and has a moment. */
+body.is-walk .nm-hint.is-urgent {
+    font-size: clamp(1.9rem, 1.3rem + 2.4vw, 3.3rem);
+    color: var(--nm-ember-strong);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .is-walk .nm-hint.is-new {
+        animation: nm-arrive 0.42s ease-out;
+    }
+
+    .is-walk .nm-hint.is-newer {
+        animation: nm-arrive-again 0.42s ease-out;
+    }
+}
+
+@keyframes nm-arrive {
+    from { opacity: 0; transform: translate(-50%, 0.6rem) scale(0.97); }
+}
+
+@keyframes nm-arrive-again {
+    from { opacity: 0; transform: translate(-50%, 0.6rem) scale(0.97); }
+}
+
+/* And what is heard, at the top, and the word under a lantern's ring. */
+.is-walk .nm-caption {
+    padding: 0.45rem 1.1rem;
+    font-family: "Hoefler Text", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+    font-size: clamp(1.1rem, 1rem + 0.5vw, 1.4rem);
+}
+
+.is-walk .nm-dial-label {
+    font-size: clamp(1.05rem, 0.95rem + 0.4vw, 1.3rem);
 }
 
 /* ---- The card ----------------------------------------------------------------
@@ -389,6 +458,37 @@
     background: #000;
     border: 1px solid var(--nm-hairline);
     border-radius: 3px;
+}
+
+/* THE TRAIL CAMERA'S CARD. The picture on it is upright, so on a wide screen
+   what to do with it is beside it, and all of it is on the first screen. */
+.nm-reel-stage canvas,
+.nm-reel-stage video {
+    max-height: min(52vh, 34rem);
+}
+
+.nm-reel .nm-help a {
+    color: var(--nm-ember-strong);
+}
+
+@media (min-width: 760px) {
+    .nm-card.nm-reel {
+        display: grid;
+        grid-template-columns: auto minmax(16rem, 1fr);
+        align-items: center;
+        gap: 0 2rem;
+        width: min(100%, 46rem);
+    }
+
+    .nm-reel-stage {
+        margin: 0;
+        min-width: 14rem;
+    }
+
+    .nm-reel-stage canvas,
+    .nm-reel-stage video {
+        max-height: min(78vh, 40rem);
+    }
 }
 
 /* A video being made for a visitor who asks for less motion is recorded

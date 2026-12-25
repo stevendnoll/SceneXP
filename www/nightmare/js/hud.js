@@ -108,15 +108,32 @@ export function createHud(doc) {
         }
     }
 
-    /** The one line at the foot of the view, or nothing. */
-    function setPrompt(words) {
+    /**
+     * What to do, over the view, or nothing. A second line in it (after a
+     * line break) is why, and is written smaller under the first. `urgent`
+     * is for somebody doing the one thing they should not.
+     */
+    function setPrompt(words, { urgent = false } = {}) {
         const text = words || '';
         if (text === last.prompt) return;
         last.prompt = text;
         const node = el['look-hint'];
         if (!node) return;
-        node.textContent = text;
+        const [first, why] = text.split('\n');
+        node.textContent = first;
+        if (why) {
+            const more = doc.createElement('span');
+            more.className = 'nm-why';
+            more.textContent = why;
+            node.appendChild(more);
+        }
         hide(node, !text);
+        node.classList.toggle('is-urgent', Boolean(text) && urgent);
+        // (It arrives each time it changes, and a class that is already on
+        // an element does not begin its animation again. So there are two.)
+        last.turn = !last.turn;
+        node.classList.toggle('is-new', last.turn);
+        node.classList.toggle('is-newer', !last.turn);
     }
 
     /**
