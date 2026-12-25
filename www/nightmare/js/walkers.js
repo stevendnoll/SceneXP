@@ -114,7 +114,7 @@ export function putOut(walk, figure, how, goal) {
 
 /** One step of `far` meters toward `goal`, round the trunks and, for those
  *  who stay out of the light, round that. A footstep every `stride`. */
-function go(walk, figure, goal, far, { body, stride, clear = null, run = false }) {
+export function go(walk, figure, goal, far, { body, stride, clear = null, run = false }) {
     const { woods, solids, me } = walk;
     const way = bearingOf(goal.x - figure.x, goal.z - figure.z);
     const at = moved(figure, Math.sin(way) * far, -Math.cos(way) * far, body, woods, solids);
@@ -182,6 +182,13 @@ function giveOut(walk, dt, gap) {
     falter.warned = false;
     torch.on = false;
     walk.events.push({ type: 'falter' });
+    // (Come only because they left the page, she is gone for good.)
+    if (walk.visit) {
+        walk.visit = false;
+        falter.gone = true;
+        Object.assign(her, figureOf('her'));
+        return true;
+    }
     if (gap < Q.face) {
         // SHE WAS IN THEIR FACE, AND SHE IS NOT THERE. Which way to look is
         // what the breath is for, and she has still to draw it.

@@ -5539,7 +5539,7 @@ html [lang="en"]
     title
       "The Tree Line | SceneXP"
     link [as="style" href="../shared/css/styles-1.0.0.min.css?v=7" rel="preload"]
-    link [as="style" href="css/experience.min.css?v=16" rel="preload"]
+    link [as="style" href="css/experience.min.css?v=17" rel="preload"]
     link [href="../lib/three/r186/three.min.js" rel="modulepreload"]
     link [href="js/main.min.js" rel="modulepreload"]
     link [href="js/config.min.js" rel="modulepreload"]
@@ -5604,6 +5604,7 @@ html [lang="en"]
     link [href="js/horizon.min.js" rel="modulepreload"]
     link [href="js/walkground.min.js" rel="modulepreload"]
     link [href="js/walkers.min.js" rel="modulepreload"]
+    link [href="js/opening.min.js" rel="modulepreload"]
     link [href="js/strangerview.min.js" rel="modulepreload"]
     link [href="js/walkmaker.min.js" rel="modulepreload"]
     link [href="js/trailcam.min.js" rel="modulepreload"]
@@ -5614,7 +5615,7 @@ html [lang="en"]
     link [href="js/walkfigures.min.js" rel="modulepreload"]
     link [href="favicon.svg?v=2" rel="icon" type="image/svg+xml"]
     link [href="../shared/css/styles-1.0.0.min.css?v=7" rel="stylesheet"]
-    link [href="css/experience.min.css?v=16" rel="stylesheet"]
+    link [href="css/experience.min.css?v=17" rel="stylesheet"]
     noscript
       link [href="../shared/css/no-js-1.0.0.min.css" rel="stylesheet"]
   body
@@ -6011,6 +6012,10 @@ html [lang="en"]
             strong
               "Listen."
             "Stop walking now and then. Your own footsteps cover theirs."
+          li
+            strong
+              "Stay on this page."
+            "To leave it is to look away, and the one with wet hair moves in the dark."
         h3.nm-sub
           "Controls"
         dl.nm-keys.nm-for-keys

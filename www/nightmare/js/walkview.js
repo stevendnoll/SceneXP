@@ -212,7 +212,8 @@ function buildDust({ mobile }) {
  * stands, `t` seconds in, and returns the lamps to light (stage.js
  * `setBrands`). `confront(walk, range)` puts whoever has caught them face to
  * face and returns the view that is on it, `{ yaw, pitch }`. `ready(who)` is
- * whether one can be drawn yet, and `first()` a promise of the first.
+ * whether one can be drawn yet, `close(who)` whether as fine as it is from
+ * near, and `first()` a promise of the first.
  */
 export function createWalkView(scene, { mobile = false, W = WALK, Kind } = {}) {
     const figures = Object.fromEntries(['her', 'smile', 'blind'].map((who) => [who, createFigure(who)]));
@@ -339,7 +340,7 @@ export function createWalkView(scene, { mobile = false, W = WALK, Kind } = {}) {
     }
 
     return {
-        show, confront, early, figures, lanterns, dust, ready: maker.ready, first: maker.first, dispose: maker.dispose,
+        show, confront, early, figures, lanterns, dust, ready: maker.ready, close: (who) => whole(figures[who], 'near'), first: maker.first, dispose: maker.dispose,
         triangles: () => Object.fromEntries(Object.values(figures).map((figure) => [figure.who, figure.group.visible ? figure.triangles : 0]))
     };
 }

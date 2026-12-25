@@ -2623,8 +2623,13 @@ async function init() {
     if (qa.listen && held) audio.setMode(qa.listen, { chosen: false });
     // A tab nobody is looking at makes no sound, and its night waits.
     document.addEventListener('visibilitychange', () => {
+        // (The walk sees to its own: she comes while nobody is looking.)
+        if (walk) {
+            if (tabHidden()) walk.hide();
+            else walk.returned();
+            return;
+        }
         if (tabHidden() && state.phase === 'playing') setPaused(true);
-        if (tabHidden() && walk) walk.hide();
         // A video cannot be made of a page nobody is drawing.
         if (tabHidden() && state.clip) stopClip(rules.words.share.stopped);
         syncSilence();
@@ -2681,7 +2686,7 @@ async function init() {
     if (walking && !qa.board) {
         walk = installWalk({
             doc: document, stage, woods, woodsView, fireView, emberView, air, audio, hud, look, rules, el,
-            settings: () => state.settings, mobile: state.mobile, still: state.still, seed: qa.seed === null ? state.nextSeed : qa.seed, lit: qa.lanterns, signal,
+            settings: () => state.settings, mobile: state.mobile, still: state.still, seed: qa.seed === null ? state.nextSeed : qa.seed, lit: qa.lanterns, opening: qa.opening, signal,
             side: (name) => openSide(name === 'help' ? 'walk-help' : name), home: CONFIG.site.home.path
         });
         await walk.warm();

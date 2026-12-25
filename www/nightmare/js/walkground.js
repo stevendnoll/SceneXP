@@ -39,6 +39,23 @@ export const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
  *            IT: at 0.68 that was a step nearly three times a second, which
  *            is somebody hurrying in small shoes. Now it is a long walker's,
  *            a little over two a second.)
+ *   opening  the first ten seconds (opening.js), which happen `along` meters
+ *            of the way to the first lantern, `give` either way. She stands
+ *            `gap` off, and the lantern is `aside` degrees from her, so both
+ *            are in the picture. The flashlight comes on after `dark`, is on
+ *            her for `far` seconds, out for `out`, and on her again for
+ *            `close`, by when she is `near`. Out again, and she is `behind`,
+ *            and heard after `quiet`. Whoever turns has her for `met`
+ *            seconds, and whoever has not in `most` does not need to. Then
+ *            the `title`. `waits` is how long it holds for somebody looking
+ *            the wrong way, and `made` for the finer figure to be ready.
+ *   away     THE PAGE LEFT IS THE FLASHLIGHT OFF (walk.js `lookAway`): how
+ *            near she is when they come back (the farther ones are for somebody
+ *            standing in a lantern's light, which she waits at the edge
+ *            of), the ways round from straight ahead there might be room,
+ *            how clear she keeps of a lantern, and how near the other two
+ *            may be for it to be fair. A light kept on her is no trouble
+ *            with the one with no eyes, and is with the smile.
  *   lantern  `places` is where the five of them hang, each a bearing from the
  *            fire in degrees and how far from it: most of the way round the
  *            camp, so the fire is always on the same hand and never near.
@@ -102,18 +119,25 @@ export const WALK = Object.freeze({
     fuel: 0.8,
     woods: { near: { to: 46, count: 235, spacing: 2.8 }, far: { to: 64, count: 60, spacing: 4.8 }, shrubs: 50 },
     eye: 1.6,
-    // Beside the seat, clear of the woodpile. They begin faced between the
-    // fire and the lantern, with both in the picture.
+    // Beside the seat, clear of the woodpile: where the way to the first
+    // lantern is measured from. (They began here until 2026-12-25, and it was
+    // half a minute's walk to anything.)
     start: { x: 1.3, z: 1.1 },
     torch: { angle: 17 * DEG, penumbra: 0.6 }, fill: 0.16,
     me: { pace: 2.35, back: 0.58, side: 0.75, ease: 8, body: 0.26, stride: 1.04, first: 0.35, most: 43 },
+    opening: {
+        along: 15, give: 5, aside: [-14, 14, -17, 17, -20, 20, -11, 11], gap: 6,
+        dark: 0.6, far: 1.9, waits: 1.6, made: 2.5, out: [0.75, 0.8], near: 1.9, close: 1.4, behind: 2.3, quiet: 0.7,
+        view: 24 * DEG, met: 0.75, most: 4.5, title: 3.4
+    },
+    away: { gaps: [1.5, 1.65, 2.2, 3, 4, 5, 6, 7, 8], aside: [0, 0.14, -0.14, 0.24, -0.24], lantern: 0.9, smile: 4.5, blind: 2.6 },
     lantern: {
         places: [[36, 35], [80, 37], [122, 31], [166, 37], [213, 33]], search: 26 * DEG, give: 4,
         high: 1.32, reach: 1.9, view: 26 * DEG, seconds: 3.6, circle: 6.5, body: 0.2, catch: 0.4, next: 2.4
     },
     home: 3.3,
     legs: [
-        { figures: [{ who: 'her', how: 'aside', after: 8.5 }], shows: 'her' },
+        { figures: [{ who: 'her', how: 'aside', after: 3 }], shows: 'her' },
         { figures: [{ who: 'smile', how: 'way', after: 1.5 }], shows: 'smile' },
         { figures: [{ who: 'her', how: 'behind', after: 5 }, { who: 'smile', how: 'way', after: 7 }], shows: null },
         { figures: [{ who: 'blind', how: 'wide', after: 3 }], shows: 'blind' },

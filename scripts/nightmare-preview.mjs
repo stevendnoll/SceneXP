@@ -98,8 +98,10 @@
  *   walk.png         the walk (2026-12-24, walk.js), a moment at a
  *                    time: each of the three far off, near and caught, what
  *                    the lanterns show, two at once, and the end of it.
- *                    MOMENT=2,4 draws only those (from 0), SHEET= names the
- *                    file, and PHONE=1 has the figures a phone is given
+ *                    MOMENT=2,4 draws only those (from 0; 20 to 24 are the
+ *                    opening and the page come back to), SHEET= names the
+ *                    file, PHONE=1 has the figures a phone is given,
+ *                    and SHAPE=tall is a phone held upright
  *   burn.png         what a visitor does about them now (2026-12-20,
  *                    evening): one of them inside the flashlight's reach
  *                    in the beam as it is and as a hold draws it in, on
@@ -460,7 +462,9 @@ async function drawWalk() {
     const { createWalkView } = await import('../www/nightmare/js/walkview.js');
     const { beamOnto } = await import('../www/nightmare/js/finale.js');
     const R = K.walkRules(C);
-    const built = buildScene(R, { aspect: WIDE });
+    // (`SHAPE=tall` is a phone held upright.)
+    const shape = process.env.SHAPE === 'tall' ? TALL : WIDE;
+    const built = buildScene(R, { aspect: shape });
     built.sky.visible = false;
     const woods = W.buildWoods(R.woods, R.camp);
     createWoodsView(built.scene, R, woods);
@@ -468,14 +472,14 @@ async function drawWalk() {
     createCampView(built.scene, R, woods);
     const view = createWalkView(built.scene, { mobile: Boolean(process.env.PHONE) });
     const h = Number(process.env.TALL) || 420;
-    const w = Math.round(h * WIDE);
+    const w = Math.round(h * shape);
     const spots = K.lanternSpots(woods, R);
     const way = (a, b) => Math.atan2(b.x - a.x, a.z - b.z);
     const step = (a, yaw, far) => ({ x: a.x + Math.sin(yaw) * far, z: a.z - Math.cos(yaw) * far });
     /** `from` lanterns lit, the visitor a `share` of the way on to the next,
      *  turned `turn` from it, and `who` standing: `[name, gap, off the view,
      *  look, more]`. */
-    const moment = ({ from = 0, share = null, at = null, yaw = null, turn = 0, pitch = 0, who = [], progress = 0, lit = false, torch = true, caught = null }) => {
+    const moment = ({ from = 0, share = null, at = null, yaw = null, turn = 0, pitch = 0, who = [], progress = 0, lit = false, torch = true, caught = null, onto = 0 }) => {
         const walk = K.createWalk(woods, R, { seed: 1, from, ready: view.ready });
         const a = from ? spots[from - 1] : K.WALK.start;
         const b = walk.goal;
@@ -498,7 +502,8 @@ async function drawWalk() {
         smile.lit = lit || (K.isThere(smile) && K.isBeamed(walk, smile, K.WALK.smile.heed));
         const lamps = view.show(walk, 2);
         let aim = { yaw: walk.me.yaw, pitch };
-        built.setSway(null);
+        const up = onto ? beamOnto(onto, R) : null;
+        built.setSway(up && { x: up.x, y: up.y - pitch });
         if (caught) {
             walk.by = caught;
             aim = view.confront(walk);
@@ -526,7 +531,7 @@ async function drawWalk() {
     const home = step(R.fire.at, way(R.fire.at, spots[4]), 3);
     const edge = Math.hypot(...['x', 'z'].map((k) => home[k] - R.fire.at[k]));
     const MOMENTS = [
-        ['from the fire', { yaw: spots[0].bearing * 0.22 }],
+        ['where it begins', {}],
         ['her, far off', { share: 0.4, turn: -0.3, who: [['her', 11, 0, 0]] }],
         ['her, near', { share: 0.7, turn: 2.9, who: [['her', 2, -0.08, 2]] }],
         ['the smile, ahead', { from: 1, share: 0.3, who: [['smile', 11, 0.03, 0]] }],
@@ -551,6 +556,16 @@ async function drawWalk() {
         const at = step(trunk, 0.6, 2.2);
         MOMENTS.push([`trunk ${variant}`, { at, yaw: way(at, trunk), pitch: 0.18 }], [`fork ${variant}`, { at, yaw: way(at, trunk), pitch: 0.95 }]);
     }
+    // THE FIRST TEN SECONDS (opening.js), and what is there for somebody who
+    // left the page and came back: 20 to 24.
+    const { x, z, yaw } = K.openingSpot(woods, R, spots[0]);
+    MOMENTS.push(
+        ['the light comes on', { at: { x, z }, yaw, who: [['her', K.WALK.opening.gap, 0, 0]] }],
+        ['and is on again', { at: { x, z }, yaw, who: [['her', K.WALK.opening.near, 0, 1]] }],
+        ['behind them', { at: { x, z }, yaw, turn: Math.PI, who: [['her', K.WALK.opening.behind, 0.1, 2]] }],
+        ['back on the page', { at: { x, z }, yaw, pitch: -0.05, onto: K.WALK.away.gaps[0], who: [['her', K.WALK.away.gaps[0], 0, 2]] }],
+        ['back, by a lantern', { at: { x, z }, yaw, pitch: -0.05, onto: 4, who: [['her', 4, 0, 1]] }]
+    );
     const only = process.env.MOMENT ? process.env.MOMENT.split(',').map(Number) : MOMENTS.map((_, i) => i);
     const cells = only.map((i) => moment(MOMENTS[i][1]));
     const file = await writeSheet(process.env.SHEET || 'walk.png', cells, w, h, Math.min(Number(process.env.COLUMNS_) || 3, cells.length));

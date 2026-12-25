@@ -161,7 +161,7 @@ export function isQaHost(location = (typeof window !== 'undefined' ? window.loca
 /** Nothing asked for: the page as a visitor gets it. `proof` is an index
  *  into the config's frames, or null. Angles are degrees, or null. */
 export const NO_QA = Object.freeze({
-    proof: null, figure: null, walk: true, lanterns: 0, yaw: null, pitch: null, fuel: null, brightness: null,
+    proof: null, figure: null, walk: true, lanterns: 0, opening: true, yaw: null, pitch: null, fuel: null, brightness: null,
     torch: true, fill: true, shadows: true, stats: false, board: false, listen: null,
     // The night's seed, and whether the lesson is given (TASKS N3).
     seed: null, lesson: true,
@@ -251,6 +251,7 @@ export function qaOptions(search, config) {
     out.walk = !params.has('seated') && out.proof === null && out.figure === null;
     const lit = Number(params.get('lanterns'));
     if (Number.isInteger(lit) && lit > 0 && lit <= 5) out.lanterns = lit;
+    if (params.get('opening') === 'off') out.opening = false;
     const yaw = numberOf(params.get('yaw'));
     if (yaw !== null) out.yaw = Math.max(-360, Math.min(360, yaw));
     const pitch = numberOf(params.get('pitch'));

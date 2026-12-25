@@ -81,11 +81,17 @@ describe('the place', () => {
         expect(blocked({ x: spots[4].x, y: W.eye, z: spots[4].z }, { x: C.fire.at.x, y: 0.5, z: C.fire.at.z }, woods)).toBe(false);
     });
 
-    test('from where a visitor begins, the way is clear of the camp, and both lights are in the picture', () => {
-        // (They began boxed in, between the fire and the woodpile.)
+    test('a visitor begins OUT AMONG THE TREES, half way to the first lantern, with it in the picture and the way to it clear (2026-12-25)', () => {
+        // (They began by the fire, half a minute from anything.)
         const walk = K.createWalk(woods, C, { seed: 1 });
-        expect(Math.abs(wrap(toward(walk.me, C.fire.at) - walk.me.yaw))).toBeLessThan(0.7);
-        expect(Math.abs(wrap(toward(walk.me, walk.lantern) - walk.me.yaw))).toBeLessThan(0.7);
+        expect(flat(walk.me, C.fire.at)).toBeGreaterThan(circleOf(W.fuel, C) + 4);
+        expect(flat(walk.me, walk.lantern)).toBeLessThan(flat(W.start, walk.lantern) * 0.6);
+        expect(flat(walk.me, walk.lantern)).toBeGreaterThan(12);
+        const aside = Math.abs(wrap(toward(walk.me, walk.lantern) - walk.me.yaw));
+        expect(aside).toBeGreaterThan(8 * DEG);
+        expect(aside).toBeLessThan(25 * DEG);
+        expect(blocked({ x: walk.me.x, y: W.eye, z: walk.me.z }, { x: walk.lantern.x, y: W.lantern.high, z: walk.lantern.z }, woods)).toBe(false);
+        walk.due = [];
         const from = { ...walk.me };
         run(walk, 5, { forward: 1 }, { yaw: toward(walk.me, walk.lantern), pitch: 0 });
         expect(flat(walk.me, from)).toBeGreaterThan(W.me.pace * 4.6);
@@ -239,6 +245,7 @@ describe('WET HAIR MOVES ONLY IN THE DARK', () => {
     test('she does not come into the light of the fire', () => {
         const walk = K.createWalk(woods, C, { seed: 5 });
         walk.due = [];
+        Object.assign(walk.me, W.start);
         K.stand(walk, walk.her, { x: 9.5, z: 9.5 }, 'coming');
         let nearest = Infinity;
         for (let t = 0; t < 40; t += DT) {
@@ -791,6 +798,8 @@ describe('home', () => {
         expect(walk.phase).toBe('home');
         expect(typesOf(events)).toContain('home');
         const early = K.createWalk(woods, C, { seed: 1 });
+        early.due = [];
+        Object.assign(early.me, W.start);
         run(early, 1);
         expect(flat(early.me, C.fire.at)).toBeLessThan(W.home);
         expect(early.phase).toBe('walking');

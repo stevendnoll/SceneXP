@@ -320,9 +320,12 @@ describe('main.js, booted without a browser', () => {
         tick(3);
     }, 60000);
 
-    /** Boot the walk, on a local address so that its seed can be named. */
+    /** What there is to press, on the first screen. */
+    const BEGIN = 'Turn on your flashlight';
+    /** Boot the walk, on a local address so that its seed can be named, and
+     *  without the opening (which has its own tests) unless it is asked for. */
     async function bootWalk(options = {}) {
-        await boot({ hostname: 'localhost', search: '?seed=2', ...options });
+        await boot({ hostname: 'localhost', search: '?seed=2&opening=off', ...options });
         expect(main.getState().phase).toBe('looking');
         const card = dom.documentStub.body.children.find((node) => node.id === 'walk-card');
         const buttons = [];
@@ -348,7 +351,7 @@ describe('main.js, booted without a browser', () => {
         expect(walk().unmade).toBe(0);
         key('keyup', 'KeyW');
         expect(dom.audio.contexts).toHaveLength(0);
-        press('Begin');
+        press(BEGIN);
         expect(dom.audio.contexts).toHaveLength(1);
         expect(walk().phase).toBe('playing');
         expect(card.classList.contains('hidden')).toBe(true);
@@ -359,7 +362,7 @@ describe('main.js, booted without a browser', () => {
         const { me, prompt } = walk();
         // (And nothing in the camp is in the way of the first of it.)
         expect(Math.hypot(me.x - start.x, me.z - start.z)).toBeGreaterThan(2);
-        expect(prompt).toMatch(/^Walk with W, A, S and D/);
+        expect(prompt).toMatch(/^Walk to the small light.\nW, A, S and D walk/);
         // W walks, and does not tip the view as it does at the fire.
         expect(main.getState().view.pitch).toBe(0);
         // The arrows still turn it.
@@ -378,12 +381,156 @@ describe('main.js, booted without a browser', () => {
         expect(walk().time).toBeGreaterThan(was.time);
     }, 60000);
 
+    /** Everything of one kind inside a node. */
+    const within = (node, tag) => (node.children || []).flatMap((child) => [...(child.tagName === tag ? [child] : []), ...within(child, tag)]);
+    /** What can be pressed on the walk's card, as it is. */
+    const offered = (card) => within(card, 'BUTTON').filter((b) => !b.classList.contains('hidden') && !(b.parentNode && b.parentNode.hidden)).map((b) => b.textContent);
+    const slate = () => dom.documentStub.body.children.find((node) => node.id === 'walk-slate');
+
+    test('THE FIRST SCREEN IS ONE LINE AND ONE BUTTON, and what the button does is her (2026-12-25): the name of it comes after, and then they are on their way', async () => {
+        const { card, press, walk } = await bootWalk({ search: '?seed=2' });
+        expect(card.classList.contains('is-opening')).toBe(true);
+        expect(offered(card)).toEqual([BEGIN, 'Begin without sound', 'How to play', 'Settings']);
+        // Its name is read out, and not shown yet.
+        expect(within(card, 'H2')[0].textContent).toBe('The Tree Line');
+        expect(within(card, 'H2')[0].classList.contains('sr-only')).toBe(true);
+        expect(walk()).toMatchObject({ phase: 'card', opening: null, figures: { her: 'away' } });
+        press(BEGIN);
+        expect(walk()).toMatchObject({ phase: 'playing', opening: 'far', torch: { on: false }, figures: { her: 'shown' } });
+        expect(card.classList.contains('hidden')).toBe(true);
+        const on = (part, most) => { for (let i = 0; i < most * 30 && walk().opening !== part; i++) tick(1, 1 / 30); };
+        tick(30, 1 / 30);
+        expect(walk().torch.on).toBe(true);
+        expect(walk().prompt).toBe('');
+        on('behind', 9);
+        tick(1, 1 / 30);
+        expect(walk().prompt).toBe('Look behind you.\nMove the mouse, or press B.');
+        expect(dom.el('look-hint').classList.contains('is-urgent')).toBe(true);
+        // It can be stopped, and goes on from there.
+        key('keydown', 'Escape');
+        tick(30, 1 / 30);
+        expect(walk()).toMatchObject({ phase: 'paused', opening: 'behind' });
+        press('Resume');
+        on('title', 6);
+        tick(1, 1 / 30);
+        expect(slate().classList.contains('hidden')).toBe(false);
+        expect(slate().children.map((line) => line.textContent)).toEqual(['The Tree Line', 'Light five lanterns. Get back to the fire.']);
+        expect(dom.el('status-line').textContent).toContain('Light five lanterns.');
+        expect(walk().prompt).toBe('');
+        on(null, 5);
+        tick(1, 1 / 30);
+        expect(slate().classList.contains('hidden')).toBe(true);
+        expect(walk()).toMatchObject({ phase: 'playing', torch: { on: true }, figures: { her: 'away' }, closest: null });
+        expect(walk().prompt).toMatch(/^Walk to the small light/);
+        // THEY ARE FACING THE WAY THEY ARE GOING, whichever way they turned.
+        const { me } = walk();
+        key('keydown', 'KeyW');
+        tick(30, 1 / 30);
+        key('keyup', 'KeyW');
+        const there = walk().me;
+        const yaw = Math.atan2(there.x - me.x, me.z - there.z);
+        expect(Math.abs(yaw - main.getState().view.yaw)).toBeLessThan(0.05);
+        expect(walk().prompt).toMatch(/^Walk to the small light/);
+        // And it is only for the first time.
+        key('keydown', 'Escape');
+        press('Start over');
+        expect(walk()).toMatchObject({ phase: 'playing', opening: null, tries: 1 });
+    }, 60000);
+
+    test('SHE MOVES WHEN THEY LEAVE THE PAGE (2026-12-25): the tab says so, she is there when they are back, and nothing goes on until they do', async () => {
+        const { card, press, walk } = await bootWalk();
+        const named = dom.documentStub.title;
+        press(BEGIN);
+        tick(30, 1 / 30);
+        const was = walk();
+        expect(was.figures.her).toBe('away');
+        hideTab(true);
+        expect(walk()).toMatchObject({ phase: 'paused', away: true, figures: { her: 'coming' }, torch: { on: true } });
+        // Not at once: they are to see it change.
+        expect(dom.documentStub.title).toBe(named);
+        jest.advanceTimersByTime(2500);
+        expect(dom.documentStub.title).toBe('She moved');
+        expect(main.getState().sound.held).toBe(true);
+        hideTab(false);
+        expect(dom.documentStub.title).toBe(named);
+        expect(card.classList.contains('is-away')).toBe(true);
+        expect(within(card, 'H2')[0].textContent).toBe('You looked away');
+        expect(offered(card)).toEqual(['Keep playing']);
+        // She breathes, and that is all.
+        expect(main.getState().sound.held).toBe(false);
+        tick(60, 1 / 30);
+        const back = walk();
+        expect(back).toMatchObject({ phase: 'paused', time: was.time, me: was.me });
+        expect(back.gap).toBeLessThan(2);
+        press('Keep playing');
+        expect(walk()).toMatchObject({ phase: 'playing', away: false });
+        tick(6, 1 / 30);
+        expect(walk().time).toBeGreaterThan(was.time);
+        expect(walk().walk).toBe('walking');
+    }, 60000);
+
+    test('FROM THE PAUSE AS WELL, which is how anybody with a mouse gets to another tab, and from nothing else', async () => {
+        const { card, press, walk } = await bootWalk();
+        const named = dom.documentStub.title;
+        const leave = () => { hideTab(true); jest.advanceTimersByTime(2500); const { title } = dom.documentStub; hideTab(false); return title; };
+        // Before it has begun there is nobody to look away from.
+        expect(leave()).toBe(named);
+        expect(card.classList.contains('is-opening')).toBe(true);
+        press(BEGIN);
+        tick(30, 1 / 30);
+        key('keydown', 'Escape');
+        const words = within(card, 'P').map((p) => p.textContent);
+        expect(words).toContain('Everything out there has stopped, for as long as you stay on this page.');
+        // Reading the settings, they had put it down.
+        press('Settings');
+        expect(leave()).toBe(named);
+        expect(walk()).toMatchObject({ phase: 'paused', away: false, figures: { her: 'away' } });
+        dom.el('settings-done-btn').click();
+        expect(leave()).toBe('She moved');
+        expect(walk()).toMatchObject({ phase: 'paused', away: true, figures: { her: 'coming' } });
+        press('Keep playing');
+        // The next pause is an ordinary one.
+        key('keydown', 'Escape');
+        expect(card.classList.contains('is-away')).toBe(false);
+        expect(offered(card)).toEqual(expect.arrayContaining(['Resume', 'Start over', 'Settings']));
+        // Back before the tab could say so, it never does.
+        press('Resume');
+        hideTab(true);
+        hideTab(false);
+        jest.advanceTimersByTime(5000);
+        expect(dom.documentStub.title).toBe(named);
+    }, 60000);
+
+    test('HOW THEY LISTEN IS CHOSEN FROM THE PAUSE, which has it as it is', async () => {
+        const { card, press } = await bootWalk();
+        const inputs = Object.fromEntries(within(card, 'INPUT').map((input) => [input.value, input]));
+        const chosen = () => Object.keys(inputs).filter((name) => inputs[name].checked);
+        press('Begin without sound');
+        tick(3, 1 / 30);
+        expect(main.getState().sound.mode).toBe('none');
+        key('keydown', 'Escape');
+        expect(chosen()).toEqual(['none']);
+        inputs.none.checked = false;
+        inputs.headphones.checked = true;
+        fire(inputs.headphones, 'change');
+        press('Resume');
+        expect(main.getState().sound.mode).toBe('headphones');
+        key('keydown', 'KeyM');
+        expect(main.getState().sound.mode).toBe('none');
+        key('keydown', 'Escape');
+        expect(chosen()).toEqual(['none']);
+        press('Resume');
+        key('keydown', 'KeyM');
+        expect(main.getState().sound.mode).toBe('headphones');
+    }, 60000);
+
     test('and standing about in the dark out there ends one way, with a card and another go', async () => {
         const { card, press, walk } = await bootWalk();
-        press('Begin');
+        press(BEGIN);
+        const { me } = walk();
         key('keydown', 'KeyW');
         for (let i = 0; i < 1800 && walk().phase === 'playing'; i++) {
-            if (Math.hypot(walk().me.x, walk().me.z) > 13) key('keyup', 'KeyW');
+            if (Math.hypot(walk().me.x - me.x, walk().me.z - me.z) > 5) key('keyup', 'KeyW');
             tick(1, 1 / 20);
         }
         expect(walk().walk).toBe('caught');
@@ -403,7 +550,7 @@ describe('main.js, booted without a browser', () => {
 
     test('STOPPING FOR THE ONE WITH NO EYES IS SEEN TO WORK: they are told it has stopped, then that they can walk on, and they can (Steve, 2026-12-24: "I don\'t know how to make it stop chasing me")', async () => {
         const { press, walk } = await bootWalk({ search: '?lanterns=3&seed=2' });
-        press('Begin');
+        press(BEGIN);
         key('keydown', 'KeyW');
         for (let i = 0; i < 1200 && walk().prompt !== 'Stand still.\nIt moves only when you do.'; i++) tick(1, 1 / 20);
         expect(walk()).toMatchObject({ phase: 'playing', prompt: 'Stand still.\nIt moves only when you do.' });
@@ -433,7 +580,7 @@ describe('main.js, booted without a browser', () => {
             read(card);
             return all.join('\n');
         };
-        press('Begin');
+        press(BEGIN);
         expect(walk().leg).toBe(3);
         // Straight on and never stopping, with something out there that
         // listens, and is slower than they are, and is in the way.
@@ -464,7 +611,7 @@ describe('main.js, booted without a browser', () => {
     test('WHAT THE TRAIL CAMERA SAW IS ONE PRESS FROM BEING CAUGHT, on a card of its own, and Done goes back (Steve, 2026-12-24: "sharing is our best bet for going viral")', async () => {
         const { card, press, walk } = await bootWalk({ search: '?lanterns=3&seed=2' });
         const buttons = () => within(card, 'BUTTON').filter((b) => !b.classList.contains('hidden')).map((b) => b.textContent);
-        press('Begin');
+        press(BEGIN);
         // Nothing has happened yet, so there is nothing to see again.
         key('keydown', 'Escape');
         expect(walk()).toMatchObject({ phase: 'paused', closest: null });
@@ -498,7 +645,7 @@ describe('main.js, booted without a browser', () => {
 
     test('HOME IS NOT THE END OF IT: they are told to look behind them, and the card waits until they have', async () => {
         const { card, press, walk } = await bootWalk({ search: '?lanterns=5&seed=23' });
-        press('Begin');
+        press(BEGIN);
         const from = main.getState().view.yaw;
         // The flashlight well to one side of the way, and walk crabwise.
         key('keydown', 'ArrowRight');
@@ -528,11 +675,11 @@ describe('main.js, booted without a browser', () => {
 
     test('on a phone one button walks, and at the lantern the same one lights it', async () => {
         const { press, walk } = await bootWalk({ touch: true });
-        press('Begin');
+        press(BEGIN);
         const act = dom.el('act-btn');
         tick(1, 1 / 30);
         expect(act.textContent).toBe('Walk');
-        expect(walk().prompt).toMatch(/^Hold Walk/);
+        expect(walk().prompt).toMatch(/^Walk to the small light.\nHold Walk/);
         const start = walk().me;
         fire(act, 'pointerdown', { pointerId: 1, button: 0, pointerType: 'touch' });
         tick(45, 1 / 30);
@@ -563,7 +710,6 @@ describe('main.js, booted without a browser', () => {
 
     /** The walk's card, and what is on it. */
     const walkCard = () => dom.documentStub.body.children.find((node) => node.id === 'walk-card') || null;
-    const within = (node, tag) => (node.children || []).flatMap((child) => [...(child.tagName === tag ? [child] : []), ...within(child, tag)]);
 
     test('EVERY VISITOR GETS THE WALK (Steve, 2026-12-24), and the game before it is not theirs to ask for', async () => {
         for (const search of ['', '?seated', '?figure=2&board']) {
@@ -590,10 +736,10 @@ describe('main.js, booted without a browser', () => {
     test('a visitor\'s address cannot light the lanterns for them, or name the walk they get, and a local one can', async () => {
         await boot({ search: '?lanterns=4&seed=2&fuel=0&torch=off' });
         expect(main.getState().walk).toMatchObject({ leg: 0, torch: { on: true } });
-        within(walkCard(), 'BUTTON').find((b) => b.textContent === 'Begin').click();
+        within(walkCard(), 'BUTTON').find((b) => b.textContent === BEGIN).click();
         expect(main.getState().walk).toMatchObject({ phase: 'playing', leg: 0 });
         await boot({ hostname: 'localhost', search: '?lanterns=4&seed=2' });
-        within(walkCard(), 'BUTTON').find((b) => b.textContent === 'Begin').click();
+        within(walkCard(), 'BUTTON').find((b) => b.textContent === BEGIN).click();
         expect(main.getState().walk).toMatchObject({ phase: 'playing', leg: 4 });
     }, 60000);
 
@@ -616,7 +762,7 @@ describe('main.js, booted without a browser', () => {
             }
         };
         both();
-        press('Begin');
+        press(BEGIN);
         key('keydown', 'Escape');
         expect(walk().phase).toBe('paused');
         both();
@@ -641,10 +787,7 @@ describe('main.js, booted without a browser', () => {
         key('keydown', 'ArrowRight');
         tick(120);
         expect(dom.audio.contexts).toHaveLength(0);
-        const off = within(walkCard(), 'INPUT').find((input) => input.value === 'none');
-        off.checked = true;
-        fire(off, 'change');
-        within(walkCard(), 'BUTTON').find((b) => b.textContent === 'Begin').click();
+        within(walkCard(), 'BUTTON').find((b) => b.textContent === 'Begin without sound').click();
         key('keydown', 'KeyW');
         tick(240);
         expect(main.getState().walk.phase).toBe('playing');
