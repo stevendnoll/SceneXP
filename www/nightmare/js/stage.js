@@ -484,6 +484,9 @@ export function buildScene(config, { aspect = 16 / 9, mobile = false, shadows = 
         const drawn = focusOf(focus, T);
         if (torch.angle !== drawn.angle) torch.angle = drawn.angle;
         torch.intensity = on ? T.intensity * Math.max(0, share) * drawn.gain : 0;
+        // (Nothing is in the shadow of a light that is out, and three of them
+        // running are as much as a phone can draw once.)
+        torch.shadow.autoUpdate = torch.intensity > 0;
     }
 
     /** The visitor's brightness: the night's fill and the sky. */

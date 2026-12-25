@@ -27,17 +27,20 @@
  *
  * TO BE CAUGHT COSTS THE WAY FROM THE LAST LANTERN, and not all of it.
  *
+ * THE WAY HOME IS ITS OWN (homeward.js, 2026-12-25).
+ *
  * AND TO LEAVE THE PAGE IS TO LOOK AWAY (`lookAway`, 2026-12-25).
  */
 
 import { seeded, pointAt, standable, blocked, sightAt, bearingOf } from './woods.min.js';
-import { WALK, DEG, clamp, flat, moved, isLit, isBeamed, lightsOf, asideOf, lanternSpots } from './walkground.min.js';
+import { WALK, DEG, clamp, flat, moved, isLit, lightsOf, asideOf, lanternSpots } from './walkground.min.js';
 import { figureOf, isThere, gapOf, face, stand, putOut, stepHer, stepSmile, stepBlind } from './walkers.min.js';
 import { openingSpot, openOn, stepOpening, isTitle } from './opening.min.js';
+import { beginLast, stepLast, isRun, comeHome, stepEnd } from './homeward.min.js';
 
 export * from './walkground.min.js';
 export * from './walkers.min.js';
-export { openingSpot, isTitle };
+export { openingSpot, isTitle, isRun };
 
 /**
  * A walk, about to begin. `phase` is `walking`, `caught` (and `by` whom) or
@@ -51,7 +54,7 @@ export { openingSpot, isTitle };
  */
 export function createWalk(woods, C, { seed = 1, W = WALK, from = 0, opening = false, ready = () => true, close = () => true } = {}) {
     const lanterns = lanternSpots(woods, C, W).map((spot, i) => ({
-        ...spot, lit: i < from, level: i < from && from < W.lantern.places.length ? 1 : 0, progress: i < from ? 1 : 0, ready: false, dip: 0, glow: i === from ? 1 : 0
+        ...spot, lit: i < from, level: i < from && from < W.lantern.places.length ? 1 : 0, progress: i < from ? 1 : 0, ready: false, dip: 0, flare: 0, glow: i === from ? 1 : 0
     }));
     const figures = { her: figureOf('her'), smile: figureOf('smile'), blind: figureOf('blind') };
     const goal = lanterns[from] || C.fire.at;
@@ -77,12 +80,17 @@ export function createWalk(woods, C, { seed = 1, W = WALK, from = 0, opening = f
         torch: { on: true, share: 1, sway: null, flick: 1 },
         lanterns, lantern: lanterns[from] || null, goal,
         figures, her: figures.her, due: [...W.legs[from].figures], heard: null,
-        show: null, dark: null, falter: { left: 0, used: 0, next: null, warned: false }, watched: 0, events: [],
+        // (Going on from the fifth, they are out already, and stay out.)
+        show: null, dark: from < lanterns.length ? null : { out: from }, falter: { left: 0, used: 0, next: null, warned: false }, watched: 0, events: [],
         // The opening, while there is one, and whether she is only here
         // because they left the page.
-        opening: null, visit: false
+        opening: null, visit: false,
+        // The way home, once all five are lit, and the end of it at the
+        // fire. `over` is when there is nothing more to see.
+        last: null, end: null, over: false
     };
     if (opening && first) openOn(walk, first.her);
+    if (!walk.lantern) beginLast(walk, 1);
     return walk;
 }
 
@@ -172,6 +180,7 @@ function stepLanterns(walk, input, dt) {
     }
     walk.lanterns.forEach((one, i) => {
         if (one.dip > 0) one.dip = Math.max(0, one.dip - dt);
+        if (one.flare > 0) one.flare = Math.max(0, one.flare - dt / W.opening.flare);
         const out = !one.lit || one.dip > 0 || (walk.dark !== null && i < walk.dark.out);
         one.level += ((out ? 0 : 1) - one.level) * (1 - Math.exp(-(out ? 30 : 5) * dt));
         if (one.level < 0.02 && out) one.level = 0;
@@ -202,6 +211,7 @@ function light(walk) {
     walk.due = [...W.legs[walk.leg].figures];
     walk.heard = null;
     walk.visit = false;
+    if (!walk.lantern) beginLast(walk);
     // In that moment of dark there is nobody out there at all.
     for (const figure of Object.values(walk.figures)) Object.assign(figure, figureOf(figure.who));
     walk.show = shows ? { what: shows, by: lantern, time: 0, met: 0, part: 0, left: 0 } : null;
@@ -386,13 +396,13 @@ function stepArrivals(walk) {
  * SHE KEEPS TO HER RULES. She does not come into the light of the fire or a
  * lantern, so somebody who leaves from there finds her at the edge of it. Nor
  * does she come where there would be three of them, or with another too near
- * to be fair. Returns whether she has come.
+ * to be fair, or once they are all running. Returns whether she has come.
  */
 export function lookAway(walk) {
     const { me, W, woods, due, falter, torch, figures } = walk;
     const { her } = figures;
     const A = W.away;
-    if (walk.phase !== 'walking' || walk.opening || walk.show || !walk.ready('her')) return false;
+    if (walk.phase !== 'walking' || walk.opening || walk.show || isRun(walk) || !walk.ready('her')) return false;
     const others = Object.values(figures).filter((one) => one !== her && isThere(one));
     if (others.length > 1 || others.some((one) => flat(one, me) < A[one.who])) return false;
     const lights = lightsOf(walk, W.her.clear);
@@ -421,39 +431,6 @@ export function lookAway(walk) {
     return true;
 }
 
-/** THE END OF IT: they have followed as far as the light goes. */
-function gather(walk) {
-    const { C, W, me, figures, woods } = walk;
-    const fire = C.fire.at;
-    const back = bearingOf(me.x - fire.x, me.z - fire.z);
-    const [edge] = lightsOf(walk, 0.1);
-    ['blind', 'her', 'smile'].forEach((who, i) => {
-        for (const [slip, out] of [[0, 0], [0.05, 0], [-0.05, 0], [0, 0.5], [0.08, 0.5], [-0.08, 0.5], [0, 1], [0.1, 1], [-0.1, 1]]) {
-            const spot = pointAt(back + (i - 1) * 0.3 + slip, edge.radius + out);
-            const at = { x: fire.x + spot.x, z: fire.z + spot.z };
-            if (!standable(at.x, at.z, woods, 0.25) || !walk.ready(who)) continue;
-            stand(walk, figures[who], at, 'watching');
-            figures[who].look = who === 'her' ? 1 : 0;
-            break;
-        }
-    });
-    walk.falter.left = Math.max(walk.falter.left, W.lantern.catch);
-    walk.torch.on = false;
-}
-
-/** At the fire, with nothing more to do but look round. */
-function stepHome(walk, dt) {
-    stepTorch(walk, dt);
-    const { figures } = walk;
-    // (Its eyes are drawn by whatever light is on it.)
-    figures.smile.lit = isThere(figures.smile) && isBeamed(walk, figures.smile, walk.W.smile.heed);
-    const met = Object.values(figures).some((figure) => isThere(figure) && asideOf(walk, figure) < 20 * DEG);
-    if (met && walk.torch.on) {
-        if (walk.watched === 0) walk.events.push({ type: 'watched' });
-        walk.watched += dt;
-    }
-}
-
 /**
  * One moment of the walk, `dt` seconds on. `view` is where the visitor is
  * looking (`{ yaw, pitch }`) and how the hand has the beam (`sway`), and
@@ -469,7 +446,11 @@ function stepHome(walk, dt) {
  *                   `gone` with the last if she is not where she was
  *   lit, gutter     a lantern, and `next` the next one showing
  *   fled            whoever a lantern showed is gone
- *   caught, home    how it ended, and `watched` that they have looked round
+ *   blocked         something is in front of the fire, and `dead` the
+ *                   flashlight for good, and all of them running
+ *   caught, home    how it ended. At the fire, `watched` that they have looked
+ *                   round, `breath` the one that is missing, `turned` that
+ *                   they have seen it, and `over`
  */
 export function stepWalk(walk, view, input, dt) {
     walk.events = [];
@@ -478,7 +459,9 @@ export function stepWalk(walk, view, input, dt) {
     walk.torch.sway = view.sway || null;
     if (!(dt > 0) || walk.phase === 'caught') return walk.events;
     if (walk.phase === 'home') {
-        stepHome(walk, dt);
+        if (walk.over) return walk.events;
+        stepTorch(walk, dt);
+        stepEnd(walk, dt);
         return walk.events;
     }
     // (A slow frame is several short moments, or one of them would step over
@@ -500,14 +483,15 @@ export function stepWalk(walk, view, input, dt) {
             walk.show.time += part;
             if (SHOWS[walk.show.what](walk, walk.show, part)) walk.show = null;
         }
-        stepArrivals(walk);
+        if (!walk.last) stepArrivals(walk);
+        else if (!walk.show) stepLast(walk, part);
         const { her, smile, blind } = walk.figures;
-        if (her.mode === 'waiting' || her.mode === 'coming') stepHer(walk, part);
+        if (walk.phase === 'walking' && (her.mode === 'waiting' || her.mode === 'coming')) stepHer(walk, part);
         if (walk.phase === 'walking' && smile.mode === 'coming') stepSmile(walk, part);
         if (walk.phase === 'walking' && blind.mode === 'coming') stepBlind(walk, part);
         if (walk.phase === 'walking' && !walk.lantern && flat(walk.me, walk.C.fire.at) < walk.W.home) {
             walk.phase = 'home';
-            gather(walk);
+            comeHome(walk);
             walk.events.push({ type: 'home' });
         }
     }

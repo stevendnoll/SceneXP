@@ -339,7 +339,7 @@ describe('only the trees that can be seen', () => {
     });
 });
 
-test('A PHONE CAN DRAW IT, with two of them close: 60 draws and 100,000 triangles, as the game has', () => {
+test('A PHONE CAN DRAW IT, with two of them close, or all three at their heels: 60 draws and 100,000 triangles, as the game has', () => {
     const built = buildScene(C, { aspect: 9 / 19.5, mobile: true });
     const woodsView = createWoodsView(built.scene, C, woods, { mobile: true });
     createAirView(built.scene, C, { mobile: true, woods });
@@ -356,9 +356,18 @@ test('A PHONE CAN DRAW IT, with two of them close: 60 draws and 100,000 triangle
     };
     const { camera, torch } = built;
     const worst = { draws: 0, triangles: 0 };
-    for (const from of [2, 4, 5]) for (const share of [0.1, 0.5, 0.9]) for (let turn = 0; turn < 6.2; turn += 0.52) {
-        const [one, two] = W.legs[from].figures.map(({ who }) => who);
-        const walk = staged([[one, 4, 0.12], [two, 9, -0.15]], { from, share, turn });
+    const pair = (from) => { const [one, two] = W.legs[from].figures.map(({ who }) => who); return [[one, 4, 0.12], [two, 9, -0.15]]; };
+    const stagings = [
+        ...[2, 4].map((from) => ({ from, shares: [0.1, 0.5, 0.9], list: pair(from), on: true })),
+        // THE RUN, and somebody looking back at all three with no light. And
+        // the two of them at the edge of the firelight, with one.
+        { from: 5, shares: [0.65, 0.75, 0.85], list: [['her', 2.6, 0.05], ['smile', 3.2, 0.3], ['blind', 3, -0.25]], on: false },
+        { from: 5, shares: [0.9], list: [['her', 2.9, -0.4], ['smile', 2.9, 0.4]], on: true }
+    ];
+    for (const { from, shares, list, on } of stagings) for (const share of shares) for (let turn = 0; turn < 6.2; turn += 0.52) {
+        const walk = staged(list, { from, share, turn });
+        built.setTorch(on);
+        expect(torch.shadow.autoUpdate).toBe(on);
         view.show(walk, 1);
         aimCamera(camera, walk.me.yaw, 0);
         camera.position.set(walk.me.x, W.eye, walk.me.z);
@@ -378,7 +387,7 @@ test('A PHONE CAN DRAW IT, with two of them close: 60 draws and 100,000 triangle
         built.scene.traverseVisible((o) => {
             if (!o.isMesh && !o.isPoints && !o.isLine) return;
             if (!o.frustumCulled || seen.intersectsObject(o)) add(o);
-            if (o.castShadow && (!o.frustumCulled || beam.intersectsObject(o))) {
+            if (on && o.castShadow && (!o.frustumCulled || beam.intersectsObject(o))) {
                 o.onBeforeShadow();
                 add(o);
                 o.onAfterShadow();

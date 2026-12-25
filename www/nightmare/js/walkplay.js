@@ -37,7 +37,7 @@
  * if their settings ask for it.
  */
 
-import { createWalk, stepWalk, walkRules, gapOf, nearestOf, dreadOf, lookAway, isTitle, WALK } from './walk.min.js';
+import { createWalk, stepWalk, walkRules, gapOf, nearestOf, dreadOf, lookAway, isTitle, isRun, WALK } from './walk.min.js';
 import { bearingOf } from './woods.min.js';
 import { createWalkView } from './walkview.min.js';
 import { createTreeCull } from './walktrees.min.js';
@@ -61,12 +61,13 @@ const CAUGHT = { turn: 0.13, dark: 1.15, card: 2.9, from: 0.62, to: 0.42, dim: 0
 /** SHE MOVED, on the tab: so long after they left that they may see it change,
  *  in milliseconds. And how far down the view is tipped when they are back,
  *  so that her face is above what is written: a little, and the flashlight is
- *  held up to her face besides (`heldUp`), or it was on her chest and what
+ *  held up to her face besides (`faced`), or it was on her chest and what
  *  there was to see was in the dark. */
 const AWAY = { tab: 2000, pitch: -0.05 };
 /** And how getting home does: when they are told to look round, how long
- *  they have to look, and how long to wait for somebody who does not. */
-const HOME = { turn: 1.7, look: 3, most: 12 };
+ *  after the last breath they are told again, how long the black is before
+ *  there is a card on it, and how long to wait whatever happens. */
+const HOME = { turn: 1.7, again: 2.4, dark: 1.5, most: 24 };
 
 export const WORDS = Object.freeze({
     // One line and a button, on black. (Its title is there to be read out.)
@@ -81,13 +82,15 @@ export const WORDS = Object.freeze({
     caught: {
         her: { title: 'She reached you', premise: 'She moves only in the dark. If you hear breathing, turn around and keep your light on her.' },
         smile: { title: 'The smile reached you', premise: 'It moves only in the light. Turn your flashlight away from it, and it stops. Then walk around it.' },
-        blind: { title: 'It heard you', premise: 'It has no eyes, so your light does nothing. It moves only when you do. Stand still and it stops. Wait a moment longer, and it leaves.' }
+        blind: { title: 'It heard you', premise: 'It has no eyes, so your light does nothing. It moves only when you do. Stand still and it stops. Wait a moment longer, and it leaves.' },
+        // (Whichever of them it was. On the last of the way they are all one.)
+        run: { title: 'They caught up with you', premise: 'Once your flashlight is dead, nothing holds them back. Do not stop, and do not turn around. Walk to the fire.' }
     },
     // (Not "share": this is somewhere to look, and it is shared from there.)
     watch: { caught: 'See what the trail camera saw', home: 'See what the trail camera saw', close: 'See your closest call' },
     again: { button: 'Try again', on: 'Go on from the last lantern', other: 'Start over' },
     home: { eyebrow: 'All five lanterns', title: 'You made it back', button: 'Walk it again' },
-    homeIn: (time, tries) => `They will not come any closer to the fire. It took ${time}${tries > 1 ? `, and ${tries} tries` : ''}.`,
+    homeIn: (time, tries) => `Two of them stopped where the light ends. It took ${time}${tries > 1 ? `, and ${tries} tries` : ''}.`,
     count: (n) => (n ? `${n} of 5 lanterns lit` : 'No lanterns lit'),
     // WHAT TO DO IS THE FIRST LINE, AND SHORT, and why is the second, which
     // is written smaller (hud.js `setPrompt`). Steve, 2026-12-24: "I don't
@@ -115,14 +118,19 @@ export const WORDS = Object.freeze({
     },
     dark: 'The lanterns are going out.',
     back: 'Get back to the fire.',
+    // THE WAY HOME (homeward.js).
+    blocked: 'Keep your light off it.\nSomething is standing in front of the fire.',
+    run: 'Keep walking.\nNothing holds them back now.',
     behind: 'Look behind you.',
+    counting: 'Count them.',
     ring: { idle: 'Hold to light it', filling: 'Keep holding' },
     captions: {
         step: { her: 'Footsteps', smile: 'It is closer', blind: 'Bare feet' },
         found: { her: 'She is there', smile: 'Somebody is smiling', blind: 'It has no eyes' },
         breath: 'Breathing', heard: 'It heard you', shown: 'Something walks by', listen: 'It is listening', throat: 'Clicking',
         falter: 'Your flashlight goes out', gone: 'She is not there', gutter: 'A lantern goes out', fled: 'Something runs', lit: 'The lantern is lit',
-        watched: 'All three stand where the light ends'
+        blocked: 'Humming', dead: 'Your flashlight dies', run: 'All of them are running',
+        watched: 'Two of them stand where the light ends', turned: 'It is right behind you'
     }
 });
 
@@ -349,7 +357,13 @@ export function installWalk({
     const pick = createPick(rng);
     const spoke = { her: -Infinity, smile: -Infinity, blind: -Infinity };
     let nextAt = -Infinity;
-    let watchedAt = Infinity;
+    // When something stood in front of the fire, and when the last of them was
+    // met there. How near the run came, and whose it was.
+    let blockedAt = -Infinity;
+    let metAt = Infinity;
+    let ran = Infinity;
+    let ranFrom = null;
+    let blackAt = Infinity;
     let caption = { words: '', left: 0 };
     let stepSaid = -Infinity;
     let sway = { x: 0, y: 0 };
@@ -439,14 +453,20 @@ export function installWalk({
                 } else {
                     say(event.run ? 'run' : event.gap < 4.5 ? 'stepNear' : 'step', at, { level: event.run ? 1 : 0.9, pitch: event.who === 'blind' ? 0.74 : 0.86 });
                 }
-                if (t - stepSaid > 5 && event.gap < 12) {
+                if (t - stepSaid > 5 && event.gap < 12 && !isRun(walk)) {
                     stepSaid = t;
                     write(C.step[event.who], at);
                 }
                 break;
             case 'breath':
-                say('breath', at, { level: 1 });
+                // (Hers, or at the fire the breath of something bigger.)
+                say('breath', at, { level: 1, pitch: event.who === 'blind' ? 0.78 : 1 });
                 write(C.breath, at, 2);
+                if (event.who === 'blind') {
+                    say('sniff', at, { after: 1.5, level: 0.9 });
+                    metAt = t;
+                    break;
+                }
                 // (Everybody has the opening. It is nobody's closest call.)
                 if (!walk.opening) tape.note('breath', 'her', event.gap, t);
                 break;
@@ -510,6 +530,9 @@ export function installWalk({
                 look.set(bearingOf(lantern.x - me.x, lantern.z - me.z), 0);
                 lastYaw = look.state.yaw;
                 tape.clear();
+                // AND THERE IT IS, to be seen and to be heard.
+                say('creak', from(lantern.x, W.lantern.high, lantern.z), { level: 1, pitch: 1.5 });
+                creakAt = t + 3.5;
                 break;
             }
             case 'gutter':
@@ -521,12 +544,42 @@ export function installWalk({
                 for (let i = 0; i < 6; i++) say('run', at, { after: i * 0.19, level: 0.85 - i * 0.12 });
                 write(C.fled, at);
                 break;
+            // ON THE WAY HOME. It is humming, in front of the fire.
+            case 'blocked':
+                say('sting', null, { level: 0.55 });
+                say('hum', at, { after: 0.35, level: 1 });
+                write(C.blocked, at);
+                blockedAt = t;
+                break;
+            // THE LAST OF THE LIGHT, a moment of nothing, and all of them.
+            case 'dead':
+                say('fizz', null);
+                say('click', null, { after: 0.05 });
+                for (const [who, voice, after] of [['her', 'wail', 0.3], ['smile', 'cackle', 0.75], ['blind', 'bellow', 1.15]]) {
+                    const one = walk.figures[who];
+                    if (one.mode === 'running') say(voice, from(one.x, 1.5, one.z), { after, level: 0.9 });
+                }
+                write(C.dead);
+                hud.say(`${C.dead}. ${C.run}.`);
+                break;
+            case 'home':
+                // (The last of the run is what there is to see again.)
+                if (ran < Infinity) tape.note('run', ranFrom, ran, t - 1.5);
+                break;
             case 'watched':
-                watchedAt = t;
-                say('sting', null, { level: 0.9 });
-                say('throat', null, { after: 0.7, level: 0.9 });
-                say('teeth', null, { after: 1.5, level: 0.9 });
+                say('sting', null, { level: 0.8 });
+                say('teeth', null, { after: 0.9, level: 0.8 });
                 hud.say(C.watched);
+                break;
+            case 'turned':
+                metAt = t;
+                say('sting', at, { level: 1 });
+                say('bellow', at, { after: 0.04, level: 1 });
+                hud.say(C.turned);
+                break;
+            case 'over':
+                hush();
+                say('click', null);
                 break;
             default:
             }
@@ -589,7 +642,7 @@ export function installWalk({
     // ---- Beginning, stopping and ending --------------------------------------------
 
     function live() {
-        return phase === 'playing' || (phase === 'ending' && walk.phase === 'home');
+        return phase === 'playing' || (phase === 'ending' && walk.phase === 'home' && !walk.over);
     }
 
     /** Off they go, with so many lit. Going on (`on`) is the same walk, and
@@ -607,7 +660,11 @@ export function installWalk({
         ended = 0;
         rule = { who: null, at: Infinity };
         nextAt = lanterns ? t + 0.5 : -Infinity;
-        watchedAt = Infinity;
+        blockedAt = -Infinity;
+        metAt = Infinity;
+        ran = Infinity;
+        ranFrom = null;
+        blackAt = Infinity;
         throatAt = t + 2;
         nudge = { who: null, from: -Infinity, until: -Infinity };
         stepSaid = -Infinity;
@@ -681,10 +738,16 @@ export function installWalk({
         renaming = setTimeout(() => { doc.title = WORDS.away.tab; }, AWAY.tab);
     }
 
-    /** The flashlight, held up to her face. */
-    function heldUp() {
-        const on = beamOnto(gapOf(walk), rules);
-        return { x: on.x, y: on.y - AWAY.pitch };
+    /** Whoever is right in front of them and is to be looked in the face: her,
+     *  come back to or come round to them, and the last of them at the fire. */
+    function faced() {
+        if (away || (walk.opening && walk.opening.part === 'face')) return walk.her;
+        return walk.end && walk.end.part === 'face' ? walk.figures.blind : null;
+    }
+    /** The flashlight, held up to that face. */
+    function heldUp(one) {
+        const on = beamOnto(gapOf(walk, one), rules);
+        return { x: on.x, y: on.y - look.state.pitch };
     }
 
     /** AND THEY ARE BACK. She is there, in the light, and breathing. (Quietly:
@@ -701,6 +764,10 @@ export function installWalk({
         if (doc.pointerLockElement && doc.exitPointerLock) doc.exitPointerLock();
     }
 
+    /** What there is to say of being caught: whose rule it was, or that at the
+     *  last there was only one. */
+    const whose = () => WORDS.caught[isRun(walk) ? 'run' : walk.by];
+
     function finish() {
         phase = 'over';
         hud.show(false);
@@ -714,7 +781,7 @@ export function installWalk({
         // (Their rule has just been told them.)
         told.add(walk.by);
         const A = WORDS.again;
-        card.open({ ...WORDS.caught[walk.by], eyebrow: WORDS.count(walk.leg), button: walk.leg ? A.on : A.button, other: walk.leg ? A.other : '' },
+        card.open({ ...whose(), eyebrow: WORDS.count(walk.leg), button: walk.leg ? A.on : A.button, other: walk.leg ? A.other : '' },
             { watch: WORDS.watch.caught });
     }
 
@@ -732,7 +799,7 @@ export function installWalk({
         const last = tape.cut(home ? endedAt - 3 : endedAt - 12, home ? t : endedAt + 2);
         result = {
             kind: home ? 'home' : 'caught', who: home ? (best ? best.who : null) : walk.by, leg: walk.leg, time: spent,
-            last, best, end: endedAt, looked: Number.isFinite(watchedAt) ? watchedAt : null
+            last, best, end: endedAt, looked: Number.isFinite(metAt) ? metAt : null
         };
         return result;
     }
@@ -742,7 +809,7 @@ export function installWalk({
         const { veil } = el;
         if (!veil) return;
         if (veil.style && veil.style.setProperty) veil.style.setProperty('--nm-fade', '0s');
-        veil.classList.toggle('is-down', down || walk.phase === 'caught');
+        veil.classList.toggle('is-down', down || walk.phase === 'caught' || walk.over);
         if (!down && veil.style && veil.style.removeProperty) veil.style.removeProperty('--nm-fade');
     }
 
@@ -764,7 +831,7 @@ export function installWalk({
         const cry = pick(OWN[walk.by].face);
         say(cry, null);
         if (cry !== 'shriek') say('shriek', null, { after: 0.45, level: 0.75 });
-        hud.say(WORDS.caught[walk.by].title);
+        hud.say(whose().title);
     }
 
     // ---- A frame ----------------------------------------------------------------------
@@ -821,10 +888,16 @@ export function installWalk({
 
     /** What to do next, in one line. */
     function promptNow() {
-        if (phase === 'ending' && walk.phase === 'home') return ended > HOME.turn && !walk.watched ? WORDS.behind : '';
+        if (phase === 'ending' && walk.phase === 'home') {
+            const { part, time } = walk.end;
+            if (part === 'look') return walk.watched ? WORDS.counting : ended > HOME.turn ? WORDS.behind : '';
+            return part === 'back' && time > HOME.again ? WORDS.behind : '';
+        }
         if (phase !== 'playing') return '';
         if (walk.opening) return walk.opening.part === 'behind' ? (mobile ? WORDS.turnTouch : WORDS.turn) : '';
+        if (isRun(walk)) return WORDS.run;
         if (t < nudge.until) return WORDS.nudge[nudge.who];
+        if (t - blockedAt < 4 && t >= blockedAt) return WORDS.blocked;
         if (rule.who && t > rule.at && t < rule.at + 6.5) return WORDS.rules[rule.who];
         const { lantern, me, leg } = walk;
         if (walk.dark && walk.dark.out && walk.show) return WORDS.dark;
@@ -844,10 +917,10 @@ export function installWalk({
         const next = promptNow();
         if (next !== prompt) {
             prompt = next;
-            hud.setPrompt(prompt, { urgent: [WORDS.behind, WORDS.turn, WORDS.turnTouch, WORDS.nudge.smile, WORDS.nudge.blind].includes(next) });
+            hud.setPrompt(prompt, { urgent: [WORDS.run, WORDS.behind, WORDS.turn, WORDS.turnTouch, WORDS.nudge.smile, WORDS.nudge.blind].includes(next) });
         }
         caption.left = Math.max(0, caption.left - delta);
-        hud.setCues({ glints: {}, caption: phase === 'playing' && caption.left > 0 && settings().cues ? caption.words : '' });
+        hud.setCues({ glints: {}, caption: live() && caption.left > 0 && settings().cues ? caption.words : '' });
         const { lantern, me } = walk;
         const shown = phase === 'playing' && Boolean(lantern && lantern.ready);
         const { camera } = stage;
@@ -931,7 +1004,7 @@ export function installWalk({
         // One that has a light kept on it does not stand there in silence.
         for (const one of Object.values(walk.figures)) {
             const { held } = OWN[one.who];
-            if (!held.length || !one.lit || one.mode === 'away' || one.mode === 'watching' || t - spoke[one.who] < murmurIn || gapOf(walk, one) > 11) continue;
+            if (!held.length || !one.lit || one.mode === 'away' || one.mode === 'watching' || one.mode === 'running' || t - spoke[one.who] < murmurIn || gapOf(walk, one) > 11) continue;
             spoke[one.who] = t;
             murmurIn = 3.2 + rng() * 3;
             say(pick(held), from(one.x, 1.5, one.z), { level: 0.8 });
@@ -944,7 +1017,7 @@ export function installWalk({
             if (rng() < 0.3) write(WORDS.captions.throat, at, 1.6);
             throatAt = t + (blind.mind === 'hunt' ? 0.9 : 2 + rng() * 1.6);
         }
-        if (Object.values(walk.figures).some((one) => one.mode === 'coming' && gapOf(walk, one) === gap) && gap < S.heart.from) {
+        if (Object.values(walk.figures).some((one) => (one.mode === 'coming' || one.mode === 'running') && gapOf(walk, one) === gap) && gap < S.heart.from) {
             if (t >= beatAt) {
                 const heart = heartOf(gap, S.heart);
                 say('heart', null, { level: heart.level });
@@ -1056,21 +1129,32 @@ export function installWalk({
             hear(events);
             tape.roll(walk, t, { zoom: look.state.zoomNow, dread: dreadOf(walk), depth: depthOf() });
             stepNudge();
+            if (isRun(walk) && nearestOf(walk) < ran) {
+                ran = nearestOf(walk);
+                ranFrom = Object.values(walk.figures).find((one) => gapOf(walk, one) === ran).who;
+            }
             if (walk.phase !== 'walking') end();
         } else if (phase === 'ending') {
             ended += delta;
-            if (walk.phase === 'home') {
+            if (walk.phase === 'home' && !walk.over) {
                 hear(stepWalk(walk, { yaw: look.state.yaw, pitch: look.state.pitch, sway }, {}, delta));
-                tape.roll(walk, t);
+                if (walk.over) {
+                    // NO FADE: it is there, and then nothing is.
+                    blackAt = t;
+                    look.reset();
+                    hud.show(false);
+                    darken(true);
+                } else tape.roll(walk, t);
             }
         }
 
-        if (away) sway = heldUp();
+        const one = faced();
+        if (one) sway = heldUp(one);
         draw(walk, { at: t, facing: look.state, delta: running ? delta : 0, sway, bob });
         if (phase === 'ending' && walk.phase === 'caught') {
             stageCaught();
             aimCamera(stage.camera, look.state.yaw, look.state.pitch);
-        } else if (phase === 'ending' && (walk.watched >= HOME.look || ended >= HOME.most)) finish();
+        } else if (phase === 'ending' && (t - blackAt >= HOME.dark || ended >= HOME.most)) finish();
         slate(phase === 'playing' && isTitle(walk));
         frameHud(delta);
         frameSound(gustAt(t));
@@ -1109,8 +1193,8 @@ export function installWalk({
         state: () => ({
             phase, unmade: S.cries.left(), walk: walk.phase, by: walk.by, leg: walk.leg, time: walk.time, gap: nearestOf(walk), me: { x: walk.me.x, z: walk.me.z },
             figures: Object.fromEntries(Object.values(walk.figures).map((one) => [one.who, one.mode])), tries, spent,
-            progress: walk.lantern ? walk.lantern.progress : 1, torch: { on: walk.torch.on, share: walk.torch.share },
-            opening: walk.opening ? walk.opening.part : null, away, visit: walk.visit,
+            progress: walk.lantern ? walk.lantern.progress : 1, torch: { on: walk.torch.on, share: walk.torch.share, sway: walk.torch.sway },
+            opening: walk.opening ? walk.opening.part : null, away, visit: walk.visit, last: walk.last ? walk.last.part : null, end: walk.end ? walk.end.part : null, over: walk.over,
             prompt, caption: caption.left > 0 ? caption.words : '', card: card.isOpen(), triangles: view.triangles(),
             taped: tape.length(), closest: tape.best() ? { type: tape.best().type, who: tape.best().who } : null, share: share.state()
         }),

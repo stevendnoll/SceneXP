@@ -39,16 +39,24 @@ export const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
  *            IT: at 0.68 that was a step nearly three times a second, which
  *            is somebody hurrying in small shoes. Now it is a long walker's,
  *            a little over two a second.)
- *   opening  the first ten seconds (opening.js), which happen `along` meters
- *            of the way to the first lantern, `give` either way. She stands
- *            `gap` off, and the lantern is `aside` degrees from her, so both
- *            are in the picture. The flashlight comes on after `dark`, is on
- *            her for `far` seconds, out for `out`, and on her again for
+ *   opening  the first ten seconds (opening.js), which happen `off` meters
+ *            from the first lantern, up to `slip` round it from the way to
+ *            the fire, WHERE IT STAYS IN SIGHT FROM MOST OF THE GROUND ABOUT
+ *            (`open` meters round). (Steve, 2026-12-25: "the first lantern is
+ *            hidden behind some trees". It was seventeen meters off beside a
+ *            trunk, and two steps to one side it was gone.) She stands `gap`
+ *            off, and the lantern is `aside` degrees from her, so both are in
+ *            the picture. The flashlight comes on after `dark`, on `empty`
+ *            seconds of woods with nobody in them. It blinks for `blink`, and
+ *            is on her for `far` seconds, out for `out`, and on her again for
  *            `close`, by when she is `near`. Out again, and she is `behind`,
  *            and heard after `quiet`. Whoever turns has her for `met`
- *            seconds, and whoever has not in `most` does not need to. Then
- *            the `title`. `waits` is how long it holds for somebody looking
- *            the wrong way, and `made` for the finer figure to be ready.
+ *            seconds. WHOEVER HAS NOT IN `turns` HAS HER ANYWAY (`most`, if
+ *            they are on their way round): it fails once more, and she is
+ *            `face` in front of them for `stare`. Then the `title`, and as
+ *            that clears the lantern flares for `flare`. `waits` is how long
+ *            it holds for somebody looking the wrong way, and `made` for the
+ *            finer figure to be ready.
  *   away     THE PAGE LEFT IS THE FLASHLIGHT OFF (walk.js `lookAway`): how
  *            near she is when they come back (the farther ones are for somebody
  *            standing in a lantern's light, which she waits at the edge
@@ -66,8 +74,23 @@ export const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
  *   legs     who is out there on the way to each lantern, and home. `how` is
  *            where they are put (walkers.js `PLACES`) and `after` how many
  *            meters into the leg. `shows` is what a lantern shows as it is
- *            lit. NEVER MORE THAN TWO OF THEM, each met alone first, and
- *            each two together once.
+ *            lit. NEVER MORE THAN TWO OF THEM, and each met alone first. The
+ *            way home has nobody here: it is `last`.
+ *   last     THE WAY HOME (homeward.js). `hush` after the fifth lantern is
+ *            out she is `behind`, at one of these ranges. Met and gone, or
+ *            `blocks` meters from the fire, the light is `out`, and the smile
+ *            `stands` that far from the fire, in front of it, and no nearer
+ *            than `clear` to whoever is coming, as the light comes back. `runs` meters from it the
+ *            flashlight dies for good, and each comes `from` its own place,
+ *            `[aside, range]`. They mean to be `keep` behind as the visitor
+ *            gets there, and come `pace` at one who is not getting nearer by
+ *            `headway` of a walk for `slack` seconds (and `grace` more, once).
+ *            `stride` is a running one, and `every` how often the smile is
+ *            somewhere else. At the fire the light is back in `relights`, two
+ *            of them stand `apart`, and once they have been counted (`counts`
+ *            seconds, or `waits` for somebody who does not look) the third is
+ *            at their `back`. Turned to within `view` of, it has `face`
+ *            seconds, and it is over by `most` for whoever never turns.
  *   her      wet hair. `pace` as she begins and once she has been coming
  *            for `eager` seconds. Faster than a walk, because walking on is
  *            not what stops her.
@@ -126,9 +149,9 @@ export const WALK = Object.freeze({
     torch: { angle: 17 * DEG, penumbra: 0.6 }, fill: 0.16,
     me: { pace: 2.35, back: 0.58, side: 0.75, ease: 8, body: 0.26, stride: 1.04, first: 0.35, most: 43 },
     opening: {
-        along: 15, give: 5, aside: [-14, 14, -17, 17, -20, 20, -11, 11], gap: 6,
-        dark: 0.6, far: 1.9, waits: 1.6, made: 2.5, out: [0.75, 0.8], near: 1.9, close: 1.4, behind: 2.3, quiet: 0.7,
-        view: 24 * DEG, met: 0.75, most: 4.5, title: 3.4
+        off: [10, 13], best: 11, slip: 35, open: 3, aside: [-14, 14, -17, 17, -20, 20, -11, 11], gap: 6,
+        dark: 0.45, empty: 1.1, blink: 0.2, far: 1.5, waits: 1.6, made: 2.5, out: [0.65, 0.7, 0.5], near: 1.9, close: 1.2, behind: 2.3, quiet: 0.7,
+        view: 24 * DEG, met: 0.75, turns: 2.4, most: 4.5, face: 1.3, stare: 0.85, title: 2.5, flare: 2.2
     },
     away: { gaps: [1.5, 1.65, 2.2, 3, 4, 5, 6, 7, 8], aside: [0, 0.14, -0.14, 0.24, -0.24], lantern: 0.9, smile: 4.5, blind: 2.6 },
     lantern: {
@@ -137,13 +160,19 @@ export const WALK = Object.freeze({
     },
     home: 3.3,
     legs: [
-        { figures: [{ who: 'her', how: 'aside', after: 3 }], shows: 'her' },
+        { figures: [{ who: 'her', how: 'aside', after: 1 }], shows: 'her' },
         { figures: [{ who: 'smile', how: 'way', after: 1.5 }], shows: 'smile' },
         { figures: [{ who: 'her', how: 'behind', after: 5 }, { who: 'smile', how: 'way', after: 7 }], shows: null },
         { figures: [{ who: 'blind', how: 'wide', after: 3 }], shows: 'blind' },
         { figures: [{ who: 'blind', how: 'wide', after: 2 }, { who: 'her', how: 'behind', after: 9 }], shows: 'dark' },
-        { figures: [{ who: 'smile', how: 'way', after: 4 }, { who: 'blind', how: 'wide', after: 10 }], shows: null }
+        { figures: [], shows: null }
     ],
+    last: {
+        hush: 0.2, behind: [2.4, 2.1, 2.8, 3.3], blocks: 23, out: 0.8, stands: 14.2, clear: 5.2, runs: 14,
+        from: { her: [0.06, 5.6], smile: [0.6, 6.3], blind: [-0.5, 6.8] },
+        keep: 1.35, pace: 5.4, headway: 0.65, slack: 0.7, grace: 0.7, stride: 1.05, every: 0.17,
+        relights: 0.6, apart: 0.22, counts: 1.8, waits: 7, back: [1.6, 1.8, 1.45, 2.1, 2.5], view: 26 * DEG, face: 0.9, most: 7
+    },
     her: {
         waits: 5, pace: [2.8, 3.3], eager: 25, grace: 0.4, step: 0.58, body: 0.24, round: 6,
         near: 2.7, breath: 1.9, again: 5.5, touch: 0.85, clear: 0.45, looks: [8.5, 3.3]
@@ -160,7 +189,7 @@ export const WALK = Object.freeze({
     },
     // The fifth lantern: how long it burns, and then how long from one
     // lantern going out to the next.
-    dark: { after: 2.2, each: 0.6 },
+    dark: { after: 1.1, each: 0.5 },
     // What the flashlight is turned down to for what it is on: all of it at
     // `far` meters and beyond, `least` of it at arm's length.
     dim: { far: 6, curve: 0.85, least: 0.13, rate: 5 }
@@ -245,12 +274,32 @@ export function pushOut(at, body, woods, solids) {
     return at;
 }
 
-/** A step from one place toward another: round the trunks, and not into the
- *  tent. */
+/** How far round a step is turned to go along the tent, the least first. (Past
+ *  a right angle, for a side of it that is not met square.) */
+const ALONG = [20, 40, 60, 80, 95, 110, 125].map((degrees) => degrees * DEG);
+
+/** A step from one place toward another: round the trunks, and along the tent
+ *  and not into it. (It stopped whoever touched it, 2026-12-25, and it is
+ *  beside the way home, which is walked with no light and no time.) They go
+ *  round by whichever end of it is nearer, or somebody walking at the fire
+ *  from behind the tent is held there by both. */
 export function moved(from, dx, dz, body, woods, solids) {
-    const at = pushOut({ x: from.x + dx, z: from.z + dz }, body, woods, solids);
-    if (tentHeightAt(at.x, at.z, woods.tent) > 0) return { x: from.x, z: from.z };
-    return at;
+    const step = (x, z) => {
+        const at = pushOut({ x: from.x + x, z: from.z + z }, body, woods, solids);
+        return tentHeightAt(at.x, at.z, woods.tent) > 0 ? null : at;
+    };
+    const on = step(dx, dz);
+    if (on) return on;
+    const { tent } = woods;
+    const nearer = (from.x - tent.x) * -dz + (from.z - tent.z) * dx < 0 ? -1 : 1;
+    for (const side of [nearer, -nearer]) for (const turn of ALONG) {
+        const [c, s] = [Math.cos(turn), Math.sin(turn) * side];
+        // (Only so much of the step as goes that way, and never nothing.)
+        const k = Math.max(c, 0.45);
+        const at = step((dx * c - dz * s) * k, (dx * s + dz * c) * k);
+        if (at) return at;
+    }
+    return { x: from.x, z: from.z };
 }
 
 // ---- The light out there -------------------------------------------------------------

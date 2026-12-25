@@ -15,9 +15,9 @@
  *   THE TRAIL CAMERA (trailcam.js): the same moments, and what was behind
  *   its face, and the shriek
  *   black, and the dare
- * SOMEBODY WHO GOT HOME has their closest call from the trail camera, and then
- * the three of them at the edge of the firelight. And somebody who stops to
- * look at a close call has that.
+ * SOMEBODY WHO GOT HOME has their closest call from the trail camera, which is
+ * most often the run for the fire, and then what was behind them when they
+ * got there. And somebody who stops to look at a close call has that.
  *
  * NOTHING THAT IS WRITTEN IS WHERE AN APP PUTS ITS BUTTONS: the foot of the
  * frame and its right edge are left alone.
@@ -81,7 +81,7 @@ export function wordsOf({ kind, who, leg, time }) {
  * long }` and, for one with something in it, `strip` and the `from` and `to`
  * of it. `kind` is `saw`, `cam`, `face`, `black` or `slate`. `last` is the
  * end of the walk (tape.js) with `end`, when it ended, and `best` the
- * closest call of it. `looked` is when somebody home looked round.
+ * closest call of it. `looked` is when somebody home turned round and saw it.
  */
 export function planOf({ kind, last = null, best = null, end = 0, looked = null, face = 1.15 }, R = REEL) {
     const shots = [];

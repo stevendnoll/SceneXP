@@ -28,8 +28,8 @@ import { aimDirection } from './light.min.js';
 import { DEG, clamp, mix, flat, moved, isLit, isBeamed, lightsOf, asideOf } from './walkground.min.js';
 
 /** A figure, nowhere yet. `mode` is `away`, `waiting` (standing where it will
- *  be found), `coming` (awake), `shown` (what a lantern shows) or `watching`
- *  (at the edge of the firelight, at the end). `look` is which head it has. */
+ *  be found), `coming` (awake), `shown` (what a lantern shows), `running`
+ *  (nothing holds it, homeward.js) or `watching` (at the end, by the fire). `look` is which head it has. */
 export function figureOf(who) {
     return {
         who, mode: 'away', x: 0, z: 0, yaw: 0, look: 0, lit: false, litFor: 0, darkFor: 0, seen: 0, wait: 0, walked: 0, steps: 0,
@@ -138,7 +138,8 @@ export function go(walk, figure, goal, far, { body, stride, clear = null, run = 
     }
 }
 
-function caught(walk, figure) {
+/** One of them has them. */
+export function caught(walk, figure) {
     walk.phase = 'caught';
     walk.by = figure.who;
     walk.events.push({ type: 'caught', who: figure.who });
@@ -182,8 +183,9 @@ function giveOut(walk, dt, gap) {
     falter.warned = false;
     torch.on = false;
     walk.events.push({ type: 'falter' });
-    // (Come only because they left the page, she is gone for good.)
-    if (walk.visit) {
+    // (Come only because they left the page, she is gone for good. On the way
+    // home as well: there is something else to look at, homeward.js.)
+    if (walk.visit || walk.last) {
         walk.visit = false;
         falter.gone = true;
         Object.assign(her, figureOf('her'));
@@ -438,6 +440,7 @@ export function stepBlind(walk, dt) {
 /** How much there is to dread this moment, 0 to 1, for the high note. */
 export function dreadOf(walk) {
     if (walk.phase !== 'walking') return 0;
+    if (walk.last && walk.last.part === 'run') return 1;
     const { her, smile, blind } = walk.figures;
     let most = 0;
     if (her.mode === 'coming') most = clamp((13 - gapOf(walk, her)) / 11, 0, 1) * (her.lit ? 0.3 : 1);

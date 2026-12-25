@@ -98,7 +98,7 @@
  *   walk.png         the walk (2026-12-24, walk.js), a moment at a
  *                    time: each of the three far off, near and caught, what
  *                    the lanterns show, two at once, and the end of it.
- *                    MOMENT=2,4 draws only those (from 0; 20 to 24 are the
+ *                    MOMENT=2,4 draws only those (from 0; 20 to 33 are the
  *                    opening and the page come back to), SHEET= names the
  *                    file, PHONE=1 has the figures a phone is given,
  *                    and SHAPE=tall is a phone held upright
@@ -479,14 +479,14 @@ async function drawWalk() {
     /** `from` lanterns lit, the visitor a `share` of the way on to the next,
      *  turned `turn` from it, and `who` standing: `[name, gap, off the view,
      *  look, more]`. */
-    const moment = ({ from = 0, share = null, at = null, yaw = null, turn = 0, pitch = 0, who = [], progress = 0, lit = false, torch = true, caught = null, onto = 0 }) => {
+    const moment = ({ from = 0, share = null, at = null, yaw = null, turn = 0, pitch = 0, who = [], progress = 0, lit = false, torch = true, caught = null, onto = 0, flare = 0 }) => {
         const walk = K.createWalk(woods, R, { seed: 1, from, ready: view.ready });
         const a = from ? spots[from - 1] : K.WALK.start;
         const b = walk.goal;
         if (at) Object.assign(walk.me, at);
         else if (share !== null) Object.assign(walk.me, { x: a.x + (b.x - a.x) * share, z: a.z + (b.z - a.z) * share });
         Object.assign(walk.me, { yaw: (yaw === null ? way(walk.me, b) : yaw) + turn, pitch });
-        if (walk.lantern) Object.assign(walk.lantern, { progress, lit, level: lit ? 1 : 0 });
+        if (walk.lantern) Object.assign(walk.lantern, { progress, lit, level: lit ? 1 : 0, flare });
         let nearest = 99;
         for (const [name, gap, off, look, more = {}] of who) {
             view.ready(name);
@@ -565,6 +565,26 @@ async function drawWalk() {
         ['behind them', { at: { x, z }, yaw, turn: Math.PI, who: [['her', K.WALK.opening.behind, 0.1, 2]] }],
         ['back on the page', { at: { x, z }, yaw, pitch: -0.05, onto: K.WALK.away.gaps[0], who: [['her', K.WALK.away.gaps[0], 0, 2]] }],
         ['back, by a lantern', { at: { x, z }, yaw, pitch: -0.05, onto: 4, who: [['her', 4, 0, 1]] }]
+    );
+    // The rest of the opening, and THE WAY HOME (homeward.js): 25 to 33.
+    const L = K.WALK.last;
+    const [fire5, back5] = [R.fire.at, way(R.fire.at, spots[4])];
+    const onWay = (left) => ({ at: step(fire5, back5, left), from: 5, yaw: way(spots[4], fire5) });
+    const ring = K.lightsOf({ C: R, W: K.WALK, lanterns: [] }, 0.1)[0].radius;
+    const edges = [['her', -L.apart, 1], ['smile', L.apart, 0]].map(([name, aside, look]) => {
+        const [me, spot] = [step(fire5, back5, K.WALK.home), step(fire5, back5 + aside, ring)];
+        return [name, Math.hypot(spot.x - me.x, spot.z - me.z), way(me, spot) - back5, look];
+    });
+    MOMENTS.push(
+        ['nobody there', { at: { x, z }, yaw }],
+        ['the lantern flares', { at: { x, z }, yaw: way({ x, z }, spots[0]), flare: 0.9 }],
+        ['she came round to them', { at: { x, z }, yaw, onto: K.WALK.opening.face, who: [['her', K.WALK.opening.face, 0, 2]] }],
+        ['the fire, from the fifth lantern', onWay(26)],
+        ['something in front of the fire', { ...onWay(20.5), who: [['smile', 20.5 - L.stands, 0, 0]] }],
+        ['and with the light off it', { ...onWay(20.5), torch: false, who: [['smile', 20.5 - L.stands, 0, 0]] }],
+        ['the run, looking back', { ...onWay(8), turn: Math.PI, torch: false, who: [['her', 2.6, 0.06, 2], ['smile', 3.2, 0.5, 1, { heat: 1 }], ['blind', 3, -0.45, 2, { mind: 'hunt' }]] }],
+        ['two of them', { at: step(fire5, back5, K.WALK.home), from: 5, yaw: back5, who: edges }],
+        ['and the third', { at: step(fire5, back5, K.WALK.home), from: 5, yaw: back5, turn: Math.PI, onto: L.back[0], who: [['blind', L.back[0], 0, 2]] }]
     );
     const only = process.env.MOMENT ? process.env.MOMENT.split(',').map(Number) : MOMENTS.map((_, i) => i);
     const cells = only.map((i) => moment(MOMENTS[i][1]));

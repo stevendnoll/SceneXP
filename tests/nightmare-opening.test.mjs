@@ -51,31 +51,76 @@ const VISITORS = {
 };
 
 describe('the first ten seconds', () => {
-    test('SHE IS STANDING IN THE LIGHT AS IT COMES ON, with nothing in the way, and nothing but dark before it', () => {
+    test('THE LIGHT COMES ON AND THERE IS NOBODY, for about a second, and a small light a way off. It blinks, and she is standing in it', () => {
         const walk = K.createWalk(woods, C, { opening: true });
-        const { me, figures: { her, smile, blind } } = walk;
+        const { me, lantern, figures: { her } } = walk;
+        const nobody = () => Object.values(walk.figures).every((one) => !K.isThere(one));
         expect(walk.torch.on).toBe(false);
-        expect([smile.mode, blind.mode]).toEqual(['away', 'away']);
+        let empty = 0;
+        for (let t = 0; t < 3 && nobody(); t += DT) {
+            if (walk.torch.on) {
+                empty += DT;
+                expect(K.asideOf(walk, lantern)).toBeLessThan(25 * DEG);
+                expect(lantern.glow).toBe(1);
+            }
+            K.stepWalk(walk, { yaw: me.yaw, pitch: 0 }, {}, DT);
+        }
+        expect(empty).toBeGreaterThan(0.8);
+        expect(empty).toBeLessThan(1.4);
+        // SHE COMES IN THE DARK OF THE BLINK, and not in the light.
+        expect(walk.torch.on).toBe(false);
         expect(flat(me, her)).toBeCloseTo(O.gap, 1);
         expect(K.asideOf(walk, her)).toBeLessThan(2 * DEG);
         expect(blocked({ x: me.x, y: W.eye, z: me.z }, { x: her.x, y: 1.5, z: her.z }, woods)).toBe(false);
         expect(standable(her.x, her.z, woods, 0.3)).toBe(true);
-        const { first } = seen();
-        expect(first('relit').t).toBeLessThan(1);
-        expect(first('found').t - first('relit').t).toBeLessThan(0.1);
+        const { first, events } = seen();
+        expect(first('relit').t).toBeLessThan(0.7);
+        expect(first('found').t).toBeLessThan(2);
+        expect(first('found').t - events.filter((e) => e.type === 'relit')[1].t).toBeLessThan(0.1);
         expect(first('found')).toMatchObject({ who: 'her', shown: true });
+    });
+
+    test('and she waits to be made before she is there at all, but not for ever', () => {
+        const walk = K.createWalk(woods, C, { opening: true, ready: () => false });
+        let t = 0;
+        for (; t < 10 && !K.isThere(walk.her); t += DT) K.stepWalk(walk, { yaw: walk.me.yaw, pitch: 0 }, {}, DT);
+        expect(t).toBeGreaterThan(O.empty + O.made);
+        expect(t).toBeLessThan(O.empty + O.made + 1);
     });
 
     test('it is far, near, gone, and breathing behind them INSIDE SEVEN SECONDS, for somebody who does nothing at all', () => {
         const { events, first } = seen();
         const found = events.filter((e) => e.type === 'found');
-        expect(found).toHaveLength(2);
         expect(found[0].gap).toBeGreaterThan(5);
         expect(found[1].gap).toBeLessThan(2.2);
-        expect(events.filter((e) => e.type === 'relit').map((e) => e.gone).slice(0, 3)).toEqual([false, false, true]);
+        expect(events.filter((e) => e.type === 'relit').map((e) => e.gone).slice(0, 4)).toEqual([false, false, false, true]);
         expect(first('breath').t).toBeLessThan(7);
         expect(first('breath').gap).toBeLessThan(3);
-        expect(first('title').t).toBeLessThan(11.5);
+        // AND WHOEVER WILL NOT TURN ROUND HAS HER ANYWAY: out it goes, and she
+        // is in their face, and that is what they see last.
+        expect(found).toHaveLength(3);
+        expect(found[2].gap).toBeLessThan(1.6);
+        expect(found[2].t - first('breath').t).toBeLessThan(3.2);
+        expect(first('title').t - found[2].t).toBeGreaterThan(0.7);
+        expect(first('title').t).toBeLessThan(10.8);
+    });
+
+    test('she is not in the face of somebody already on their way round to her', () => {
+        const { events, first } = seen((walk, t, yaw) => ({ yaw: walk.opening.part === 'behind' && walk.opening.time > O.turns - 0.5 && K.asideOf(walk, walk.her) > 0.1 ? yaw + 0.055 : yaw }));
+        const found = events.filter((e) => e.type === 'found');
+        expect(found).toHaveLength(3);
+        expect(found[2].gap).toBeGreaterThan(O.behind - 0.5);
+        expect(found[2].t - first('breath').t).toBeGreaterThan(O.turns);
+    });
+
+    test('THE LANTERN FLARES as there is light to see it by, for a moment, and only the first', () => {
+        const { walk } = seen();
+        expect(walk.lanterns.map((one) => one.flare > 0.9)).toEqual([true, false, false, false, false]);
+        for (let t = 0; t < O.flare + 0.1; t += DT) K.stepWalk(walk, { yaw: walk.me.yaw, pitch: 0 }, {}, DT);
+        expect(walk.lantern.flare).toBe(0);
+        expect(walk.lantern).toMatchObject({ lit: false, progress: 0, glow: 1 });
+        // Whoever begins without the opening has no flare.
+        expect(K.createWalk(woods, C, {}).lantern.flare).toBe(0);
     });
 
     test('whoever turns round has her in their light, a moment, and the name comes sooner', () => {
@@ -172,7 +217,7 @@ describe('THE PAGE LEFT IS THE FLASHLIGHT OFF', () => {
     }
 
     test('she is right in front of them when they come back, lit, and has not caught them', () => {
-        const walk = along(0, 1);
+        const walk = along(0, 0.2);
         expect(K.isThere(walk.her)).toBe(false);
         expect(K.lookAway(walk)).toBe(true);
         const { her } = walk.figures;
@@ -279,6 +324,9 @@ describe('THE PAGE LEFT IS THE FLASHLIGHT OFF', () => {
         const shown = along(0, 1);
         shown.show = { what: 'her' };
         const unmade = K.createWalk(woods, C, { ready: () => false });
-        for (const walk of [caught, home, opening, shown, unmade]) expect(K.lookAway(walk)).toBe(false);
+        // (And there are three of them at the heels of somebody running.)
+        const running = along(5, 0.1);
+        running.last.part = 'run';
+        for (const walk of [caught, home, opening, shown, unmade, running]) expect(K.lookAway(walk)).toBe(false);
     });
 });

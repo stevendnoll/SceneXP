@@ -22,8 +22,9 @@ import { clamp, flat } from './walkground.min.js';
 export const TAPE = Object.freeze({ every: 0.05, long: 15, before: 7, after: 1.6, reach: 7, jump: 1.1 });
 
 /** How good each thing is to see again, against the others. What she does
- *  while the light is out is the best of it: nobody has ever seen that. */
-const WORTH = Object.freeze({ relit: 1.35, breath: 1.15, heard: 1, found: 0.95 });
+ *  while the light is out is the best of it: nobody has ever seen that. But
+ *  for all three of them running (homeward.js), a step behind. */
+const WORTH = Object.freeze({ run: 1.6, relit: 1.35, breath: 1.15, heard: 1, found: 0.95 });
 
 const FIGURE = ['who', 'mode', 'x', 'z', 'yaw', 'look', 'lit', 'heat', 'walked', 'steps', 'mind'];
 const LANTERN = ['lit', 'level', 'glow', 'progress'];

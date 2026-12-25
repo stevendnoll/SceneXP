@@ -295,16 +295,20 @@ export function createWalkView(scene, { mobile = false, W = WALK, Kind } = {}) {
         one.flame.visible = awake;
         one.glow.visible = awake;
         if (!awake) return 0;
-        const wick = 0.16 + 0.05 * Math.sin(t * 1.4);
+        // THE FIRST OF THEM FLARES as the walk begins (opening.js), and for
+        // that long it lights the ground it stands on. (For the eye only:
+        // nobody is out there yet for it to hold.)
+        const flare = L.lit ? 0 : (L.flare || 0) ** 1.5;
+        const wick = 0.16 + 0.05 * Math.sin(t * 1.4) + 0.84 * flare;
         const burning = L.lit ? L.level * flicker : Math.max(wick, L.progress * 0.6);
-        one.flame.scale.setScalar(L.lit ? 0.25 + 0.75 * L.level : 0.3 + L.progress * 0.5);
+        one.flame.scale.setScalar(L.lit ? 0.25 + 0.75 * L.level : 0.3 + Math.max(L.progress * 0.5, flare * 0.7));
         one.flame.material.color.setRGB(burning, burning * 0.6, burning * 0.24);
         // The wick's glow is as wide in the picture far off as near: it is
         // the one thing to walk toward. So is one that is lit, and more.
-        one.glow.scale.setScalar(L.lit ? 0.8 + far * 0.04 : Math.min(0.75, 0.09 + far * 0.026));
-        one.glow.material.color.setScalar(L.lit ? 0.8 * burning : 0.5 + 0.12 * Math.sin(t * 1.4) + L.progress * 0.3);
+        one.glow.scale.setScalar(L.lit ? 0.8 + far * 0.04 : Math.min(0.75, 0.09 + far * 0.026) * (1 + 2.4 * flare));
+        one.glow.material.color.setScalar(L.lit ? 0.8 * burning : 0.5 + 0.12 * Math.sin(t * 1.4) + L.progress * 0.3 + 0.3 * flare);
         one.glow.rotation.y = Math.atan2(me.x - L.x, me.z - L.z) + L.bearing;
-        return L.lit ? L.level * flicker : 0;
+        return L.lit ? L.level * flicker : 0.7 * flare * flicker;
     }
 
     /** (`eye` is where it is seen from, when that is not the visitor.) */

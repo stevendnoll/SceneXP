@@ -626,11 +626,11 @@ body.is-walk .nm-hint.is-urgent {
 
 /* (Black for a moment first. A fade is not motion, so everybody has it.) */
 .nm-slate-title {
-    animation: nm-named 0.5s ease-out 0.45s backwards;
+    animation: nm-named 0.4s ease-out 0.25s backwards;
 }
 
 .nm-slate-goal {
-    animation: nm-named 0.6s ease-out 1.1s backwards;
+    animation: nm-named 0.4s ease-out 0.7s backwards;
 }
 
 @keyframes nm-named {
