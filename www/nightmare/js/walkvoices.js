@@ -12,8 +12,14 @@
  * hers are breath and grief, the smile's are amusement, and the one with no
  * eyes makes the noises of something finding its way by ear and nose.
  *
- * FOUND CLOSE there is a loud one as well, which is the old shriek or their
- * own, and so there is when one of them has a visitor.
+ * FOUND CLOSE there is a loud one as well, and so there is when one of them
+ * has a visitor. The loud ones were two each, and one of the two was the old
+ * shriek, the same for all three. Steve, 2026-12-25: "the game seems to
+ * re-use the same shriek whenever I shine the light on one of the figures."
+ * It did: a list of two that never repeats itself is two sounds taking
+ * turns, some nine times a walk, and nearly all of them hers. SO THE LOUD
+ * ONES ARE THEIR OWN, she has the most of them, and nothing is heard again
+ * until the rest of its list has been (`createPick`).
  *
  * THE FIRST ROUND OF THEM WAS HISS, and Steve: "still aren't quite scary
  * enough." So most of them are cries now, out of a throat (voicebox.js):
@@ -116,6 +122,29 @@ export const CRIES = Object.freeze({
         ragged: 0.045, uneven: 0.4, split: 0.42, open: 0.5, sway: [8, 0.035], rough: [74, 0.62], drive: 2.2,
         with: [{ ratio: 1.06, late: 0.02, level: 0.7 }, { ratio: 0.5, late: 0, size: 1.15, level: 0.5 }]
     },
+    // GRIEF, from the top of her voice all the way down to the bottom of it.
+    howl: {
+        long: 2.05, pitch: [[0, 1010], [0.07, 1330], [0.45, 1080], [0.5, 1290], [0.95, 800], [1.4, 430], [1.75, 230], [2.05, 120]], mouth: [[0, 'a'], [0.6, 'a'], [1.1, 'o'], [1.8, 'u'], [2.05, 'x']],
+        voice: [[0, 0], [0.015, 1], [0.8, 1], [1.5, 0.8], [1.95, 0.6], [2.05, 0]], breath: [[0, 0.2], [1, 0.5], [2.05, 0.6]],
+        ragged: 0.06, uneven: 0.45, split: 0.5, open: 0.52, sway: [5, 0.05], rough: [46, 0.55], drive: 2,
+        with: [{ ratio: 0.943, late: 0.05, level: 0.75 }]
+    },
+    // A SCREAM BREATHED IN, which is not a thing people do. It goes up, and
+    // it is cut off at the top.
+    drawn: {
+        long: 1.3, pitch: [[0, 310], [0.35, 520], [0.8, 1050], [1.1, 1720], [1.22, 1950]], mouth: [[0, 'x'], [0.4, 'u'], [0.8, 'e'], [1.2, 'i']],
+        voice: [[0, 0], [0.1, 0.45], [0.7, 0.8], [1.2, 1], [1.23, 0], [1.3, 0]], breath: [[0, 0], [0.08, 1.5], [0.8, 1.7], [1.2, 1.2], [1.23, 0]],
+        hiss: [[0, 0], [0.5, 0.08], [1.2, 0.2], [1.23, 0]],
+        ragged: 0.09, uneven: 0.6, split: 0.35, open: 0.6, sway: [13, 0.04], rough: [118, 0.6], drive: 1.8
+    },
+    // THE SAME BREATH BROKEN IN PIECES: three that do not come out, and one
+    // that does.
+    broken: {
+        long: 1.75, mouth: [[0, 'e'], [0.3, 'a'], [0.8, 'a'], [1.7, 'e']],
+        ...notes([[0.02, 760, 0.11, 0.85], [0.21, 910, 0.1, 0.9], [0.38, 840, 0.15, 1], [0.68, 1610, 1, 1]], { fall: 0.62, breath: 0.8 }),
+        ragged: 0.07, uneven: 0.5, split: 0.55, open: 0.48, sway: [10, 0.06], rough: [62, 0.6], drive: 2.3,
+        with: [{ ratio: 1.5, late: 0.01, level: 0.35 }]
+    },
     // THE SMILE'S: the same laugh with its mouth open, each one higher, and
     // the last is not a laugh.
     cackle: {
@@ -125,12 +154,34 @@ export const CRIES = Object.freeze({
         breath: [[0, 0.8], [0.6, 0.8], [1.75, 0.5]], ragged: 0.03, uneven: 0.3, split: 0.3, open: 0.5, rough: [92, 0.5], drive: 2,
         with: [{ ratio: 0.944, late: 0.01, level: 0.7 }]
     },
+    // DELIGHT: a child who has been found at hide and seek.
+    squeal: {
+        long: 1.35, size: 0.78, pitch: [[0, 880], [0.1, 1540], [0.5, 1820], [0.95, 1690], [1.05, 2050], [1.3, 1450]], mouth: [[0, 'e'], [0.15, 'i'], [0.9, 'i'], [1.3, 'e']],
+        voice: [[0, 0], [0.03, 1], [1.1, 0.95], [1.35, 0]], breath: [[0, 0.3], [0.6, 0.35], [1.35, 0.4]],
+        ragged: 0.015, uneven: 0.2, split: 0.12, open: 0.55, sway: [14, 0.06], rough: [132, 0.5], drive: 1.7,
+        with: [{ ratio: 1.03, late: 0.015, level: 0.6 }]
+    },
+    // IT DOES HER SCREAM, not very well, and it thinks that is funny.
+    mimic: {
+        long: 1.8, size: 0.85, mouth: [[0, 'e'], [0.15, 'a'], [0.85, 'a'], [1, 'i'], [1.7, 'e']],
+        pitch: [[0, 390], [0.12, 830], [0.4, 1190], [0.7, 1130], [0.85, 640], [0.98, 760], [1.12, 660], [1.16, 800], [1.3, 690], [1.34, 850], [1.48, 730], [1.52, 900], [1.72, 600]],
+        voice: [[0, 0], [0.05, 0.9], [0.3, 1], [0.72, 1], [0.86, 0], [0.96, 0], [1, 0.95], [1.1, 0.4], [1.14, 0], [1.18, 1], [1.28, 0.4], [1.32, 0], [1.36, 1], [1.46, 0.4], [1.5, 0], [1.54, 0.9], [1.8, 0]],
+        breath: [[0, 0.3], [0.7, 0.3], [0.9, 1.1], [1.8, 0.6]], ragged: 0.02, uneven: 0.25, split: 0.2, open: 0.54, sway: [8, 0.02], rough: [84, 0.45], drive: 1.8,
+        with: [{ ratio: 0.53, late: 0.02, size: 1.5, level: 0.4 }]
+    },
     // AND NO EYES': a bellow, out of a mouth that takes up most of its face.
     bellow: {
         long: 1.85, size: 1.32, pitch: [[0, 88], [0.18, 172], [0.7, 150], [1.3, 104], [1.8, 58]], mouth: [[0, 'o'], [0.14, 'a'], [1.2, 'a'], [1.8, 'o']],
         voice: [[0, 0], [0.04, 1], [1.4, 1], [1.85, 0]], breath: [[0, 0.3], [0.8, 0.4], [1.85, 0.3]],
         ragged: 0.035, uneven: 0.3, split: 0.55, open: 0.36, sway: [6, 0.03], rough: [34, 0.5], drive: 1.5,
         with: [{ ratio: 1.51, late: 0.02, size: 0.8, level: 0.55 }]
+    },
+    // SOMETHING COMING UP: two heaves at it, and then it is out.
+    retch: {
+        long: 1.8, size: 1.28, mouth: [[0, 'u'], [0.3, 'x'], [0.75, 'o'], [0.95, 'a'], [1.7, 'x']],
+        ...notes([[0.03, 74, 0.24, 0.8], [0.37, 92, 0.24, 0.9], [0.74, 236, 1.02, 1]], { fall: 0.42, breath: 1.3 }),
+        ragged: 0.12, uneven: 0.5, split: 0.6, open: 0.32, sway: [7, 0.06], rough: [41, 0.6], drive: 1.7,
+        with: [{ ratio: 0.5, late: 0.03, size: 1.2, level: 0.6 }]
     }
 });
 
@@ -200,6 +251,31 @@ export const VOICES = Object.freeze({
         bus: 'figures', ref: 6, wet: 0.14, gap: 1.5, loud: true, pitched: true, vary: { pitch: 0.04, level: 0.05 },
         layers: [{ noise: 'lowpass', hz: 190, q: -3, gain: 0.102, attack: 0.002, hold: 0.05, decay: 0.09 }, cried('wail', 0.139)]
     },
+    howl: {
+        bus: 'figures', ref: 6, wet: 0.14, gap: 1.5, loud: true, pitched: true, vary: { pitch: 0.04, level: 0.05 },
+        layers: [{ noise: 'lowpass', hz: 190, q: -3, gain: 0.102, attack: 0.002, hold: 0.05, decay: 0.09 }, cried('howl', 0.138)]
+    },
+    // (Nothing hits, with this one. It is drawn in, and it stops.)
+    drawn: {
+        bus: 'figures', ref: 6, wet: 0.05, gap: 1.5, loud: true, pitched: true, vary: { pitch: 0.04, level: 0.05 },
+        layers: [{ noise: 'lowpass', hz: 190, q: -3, gain: 0.06, attack: 0.3, hold: 0.6, decay: 0.05 }, cried('drawn', 0.145)]
+    },
+    broken: {
+        bus: 'figures', ref: 6, wet: 0.12, gap: 1.5, loud: true, pitched: true, vary: { pitch: 0.04, level: 0.05 },
+        layers: [{ noise: 'lowpass', hz: 190, q: -3, gain: 0.102, attack: 0.002, hold: 0.05, decay: 0.09 }, cried('broken', 0.137)]
+    },
+    squeal: {
+        bus: 'figures', ref: 6, wet: 0.1, gap: 1.5, loud: true, pitched: true, vary: { pitch: 0.04, level: 0.05 },
+        layers: [{ noise: 'lowpass', hz: 190, q: -3, gain: 0.113, attack: 0.002, hold: 0.03, decay: 0.08 }, cried('squeal', 0.125)]
+    },
+    mimic: {
+        bus: 'figures', ref: 6, wet: 0.1, gap: 1.5, loud: true, pitched: true, vary: { pitch: 0.04, level: 0.05 },
+        layers: [{ noise: 'lowpass', hz: 190, q: -3, gain: 0.09, attack: 0.002, hold: 0.03, decay: 0.08 }, cried('mimic', 0.137)]
+    },
+    retch: {
+        bus: 'figures', ref: 6, wet: 0.12, gap: 1.5, loud: true, pitched: true, vary: { pitch: 0.04, level: 0.05 },
+        layers: [{ noise: 'lowpass', hz: 210, q: -3, gain: 0.1, attack: 0.006, hold: 0.3, decay: 0.1 }, cried('retch', 0.171)]
+    },
     cackle: {
         bus: 'figures', ref: 6, wet: 0.1, gap: 1.5, loud: true, pitched: true, vary: { pitch: 0.04, level: 0.05 },
         layers: [{ noise: 'lowpass', hz: 190, q: -3, gain: 0.113, attack: 0.002, hold: 0.03, decay: 0.08 }, cried('cackle', 0.132)]
@@ -212,21 +288,55 @@ export const VOICES = Object.freeze({
 
 /** Whose is which: `found` when a light comes onto one, `close` the loud one
  *  when it is near as well, `held` while the light stays on it, and `face`
- *  when it has a visitor. */
+ *  when it has a visitor. NOTHING IN `close` IS IN ANYBODY ELSE'S. */
 export const OWN = Object.freeze({
-    her: { found: ['gasp', 'moan', 'sob'], close: ['sting', 'wail'], held: ['moan', 'sob', 'whisper'], face: ['shriek', 'wail'] },
-    smile: { found: ['giggle', 'hum', 'slurp'], close: ['sting', 'cackle'], held: [], face: ['cackle', 'shriek'] },
-    blind: { found: ['croak', 'rasp', 'sniff'], close: ['sting', 'bellow'], held: ['sniff', 'croak'], face: ['bellow', 'shriek'] }
+    her: { found: ['gasp', 'moan', 'sob'], close: ['wail', 'howl', 'drawn', 'broken'], held: ['moan', 'sob', 'whisper'], face: ['shriek', 'wail'] },
+    smile: { found: ['giggle', 'hum', 'slurp'], close: ['cackle', 'squeal', 'mimic'], held: [], face: ['cackle', 'shriek'] },
+    blind: { found: ['croak', 'rasp', 'sniff'], close: ['bellow', 'retch'], held: ['sniff', 'croak'], face: ['bellow', 'shriek'] }
 });
 
-/** Something that picks one of a list, and never the same twice running.
- *  `rng` is the chance in it. */
+/** Something that picks one of a list: every one of them once, in no order,
+ *  before any is heard again, and never what that list gave last, or what
+ *  was picked last out of any. `rng` is the chance in it. */
 export function createPick(rng) {
-    const last = new Map();
+    const rest = new Map();
+    const gave = new Map();
+    let last = null;
     return (list) => {
-        const left = list.length > 1 ? list.filter((one) => one !== last.get(list)) : list;
-        const one = left[Math.min(left.length - 1, Math.floor(rng() * left.length))];
-        last.set(list, one);
-        return one;
+        const left = rest.get(list) || [];
+        const from = left.length ? left : list;
+        const not = (...these) => (one) => !these.includes(one);
+        // (What is left may be the one thing it cannot be.)
+        const some = [from.filter(not(last, gave.get(list))), list.filter(not(last, gave.get(list))), list.filter(not(gave.get(list))), list].find((these) => these.length);
+        last = some[Math.min(some.length - 1, Math.floor(rng() * some.length))];
+        gave.set(list, last);
+        rest.set(list, from.filter(not(last)));
+        return last;
+    };
+}
+
+/** How near is close, how near is the whole of its voice, and how long a
+ *  loud one has to itself, and a quiet one. */
+export const ANSWER = Object.freeze({ close: 5, near: 3, loud: 2, quiet: 1.5, soon: 0.12, late: 1.6 });
+
+/**
+ * WHAT A LIGHT IS ANSWERED WITH: `(who, gap, t)` in, and what is heard out,
+ * each `{ voice, level, after }`. ONE LOUD ONE AT A TIME: a light waved over
+ * somebody is not a scream for every time it crosses them. `spoke` is when
+ * each of them last made a sound, for whoever else has them make one.
+ */
+export function createAnswer(pick, spoke) {
+    let cried = -Infinity;
+    return (who, gap, t) => {
+        const out = [];
+        const close = gap < ANSWER.close && t - cried > ANSWER.loud;
+        if (close) {
+            cried = t;
+            out.push({ voice: pick(OWN[who].close), level: gap < ANSWER.near ? 1 : 0.6, after: 0 });
+        } else if (t - spoke[who] < ANSWER.quiet) return out;
+        spoke[who] = t;
+        // (A loud one is most of two seconds, and is let finish.)
+        out.push({ voice: pick(OWN[who].found), level: 1, after: close ? ANSWER.late : ANSWER.soon });
+        return out;
     };
 }

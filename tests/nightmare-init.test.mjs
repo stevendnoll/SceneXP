@@ -344,7 +344,7 @@ describe('main.js, booted without a browser', () => {
         const start = walk().me;
         const { unmade } = walk();
         expect(unmade).toBeGreaterThan(0);
-        tick(30, 1 / 30);
+        tick(unmade, 1 / 30);
         expect(walk().me).toEqual(start);
         // THEIR VOICES ARE MADE WHILE THE CARD IS UP, one a frame, so none
         // of them has to be in the middle of a fright.

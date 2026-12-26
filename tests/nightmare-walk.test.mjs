@@ -901,8 +901,10 @@ describe('what is heard', () => {
         expect(new Set(all).size).toBe(9);
         for (const [who, own] of Object.entries(V.OWN)) {
             for (const list of Object.values(own)) for (const voice of list) expect(`${who} ${voice} ${typeof voices[voice]}`).toBe(`${who} ${voice} object`);
-            // Close, there is a loud one, and the one there always was.
-            expect(own.close).toContain('sting');
+            // Close, there are loud ones, and they are nobody else's. (The old
+            // shriek was every other one, whoever it was.)
+            expect(own.close).not.toContain('sting');
+            for (const [other, theirs] of Object.entries(V.OWN)) if (other !== who) expect(own.close.filter((one) => theirs.close.includes(one))).toEqual([]);
             expect(own.face).toContain('shriek');
             for (const voice of [...own.close, ...own.face]) expect(voices[voice].loud).toBe(true);
             for (const voice of [...own.found, ...own.held]) expect(voices[voice].loud).toBeFalsy();
@@ -916,6 +918,48 @@ describe('what is heard', () => {
         expect(heard.some((one, i) => one === heard[i - 1])).toBe(false);
         expect(pick(['only'])).toBe('only');
         expect(pick(['only'])).toBe('only');
+    });
+
+    test('NOTHING OF HERS IS HEARD AGAIN UNTIL THE REST OF IT HAS BEEN (2026-12-25), and not straight after in another list either', () => {
+        // She is nine in ten of what a light finds close.
+        expect(V.OWN.her.close.length).toBeGreaterThanOrEqual(4);
+        for (const seed of [1, 2, 3, 4, 5]) {
+            const pick = V.createPick(seeded(seed * 101));
+            const { close, found, held } = V.OWN.her;
+            const heard = Array.from({ length: close.length * 6 }, () => pick(close));
+            for (let i = 0; i < heard.length; i += close.length) expect([...heard.slice(i, i + close.length)].sort()).toEqual([...close].sort());
+            expect(heard.some((one, i) => one === heard[i - 1])).toBe(false);
+            const both = Array.from({ length: 60 }, (_, i) => pick(i % 2 ? found : held));
+            expect(both.some((one, i) => one === both[i - 1])).toBe(false);
+        }
+    });
+
+    test('WHAT A LIGHT IS ANSWERED WITH: a loud one close, one at a time however the light is waved about, and only a quiet one far off', () => {
+        const never = () => ({ her: -Infinity, smile: -Infinity, blind: -Infinity });
+        const voices = { ...NIGHTMARE_CONFIG.sound.voices, ...V.VOICES };
+        const loudOf = (list) => list.filter(({ voice }) => voices[voice].loud).map(({ voice }) => voice);
+        let answer = null;
+        for (let seed = 1; seed <= 20; seed++) {
+            answer = V.createAnswer(V.createPick(seeded(seed * 101)), never());
+            // Ten finds of her, four seconds apart, which is what a walk is.
+            const walked = Array.from({ length: 10 }, (_, i) => loudOf(answer('her', 2, i * 4))).flat();
+            expect(walked).toHaveLength(10);
+            expect(new Set(walked.slice(0, 4)).size).toBe(4);
+            // (There is a quiet one between any two of them.)
+            expect(walked.some((one, i) => one === walked[i - 1])).toBe(false);
+        }
+        // Waved over her five times a second for two seconds.
+        answer = V.createAnswer(V.createPick(seeded(5)), never());
+        const waved = Array.from({ length: 10 }, (_, i) => answer('her', 2, i * 0.2)).flat();
+        expect(loudOf(waved)).toHaveLength(1);
+        expect(loudOf(answer('her', 2, 2.1))).toHaveLength(1);
+        // Far off, she only says so.
+        answer = V.createAnswer(V.createPick(seeded(5)), never());
+        const far = answer('her', 9, 0);
+        expect(far).toHaveLength(1);
+        expect(loudOf(far)).toEqual([]);
+        expect(answer('her', 9, 1)).toEqual([]);
+        expect(answer('her', 9, 2)).toHaveLength(1);
     });
 
     test('the fire is where it is from the visitor, however they are listening, and is only moved when it has moved', async () => {

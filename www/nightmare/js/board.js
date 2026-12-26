@@ -84,11 +84,10 @@ export const PLACED = Object.freeze([
 ]);
 
 /** The walk's own (walkvoices.js, 2026-12-24), on the board at
- *  `?board`: each where a light finds one of them, the three loud ones
- *  last. */
+ *  `?board`: each where a light finds one of them, the loud ones last. */
 export const WALKED = Object.freeze([
     ...['gasp', 'moan', 'sob', 'whisper', 'giggle', 'hum', 'slurp', 'croak', 'rasp', 'sniff', 'throat', 'teeth'].map((voice) => ({ voice, ranges: [12, 7, 4], height: 1.5 })),
-    ...['wail', 'cackle', 'bellow'].map((voice) => ({ voice, ranges: [4.5, 3, 1.5], height: 1.5 })),
+    ...['wail', 'howl', 'drawn', 'broken', 'cackle', 'squeal', 'mimic', 'bellow', 'retch'].map((voice) => ({ voice, ranges: [4.5, 3, 1.5], height: 1.5 })),
     // And the visitor's own step (footfall.js), a different one each press:
     // the one the walk has, and the two it could have.
     { voice: 'mine', ranges: [0], height: 0 },

@@ -89,13 +89,26 @@ describe('what they do with it', () => {
     });
 
     test('A SCREAM IS ROUGH: thirty to a hundred and fifty flutters a second in every loud one, and none in a hum', () => {
-        for (const name of ['wail', 'cackle', 'bellow']) {
-            expect(VOICES[name].loud).toBe(true);
+        const loud = Object.keys(VOICES).filter((name) => VOICES[name].loud);
+        expect(loud).toHaveLength(9);
+        for (const name of loud) {
             expect(CRIES[name].rough[0]).toBeGreaterThan(30);
             expect(CRIES[name].rough[0]).toBeLessThan(150);
             expect(CRIES[name].rough[1]).toBeGreaterThan(0.4);
         }
         expect(CRIES.hum.rough).toBeUndefined();
+    });
+
+    test('NO TWO LOUD ONES OF ANYBODY\'S ARE THE SAME SCREAM (Steve, 2026-12-25: "the same shriek whenever I shine the light"): each goes up and down its own way', () => {
+        // Where the voice is, a tenth of the way at a time, as the ear has it.
+        const shape = ({ pitch, long }) => Array.from({ length: 11 }, (_, i) => Math.log2(VB.curveAt(pitch, long * i / 10)));
+        for (const { close } of Object.values(OWN)) for (const a of close) for (const b of close) {
+            if (a >= b) continue;
+            const [one, other] = [shape(CRIES[a]), shape(CRIES[b])];
+            const apart = one.reduce((sum, v, i) => sum + Math.abs(v - other[i]), 0) / one.length;
+            // Three notes of the scale, all the way along.
+            expect([a, b, apart > 0.25]).toEqual([a, b, true]);
+        }
     });
 
     test('each of them is heard in its own voice, and in more than one', () => {

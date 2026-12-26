@@ -41,7 +41,7 @@ import { createWalk, stepWalk, walkRules, gapOf, nearestOf, dreadOf, lookAway, i
 import { bearingOf } from './woods.min.js';
 import { createWalkView } from './walkview.min.js';
 import { createTreeCull } from './walktrees.min.js';
-import { OWN, createPick } from './walkvoices.min.js';
+import { OWN, createAnswer, createPick } from './walkvoices.min.js';
 import { cueOf, earOf, heartOf, nextPop } from './sound.min.js';
 import { keyBelongsElsewhere } from './look.min.js';
 import { screenSpot, fovFor, zoomedFov, aimCamera } from './stage.min.js';
@@ -356,6 +356,7 @@ export function installWalk({
     // What the light on each of them is answered with.
     const pick = createPick(rng);
     const spoke = { her: -Infinity, smile: -Infinity, blind: -Infinity };
+    const answer = createAnswer(pick, spoke);
     let nextAt = -Infinity;
     // When something stood in front of the fire, and when the last of them was
     // met there. How near the run came, and whose it was.
@@ -425,17 +426,6 @@ export function installWalk({
         return [x * k, y, z * k];
     }
 
-    /** A light has come onto one of them, and it is heard to know. */
-    function answer({ who, gap }, at) {
-        const own = OWN[who];
-        const close = gap < 5;
-        if (close) say(pick(own.close), at, { level: gap < 3 ? 1 : 0.6 });
-        if (!close && t - spoke[who] < 1.5) return;
-        spoke[who] = t;
-        // (A loud one is most of two seconds, and is let finish.)
-        say(pick(own.found), at, { after: close ? 1.6 : 0.12 });
-    }
-
     /** What the moment just gone sounded like. */
     function hear(events) {
         const C = WORDS.captions;
@@ -476,14 +466,15 @@ export function installWalk({
                 if (event.who === 'blind') teach('blind', 1.2);
                 break;
             case 'found':
-                answer(event, from(event.x, 1.5, event.z));
+                // A light has come onto one of them, and it is heard to know.
+                for (const { voice, ...how } of answer(event.who, event.gap, t)) say(voice, from(event.x, 1.5, event.z), how);
                 if (!event.shown) tape.note('found', event.who, event.gap, t);
                 if (!event.shown) teach(event.who, event.who === 'her' ? 2.5 : 0.4);
                 write(C.found[event.who], at, 1.6);
                 break;
             case 'heard':
                 say('throat', at, { level: 1.1, pitch: 1.22 });
-                if (!event.shown && event.gap < 6) say('sting', at, { level: 0.5 });
+                if (!event.shown && event.gap < 6) say(pick(OWN.blind.close), at, { level: 0.5 });
                 write(event.shown ? C.shown : C.heard, at);
                 if (!event.shown) tape.note('heard', 'blind', event.gap, t);
                 break;
