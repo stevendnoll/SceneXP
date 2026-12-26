@@ -386,6 +386,9 @@ test('A PHONE CAN DRAW IT, with two of them close, or all three at their heels: 
         Object.assign(walk.sky, sky);
         const eye = { x: walk.me.x, y: W.eye, z: walk.me.z };
         weather.update(walk, { eye });
+        // (It is raining, so there is no moon and no stars, and that is what
+        // the rain is drawn with.)
+        built.setCloud(walk.sky.cloud);
         nearCamp(air, eye, C);
         // (A stroke, where there is one, in the middle of the picture.)
         storm.reset();

@@ -33,18 +33,20 @@
  *
  * WHAT COMES UP BEHIND THEM, a step too many and a hand over the flashlight,
  * is follow.js (2026-12-25). THE WEATHER, which is worse with every lantern, is
- * walkweather.js, and she is in the lightning in strikes.js.
+ * walkweather.js, and she is in the lightning in strikes.js. AND THERE IS NEVER
+ * NOTHING: stir.js.
  */
 
 import { seeded, pointAt, standable, blocked, sightAt, bearingOf } from './woods.min.js';
 import { WALK, DEG, clamp, flat, moved, isLit, lightsOf, asideOf, lanternSpots } from './walkground.min.js';
 import { figureOf, isThere, gapOf, face, stand, putOut, stepHer, stepSmile, stepBlind } from './walkers.min.js';
 import { openingSpot, openOn, stepOpening, isTitle } from './opening.min.js';
-import { beginLast, stepLast, isRun, comeHome, stepEnd } from './homeward.min.js';
+import { beginLast, stepLast, isRun, comeHome, stepEnd, roomAt } from './homeward.min.js';
 import { echoOf, stepEcho, beginHand, stepHand, early } from './follow.min.js';
 import { skyOf, stepSky } from './walkweather.min.js';
 import { beginStorm, stepStorm } from './strikes.min.js';
 import { printsOf, stepPrints } from './tracks.min.js';
+import { stirOf, stepStir } from './stir.min.js';
 
 export * from './walkground.min.js';
 export * from './walkers.min.js';
@@ -103,6 +105,9 @@ export function createWalk(woods, C, { seed = 1, W = WALK, from = 0, opening = f
         // come (`stormy`). The visitor's own way on this leg, and whose feet
         // have been over it.
         sky: skyOf(from, W, seed), storm: null, stormy: storm, trail: [], prints: null,
+        // What there is when there is nothing else, and whether she is
+        // behind somebody who walked on from the first lantern.
+        stir: stirOf(), tail: false,
         // The way home, once all five are lit, and the end of it at the
         // fire. `over` is when there is nothing more to see.
         last: null, end: null, over: false
@@ -240,7 +245,9 @@ function light(walk) {
     walk.due = [...W.legs[walk.leg].figures];
     walk.heard = null;
     walk.visit = false;
+    walk.tail = false;
     Object.assign(walk.echo, { walked: 0, left: null });
+    Object.assign(walk.stir, { quiet: 0, going: null, dashed: false });
     if (!walk.lantern) {
         beginLast(walk);
         walk.prints = { list: printsOf(walk), found: false };
@@ -275,9 +282,30 @@ function gutter(walk, figure) {
     walk.events.push({ type: 'gutter', x: show.by.x, z: show.by.z, who: figure ? figure.who : null });
 }
 
+/** THEY HAVE WALKED ON, AND NOT LOOKED ROUND. The lantern behind them goes
+ *  down, and she has left it. (She stood there until 2026-12-25, for fourteen
+ *  seconds, with nobody else let come: which was all of the way to the second
+ *  lantern, and nothing on it.) Returns whether there was room for her. */
+function comeAfter(walk, show) {
+    const { me, W, falter, figures: { her } } = walk;
+    const F = W.follows;
+    if (!walk.ready('her')) return false;
+    const lights = lightsOf(walk, W.her.clear);
+    const at = rounds(F.round, F.off).map((one) => roomAt(walk, me.yaw + Math.PI, [one])).find((spot) => spot && !lights.some((light) => flat(spot, light) < light.radius));
+    if (!at) return false;
+    show.by.dip = 0.55;
+    walk.events.push({ type: 'gutter', x: show.by.x, z: show.by.z, who: null });
+    stand(walk, her, at, 'coming');
+    Object.assign(her, { darkFor: 0, look: 1, seen: 0 });
+    // (Only visiting: a light that fails on her is the last of her.)
+    Object.assign(walk, { visit: true, tail: true });
+    Object.assign(falter, { next: null, warned: false, used: Math.min(falter.used, W.falter.times - 1) });
+    return true;
+}
+
 const SHOWS = {
     /** SHE IS STANDING BEHIND WHOEVER LIT IT, until she has been seen and
-     *  looked away from. */
+     *  looked away from. Or she comes after them. */
     her(walk, show, dt) {
         const { her } = walk.figures;
         if (show.part === 0) {
@@ -292,7 +320,9 @@ const SHOWS = {
             if (lit && !her.lit) walk.events.push({ type: 'found', who: 'her', gap: gapOf(walk, her), first: false, x: her.x, z: her.z, shown: true });
             her.lit = lit;
             if (asideOf(walk, her) < 28 * DEG) show.met += dt;
-            if ((show.met > 0.5 && asideOf(walk, her) > 55 * DEG) || show.time > 14) gutter(walk, her);
+            const F = walk.W.follows;
+            if (show.met < 0.5 && flat(walk.me, show.by) > F.from && comeAfter(walk, show)) return true;
+            if ((show.met > 0.5 && asideOf(walk, her) > 55 * DEG) || show.time > F.waits) gutter(walk, her);
             return false;
         }
         return leave(walk, show, her);
@@ -316,7 +346,7 @@ const SHOWS = {
         }
         smile.lit = true;
         if (asideOf(walk, smile) < 32 * DEG) show.met += dt;
-        if (show.part === 1 && (show.met > 1.1 || show.time > 6)) {
+        if (show.part === 1 && (show.met > 1.1 || show.time > 4)) {
             show.by.dip = 0.5;
             show.part = 2;
             walk.events.push({ type: 'gutter', x: show.by.x, z: show.by.z, who: null });
@@ -365,7 +395,7 @@ const SHOWS = {
                 show.part = 2;
                 walk.events.push({ type: 'listen', who: 'blind', x: blind.x, z: blind.z, gap: gapOf(walk, blind) });
             } else if (flat(blind, show.by) > W.lantern.circle - 0.8 && show.time > 2.5) gutter(walk, blind);
-            else if (show.time > 13) gutter(walk, blind);
+            else if (show.time > 9) gutter(walk, blind);
         } else if (show.part === 2) {
             show.left -= dt;
             if (show.left <= 0) gutter(walk, blind);
@@ -403,6 +433,9 @@ const ENTRANCES = Object.freeze({ hand: { left: 'handy', begin: beginHand }, sto
 function stepArrivals(walk) {
     if (walk.show) return;
     const { figures, W, due, me } = walk;
+    // (One at a time, until this stretch's own has been met.)
+    if (walk.tail && isThere(figures.her)) return;
+    walk.tail = false;
     const gone = flat(me, walk.legFrom);
     const left = flat(me, walk.goal);
     // One left behind comes again, ahead.
@@ -496,8 +529,10 @@ export function lookAway(walk) {
  *   echo            one footstep too many, and `who` made it, or null
  *   hand, finger, covered   hers, over the flashlight, a finger at a time,
  *                   and the `relit` after it has `hand`
- *   gust, calm      the wind gets up (`alone` if nobody is about), and dies
- *   rain, dry       it begins, and stops dead, for her `breath` or not
+ *   gust, calm      the wind gets up (`alone` if nobody is about), and it all
+ *                   stops dead, for her `breath` or not
+ *   rain, dry       it rains (`again`, or `heavy`), and it is over
+ *   snap, pace, dash, stood   when there is nothing else (stir.js)
  *   stroke, seen    lightning, and her in it (or not, if not `there`)
  *   prints          the flashlight has found the bare feet
  *   blocked         something is in front of the fire, and `dead` the
@@ -550,13 +585,14 @@ export function stepWalk(walk, view, input, dt) {
         if (walk.phase === 'walking' && !lit && (her.mode === 'waiting' || her.mode === 'coming')) stepHer(walk, part);
         if (walk.phase === 'walking' && smile.mode === 'coming') stepSmile(walk, part);
         if (walk.phase === 'walking' && blind.mode === 'coming') stepBlind(walk, part);
-        if (walk.phase === 'walking' && !walk.show && !walk.last && !walk.hand && !walk.storm && walk.sky.falls !== 'on') stepEcho(walk, Math.hypot(input.forward || 0, input.side || 0) > 0.1, part);
+        if (walk.phase === 'walking' && !walk.show && !walk.last && !walk.hand && !walk.storm && !(walk.sky.falls === 'on' && walk.sky.heavy)) stepEcho(walk, Math.hypot(input.forward || 0, input.side || 0) > 0.1, part);
         if (walk.phase === 'walking' && !walk.lantern && flat(walk.me, walk.C.fire.at) < walk.W.home) {
             walk.phase = 'home';
             comeHome(walk);
             walk.events.push({ type: 'home' });
         }
         stepPrints(walk);
+        if (walk.phase === 'walking') stepStir(walk, input, part);
         // (Last, for it to know whether she has drawn her breath.)
         stepSky(walk, input, part);
     }

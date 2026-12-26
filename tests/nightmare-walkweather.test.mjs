@@ -17,7 +17,7 @@ globalThis.THREE = THREE;
 const { NIGHTMARE_CONFIG } = await import('../www/nightmare/js/config.js');
 const K = await import('../www/nightmare/js/walk.js');
 const { closing, isInPicture, strike } = await import('../www/nightmare/js/walkweather.js');
-const { createWalkAir, mistAt, partedAt, footShape, AIR } = await import('../www/nightmare/js/walkair.js');
+const { createWalkAir, mistAt, partedAt, troddenAt, footShape, AIR } = await import('../www/nightmare/js/walkair.js');
 const { buildWoods, standable, blocked } = await import('../www/nightmare/js/woods.js');
 
 const C = K.walkRules(NIGHTMARE_CONFIG);
@@ -56,31 +56,56 @@ function stroll({ seed = 1, from = 4, storm = true, only = null, most = 60, see 
 }
 const seeds = [1, 2, 3, 4, 5, 6];
 
-describe('each stretch has weather of its own', () => {
-    test('IT BUILDS, A LANTERN AT A TIME, and the first of it is as it always was', () => {
+describe('IT RAINS THE WHOLE WAY OUT (Steve, 2026-12-25: "the rain falling and leaves blowing the whole time")', () => {
+    test('AND IS WORSE WITH EVERY LANTERN, until the last of them, and then it is over', () => {
         const legs = W.sky.legs;
         expect(legs).toHaveLength(6);
-        expect(legs[0]).toEqual({ wind: 0.32, leaves: 0, mist: 0, cloud: 0 });
-        expect(legs.map(({ leaves }) => leaves > 0)).toEqual([false, true, true, true, true, false]);
-        expect(legs.map(({ mist }) => mist > 0)).toEqual([false, false, true, true, false, false]);
+        const out = legs.slice(0, 5);
+        for (let i = 0; i < 5; i++) {
+            expect(out[i].leaves).toBeGreaterThan(0.5);
+            expect(out[i].mist).toBeGreaterThan(0.5);
+            expect(out[i].cloud).toBe(1);
+            if (i) expect(out[i].rain).toBeGreaterThan(out[i - 1].rain);
+        }
         expect(legs.map(({ strokes }) => Boolean(strokes))).toEqual([false, false, false, true, true, false]);
-        expect(legs.map(({ rain }) => Boolean(rain))).toEqual([false, false, false, false, true, false]);
+        expect(legs.map(({ pours }) => Boolean(pours))).toEqual([false, false, false, false, true, false]);
         // (AND THE WAY HOME IS THE QUIETEST OF THEM.)
+        expect(legs[5]).toMatchObject({ rain: 0, leaves: 0 });
         expect(Math.min(...legs.map(({ wind }) => wind))).toBe(legs[5].wind);
     });
 
-    test('there is none before the first lantern, and one stretch turns into the next slowly', () => {
-        const heard = [];
-        const walk = stroll({ from: 0, only: [], see: ({ type }) => heard.push(type) });
-        for (const type of ['gust', 'calm', 'rain', 'stroke']) expect(heard).not.toContain(type);
-        expect(walk.leg).toBe(1);
-        expect(walk.sky.leaves).toBeLessThan(0.1);
-        for (let t = 0; t < 10; t += DT) K.stepWalk(walk, { yaw: 0, pitch: 0 }, {}, DT);
-        expect(walk.sky.leaves).toBeGreaterThan(0.9);
+    test('from the first moment, for most of every stretch, and said the once', () => {
+        for (const from of [0, 1, 2, 3, 4]) {
+            let [wet, all, first] = [0, 0, 0];
+            for (const seed of [1, 2, 3]) stroll({
+                seed, from, most: 40,
+                see: (event) => { if (event.type === 'rain' && !event.again && !event.heavy) first += 1; },
+                each: (walk) => { all += 1; if (walk.sky.rain > 0.05) wet += 1; }
+            });
+            expect(`${from} ${wet / all > 0.5}`).toBe(`${from} true`);
+            expect(first).toBe(from === 4 ? 0 : 3);
+        }
+        expect(K.createWalk(woods, C, { seed: 1 }).sky.rain).toBeGreaterThan(0.2);
+    }, 60000);
+
+    test('A STEP CAN BE HEARD IN IT from as far as it goes on for, on every stretch but the downpour', async () => {
+        const { HEAVY } = await import('../www/nightmare/js/weathervoices.js');
+        for (const leg of W.sky.legs.slice(0, 4)) {
+            const most = leg.rain * (W.sky.rain.swell[0] + W.sky.rain.swell[1]);
+            // (A sound is as loud as it is near. In the whole of the rain a
+            // step is under it from `hides` meters off.)
+            expect(HEAVY.hides / most).toBeGreaterThan(5);
+        }
+    });
+
+    test('IT GOES UP AND DOWN WITH THE WIND, so that nobody stops hearing it', () => {
+        const levels = [];
+        stroll({ seed: 2, from: 1, only: [], each: ({ sky }) => { if (sky.calm === 0 && sky.wet === 1) levels.push(sky.rain); } });
+        expect(Math.max(...levels) / Math.min(...levels)).toBeGreaterThan(1.3);
     });
 });
 
-describe('THE WIND STOPS BECAUSE SOMETHING IS CLOSE', () => {
+describe('IT ALL STOPS BECAUSE SOMETHING IS CLOSE', () => {
     test('never for nothing, and it is blowing first', () => {
         let calms = 0;
         for (const seed of seeds) for (const from of [1, 2, 3]) {
@@ -90,7 +115,8 @@ describe('THE WIND STOPS BECAUSE SOMETHING IS CLOSE', () => {
                 see: (event, walk) => {
                     if (event.type !== 'calm') return;
                     calms += 1;
-                    expect(closing(walk)).toBeLessThanOrEqual(W.sky.calm.near);
+                    if (!event.breath) expect(closing(walk)).toBeLessThanOrEqual(W.sky.calm.near);
+                    expect(walk.sky.rain).toBe(0);
                     last = walk.time;
                 },
                 each: (walk) => {
@@ -99,6 +125,7 @@ describe('THE WIND STOPS BECAUSE SOMETHING IS CLOSE', () => {
                     if (last !== null && walk.sky.calm > 0 && walk.time - last > 0.5) {
                         expect(walk.sky.wind).toBeLessThan(0.02);
                         expect(walk.sky.gust).toBeLessThan(0.02);
+                        expect(walk.sky.rain).toBe(0);
                     }
                 }
             });
@@ -139,33 +166,64 @@ describe('THE WIND STOPS BECAUSE SOMETHING IS CLOSE', () => {
     });
 });
 
-describe('THE RAIN STOPS DEAD', () => {
-    test('for her breath, the same moment, or for the lantern: it never covers what is to be listened to', () => {
-        const ends = [];
-        for (const seed of [...seeds, 7, 8]) stroll({
-            seed,
+describe('AND HER BREATH IS NEVER UNDER IT', () => {
+    test('on any stretch: it is the one warning she gives', () => {
+        let breaths = 0;
+        for (const from of [0, 2, 4]) for (const seed of seeds) stroll({
+            seed, from,
             see: (event, walk) => {
-                if (event.type === 'breath' && event.who === 'her') expect(walk.sky.rain).toBe(0);
-                if (event.type === 'dry') ends.push(event.breath ? 'breath' : walk.leg === 5 ? 'lantern' : 'time');
+                if (event.type !== 'breath' || event.who !== 'her') return;
+                breaths += 1;
+                expect(walk.sky.rain).toBe(0);
+                // And not until she has had time to finish it.
+                expect(walk.sky.calm).toBeGreaterThan(W.her.breath);
             }
         });
-        expect(ends.length).toBeGreaterThanOrEqual(6);
-        expect(ends).toContain('breath');
-        expect(ends).not.toContain('time');
+        expect(breaths).toBeGreaterThan(10);
     }, 60000);
 
-    test('and never goes on for ever, with nobody there', () => {
-        const walk = K.createWalk(woods, C, { seed: 1, from: 4, storm: false });
+    test('IN THE DOWNPOUR IT STOPS FOR NOTHING ELSE', () => {
+        let near = 0;
+        for (const seed of seeds) stroll({
+            seed,
+            see: (event) => { if (event.type === 'calm') expect(event.breath).toBe(true); },
+            each: (walk) => { if (closing(walk) < 5 && walk.sky.rain > 0.5) near += 1; }
+        });
+        expect(near).toBeGreaterThan(20);
+    }, 60000);
+
+    test('it comes back when they are let go of, a little at a time, and not at once', () => {
+        const walk = K.createWalk(woods, C, { seed: 3, from: 1 });
         walk.due = [];
-        walk.legFrom = { x: walk.me.x + 5, z: walk.me.z };
-        let dry = null;
-        for (let t = 0; t < 60 && dry === null; t += DT) if (K.stepWalk(walk, { yaw: 0, pitch: 0 }, {}, DT).some(({ type }) => type === 'dry')) dry = t;
-        expect(dry).toBeGreaterThan(W.sky.rain.most - 1);
-        expect(dry).toBeLessThan(W.sky.rain.most + 1);
-        // THERE IS NO WIND AFTER IT, and it does not start again.
-        expect(walk.sky.air).toBe(0);
-        for (let t = 0; t < 20; t += DT) expect(K.stepWalk(walk, { yaw: 0, pitch: 0 }, {}, DT).map(({ type }) => type)).not.toContain('rain');
+        const { me } = walk;
+        const go = (seconds) => { const all = []; for (let t = 0; t < seconds; t += DT) all.push(...K.stepWalk(walk, { yaw: me.yaw, pitch: 0 }, {}, DT)); return all; };
+        go(1);
+        K.stand(walk, walk.figures.blind, { x: me.x, z: me.z + 4 }, 'coming');
+        Object.assign(walk.figures.blind, { mind: 'listen', left: 99 });
+        expect(go(0.1).map(({ type }) => type)).toContain('calm');
+        expect(walk.sky).toMatchObject({ rain: 0, falls: 'held' });
+        Object.assign(walk.figures.blind, { mode: 'away' });
+        const events = go(2);
+        expect(events.find(({ type }) => type === 'rain')).toMatchObject({ again: true });
+        expect(walk.sky.rain).toBeGreaterThan(0);
+        const some = walk.sky.wet;
+        expect(some).toBeLessThan(0.8);
+        go(3);
+        expect(walk.sky.wet).toBe(1);
     });
+
+    test('AT THE FIFTH LANTERN IT IS OVER, that moment, and does not start again', () => {
+        const heard = [];
+        // (With nobody on the way, or whoever never turns round is caught.)
+        const walk = stroll({ seed: 5, from: 4, most: 90, storm: false, only: [], see: ({ type }) => heard.push(type) });
+        expect(walk.leg).toBe(5);
+        for (let t = 0; t < 8; t += DT) {
+            heard.push(...K.stepWalk(walk, { yaw: 0, pitch: 0 }, {}, DT).map(({ type }) => type));
+            expect(walk.sky.rain).toBe(0);
+        }
+        expect(heard.filter((type) => type === 'dry')).toHaveLength(1);
+        expect(heard.slice(heard.indexOf('dry'))).not.toContain('rain');
+    }, 60000);
 });
 
 describe('SHE IS IN THE LIGHTNING', () => {
@@ -303,9 +361,9 @@ describe('drawn', () => {
         .filter((i) => color.getX(i) + color.getY(i) + color.getZ(i) > 0.002)
         .map((i) => ({ x: position.getX(i), y: position.getY(i), z: position.getZ(i), bright: color.getX(i) + color.getY(i) + color.getZ(i) }));
 
-    test('NOTHING OF IT IS THERE ON A STILL NIGHT', () => {
+    test('NOTHING OF IT IS THERE ON A STILL NIGHT, if there were one', () => {
         const air = build();
-        const walk = worldAt(0);
+        const walk = worldAt(0, { leaves: 0, rain: 0, mist: 0 });
         air.update(walk, { eye: eyeOf(walk) });
         for (const key of ['leaves', 'rain', 'splashes', 'mist', 'prints']) expect(`${key} ${air[key].visible}`).toBe(`${key} false`);
     });
@@ -325,9 +383,19 @@ describe('drawn', () => {
         const seen = lit(air.mist);
         expect(seen.length).toBeGreaterThan(20);
         for (const one of seen) expect(Math.abs(wrap(toward(dark.me, one) - dark.me.yaw))).toBeLessThan(C.torch.angle + 0.35);
-        // IT IS KNEE HIGH, and never bright enough to hide anybody.
-        expect(Math.max(...seen.map(({ y }) => y))).toBeLessThan(1.2);
-        expect(Math.max(...seen.map(({ bright }) => bright))).toBeLessThan(0.35);
+        // IT IS AS HIGH AS A WAIST, or a shoulder where it is thick, and there
+        // is always a face over it. Nor is there enough of it anywhere, one
+        // bank behind another, to hide anybody: it was, at first, a white
+        // wall with the smile in it.
+        expect(Math.max(...seen.map(({ y }) => y))).toBeGreaterThan(0.8);
+        expect(Math.max(...seen.map(({ y }) => y))).toBeLessThan(1.45);
+        const { rows, across, heights } = AIR.mist;
+        const { color } = air.mist.geometry.attributes;
+        for (let c = 0; c < across; c++) for (let h = 0; h < heights.length; h++) {
+            let through = 0;
+            for (let r = 0; r < rows; r++) through += color.getY((r * across + c) * heights.length + h);
+            expect(through).toBeLessThan(0.4);
+        }
         // And in a flash it is everywhere.
         dark.sky.flash = 1;
         air.update(dark, { eye: eyeOf(dark) });
@@ -340,10 +408,14 @@ describe('drawn', () => {
         expect(partedAt(0, 0, wake, 14, 7)).toBeGreaterThan(0.15);
         expect(partedAt(0, 0, wake, 17, 7)).toBe(1);
         expect(partedAt(3, 0, wake, 10, 7)).toBe(1);
-        // (There is some of it everywhere, for a way through it to be seen.)
+        // (There is some of it everywhere, for a way through it to be seen, and
+        // a good deal more in some places than others.)
+        const banks = Array.from({ length: 400 }, (_, i) => mistAt((i % 20) * 0.9, Math.floor(i / 20) * 0.9, 5));
+        expect(banks.filter((thick) => thick > 0.75).length).toBeGreaterThan(40);
+        expect(banks.filter((thick) => thick < 0.3).length).toBeGreaterThan(40);
         for (let i = 0; i < 300; i++) {
             const thick = mistAt(i * 0.37, i * -0.61, i);
-            expect(thick).toBeGreaterThan(0.2);
+            expect(thick).toBeGreaterThan(0.12);
             expect(thick).toBeLessThanOrEqual(1);
         }
     });
@@ -351,6 +423,9 @@ describe('drawn', () => {
     test('something walking leaves its way in the mist, and the way is as old as the walking', () => {
         const walk = K.createWalk(woods, C, { seed: 1, from: 3 });
         walk.due = [];
+        // (And nobody in the lightning.)
+        walk.stir.stood = 1;
+        walk.W = { ...walk.W, stir: { ...walk.W.stir, often: 0 } };
         const { blind } = walk.figures;
         K.stand(walk, blind, { x: walk.me.x + 5, z: walk.me.z }, 'coming');
         for (let t = 0; t < 3; t += DT) {
@@ -427,6 +502,29 @@ describe('drawn', () => {
         Object.assign(walk.me, { yaw: toward(walk.me, list[Math.floor(list.length * 0.6)]) });
         air.update(walk, { eye: eyeOf(walk) });
         expect(brightest()).toBeGreaterThan(0.6);
+    });
+
+    test('AND THERE IS A WAY THROUGH THE MIST WHERE THEY WENT, with all of them in it', () => {
+        const { list } = K.createWalk(woods, C, { seed: 1, from: 5 }).prints;
+        for (const one of list) expect(troddenAt(one.x, one.z, list)).toBe(0);
+        const { x, z, yaw } = list[Math.floor(list.length / 2)];
+        const beside = (off) => troddenAt(x + Math.cos(yaw) * off, z + Math.sin(yaw) * off, list);
+        expect(beside(2.2)).toBe(1);
+        expect(beside(0.9)).toBeLessThan(0.6);
+        // AND IT IS DRAWN SO: the same mist from the same place, and none of
+        // it over a print.
+        const air = build();
+        const home = worldAt(5, { mist: 1, clock: 30 });
+        const [first] = home.prints.list;
+        Object.assign(home.me, { x: first.x, z: first.z, yaw: first.yaw });
+        const over = () => {
+            home.sky.flash = 1;
+            air.update(home, { eye: eyeOf(home) });
+            return lit(air.mist).filter((point) => list.some((print) => flat(print, point) < 0.4)).length;
+        };
+        expect(over()).toBe(0);
+        home.prints = null;
+        expect(over()).toBeGreaterThan(10);
     });
 
     test('a foot has a heel, an arch on the inside, and five toes, and can be seen from above on either foot', () => {

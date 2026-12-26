@@ -878,7 +878,7 @@ describe('main.js, booted without a browser', () => {
         const { press, walk } = await bootWalk({ search: '?seed=2&opening=off&lanterns=4' });
         // (Nobody is flashed at who was not told.)
         press(BEGIN);
-        expect(walk()).toMatchObject({ leg: 4, lightning: null, sky: { falls: 'none', rain: 0 } });
+        expect(walk()).toMatchObject({ leg: 4, lightning: null, sky: { falls: 'none' } });
         key('keydown', 'KeyW');
         const [captions, told, flashes] = [new Set(), [], []];
         const on = (done, most = 400) => {
@@ -910,10 +910,11 @@ describe('main.js, booted without a browser', () => {
         expect(Math.max(...flashes)).toBeLessThanOrEqual(1);
         // (A long way off, and then overhead, twice.)
         expect(walk().said.filter((voice) => ['thunder', 'clap'].includes(voice)).slice(0, 3)).toEqual(['thunder', 'clap', 'clap']);
-        // THE RAIN IS NEVER OVER HER BREATH, and stopping is not written
-        // where her breath is.
-        on(() => walk().sky.falls === 'over' || walk().leg === 5 || walk().phase !== 'playing', 900);
-        if (walk().caption === 'The rain stops') expect(captions).not.toContain('Breathing, behind you');
+        // THE RAIN IS NEVER OVER HER BREATH, and that it has stopped is not
+        // written where her breath is.
+        captions.clear();
+        on(() => walk().sky.falls !== 'on' || walk().leg === 5 || walk().phase !== 'playing', 900);
+        if (walk().sky.falls === 'held') expect(walk()).toMatchObject({ caption: 'Breathing, behind you', sky: { rain: 0 } });
         key('keyup', 'KeyW');
     }, 90000);
 
@@ -923,7 +924,7 @@ describe('main.js, booted without a browser', () => {
         const captions = new Set();
         let gusts = 0;
         // (Standing about, with nobody near: the wind is all there is.)
-        const leaves = () => [...captions].some((words) => words.startsWith('Dry leaves'));
+        const leaves = () => [...captions].some((words) => words.startsWith('Blowing leaves'));
         // (Only some gusts have any go by, so there is time for a dozen.)
         for (let i = 0; i < 3600 && !(leaves() && gusts > 0.5); i++) {
             tick(1, 1 / 30);
@@ -936,25 +937,31 @@ describe('main.js, booted without a browser', () => {
         expect(walk().said).toContain('skitter');
         expect(walk().sky.leaves).toBeGreaterThan(0.5);
         // It has not stopped, for nobody is near.
-        expect(captions).not.toContain('The wind stops');
+        expect(captions).not.toContain('The rain stops');
         expect(walk().sky.calm).toBe(0);
     }, 90000);
 
-    test('THE WIND STOPS, ON THE PAGE (2026-12-25), as something is left behind them in the dark, and it is written down', async () => {
+    test('THE RAIN STOPS, ON THE PAGE (2026-12-25), as something is left behind them in the dark, and it is written down, and so is its coming back', async () => {
         const { press, walk } = await bootWalk({ search: '?seed=1&opening=off&lanterns=1' });
         press(BEGIN);
         key('keydown', 'KeyW');
         for (let i = 0; i < 300 && !walk().sky.calm; i++) tick(1, 1 / 30);
         expect(walk()).toMatchObject({ phase: 'playing', figures: { smile: 'coming' } });
         expect(walk().sky.calm).toBeGreaterThan(0);
+        expect(walk().sky.rain).toBe(0);
         // WHAT IT STOPPED FOR IS WRITTEN ALREADY, and matters more. It has
-        // its turn after that, with the wind still gone.
+        // its turn after that, with the rain still gone.
         expect(walk().caption).toMatch(/^It is closer/);
-        for (let i = 0; i < 90 && walk().caption !== 'The wind stops'; i++) tick(1, 1 / 30);
-        expect(walk().caption).toBe('The wind stops');
+        for (let i = 0; i < 90 && walk().caption !== 'The rain stops'; i++) tick(1, 1 / 30);
+        expect(walk().caption).toBe('The rain stops');
         expect(walk().sky.calm).toBeGreaterThan(0);
         tick(9, 1 / 30);
+        expect(walk().sky).toMatchObject({ rain: 0, falls: 'held' });
         expect(walk().sky.wind).toBeLessThan(0.05);
+        // What is left in the trees can be heard, with no rain over it.
+        expect(walk().said).toContain('drip');
+        for (let i = 0; i < 240 && walk().sky.falls !== 'on'; i++) tick(1, 1 / 30);
+        expect(walk().caption).toBe('It is raining again');
         key('keyup', 'KeyW');
     }, 60000);
 

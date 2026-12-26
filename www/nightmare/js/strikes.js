@@ -51,7 +51,7 @@ function inFront(walk, ranges) {
 export function beginStorm(walk) {
     const { sky, torch, falter, me, goal, W, figures: { blind, her } } = walk;
     const Q = W.storm;
-    if (walk.storm || sky.falls !== 'on' || sky.rainFor < Q.wet || !torch.on || falter.left > 0) return false;
+    if (walk.storm || sky.falls !== 'on' || sky.poured < Q.wet || walk.stir.going || !torch.on || falter.left > 0) return false;
     if (isThere(her) || !walk.ready('her') || flat(me, goal) < Q.room) return false;
     if (isThere(blind) && (gapOf(walk, blind) < Q.clear || blind.mind === 'hunt')) return false;
     if (!inFront(walk, Q.far) || !inFront(walk, Q.near)) return false;

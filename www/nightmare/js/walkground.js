@@ -162,22 +162,37 @@ export const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
  *            them, which is time to read it and to stop.
  *   sky      THE WEATHER (walkweather.js). `legs` is what each stretch has,
  *            and it comes on slowly (`ease`, a rate). `speed` is how fast a
- *            gust carries the air. The wind is `calm` when something not lit
+ *            gust carries the air. It is all `calm` when something not lit
  *            is `near`: a gust gets up at `rises`, and it is gone at a rate of
  *            `dies` for `lasts` seconds at the most, and not `again` for a
- *            while. The rain begins `after` so many meters, comes on in
- *            `rise`, and stops for her breath, or at `most`. `strokes` are how
+ *            while. The rain comes back in `rise`, is as hard as the stretch
+ *            has it by `ease` (a rate), and goes up and down with the gusts
+ *            (`swell`: with none, and what a whole one adds). Where it `pours`
+ *            it stops only for her breath. `strokes` are how
  *            long to the `first` of them and `every` other, how long one
  *            `waits` for somebody within `sees` to be in the picture, and how
  *            far off it is. She `holds` still in a flash as bright as that. A
  *            `wake` in the mist is a mark for `every` so many meters.
  *   storm    SHE IS IN THE LIGHTNING (strikes.js), which is how she comes on
- *            the fifth stretch, once it has been `wet` so many seconds, with
+ *            the fifth stretch, once it has poured for `wet` seconds, with
  *            `room` to the lantern and the other one `clear`. She is `far`,
  *            and then `near`, the first of these there is room at. `dark` is
  *            the wait before each flash, `distance` how far off each is,
  *            `shown` how long she stays after it, and `lit` how long the
  *            flashlight is back for in the middle of it.
+ *   follows  WHOEVER WALKS ON from the first lantern and does not turn round
+ *            (walk.js `SHOWS.her`): at `from` meters off it goes down, and she
+ *            is at their back, the first of `off` with room. She waits to be
+ *            looked at for `waits` seconds, and no longer.
+ *   stir     THERE IS NEVER NOTHING (stir.js). After `wait` seconds of it
+ *            something small happens. A snap is `round` so far from the view
+ *            and `off` so many meters, or whoever is out there within
+ *            `carries`. Somebody walks with them for `steps`, `beside` them
+ *            (how far round, how many meters) and `late` by so much. Feet go
+ *            `across` behind, so many of them (`feet`, one `every`). She
+ *            `stands` in the lightning at these, `margin` outside of the
+ *            beam, `often`, when a stroke has had nobody to show for `lets`
+ *            seconds. Not with anybody nearer than `clear`.
  *   prints   BARE FEET, on the way home (tracks.js): the last `trail` of the
  *            visitor's own steps, and then to `stops` meters from the fire.
  */
@@ -237,24 +252,30 @@ export const WALK = Object.freeze({
     },
     sky: {
         legs: [
-            { wind: 0.32, leaves: 0, mist: 0, cloud: 0 },
-            { wind: 0.55, leaves: 1, mist: 0, cloud: 0.3 },
-            { wind: 0.45, leaves: 0.8, mist: 0.8, cloud: 0.5 },
-            { wind: 0.5, leaves: 0.8, mist: 1, cloud: 0.85, strokes: true },
-            { wind: 0.7, leaves: 1, mist: 0, cloud: 1, strokes: true, rain: true },
-            { wind: 0.12, leaves: 0, mist: 0, cloud: 1 }
+            { wind: 0.4, leaves: 0.7, mist: 0.75, cloud: 1, rain: 0.3 },
+            { wind: 0.5, leaves: 0.85, mist: 0.85, cloud: 1, rain: 0.4 },
+            { wind: 0.5, leaves: 0.85, mist: 1, cloud: 1, rain: 0.5 },
+            { wind: 0.55, leaves: 0.9, mist: 1, cloud: 1, rain: 0.6, strokes: true },
+            { wind: 0.7, leaves: 1, mist: 0.7, cloud: 1, rain: 1, strokes: true, pours: true },
+            { wind: 0.12, leaves: 0, mist: 0.8, cloud: 0.5, rain: 0 }
         ],
         ease: 0.3, speed: 5.5,
         gusts: { lull: [1.5, 5], rise: [0.7, 1.4], hold: [0.8, 2.2], fall: [1.4, 2.6], peak: [0.6, 1] },
-        calm: { near: 6.5, rises: 10.5, rise: 0.8, holds: 3, dies: 11, back: 0.5, lasts: 5, least: 1.6, again: 9, sudden: 0.5 },
-        rain: { after: 0.6, rise: 1.1, most: 40, still: 6 },
+        calm: { near: 6.5, rises: 10.5, rise: 0.8, holds: 3, dies: 11, back: 0.7, lasts: 5, least: 1.4, again: 11, sudden: 0.5 },
+        rain: { ease: 1, rise: 2.2, swell: [0.8, 0.45], heavy: 0.85 },
         strokes: { first: [4, 6], every: [8, 13], waits: 5, sees: 26, distance: [420, 950], holds: 0.12 },
         wake: { every: 0.45, lasts: 7, within: 16, most: 24 }
     },
     storm: {
-        wet: 1.6, room: 13, clear: 5.5, give: 12, aside: [0, 0.07, -0.07, 0.14, -0.14, 0.21, -0.21, 0.28, -0.28],
+        wet: 1.9, room: 13, clear: 5.5, give: 12, aside: [0, 0.07, -0.07, 0.14, -0.14, 0.21, -0.21, 0.28, -0.28],
         far: [9.5, 9, 10.2, 8.5, 11, 8, 12], near: [4.4, 4.9, 4, 5.5, 3.6, 6.2], behind: [3.8, 4.3, 3.4, 4.9],
         dark: [0.6, 0.65, 1.3], distance: [300, 110, 60], shown: 0.5, most: 2.4, back: 0.3, lit: 1.5
+    },
+    follows: { from: 7, waits: 5.5, off: [4.6, 5.2, 4.1, 5.9], round: [1.1, -1.1, 0.85, -0.85, 1.35, -1.35, 0.5, -0.5, 0] },
+    stir: {
+        wait: [3.6, 5], carries: 14, clear: 7.5, round: [100 * DEG, 165 * DEG], off: [5, 8.5],
+        steps: [4, 7], beside: [128 * DEG, 4.6], late: 0.2, feet: 8, every: 0.15, across: [4.2, 5.5],
+        stands: [11, 10, 12.5, 9, 14, 8.3], margin: 4 * DEG, lets: 1.2, often: 0.65
     },
     prints: { trail: 14, stops: 15, stride: 0.6, wide: 0.1, most: 64, sees: 7 },
     // The fifth lantern: how long it burns, and then how long from one

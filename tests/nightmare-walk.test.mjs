@@ -11,7 +11,7 @@
  */
 const { NIGHTMARE_CONFIG } = await import('../www/nightmare/js/config.js');
 const K = await import('../www/nightmare/js/walk.js');
-const { buildWoods, standable, blocked, seeded } = await import('../www/nightmare/js/woods.js');
+const { buildWoods, standable, blocked, seeded, pointAt } = await import('../www/nightmare/js/woods.js');
 const { beamAt, circleOf } = await import('../www/nightmare/js/light.js');
 const V = await import('../www/nightmare/js/walkvoices.js');
 
@@ -356,7 +356,9 @@ describe('THE SMILE MOVES ONLY IN THE LIGHT', () => {
             const events = run(walk, 20);
             expect(smile.lit).toBe(false);
             expect(placeOf(smile)).toEqual(at);
-            expect(events).toEqual([]);
+            // (There is weather, and there are other things in the woods. None
+            // of what is heard is this one, or from where it is.)
+            expect(events.filter((event) => event.who === 'smile' || (event.x !== undefined && event.type !== 'mine' && flat(event, smile) < 0.5))).toEqual([]);
         }
     });
 
@@ -792,6 +794,40 @@ describe('a lantern', () => {
         const types = typesOf(run(walk, 1.2, {}, { yaw: yaw + 2.5, pitch: 0 }));
         expect(types.indexOf('gutter')).toBeGreaterThanOrEqual(0);
         expect(types.indexOf('fled')).toBeGreaterThan(types.indexOf('gutter'));
+    });
+
+    test('AND WHOEVER WALKS ON FROM IT WITHOUT TURNING ROUND HAS HER AT THEIR BACK, and nobody else until she is gone', () => {
+        // (She stood by the lantern for fourteen seconds, until 2026-12-25,
+        // with nobody else let come: all the way to the second, and nothing.)
+        for (const seed of [1, 2, 3]) {
+            const walk = K.createWalk(woods, C, { seed, from: 0, storm: false, hand: false });
+            const spot = walk.lanterns[0];
+            const away = pointAt(toward(C.fire.at, spot), 1.2);
+            Object.assign(walk.me, { x: spot.x - away.x, z: spot.z - away.z });
+            walk.due = [];
+            run(walk, 4.4, { act: true }, { yaw: toward(walk.me, spot), pitch: 0 });
+            expect(walk).toMatchObject({ leg: 1, show: { what: 'her' } });
+            const events = [];
+            let came = null;
+            for (let t = 0; t < 9 && !came; t += DT) {
+                const now = K.stepWalk(walk, { yaw: toward(walk.me, walk.goal), pitch: 0 }, { forward: 1 }, DT);
+                events.push(...now.map(({ type }) => type));
+                if (walk.tail) came = { t, gap: flat(walk.her, walk.me) };
+            }
+            expect(came).not.toBe(null);
+            expect(events).toContain('gutter');
+            expect(walk).toMatchObject({ show: null, visit: true, her: { mode: 'coming' } });
+            // Behind them, near, out of the lantern's light, and not on top of them.
+            expect(K.asideOf(walk, walk.her)).toBeGreaterThan(Math.PI / 4);
+            expect(came.gap).toBeGreaterThan(3.8);
+            expect(came.gap).toBeLessThan(6.2);
+            expect(flat(walk.her, spot)).toBeGreaterThan(W.lantern.circle);
+            // THE SMILE WAITS ITS TURN.
+            for (let t = 0; t < 4 && walk.phase === 'walking' && walk.tail; t += DT) {
+                K.stepWalk(walk, { yaw: toward(walk.me, walk.goal), pitch: 0 }, { forward: 1 }, DT);
+                if (K.isThere(walk.her)) expect(K.isThere(walk.figures.smile)).toBe(false);
+            }
+        }
     });
 
     test('THE SECOND SHOWS THE SMILE past it, where they are looking, and then nearer, and then not at all', () => {

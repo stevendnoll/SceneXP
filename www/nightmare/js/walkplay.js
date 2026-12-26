@@ -87,7 +87,7 @@ const STILL = { most: 3.4, down: 0.12, up: 1.6, behind: 4 };
  *  second), and is overhead inside `near`. Leaves go by behind them on some
  *  gusts (`chance`), and not `again` for so many seconds. And how long the
  *  trees drip for once the rain has stopped, a drip `every` so often. */
-const WEATHER = { sound: 343, near: 200, high: 20, chance: 0.5, again: 12, drips: 15, every: [0.18, 0.9] };
+const WEATHER = { sound: 343, near: 200, high: 20, chance: 0.5, again: 12, drips: 15, every: [0.18, 0.9], first: 0.35 };
 
 export const WORDS = Object.freeze({
     // One line and a button, on black. (Its title is there to be read out.)
@@ -161,9 +161,11 @@ export const WORDS = Object.freeze({
         blocked: 'Humming', dead: 'Your flashlight dies', run: 'All of them are running',
         watched: 'Two of them stand where the light ends', turned: 'It is right behind you',
         still: 'Every sound stops', echo: 'A footstep', hand: 'Fingers close over your flashlight',
-        calm: 'The wind stops', rain: 'Heavy rain', dry: 'The rain stops', thunder: 'Thunder', leaves: 'Dry leaves',
+        calm: 'The rain stops', rain: 'Rain', pours: 'Heavy rain', back: 'It is raining again', dry: 'The rain stops', thunder: 'Thunder', leaves: 'Blowing leaves',
+        snap: 'A twig snaps', pace: 'Footsteps, in time with yours', dash: 'Something runs',
         // (Said, and not shown: they are in the picture.)
         seen: ['Lightning. She is standing in front of you, a long way off', 'Lightning. She is close', 'Lightning. She is not there'],
+        stood: 'Lightning. Someone is standing between the trees',
         prints: 'There are bare footprints on the wet ground, going to the fire'
     }
 });
@@ -624,14 +626,39 @@ export function installWalk({
             // THE WEATHER (walkweather.js).
             case 'gust': if (event.alone) scurry(); break;
             // (Written once there is room for it: not over what it stopped for.)
-            case 'calm': calmOwed = true; break;
-            case 'rain': write(C.rain); break;
+            case 'calm':
+                calmOwed = !walk.opening;
+                dripsTo = t + WEATHER.drips;
+                dripAt = t + WEATHER.first;
+                break;
+            // (That it is back is only written if there is nothing else to be:
+            // it is the one thing out there that is good news.)
+            case 'rain':
+                dripsTo = -Infinity;
+                calmOwed = false;
+                if (!event.again) write(event.heavy ? C.pours : C.rain);
+                else if (caption.left === 0) write(C.back, null, 1.2);
+                break;
             case 'dry':
                 dripsTo = t + WEATHER.drips;
-                dripAt = t + 0.5;
-                // (Her breath is what is to be listened to, and it is written.)
-                if (!event.breath) write(C.dry);
+                dripAt = t + WEATHER.first;
+                calmOwed = false;
+                write(C.dry);
                 break;
+            // THERE IS NEVER NOTHING (stir.js).
+            case 'snap':
+                say('snap', nearer(at, 7), { level: 0.9 });
+                write(C.snap, at, 1.6);
+                break;
+            case 'pace':
+                say('extra', at, { pitch: 0.96, level: 0.9 });
+                if (event.first) write(C.pace, at, 2);
+                break;
+            case 'dash':
+                say('run', at, { level: 0.75 });
+                if (event.first) write(C.dash, at, 1.6);
+                break;
+            case 'stood': tell(C.stood); break;
             case 'stroke': thunder(event); break;
             // SHE IS IN THE LIGHTNING (strikes.js): far off, and then close,
             // which is loud, and then not.

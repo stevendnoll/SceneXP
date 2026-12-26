@@ -12,7 +12,7 @@
  * mist are added to the picture, as bright as the flashlight, a lantern or
  * the lightning makes them where they are. So THERE IS NO GRAY VEIL over the
  * dark, which is what a fog would have been: the black is as black, and what
- * stands in it is as plain, down to its knees. The leaves and the prints are
+ * stands in it is as plain, down to its waist. The leaves and the prints are
  * real surfaces under the real lights.
  *
  * SIX DRAWS AT THE MOST, and never all of them together.
@@ -40,13 +40,15 @@ const wrap = (v, middle, size) => middle + ((((v - middle) % size) + size * 1.5)
  *   mist    banks of it standing in front of whoever is looking, `rows` of
  *           them from `from` to `to` meters off, each a curtain as soft at
  *           its foot as at its top (`heights`: how high, and how much of it is
- *           there). IT IS NOT LAID FLAT. That was tried first, and mist
+ *           there), which is as high as a waist, and higher where it is
+ *           thick. `glow` is all of them, one behind another. It goes by at `drift` meters
+ *           a second. IT IS NOT LAID FLAT. That was tried first, and mist
  *           seen from above with a light on it is snow.
  */
 export const AIR = Object.freeze({
     leaves: { count: 300, mobile: 130, box: 12, lift: [0.25, 2.4], size: [0.07, 0.15], clear: 0.5 },
-    rain: { count: 1300, mobile: 560, box: 10, height: 5, fall: 9.5, long: 0.42, slant: 0.12, glow: 0.62, near: 0.7, splashes: 170, splashesMobile: 80 },
-    mist: { rows: 11, across: 42, mobileRows: 6, mobileAcross: 26, from: 1.6, to: 14, wide: 1.05, heights: [[0, 0], [0.14, 0.9], [0.32, 1], [0.6, 0.45], [1, 0]], glow: 0.054, flash: 0.4 }
+    rain: { count: 1300, mobile: 560, box: 10, height: 5, fall: 9.5, long: 0.42, slant: 0.12, glow: 0.5, near: 0.7, splashes: 170, splashesMobile: 80 },
+    mist: { rows: 11, across: 42, mobileRows: 6, mobileAcross: 26, from: 2.3, to: 15, wide: 1.05, heights: [[0, 0], [0.24, 0.85], [0.55, 1], [0.92, 0.5], [1.4, 0]], glow: 0.3, flash: 0.4, drift: 0.32 }
 });
 
 /** The flashlight as a cone of light, for whatever is added to the picture:
@@ -163,7 +165,7 @@ function buildRain(config, mobile) {
     };
     function update(world, eye, still) {
         const { sky } = world;
-        const some = still ? 0 : Math.round(count * clamp01(sky.rain));
+        const some = still ? 0 : Math.round(count * clamp01(sky.rain) ** 0.75);
         lines.visible = some > 0;
         points.visible = some > 0;
         if (!some) return;
@@ -209,7 +211,8 @@ export function mistAt(x, z, t) {
     const a = Math.sin(x * 0.62 + Math.sin(z * 0.47 + t * 0.11) * 1.4 + t * 0.09);
     const b = Math.sin(z * 0.71 - t * 0.07 + Math.sin(x * 0.53 - t * 0.05) * 1.2);
     const c = Math.sin(x * 1.63 + z * 1.27 + t * 0.21) * Math.sin(z * 1.9 - x * 0.7 - t * 0.17);
-    return 0.26 + 0.74 * smooth(-0.4, 0.95, a * 0.55 + b * 0.5 + c * 0.32);
+    const torn = Math.sin(x * 2.9 - z * 1.7 + t * 0.4) * Math.sin(z * 3.3 + x * 1.1 - t * 0.3);
+    return 0.14 + 0.86 * smooth(-0.3, 1, a * 0.5 + b * 0.45 + c * 0.36 + torn * 0.3);
 }
 
 /** What walking through it has done: 0 where something has just been, and a
@@ -227,8 +230,18 @@ export function partedAt(x, z, wakes, clock, lasts) {
     return left;
 }
 
-function buildMist(mobile) {
+/** WHERE THE BARE FEET WENT IT HAS NOT CLOSED: a way through it to the fire,
+ *  with the prints in it to be seen. */
+export function troddenAt(x, z, feet) {
+    let near = 9;
+    for (const one of feet) near = Math.min(near, (one.x - x) ** 2 + (one.z - z) ** 2);
+    return smooth(0.45, 1.5, Math.sqrt(near));
+}
+
+function buildMist(config, mobile) {
     const M = AIR.mist;
+    const { toward } = config.weather.wind;
+    const drift = { x: Math.sin(toward) * M.drift, z: -Math.cos(toward) * M.drift };
     const rows = mobile ? M.mobileRows : M.rows;
     const across = mobile ? M.mobileAcross : M.across;
     const tall = M.heights.length;
@@ -269,18 +282,22 @@ function buildMist(mobile) {
         const lamps = lampsNear(world, M.to + 5);
         const t = still ? 0 : sky.clock;
         const flash = sky.flash * M.flash;
+        // (Whole banks of it go by, the way the wind is going.)
+        const feet = world.prints ? world.prints.list : null;
         const wakes = sky.wakes.filter((one) => Math.hypot(one.x - me.x, one.z - me.z) < M.to + 2);
         for (let r = 0; r < rows; r++) for (let c = 0; c < across; c++) {
             const { off, edge } = offs[r];
             const { aside, edge: rim } = asides[c];
             const x = me.x + Math.sin(me.yaw + aside) * off;
             const z = me.z - Math.cos(me.yaw + aside) * off;
-            const thick = mistAt(x, z, t);
-            const k = M.glow * sky.mist * edge * rim * thick * partedAt(x, z, wakes, sky.clock, W.sky.wake.lasts);
+            const thick = mistAt(x - drift.x * t, z - drift.z * t, t);
+            const k = M.glow / rows * 1.6 * sky.mist * edge * rim * thick * partedAt(x, z, wakes, sky.clock, W.sky.wake.lasts) * (feet ? troddenAt(x, z, feet) : 1);
             // (It stands higher where there is more of it.)
-            const high = 0.55 + 0.6 * thick;
+            const high = 0.35 + 1.05 * thick;
             let warm = 0;
-            for (const one of lamps) warm += one.level * (1 - smooth(0.4, 6, Math.hypot(one.x - x, one.z - z))) ** 1.5 * 0.7;
+            for (const one of lamps) warm += one.level * (1 - smooth(0.4, 6, Math.hypot(one.x - x, one.z - z))) ** 1.5 * 0.55;
+            // (A lamp and a flashlight on the same mist are a white wall.)
+            const over = 1 - 0.75 * Math.min(1, warm * 2);
             for (let h = 0; h < tall; h++) {
                 const [y, share] = M.heights[h];
                 const o = ((r * across + c) * tall + h) * 3;
@@ -288,7 +305,7 @@ function buildMist(mobile) {
                 position[o + 1] = y * high;
                 position[o + 2] = z;
                 const by = k * share;
-                const beam = by > 0.0005 && cone ? cone(x, y * high, z) * (1.1 - 0.6 * smooth(2, 13, off)) : 0;
+                const beam = by > 0.0005 && cone ? cone(x, y * high, z) * (1.1 - 0.6 * smooth(2, 13, off)) * over : 0;
                 color[o] = by * (beam * 0.96 + warm + flash * 0.72);
                 color[o + 1] = by * (beam + warm * 0.6 + flash * 0.85);
                 color[o + 2] = by * (beam * 0.98 + warm * 0.24 + flash);
@@ -403,7 +420,7 @@ export function nearCamp(air, eye, C) {
 export function createWalkAir(scene, config, W, { mobile = false } = {}) {
     const leaves = buildLeaves(config, mobile);
     const rain = buildRain(config, mobile);
-    const mist = buildMist(mobile);
+    const mist = buildMist(config, mobile);
     const prints = buildPrints(W.prints.most);
     scene.add(leaves.mesh, rain.lines, rain.points, mist.mesh, prints.mesh);
     return {

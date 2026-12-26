@@ -183,7 +183,8 @@ describe('the first ten seconds', () => {
 
     test('AND THEN IT IS A WALK LIKE ANY OTHER: nobody out there, every clock at nothing, and she is still to come', () => {
         const { walk, types } = seen();
-        expect(types[types.length - 1]).toBe('opened');
+        // (And the rain comes back.)
+        expect(types.slice(-2)).toEqual(['opened', 'rain']);
         expect(walk).toMatchObject({ opening: null, phase: 'walking', leg: 0, show: null, visit: false });
         expect(walk.time).toBeLessThan(DT);
         expect(walk.falter).toMatchObject({ left: 0, used: 0, next: null });
@@ -291,7 +292,8 @@ describe('THE PAGE LEFT IS THE FLASHLIGHT OFF', () => {
         const back = events.find((e) => e.type === 'relit');
         expect(back.gone).toBe(true);
         expect(events.map((e) => e.type)).not.toContain('breath');
-        expect(K.isThere(walk.her)).toBe(false);
+        // (She may be seen in the lightning after that, which is not coming.)
+        expect(['away', 'shown']).toContain(walk.her.mode);
         expect(walk.visit).toBe(false);
     });
 
