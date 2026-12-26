@@ -119,7 +119,13 @@ const voiceOf = (cry, M) => ({
     bus: 'world', ref: 1, wet: 0.02, gap: 0.12, vary: { pitch: 0.05, level: 0.16 },
     layers: [{ cry, gain: 0.0135, at: 0, attack: 0.001, hold: M.long * 1.08, decay: 0.01 }]
 });
-export const OWN_STEP = Object.freeze({ mine: voiceOf('footfall', STEP) });
+/** ONE TOO MANY (follow.js): the same foot in the same leaves, behind them. It
+ *  is out there and not at their feet, so it has a place, and it is a little
+ *  over their own, or whoever stopped to listen would not be sure of it. */
+export const OWN_STEP = Object.freeze({
+    mine: voiceOf('footfall', STEP),
+    extra: { ...voiceOf('footfall', STEP), bus: 'figures', ref: 3, wet: 0.05, layers: [{ cry: 'footfall', gain: 0.034, at: 0, attack: 0.001, hold: STEP.long * 1.08, decay: 0.01 }] }
+});
 
 /** THE OTHERS, for the sound board alone: each by the name it has there. */
 export const OTHER_STEPS = Object.freeze({

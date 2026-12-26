@@ -50,7 +50,7 @@ function turnTo(last, part) {
 
 /** The first of some places, each `[aside, range]` from a bearing, with room
  *  to stand in it, or null. */
-function roomAt(walk, bearing, tries, margin = 0.3) {
+export function roomAt(walk, bearing, tries, margin = 0.3) {
     const { me, woods, W, C } = walk;
     for (const [aside, range] of tries) {
         const spot = pointAt(bearing + aside, range);
@@ -60,7 +60,7 @@ function roomAt(walk, bearing, tries, margin = 0.3) {
     }
     return null;
 }
-const rounds = (angles, ranges) => ranges.flatMap((range) => angles.map((angle) => [angle, range]));
+export const rounds = (angles, ranges) => ranges.flatMap((range) => angles.map((angle) => [angle, range]));
 
 /** The flashlight sputters and then goes out for `out` seconds. Returns
  *  whether it just has. */

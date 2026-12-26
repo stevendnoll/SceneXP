@@ -46,16 +46,16 @@ export const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
  *            hidden behind some trees". It was seventeen meters off beside a
  *            trunk, and two steps to one side it was gone.) She stands `gap`
  *            off, and the lantern is `aside` degrees from her, so both are in
- *            the picture. The flashlight comes on after `dark`, on `empty`
- *            seconds of woods with nobody in them. It blinks for `blink`, and
- *            is on her for `far` seconds, out for `out`, and on her again for
- *            `close`, by when she is `near`. Out again, and she is `behind`,
- *            and heard after `quiet`. Whoever turns has her for `met`
- *            seconds. WHOEVER HAS NOT IN `turns` HAS HER ANYWAY (`most`, if
- *            they are on their way round): it fails once more, and she is
- *            `face` in front of them for `stare`. Then the `title`, and as
- *            that clears the lantern flares for `flare`. `waits` is how long
- *            it holds for somebody looking the wrong way, and `made` for the
+ *            the picture. The flashlight comes on after `dark`, and she is
+ *            in it for `far` seconds. Out for `run`, and she goes by them,
+ *            `past` meters to one side, a footfall every `stride`, and is
+ *            `behind`. There is light again and nobody in it, and she is
+ *            heard after `quiet`. WHOEVER HAS NOT TURNED IN `turns` HAS HER
+ *            ANYWAY (`most`, if they are on their way round): it fails once
+ *            more for `out`, and she is `face` in front of them. Either way
+ *            it is for `stare`, and then the `title`, and as that clears the
+ *            lantern flares for `flare`. `waits` is how long it holds for
+ *            somebody looking the wrong way, and `made` for the
  *            finer figure to be ready.
  *   away     THE PAGE LEFT IS THE FLASHLIGHT OFF (walk.js `lookAway`): how
  *            near she is when they come back (the farther ones are for somebody
@@ -91,6 +91,21 @@ export const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
  *            seconds, or `waits` for somebody who does not look) the third is
  *            at their `back`. Turned to within `view` of, it has `face`
  *            seconds, and it is over by `most` for whoever never turns.
+ *   echo     ONE FOOTSTEP TOO MANY (follow.js), for whoever stops after
+ *            walking for `after` seconds: a `beat` later, `behind` them. The
+ *            first time always, and then with a `chance`, `most` times a
+ *            walk and never twice in `apart` seconds. `real` of them at the
+ *            most are hers, and she `stands` there so long before she comes.
+ *            Not with either of the others nearer than `clear`.
+ *   hand     HER HAND OVER THE FLASHLIGHT (follow.js), which is how she comes
+ *            on one leg of a walk. It takes `close` seconds. The fingers land
+ *            at `lands` of that, each `reach` of it on the way, and from
+ *            `squeeze` they shut. Then dark for `out`. She is `back` meters
+ *            behind while she does it, and `behind` after. It wants somebody
+ *            walking (`pace`) with `room` in front of them, and shuts at once
+ *            on one who has come round by `turn`. `give` is how many meters
+ *            more there are for such a moment to come, before she comes as
+ *            she would have.
  *   her      wet hair. `pace` as she begins and once she has been coming
  *            for `eager` seconds. Faster than a walk, because walking on is
  *            not what stops her.
@@ -132,11 +147,18 @@ export const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
  *            `wide` of the way ahead and `out` meters off: near enough to
  *            the way to be met, since it is slower than whoever it is
  *            after.
- *            WHOEVER STANDS STILL FOR IT IS RID OF IT: having heard nothing it is
- *            sure there is nothing there, and for `sure` seconds hears only
- *            what is inside `under` meters. Before, it was brought back by
- *            the first step after it had gone, so standing still only ever
- *            let it get nearer.
+ *            WHOEVER STANDS STILL FOR IT IS RID OF IT, FOR A WHILE: having
+ *            heard nothing it hurries on to where they were going, `off` so
+ *            many meters and `aside` of the way, and for `sure`
+ *            seconds hears only what is inside `under`. The first of those is
+ *            for one that has got `wakes` away, and the second for one that
+ *            has not: IT IS NEVER WOKEN BESIDE THEM, and what comes back has
+ *            all that way to be seen coming. (Nine seconds, wherever it was,
+ *            and it was gone until the next lantern: Steve, 2026-12-25, "it
+ *            just seems to walk in the distance". None, and standing still
+ *            only ever let it get nearer.)
+ *            They are told to stand still when it is `warn` seconds from
+ *            them, which is time to read it and to stop.
  */
 export const WALK = Object.freeze({
     fuel: 0.8,
@@ -149,9 +171,9 @@ export const WALK = Object.freeze({
     torch: { angle: 17 * DEG, penumbra: 0.6 }, fill: 0.16,
     me: { pace: 2.35, back: 0.58, side: 0.75, ease: 8, body: 0.26, stride: 1.04, first: 0.35, most: 43 },
     opening: {
-        off: [10, 13], best: 11, slip: 35, open: 3, aside: [-14, 14, -17, 17, -20, 20, -11, 11], gap: 6,
-        dark: 0.45, empty: 1.1, blink: 0.2, far: 1.5, waits: 1.6, made: 2.5, out: [0.65, 0.7, 0.5], near: 1.9, close: 1.2, behind: 2.3, quiet: 0.7,
-        view: 24 * DEG, met: 0.75, turns: 2.4, most: 4.5, face: 1.3, stare: 0.85, title: 2.5, flare: 2.2
+        off: [10, 13], best: 11, slip: 35, open: 3, aside: [-14, 14, -17, 17, -20, 20, -11, 11], gap: 8.5,
+        dark: 0.6, far: 1.9, waits: 1.6, made: 2.5, run: 1.6, past: 0.75, stride: 0.72, behind: 1, quiet: 1.1, out: 0.55,
+        view: 24 * DEG, turns: 2.6, most: 4.5, face: 0.95, stare: 1, title: 2.5, flare: 2.2
     },
     away: { gaps: [1.5, 1.65, 2.2, 3, 4, 5, 6, 7, 8], aside: [0, 0.14, -0.14, 0.24, -0.24], lantern: 0.9, smile: 4.5, blind: 2.6 },
     lantern: {
@@ -162,7 +184,7 @@ export const WALK = Object.freeze({
     legs: [
         { figures: [{ who: 'her', how: 'aside', after: 1 }], shows: 'her' },
         { figures: [{ who: 'smile', how: 'way', after: 1.5 }], shows: 'smile' },
-        { figures: [{ who: 'her', how: 'behind', after: 5 }, { who: 'smile', how: 'way', after: 7 }], shows: null },
+        { figures: [{ who: 'her', how: 'hand', after: 5 }, { who: 'smile', how: 'way', after: 7 }], shows: null },
         { figures: [{ who: 'blind', how: 'wide', after: 3 }], shows: 'blind' },
         { figures: [{ who: 'blind', how: 'wide', after: 2 }, { who: 'her', how: 'behind', after: 9 }], shows: 'dark' },
         { figures: [], shows: null }
@@ -172,6 +194,11 @@ export const WALK = Object.freeze({
         from: { her: [0.06, 5.6], smile: [0.6, 6.3], blind: [-0.5, 6.8] },
         keep: 1.35, pace: 5.4, headway: 0.65, slack: 0.7, grace: 0.7, stride: 1.05, every: 0.17,
         relights: 0.6, apart: 0.22, counts: 1.8, waits: 7, back: [1.6, 1.8, 1.45, 2.1, 2.5], view: 26 * DEG, face: 0.9, most: 7
+    },
+    echo: { after: 2.2, beat: [0.46, 0.6], behind: [2.9, 3.3, 2.6, 3.7], chance: 0.7, most: 5, apart: 5, real: 2, stands: 1.1, clear: { smile: 5, blind: 12 } },
+    hand: {
+        close: 1.9, lands: [0.16, 0.31, 0.42, 0.51, 0.69], reach: 0.16, squeeze: 0.74, out: 0.9, back: 0.68, behind: [2.4, 2.1, 2.8, 3.3],
+        pace: 1, room: 0.55, turn: 60 * DEG, give: 8
     },
     her: {
         waits: 5, pace: [2.8, 3.3], eager: 25, grace: 0.4, step: 0.58, body: 0.24, round: 6,
@@ -184,8 +211,8 @@ export const WALK = Object.freeze({
     },
     blind: {
         wide: [10 * DEG, 34 * DEG], out: [10.5, 13.5],
-        hears: 10, fresh: 0.95, turns: [0.8, 0.35], over: 0.4, lead: [0.6, 5], pace: [1.6, 2], step: 0.62, body: 0.24,
-        stop: 1.4, touch: 1, listens: [2, 2.8], off: [13, 17], sure: 9, under: 1
+        hears: 10, fresh: 0.95, turns: [0.8, 0.35], over: 0.4, lead: [0.6, 5], pace: [1.6, 3.4], step: 0.62, body: 0.24,
+        stop: 1.4, touch: 1, listens: [2, 2.8], aside: [15 * DEG, 30 * DEG], off: [15, 18], sure: [3, 9], under: 1, wakes: 7.5, warn: 1.8
     },
     // The fifth lantern: how long it burns, and then how long from one
     // lantern going out to the next.

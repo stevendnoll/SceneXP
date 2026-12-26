@@ -311,15 +311,16 @@ export function createWalkView(scene, { mobile = false, W = WALK, Kind } = {}) {
         return L.lit ? L.level * flicker : 0.7 * flare * flicker;
     }
 
-    /** (`eye` is where it is seen from, when that is not the visitor.) */
-    function show(walk, t, { still = false, eye = walk.me } = {}) {
+    /** (`eye` is where it is seen from, when that is not the visitor, and
+     *  `drift` how long the dust has had to fall, which is sometimes less.) */
+    function show(walk, t, { still = false, eye = walk.me, drift = t } = {}) {
         for (const figure of Object.values(figures)) showFigure(figure, walk, walk.figures[figure.who], still, eye);
         const lamps = [];
         walk.lanterns.forEach((L, i) => {
             const level = showLantern(lanterns.list[i], L, eye, t, still);
             if (level > 0) lamps.push({ x: L.x, y: W.lantern.high, z: L.z, intensity: lanternIntensity(walk.C, W) * level, off: Math.hypot(L.x - eye.x, L.z - eye.z) });
         });
-        dust.update(walk, t, still);
+        dust.update(walk, drift, still);
         // (There are two lamps to go round, and the nearest want them.)
         return lamps.sort((a, b) => a.off - b.off).slice(0, walk.C.brand.most);
     }

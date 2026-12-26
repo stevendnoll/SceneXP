@@ -74,9 +74,13 @@ describe('the voices on it', () => {
         // (The visitor's own step, and the two it could be instead.)
         const own = Object.keys({ ...OWN_STEP, ...OTHER_STEPS.voices });
         expect(B.WALKED.map((row) => row.voice).sort()).toEqual([...Object.keys(VOICES), ...own].sort());
-        for (const row of B.WALKED.filter(({ voice }) => own.includes(voice))) expect(row.ranges).toEqual([0]);
+        for (const row of B.WALKED.filter(({ voice }) => own.includes(voice) && voice !== 'extra')) expect(row.ranges).toEqual([0]);
+        // (The one too many is not at their feet.)
+        expect(Math.min(...B.WALKED.find(({ voice }) => voice === 'extra').ranges)).toBeGreaterThan(2);
         // (Each at the height of a face, whichever list it is on.)
-        for (const row of B.WALKED.filter(({ voice }) => !own.includes(voice))) expect(B.boardSpot(row.voice, 0, row.ranges[0])[1]).toBe(1.5);
+        // (But her fingers are on the flashlight, in the visitor's own hand.)
+        expect(B.WALKED.find(({ voice }) => voice === 'nail').ranges).toEqual([0]);
+        for (const row of B.WALKED.filter(({ voice }) => !own.includes(voice) && voice !== 'nail')) expect(B.boardSpot(row.voice, 0, row.ranges[0])[1]).toBe(1.5);
     });
 
     test('what is in the visitor\'s own hand, or chest, has no side', () => {

@@ -28,8 +28,10 @@ import { aimDirection } from './light.min.js';
 import { DEG, clamp, mix, flat, moved, isLit, isBeamed, lightsOf, asideOf } from './walkground.min.js';
 
 /** A figure, nowhere yet. `mode` is `away`, `waiting` (standing where it will
- *  be found), `coming` (awake), `shown` (what a lantern shows), `running`
- *  (nothing holds it, homeward.js) or `watching` (at the end, by the fire). `look` is which head it has. */
+ *  be found), `coming` (awake), `reaching` (her hand is over the flashlight,
+ *  follow.js), `shown` (what a lantern shows), `running` (nothing holds it,
+ *  homeward.js) or `watching` (at the end, by the fire). `look` is which
+ *  head it has. */
 export function figureOf(who) {
     return {
         who, mode: 'away', x: 0, z: 0, yaw: 0, look: 0, lit: false, litFor: 0, darkFor: 0, seen: 0, wait: 0, walked: 0, steps: 0,
@@ -164,12 +166,18 @@ function underLight(figure, lit, dt) {
 
 // ---- Wet hair ------------------------------------------------------------------------
 
+/** Whether the flashlight, kept on her, is going to go out. */
+export function isFailing(walk) {
+    const { her, falter, W: { falter: Q } } = walk;
+    return falter.used < Q.times && falter.left === 0 && gapOf(walk, her) <= Q.to && asideOf(walk, her) <= 16 * DEG;
+}
+
 /** THE FLASHLIGHT GIVES OUT while she is held in it (walkground.js `falter`).
  *  Returns whether it just has. */
 function giveOut(walk, dt, gap) {
     const { her, falter, torch, me, woods, W } = walk;
     const Q = W.falter;
-    if (falter.used >= Q.times || falter.left > 0 || gap > Q.to || asideOf(walk, her) > 16 * DEG) return false;
+    if (!isFailing(walk)) return false;
     if (falter.next === null) falter.next = spread(walk, Q.after);
     if (!falter.warned && her.litFor > falter.next - Q.warn) {
         falter.warned = true;
@@ -332,14 +340,23 @@ export function stepSmile(walk, dt) {
 
 // ---- No eyes ---------------------------------------------------------------------------
 
+/** How long the one with no eyes would be in reaching them, both of them
+ *  going on as they are, in seconds. Never, for whoever is walking away. */
+export function reachesIn(walk) {
+    const { figures: { blind }, me, W: { blind: B } } = walk;
+    const gap = flat(blind, me);
+    const nearing = B.pace[0] + (me.vx * (blind.x - me.x) + me.vz * (blind.z - me.z)) / (gap || 1);
+    return nearing > 0 ? Math.max(0, gap - B.touch) / nearing : Infinity;
+}
+
 /**
  * IT MOVES ONLY WHILE THE VISITOR DOES. It has no eyes and comes to the sound
  * of steps, so light is nothing to it, and neither is a lantern's circle,
  * which is the one place she would not follow. It is slower than a walk.
  *
  * STAND STILL AND IT STOPS, one step after they do, wherever it is. It
- * listens, and if there is not another step it goes off somewhere else and
- * is some time coming back. A step while it listens brings it on again.
+ * listens, and if there is not another step it goes off ahead, and will hear
+ * them again from there. A step while it listens brings it on again.
  *
  * (Steve, 2026-12-24, twice: "it seems to get me every time", and "I don't
  * know how to make it stop chasing me". It used to go on to where the last
@@ -356,8 +373,11 @@ export function stepBlind(walk, dt) {
     const B = W.blind;
     const gap = flat(blind, me);
     if (underLight(blind, isBeamed(walk, blind), dt)) walk.events.push({ type: 'found', who: 'blind', gap, first: !blind.known, x: blind.x, z: blind.z });
-    // (Until when it is sure there is nobody there.)
-    const hears = walk.time < blind.sure ? B.under : B.hears;
+    // (Until when it is sure there is nobody there, and it is not to find out
+    // that there is from right beside them.)
+    const since = walk.time - blind.sure;
+    const deaf = blind.sure > 0 && (since < B.sure[0] || (since < B.sure[1] && gap < B.wakes));
+    const hears = deaf ? B.under : B.hears;
     const walking = me.pace > 0.4;
     blind.quiet = walking ? 0 : blind.quiet + dt;
     const fresh = walking && heard !== null && walk.time - heard.at < B.fresh && gap < hears;
@@ -399,20 +419,24 @@ export function stepBlind(walk, dt) {
     if (blind.mind === 'listen') {
         blind.left -= dt;
         if (blind.left > 0) return;
-        // Somewhere else, and never so far that it is forgotten. TO ONE
-        // SIDE, out of the way of whoever has been waiting to go on, and
-        // the side it is on already, or it would cross in front of them.
+        // ON TO WHERE THEY WERE GOING, since that is the last it knew of
+        // them, and quicker than a walk. (It went off to one side, and what
+        // hears them again from beside or behind them, and is slower, is
+        // never any nearer: Steve, 2026-12-25, "it doesn't seem to walk
+        // toward the user anymore".) A LITTLE TO ONE SIDE, out of the way of
+        // whoever has been waiting to go on, and the side it is on already,
+        // or it would cross in front of them.
+        const way = bearingOf(walk.goal.x - me.x, walk.goal.z - me.z);
         const away = bearingOf(blind.x - me.x, blind.z - me.z);
-        const aside = Math.atan2(Math.sin(away - me.yaw), Math.cos(away - me.yaw));
+        const aside = Math.atan2(Math.sin(away - way), Math.cos(away - way));
         const side = Math.abs(aside) > 5 * DEG ? Math.sign(aside) : either(walk);
-        const turn = spread(walk, gap < 9 ? [55 * DEG, 90 * DEG] : [70 * DEG, 130 * DEG]) * side;
-        const spot = pointAt(away + turn, spread(walk, B.off));
+        const spot = pointAt(way + spread(walk, B.aside) * side, spread(walk, B.off));
         const at = { x: me.x + spot.x, z: me.z + spot.z };
         const out = Math.hypot(at.x, at.z);
         const most = W.me.most - 1;
         blind.goal = out > most ? { x: at.x * most / out, z: at.z * most / out } : at;
         blind.mind = 'roam';
-        blind.sure = walk.time + B.sure;
+        blind.sure = walk.time;
         blind.going = 0;
         blind.look = 0;
         walk.events.push({ type: 'leaves', who: 'blind', x: blind.x, z: blind.z, gap });

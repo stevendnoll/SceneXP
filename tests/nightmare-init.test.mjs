@@ -396,16 +396,21 @@ describe('main.js, booted without a browser', () => {
         expect(within(card, 'H2')[0].classList.contains('sr-only')).toBe(true);
         expect(walk()).toMatchObject({ phase: 'card', opening: null, figures: { her: 'away' } });
         press(BEGIN);
-        expect(walk()).toMatchObject({ phase: 'playing', opening: 'woods', torch: { on: false }, figures: { her: 'away' } });
+        expect(walk()).toMatchObject({ phase: 'playing', opening: 'woods', torch: { on: false } });
         expect(card.classList.contains('hidden')).toBe(true);
-        const on = (part, most) => { for (let i = 0; i < most * 30 && walk().opening !== part; i++) tick(1, 1 / 30); };
-        // There is nobody, and then there is.
-        tick(30, 1 / 30);
-        expect(walk()).toMatchObject({ opening: 'woods', torch: { on: true }, figures: { her: 'away' }, prompt: '' });
+        const captions = new Set();
+        const on = (part, most) => { for (let i = 0; i < most * 30 && walk().opening !== part; i++) { tick(1, 1 / 30); captions.add(walk().caption); } };
+        /** The loud ones, of what has been heard so far. */
+        const loud = () => walk().said.filter((voice) => ['wail', 'howl', 'drawn', 'broken', 'sting', 'shriek'].includes(voice));
+        // She is there as the light comes on, and hardly heard.
         on('far', 3);
         tick(15, 1 / 30);
         expect(walk()).toMatchObject({ torch: { on: true }, figures: { her: 'shown' }, prompt: '' });
+        expect(walk().said).toContain('sob');
         const level = Math.abs(walk().torch.sway.x);
+        // It dies, and there are bare feet.
+        on('gone', 9);
+        expect(walk().said.filter((voice) => voice === 'run').length).toBeGreaterThan(8);
         on('behind', 9);
         tick(1, 1 / 30);
         expect(walk().prompt).toBe('Look behind you.\nMove the mouse, or press B.');
@@ -415,6 +420,13 @@ describe('main.js, booted without a browser', () => {
         tick(30, 1 / 30);
         expect(walk()).toMatchObject({ phase: 'paused', opening: 'behind' });
         press('Resume');
+        // (What the stage is told last is what is seen: whose hand the light
+        // is in, and then how it leans. The other way about it never leaned.)
+        const stage = main.__test__.stage();
+        const told = [];
+        for (const name of ['carry', 'setSway']) { const tell = stage[name]; stage[name] = (...to) => { told.push(name); return tell(...to); }; }
+        tick(1, 1 / 30);
+        expect(told).toEqual(['carry', 'setSway']);
         // They do not turn, and she is in front of them, WITH THE LIGHT UP TO
         // HER FACE. (It was on her chest.)
         on('face', 6);
@@ -422,8 +434,19 @@ describe('main.js, booted without a browser', () => {
         tick(3, 1 / 30);
         expect(walk().opening).toBe('face');
         expect(Math.abs(walk().torch.sway.x)).toBeGreaterThan(level + 0.05);
-        on('title', 6);
-        tick(1, 1 / 30);
+        // ONE SCREAM, and the black is in the middle of it, with NOTHING AFTER.
+        expect(loud()).toEqual(['howl']);
+        let before = [];
+        for (let i = 0; i < 180 && walk().opening !== 'title'; i++) { before = walk().said; tick(1, 1 / 30); }
+        tick(30, 1 / 30);
+        expect(walk().opening).toBe('title');
+        expect(walk().said).toEqual(before);
+        // Nor does she do two things at once, or anything else over her feet.
+        const hers = before.filter((voice) => ['gasp', 'moan', 'sob', 'whisper', 'howl', 'breath'].includes(voice));
+        expect(hers).toEqual(['sob', 'breath', 'howl']);
+        expect(before).not.toContain('creak');
+        // Nobody is told what they are looking at.
+        expect([...captions].filter((words) => words && !/^(Footsteps|Breathing), /.test(words))).toEqual([]);
         expect(slate().classList.contains('hidden')).toBe(false);
         expect(slate().children.map((line) => line.textContent)).toEqual(['The Tree Line', 'Light five lanterns. Get back to the fire.']);
         expect(dom.el('status-line').textContent).toContain('Light five lanterns.');
@@ -563,7 +586,15 @@ describe('main.js, booted without a browser', () => {
         const { press, walk } = await bootWalk({ search: '?lanterns=3&seed=2' });
         press(BEGIN);
         key('keydown', 'KeyW');
-        for (let i = 0; i < 1200 && walk().prompt !== 'Stand still.\nIt moves only when you do.'; i++) tick(1, 1 / 20);
+        // (They are told whose steps to listen for, and NOT TO STAND STILL
+        // UNTIL IT IS NEAR, or nobody who does as they are told sees it come:
+        // Steve, 2026-12-25.)
+        const before = new Set();
+        for (let i = 0; i < 1200 && walk().prompt !== 'Stand still.\nIt moves only when you do.'; i++) { tick(1, 1 / 20); before.add(walk().prompt); }
+        before.delete('Stand still.\nIt moves only when you do.');
+        expect([...before]).toContain('Listen for it.\nIt has no eyes. It moves only when you do.');
+        expect([...before].join('\n')).not.toMatch(/stand still/i);
+        expect(walk().gap).toBeLessThan(8.2);
         expect(walk()).toMatchObject({ phase: 'playing', prompt: 'Stand still.\nIt moves only when you do.' });
         // They do as they are told, for as long as it takes to be told more.
         key('keyup', 'KeyW');
@@ -605,6 +636,8 @@ describe('main.js, booted without a browser', () => {
         }
         expect([...said]).toContain('Stand still.\nIt moves only when you do.');
         expect(walk()).toMatchObject({ walk: 'caught', by: 'blind', leg: 3 });
+        // TWO OF ITS OWN, and not the old shriek.
+        expect(walk().said.slice(-2).sort()).toEqual(['bellow', 'retch']);
         tick(80, 1 / 20);
         expect(walk().phase).toBe('over');
         expect(words()).toContain('It heard you');
@@ -756,6 +789,89 @@ describe('main.js, booted without a browser', () => {
         expect(walk()).toMatchObject({ phase: 'playing', leg: 5, last: 'dark', tries: 2 });
     }, 60000);
 
+    test('A SILENCE ENDS IN A SCREAM, AS THE LIGHT FAILS (2026-12-25): everything stops, and it is never only that', async () => {
+        const { press, walk } = await bootWalk();
+        press(BEGIN);
+        const hers = ['wail', 'howl', 'drawn', 'broken'];
+        const loud = () => walk().said.filter((voice) => hers.includes(voice));
+        // She is right there whenever they have left the page, and screams:
+        // the first few times.
+        let times = 0;
+        for (; times < 20; times++) {
+            hideTab(true);
+            hideTab(false);
+            press('Keep playing');
+            tick(8, 1 / 30);
+            if (walk().stopped) break;
+            expect(loud()).toHaveLength(times + 1);
+            // (Until she may be loud again.)
+            tick(56, 1 / 30);
+        }
+        expect(times).toBeGreaterThanOrEqual(4);
+        expect(walk()).toMatchObject({ stopped: 1, torch: { on: true }, figures: { her: 'coming' } });
+        // Not a sound, for as long as it lasts, and then the light goes.
+        expect(loud()).toHaveLength(times);
+        for (let i = 0; i < 120 && walk().torch.on; i++) {
+            expect(loud()).toHaveLength(times);
+            tick(1, 1 / 30);
+        }
+        expect(walk().torch.on).toBe(false);
+        expect(loud()).toHaveLength(times + 1);
+        expect(walk().caption).toMatch(/^Screaming, /);
+        tick(10, 1 / 30);
+        expect(walk().stopped).toBeLessThan(1);
+    }, 60000);
+
+    test('THE OLD SHRIEK IS NOWHERE IN THE WALK (Steve, 2026-12-25: "which is the worst shriek")', async () => {
+        const { readFileSync, readdirSync } = await import('fs');
+        const folder = new URL('../www/nightmare/js/', import.meta.url);
+        const files = readdirSync(folder).filter((name) => /^(walk\w*|opening|homeward|follow|fingers|footfall)\.js$/.test(name));
+        expect(files.length).toBeGreaterThan(12);
+        for (const name of files) expect(`${name} ${/['"](sting|shriek)['"]/.test(readFileSync(new URL(name, folder), 'utf8'))}`).toBe(`${name} false`);
+    });
+
+    test('ONE FOOTSTEP TOO MANY, ON THE PAGE (2026-12-25): they stop, and it is written down', async () => {
+        const { press, walk } = await bootWalk({ search: '?seed=2&opening=off&lanterns=1' });
+        press(BEGIN);
+        key('keydown', 'KeyW');
+        tick(80, 1 / 30);
+        expect(walk().echoes).toBe(0);
+        key('keyup', 'KeyW');
+        for (let i = 0; i < 40 && !walk().echoes; i++) tick(1, 1 / 30);
+        expect(walk().echoes).toBe(1);
+        expect(walk().caption).toBe('A footstep, behind you');
+    }, 60000);
+
+    test('HER HAND OVER THE FLASHLIGHT, ON THE PAGE (2026-12-25): everything stops, it is written down, and then they are to look behind them', async () => {
+        const { press, walk } = await bootWalk({ search: '?seed=2&opening=off&lanterns=2' });
+        press(BEGIN);
+        expect(walk()).toMatchObject({ leg: 2, hand: null, stopped: 0 });
+        key('keydown', 'KeyW');
+        const on = (done, most = 300) => { for (let i = 0; i < most && !done(); i++) tick(1, 1 / 30); expect(done()).toBe(true); };
+        on(() => walk().hand !== null);
+        // (It is there to be seen, and is said for whoever cannot.)
+        expect(dom.el('status-line').textContent).toBe('Fingers close over your flashlight');
+        expect(walk().caption).not.toMatch(/finger/i);
+        on(() => walk().hand === 3);
+        expect(walk()).toMatchObject({ stopped: 1, torch: { on: true }, figures: { her: 'reaching', smile: 'away' } });
+        expect(walk().torch.cover).toBeGreaterThan(0.3);
+        on(() => !walk().torch.on);
+        expect(walk().stopped).toBe(1);
+        on(() => walk().torch.on);
+        tick(1, 1 / 30);
+        expect(walk().prompt).toBe('Look behind you.');
+        expect(walk().caption).toBe('Breathing, behind you');
+        key('keyup', 'KeyW');
+        // The woods come back, slowly, and the prompt goes as she is found.
+        key('keydown', 'KeyB');
+        key('keyup', 'KeyB');
+        on(() => walk().prompt !== 'Look behind you.');
+        expect(walk().phase).toBe('playing');
+        // From the trail camera, it is the closest call there has been.
+        on(() => walk().closest !== null);
+        expect(walk().closest).toMatchObject({ type: 'hand', who: 'her' });
+    }, 60000);
+
     test('on a phone one button walks, and at the lantern the same one lights it', async () => {
         const { press, walk } = await bootWalk({ touch: true });
         press(BEGIN);
@@ -782,7 +898,7 @@ describe('main.js, booted without a browser', () => {
         const names = [];
         const read = (node) => { names.push(node.textContent || ''); (node.children || []).forEach(read); };
         read(boardPanel());
-        for (const voice of ['gasp', 'giggle', 'croak', 'bellow', 'sting', 'mine']) expect(names).toContain(voice);
+        for (const voice of ['gasp', 'giggle', 'croak', 'bellow', 'sting', 'mine', 'extra', 'nail']) expect(names).toContain(voice);
         await boot({ seated: true, search: '?board' });
         for (let i = 0; i < 400 && main.getState().phase === 'loading'; i++) await new Promise((go) => { setImmediate(go); });
         names.length = 0;
@@ -1099,7 +1215,7 @@ describe('the page', () => {
 
     test('the build\'s list of modules names everything main.js imports', () => {
         const block = html.slice(html.indexOf('BEGIN generated modulepreload'), html.indexOf('END generated modulepreload'));
-        for (const name of ['main', 'config', 'woods', 'light', 'stage', 'woodsview', 'watcherview', 'fireview', 'carving', 'qa', 'look', 'air', 'airview', 'audio', 'sound', 'night', 'fire', 'watchers', 'lesson', 'cues', 'hud', 'store', 'ending', 'walkplay', 'walk', 'walkers', 'walkground', 'walkview', 'walkvoices', 'voicebox', 'footfall', 'bark']) {
+        for (const name of ['main', 'config', 'woods', 'light', 'stage', 'woodsview', 'watcherview', 'fireview', 'carving', 'qa', 'look', 'air', 'airview', 'audio', 'sound', 'night', 'fire', 'watchers', 'lesson', 'cues', 'hud', 'store', 'ending', 'walkplay', 'walk', 'walkers', 'walkground', 'walkview', 'walkvoices', 'voicebox', 'footfall', 'bark', 'homeward', 'follow', 'fingers']) {
             expect(block).toContain(`js/${name}.min.js`);
         }
         // And the shared part the end card's Share button is.

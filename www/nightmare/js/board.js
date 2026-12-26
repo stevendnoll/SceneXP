@@ -91,6 +91,8 @@ export const WALKED = Object.freeze([
     // And the visitor's own step (footfall.js), a different one each press:
     // the one the walk has, and the two it could have.
     { voice: 'mine', ranges: [0], height: 0 },
+    { voice: 'extra', ranges: [3.3, 2.6], height: 0.1 },
+    { voice: 'nail', ranges: [0], height: 1 },
     { voice: 'mineLeaves', ranges: [0], height: 0 },
     { voice: 'mineSoft', ranges: [0], height: 0 }
 ]);

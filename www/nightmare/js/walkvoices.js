@@ -28,6 +28,12 @@
  * keeps time too well. The other's is too big. The clicks, the sniffs and
  * the wet teeth are noise still, because that is what those are.
  *
+ * AND MOST TIMES SHE SAYS NOTHING (`createAnswer`, 2026-12-25). Found close
+ * she screamed every time, and somebody careful finds her close twenty times
+ * a walk and more. What is heard every time is only what a flashlight does.
+ * Now it is one in five or so. The others, everything out there stops, and
+ * she looks at them.
+ *
  * Nothing here is a recording.
  */
 
@@ -202,6 +208,15 @@ export const VOICES = Object.freeze({
             { noise: 'bandpass', hz: 420, q: 2, gain: 0.03 * (1 - i * 0.07), attack: 0.001, decay: 0.012 }
         ])
     },
+    // A FINGER, LANDING ON THE FLASHLIGHT (follow.js): a nail on the glass,
+    // and the tube it is in.
+    nail: {
+        bus: 'world', ref: 1, wet: 0, gap: 0.05, vary: { pitch: 0.05, level: 0.1 },
+        layers: [
+            { noise: 'bandpass', hz: 3500, q: 5, gain: 0.034, attack: 0.0004, decay: 0.006 },
+            { noise: 'bandpass', hz: 1180, q: 9, gain: 0.02, attack: 0.0008, decay: 0.026 }
+        ]
+    },
     // TEETH, tapped together.
     teeth: {
         bus: 'figures', ref: 4, wet: 0.06, gap: 0.12, vary: { pitch: 0.1, level: 0.15 },
@@ -288,11 +303,13 @@ export const VOICES = Object.freeze({
 
 /** Whose is which: `found` when a light comes onto one, `close` the loud one
  *  when it is near as well, `held` while the light stays on it, and `face`
- *  when it has a visitor. NOTHING IN `close` IS IN ANYBODY ELSE'S. */
+ *  when it has a visitor, which are ones that are loud at once. NOTHING IN
+ *  `close` IS IN ANYBODY ELSE'S, AND NOTHING HERE IS THE GAME'S OLD SHRIEK, or
+ *  its `sting` (Steve, 2026-12-25: "which is the worst shriek"). */
 export const OWN = Object.freeze({
-    her: { found: ['gasp', 'moan', 'sob'], close: ['wail', 'howl', 'drawn', 'broken'], held: ['moan', 'sob', 'whisper'], face: ['shriek', 'wail'] },
-    smile: { found: ['giggle', 'hum', 'slurp'], close: ['cackle', 'squeal', 'mimic'], held: [], face: ['cackle', 'shriek'] },
-    blind: { found: ['croak', 'rasp', 'sniff'], close: ['bellow', 'retch'], held: ['sniff', 'croak'], face: ['bellow', 'shriek'] }
+    her: { found: ['gasp', 'moan', 'sob'], close: ['wail', 'howl', 'drawn', 'broken'], held: ['moan', 'sob', 'whisper'], face: ['howl', 'wail'] },
+    smile: { found: ['giggle', 'hum', 'slurp'], close: ['cackle', 'squeal', 'mimic'], held: [], face: ['squeal', 'mimic'] },
+    blind: { found: ['croak', 'rasp', 'sniff'], close: ['bellow', 'retch'], held: ['sniff', 'croak'], face: ['bellow'] }
 });
 
 /** Something that picks one of a list: every one of them once, in no order,
@@ -316,27 +333,62 @@ export function createPick(rng) {
 }
 
 /** How near is close, how near is the whole of its voice, and how long a
- *  loud one has to itself, and a quiet one. */
-export const ANSWER = Object.freeze({ close: 5, near: 3, loud: 2, quiet: 1.5, soon: 0.12, late: 1.6 });
+ *  loud one has to itself, and a quiet one. `hushes` is for hers: how many
+ *  screams there are before the first of them, how many between one and the
+ *  next, and how many there are in a walk. */
+export const ANSWER = Object.freeze({ close: 5, near: 3, loud: 2, quiet: 1.5, soon: 0.12, late: 1.6, hushes: { first: [4, 7], apart: [9, 14], most: 2 } });
 
 /**
- * WHAT A LIGHT IS ANSWERED WITH: `(who, gap, t)` in, and what is heard out,
- * each `{ voice, level, after }`. ONE LOUD ONE AT A TIME: a light waved over
- * somebody is not a scream for every time it crosses them. `spoke` is when
- * each of them last made a sound, for whoever else has them make one.
+ * WHAT A LIGHT IS ANSWERED WITH: `(who, gap, t, may)` in, and out `said`,
+ * what is heard, each `{ voice, level, after }`, and `still`, whether instead
+ * of that the whole of the woods stops. FOUND CLOSE, SHE SCREAMS. Once or
+ * twice in a walk she does not, and then it is owed: whoever asked has her
+ * `scream` when the light fails (walkplay.js), so it is only asked for (`may`)
+ * when the light is going to. (Steve, 2026-12-25: "it doesn't feel as scary as
+ * a few iterations ago". She had been silent three times in four, with
+ * nothing after it. That was eight screams a minute made into two.)
+ * ONE LOUD ONE AT A TIME: a light waved over somebody is not a scream for
+ * every time it crosses them. `spoke` is when each of them last made a sound,
+ * for whoever else has them make one.
  */
-export function createAnswer(pick, spoke) {
+export function createAnswer(pick, spoke, rng = Math.random) {
+    const H = ANSWER.hushes;
+    const some = ([least, most]) => least + Math.min(most - least, Math.floor(rng() * (most - least + 1)));
     let cried = -Infinity;
-    return (who, gap, t) => {
+    let left = some(H.first);
+    let hushed = 0;
+    function answer(who, gap, t, may = false) {
         const out = [];
         const close = gap < ANSWER.close && t - cried > ANSWER.loud;
+        if (close && who === 'her') {
+            if (may && left <= 0 && hushed < H.most) {
+                hushed += 1;
+                left = some(H.apart);
+                cried = t;
+                spoke[who] = t;
+                return { said: out, still: true };
+            }
+            left -= 1;
+        }
         if (close) {
             cried = t;
             out.push({ voice: pick(OWN[who].close), level: gap < ANSWER.near ? 1 : 0.6, after: 0 });
-        } else if (t - spoke[who] < ANSWER.quiet) return out;
+        } else if (t - spoke[who] < ANSWER.quiet) return { said: out, still: false };
         spoke[who] = t;
         // (A loud one is most of two seconds, and is let finish.)
         out.push({ voice: pick(OWN[who].found), level: 1, after: close ? ANSWER.late : ANSWER.soon });
-        return out;
+        return { said: out, still: false };
+    }
+    /** The one that was owed, whichever it is. */
+    answer.scream = (t) => {
+        cried = t;
+        spoke.her = t;
+        return pick(OWN.her.close);
     };
+    /** Another walk, from the beginning of it. */
+    answer.anew = () => {
+        hushed = 0;
+        left = some(H.first);
+    };
+    return answer;
 }

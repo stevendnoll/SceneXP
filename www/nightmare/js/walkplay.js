@@ -37,7 +37,7 @@
  * if their settings ask for it.
  */
 
-import { createWalk, stepWalk, walkRules, gapOf, nearestOf, dreadOf, lookAway, isTitle, isRun, WALK } from './walk.min.js';
+import { createWalk, stepWalk, walkRules, gapOf, reachesIn, isFailing, nearestOf, dreadOf, lookAway, isTitle, isRun, WALK } from './walk.min.js';
 import { bearingOf } from './woods.min.js';
 import { createWalkView } from './walkview.min.js';
 import { createTreeCull } from './walktrees.min.js';
@@ -49,6 +49,7 @@ import { beamOnto } from './finale.min.js';
 import { createTape } from './tape.min.js';
 import { createWalkShare } from './walkshare.min.js';
 import { heldAt } from './bodyview.min.js';
+import { createFingers } from './fingers.min.js';
 
 export { walkRules };
 
@@ -64,10 +65,18 @@ const CAUGHT = { turn: 0.13, dark: 1.15, card: 2.9, from: 0.62, to: 0.42, dim: 0
  *  held up to her face besides (`faced`), or it was on her chest and what
  *  there was to see was in the dark. */
 const AWAY = { tab: 2000, pitch: -0.05 };
+/** What she sounds like in the first ten seconds (opening.js): a good way
+ *  off, and then in their face. */
+const OPENING = { sob: 0.55, scream: ['howl'] };
 /** And how getting home does: when they are told to look round, how long
  *  after the last breath they are told again, how long the black is before
  *  there is a card on it, and how long to wait whatever happens. */
 const HOME = { turn: 1.7, again: 2.4, dark: 1.5, most: 24 };
+
+/** THE WOODS STOP (walkvoices.js `createAnswer`), for so many seconds at the
+ *  most: how quickly, and how slowly they go on again. And how long after her
+ *  hand is gone they may be told to look behind them. */
+const STILL = { most: 3.4, down: 0.12, up: 1.6, behind: 4 };
 
 export const WORDS = Object.freeze({
     // One line and a button, on black. (Its title is there to be read out.)
@@ -82,7 +91,7 @@ export const WORDS = Object.freeze({
     caught: {
         her: { title: 'She reached you', premise: 'She moves only in the dark. If you hear breathing, turn around and keep your light on her.' },
         smile: { title: 'The smile reached you', premise: 'It moves only in the light. Turn your flashlight away from it, and it stops. Then walk around it.' },
-        blind: { title: 'It heard you', premise: 'It has no eyes, so your light does nothing. It moves only when you do. Stand still and it stops. Wait a moment longer, and it leaves.' },
+        blind: { title: 'It heard you', premise: 'It has no eyes, so your light does nothing. It moves only when you do. Stand still and it stops. Wait a moment longer, and it leaves, for a while.' },
         // (Whichever of them it was. On the last of the way they are all one.)
         run: { title: 'They caught up with you', premise: 'Once your flashlight is dead, nothing holds them back. Do not stop, and do not turn around. Walk to the fire.' }
     },
@@ -105,7 +114,9 @@ export const WORDS = Object.freeze({
     rules: {
         her: 'Keep your light on her.\nShe moves only in the dark.',
         smile: 'Keep your light off it.\nIt moves only in the light.',
-        blind: 'Stand still when it comes.\nIt has no eyes. It moves only when you do.'
+        // (Not to stand still: whoever did as they were told the moment it
+        // was out there never saw it come. That is said when it is near.)
+        blind: 'Listen for it.\nIt has no eyes. It moves only when you do.'
     },
     // Said at the moment somebody is doing the one thing they should not.
     nudge: {
@@ -126,11 +137,19 @@ export const WORDS = Object.freeze({
     ring: { idle: 'Hold to light it', filling: 'Keep holding' },
     captions: {
         step: { her: 'Footsteps', smile: 'It is closer', blind: 'Bare feet' },
-        found: { her: 'She is there', smile: 'Somebody is smiling', blind: 'It has no eyes' },
+        // WHAT IS HEARD, AND NOT WHAT IS SEEN, or what it is about to mean.
+        // (Steve, 2026-12-25. They said "She is there" and "Every sound
+        // stops" to whoever was about to find that out.)
+        voices: {
+            gasp: 'A gasp', moan: 'Moaning', sob: 'Sobbing', whisper: 'Whispering', wail: 'Screaming', howl: 'Screaming', drawn: 'Screaming', broken: 'Screaming',
+            giggle: 'Giggling', hum: 'Humming', slurp: 'A wet breath', cackle: 'Laughter', squeal: 'Squealing', mimic: 'Screaming',
+            croak: 'Croaking', rasp: 'Rasping', sniff: 'Sniffing', bellow: 'A bellow', retch: 'Retching'
+        },
         breath: 'Breathing', heard: 'It heard you', shown: 'Something walks by', listen: 'It is listening', throat: 'Clicking',
         falter: 'Your flashlight goes out', gone: 'She is not there', gutter: 'A lantern goes out', fled: 'Something runs', lit: 'The lantern is lit',
         blocked: 'Humming', dead: 'Your flashlight dies', run: 'All of them are running',
-        watched: 'Two of them stand where the light ends', turned: 'It is right behind you'
+        watched: 'Two of them stand where the light ends', turned: 'It is right behind you',
+        still: 'Every sound stops', echo: 'A footstep', hand: 'Fingers close over your flashlight'
     }
 });
 
@@ -313,6 +332,7 @@ export function installWalk({
     const W = WALK;
     const view = createWalkView(stage.scene, { mobile, W });
     const trees = createTreeCull(woodsView, { mobile });
+    const fingers = createFingers(stage.torch, W.hand);
     if (signal) signal.addEventListener('abort', () => view.dispose());
     const slate = createSlate(doc);
     const card = createCard(doc, {
@@ -325,7 +345,15 @@ export function installWalk({
     });
     const held = { ahead: false, back: false, left: false, right: false };
     let round = 0;
-    const make = (from = 0, first = false) => createWalk(woods, rules, { seed: seed + Math.max(0, round - 1), W, from, opening: first, ready: view.ready, close: view.close });
+    // Whether her hand has been over their flashlight. Once is what it is worth,
+    // so whoever is caught after it and goes on does not have it again.
+    let handed = false;
+    // (Nor is the first footstep too many, which is nobody.)
+    let echoed = false;
+    const make = (from = 0, first = false) => {
+        if (!from) handed = false;
+        return createWalk(woods, rules, { seed: seed + Math.max(0, round - 1), W, from, opening: first, hand: !handed, echoed, ready: view.ready, close: view.close });
+    };
     let walk = make();
     // How long they have been at it, and in how many goes.
     let spent = 0;
@@ -356,7 +384,16 @@ export function installWalk({
     // What the light on each of them is answered with.
     const pick = createPick(rng);
     const spoke = { her: -Infinity, smile: -Infinity, blind: -Infinity };
-    const answer = createAnswer(pick, spoke);
+    const answer = createAnswer(pick, spoke, rng);
+    // Until when everything is stopped, how far it has (0 to 1), and how much
+    // of the time so far it was, for what hangs in the air. When her hand went.
+    let stillTo = -Infinity;
+    // The scream that such a silence is before, and where she was: `{ x, z }`.
+    let owed = null;
+    const said = [];
+    let stopped = 0;
+    let lost = 0;
+    let handAt = -Infinity;
     let nextAt = -Infinity;
     // When something stood in front of the fire, and when the last of them was
     // met there. How near the run came, and whose it was.
@@ -389,6 +426,9 @@ export function installWalk({
         const { pitch = 1, ...rest } = options;
         const cue = cueOf(voice, at, listener(), S, { rng, ...rest });
         if (!cue) return;
+        // (The last few, for the tests to ask about.)
+        said.push(voice);
+        if (said.length > 300) said.shift();
         cue.rate *= pitch;
         // (Taped whether or not their sound is on: a video of it has sound,
         // and is made without a word out of their speakers.)
@@ -407,6 +447,9 @@ export function installWalk({
         caption = { words: `${words}${side}`, left: seconds };
         hud.say(caption.words);
     }
+    /** WHAT IS THERE TO BE SEEN IS NOT WRITTEN UNDER IT. It is said, for
+     *  whoever cannot see it. */
+    const tell = (words) => hud.say(words);
 
     function teach(who, wait) {
         if (told.has(who)) return;
@@ -424,6 +467,18 @@ export function installWalk({
     function nearer([x, y, z], most) {
         const k = Math.min(1, most / (Math.hypot(x, z) || 1));
         return [x * k, y, z * k];
+    }
+
+    /** WHAT A SILENCE IS FOR. As the light fails, or as they look away: she is
+     *  never quiet, and then only gone. */
+    function scream() {
+        if (!owed) return;
+        const { x, z } = owed;
+        const voice = answer.scream(t);
+        owed = null;
+        stillTo = t;
+        say(voice, from(x, 1.5, z), { level: 1 });
+        write(WORDS.captions.voices[voice], from(x, 1.5, z), 1.6);
     }
 
     /** What the moment just gone sounded like. */
@@ -467,10 +522,26 @@ export function installWalk({
                 break;
             case 'found':
                 // A light has come onto one of them, and it is heard to know.
-                for (const { voice, ...how } of answer(event.who, event.gap, t)) say(voice, from(event.x, 1.5, event.z), how);
+                {
+                    const mouth = from(event.x, 1.5, event.z);
+                    if (walk.opening) {
+                        // FAR OFF SHE IS HARDLY HEARD, and then there is the one
+                        // scream. (Loud from its first moment: it is cut short.)
+                        const near = event.gap < 4;
+                        spoke.her = t;
+                        say(near ? pick(OPENING.scream) : 'sob', mouth, { level: near ? 1 : OPENING.sob });
+                        break;
+                    }
+                    const { said, still: stop } = answer(event.who, event.gap, t, event.who === 'her' && !event.shown && !walk.hand && isFailing(walk));
+                    for (const { voice, ...how } of said) say(voice, mouth, how);
+                    if (stop) {
+                        stillTo = t + STILL.most;
+                        owed = { x: event.x, z: event.z };
+                        tell(C.still);
+                    } else if (said.length) write(C.voices[said[0].voice], at, 1.6);
+                }
                 if (!event.shown) tape.note('found', event.who, event.gap, t);
                 if (!event.shown) teach(event.who, event.who === 'her' ? 2.5 : 0.4);
-                write(C.found[event.who], at, 1.6);
                 break;
             case 'heard':
                 say('throat', at, { level: 1.1, pitch: 1.22 });
@@ -490,12 +561,30 @@ export function installWalk({
             case 'falter':
                 say('fizz', null);
                 say('click', null, { after: 0.05 });
-                write(C.falter);
+                tell(C.falter);
                 faltered = true;
+                scream();
                 break;
+            // ONE MORE STEP THAN THEY TOOK, whoever it was.
+            case 'echo':
+                echoed = true;
+                say('extra', at, { pitch: 0.94 });
+                write(C.echo, at);
+                break;
+            case 'hand':
+                handed = true;
+                tell(C.hand);
+                break;
+            case 'finger': say('nail', null, { pitch: 1.06 - event.count * 0.05, level: 0.8 + event.count * 0.05 }); break;
+            case 'covered': tape.note('hand', 'her', W.hand.back, t); break;
             case 'relit':
+                // (Nobody pressed anything. It was let go of.)
+                if (event.hand) {
+                    handAt = t;
+                    break;
+                }
                 say('click', null);
-                if (event.gone) write(C.gone);
+                if (event.gone) tell(C.gone);
                 // WHAT SHE DID WHILE IT WAS OUT is the best thing there is to
                 // see again. (Gone from in front of them is as close as any.)
                 if (faltered && !event.opening) tape.note('relit', 'her', event.gone ? 1.5 : gapOf(walk), t);
@@ -508,10 +597,10 @@ export function installWalk({
                 break;
             case 'next': nextAt = t; break;
             case 'title':
-                // ALL OF IT STOPS AT ONCE, and then it says what it is.
+                // ALL OF IT STOPS AT ONCE, in the middle of a scream, and it
+                // says what it is IN COMPLETE SILENCE. (The old shriek came
+                // after that, over the black: Steve, 2026-12-25, "disjointed".)
                 hush();
-                say('click', null);
-                say('sting', null, { after: 0.5, level: 0.8 });
                 hud.say(`${WORDS.name.title}. ${WORDS.name.goal}`);
                 break;
             case 'opened': {
@@ -537,8 +626,7 @@ export function installWalk({
                 break;
             // ON THE WAY HOME. It is humming, in front of the fire.
             case 'blocked':
-                say('sting', null, { level: 0.55 });
-                say('hum', at, { after: 0.35, level: 1 });
+                say('hum', at, { level: 1 });
                 write(C.blocked, at);
                 blockedAt = t;
                 break;
@@ -550,7 +638,6 @@ export function installWalk({
                     const one = walk.figures[who];
                     if (one.mode === 'running') say(voice, from(one.x, 1.5, one.z), { after, level: 0.9 });
                 }
-                write(C.dead);
                 hud.say(`${C.dead}. ${C.run}.`);
                 break;
             case 'home':
@@ -558,14 +645,13 @@ export function installWalk({
                 if (ran < Infinity) tape.note('run', ranFrom, ran, t - 1.5);
                 break;
             case 'watched':
-                say('sting', null, { level: 0.8 });
-                say('teeth', null, { after: 0.9, level: 0.8 });
+                say('teeth', null, { level: 1 });
                 hud.say(C.watched);
                 break;
             case 'turned':
                 metAt = t;
-                say('sting', at, { level: 1 });
-                say('bellow', at, { after: 0.04, level: 1 });
+                say('bellow', at, { level: 1 });
+                say('howl', at, { after: 0.03, level: 0.7 });
                 hud.say(C.turned);
                 break;
             case 'over':
@@ -644,7 +730,10 @@ export function installWalk({
         if (!on) {
             spent = 0;
             tries = 0;
+            answer.anew();
         }
+        owed = null;
+        stillTo = -Infinity;
         tries += 1;
         walk = make(lanterns, first && opening && !lanterns);
         away = false;
@@ -818,10 +907,11 @@ export function installWalk({
         hush();
         turnedFrom = { yaw: look.state.yaw, pitch: look.state.pitch };
         look.reset();
-        // (Its own cry is over before the dark is, and the old one is not.)
-        const cry = pick(OWN[walk.by].face);
-        say(cry, null);
-        if (cry !== 'shriek') say('shriek', null, { after: 0.45, level: 0.75 });
+        // TWO OF ITS OWN, one over the other. (It was one of them and the
+        // game's old shriek, every time, whoever it was.)
+        owed = null;
+        say(pick(OWN[walk.by].face), null);
+        say(pick(OWN[walk.by].close), null, { after: 0.4, level: 0.8 });
         hud.say(whose().title);
     }
 
@@ -863,7 +953,9 @@ export function installWalk({
         const { smile, blind } = walk.figures;
         const wrong = {
             smile: smile.mode === 'coming' && smile.lit && smile.heat > 0.15 && gapOf(walk, smile) < 12,
-            blind: blind.mode === 'coming' && blind.mind === 'hunt' && gapOf(walk, blind) < 8 && walk.me.pace > 0.3
+            // (By how long there is, and not how far: with both of them
+            // walking it is on them twice as soon.)
+            blind: blind.mode === 'coming' && blind.mind === 'hunt' && reachesIn(walk) < W.blind.warn && walk.me.pace > 0.3
         };
         if (nudge.who && wrong[nudge.who] && t < nudge.until) nudge.until = t + NUDGES.stays;
         // (Told to stay still, and off they go: the next thing said is why not.)
@@ -888,6 +980,7 @@ export function installWalk({
         if (walk.opening) return walk.opening.part === 'behind' ? (mobile ? WORDS.turnTouch : WORDS.turn) : '';
         if (isRun(walk)) return WORDS.run;
         if (t < nudge.until) return WORDS.nudge[nudge.who];
+        if (t - handAt < STILL.behind && walk.her.mode === 'coming' && !walk.her.lit && walk.her.breath !== null) return WORDS.behind;
         if (t - blockedAt < 4 && t >= blockedAt) return WORDS.blocked;
         if (rule.who && t > rule.at && t < rule.at + 6.5) return WORDS.rules[rule.who];
         const { lantern, me, leg } = walk;
@@ -930,7 +1023,7 @@ export function installWalk({
     const depthOf = () => Math.min(0.85, 0.15 + walk.leg * 0.14 + Math.min(0.1, walk.legTime / 200));
 
     /** The woods, as they sound to somebody in `world` facing `facing`. */
-    function woodsSound(world, facing, gust, quiet) {
+    function woodsSound(world, facing, gust, quiet, stop = false) {
         audio.listen(facing.yaw, facing.pitch);
         const F = rules.fire.at;
         const fire = from(F.x, F.y, F.z, world.me);
@@ -941,7 +1034,7 @@ export function installWalk({
         const still = Number.isFinite(gap) ? Math.max(0, Math.min(1, (17 - gap) / 4)) : 0;
         audio.bed({
             fuel: W.fuel, wind: 0.32, gust, rain: 0, hush: world.show || world.phase === 'home' ? 1 : still,
-            drawn: 1 - (3 / Math.max(3, off)) ** 0.8, off: quiet, sudden: world.phase === 'caught' || (quiet && Boolean(world.opening))
+            drawn: 1 - (3 / Math.max(3, off)) ** 0.8, off: quiet || stop, sudden: stop || world.phase === 'caught' || (quiet && Boolean(world.opening))
         });
         return { gap, off, fire };
     }
@@ -973,15 +1066,28 @@ export function installWalk({
         }
     };
 
+    /** EVERYTHING OUT THERE STOPS, for her to be looked at in, and while her
+     *  hand is over the light. It goes on again when they look away. */
+    const isStopped = () => phase === 'playing' && (Boolean(walk.hand) || (t < stillTo && (walk.her.lit || !walk.torch.on)));
+    function stepStill(delta) {
+        const stop = isStopped();
+        if (!stop && t < stillTo) stillTo = t;
+        // (They looked away, or it has been long enough.)
+        if (owed && phase === 'playing' && t >= stillTo) scream();
+        stopped = Math.max(0, Math.min(1, stopped + (stop ? delta / STILL.down : -delta / STILL.up)));
+        lost += delta * stopped;
+    }
+
     function frameSound(gust) {
         const caught = walk.phase === 'caught';
         const black = isTitle(walk);
-        const { gap, off, fire } = woodsSound(walk, look.state, gust, caught || black || phase === 'card' || phase === 'over');
+        const stop = isStopped();
+        const { gap, off, fire } = woodsSound(walk, look.state, gust, caught || black || phase === 'card' || phase === 'over', stop);
         audio.score({
             dread: phase === 'playing' ? dreadOf(walk) : 0, depth: depthOf(), heard: 1,
-            off: phase !== 'playing' || black || !settings().score, sudden: caught || black
+            off: phase !== 'playing' || black || stop || !settings().score, sudden: caught || black || stop
         });
-        if (phase !== 'playing' || black || !audio.hears()) return;
+        if (phase !== 'playing' || black || stop || !audio.hears()) return;
         if (t >= popAt) {
             if (popAt > 0 && off < 14) say('pop', fire);
             popAt = nextPop(t, W.fuel, rng, S.bed.fire.pops);
@@ -989,7 +1095,8 @@ export function installWalk({
         // Its handle, in the wind: there is a way to it with the eyes shut.
         if (t >= creakAt) {
             const { lantern } = walk;
-            if (lantern && lantern.glow) say('creak', from(lantern.x, W.lantern.high, lantern.z), { level: 0.7, pitch: 1.5 });
+            // (Not over her feet, the first time.)
+            if (lantern && lantern.glow && !walk.opening) say('creak', from(lantern.x, W.lantern.high, lantern.z), { level: 0.7, pitch: 1.5 });
             creakAt = t + 4.5 + rng() * 3;
         }
         // One that has a light kept on it does not stand there in silence.
@@ -1026,18 +1133,22 @@ export function installWalk({
      * somewhere to see it from instead of the visitor's eye (trailcam.js),
      * and `caught` the seconds since one of them had them, or null.
      */
-    function draw(world, { at, facing, delta = 0, sway: lean = null, bob = 0, cam = null, caught = null, before = facing, calm = still }) {
+    function draw(world, { at, facing, delta = 0, sway: lean = null, bob = 0, cam = null, caught = null, before = facing, calm = still, held: stop = 0, drift = at }) {
         const { me, torch } = world;
-        const gust = gustAt(at);
-        const wind = { wind: 0.32, gust, rain: 0, cloud: 0.1 };
-        const lamps = view.show(world, at, { still: calm, ...(cam ? { eye: cam } : {}) });
+        const gust = gustAt(at) * (1 - stop);
+        const wind = { wind: 0.32 * (1 - stop), gust, rain: 0, cloud: 0.1 };
+        const lamps = view.show(world, at, { still: calm, drift, ...(cam ? { eye: cam } : {}) });
         const shimmer = fireView.update(at, W.fuel, { still: calm, gust, drawn: 0 });
         woodsView.blow(delta, wind, { still: calm });
         stage.blowClouds(delta, wind.wind, { still: calm });
         stage.setFire(W.fuel, { shimmer, dip: 0 });
         stage.setBrands(lamps);
-        stage.setTorch(torch.on, torch.share * (calm ? 1 : torch.flick));
+        // (WHOSE HAND IT IS IN, AND THEN HOW IT LEANS. The other way about, the
+        // lean was put straight again every frame, and from 12-24 to 12-25 no
+        // light was ever seen to be held up to a face.)
+        stage.carry(cam ? { ...heldAt(me), yaw: facing.yaw, pitch: facing.pitch } : null);
         stage.setSway(cam ? null : lean);
+        stage.setTorch(torch.on, torch.share * (calm ? 1 : torch.flick) * fingers.show(torch.cover || 0, { misty: !cam }));
         emberView.update(at, delta, { fuel: W.fuel, gust, drawn: 0, still: calm });
         // (The game's dust is round the seat. The walk has its own.)
         air.update(at, { yaw: 0, pitch: 0, torch: false, fuel: W.fuel }, { still: calm, rain: 0, gust, delta, bats: 0 });
@@ -1045,7 +1156,6 @@ export function installWalk({
         const step = me.gone / W.me.stride * Math.PI;
         const eyeAt = cam || { x: me.x, y: eye() + Math.abs(Math.sin(step)) * 0.022 * bob, z: me.z };
         const way = cam || aim;
-        stage.carry(cam ? { ...heldAt(me), yaw: facing.yaw, pitch: facing.pitch } : null);
         stage.setNightEye(cam ? { x: cam.x, y: cam.y + 0.15, z: cam.z, reach: cam.reach } : null);
         stage.setLens(cam ? cam.fov : null);
         aimCamera(stage.camera, way.yaw, way.pitch);
@@ -1071,11 +1181,12 @@ export function installWalk({
             const facing = { yaw: ghost.me.yaw, pitch: ghost.me.pitch, zoomNow: ghost.zoom };
             // (Whoever is sent this has asked for nothing less: `calm` is
             // for the visitor's own screen, and they are not shown it.)
-            draw(ghost, { at: ghost.at + (caught || 0), facing, sway: ghost.torch.sway, bob: Math.min(1, ghost.me.pace / W.me.pace), cam, caught, calm: false });
+            draw(ghost, { at: ghost.at + (caught || 0), facing, sway: ghost.torch.sway, bob: Math.min(1, ghost.me.pace / W.me.pace), cam, caught, calm: false, held: ghost.held });
             if (share.isBusy()) {
                 const quiet = ghost.phase === 'caught';
-                woodsSound(ghost, facing, gustAt(ghost.at), quiet);
-                audio.score({ dread: ghost.dread, depth: ghost.depth, heard: 1, off: quiet || ghost.phase !== 'walking' || !settings().score, sudden: quiet });
+                const stop = ghost.held > 0.5;
+                woodsSound(ghost, facing, gustAt(ghost.at), quiet, stop);
+                audio.score({ dread: ghost.dread, depth: ghost.depth, heard: 1, off: quiet || stop || ghost.phase !== 'walking' || !settings().score, sudden: quiet || stop });
             }
             stage.draw(0);
         }
@@ -1118,7 +1229,7 @@ export function installWalk({
                 act: act && ready
             }, delta);
             hear(events);
-            tape.roll(walk, t, { zoom: look.state.zoomNow, dread: dreadOf(walk), depth: depthOf() });
+            tape.roll(walk, t, { zoom: look.state.zoomNow, dread: dreadOf(walk), depth: depthOf(), held: isStopped() ? 1 : 0 });
             stepNudge();
             if (isRun(walk) && nearestOf(walk) < ran) {
                 ran = nearestOf(walk);
@@ -1141,7 +1252,8 @@ export function installWalk({
 
         const one = faced();
         if (one) sway = heldUp(one);
-        draw(walk, { at: t, facing: look.state, delta: running ? delta : 0, sway, bob });
+        if (running) stepStill(delta);
+        draw(walk, { at: t, facing: look.state, delta: running ? delta : 0, sway, bob, held: stopped, drift: t - lost });
         if (phase === 'ending' && walk.phase === 'caught') {
             stageCaught();
             aimCamera(stage.camera, look.state.yaw, look.state.pitch);
@@ -1160,6 +1272,7 @@ export function installWalk({
         await view.first();
         Object.assign(walk.her, { mode: 'waiting', x: 0, z: -5, look: 1 });
         for (const one of walk.lanterns) Object.assign(one, { lit: true, level: 1 });
+        walk.torch.cover = 0.5;
         view.early.visible = true;
         frame(0);
         view.early.visible = false;
@@ -1184,7 +1297,8 @@ export function installWalk({
         state: () => ({
             phase, unmade: S.cries.left(), walk: walk.phase, by: walk.by, leg: walk.leg, time: walk.time, gap: nearestOf(walk), me: { x: walk.me.x, z: walk.me.z },
             figures: Object.fromEntries(Object.values(walk.figures).map((one) => [one.who, one.mode])), tries, spent,
-            progress: walk.lantern ? walk.lantern.progress : 1, torch: { on: walk.torch.on, share: walk.torch.share, sway: walk.torch.sway },
+            progress: walk.lantern ? walk.lantern.progress : 1, torch: { on: walk.torch.on, share: walk.torch.share, sway: walk.torch.sway, cover: walk.torch.cover },
+            hand: walk.hand ? walk.hand.fingers : null, stopped, said: [...said], echoes: walk.echo.count,
             opening: walk.opening ? walk.opening.part : null, away, visit: walk.visit, last: walk.last ? walk.last.part : null, end: walk.end ? walk.end.part : null, over: walk.over,
             prompt, caption: caption.left > 0 ? caption.words : '', card: card.isOpen(), triangles: view.triangles(),
             taped: tape.length(), closest: tape.best() ? { type: tape.best().type, who: tape.best().who } : null, share: share.state()

@@ -23,8 +23,9 @@ export const TAPE = Object.freeze({ every: 0.05, long: 15, before: 7, after: 1.6
 
 /** How good each thing is to see again, against the others. What she does
  *  while the light is out is the best of it: nobody has ever seen that. But
- *  for all three of them running (homeward.js), a step behind. */
-const WORTH = Object.freeze({ run: 1.6, relit: 1.35, breath: 1.15, heard: 1, found: 0.95 });
+ *  for all three of them running (homeward.js), a step behind. (`hand` is
+ *  hers over their flashlight: from the camera, she is there to be seen.) */
+const WORTH = Object.freeze({ run: 1.6, relit: 1.35, hand: 1.36, breath: 1.15, heard: 1, found: 0.95 });
 
 const FIGURE = ['who', 'mode', 'x', 'z', 'yaw', 'look', 'lit', 'heat', 'walked', 'steps', 'mind'];
 const LANTERN = ['lit', 'level', 'glow', 'progress'];
@@ -37,10 +38,10 @@ export function snapOf(walk, at, more = {}) {
     return {
         at, phase: walk.phase, by: walk.by, leg: walk.leg, time: walk.time, shows: Boolean(walk.show),
         me: some(me, ['x', 'z', 'yaw', 'pitch', 'gone', 'pace']),
-        torch: { on: torch.on, share: torch.share, flick: torch.flick, sway: torch.sway ? { ...torch.sway } : null },
+        torch: { on: torch.on, share: torch.share, flick: torch.flick, cover: torch.cover || 0, sway: torch.sway ? { ...torch.sway } : null },
         figures: Object.fromEntries(Object.entries(walk.figures).map(([who, figure]) => [who, some(figure, FIGURE)])),
         lanterns: walk.lanterns.map((one) => some(one, LANTERN)),
-        zoom: 1, dread: 0, depth: 0, ...more
+        zoom: 1, dread: 0, depth: 0, held: 0, ...more
     };
 }
 

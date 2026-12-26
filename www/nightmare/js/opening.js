@@ -10,18 +10,21 @@
  * THE GAME BEGINS WITH THE THING ITSELF, and says its name afterward, as a
  * film does:
  *
- *   woods    the light comes on, and there is nobody
- *   far      it blinks, and she is standing in it
- *   near     it fails, and she is close
- *   gone     it fails again, and she is not there
+ *   woods    dark, and the light comes on
+ *   far      she is standing in it, a long way off
+ *   run      it dies, and bare feet come at them, and go by
+ *   gone     it is back, and she is not there
  *   behind   she is breathing behind them, and they turn round
- *   face     or do not, and it fails once more, and there she is
- *   title    black, the name of it, and what to do
+ *   face     or do not, and it fails, and there she is, and SCREAMS
+ *   title    black, and not a sound, the name of it, and what to do
  *
  * and then they are walking, and the first lantern flares up in front of
- * them. (Steve, 2026-12-25: "a little more refinement". She was there before
- * there was anywhere for her to be, and whoever stood still at the breath had
- * four seconds of nothing.)
+ * them.
+ *
+ * EACH THING IN IT IS WHY THE NEXT ONE HAPPENS, AND THERE IS ONE SCREAM.
+ * (Steve, 2026-12-25: "it just seems confusing and disjointed". She was far,
+ * then near, then gone, then behind, with a cry each time and the light out
+ * between, and the loudest thing in it came after her, over the black.)
  *
  * NOBODY IS CAUGHT IN IT. They have been told no rules yet, and whoever does
  * nothing at all sees the whole of it. It is the one time she does not keep
@@ -131,7 +134,7 @@ function fails(walk, long, out) {
     return true;
 }
 
-/** Somewhere behind whoever is looking, with room to stand in it. */
+/** Right behind whoever is looking, with room to stand in it. */
 function atTheirBack(walk) {
     const { me, woods, W } = walk;
     const O = W.opening;
@@ -139,12 +142,33 @@ function atTheirBack(walk) {
         const spot = pointAt(me.yaw + Math.PI + aside, range);
         return { x: me.x + spot.x, z: me.z + spot.z };
     };
-    for (const range of [O.behind, O.behind + 0.5, O.behind - 0.4, O.behind + 1]) for (const aside of [0, 0.25, -0.25, 0.5, -0.5, 0.8, -0.8]) {
+    for (const range of [O.behind, O.behind + 0.3, O.behind - 0.2, O.behind + 0.7]) for (const aside of [0, 0.25, -0.25, 0.5, -0.5, 0.8, -0.8]) {
         const at = place(aside, range);
         if (standable(at.x, at.z, woods, 0.3)) return at;
     }
     return place(0, O.behind);
 }
+
+/** In the dark, wherever they go, she is at their back. */
+function follows(walk, dt) {
+    const { me, figures: { her }, W } = walk;
+    const gap = gapOf(walk, her);
+    her.lit = false;
+    face(walk, her);
+    if (gap > W.opening.behind && !isLit(walk, her)) go(walk, her, me, Math.min(W.her.pace[1] * dt, gap - W.opening.behind), { body: W.her.body, stride: W.her.step });
+}
+
+/** THERE SHE IS. It is the one time she screams. */
+function screams(walk) {
+    const { torch, figures: { her }, W } = walk;
+    her.look = 2;
+    // (Turned down already for something so near, or she is a flash of white
+    // before the eye has her.)
+    torch.share = clamp(((gapOf(walk, her) - 0.15) / W.dim.far) ** W.dim.curve, W.dim.least, 1);
+    turnTo(walk.opening, 'face');
+}
+/** Whether they have come round to her, with the light on. */
+const isTurnedTo = (walk) => walk.torch.on && asideOf(walk, walk.her) < walk.W.opening.view && isLit(walk, walk.her);
 
 /** Somewhere in front of whoever is looking, about `range` off, with room
  *  to stand and nothing in the way, or null. */
@@ -170,102 +194,91 @@ function name(walk) {
 }
 
 const PARTS = {
-    /** NOBODY, for as long as it takes to see that there is nobody. And one
-     *  small light, a way off. */
+    /** Dark, until she is there to be seen in the light. (She has to have
+     *  been made to be there at all, and is not waited for for ever.) */
     woods(walk) {
-        const { opening: open, falter, torch, figures: { her }, W } = walk;
-        const O = W.opening;
-        if (falter.left > 0) {
-            open.time = 0;
-            return;
-        }
-        // (She has to have been made to be there at all.)
-        if (open.time < O.empty || (!walk.ready('her') && open.time < O.empty + O.made)) return;
-        falter.left = O.blink;
-        torch.on = false;
-        walk.events.push({ type: 'sputter' });
-        stand(walk, her, inTheirSight(walk, O.gap, [0, -0.5, 0.5, -1]) || open.her, 'shown');
-        turnTo(open, 'far');
-    },
-    far(walk, dt) {
         const { opening: open, falter, figures: { her }, W } = walk;
         const O = W.opening;
-        if (falter.left > 0) {
-            // (In the blink she is only standing there. In the next dark she
-            // is on her way.)
-            if (!open.pace) open.time = 0;
-            else {
-                her.lit = false;
-                go(walk, her, walk.me, Math.min(open.pace * dt, Math.max(0, gapOf(walk, her) - O.near)), { body: W.her.body, stride: W.her.step, run: true });
-                face(walk, her);
-                her.look = 1;
-            }
-            return;
+        if (her.mode === 'away') {
+            if (walk.ready('her') || open.time > O.dark + O.made) stand(walk, her, open.her, 'shown');
+            else falter.left = Math.max(falter.left, O.dark / 2);
         }
-        if (open.pace) {
-            open.pace = 0;
-            turnTo(open, 'near');
-            return;
-        }
+        if (falter.left === 0) turnTo(open, 'far');
+    },
+    far(walk, dt) {
+        const { opening: open, figures: { her }, W } = walk;
+        const O = W.opening;
         shown(walk, dt);
         // (Close to, she is a finer figure, and it is worth the wait.)
         if (!walk.close('her') && open.time < O.far + O.made) return;
-        if (fails(walk, O.far, O.out[0])) open.pace = Math.max(1, (gapOf(walk, her) - O.near) / (O.out[0] * 0.8));
+        if (!fails(walk, O.far, O.run)) return;
+        // PAST THEM, on whichever side there is, and the feet are heard to go.
+        Object.assign(open, { from: { x: her.x, z: her.z }, side: walk.random() < 0.5 ? -1 : 1, ran: 0 });
+        her.lit = false;
+        turnTo(open, 'run');
     },
-    near(walk, dt) {
-        const { opening: open, falter, figures: { her }, W } = walk;
-        shown(walk, dt);
-        if (!fails(walk, W.opening.close, W.opening.out[1])) return;
-        falter.gone = true;
-        stand(walk, her, atTheirBack(walk), 'coming');
-        her.look = 2;
-        turnTo(open, 'gone');
-    },
-    gone(walk) {
-        const { opening: open, falter, figures: { her }, W } = walk;
+    /** BARE FEET, FROM WHERE SHE WAS TO WHERE SHE IS: at them, by them, and
+     *  then nothing. */
+    run(walk) {
+        const { opening: open, falter, me, figures: { her }, W } = walk;
+        const O = W.opening;
+        const k = clamp(open.time / (O.run * 0.85), 0, 1);
+        const by = pointAt(me.yaw + open.side * 90 * DEG, O.past);
+        const legs = [open.from, { x: me.x + by.x, z: me.z + by.z }, atTheirBack(walk)];
+        const [a, b] = [0, 1].map((n) => Math.hypot(legs[n + 1].x - legs[n].x, legs[n + 1].z - legs[n].z));
+        const [far, first] = [k * (a + b), k * (a + b) <= a];
+        const part = first ? far / (a || 1) : (far - a) / (b || 1);
+        const [p, q] = first ? legs : legs.slice(1);
+        Object.assign(her, { x: p.x + (q.x - p.x) * part, z: p.z + (q.z - p.z) * part });
+        face(walk, her);
+        her.look = 1;
+        if (k < 1 && far >= (open.ran + 1) * O.stride) {
+            open.ran = Math.floor(far / O.stride);
+            walk.events.push({ type: 'step', who: 'her', x: her.x, z: her.z, gap: gapOf(walk, her), run: true });
+        }
         if (falter.left > 0) {
-            open.time = 0;
+            falter.gone = true;
             return;
         }
+        her.mode = 'coming';
+        turnTo(open, 'gone');
+    },
+    /** AND SHE IS NOT THERE, for as long as it takes to see that. */
+    gone(walk, dt) {
+        const { opening: open, figures: { her }, W } = walk;
+        if (isTurnedTo(walk)) {
+            screams(walk);
+            return;
+        }
+        follows(walk, dt);
         if (open.time < W.opening.quiet) return;
         walk.events.push({ type: 'breath', who: 'her', x: her.x, z: her.z, gap: gapOf(walk, her) });
         turnTo(open, 'behind');
     },
     behind(walk, dt) {
-        const { opening: open, me, falter, torch, figures: { her }, W } = walk;
+        const { opening: open, falter, torch, figures: { her }, W } = walk;
         const O = W.opening;
-        const gap = gapOf(walk, her);
-        if (asideOf(walk, her) < O.view && isLit(walk, her)) shown(walk, dt);
-        else {
-            her.lit = false;
-            face(walk, her);
-            // (Whoever walks off is followed.)
-            if (gap > O.behind && !isLit(walk, her)) go(walk, her, me, Math.min(W.her.pace[1] * dt, gap - O.behind), { body: W.her.body, stride: W.her.step });
-        }
-        if (open.met >= O.met) {
-            name(walk);
+        if (isTurnedTo(walk)) {
+            screams(walk);
             return;
         }
+        follows(walk, dt);
         // (Somebody on their way round, however slowly, is let get there.)
         const aside = asideOf(walk, her);
         if (open.began === undefined) open.began = aside;
         if (open.time < O.turns || (open.time < O.most && aside < open.began - 20 * DEG)) return;
-        const at = inTheirSight(walk, O.face);
+        const at = inTheirSight(walk, O.face) || inTheirSight(walk, O.face + 1);
         if (!at) {
             name(walk);
             return;
         }
-        falter.left = O.out[2];
+        falter.left = O.out;
         torch.on = false;
         walk.events.push({ type: 'falter' });
         stand(walk, her, at, 'shown');
-        her.look = 2;
-        // (Turned down already for something so near, or she is a flash of
-        // white before the eye has her.)
-        torch.share = clamp(((gapOf(walk, her) - 0.15) / W.dim.far) ** W.dim.curve, W.dim.least, 1);
-        turnTo(open, 'face');
+        screams(walk);
     },
-    /** SHE CAME ROUND TO THEM. */
+    /** She is in their face, and that is what they see last. */
     face(walk, dt) {
         const { opening: open, falter, W } = walk;
         const O = W.opening;

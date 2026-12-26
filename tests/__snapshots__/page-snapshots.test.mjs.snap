@@ -5597,6 +5597,7 @@ html [lang="en"]
     link [href="js/tape.min.js" rel="modulepreload"]
     link [href="js/walkshare.min.js" rel="modulepreload"]
     link [href="js/bodyview.min.js" rel="modulepreload"]
+    link [href="js/fingers.min.js" rel="modulepreload"]
     link [href="../shared/js/lightning-1.0.0.min.js" rel="modulepreload"]
     link [href="js/scares.min.js" rel="modulepreload"]
     link [href="js/comfort.min.js" rel="modulepreload"]
@@ -5606,6 +5607,7 @@ html [lang="en"]
     link [href="js/walkers.min.js" rel="modulepreload"]
     link [href="js/opening.min.js" rel="modulepreload"]
     link [href="js/homeward.min.js" rel="modulepreload"]
+    link [href="js/follow.min.js" rel="modulepreload"]
     link [href="js/strangerview.min.js" rel="modulepreload"]
     link [href="js/walkmaker.min.js" rel="modulepreload"]
     link [href="js/trailcam.min.js" rel="modulepreload"]
@@ -5997,7 +5999,7 @@ html [lang="en"]
           li
             strong
               "The one with no eyes"
-            "moves only when you do. Stand still and it stops. Wait a moment longer, and it leaves."
+            "moves only when you do. Stand still and it stops. Wait a moment longer, and it leaves, for a while."
         h3.nm-sub
           "The lanterns"
         ul.nm-how

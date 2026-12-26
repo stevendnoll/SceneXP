@@ -20,6 +20,7 @@ const { createEmberView } = await import('../www/nightmare/js/emberview.js');
 const { createAirView } = await import('../www/nightmare/js/airview.js');
 const { createWalkView } = await import('../www/nightmare/js/walkview.js');
 const { createTreeCull } = await import('../www/nightmare/js/walktrees.js');
+const { createFingers } = await import('../www/nightmare/js/fingers.js');
 const { createMaker } = await import('../www/nightmare/js/walkmaker.js');
 const F = await import('../www/nightmare/js/walkfigures.js');
 
@@ -348,6 +349,7 @@ test('A PHONE CAN DRAW IT, with two of them close, or all three at their heels: 
     createCampView(built.scene, C, woods, { mobile: true });
     const view = viewIn(built.scene);
     const cull = createTreeCull(woodsView, { mobile: true });
+    const fingers = createFingers(built.torch, W.hand);
     const passes = (o) => (Array.isArray(o.material) ? o.geometry.groups.length : 1);
     const triangles = (o) => {
         if (!o.isMesh) return 0;
@@ -362,11 +364,14 @@ test('A PHONE CAN DRAW IT, with two of them close, or all three at their heels: 
         // THE RUN, and somebody looking back at all three with no light. And
         // the two of them at the edge of the firelight, with one.
         { from: 5, shares: [0.65, 0.75, 0.85], list: [['her', 2.6, 0.05], ['smile', 3.2, 0.3], ['blind', 3, -0.25]], on: false },
-        { from: 5, shares: [0.9], list: [['her', 2.9, -0.4], ['smile', 2.9, 0.4]], on: true }
+        { from: 5, shares: [0.9], list: [['her', 2.9, -0.4], ['smile', 2.9, 0.4]], on: true },
+        // HER HAND OVER THE LIGHT, and the mist it falls on, with her behind.
+        { from: 2, shares: [0.2, 0.3, 0.4], list: [['her', W.hand.back, Math.PI]], on: true, cover: 0.5 }
     ];
-    for (const { from, shares, list, on } of stagings) for (const share of shares) for (let turn = 0; turn < 6.2; turn += 0.52) {
+    for (const { from, shares, list, on, cover = 0 } of stagings) for (const share of shares) for (let turn = 0; turn < 6.2; turn += 0.52) {
         const walk = staged(list, { from, share, turn });
         built.setTorch(on);
+        fingers.show(cover);
         expect(torch.shadow.autoUpdate).toBe(on);
         view.show(walk, 1);
         aimCamera(camera, walk.me.yaw, 0);

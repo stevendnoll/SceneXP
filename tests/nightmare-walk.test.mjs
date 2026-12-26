@@ -530,10 +530,81 @@ describe('THE ONE WITH NO EYES MOVES ONLY WHILE THE VISITOR DOES', () => {
             expect(blind.mind).toBe('roam');
             // (Its back is to them for a moment before they go on.)
             run(walk, 0.8, {}, { yaw: 0, pitch: 0 });
-            const after = run(walk, 3, { forward: 1 }, { yaw: 0, pitch: 0 });
+            const after = run(walk, W.blind.sure[0] - 0.9, { forward: 1 }, { yaw: 0, pitch: 0 });
             expect([stops, seed, walk.phase]).toEqual([stops, seed, 'walking']);
             expect(typesOf(after)).not.toContain('heard');
+            // AND IT IS NEVER WOKEN BESIDE THEM: if it hears them again, it is
+            // from far enough off to be seen coming.
+            for (let t = 0; t < W.blind.sure[1] - W.blind.sure[0] - 0.2; t += DT) {
+                const heard = K.stepWalk(walk, { yaw: 0, pitch: 0 }, { forward: 1 }, DT).find((e) => e.type === 'heard');
+                if (!heard) continue;
+                expect(heard.gap).toBeGreaterThan(W.blind.wakes);
+                break;
+            }
         }
+    });
+
+    test('IT DOES NOT WAKE BESIDE THEM: gone off, and still near, it hears nothing for a good while longer', () => {
+        const wakes = (gap, since) => {
+            const walk = open('blind', gap);
+            const { blind } = walk.figures;
+            walk.time = 50;
+            // (Keeping the same way off, so that only the time is different.)
+            Object.assign(blind, { mind: 'roam', sure: walk.time - since, goal: { x: blind.x, z: blind.z - 40 } });
+            return typesOf(run(walk, 0.8, { side: 1 }, { yaw: 0, pitch: 0 })).includes('heard');
+        };
+        const [soon, late] = W.blind.sure;
+        const [near, far] = [W.blind.wakes - 3.5, W.blind.wakes + 0.3];
+        expect([wakes(far, soon - 1.5), wakes(far, soon + 0.5)]).toEqual([false, true]);
+        expect([wakes(near, soon + 0.5), wakes(near, late + 0.5)]).toEqual([false, true]);
+    });
+
+    /** On to the next lantern, by somebody who stops `react` seconds after
+     *  they are told to (as the page tells them, by `reachesIn`), waits until
+     *  it has turned away, and walks on. */
+    function toldTo(react, { seed, from }) {
+        const walk = K.createWalk(woods, C, { seed, from });
+        walk.due = walk.due.filter(({ who }) => who === 'blind');
+        const { blind } = walk.figures;
+        const { me } = walk;
+        let [yaw, told, still, gone, times] = [me.yaw, null, false, 0, 0];
+        const gaps = [];
+        for (let t = 0; t < 60 && walk.phase === 'walking' && walk.leg === from; t += DT) {
+            if (!still && told === null && blind.mode === 'coming' && blind.mind === 'hunt' && K.reachesIn(walk) < W.blind.warn && me.pace > 0.3) {
+                told = t;
+                times += 1;
+                gaps.push(K.gapOf(walk, blind));
+            }
+            if (told !== null && !still && t - told >= react) [still, gone, told] = [true, 0, null];
+            if (still && blind.mind === 'roam') { gone += DT; still = gone < 0.5; }
+            const ready = walk.lantern && walk.lantern.ready && flat(walk.goal, me) < 1.7;
+            yaw += Math.max(-3.2 * DT, Math.min(3.2 * DT, wrap(toward(me, still ? blind : walk.goal) - yaw)));
+            K.stepWalk(walk, { yaw, pitch: 0 }, still ? {} : ready ? { act: true } : { forward: 1 }, DT);
+        }
+        return { phase: walk.phase, times, gaps };
+    }
+
+    test('IT COMES BACK, and whoever stops when they are told to is never caught by it (Steve, 2026-12-25: "it just seems to walk in the distance")', () => {
+        // One good stop was the end of it until the next lantern.
+        const all = [0.5, 1, 1.5].flatMap((react) => [3, 4].flatMap((from) => Array.from({ length: 12 }, (_, i) => toldTo(react, { seed: i + 1, from }))));
+        expect(all.filter(({ phase }) => phase === 'caught')).toEqual([]);
+        expect(all.filter(({ times }) => times > 1).length).toBeGreaterThan(all.length * 0.6);
+        // (And there is an end to it.)
+        expect(Math.max(...all.map(({ times }) => times))).toBeLessThanOrEqual(4);
+        // They are told late enough to have seen it come.
+        const gaps = all.flatMap((one) => one.gaps).sort((a, b) => a - b);
+        expect(gaps[gaps.length - 1]).toBeLessThan(8.2);
+        expect(gaps[Math.floor(gaps.length / 2)]).toBeLessThan(7.2);
+    }, 40000);
+
+    test('how long there is depends on which way they are walking, and there is no hurry for whoever is walking away', () => {
+        const walk = open('blind', 7);
+        const said = (vz) => { Object.assign(walk.me, { vx: 0, vz }); return K.reachesIn(walk); };
+        // (It is straight ahead, which is down z.)
+        const [at, by, off] = [said(-W.me.pace), said(0), said(W.me.pace)];
+        expect(at).toBeCloseTo(6 / (W.me.pace + W.blind.pace[0]), 5);
+        expect(by).toBeCloseTo(6 / W.blind.pace[0], 5);
+        expect(off).toBe(Infinity);
     });
 
     test('it stops out of reach, so one step too soon is not the last, unless it is into its arms', () => {
@@ -902,10 +973,10 @@ describe('what is heard', () => {
         for (const [who, own] of Object.entries(V.OWN)) {
             for (const list of Object.values(own)) for (const voice of list) expect(`${who} ${voice} ${typeof voices[voice]}`).toBe(`${who} ${voice} object`);
             // Close, there are loud ones, and they are nobody else's. (The old
-            // shriek was every other one, whoever it was.)
-            expect(own.close).not.toContain('sting');
+            // shriek was every other one, whoever it was: Steve, 2026-12-25.
+            // It is in none of it now, nor is the one for being caught.)
+            for (const list of Object.values(own)) for (const old of ['sting', 'shriek']) expect(list).not.toContain(old);
             for (const [other, theirs] of Object.entries(V.OWN)) if (other !== who) expect(own.close.filter((one) => theirs.close.includes(one))).toEqual([]);
-            expect(own.face).toContain('shriek');
             for (const voice of [...own.close, ...own.face]) expect(voices[voice].loud).toBe(true);
             for (const voice of [...own.found, ...own.held]) expect(voices[voice].loud).toBeFalsy();
         }
@@ -937,29 +1008,72 @@ describe('what is heard', () => {
     test('WHAT A LIGHT IS ANSWERED WITH: a loud one close, one at a time however the light is waved about, and only a quiet one far off', () => {
         const never = () => ({ her: -Infinity, smile: -Infinity, blind: -Infinity });
         const voices = { ...NIGHTMARE_CONFIG.sound.voices, ...V.VOICES };
-        const loudOf = (list) => list.filter(({ voice }) => voices[voice].loud).map(({ voice }) => voice);
-        let answer = null;
-        for (let seed = 1; seed <= 20; seed++) {
-            answer = V.createAnswer(V.createPick(seeded(seed * 101)), never());
-            // Ten finds of her, four seconds apart, which is what a walk is.
-            const walked = Array.from({ length: 10 }, (_, i) => loudOf(answer('her', 2, i * 4))).flat();
+        const loudOf = ({ said }) => said.filter(({ voice }) => voices[voice].loud).map(({ voice }) => voice);
+        const make = (seed) => { const rng = seeded(seed * 101); return V.createAnswer(V.createPick(rng), never(), rng); };
+        for (let seed = 1; seed <= 20; seed++) for (const who of ['smile', 'blind']) {
+            const answer = make(seed);
+            const own = V.OWN[who].close;
+            // Ten finds of one, four seconds apart.
+            const walked = Array.from({ length: 10 }, (_, i) => loudOf(answer(who, 2, i * 4))).flat();
             expect(walked).toHaveLength(10);
-            expect(new Set(walked.slice(0, 4)).size).toBe(4);
+            expect(new Set(walked.slice(0, own.length)).size).toBe(own.length);
             // (There is a quiet one between any two of them.)
             expect(walked.some((one, i) => one === walked[i - 1])).toBe(false);
         }
-        // Waved over her five times a second for two seconds.
-        answer = V.createAnswer(V.createPick(seeded(5)), never());
-        const waved = Array.from({ length: 10 }, (_, i) => answer('her', 2, i * 0.2)).flat();
-        expect(loudOf(waved)).toHaveLength(1);
-        expect(loudOf(answer('her', 2, 2.1))).toHaveLength(1);
+        // Waved over it five times a second for two seconds.
+        let answer = make(5);
+        const waved = Array.from({ length: 10 }, (_, i) => loudOf(answer('smile', 2, i * 0.2))).flat();
+        expect(waved).toHaveLength(1);
+        expect(loudOf(answer('smile', 2, 2.1))).toHaveLength(1);
         // Far off, she only says so.
-        answer = V.createAnswer(V.createPick(seeded(5)), never());
+        answer = make(5);
         const far = answer('her', 9, 0);
-        expect(far).toHaveLength(1);
+        expect(far.said).toHaveLength(1);
         expect(loudOf(far)).toEqual([]);
-        expect(answer('her', 9, 1)).toEqual([]);
-        expect(answer('her', 9, 2)).toHaveLength(1);
+        expect(far.still).toBe(false);
+        expect(answer('her', 9, 1)).toEqual({ said: [], still: false });
+        expect(answer('her', 9, 2).said).toHaveLength(1);
+    });
+
+    test('FOUND CLOSE, SHE SCREAMS (Steve, 2026-12-25: "it doesn\'t feel as scary as a few iterations ago"): all but twice in a walk, and never in the first few', () => {
+        // She said nothing three times in four, for one day.
+        const never = () => ({ her: -Infinity, smile: -Infinity, blind: -Infinity });
+        const { first, apart, most } = V.ANSWER.hushes;
+        const begins = new Set();
+        for (let seed = 1; seed <= 20; seed++) {
+            const rng = seeded(seed * 101);
+            const answer = V.createAnswer(V.createPick(rng), never(), rng);
+            const walkOf = (may) => Array.from({ length: 50 }, (_, i) => answer('her', 2, i * 4, may));
+            const one = walkOf(true);
+            const at = one.flatMap(({ still }, i) => (still ? [i] : []));
+            expect(at).toHaveLength(most);
+            expect(at[0]).toBeGreaterThanOrEqual(first[0]);
+            expect(at[0]).toBeLessThanOrEqual(first[1]);
+            expect(at[1] - at[0]).toBeGreaterThan(apart[0]);
+            begins.add(at[0]);
+            // Nothing at all is heard of a silence, and a scream of the rest.
+            for (const { said, still } of one) {
+                expect(said.length > 0).toBe(!still);
+                if (!still) expect(V.OWN.her.close).toContain(said[0].voice);
+            }
+        }
+        expect(begins.size).toBeGreaterThan(2);
+        expect(most).toBeLessThanOrEqual(2);
+    });
+
+    test('there is no silence unless there can be an end to it, and there are more in another walk', () => {
+        const rng = seeded(303);
+        const answer = V.createAnswer(V.createPick(rng), { her: -Infinity, smile: -Infinity, blind: -Infinity }, rng);
+        const stills = (from, may) => Array.from({ length: 50 }, (_, i) => answer('her', 2, from + i * 4, may)).filter(({ still }) => still).length;
+        // (The light is not going to fail: nothing would come of it.)
+        expect(stills(0, false)).toBe(0);
+        expect(stills(1000, true)).toBe(2);
+        expect(stills(2000, true)).toBe(0);
+        answer.anew();
+        expect(stills(3000, true)).toBe(2);
+        // What it is owed is one of hers, and is the loud one for a while.
+        expect(V.OWN.her.close).toContain(answer.scream(5000));
+        expect(answer('her', 2, 5001, true).said).toEqual([]);
     });
 
     test('the fire is where it is from the visitor, however they are listening, and is only moved when it has moved', async () => {

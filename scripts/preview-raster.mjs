@@ -208,7 +208,7 @@ function spotShadowOf(L, tris, cutAt) {
     // its depth, which is what runs in a straight line across a triangle.
     const map = new Float32Array(N * N);
     for (const tri of tris) {
-        if (tri.alpha < 1 || tri.unlit) continue;
+        if (tri.alpha < 1 || (tri.unlit && !tri.casts)) continue;
         const corners = tri.world.map((p) => {
             const c = inLight(p);
             return { world: p, eye: [c[0], c[1], -c[2]], normal: [0, 1, 0], uv: null };
@@ -384,7 +384,7 @@ export function render(object, camera, w, h, {
                 tris.push({
                     tint: own, tints: inks ? piece.map((c) => c.tint) : null, add: Boolean(lights && mat && mat.blending === THREE.AdditiveBlending),
                     world: piece.map((c) => c.world), screen: piece.map(toScreen), normals: piece.map((c) => c.normal),
-                    color: rgbOf(mat), alpha, unlit: Boolean(mat && mat.isMeshBasicMaterial), side: mat ? mat.side : THREE.FrontSide, alphaTest: mat && mat.alphaTest ? mat.alphaTest : 0,
+                    color: rgbOf(mat), alpha, unlit: Boolean(mat && mat.isMeshBasicMaterial), casts: mesh.castShadow === true, ghost: Boolean(mat && mat.colorWrite === false), side: mat ? mat.side : THREE.FrontSide, alphaTest: mat && mat.alphaTest ? mat.alphaTest : 0,
                     // What it gives off by itself, linear (the lights' path).
                     glow: mat && mat.emissive && !mat.isMeshBasicMaterial
                         ? [mat.emissive.r, mat.emissive.g, mat.emissive.b].map((c) => c * (mat.emissiveIntensity === undefined ? 1 : mat.emissiveIntensity))
@@ -481,7 +481,9 @@ export function render(object, camera, w, h, {
                 const facing = Math.max(0, dot(n, toward));
                 if (facing <= 0) continue;
                 const shaded = cast.get(L);
-                if (shaded && shaded(p, n)) continue;
+                // (`through` is what a shadow lets by: three's `shadow.intensity`.)
+                if (shaded && shaded(p, n)) reach *= L.through || 0;
+                if (reach <= 0) continue;
                 const sheen = look ? shineOf(n, toward, look, tri.shine) : 0;
                 for (let ch = 0; ch < 3; ch++) {
                     e[ch] += L.color[ch] * reach * facing;
@@ -502,6 +504,8 @@ export function render(object, camera, w, h, {
     // counter-clockwise with y up, which is clockwise here with y down, so a
     // negative area faces the camera.
     for (const tri of tris) {
+        // (There for its shadow alone.)
+        if (tri.ghost) continue;
         const [s0, s1, s2] = tri.screen;
         if (s0[2] <= 0 || s1[2] <= 0 || s2[2] <= 0) continue;
         const area = (s1[0] - s0[0]) * (s2[1] - s0[1]) - (s2[0] - s0[0]) * (s1[1] - s0[1]);

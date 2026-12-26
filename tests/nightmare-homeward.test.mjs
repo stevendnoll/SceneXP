@@ -153,7 +153,7 @@ describe('the way home', () => {
     test('SOMETHING IS STANDING IN FRONT OF THE FIRE: on the line to it, come in the dark, with nothing else between', () => {
         const straight = (now) => ({ yaw: toward(now.me, fire), input: { forward: 1 } });
         const turnsBack = (now, said) => (said.some((e) => e.type === 'breath') && partOf(now) === 'behind' && K.isThere(now.her) ? { yaw: toward(now.me, now.her) } : straight(now));
-        for (const seed of [1, 4]) for (const go of [straight, turnsBack]) {
+        for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) for (const go of [straight, turnsBack]) {
             let dark = null;
             let put = null;
             goHome(go, {
@@ -167,9 +167,10 @@ describe('the way home', () => {
             });
             expect(dark).toBe(true);
             expect(put.gap).toBeGreaterThan(L.clear - 0.2);
-            // It hides the fire: nearer than its own width to the line.
+            // It hides the fire: nearer than its own width to the line. (Up to
+            // 0.4 off, for somebody still coming round from her: 24 seeds.)
             const off = wrap(toward(put.me, put.at) - toward(put.me, fire));
-            expect(Math.abs(Math.sin(off)) * put.gap).toBeLessThan(0.3);
+            expect(Math.abs(Math.sin(off)) * put.gap).toBeLessThan(0.45);
             expect(flat(put.at, fire)).toBeLessThan(flat(put.me, fire));
             expect(standable(put.at.x, put.at.z, woods, 0.25)).toBe(true);
             expect(blocked({ x: put.me.x, y: W.eye, z: put.me.z }, { ...put.at, y: 1 }, woods)).toBe(false);
