@@ -710,7 +710,9 @@ describe('who is out there, and when', () => {
 
     test('nobody is seen to arrive, and nobody arrives near', () => {
         let out = 0;
-        for (let from = 0; from < 6; from++) for (const seed of [1, 2]) {
+        // (She has ways of coming that are not this: her hand, and the
+        // lightning, which is how she is on the fifth of them.)
+        for (let from = 0; from < 6; from++) for (const seed of [1, 2, 3]) {
             const walk = K.createWalk(woods, C, { seed, from });
             for (let t = 0; t < 14 && walk.phase === 'walking'; t += DT) {
                 const yaw = toward(walk.me, walk.goal);

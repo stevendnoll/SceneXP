@@ -861,6 +861,8 @@ describe('main.js, booted without a browser', () => {
         tick(1, 1 / 30);
         expect(walk().prompt).toBe('Look behind you.');
         expect(walk().caption).toBe('Breathing, behind you');
+        // (The wind has stopped for her, and that is not written over it.)
+        expect(walk().sky.calm).toBeGreaterThan(0);
         key('keyup', 'KeyW');
         // The woods come back, slowly, and the prompt goes as she is found.
         key('keydown', 'KeyB');
@@ -871,6 +873,109 @@ describe('main.js, booted without a browser', () => {
         on(() => walk().closest !== null);
         expect(walk().closest).toMatchObject({ type: 'hand', who: 'her' });
     }, 60000);
+
+    test('THE STORM, ON THE PAGE (2026-12-25): it pours, she is in the lightning, and she screams when she is close', async () => {
+        const { press, walk } = await bootWalk({ search: '?seed=2&opening=off&lanterns=4' });
+        // (Nobody is flashed at who was not told.)
+        press(BEGIN);
+        expect(walk()).toMatchObject({ leg: 4, lightning: null, sky: { falls: 'none', rain: 0 } });
+        key('keydown', 'KeyW');
+        const [captions, told, flashes] = [new Set(), [], []];
+        const on = (done, most = 400) => {
+            for (let i = 0; i < most && !done(); i++) {
+                tick(1, 1 / 30);
+                if (walk().caption) captions.add(walk().caption);
+                const line = dom.el('status-line').textContent;
+                if (told[told.length - 1] !== line) told.push(line);
+                flashes.push(walk().sky.flash);
+            }
+            expect(done()).toBe(true);
+        };
+        on(() => walk().sky.falls === 'on');
+        expect(captions).toContain('Heavy rain');
+        on(() => walk().lightning !== null);
+        const loud = () => walk().said.filter((voice) => ['wail', 'howl', 'drawn', 'broken'].includes(voice)).length;
+        const before = loud();
+        on(() => told.includes('Lightning. She is standing in front of you, a long way off'));
+        expect(walk()).toMatchObject({ torch: { on: false }, figures: { her: 'shown' } });
+        on(() => walk().sky.flash > 0.8, 6);
+        expect(loud()).toBe(before);
+        on(() => told.includes('Lightning. She is close'));
+        tick(1, 1 / 30);
+        expect(loud()).toBe(before + 1);
+        on(() => told.includes('Lightning. She is not there'));
+        expect(walk().figures.her).toBe('away');
+        on(() => walk().lightning === null && walk().torch.on);
+        expect(walk().phase).toBe('playing');
+        expect(Math.max(...flashes)).toBeLessThanOrEqual(1);
+        // (A long way off, and then overhead, twice.)
+        expect(walk().said.filter((voice) => ['thunder', 'clap'].includes(voice)).slice(0, 3)).toEqual(['thunder', 'clap', 'clap']);
+        // THE RAIN IS NEVER OVER HER BREATH, and stopping is not written
+        // where her breath is.
+        on(() => walk().sky.falls === 'over' || walk().leg === 5 || walk().phase !== 'playing', 900);
+        if (walk().caption === 'The rain stops') expect(captions).not.toContain('Breathing, behind you');
+        key('keyup', 'KeyW');
+    }, 90000);
+
+    test('LEAVES GO BY ON A GUST, ON THE PAGE (2026-12-25), with nobody near', async () => {
+        const { press, walk } = await bootWalk({ search: '?seed=2&opening=off&lanterns=1' });
+        press(BEGIN);
+        const captions = new Set();
+        let gusts = 0;
+        // (Standing about, with nobody near: the wind is all there is.)
+        const leaves = () => [...captions].some((words) => words.startsWith('Dry leaves'));
+        // (Only some gusts have any go by, so there is time for a dozen.)
+        for (let i = 0; i < 3600 && !(leaves() && gusts > 0.5); i++) {
+            tick(1, 1 / 30);
+            if (walk().caption) captions.add(walk().caption);
+            gusts = Math.max(gusts, walk().sky.gust);
+            if (walk().phase !== 'playing') break;
+        }
+        expect(gusts).toBeGreaterThan(0.5);
+        expect(leaves()).toBe(true);
+        expect(walk().said).toContain('skitter');
+        expect(walk().sky.leaves).toBeGreaterThan(0.5);
+        // It has not stopped, for nobody is near.
+        expect(captions).not.toContain('The wind stops');
+        expect(walk().sky.calm).toBe(0);
+    }, 90000);
+
+    test('THE WIND STOPS, ON THE PAGE (2026-12-25), as something is left behind them in the dark, and it is written down', async () => {
+        const { press, walk } = await bootWalk({ search: '?seed=1&opening=off&lanterns=1' });
+        press(BEGIN);
+        key('keydown', 'KeyW');
+        for (let i = 0; i < 300 && !walk().sky.calm; i++) tick(1, 1 / 30);
+        expect(walk()).toMatchObject({ phase: 'playing', figures: { smile: 'coming' } });
+        expect(walk().sky.calm).toBeGreaterThan(0);
+        // WHAT IT STOPPED FOR IS WRITTEN ALREADY, and matters more. It has
+        // its turn after that, with the wind still gone.
+        expect(walk().caption).toMatch(/^It is closer/);
+        for (let i = 0; i < 90 && walk().caption !== 'The wind stops'; i++) tick(1, 1 / 30);
+        expect(walk().caption).toBe('The wind stops');
+        expect(walk().sky.calm).toBeGreaterThan(0);
+        tick(9, 1 / 30);
+        expect(walk().sky.wind).toBeLessThan(0.05);
+        key('keyup', 'KeyW');
+    }, 60000);
+
+    test('THE FOOTPRINTS, ON THE PAGE (2026-12-25): there for the way home, and said for whoever cannot see them', async () => {
+        const { press, walk } = await bootWalk({ search: '?seed=23&opening=off&lanterns=5' });
+        press(BEGIN);
+        expect(walk().prints).toBeGreaterThan(20);
+        const told = new Set();
+        key('keydown', 'KeyW');
+        for (let i = 0; i < 900 && !told.has('There are bare footprints on the wet ground, going to the fire') && walk().phase === 'playing'; i++) {
+            tick(1, 1 / 30);
+            told.add(dom.el('status-line').textContent);
+        }
+        expect(told).toContain('There are bare footprints on the wet ground, going to the fire');
+        expect(walk().sky).toMatchObject({ rain: 0, struck: 0 });
+        key('keyup', 'KeyW');
+        // There are none before that.
+        const before = await bootWalk({ search: '?seed=2&opening=off&lanterns=3' });
+        before.press(BEGIN);
+        expect(before.walk().prints).toBe(0);
+    }, 90000);
 
     test('on a phone one button walks, and at the lantern the same one lights it', async () => {
         const { press, walk } = await bootWalk({ touch: true });

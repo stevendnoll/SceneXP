@@ -28,11 +28,9 @@
  * keeps time too well. The other's is too big. The clicks, the sniffs and
  * the wet teeth are noise still, because that is what those are.
  *
- * AND MOST TIMES SHE SAYS NOTHING (`createAnswer`, 2026-12-25). Found close
- * she screamed every time, and somebody careful finds her close twenty times
- * a walk and more. What is heard every time is only what a flashlight does.
- * Now it is one in five or so. The others, everything out there stops, and
- * she looks at them.
+ * AND ONCE OR TWICE A WALK SHE SAYS NOTHING (`createAnswer`, 2026-12-25):
+ * everything out there stops, and she looks at them, and then the light goes
+ * and she screams.
  *
  * Nothing here is a recording.
  */

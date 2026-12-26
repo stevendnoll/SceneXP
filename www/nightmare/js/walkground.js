@@ -17,6 +17,7 @@ import { beamAt, torchPlace, circleOf, fireAt, distanceAttenuation } from './lig
 import { VOICES, CRIES } from './walkvoices.min.js';
 import { createCries } from './voicebox.min.js';
 import { OWN_STEP, FOOTFALLS, OTHER_STEPS } from './footfall.min.js';
+import { WEATHER_VOICES, WEATHER_CRIES, HEAVY } from './weathervoices.min.js';
 
 export const DEG = Math.PI / 180;
 export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -159,6 +160,26 @@ export const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
  *            only ever let it get nearer.)
  *            They are told to stand still when it is `warn` seconds from
  *            them, which is time to read it and to stop.
+ *   sky      THE WEATHER (walkweather.js). `legs` is what each stretch has,
+ *            and it comes on slowly (`ease`, a rate). `speed` is how fast a
+ *            gust carries the air. The wind is `calm` when something not lit
+ *            is `near`: a gust gets up at `rises`, and it is gone at a rate of
+ *            `dies` for `lasts` seconds at the most, and not `again` for a
+ *            while. The rain begins `after` so many meters, comes on in
+ *            `rise`, and stops for her breath, or at `most`. `strokes` are how
+ *            long to the `first` of them and `every` other, how long one
+ *            `waits` for somebody within `sees` to be in the picture, and how
+ *            far off it is. She `holds` still in a flash as bright as that. A
+ *            `wake` in the mist is a mark for `every` so many meters.
+ *   storm    SHE IS IN THE LIGHTNING (strikes.js), which is how she comes on
+ *            the fifth stretch, once it has been `wet` so many seconds, with
+ *            `room` to the lantern and the other one `clear`. She is `far`,
+ *            and then `near`, the first of these there is room at. `dark` is
+ *            the wait before each flash, `distance` how far off each is,
+ *            `shown` how long she stays after it, and `lit` how long the
+ *            flashlight is back for in the middle of it.
+ *   prints   BARE FEET, on the way home (tracks.js): the last `trail` of the
+ *            visitor's own steps, and then to `stops` meters from the fire.
  */
 export const WALK = Object.freeze({
     fuel: 0.8,
@@ -186,7 +207,7 @@ export const WALK = Object.freeze({
         { figures: [{ who: 'smile', how: 'way', after: 1.5 }], shows: 'smile' },
         { figures: [{ who: 'her', how: 'hand', after: 5 }, { who: 'smile', how: 'way', after: 7 }], shows: null },
         { figures: [{ who: 'blind', how: 'wide', after: 3 }], shows: 'blind' },
-        { figures: [{ who: 'blind', how: 'wide', after: 2 }, { who: 'her', how: 'behind', after: 9 }], shows: 'dark' },
+        { figures: [{ who: 'blind', how: 'wide', after: 2 }, { who: 'her', how: 'storm', after: 3 }], shows: 'dark' },
         { figures: [], shows: null }
     ],
     last: {
@@ -214,6 +235,28 @@ export const WALK = Object.freeze({
         hears: 10, fresh: 0.95, turns: [0.8, 0.35], over: 0.4, lead: [0.6, 5], pace: [1.6, 3.4], step: 0.62, body: 0.24,
         stop: 1.4, touch: 1, listens: [2, 2.8], aside: [15 * DEG, 30 * DEG], off: [15, 18], sure: [3, 9], under: 1, wakes: 7.5, warn: 1.8
     },
+    sky: {
+        legs: [
+            { wind: 0.32, leaves: 0, mist: 0, cloud: 0 },
+            { wind: 0.55, leaves: 1, mist: 0, cloud: 0.3 },
+            { wind: 0.45, leaves: 0.8, mist: 0.8, cloud: 0.5 },
+            { wind: 0.5, leaves: 0.8, mist: 1, cloud: 0.85, strokes: true },
+            { wind: 0.7, leaves: 1, mist: 0, cloud: 1, strokes: true, rain: true },
+            { wind: 0.12, leaves: 0, mist: 0, cloud: 1 }
+        ],
+        ease: 0.3, speed: 5.5,
+        gusts: { lull: [1.5, 5], rise: [0.7, 1.4], hold: [0.8, 2.2], fall: [1.4, 2.6], peak: [0.6, 1] },
+        calm: { near: 6.5, rises: 10.5, rise: 0.8, holds: 3, dies: 11, back: 0.5, lasts: 5, least: 1.6, again: 9, sudden: 0.5 },
+        rain: { after: 0.6, rise: 1.1, most: 40, still: 6 },
+        strokes: { first: [4, 6], every: [8, 13], waits: 5, sees: 26, distance: [420, 950], holds: 0.12 },
+        wake: { every: 0.45, lasts: 7, within: 16, most: 24 }
+    },
+    storm: {
+        wet: 1.6, room: 13, clear: 5.5, give: 12, aside: [0, 0.07, -0.07, 0.14, -0.14, 0.21, -0.21, 0.28, -0.28],
+        far: [9.5, 9, 10.2, 8.5, 11, 8, 12], near: [4.4, 4.9, 4, 5.5, 3.6, 6.2], behind: [3.8, 4.3, 3.4, 4.9],
+        dark: [0.6, 0.65, 1.3], distance: [300, 110, 60], shown: 0.5, most: 2.4, back: 0.3, lit: 1.5
+    },
+    prints: { trail: 14, stops: 15, stride: 0.6, wide: 0.1, most: 64, sees: 7 },
     // The fifth lantern: how long it burns, and then how long from one
     // lantern going out to the next.
     dark: { after: 1.1, each: 0.5 },
@@ -239,8 +282,9 @@ export function walkRules(config, W = WALK, { others = false } = {}) {
         // game). Away from the fire there is little over it, and it is at
         // most as loud as a full fire is.
         sound: {
-            ...S, voices: { ...S.voices, ...VOICES, ...OWN_STEP, ...(others ? OTHER_STEPS.voices : {}) },
-            cries: createCries({ ...CRIES, ...FOOTFALLS, ...(others ? OTHER_STEPS.cries : {}) }),
+            ...S, bed: { ...S.bed, rain: { ...S.bed.rain, ...HEAVY } },
+            voices: { ...S.voices, ...VOICES, ...WEATHER_VOICES, ...OWN_STEP, ...(others ? OTHER_STEPS.voices : {}) },
+            cries: createCries({ ...CRIES, ...FOOTFALLS, ...WEATHER_CRIES, ...(others ? OTHER_STEPS.cries : {}) }),
             score: { ...S.score, whine: { ...S.score.whine, level: S.score.whine.level * 1.75, swell: 0.7 } }
         }
     };

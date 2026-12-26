@@ -376,7 +376,9 @@ export function stepBlind(walk, dt) {
     // (Until when it is sure there is nobody there, and it is not to find out
     // that there is from right beside them.)
     const since = walk.time - blind.sure;
-    const deaf = blind.sure > 0 && (since < B.sure[0] || (since < B.sure[1] && gap < B.wakes));
+    // (NOR WHILE SHE IS IN THE LIGHTNING. Their flashlight is out for that, and
+    // nobody is to be asked to stop for something they cannot see.)
+    const deaf = Boolean(walk.storm) || (blind.sure > 0 && (since < B.sure[0] || (since < B.sure[1] && gap < B.wakes)));
     const hears = deaf ? B.under : B.hears;
     const walking = me.pace > 0.4;
     blind.quiet = walking ? 0 : blind.quiet + dt;
@@ -466,7 +468,7 @@ export function dreadOf(walk) {
     if (walk.phase !== 'walking') return 0;
     if (walk.last && walk.last.part === 'run') return 1;
     const { her, smile, blind } = walk.figures;
-    let most = 0;
+    let most = walk.storm ? 0.6 : 0;
     if (her.mode === 'coming') most = clamp((13 - gapOf(walk, her)) / 11, 0, 1) * (her.lit ? 0.3 : 1);
     if (smile.mode === 'coming') most = Math.max(most, clamp((15 - gapOf(walk, smile)) / 12, 0, 1) * (smile.lit ? 0.45 + 0.55 * smile.heat : 0.2 + smile.heat * 0.3));
     if (blind.mode === 'coming') most = Math.max(most, clamp((9 - gapOf(walk, blind)) / 7.5, 0, 1) * (blind.mind === 'roam' ? 0.5 : 0.95));

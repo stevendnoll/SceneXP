@@ -21,6 +21,9 @@ const { createAirView } = await import('../www/nightmare/js/airview.js');
 const { createWalkView } = await import('../www/nightmare/js/walkview.js');
 const { createTreeCull } = await import('../www/nightmare/js/walktrees.js');
 const { createFingers } = await import('../www/nightmare/js/fingers.js');
+const { createWalkAir, nearCamp } = await import('../www/nightmare/js/walkair.js');
+const { createStormView } = await import('../www/nightmare/js/stormview.js');
+const { NIGHTMARE_LIGHTNING } = await import('../www/nightmare/js/config.js');
 const { createMaker } = await import('../www/nightmare/js/walkmaker.js');
 const F = await import('../www/nightmare/js/walkfigures.js');
 
@@ -343,13 +346,15 @@ describe('only the trees that can be seen', () => {
 test('A PHONE CAN DRAW IT, with two of them close, or all three at their heels: 60 draws and 100,000 triangles, as the game has', () => {
     const built = buildScene(C, { aspect: 9 / 19.5, mobile: true });
     const woodsView = createWoodsView(built.scene, C, woods, { mobile: true });
-    createAirView(built.scene, C, { mobile: true, woods });
+    const air = createAirView(built.scene, C, { mobile: true, woods });
     createFireView(built.scene, C);
     createEmberView(built.scene, C, { mobile: true });
     createCampView(built.scene, C, woods, { mobile: true });
     const view = viewIn(built.scene);
     const cull = createTreeCull(woodsView, { mobile: true });
     const fingers = createFingers(built.torch, W.hand);
+    const weather = createWalkAir(built.scene, C, W, { mobile: true });
+    const storm = createStormView(built.scene, built.camera, C, NIGHTMARE_LIGHTNING);
     const passes = (o) => (Array.isArray(o.material) ? o.geometry.groups.length : 1);
     const triangles = (o) => {
         if (!o.isMesh) return 0;
@@ -358,6 +363,7 @@ test('A PHONE CAN DRAW IT, with two of them close, or all three at their heels: 
     };
     const { camera, torch } = built;
     const worst = { draws: 0, triangles: 0 };
+    const drawn = new Set();
     const pair = (from) => { const [one, two] = W.legs[from].figures.map(({ who }) => who); return [[one, 4, 0.12], [two, 9, -0.15]]; };
     const stagings = [
         ...[2, 4].map((from) => ({ from, shares: [0.1, 0.5, 0.9], list: pair(from), on: true })),
@@ -366,14 +372,27 @@ test('A PHONE CAN DRAW IT, with two of them close, or all three at their heels: 
         { from: 5, shares: [0.65, 0.75, 0.85], list: [['her', 2.6, 0.05], ['smile', 3.2, 0.3], ['blind', 3, -0.25]], on: false },
         { from: 5, shares: [0.9], list: [['her', 2.9, -0.4], ['smile', 2.9, 0.4]], on: true },
         // HER HAND OVER THE LIGHT, and the mist it falls on, with her behind.
-        { from: 2, shares: [0.2, 0.3, 0.4], list: [['her', W.hand.back, Math.PI]], on: true, cover: 0.5 }
+        { from: 2, shares: [0.2, 0.3, 0.4], list: [['her', W.hand.back, Math.PI]], on: true, cover: 0.5 },
+        // THE STORM, with the two of them and all of its rain and leaves.
+        { from: 4, shares: [0.3, 0.6], list: pair(4), on: true, sky: { rain: 1, gust: 1, flash: 1 } }
     ];
-    for (const { from, shares, list, on, cover = 0 } of stagings) for (const share of shares) for (let turn = 0; turn < 6.2; turn += 0.52) {
+    for (const { from, shares, list, on, cover = 0, sky = {} } of stagings) for (const share of shares) for (let turn = 0; turn < 6.2; turn += 0.52) {
         const walk = staged(list, { from, share, turn });
         built.setTorch(on);
         fingers.show(cover);
         expect(torch.shadow.autoUpdate).toBe(on);
         view.show(walk, 1);
+        // (With the weather there is on that stretch, all of it.)
+        Object.assign(walk.sky, sky);
+        const eye = { x: walk.me.x, y: W.eye, z: walk.me.z };
+        weather.update(walk, { eye });
+        nearCamp(air, eye, C);
+        // (A stroke, where there is one, in the middle of the picture.)
+        storm.reset();
+        if (sky.flash) storm.hold(C.lightning.attackSeconds, { bearing: walk.me.yaw, side: 1 });
+        storm.sync(0);
+        if (storm.bolt) storm.bolt.position.set(eye.x, 0, eye.z);
+        if (sky.flash) expect(storm.bolt.visible).toBe(true);
         aimCamera(camera, walk.me.yaw, 0);
         camera.position.set(walk.me.x, W.eye, walk.me.z);
         cull.update(walk.me, walk.me, camera);
@@ -391,6 +410,7 @@ test('A PHONE CAN DRAW IT, with two of them close, or all three at their heels: 
         };
         built.scene.traverseVisible((o) => {
             if (!o.isMesh && !o.isPoints && !o.isLine) return;
+            for (const [name, there] of [['walk-mist', walk.sky.mist], ['walk-leaves', walk.sky.leaves], ['walk-rain', walk.sky.rain]]) if (o.name === name && there > 0) drawn.add(name);
             if (!o.frustumCulled || seen.intersectsObject(o)) add(o);
             if (on && o.castShadow && (!o.frustumCulled || beam.intersectsObject(o))) {
                 o.onBeforeShadow();
@@ -400,7 +420,8 @@ test('A PHONE CAN DRAW IT, with two of them close, or all three at their heels: 
         });
         for (const key of Object.keys(worst)) worst[key] = Math.max(worst[key], now[key]);
     }
-    // (And the figures are in what was counted.)
+    // (And the weather and the figures are in what was counted.)
+    expect([...drawn].sort()).toEqual(['walk-leaves', 'walk-mist', 'walk-rain']);
     expect(worst.triangles).toBeGreaterThan(50000);
     expect(worst.draws).toBeLessThanOrEqual(60);
     expect(worst.triangles).toBeLessThanOrEqual(100000);

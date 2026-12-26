@@ -33,13 +33,18 @@
  * the end of it can be seen again from a tree and handed on (walkshare.js).
  * That is drawn by the same `draw` that draws the walk.
  *
+ * THE WEATHER is walkweather.js's, drawn by walkair.js, and heard here. The
+ * lightning is the game's own (stormview.js). How bright it is in a frame is
+ * asked of it first, and told to the walk, since a flash is a light.
+ *
  * EVERYTHING HEARD OF THEM IS WRITTEN TOO, for a visitor without the sound,
  * if their settings ask for it.
  */
 
 import { createWalk, stepWalk, walkRules, gapOf, reachesIn, isFailing, nearestOf, dreadOf, lookAway, isTitle, isRun, WALK } from './walk.min.js';
-import { bearingOf } from './woods.min.js';
+import { bearingOf, pointAt } from './woods.min.js';
 import { createWalkView } from './walkview.min.js';
+import { createWalkAir, nearCamp } from './walkair.min.js';
 import { createTreeCull } from './walktrees.min.js';
 import { OWN, createAnswer, createPick } from './walkvoices.min.js';
 import { cueOf, earOf, heartOf, nextPop } from './sound.min.js';
@@ -78,10 +83,16 @@ const HOME = { turn: 1.7, again: 2.4, dark: 1.5, most: 24 };
  *  hand is gone they may be told to look behind them. */
 const STILL = { most: 3.4, down: 0.12, up: 1.6, behind: 4 };
 
+/** THE WEATHER, HEARD. Thunder is late by how far off it is (`sound`, meters a
+ *  second), and is overhead inside `near`. Leaves go by behind them on some
+ *  gusts (`chance`), and not `again` for so many seconds. And how long the
+ *  trees drip for once the rain has stopped, a drip `every` so often. */
+const WEATHER = { sound: 343, near: 200, high: 20, chance: 0.5, again: 12, drips: 15, every: [0.18, 0.9] };
+
 export const WORDS = Object.freeze({
     // One line and a button, on black. (Its title is there to be read out.)
     start: {
-        title: 'The Tree Line', premise: 'Meant to frighten. Expect sudden loud sounds and flickering light.',
+        title: 'The Tree Line', premise: 'Meant to frighten. Expect sudden loud sounds, flickering light, and lightning.',
         button: 'Turn on your flashlight', other: 'Begin without sound'
     },
     // What is written over the black, once she has been met.
@@ -149,7 +160,11 @@ export const WORDS = Object.freeze({
         falter: 'Your flashlight goes out', gone: 'She is not there', gutter: 'A lantern goes out', fled: 'Something runs', lit: 'The lantern is lit',
         blocked: 'Humming', dead: 'Your flashlight dies', run: 'All of them are running',
         watched: 'Two of them stand where the light ends', turned: 'It is right behind you',
-        still: 'Every sound stops', echo: 'A footstep', hand: 'Fingers close over your flashlight'
+        still: 'Every sound stops', echo: 'A footstep', hand: 'Fingers close over your flashlight',
+        calm: 'The wind stops', rain: 'Heavy rain', dry: 'The rain stops', thunder: 'Thunder', leaves: 'Dry leaves',
+        // (Said, and not shown: they are in the picture.)
+        seen: ['Lightning. She is standing in front of you, a long way off', 'Lightning. She is close', 'Lightning. She is not there'],
+        prints: 'There are bare footprints on the wet ground, going to the fire'
     }
 });
 
@@ -326,11 +341,12 @@ function createSlate(doc) {
  * having been let go, the page left, and somebody back on it.
  */
 export function installWalk({
-    doc, stage, woods, woodsView, fireView, emberView, air, audio, hud, look, rules, el, settings,
+    doc, stage, woods, woodsView, fireView, emberView, air, storm, audio, hud, look, rules, el, settings,
     mobile = false, still = false, seed = 1, lit = 0, opening = true, side = () => {}, home = '/', signal, rng = Math.random
 }) {
     const W = WALK;
     const view = createWalkView(stage.scene, { mobile, W });
+    const weather = createWalkAir(stage.scene, rules, W, { mobile });
     const trees = createTreeCull(woodsView, { mobile });
     const fingers = createFingers(stage.torch, W.hand);
     if (signal) signal.addEventListener('abort', () => view.dispose());
@@ -350,9 +366,11 @@ export function installWalk({
     let handed = false;
     // (Nor is the first footstep too many, which is nobody.)
     let echoed = false;
+    // (And nor is she in the lightning.)
+    let stormed = false;
     const make = (from = 0, first = false) => {
-        if (!from) handed = false;
-        return createWalk(woods, rules, { seed: seed + Math.max(0, round - 1), W, from, opening: first, hand: !handed, echoed, ready: view.ready, close: view.close });
+        if (!from) handed = stormed = false;
+        return createWalk(woods, rules, { seed: seed + Math.max(0, round - 1), W, from, opening: first, hand: !handed, storm: !stormed, echoed, ready: view.ready, close: view.close });
     };
     let walk = make();
     // How long they have been at it, and in how many goes.
@@ -394,6 +412,12 @@ export function installWalk({
     let stopped = 0;
     let lost = 0;
     let handAt = -Infinity;
+    // When leaves may go by again, when the next drip is, and the last.
+    let leavesAt = 0;
+    let dripAt = 0;
+    let dripsTo = -Infinity;
+    // The wind has stopped, and it is still to be written.
+    let calmOwed = false;
     let nextAt = -Infinity;
     // When something stood in front of the fire, and when the last of them was
     // met there. How near the run came, and whose it was.
@@ -479,6 +503,32 @@ export function installWalk({
         stillTo = t;
         say(voice, from(x, 1.5, z), { level: 1 });
         write(WORDS.captions.voices[voice], from(x, 1.5, z), 1.6);
+    }
+
+    /** Dry leaves, going over the ground behind them with the wind. */
+    function scurry() {
+        if (t < leavesAt || rng() > WEATHER.chance) return;
+        leavesAt = t + WEATHER.again;
+        const { toward } = rules.weather.wind;
+        const { yaw } = look.state;
+        // (Whichever side of that way they have their back to.)
+        const across = toward + (Math.cos(yaw - toward - Math.PI / 2) > 0 ? -Math.PI / 2 : Math.PI / 2);
+        const off = pointAt(across, 2.6 + rng() * 1.4);
+        [-6, -2, 2, 6].forEach((along, i) => {
+            const on = pointAt(toward, along);
+            say('skitter', [on.x + off.x, 0.05, on.z + off.z], { after: i * 0.36, level: i % 3 ? 1 : 0.7 });
+        });
+        if (caption.left === 0) write(WORDS.captions.leaves, [off.x, 0.05, off.z], 1.6);
+    }
+    /** A stroke of lightning, seen from the next frame, and its thunder. */
+    function thunder({ bearing, side: hand, distance }) {
+        storm.strike({ bearing, side: hand });
+        walk.sky.bearing = storm.bearing();
+        const near = distance < WEATHER.near;
+        const spot = pointAt(bearing, near ? 24 : distance * rules.weather.thunder.share);
+        const at = [spot.x, WEATHER.high, spot.z];
+        say(near ? 'clap' : 'thunder', at, { after: distance / WEATHER.sound });
+        if (caption.left === 0) write(WORDS.captions.thunder, at, 1.6);
     }
 
     /** What the moment just gone sounded like. */
@@ -571,6 +621,30 @@ export function installWalk({
                 say('extra', at, { pitch: 0.94 });
                 write(C.echo, at);
                 break;
+            // THE WEATHER (walkweather.js).
+            case 'gust': if (event.alone) scurry(); break;
+            // (Written once there is room for it: not over what it stopped for.)
+            case 'calm': calmOwed = true; break;
+            case 'rain': write(C.rain); break;
+            case 'dry':
+                dripsTo = t + WEATHER.drips;
+                dripAt = t + 0.5;
+                // (Her breath is what is to be listened to, and it is written.)
+                if (!event.breath) write(C.dry);
+                break;
+            case 'stroke': thunder(event); break;
+            // SHE IS IN THE LIGHTNING (strikes.js): far off, and then close,
+            // which is loud, and then not.
+            case 'seen':
+                stormed = true;
+                if (event.there && event.count === 1) {
+                    const voice = answer.scream(t);
+                    say(voice, from(event.x, 1.5, event.z), { level: 1 });
+                    write(C.voices[voice], at, 1.6);
+                }
+                tell(C.seen[event.there ? event.count : 2]);
+                break;
+            case 'prints': tell(C.prints); break;
             case 'hand':
                 handed = true;
                 tell(C.hand);
@@ -585,6 +659,13 @@ export function installWalk({
                 }
                 say('click', null);
                 if (event.gone) tell(C.gone);
+                // (In the middle of the lightning there is more to come, and at
+                // the end of it is the whole of it to be seen.)
+                if (event.storm) {
+                    if (event.storm > 1) tape.note('storm', 'her', 1.5, t);
+                    faltered = false;
+                    break;
+                }
                 // WHAT SHE DID WHILE IT WAS OUT is the best thing there is to
                 // see again. (Gone from in front of them is as close as any.)
                 if (faltered && !event.opening) tape.note('relit', 'her', event.gone ? 1.5 : gapOf(walk), t);
@@ -734,6 +815,10 @@ export function installWalk({
         }
         owed = null;
         stillTo = -Infinity;
+        dripsTo = -Infinity;
+        leavesAt = 0;
+        calmOwed = false;
+        storm.reset();
         tries += 1;
         walk = make(lanterns, first && opening && !lanterns);
         away = false;
@@ -1023,7 +1108,8 @@ export function installWalk({
     const depthOf = () => Math.min(0.85, 0.15 + walk.leg * 0.14 + Math.min(0.1, walk.legTime / 200));
 
     /** The woods, as they sound to somebody in `world` facing `facing`. */
-    function woodsSound(world, facing, gust, quiet, stop = false) {
+    function woodsSound(world, facing, quiet, stop = false) {
+        const { sky } = world;
         audio.listen(facing.yaw, facing.pitch);
         const F = rules.fire.at;
         const fire = from(F.x, F.y, F.z, world.me);
@@ -1033,8 +1119,8 @@ export function installWalk({
         // THE CRICKETS KNOW. They stop when anything is anywhere near.
         const still = Number.isFinite(gap) ? Math.max(0, Math.min(1, (17 - gap) / 4)) : 0;
         audio.bed({
-            fuel: W.fuel, wind: 0.32, gust, rain: 0, hush: world.show || world.phase === 'home' ? 1 : still,
-            drawn: 1 - (3 / Math.max(3, off)) ** 0.8, off: quiet || stop, sudden: stop || world.phase === 'caught' || (quiet && Boolean(world.opening))
+            fuel: W.fuel, wind: sky.wind, gust: sky.gust, rain: sky.rain, hush: world.show || world.phase === 'home' ? 1 : still,
+            drawn: 1 - (3 / Math.max(3, off)) ** 0.8, off: quiet || stop, sudden: stop || sky.sudden > 0 || world.phase === 'caught' || (quiet && Boolean(world.opening))
         });
         return { gap, off, fire };
     }
@@ -1078,11 +1164,11 @@ export function installWalk({
         lost += delta * stopped;
     }
 
-    function frameSound(gust) {
+    function frameSound() {
         const caught = walk.phase === 'caught';
         const black = isTitle(walk);
         const stop = isStopped();
-        const { gap, off, fire } = woodsSound(walk, look.state, gust, caught || black || phase === 'card' || phase === 'over', stop);
+        const { gap, off, fire } = woodsSound(walk, look.state, caught || black || phase === 'card' || phase === 'over', stop);
         audio.score({
             dread: phase === 'playing' ? dreadOf(walk) : 0, depth: depthOf(), heard: 1,
             off: phase !== 'playing' || black || stop || !settings().score, sudden: caught || black || stop
@@ -1098,6 +1184,16 @@ export function installWalk({
             // (Not over her feet, the first time.)
             if (lantern && lantern.glow && !walk.opening) say('creak', from(lantern.x, W.lantern.high, lantern.z), { level: 0.7, pitch: 1.5 });
             creakAt = t + 4.5 + rng() * 3;
+        }
+        if (calmOwed && (caption.left === 0 || !walk.sky.calm)) {
+            if (walk.sky.calm > 0) write(WORDS.captions.calm);
+            calmOwed = false;
+        }
+        // What is left in the trees, for a while.
+        if (t < dripsTo && t >= dripAt) {
+            const spot = pointAt(rng() * Math.PI * 2, 1.5 + rng() * 5);
+            say('drip', [spot.x, 0.1, spot.z]);
+            dripAt = t + WEATHER.every[0] + rng() * (WEATHER.every[1] - WEATHER.every[0]);
         }
         // One that has a light kept on it does not stand there in silence.
         for (const one of Object.values(walk.figures)) {
@@ -1124,9 +1220,6 @@ export function installWalk({
         } else beatAt = 0;
     }
 
-    /** A gust, `at` seconds in: the same one again, for the same moment. */
-    const gustAt = (at) => Math.max(0, Math.sin(at * 0.23) + Math.sin(at * 0.37 + 1) - 0.9) / 1.1;
-
     /**
      * A walk drawn as it stands, `at` seconds in: this one, or a moment of
      * its tape. `facing` is the view, `{ yaw, pitch, zoomNow }`, `cam`
@@ -1134,15 +1227,17 @@ export function installWalk({
      * and `caught` the seconds since one of them had them, or null.
      */
     function draw(world, { at, facing, delta = 0, sway: lean = null, bob = 0, cam = null, caught = null, before = facing, calm = still, held: stop = 0, drift = at }) {
-        const { me, torch } = world;
-        const gust = gustAt(at) * (1 - stop);
-        const wind = { wind: 0.32 * (1 - stop), gust, rain: 0, cloud: 0.1 };
+        const { me, torch, sky } = world;
+        const gust = sky.gust * (1 - stop);
+        const wind = { wind: sky.wind * (1 - stop), gust, rain: 0, cloud: sky.cloud };
         const lamps = view.show(world, at, { still: calm, drift, ...(cam ? { eye: cam } : {}) });
         const shimmer = fireView.update(at, W.fuel, { still: calm, gust, drawn: 0 });
         woodsView.blow(delta, wind, { still: calm });
         stage.blowClouds(delta, wind.wind, { still: calm });
         stage.setFire(W.fuel, { shimmer, dip: 0 });
         stage.setBrands(lamps);
+        stage.setCloud(sky.cloud);
+        stage.setFlash(sky.flash, sky.bearing);
         // (WHOSE HAND IT IS IN, AND THEN HOW IT LEANS. The other way about, the
         // lean was put straight again every frame, and from 12-24 to 12-25 no
         // light was ever seen to be held up to a face.)
@@ -1150,14 +1245,17 @@ export function installWalk({
         stage.setSway(cam ? null : lean);
         stage.setTorch(torch.on, torch.share * (calm ? 1 : torch.flick) * fingers.show(torch.cover || 0, { misty: !cam }));
         emberView.update(at, delta, { fuel: W.fuel, gust, drawn: 0, still: calm });
-        // (The game's dust is round the seat. The walk has its own.)
-        air.update(at, { yaw: 0, pitch: 0, torch: false, fuel: W.fuel }, { still: calm, rain: 0, gust, delta, bats: 0 });
         const aim = caught === null ? facing : face(world, caught, before, calm);
         const step = me.gone / W.me.stride * Math.PI;
         const eyeAt = cam || { x: me.x, y: eye() + Math.abs(Math.sin(step)) * 0.022 * bob, z: me.z };
         const way = cam || aim;
+        // (The game's dust is round the seat. The walk has its own.)
+        if (nearCamp(air, eyeAt, rules)) air.update(at, { yaw: 0, pitch: 0, torch: false, fuel: W.fuel }, { still: calm, rain: 0, gust, delta, bats: 0 });
         stage.setNightEye(cam ? { x: cam.x, y: cam.y + 0.15, z: cam.z, reach: cam.reach } : null);
         stage.setLens(cam ? cam.fov : null);
+        // (WHAT HANGS IN THE AIR WHILE EVERYTHING IS STOPPED hangs there: its
+        // clock is the walk's, which has.)
+        weather.update(world, { eye: eyeAt, still: calm });
         aimCamera(stage.camera, way.yaw, way.pitch);
         stage.setZoom(cam ? 1 : facing.zoomNow);
         stage.camera.position.set(eyeAt.x, eyeAt.y, eyeAt.z);
@@ -1166,7 +1264,18 @@ export function installWalk({
         for (const far of [stage.sky, stage.stars, stage.horizon && stage.horizon.group]) {
             if (far) far.position.set(eyeAt.x, cam ? eyeAt.y : eye(), eyeAt.z);
         }
+        // Nor the lightning. (There is one bolt, and it is not a tape's.)
+        if (storm.bolt) {
+            storm.bolt.position.set(eyeAt.x, 0, eyeAt.z);
+            if (world !== walk) storm.bolt.visible = false;
+        }
         return aim;
+    }
+    /** How far to each side the picture goes, in radians. */
+    function halfAcross() {
+        const { camera } = stage;
+        const aspect = camera.aspect || 1.6;
+        return Math.atan(Math.tan(zoomedFov(fovFor(aspect, rules.lens), look.state.zoomNow) * DEG / 2) * aspect);
     }
 
     const share = createWalkShare({
@@ -1185,7 +1294,7 @@ export function installWalk({
             if (share.isBusy()) {
                 const quiet = ghost.phase === 'caught';
                 const stop = ghost.held > 0.5;
-                woodsSound(ghost, facing, gustAt(ghost.at), quiet, stop);
+                woodsSound(ghost, facing, quiet, stop);
                 audio.score({ dread: ghost.dread, depth: ghost.depth, heard: 1, off: quiet || stop || ghost.phase !== 'walking' || !settings().score, sudden: quiet || stop });
             }
             stage.draw(0);
@@ -1218,6 +1327,9 @@ export function installWalk({
         const bob = still || phase !== 'playing' ? 0 : Math.min(1, walk.me.pace / W.me.pace);
         sway = { x: sway.x + (lag + Math.sin(pace) * 0.007 * bob - sway.x) * ease, y: sway.y + (Math.sin(pace * 2) * 0.005 * bob - sway.y) * ease };
 
+        // (The flash first: whoever is in it is held by it.)
+        const flash = storm.sync(running ? delta : 0);
+        const outside = { flash, half: halfAcross(), held: stopped };
         if (phase === 'playing') {
             const act = look.state.act;
             // One button on a phone: it walks, and at the lantern it lights.
@@ -1226,7 +1338,7 @@ export function installWalk({
             const events = stepWalk(walk, { yaw: look.state.yaw, pitch: look.state.pitch, sway }, {
                 forward: (held.ahead || walks ? 1 : 0) - (held.back ? 1 : 0),
                 side: (held.right ? 1 : 0) - (held.left ? 1 : 0),
-                act: act && ready
+                act: act && ready, ...outside
             }, delta);
             hear(events);
             tape.roll(walk, t, { zoom: look.state.zoomNow, dread: dreadOf(walk), depth: depthOf(), held: isStopped() ? 1 : 0 });
@@ -1239,7 +1351,7 @@ export function installWalk({
         } else if (phase === 'ending') {
             ended += delta;
             if (walk.phase === 'home' && !walk.over) {
-                hear(stepWalk(walk, { yaw: look.state.yaw, pitch: look.state.pitch, sway }, {}, delta));
+                hear(stepWalk(walk, { yaw: look.state.yaw, pitch: look.state.pitch, sway }, outside, delta));
                 if (walk.over) {
                     // NO FADE: it is there, and then nothing is.
                     blackAt = t;
@@ -1249,6 +1361,8 @@ export function installWalk({
                 } else tape.roll(walk, t);
             }
         }
+
+        walk.sky.flash = flash;
 
         const one = faced();
         if (one) sway = heldUp(one);
@@ -1260,7 +1374,7 @@ export function installWalk({
         } else if (phase === 'ending' && (t - blackAt >= HOME.dark || ended >= HOME.most)) finish();
         slate(phase === 'playing' && isTitle(walk));
         frameHud(delta);
-        frameSound(gustAt(t));
+        frameSound();
         hud.update(delta);
         stage.draw(delta);
     }
@@ -1273,9 +1387,15 @@ export function installWalk({
         Object.assign(walk.her, { mode: 'waiting', x: 0, z: -5, look: 1 });
         for (const one of walk.lanterns) Object.assign(one, { lit: true, level: 1 });
         walk.torch.cover = 0.5;
+        Object.assign(walk.sky, { mist: 1, rain: 1, leaves: 1, gust: 1 });
+        walk.prints = { list: [{ x: 0, z: -3, yaw: 0, side: 1 }], found: true };
+        // (And a stroke of lightning, or the first of them would wait to be
+        // made ready, in the middle of a fright.)
+        storm.hold(rules.lightning.attackSeconds, { bearing: 0, side: 1 });
         view.early.visible = true;
         frame(0);
         view.early.visible = false;
+        storm.reset();
         walk = make();
     }
 
@@ -1298,7 +1418,8 @@ export function installWalk({
             phase, unmade: S.cries.left(), walk: walk.phase, by: walk.by, leg: walk.leg, time: walk.time, gap: nearestOf(walk), me: { x: walk.me.x, z: walk.me.z },
             figures: Object.fromEntries(Object.values(walk.figures).map((one) => [one.who, one.mode])), tries, spent,
             progress: walk.lantern ? walk.lantern.progress : 1, torch: { on: walk.torch.on, share: walk.torch.share, sway: walk.torch.sway, cover: walk.torch.cover },
-            hand: walk.hand ? walk.hand.fingers : null, stopped, said: [...said], echoes: walk.echo.count,
+            hand: walk.hand ? walk.hand.fingers : null, stopped, said: [...said], lightning: walk.storm ? walk.storm.part : null,
+            sky: Object.fromEntries(['wind', 'gust', 'leaves', 'mist', 'cloud', 'rain', 'falls', 'calm', 'flash', 'struck'].map((key) => [key, walk.sky[key]])), prints: walk.prints ? walk.prints.list.length : 0, echoes: walk.echo.count,
             opening: walk.opening ? walk.opening.part : null, away, visit: walk.visit, last: walk.last ? walk.last.part : null, end: walk.end ? walk.end.part : null, over: walk.over,
             prompt, caption: caption.left > 0 ? caption.words : '', card: card.isOpen(), triangles: view.triangles(),
             taped: tape.length(), closest: tape.best() ? { type: tape.best().type, who: tape.best().who } : null, share: share.state()

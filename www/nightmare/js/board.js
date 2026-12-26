@@ -94,7 +94,11 @@ export const WALKED = Object.freeze([
     { voice: 'extra', ranges: [3.3, 2.6], height: 0.1 },
     { voice: 'nail', ranges: [0], height: 1 },
     { voice: 'mineLeaves', ranges: [0], height: 0 },
-    { voice: 'mineSoft', ranges: [0], height: 0 }
+    { voice: 'mineSoft', ranges: [0], height: 0 },
+    // And the weather (weathervoices.js).
+    { voice: 'skitter', ranges: [4, 2.6], height: 0.05 },
+    { voice: 'clap', ranges: [24], height: 20 },
+    { voice: 'drip', ranges: [4, 1.5], height: 0.1 }
 ]);
 
 /** The pieces to listen to. */

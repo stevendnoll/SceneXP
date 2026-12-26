@@ -462,6 +462,7 @@ async function drawWalk() {
     const { createWalkView } = await import('../www/nightmare/js/walkview.js');
     const { beamOnto } = await import('../www/nightmare/js/finale.js');
     const { createFingers } = await import('../www/nightmare/js/fingers.js');
+    const { createWalkAir } = await import('../www/nightmare/js/walkair.js');
     const R = K.walkRules(C);
     // (`SHAPE=tall` is a phone held upright.)
     const shape = process.env.SHAPE === 'tall' ? TALL : WIDE;
@@ -473,6 +474,7 @@ async function drawWalk() {
     createCampView(built.scene, R, woods);
     const view = createWalkView(built.scene, { mobile: Boolean(process.env.PHONE) });
     const fingers = createFingers(built.torch, K.WALK.hand);
+    const air = createWalkAir(built.scene, R, K.WALK, { mobile: Boolean(process.env.PHONE) });
     const h = Number(process.env.TALL) || 420;
     const w = Math.round(h * shape);
     const spots = K.lanternSpots(woods, R);
@@ -481,7 +483,7 @@ async function drawWalk() {
     /** `from` lanterns lit, the visitor a `share` of the way on to the next,
      *  turned `turn` from it, and `who` standing: `[name, gap, off the view,
      *  look, more]`. */
-    const moment = ({ from = 0, share = null, at = null, yaw = null, turn = 0, pitch = 0, who = [], progress = 0, lit = false, torch = true, caught = null, onto = 0, flare = 0, cover = 0 }) => {
+    const moment = ({ from = 0, share = null, at = null, yaw = null, turn = 0, pitch = 0, who = [], progress = 0, lit = false, torch = true, caught = null, onto = 0, flare = 0, cover = 0, sky = {}, bolt = 0, tracks = false }) => {
         const walk = K.createWalk(woods, R, { seed: 1, from, ready: view.ready });
         const a = from ? spots[from - 1] : K.WALK.start;
         const b = walk.goal;
@@ -512,6 +514,11 @@ async function drawWalk() {
             walk.torch.share = 0.13;
             built.setSway(beamOnto(0.46, R));
         }
+        Object.assign(walk.sky, sky, { flash: bolt }, typeof sky.wakes === 'function' ? { wakes: sky.wakes(walk) } : {});
+        if (!tracks) walk.prints = null;
+        air.update(walk, { eye: { x: walk.me.x, y: R.seat.eyeHeight, z: walk.me.z } });
+        built.setCloud(walk.sky.cloud);
+        built.setFlash(bolt, walk.me.yaw + 0.4 + R.flash.aside);
         built.setFire(K.WALK.fuel, { dip: 0 });
         fire.update(0, K.WALK.fuel, { still: true, gust: 0, drawn: 0 });
         built.setTorch(torch, walk.torch.share * fingers.show(cover));
@@ -590,6 +597,25 @@ async function drawWalk() {
     );
     // HER HAND OVER THE FLASHLIGHT (follow.js, fingers.js): 34 to 39.
     for (const cover of [0.12, 0.36, 0.5, 0.68, 0.84, 0.95]) MOMENTS.push([`her hand, ${cover} of the way`, { from: 2, share: 0.32, cover }]);
+    // THE WEATHER (walkweather.js, strikes.js, tracks.js): 40 to 52.
+    const [windy, misty, wet] = [{ gust: 0.9, blown: 7, leaves: 1 }, { mist: 1, clock: 40 }, { rain: 1, clock: 12.3, gust: 0.7, blown: 9, leaves: 1 }];
+    const G = K.WALK.storm;
+    const wakes = (walk) => Array.from({ length: 12 }, (_, i) => ({ who: 'blind', ...step(walk.me, walk.me.yaw - 0.42 + i * 0.075, 5.2), at: 40 - (12 - i) * 0.25 }));
+    MOMENTS.push(
+        ['wind, and leaves', { from: 1, share: 0.3, sky: windy }],
+        ['mist', { from: 2, share: 0.3, sky: misty }],
+        ['mist, looking down', { from: 2, share: 0.3, pitch: -0.25, sky: misty }],
+        ['mist, with no eyes in it', { from: 3, share: 0.4, turn: 0.1, who: [['blind', 5.5, 0.05, 1]], sky: { ...misty, wakes } }],
+        ['mist, where something has been', { from: 3, share: 0.4, turn: 0.1, sky: { ...misty, wakes } }],
+        ['mist by a lantern', { from: 3, share: 0.06, turn: Math.PI, sky: misty }],
+        ['lightning, and no eyes', { from: 3, share: 0.35, turn: 0.2, who: [['blind', 11, -0.45, 0]], sky: misty, bolt: 1 }],
+        ['rain', { from: 4, share: 0.3, sky: wet }],
+        ['a flash, and she is far off', { from: 4, share: 0.3, torch: false, who: [['her', G.far[0], 0.07, 0]], sky: wet, bolt: 1 }],
+        ['a flash, and she is close', { from: 4, share: 0.42, torch: false, who: [['her', G.near[0], -0.07, 2]], sky: wet, bolt: 1 }],
+        ['a flash, and she is not there', { from: 4, share: 0.42, torch: false, sky: wet, bolt: 1 }],
+        ['bare feet', { from: 5, share: 0.02, tracks: true }],
+        ['bare feet, looking down', { from: 5, share: 0.02, pitch: -0.3, tracks: true }]
+    );
     const only = process.env.MOMENT ? process.env.MOMENT.split(',').map(Number) : MOMENTS.map((_, i) => i);
     const cells = only.map((i) => moment(MOMENTS[i][1]));
     const file = await writeSheet(process.env.SHEET || 'walk.png', cells, w, h, Math.min(Number(process.env.COLUMNS_) || 3, cells.length));
