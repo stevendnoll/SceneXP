@@ -20,6 +20,7 @@ import { meshOf } from './strangerview.min.js';
 import { seeded } from './woods.min.js';
 import { lanternIntensity, isThere, gapOf, WALK } from './walk.min.js';
 import { createMaker } from './walkmaker.min.js';
+import { addsTo } from './fog.min.js';
 
 const DEG = Math.PI / 180;
 const HIP = 0.7;
@@ -34,6 +35,8 @@ const CASTS = {
 
 /** How brightly the smile is seen in the dark, of what it is in the light. */
 const GLIMMER = { eyes: 0.3, teeth: 0.24 };
+/** How far up from its flame a lantern's glow ever goes, in meters. */
+const GLOW_TALL = 2.3;
 
 /** One of them, with nothing made of it yet. */
 function createFigure(who) {
@@ -120,13 +123,15 @@ function buildLanterns(W, count) {
     const metal = new THREE.MeshLambertMaterial({ color: 0x5d564b, dithering: true });
     // Its glow: a disc that is brightest in the middle, turned to the eye.
     // (In rings, and it falls away as an eye sees it: a light that fell
-    // evenly to its rim was a ball of glass with an edge to it.)
+    // evenly to its rim was a ball of glass with an edge to it. THE LOWER HALF
+    // IS SHALLOWER, and ends at the ground, or the ground cut it off in a line.)
     const disc = new THREE.RingGeometry(0.0001, 1, 28, 9);
     const spots = disc.attributes.position;
     const colors = new Float32Array(spots.count * 3);
     for (let i = 0; i < spots.count; i++) {
-        const k = Math.max(0, 1 - Math.hypot(spots.array[i * 3], spots.array[i * 3 + 1])) ** 5;
+        const k = Math.max(0, 1 - Math.hypot(spots.array[i * 3], spots.array[i * 3 + 1])) ** 4;
         colors.set([k, k * 0.62, k * 0.28], i * 3);
+        if (spots.array[i * 3 + 1] < 0) spots.array[i * 3 + 1] *= (high - 0.03) / GLOW_TALL;
     }
     disc.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     const wick = new THREE.ConeGeometry(0.02, 0.085, 7);
@@ -172,9 +177,9 @@ function buildDust({ mobile }) {
     disc.magFilter = THREE.LinearFilter;
     disc.minFilter = THREE.LinearFilter;
     disc.needsUpdate = true;
-    const points = new THREE.Points(geometry, new THREE.PointsMaterial({
+    const points = new THREE.Points(geometry, addsTo(new THREE.PointsMaterial({
         map: disc, size: 0.014, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
-    }));
+    })));
     points.name = 'walk-dust';
     points.frustumCulled = false;
     const wrap = (v, middle, size) => middle + ((((v - middle) % size) + size * 1.5) % size) - size / 2;
@@ -210,8 +215,8 @@ function buildDust({ mobile }) {
 /**
  * All of it in the scene. `show(walk, t, { still })` draws a walk as it
  * stands, `t` seconds in, and returns the lamps to light (stage.js
- * `setBrands`). `confront(walk, range)` puts whoever has caught them face to
- * face and returns the view that is on it, `{ yaw, pitch }`. `ready(who)` is
+ * `setBrands`). `confront(walk, range, who)` puts whoever has caught them (or
+ * `who`) face to face and returns the view that is on it, `{ yaw, pitch }`. `ready(who)` is
  * whether one can be drawn yet, `close(who)` whether as fine as it is from
  * near, and `first()` a promise of the first.
  */
@@ -303,10 +308,14 @@ export function createWalkView(scene, { mobile = false, W = WALK, Kind } = {}) {
         const burning = L.lit ? L.level * flicker : Math.max(wick, L.progress * 0.6);
         one.flame.scale.setScalar(L.lit ? 0.25 + 0.75 * L.level : 0.3 + Math.max(L.progress * 0.5, flare * 0.7));
         one.flame.material.color.setRGB(burning, burning * 0.6, burning * 0.24);
-        // The wick's glow is as wide in the picture far off as near: it is
-        // the one thing to walk toward. So is one that is lit, and more.
-        one.glow.scale.setScalar(L.lit ? 0.8 + far * 0.04 : Math.min(0.75, 0.09 + far * 0.026) * (1 + 2.4 * flare));
-        one.glow.material.color.setScalar(L.lit ? 0.8 * burning : 0.5 + 0.12 * Math.sin(t * 1.4) + L.progress * 0.3 + 0.3 * flare);
+        // THE WICK'S GLOW IS WHAT COMES THROUGH THE FOG, and the one thing to
+        // walk toward. Near, it is a wick. From where there is nothing else to
+        // be seen it is a soft light as big as somebody, so that whoever goes
+        // by in front of it is seen to (crossing.js). One that is lit is more.
+        const deep = Math.min(1, Math.max(0, (far - 2.5) / 13));
+        const wide = L.lit ? 0.9 + 1.4 * deep : (0.16 + 1.94 * deep) * (1 + 0.15 * flare);
+        one.glow.scale.set(wide, Math.min(wide, GLOW_TALL), 1);
+        one.glow.material.color.setScalar(L.lit ? 0.8 * burning : 0.55 + 0.06 * Math.sin(t * 1.4) + L.progress * 0.3 + 0.3 * flare);
         one.glow.rotation.y = Math.atan2(me.x - L.x, me.z - L.z) + L.bearing;
         return L.lit ? L.level * flicker : 0.7 * flare * flicker;
     }
@@ -325,9 +334,9 @@ export function createWalkView(scene, { mobile = false, W = WALK, Kind } = {}) {
         return lamps.sort((a, b) => a.off - b.off).slice(0, walk.C.brand.most);
     }
 
-    function confront(walk, range = 0.46) {
+    function confront(walk, range = 0.46, who = walk.by || 'her') {
         const { me } = walk;
-        const she = walk.figures[walk.by || 'her'];
+        const she = walk.figures[who];
         const figure = figures[she.who];
         for (const other of Object.values(figures)) other.group.visible = other === figure;
         const name = figure.levels.face.pieces ? 'face' : whole(figure, 'near') ? 'near' : 'far';

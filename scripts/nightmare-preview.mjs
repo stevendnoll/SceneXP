@@ -148,6 +148,8 @@ globalThis.THREE = THREE;
 const { NIGHTMARE_CONFIG: C } = await import('../www/nightmare/js/config.js');
 const W = await import('../www/nightmare/js/woods.js');
 const LT = await import('../www/nightmare/js/light.js');
+const { fogBetween, fogShade } = await import('../www/nightmare/js/fog.js');
+const { openSky, throughDoor } = await import('../www/nightmare/js/cabin.js');
 const { buildScene, aimCamera, fovFor, skyRise, zoomedFov } = await import('../www/nightmare/js/stage.js');
 const { createWoodsView } = await import('../www/nightmare/js/woodsview.js');
 const { createWatcherView, figureGeometry, figureMaterial } = await import('../www/nightmare/js/watcherview.js');
@@ -235,6 +237,37 @@ function ambientOf(built) {
     return {
         sky: [built.fill.color.r * k, built.fill.color.g * k, built.fill.color.b * k],
         ground: [built.fill.groundColor.r * k, built.fill.groundColor.g * k, built.fill.groundColor.b * k]
+    };
+}
+
+/** The walk's fog, and what its light does (fog.js, cabin.js), as the
+ *  rasterizer takes them: the same arithmetic the page's shaders are given. */
+function foggy(built, camera, cabin) {
+    const [ex, ey, ez] = camera.position.toArray();
+    const eye = { x: ex, y: ey, z: ez };
+    const { color } = built.fade;
+    const tint = [color.r, color.g, color.b].map((v) => LT.toSrgb(v) * 255);
+    const ahead = camera.getWorldDirection(new THREE.Vector3());
+    const shade = (x, y, z) => {
+        const l = Math.hypot(x, y, z) || 1;
+        const k = fogShade(y / l, (x * ahead.x + y * ahead.y + z * ahead.z) / l, built.fade.near);
+        return tint.map((c) => c * k);
+    };
+    const ray = new THREE.Vector3();
+    const mask = (rule) => ([x, y, z]) => rule({ x, y, z }, cabin);
+    const lights = lightsOf(built);
+    const [fx, , fz] = built.fire.position.toArray();
+    for (const light of lights) {
+        if (light.type === 'sun') light.mask = mask(openSky);
+        else if (light.type === 'point' && Math.hypot(light.position[0] - fx, light.position[2] - fz) < 0.01) light.mask = mask(throughDoor);
+    }
+    return {
+        bg: (x, y) => {
+            ray.set(x * 2 - 1, 1 - y * 2, 0.5).unproject(camera).sub(camera.position);
+            return shade(ray.x, ray.y, ray.z);
+        },
+        lights, ambient: ambientOf(built), instances: true,
+        fade: { at: ([x, y, z]) => [fogBetween(eye, { x, y, z }, cabin), shade(x - ex, y - ey, z - ez)] }
     };
 }
 
@@ -466,16 +499,20 @@ async function drawWalk() {
     const { createWalkView } = await import('../www/nightmare/js/walkview.js');
     const { beamOnto } = await import('../www/nightmare/js/finale.js');
     const { createFingers } = await import('../www/nightmare/js/fingers.js');
-    const { createWalkAir, nearCamp } = await import('../www/nightmare/js/walkair.js');
+    const { createWalkAir } = await import('../www/nightmare/js/walkair.js');
+    const { createCabinView } = await import('../www/nightmare/js/cabinview.js');
+    const { createTreeCull } = await import('../www/nightmare/js/walktrees.js');
+    const { eyesAt } = await import('../www/nightmare/js/fog.js');
     const R = K.walkRules(C);
     // (`SHAPE=tall` is a phone held upright.)
     const shape = process.env.SHAPE === 'tall' ? TALL : WIDE;
     const built = buildScene(R, { aspect: shape });
     built.sky.visible = false;
     const woods = W.buildWoods(R.woods, R.camp);
-    const { woodpile } = createWoodsView(built.scene, R, woods);
+    const woodsView = createWoodsView(built.scene, R, woods);
     const fire = createFireView(built.scene, R);
-    const { camp, litter } = createCampView(built.scene, R, woods);
+    const house = createCabinView(built.scene, R);
+    const cull = createTreeCull(woodsView, { fog: R.night.fog });
     const view = createWalkView(built.scene, { mobile: Boolean(process.env.PHONE) });
     const fingers = createFingers(built.torch, K.WALK.hand);
     const air = createWalkAir(built.scene, R, K.WALK, { mobile: Boolean(process.env.PHONE) });
@@ -487,7 +524,7 @@ async function drawWalk() {
     /** `from` lanterns lit, the visitor a `share` of the way on to the next,
      *  turned `turn` from it, and `who` standing: `[name, gap, off the view,
      *  look, more]`. */
-    const moment = ({ from = 0, share = null, at = null, yaw = null, turn = 0, pitch = 0, who = [], progress = 0, lit = false, torch = true, caught = null, onto = 0, flare = 0, cover = 0, sky = {}, bolt = 0, tracks = false, trip = K.firstTrip() }) => {
+    const moment = ({ from = 0, share = null, at = null, yaw = null, turn = 0, pitch = 0, who = [], progress = 0, lit = false, torch = true, caught = null, onto = 0, flare = 0, cover = 0, sky = {}, bolt = 0, tracks = false, trip = K.firstTrip(), door = 1, outside = false, cross = null, lunge = 0, eyes = null }) => {
         const walk = K.createWalk(woods, R, { seed: 1, from, trip, ready: view.ready });
         const a = from ? spots[from - 1] : K.WALK.start;
         const b = walk.goal;
@@ -496,6 +533,19 @@ async function drawWalk() {
         Object.assign(walk.me, { yaw: (yaw === null ? way(walk.me, b) : yaw) + turn, pitch });
         if (walk.lantern) Object.assign(walk.lantern, { progress, lit, level: lit ? 1 : 0, flare });
         let nearest = 99;
+        walk.door = door;
+        if (cross !== null) {
+            // (Just as she would be, crossing.js.)
+            view.ready('her');
+            walk.legTime = 9;
+            for (let i = 0; i < 900 && !(walk.cross && walk.cross.k >= cross); i++) K.stepWalk(walk, { yaw: walk.me.yaw, pitch }, { half: 0.8 }, 1 / 60);
+            if (!walk.cross) console.log('she never crossed');
+        }
+        if (outside) for (const [name, [x, z]] of Object.entries(K.WALK.end.out)) {
+            view.ready(name);
+            K.stand(walk, walk.figures[name], { x, z }, 'watching');
+            walk.figures[name].look = name === 'her' ? 1 : 0;
+        }
         for (const [name, gap, off, look, more = {}] of who) {
             view.ready(name);
             K.stand(walk, walk.figures[name], step(walk.me, walk.me.yaw + off, gap), 'coming');
@@ -518,10 +568,21 @@ async function drawWalk() {
             walk.torch.share = 0.13;
             built.setSway(beamOnto(0.46, R));
         }
+        let closer = 1;
+        if (lunge) {
+            const { end: E } = K.WALK;
+            const range = Math.max(E.near, K.gapOf(walk, walk.figures.blind));
+            aim = view.confront(walk, range, 'blind');
+            walk.torch.share = 1 - (1 - E.dim) * lunge;
+            built.setSway(beamOnto(range, R));
+            closer = 1 + (E.zoom - 1) * lunge;
+        }
         Object.assign(walk.sky, sky, { flash: bolt }, typeof sky.wakes === 'function' ? { wakes: sky.wakes(walk) } : {});
         if (!tracks) walk.prints = null;
         air.update(walk, { eye: { x: walk.me.x, y: R.seat.eyeHeight, z: walk.me.z } });
-        nearCamp({ group: {}, leaves: { mesh: {} } }, walk.me, R, { casts: [camp, woodpile], litter, coals: fire.coals });
+        fire.group.visible = house.update({ x: walk.me.x, y: R.seat.eyeHeight, z: walk.me.z }, { open: walk.door });
+        const beam = torch ? walk.torch.share * (1 - cover) : 0;
+        built.setFog(eyes === null ? (torch ? Math.max(eyesAt(9), beam ** 0.6) : eyesAt(9)) : eyes, beam);
         built.setCloud(walk.sky.cloud);
         built.setFlash(bolt, walk.me.yaw + 0.4 + R.flash.aside);
         built.setFire(K.WALK.fuel, { dip: 0 });
@@ -530,142 +591,95 @@ async function drawWalk() {
         built.setBrands(lamps);
         const camera = built.camera;
         camera.aspect = w / h;
-        camera.fov = fovFor(w / h, R.lens);
+        camera.fov = zoomedFov(fovFor(w / h, R.lens), closer);
         camera.updateProjectionMatrix();
         aimCamera(camera, aim.yaw, aim.pitch);
         camera.position.set(walk.me.x, R.seat.eyeHeight, walk.me.z);
+        cull.update(walk.me, aim, camera);
         for (const far of [built.stars, built.horizon.group]) far.position.set(walk.me.x, R.seat.eyeHeight, walk.me.z);
         built.scene.updateMatrixWorld(true);
-        return render(built.scene, camera, w, h, {
-            bg: skyOf(built, camera), lights: lightsOf(built), ambient: ambientOf(built),
-            fade: { near: built.fade.near, far: built.fade.far, eye: camera.position.toArray() }, instances: true
-        });
+        return render(built.scene, camera, w, h, foggy(built, camera, house.cabin));
     };
     const reach = (i) => ({ at: step(spots[i], way(i ? spots[i - 1] : K.WALK.start, spots[i]), -1.4), from: i });
-    const home = step(R.fire.at, way(R.fire.at, spots[4]), 3);
-    const edge = Math.hypot(...['x', 'z'].map((k) => home[k] - R.fire.at[k]));
+    const S = K.WALK.start;
+    const E = K.WALK.end;
+    // On the way home, `left` meters from the door.
+    const back = way(R.home, spots[4]);
+    const onWay = (left) => ({ at: step(R.home, back, left), from: 5, yaw: back + Math.PI });
+    const inRoom = (yaw, more = {}) => ({ at: E.stands, from: 5, yaw, ...more });
     const MOMENTS = [
+        // THE CABIN: 0 to 11.
         ['where it begins', {}],
+        ['on the doorstep', { at: { x: 0, z: 0.4 } }],
+        ['a few steps out', { at: { x: 0, z: -3 } }],
+        ['looking back at it', { at: { x: 0, z: -4 }, yaw: Math.PI }],
+        ['and from farther', { at: { x: 0, z: -9 }, yaw: Math.PI }],
+        ['and from where it is only a light', { at: { x: 0.6, z: -16 }, yaw: Math.PI }],
+        ['round the side of it', { at: { x: 5.6, z: -2.4 }, yaw: Math.PI + 0.75 }],
+        ['the room, from the door', { at: { x: 0, z: 1.35 }, yaw: Math.PI, torch: false }],
+        ['the bed', { at: { x: 0.7, z: 2 }, yaw: Math.PI + 0.75, torch: false }],
+        ['the table', { at: { x: -0.9, z: 2.3 }, yaw: Math.PI - 1, torch: false }],
+        ['the way they came in', { at: { x: 0, z: 3.9 }, yaw: 0, torch: false }],
+        ['the coat', { at: { x: 0.9, z: 2.6 }, yaw: -Math.PI / 2 + 0.2 }],
+        // THE FOG, and who is in it: 12 to 27.
+        ['she goes by in front of the light', { cross: 0 }],
+        ['a little before', { cross: -0.45 }],
         ['her, far off', { share: 0.4, turn: -0.3, who: [['her', 11, 0, 0]] }],
+        ['her, nearer', { share: 0.4, turn: -0.3, who: [['her', 6.5, 0, 1]] }],
         ['her, near', { share: 0.7, turn: 2.9, who: [['her', 2, -0.08, 2]] }],
-        ['the smile, ahead', { from: 1, share: 0.3, who: [['smile', 11, 0.03, 0]] }],
+        ['the smile, far off', { from: 1, share: 0.3, who: [['smile', 11, 0.03, 0]] }],
         ['the smile, nearer', { from: 1, share: 0.4, who: [['smile', 4.5, 0, 0, { steps: 9, heat: 0.6 }]] }],
-        ['the smile, very near', { from: 1, share: 0.5, turn: 0.1, who: [['smile', 1.9, -0.04, 0, { steps: 14, heat: 1 }]] }],
-        ['past the second lantern', { ...reach(1), lit: true, who: [['smile', 3.6, 0.22, 0]] }],
-        ['and closer', { ...reach(1), lit: true, who: [['smile', 1.75, 0.22, 0]] }],
-        ['caught by the smile', { from: 1, share: 0.5, who: [['smile', 1, 0, 1]], caught: 'smile' }],
+        ['the smile, with no light on it', { from: 1, share: 0.4, torch: false, eyes: 0.5, who: [['smile', 6, 0, 0, { steps: 9 }]] }],
         ['no eyes, far off', { from: 3, share: 0.35, turn: 0.5, who: [['blind', 9, 0, 0]] }],
         ['no eyes, listening', { from: 3, share: 0.45, turn: 0.4, who: [['blind', 1.3, 0.05, 1]] }],
-        ['going by the fourth lantern', { ...reach(3), lit: true, who: [['blind', 3.8, -0.3, 0]] }],
-        ['caught by no eyes', { from: 3, share: 0.5, who: [['blind', 1, 0, 2]], caught: 'blind' }],
         ['two at once', { from: 2, share: 0.5, turn: 0.25, who: [['smile', 6, -0.3, 0], ['her', 5, 0.12, 1]] }],
-        ['the lanterns behind', { from: 3, share: 0.15, turn: Math.PI }],
-        ['at the edge of the firelight', { from: 5, at: home, yaw: way(R.fire.at, spots[4]), who: [-0.3, 0, 0.3].map((off, i) => [['blind', 'her', 'smile'][i], K.lightsOf({ C: R, W: K.WALK, lanterns: [] }, 0.1)[0].radius - edge, off * 1.4, i === 1 ? 1 : 0]) }]
+        ['a lantern, near', { ...reach(1) }],
+        ['and lit', { ...reach(1), lit: true, who: [['smile', 3.6, 0.22, 0]] }],
+        ['the lanterns behind', { from: 3, share: 0.35, turn: Math.PI }],
+        ['no flashlight, at once', { from: 2, share: 0.4, torch: false, eyes: 0.1, who: [['her', 5, 0.1, 1]] }],
+        ['no flashlight, a while after', { from: 2, share: 0.4, torch: false, eyes: 0.5, who: [['her', 5, 0.1, 1]] }],
+        // THE WEATHER: 28 to 35.
+        ['lightning, and nobody', { from: 4, share: 0.3, sky: { rain: 1, clock: 12.3 }, bolt: 1 }],
+        ['lightning, and she is far off', { from: 4, share: 0.3, torch: false, who: [['her', K.WALK.storm.far[0], 0.07, 0]], sky: { rain: 1, clock: 12.3 }, bolt: 1 }],
+        ['lightning, and she is close', { from: 4, share: 0.42, torch: false, who: [['her', K.WALK.storm.near[0], -0.07, 2]], sky: { rain: 1, clock: 12.3 }, bolt: 1 }],
+        ['lightning, from the cabin', { bolt: 1, sky: { rain: 1, clock: 5 } }],
+        ['rain', { from: 4, share: 0.3, sky: { rain: 1, clock: 12.3, gust: 0.7, blown: 9, leaves: 1 } }],
+        ['mist', { from: 2, share: 0.3, sky: { mist: 1, clock: 40 } }],
+        ['wind, and leaves', { from: 1, share: 0.3, sky: { gust: 0.9, blown: 7, leaves: 1 } }],
+        ['bare feet, looking down', { from: 5, share: 0.02, pitch: -0.3, tracks: true }],
+        // THE WAY HOME: 36 to 47.
+        ['the door, from the fifth lantern', { ...onWay(28), torch: true }],
+        ['the run', { ...onWay(18), torch: false, eyes: 0.4 }],
+        ['nearer', { ...onWay(11), torch: false, eyes: 0.5 }],
+        ['nearly', { ...onWay(5), torch: false, eyes: 0.5 }],
+        ['the run, looking back', { ...onWay(9), turn: Math.PI, torch: false, eyes: 0.5, who: [['her', 2.6, 0.06, 2], ['smile', 3.2, 0.5, 1, { heat: 1 }], ['blind', 3, -0.45, 2, { mind: 'hunt' }]] }],
+        ['in', inRoom(Math.PI, { torch: false, eyes: 0.5 })],
+        ['two of them', inRoom(0, { outside: true })],
+        ['the door shuts', inRoom(0, { outside: true, door: 0.45 })],
+        ['and is shut', inRoom(0, { door: 0 })],
+        ['and the third', inRoom(Math.PI, { door: 0, who: [['blind', Math.hypot(E.stands.x - E.back.x, E.stands.z - E.back.z), 0.04, 2]] })],
+        ['half way', inRoom(Math.PI, { door: 0, who: [['blind', 1, 0.04, 2]], lunge: 0.55 })],
+        ['its face', inRoom(Math.PI, { door: 0, who: [['blind', E.near, 0, 2]], lunge: 1 })],
+        ['the fire, close', { at: { x: 0.75, z: 3.6 }, yaw: Math.PI + 0.55, pitch: -0.45, torch: false }]
     ];
-    // A trunk of each of two shapes from two meters, at its first joint, and
-    // up at where it forks.
-    for (const variant of [1, 3]) {
-        const trunk = woods.trunks.find((t) => t.near && t.variant === variant && t.radius > 0.2 && Math.hypot(t.x, t.z) > 12
-            && woods.trunks.every((o) => o === t || Math.hypot(o.x - t.x, o.z - t.z) > 3.2));
-        const at = step(trunk, 0.6, 2.2);
-        MOMENTS.push([`trunk ${variant}`, { at, yaw: way(at, trunk), pitch: 0.18 }], [`fork ${variant}`, { at, yaw: way(at, trunk), pitch: 0.95 }]);
-    }
     // THE FIRST TEN SECONDS (opening.js), and what is there for somebody who
-    // left the page and came back: 20 to 24.
+    // left the page and came back: 48 to 54.
     const { x, z, yaw } = K.openingSpot(woods, R, spots[0]);
     MOMENTS.push(
         ['the light comes on', { at: { x, z }, yaw, who: [['her', K.WALK.opening.gap, 0, 0]] }],
-        ['going by, in the dark', { at: { x, z }, yaw, torch: false, who: [['her', 1.6, 0.35, 1]] }],
+        ['going by, in the dark', { at: { x, z }, yaw, torch: false, eyes: 0.4, who: [['her', 1.6, 0.35, 1]] }],
         ['behind them', { at: { x, z }, yaw, turn: Math.PI, onto: K.WALK.opening.behind, who: [['her', K.WALK.opening.behind, 0, 2]] }],
-        ['back on the page', { at: { x, z }, yaw, pitch: -0.05, onto: K.WALK.away.gaps[0], who: [['her', K.WALK.away.gaps[0], 0, 2]] }],
-        ['back, by a lantern', { at: { x, z }, yaw, pitch: -0.05, onto: 4, who: [['her', 4, 0, 1]] }]
-    );
-    // The rest of the opening, and THE WAY HOME (homeward.js): 25 to 33.
-    const L = K.WALK.last;
-    const [fire5, back5] = [R.fire.at, way(R.fire.at, spots[4])];
-    const onWay = (left) => ({ at: step(fire5, back5, left), from: 5, yaw: way(spots[4], fire5) });
-    const ring = K.lightsOf({ C: R, W: K.WALK, lanterns: [] }, 0.1)[0].radius;
-    const edges = [['her', -L.apart, 1], ['smile', L.apart, 0]].map(([name, aside, look]) => {
-        const [me, spot] = [step(fire5, back5, K.WALK.home), step(fire5, back5 + aside, ring)];
-        return [name, Math.hypot(spot.x - me.x, spot.z - me.z), way(me, spot) - back5, look];
-    });
-    MOMENTS.push(
-        ['nobody there', { at: { x, z }, yaw }],
-        ['the lantern flares', { at: { x, z }, yaw: way({ x, z }, spots[0]), flare: 0.9 }],
         ['she came round to them', { at: { x, z }, yaw, onto: K.WALK.opening.face, who: [['her', K.WALK.opening.face, 0, 2]] }],
-        ['the fire, from the fifth lantern', onWay(26)],
-        ['something in front of the fire', { ...onWay(20.5), who: [['smile', 20.5 - L.stands, 0, 0]] }],
-        ['and with the light off it', { ...onWay(20.5), torch: false, who: [['smile', 20.5 - L.stands, 0, 0]] }],
-        ['the run, looking back', { ...onWay(8), turn: Math.PI, torch: false, who: [['her', 2.6, 0.06, 2], ['smile', 3.2, 0.5, 1, { heat: 1 }], ['blind', 3, -0.45, 2, { mind: 'hunt' }]] }],
-        ['two of them', { at: step(fire5, back5, K.WALK.home), from: 5, yaw: back5, who: edges }],
-        ['and the third', { at: step(fire5, back5, K.WALK.home), from: 5, yaw: back5, turn: Math.PI, onto: L.back[0], who: [['blind', L.back[0], 0, 2]] }]
+        ['nobody there', { at: { x, z }, yaw }],
+        ['back on the page', { from: 1, share: 0.4, pitch: -0.05, onto: K.WALK.away.gaps[0], who: [['her', K.WALK.away.gaps[0], 0, 2]] }],
+        ['caught by the smile', { from: 1, share: 0.5, who: [['smile', 1, 0, 1]], caught: 'smile' }]
     );
-    // HER HAND OVER THE FLASHLIGHT (follow.js, fingers.js): 34 to 39.
-    for (const cover of [0.12, 0.36, 0.5, 0.68, 0.84, 0.95]) MOMENTS.push([`her hand, ${cover} of the way`, { from: 2, share: 0.32, cover }]);
-    // THE WEATHER (walkweather.js, strikes.js, tracks.js): 40 to 52.
-    const [windy, misty, wet] = [{ gust: 0.9, blown: 7, leaves: 1 }, { mist: 1, clock: 40 }, { rain: 1, clock: 12.3, gust: 0.7, blown: 9, leaves: 1 }];
-    const G = K.WALK.storm;
-    const wakes = (walk) => Array.from({ length: 12 }, (_, i) => ({ who: 'blind', ...step(walk.me, walk.me.yaw - 0.42 + i * 0.075, 5.2), at: 40 - (12 - i) * 0.25 }));
-    MOMENTS.push(
-        ['wind, and leaves', { from: 1, share: 0.3, sky: windy }],
-        ['mist', { from: 2, share: 0.3, sky: misty }],
-        ['mist, looking down', { from: 2, share: 0.3, pitch: -0.25, sky: misty }],
-        ['mist, with no eyes in it', { from: 3, share: 0.4, turn: 0.1, who: [['blind', 5.5, 0.05, 1]], sky: { ...misty, wakes } }],
-        ['mist, where something has been', { from: 3, share: 0.4, turn: 0.1, sky: { ...misty, wakes } }],
-        ['mist by a lantern', { from: 3, share: 0.06, turn: Math.PI, sky: misty }],
-        ['lightning, and no eyes', { from: 3, share: 0.35, turn: 0.2, who: [['blind', 11, -0.45, 0]], sky: misty, bolt: 1 }],
-        ['rain', { from: 4, share: 0.3, sky: wet }],
-        ['a flash, and she is far off', { from: 4, share: 0.3, torch: false, who: [['her', G.far[0], 0.07, 0]], sky: wet, bolt: 1 }],
-        ['a flash, and she is close', { from: 4, share: 0.42, torch: false, who: [['her', G.near[0], -0.07, 2]], sky: wet, bolt: 1 }],
-        ['a flash, and she is not there', { from: 4, share: 0.42, torch: false, sky: wet, bolt: 1 }],
-        ['bare feet', { from: 5, share: 0.02, tracks: true }],
-        ['bare feet, looking down', { from: 5, share: 0.02, pitch: -0.3, tracks: true }]
-    );
-    // A BREATH, AND NOBODY THERE (feint.js), as it is played by somebody who
-    // turns to it and turns back: 53 to 58. And where three of the drawn walks
-    // begin (trip.js): 59 to 61.
-    const turnTo = (yaw, want, most) => yaw + Math.max(-most, Math.min(most, Math.atan2(Math.sin(want - yaw), Math.cos(want - yaw))));
-    for (const seed of [4, 11, 23]) {
-        const trip = K.tripOf(seed);
-        trip.legs[2] = { figures: [{ who: 'her', how: 'feint' }], shows: null };
-        const walk = K.createWalk(woods, R, { seed, from: 2, trip });
-        let [facing, breath, looked, since, taken] = [walk.me.yaw, null, 0, 0, false];
-        const sky = () => Object.fromEntries(['mist', 'leaves', 'cloud', 'rain', 'clock', 'blown', 'gust'].map((key) => [key, walk.sky[key]]));
-        const still = (name, who = []) => MOMENTS.push([name, { from: 2, trip, at: { x: walk.me.x, z: walk.me.z }, yaw: facing, who, sky: sky() }]);
-        for (let i = 0; i < 900 && since < 0.2; i++) {
-            const back = breath && looked < 0.5;
-            facing = turnTo(facing, way(walk.me, back ? breath : walk.goal), 0.16);
-            const events = K.stepWalk(walk, { yaw: facing, pitch: 0 }, { forward: 1, half: 0.8 }, 1 / 30);
-            breath = breath || events.find((event) => event.nobody) || null;
-            if (back && Math.abs(turnTo(0, way(walk.me, breath) - facing, 9)) < 0.1) looked += 1 / 30;
-            if (back && looked > 0.18 && !taken) {
-                taken = true;
-                still(`the breath, and nobody (seed ${seed})`);
-            }
-            if (walk.her.lit) since += 1 / 30;
-        }
-        still('and when they turn back', [['her', K.gapOf(walk), way(walk.me, walk.her) - facing, walk.her.look]]);
-    }
+    // HER HAND OVER THE FLASHLIGHT (follow.js, fingers.js): 55 to 58.
+    for (const cover of [0.12, 0.5, 0.84, 0.95]) MOMENTS.push([`her hand, ${cover} of the way`, { from: 2, share: 0.32, cover }]);
+    // Where three of the drawn walks go from the first lantern (trip.js): 59 on.
     for (const seed of [2, 3, 8]) {
         const trip = K.tripOf(seed);
-        const { me } = K.createWalk(woods, R, { trip });
-        MOMENTS.push([`a walk that begins at ${trip.turn} degrees, going ${trip.hand > 0 ? 'right' : 'left'}`, { trip, at: { x: me.x, z: me.z }, yaw: me.yaw, sky: { mist: 0.75, clock: 8 } }]);
-    }
-    // WHO IS THERE ALREADY as a walk begins (walkers.js `putThere`), and a
-    // while after, for somebody who only walks: 62 to 67.
-    for (const [seed, who] of [[2, 'her'], [3, 'smile'], [8, 'blind']]) {
-        const trip = K.tripOf(seed);
-        trip.legs[0] = { figures: [{ who, how: 'there' }], shows: null };
-        const walk = K.createWalk(woods, R, { seed, trip });
-        const { me, figures } = walk;
-        const still = (name) => MOMENTS.push([name, { trip, at: { x: me.x, z: me.z }, yaw: me.yaw, flare: walk.time < 1 ? 0.9 : 0, sky: { mist: 0.75, clock: 8, rain: 0.3 }, who: [[who, K.gapOf(walk, figures[who]), way(me, figures[who]) - me.yaw, figures[who].look]] }]);
-        // (Or, for her, once the flashlight has failed and is back.)
-        for (let i = 0, back = false; i < 220 && walk.leg === 0 && !(who === 'her' ? back && K.isThere(walk.her) && walk.her.lit : i > 60 && K.gapOf(walk, figures[who]) < 5); i++) {
-            const by = walk.lantern.ready && Math.hypot(walk.goal.x - me.x, walk.goal.z - me.z) < 1.7;
-            back = K.stepWalk(walk, { yaw: way(me, walk.goal), pitch: 0 }, { forward: by ? 0 : 1, act: by, half: 0.8 }, 1 / 30).some((event) => event.type === 'relit') || back;
-            if (!i) still(`${who}, there already`);
-        }
-        still(`${who}, a while after`);
+        MOMENTS.push([`way ${trip.way}, ${trip.hand > 0 ? 'right' : 'left'}`, { trip, from: 1, sky: { mist: 0.75, clock: 8 } }]);
     }
     const only = process.env.MOMENT ? process.env.MOMENT.split(',').map(Number) : MOMENTS.map((_, i) => i);
     const cells = only.map((i) => moment(MOMENTS[i][1]));
@@ -684,13 +698,14 @@ async function drawTrailcam() {
     const { createTape, ghostAt } = await import('../www/nightmare/js/tape.js');
     const { placeCam, chaseCam } = await import('../www/nightmare/js/trailcam.js');
     const { createBody, heldAt } = await import('../www/nightmare/js/bodyview.js');
+    const { createCabinView } = await import('../www/nightmare/js/cabinview.js');
     const R = K.walkRules(C);
     const built = buildScene(R, { aspect: 9 / 16 });
     built.sky.visible = false;
     const woods = W.buildWoods(R.woods, R.camp);
     createWoodsView(built.scene, R, woods);
     const fire = createFireView(built.scene, R);
-    createCampView(built.scene, R, woods);
+    const house = createCabinView(built.scene, R);
     const view = createWalkView(built.scene, {});
     const body = createBody(built.scene);
     await body.ready();
@@ -720,6 +735,8 @@ async function drawTrailcam() {
         const lamps = view.show(ghost, 2, { eye: cam });
         body.show(ghost);
         built.carry({ ...heldAt(ghost.me), yaw: ghost.me.yaw, pitch: ghost.me.pitch });
+        fire.group.visible = house.update(cam, { open: ghost.door, from: ghost.me });
+        built.setFog(0.8, 0);
         built.setNightEye({ x: cam.x, y: cam.y + 0.15, z: cam.z, reach: Number(process.env.REACH) || cam.reach });
         built.setFire(K.WALK.fuel, { dip: 0 });
         fire.update(0, K.WALK.fuel, { still: true, gust: 0, drawn: 0 });
@@ -733,10 +750,7 @@ async function drawTrailcam() {
         camera.position.set(cam.x, cam.y, cam.z);
         for (const far of [built.stars, built.horizon.group]) far.position.set(cam.x, cam.y, cam.z);
         built.scene.updateMatrixWorld(true);
-        return render(built.scene, camera, w, h, {
-            bg: skyOf(built, camera), lights: lightsOf(built), ambient: ambientOf(built),
-            fade: { near: built.fade.near, far: built.fade.far, eye: camera.position.toArray() }, instances: true
-        });
+        return render(built.scene, camera, w, h, foggy(built, camera, house.cabin));
     };
     const cells = [];
     const only = (process.env.WALKS || 'her,smile,blind').split(',');

@@ -16,7 +16,7 @@
  *   its face, and the shriek
  *   black, and the dare
  * SOMEBODY WHO GOT HOME has their closest call from the trail camera, which is
- * most often the run for the fire, and then what was behind them when they
+ * most often the run for the door, and then what was behind them when they
  * got there. And somebody who stops to look at a close call has that.
  *
  * NOTHING THAT IS WRITTEN IS WHERE AN APP PUTS ITS BUTTONS: the foot of the

@@ -5,13 +5,12 @@
  *
  * It has rained, and somebody has been over the ground since, with nothing on
  * their feet. THEY CAME THE WAY THE VISITOR CAME, step for step, as far as the
- * fifth lantern. AND THEN THEY WENT ON AHEAD, TO THE FIRE, which is where the
+ * fifth lantern. AND THEN THEY WENT ON AHEAD, TO THE CABIN, which is where the
  * visitor is going. The flashlight finds them the moment it is turned for
- * home. They stop in the middle of open ground, and where they stop is where
- * something will be standing (homeward.js `blocked`).
+ * home. THEY GO ALL THE WAY UP TO THE DOOR, which was left open.
  *
  * WHOSE THEY ARE IS NEVER SAID. At the end there is one of the three missing
- * from the edge of the light, and it is the one with bare feet.
+ * from outside of the door, and it is the one with bare feet.
  */
 
 import { pointAt, bearingOf, standable } from './woods.min.js';
@@ -23,13 +22,13 @@ function wayOf(walk) {
     const { trail, lanterns, C, W, woods } = walk;
     const Q = W.prints;
     const last = lanterns[lanterns.length - 1];
-    const fire = C.fire.at;
+    const home = C.home;
     const way = trail.slice(-Q.trail).map(({ x, z }) => ({ x, z }));
-    const from = pointAt(bearingOf(fire.x - last.x, fire.z - last.z), 0.7);
+    const from = pointAt(bearingOf(home.x - last.x, home.z - last.z), 0.7);
     let at = { x: last.x + from.x, z: last.z + from.z };
     way.push(at);
-    for (let i = 0; i < 400 && flat(at, fire) > Q.stops; i++) {
-        const on = bearingOf(fire.x - at.x, fire.z - at.z);
+    for (let i = 0; i < 400 && flat(at, home) > Q.stops; i++) {
+        const on = bearingOf(home.x - at.x, home.z - at.z);
         at = moved(at, Math.sin(on) * 0.15, -Math.cos(on) * 0.15, 0.24, woods, walk.solids);
         way.push(at);
     }

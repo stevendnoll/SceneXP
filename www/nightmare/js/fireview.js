@@ -99,7 +99,9 @@ export function createFireView(scene, config) {
     const F = config.fire;
     const group = new THREE.Group();
     group.name = 'fire';
-    group.position.set(F.at.x, 0, F.at.z);
+    // (In a hearth it is on two irons, and its light is out in the room.)
+    const place = F.hearth || { x: F.at.x, y: 0, z: F.at.z };
+    group.position.set(place.x, place.y, place.z);
     const toward = config.weather.wind.toward;
 
     // The coals. Their own mesh, since they glow.

@@ -119,7 +119,8 @@ export function circleOf(fuel, C, dip = 0) {
 export function fireIntensity(fuel, C, dip = 0) {
     const radius = circleOf(fuel, C, dip);
     if (radius <= 0) return 0;
-    return C.light.hold / distanceAttenuation(radius, C.fire.cutoff, C.fire.decay);
+    // (`gain` is a hearth's, walkground.js: the same fire in a room.)
+    return (C.fire.gain || 1) * C.light.hold / distanceAttenuation(radius, C.fire.cutoff, C.fire.decay);
 }
 
 /** The fire's light arriving at a point ({ x, y, z }). */

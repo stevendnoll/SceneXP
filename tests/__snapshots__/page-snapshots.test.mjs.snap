@@ -5483,12 +5483,12 @@ html [lang="en"]
     meta [content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'" http-equiv="Content-Security-Policy"]
     meta [content="strict-origin-when-cross-origin" name="referrer"]
     meta [content="noindex, nofollow" name="robots"]
-    meta [content="Leave your campfire with a flashlight, light five lanterns in the dark woods, and find your way back past the three who are out there. A 3D horror game in your browser." name="description"]
+    meta [content="Leave the cabin with a flashlight, light five lanterns out in the fog, and get back past the three who are out there. A 3D horror game in your browser." name="description"]
     meta [content="#05070c" name="theme-color"]
     meta [content="Steve Noll" name="author"]
     link [href="https://www.scenexp.com/nightmare/" rel="canonical"]
     meta [content="The Tree Line" property="og:title"]
-    meta [content="Leave the campfire. Light five lanterns in the dark woods. Three things are out there, and each has its own rule." property="og:description"]
+    meta [content="Leave the cabin. Light five lanterns out in the fog. Three things are out there, and each has its own rule." property="og:description"]
     meta [content="website" property="og:type"]
     meta [content="SceneXP" property="og:site_name"]
     meta [content="https://www.scenexp.com/nightmare/" property="og:url"]
@@ -5497,12 +5497,12 @@ html [lang="en"]
     meta [content="image/jpeg" property="og:image:type"]
     meta [content="1200" property="og:image:width"]
     meta [content="630" property="og:image:height"]
-    meta [content="Bare woods at night. A flashlight beam reaches out between the trunks toward a small lit lantern, where a pale figure with long wet hair stands very still." property="og:image:alt"]
+    meta [content="Thick fog in the woods at night. One small lantern glows through it, with the black shape of a person standing in front of the light." property="og:image:alt"]
     meta [content="summary_large_image" name="twitter:card"]
     meta [content="The Tree Line" name="twitter:title"]
-    meta [content="Leave the campfire. Light five lanterns in the dark woods. Three things are out there, and each has its own rule." name="twitter:description"]
+    meta [content="Leave the cabin. Light five lanterns out in the fog. Three things are out there, and each has its own rule." name="twitter:description"]
     meta [content="https://www.scenexp.com/nightmare/assets/og-nightmare.jpg?v=1" name="twitter:image"]
-    meta [content="Bare woods at night. A flashlight beam reaches out between the trunks toward a small lit lantern, where a pale figure with long wet hair stands very still." name="twitter:image:alt"]
+    meta [content="Thick fog in the woods at night. One small lantern glows through it, with the black shape of a person standing in front of the light." name="twitter:image:alt"]
     script [type="application/ld+json"]
       {
         "@context": "https://schema.org",
@@ -5510,7 +5510,7 @@ html [lang="en"]
         "@id": "https://www.scenexp.com/nightmare/#webpage",
         "url": "https://www.scenexp.com/nightmare/",
         "name": "The Tree Line",
-        "description": "A 3D horror game in the browser. The visitor leaves a campfire with a flashlight, lights five lanterns out in the woods, and comes back. Three figures are out there, and each has its own rule.",
+        "description": "A 3D horror game in the browser. The visitor leaves a log cabin with a flashlight, lights five lanterns out in the foggy woods, and runs back to its door. Three figures are out there, and each has its own rule.",
         "inLanguage": "en-US",
         "isPartOf": {
           "@type": "WebSite",
@@ -5551,6 +5551,7 @@ html [lang="en"]
     link [href="js/watcherview.min.js" rel="modulepreload"]
     link [href="js/fireview.min.js" rel="modulepreload"]
     link [href="js/campview.min.js" rel="modulepreload"]
+    link [href="js/cabinview.min.js" rel="modulepreload"]
     link [href="js/emberview.min.js" rel="modulepreload"]
     link [href="js/airview.min.js" rel="modulepreload"]
     link [href="js/look.min.js" rel="modulepreload"]
@@ -5583,11 +5584,14 @@ html [lang="en"]
     link [href="../shared/js/recorder-1.0.0.min.js" rel="modulepreload"]
     link [href="../shared/js/sharefile-1.0.0.min.js" rel="modulepreload"]
     link [href="js/postcard.min.js" rel="modulepreload"]
+    link [href="js/cabin.min.js" rel="modulepreload"]
     link [href="../shared/js/resolution-1.0.0.min.js" rel="modulepreload"]
     link [href="js/horizonview.min.js" rel="modulepreload"]
+    link [href="js/fog.min.js" rel="modulepreload"]
     link [href="js/camp.min.js" rel="modulepreload"]
     link [href="js/bark.min.js" rel="modulepreload"]
     link [href="js/understory.min.js" rel="modulepreload"]
+    link [href="js/cabinshape.min.js" rel="modulepreload"]
     link [href="js/embers.min.js" rel="modulepreload"]
     link [href="js/air.min.js" rel="modulepreload"]
     link [href="js/walk.min.js" rel="modulepreload"]
@@ -5616,12 +5620,14 @@ html [lang="en"]
     link [href="js/stir.min.js" rel="modulepreload"]
     link [href="js/trip.min.js" rel="modulepreload"]
     link [href="js/feint.min.js" rel="modulepreload"]
+    link [href="js/crossing.min.js" rel="modulepreload"]
     link [href="js/strangerview.min.js" rel="modulepreload"]
     link [href="js/walkmaker.min.js" rel="modulepreload"]
     link [href="js/trailcam.min.js" rel="modulepreload"]
     link [href="js/reel.min.js" rel="modulepreload"]
     link [href="js/voicebox.min.js" rel="modulepreload"]
     link [href="js/weathervoices.min.js" rel="modulepreload"]
+    link [href="js/cabinvoices.min.js" rel="modulepreload"]
     link [href="js/stranger.min.js" rel="modulepreload"]
     link [href="js/walkfigures.min.js" rel="modulepreload"]
     link [href="favicon.svg?v=2" rel="icon" type="image/svg+xml"]
@@ -5635,7 +5641,7 @@ html [lang="en"]
         h1
           "The Tree Line"
         p
-          "This is a 3D game, and it needs JavaScript to run. You leave a small campfire in deep woods at night with a flashlight, light five lanterns out among the trees, and find your way back. Three things are out there, and each has its own rule. It is meant to be frightening."
+          "This is a 3D game, and it needs JavaScript to run. You leave a small log cabin in deep woods at night with a flashlight, light five lanterns out in the fog, and find your way back. Three things are out there, and each has its own rule. It is meant to be frightening."
         p
           "SceneXP is a home for 3D experiences that run right in your browser, and there are plenty more to visit."
         nav [aria-label="Site sections"]
@@ -5659,7 +5665,7 @@ html [lang="en"]
           "Loading…"
     h1.sr-only
       "The Tree Line"
-    canvas#game-canvas [aria-label="A small campfire in a clearing at night, with bare trees all around it" role="img"]
+    canvas#game-canvas [aria-label="The open door of a small log cabin at night, with thick fog and bare trees outside" role="img"]
     div#veil.nm-veil [aria-hidden="true"]
     div#night-hud.nm-hud.hidden
       button#pause-btn.nm-round.nm-pause [aria-label="Pause" type="button"]
@@ -5992,7 +5998,7 @@ html [lang="en"]
         h2#walk-help-title.nm-title
           "How to play"
         p#walk-help-words.nm-premise
-          "Light all five lanterns, then walk back to your fire."
+          "Light all five lanterns, then get back to the cabin."
         h3.nm-sub
           "Who is out there"
         ul.nm-how
@@ -6023,6 +6029,10 @@ html [lang="en"]
             strong
               "Listen."
             "Stop walking now and then. Your own footsteps cover theirs."
+          li
+            strong
+              "The way back."
+            "When your flashlight dies, run straight for the light in the cabin's doorway. Do not stop, and do not look back."
           li
             strong
               "Stay on this page."

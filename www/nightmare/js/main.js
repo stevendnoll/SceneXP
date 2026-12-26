@@ -118,6 +118,7 @@ import { createWoodsView } from './woodsview.min.js';
 import { createWatcherView } from './watcherview.min.js';
 import { createFireView } from './fireview.min.js';
 import { createCampView } from './campview.min.js';
+import { createCabinView } from './cabinview.min.js';
 import { createEmberView } from './emberview.min.js';
 import { createAirView } from './airview.min.js';
 import { createLook, wrapYaw } from './look.min.js';
@@ -261,6 +262,7 @@ let fireView = null;
 let emberView = null;
 let pyreView = null;
 let campView = null;
+let cabinView = null;
 let brandView = null;
 let handView = null;
 let flareView = null;
@@ -2568,7 +2570,9 @@ async function init() {
     fireView = createFireView(stage.scene, rules);
     emberView = createEmberView(stage.scene, rules, { mobile: state.mobile });
     pyreView = createPyreView(stage.scene, rules);
-    campView = createCampView(stage.scene, rules, woods, { mobile: state.mobile });
+    // (The walk has a cabin where the night has a camp.)
+    if (rules.camp.cabin) cabinView = createCabinView(stage.scene, rules);
+    else campView = createCampView(stage.scene, rules, woods, { mobile: state.mobile });
     brandView = createBrandView(stage.scene, rules);
     handView = rules.play.hand ? createHandView(stage.scene, rules) : null;
     dressHand();
@@ -2685,7 +2689,7 @@ async function init() {
     if (qa.figure !== null) await installFigures();
     if (walking && !qa.board) {
         walk = installWalk({
-            doc: document, stage, woods, woodsView, fireView, emberView, campThings: { casts: [campView.camp, woodsView.woodpile], litter: campView.litter }, air, storm, audio, hud, look, rules, el,
+            doc: document, stage, woods, woodsView, fireView, emberView, cabinView, air, storm, audio, hud, look, rules, el,
             settings: () => state.settings, mobile: state.mobile, still: state.still, seed: qa.seed === null ? state.nextSeed : qa.seed, lit: qa.lanterns, opening: qa.opening, trip: qa.trip, signal,
             side: (name) => openSide(name === 'help' ? 'walk-help' : name), home: CONFIG.site.home.path
         });
@@ -2929,5 +2933,5 @@ export const __test__ = {
     hasWebGL, dispose, begin, setPaused, stage: () => stage, woods: () => woods, look: () => look, audio: () => audio,
     night: () => night, lesson: () => lesson, store: () => store, woodsView: () => woodsView,
     watchers: () => watchers, brandView: () => brandView, handView: () => handView, rules: () => rules,
-    fireView: () => fireView, emberView: () => emberView, campView: () => campView, stormView: () => storm, flareView: () => flareView, air: () => air
+    fireView: () => fireView, emberView: () => emberView, campView: () => campView, cabinView: () => cabinView, stormView: () => storm, flareView: () => flareView, air: () => air
 };

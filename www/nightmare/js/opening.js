@@ -18,8 +18,9 @@
  *   face     or do not, and it fails, and there she is, and SCREAMS
  *   title    black, and not a sound, the name of it, and what to do
  *
- * and then they are walking, and the first lantern flares up in front of
- * them.
+ * AND THEY WAKE IN A CABIN, WITH THE DOOR OPEN (2026-12-26). It was a bad
+ * dream, and there is a fire behind them, and the first lantern flares up out
+ * there in the fog.
  *
  * EACH THING IN IT IS WHY THE NEXT ONE HAPPENS, AND THERE IS ONE SCREAM.
  * (Steve, 2026-12-25: "it just seems confusing and disjointed". She was far,
@@ -37,9 +38,9 @@ import { WALK, DEG, clamp, isLit, asideOf } from './walkground.min.js';
 import { figureOf, gapOf, stand, face, go } from './walkers.min.js';
 
 /**
- * Where a walk begins: among the trees by the first lantern, on the side of
- * it toward the fire, facing a little to one side, with clear ground and a
- * clear sight of her. OF ALL SUCH PLACES, THE ONE THE LANTERN IS HARDEST TO
+ * Where the dream is: among the trees by the first lantern, ON THE FAR SIDE OF
+ * IT from the cabin, which is not to be seen from there. They face a little to
+ * one side of it, with clear ground and a clear sight of her. OF ALL SUCH PLACES, THE ONE THE LANTERN IS HARDEST TO
  * LOSE FROM: whoever has backed away from her, or run at her, is a few steps
  * from here as it begins. Returns `{ x, z, yaw, her }`, and `her` is where
  * she stands.
@@ -75,10 +76,10 @@ export function openingSpot(woods, C, lantern, W = WALK) {
         }
         return null;
     };
-    const home = bearingOf(from.x - lantern.x, from.z - lantern.z);
+    const away = bearingOf(lantern.x - from.x, lantern.z - from.z);
     let best = null;
     for (let off = O.off[0]; off <= O.off[1]; off += 0.5) for (let slip = -O.slip; slip <= O.slip; slip += 5) {
-        const me = place(lantern, home + slip * DEG, off);
+        const me = place(lantern, away + slip * DEG, off);
         const run = bearingOf(lantern.x - me.x, lantern.z - me.z);
         if (!standable(me.x, me.z, woods, 0.5) || !seen(me, lantern, W.lantern.high, run, 0.45)) continue;
         const spot = facing(me, run);
@@ -87,8 +88,8 @@ export function openingSpot(woods, C, lantern, W = WALK) {
         if (!best || score > best.score) best = { spot, score };
     }
     if (best) return best.spot;
-    const run = bearingOf(lantern.x - from.x, lantern.z - from.z);
-    return { ...from, yaw: run, her: place(from, run, O.gap) };
+    const me = place(lantern, away, O.best);
+    return { ...me, yaw: away + Math.PI, her: place(me, away + Math.PI, O.gap) };
 }
 
 /** The opening, about to begin: the flashlight off, and nobody there. `her`
@@ -289,15 +290,19 @@ const PARTS = {
         shown(walk, dt);
         if (open.met >= O.stare || open.time >= O.stare + 0.5) name(walk);
     },
-    /** And the walk begins, from where they are, with its clocks at nothing.
-     *  THE LANTERN FLARES as there is light to see by again: that is the way. */
+    /** AND THEY WAKE, just inside the cabin's open door, with its clocks at
+     *  nothing. THE LANTERN FLARES out there as there is light to see by
+     *  again: that is the way. */
     title(walk) {
-        const { falter, me, lantern } = walk;
+        const { falter, me, lantern, W } = walk;
         if (falter.left > 0) return;
         if (lantern) lantern.flare = 1;
+        const goal = lantern || walk.goal;
+        Object.assign(me, W.start, { yaw: bearingOf(goal.x - W.start.x, goal.z - W.start.z), pitch: 0, vx: 0, vz: 0, pace: 0 });
+        walk.trail = [];
         Object.assign(falter, { used: 0, next: null, warned: false, gone: false });
         Object.assign(walk, { opening: null, time: 0, legTime: 0, legFrom: { x: me.x, z: me.z }, heard: null, tryAt: 0 });
-        walk.events.push({ type: 'opened' });
+        walk.events.push({ type: 'opened', yaw: me.yaw });
     }
 };
 

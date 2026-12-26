@@ -11,14 +11,13 @@
  *
  * So all of this is drawn afresh for each walk (`WALK.trip`):
  *
- *   where   which way round the camp the five lanterns go, and from where
+ *   where   which of the ways through the woods the five lanterns go, and
+ *           which way round. THE FIRST IS ALWAYS OUT OF THE CABIN'S DOOR
  *   who     which of the three is on each stretch, and which of them each
  *           lantern shows. ON ONE THERE MAY BE NOBODY, which is a thing to
  *           have braced for
  *   how     whether she comes by her hand, in the lightning, by a breath with
- *           nobody there (feint.js), or is only standing somewhere. ON THE
- *           FIRST, WHOEVER IT IS IS THERE ALREADY (walkers.js `putThere`):
- *           it is seven seconds long, and nobody has the time to come
+ *           nobody there (feint.js), or is only standing somewhere
  *   when    how far along, and it is drawn again for whoever is caught there
  *           and goes on: WHO IT WAS IS THE SAME, so that what they were just
  *           told about it is of use, and where and when are not
@@ -104,9 +103,10 @@ function showsOf(random, company, T) {
 }
 
 /**
- * A walk, before it is walked: `{ hand, turn, places, legs }`. `hand` is 1 or
- * -1, which way round the camp it goes, and `turn` how far round it begins, in
- * degrees. `places` are the lanterns' (walkground.js `lanternSpots`), and
+ * A walk, before it is walked: `{ hand, way, places, legs }`. `hand` is 1 or
+ * -1, whether it goes round to the right or to the left, and `way` which of
+ * those there are (`WALK.trip.right` and `left`) it is.
+ * `places` are the lanterns' (walkground.js `lanternSpots`), and
  * `legs` as `WALK.legs` has them, but that `how` and `after` may be left for
  * the stretch itself (`dueOn`). `before` is the walk before this one, if there
  * was one: THE NEXT GOES THE OTHER WAY ROUND.
@@ -115,7 +115,8 @@ export function tripOf(seed, W = WALK, before = null) {
     const T = W.trip;
     const random = sourceOf(seed, 4099);
     const hand = before ? -before.hand : random() < 0.5 ? 1 : -1;
-    const turn = anyOf(random, hand > 0 ? T.right : T.left);
+    const ways = hand > 0 ? T.right : T.left;
+    const way = Math.min(ways.length - 1, Math.floor(random() * ways.length));
     const company = companyOf(random, T);
     const how = entrancesOf(random, company, T);
     const shows = showsOf(random, company, T);
@@ -129,7 +130,7 @@ export function tripOf(seed, W = WALK, before = null) {
         return { figures, shows: shows[i] };
     });
     return {
-        hand, turn, places: W.lantern.places.map(([degrees, out]) => [hand * (degrees + turn), out]),
+        hand, way, places: ways[way],
         // (The way home has nobody: it is homeward.js's.)
         legs: [...legs, { figures: [], shows: null }]
     };
@@ -137,7 +138,7 @@ export function tripOf(seed, W = WALK, before = null) {
 
 /** The walk that was the same every time. It is what the rules are tested on,
  *  and `?trip=first` on a local address (qa.js). */
-export const firstTrip = (W = WALK) => ({ hand: 1, turn: 0, places: W.lantern.places, legs: W.legs });
+export const firstTrip = (W = WALK) => ({ hand: 1, way: 0, places: W.lantern.places, legs: W.legs });
 
 /** Who is due on a stretch, with where and how far along settled for this go
  *  at it. (Whatever the walk has settled already is left as it is.) */
@@ -146,7 +147,7 @@ export function dueOn(trip, leg, seed, W = WALK) {
     const random = sourceOf(seed, 7013 + leg * 389);
     let from = 0;
     return trip.legs[leg].figures.map((one, i) => {
-        const how = one.how || anyOf(random, leg ? T.how[one.who] : T.how.first[one.who]);
+        const how = one.how || anyOf(random, T.how[one.who]);
         const range = !leg ? T.after.first : i ? T.after.next : T.after[how] || T.after.one;
         const after = one.after === undefined ? from + between(random, range) : one.after;
         from = after;

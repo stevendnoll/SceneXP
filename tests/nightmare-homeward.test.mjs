@@ -2,10 +2,12 @@
 /**
  * The way home (homeward.js, 2026-12-25), from the fifth lantern to the last
  * of the game. Steve: "getting back to the camp fire after lighting the fifth
- * lantern seemed way too easy and wasn't really scary at all".
+ * lantern seemed way too easy and wasn't really scary at all", and then
+ * (2026-12-26) "the camp fire itself doesn't really feel like a safe space at
+ * the end". It is a run for the door of a cabin.
  *
- * NOBODY EVER CAME, for whoever walked straight to the fire, and no test said
- * so: they all began at the fifth lantern already lit, where it did work. So
+ * NOBODY EVER CAME, for whoever walked straight home, and no test said so:
+ * they all began at the fifth lantern already lit, where it did work. So
  * EVERY WALK HERE LIGHTS THE FIFTH LANTERN FIRST, as a visitor does.
  *
  * What is held is that every part of it happens to everybody, that doing the
@@ -14,14 +16,16 @@
  */
 const { NIGHTMARE_CONFIG } = await import('../www/nightmare/js/config.js');
 const K = await import('../www/nightmare/js/walk.js');
-const { buildWoods, standable, blocked } = await import('../www/nightmare/js/woods.js');
-const { circleOf } = await import('../www/nightmare/js/light.js');
+const { buildWoods, standable } = await import('../www/nightmare/js/woods.js');
+const { cabinBlocks, inCabin, isHome, isRoomIn } = await import('../www/nightmare/js/cabin.js');
 
 const C = K.walkRules(NIGHTMARE_CONFIG);
 const W = K.WALK;
 const L = W.last;
+const E = W.end;
 const woods = buildWoods(C.woods, C.camp);
-const fire = C.fire.at;
+const { cabin } = woods;
+const door = C.home;
 const DT = 1 / 30;
 const DEG = Math.PI / 180;
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -40,22 +44,15 @@ function fifth(seed = 1, options = {}) {
     return walk;
 }
 
-/** To the fire, and round the smile with the light off it. */
-function round(walk) {
-    const to = toward(walk.me, fire);
-    const { smile } = walk.figures;
-    if (smile.mode !== 'coming') return { yaw: to, input: { forward: 1 } };
-    const off = wrap(to - toward(walk.me, smile));
-    const need = 21 * DEG + Math.atan2(0.4, K.gapOf(walk, smile));
-    const yaw = Math.abs(off) < need ? to + (off >= 0 ? 1 : -1) * (need - Math.abs(off)) : to;
-    return { yaw, input: { forward: Math.cos(to - yaw), side: Math.sin(to - yaw) } };
-}
+/** Where to look, to go straight in at the door. */
+const line = (walk) => toward(walk.me, walk.me.z > 0.3 ? { x: 0, z: 4 } : door);
+const straight = (walk) => ({ yaw: line(walk), input: { forward: 1 } });
 const running = (walk, after = 0) => partOf(walk) === 'run' && walk.last.time > after;
 
 /** The way home, by somebody. `go(walk)` is what they do, as in the tests of
  *  the opening. Returns every event with its moment, what each step was like
  *  in `look`, and how it ended. */
-function goHome(go = round, { seed = 1, walk = fifth(seed), seconds = 60, look = () => {} } = {}) {
+function goHome(go = straight, { seed = 1, walk = fifth(seed), seconds = 60, look = () => {} } = {}) {
     let { yaw } = walk.me;
     const events = [];
     let t = 0;
@@ -71,20 +68,23 @@ function goHome(go = round, { seed = 1, walk = fifth(seed), seconds = 60, look =
     return { walk, events, first, t, yaw, types: events.map((e) => e.type) };
 }
 
+/** Who gets home, of so many, doing as `go` does. */
+const homes = (go, seeds = [1, 2, 3, 4, 5, 6]) => seeds.filter((seed) => goHome(go, { seed }).walk.phase === 'home').length;
+
 describe('the way home', () => {
-    test('EVERY PART OF IT HAPPENS TO SOMEBODY WHO WALKS STRAIGHT TO THE FIRE, whoever they are', () => {
+    test('EVERY PART OF IT HAPPENS TO SOMEBODY WHO GOES STRAIGHT FOR THE DOOR, whoever they are', () => {
         for (let seed = 1; seed <= 6; seed++) {
-            const { walk, first, types } = goHome(round, { seed });
+            const { walk, first, types } = goHome(straight, { seed });
             expect(walk.phase).toBe('home');
-            // The lanterns, her breath, the light, the fire, and the run.
+            // The lanterns, her breath, the light, and the run.
             expect(types.filter((type) => type === 'gutter')).toHaveLength(5);
-            const order = [first('gutter').t, first('breath').t, first('falter').t, first('dead').t, first('home').t];
+            const order = [first('gutter').t, first('breath').t, first('dead').t, first('home').t];
             expect(order).toEqual([...order].sort((a, b) => a - b));
             expect(first('breath')).toMatchObject({ who: 'her' });
             expect(first('breath').gap).toBeLessThan(W.her.near);
-            // And it is most of it: there is no stretch of nothing.
+            // There is no stretch of nothing in it.
             expect(first('breath').t).toBeLessThan(5);
-            expect(first('dead').t - first('falter').t).toBeLessThan(7);
+            expect(first('dead').t - first('breath').t).toBeLessThan(7);
         }
     });
 
@@ -106,279 +106,268 @@ describe('the way home', () => {
         }
     });
 
-    test('whoever turns at the breath has her in their light, and it fails, and she is gone', () => {
+    test('whoever turns at the breath has her in their light, and it fails, and she is gone, and there is still time', () => {
         for (const seed of [1, 2, 3]) {
             let heard = false;
             const { walk, first, events } = goHome((now, said) => {
                 heard = heard || said.some((e) => e.type === 'breath');
-                return heard && partOf(now) === 'behind' && K.isThere(now.her) ? { yaw: toward(now.me, now.her) } : round(now);
+                return heard && partOf(now) === 'behind' && K.isThere(now.her) ? { yaw: toward(now.me, now.her) } : straight(now);
             }, { seed });
             expect(walk.phase).toBe('home');
             expect(first('found')).toMatchObject({ who: 'her' });
-            const back = events.find((e) => e.type === 'relit' && e.t > first('found').t);
-            expect(back.gone).toBe(true);
-            // And when they turn round again, the fire has something before it.
+            expect(events.find((e) => e.type === 'relit' && e.t > first('found').t).gone).toBe(true);
             expect(partOf(walk)).toBe('run');
         }
     });
 
-    test('WHOEVER WALKS ON FROM HER, AND NOT FAST ENOUGH, IS WARNED AGAIN before she has them, with time to turn', () => {
-        let warned = 0;
-        for (const share of [0.62, 0.66, 0.7, 0.74]) {
-            const slow = (now) => { const { yaw, input } = round(now); return { yaw, input: { forward: (input.forward || 0) * share, side: (input.side || 0) * share } }; };
-            const { walk, events, first } = goHome(slow);
-            // (Slower than this and it is the first breath that was hers.)
-            if (walk.phase !== 'caught' || partOf(walk) !== 'blocked') continue;
-            warned += 1;
-            expect(walk.by).toBe('her');
-            const breaths = events.filter((e) => e.type === 'breath');
-            expect(breaths.length).toBeGreaterThan(1);
-            expect(first('caught').t - breaths[breaths.length - 1].t).toBeGreaterThan(1.2);
-            // And to turn at that one is enough.
-            const turned = goHome((now, said) => {
-                if (said.filter((e) => e.type === 'breath').length < 2) return slow(now);
-                return K.isThere(now.her) && !K.isRun(now) ? { yaw: toward(now.me, now.her) } : round(now);
-            });
-            expect(turned.walk.phase).toBe('home');
-        }
-        expect(warned).toBeGreaterThan(0);
-    });
-
-    test('and whoever only stands there is hers', () => {
+    test('and whoever only stands there is hers, before there is any running', () => {
         const { walk } = goHome(() => ({}));
         expect(walk).toMatchObject({ phase: 'caught', by: 'her' });
         expect(K.isRun(walk)).toBe(false);
     });
 
-    test('SOMETHING IS STANDING IN FRONT OF THE FIRE: on the line to it, come in the dark, with nothing else between', () => {
-        const straight = (now) => ({ yaw: toward(now.me, fire), input: { forward: 1 } });
-        const turnsBack = (now, said) => (said.some((e) => e.type === 'breath') && partOf(now) === 'behind' && K.isThere(now.her) ? { yaw: toward(now.me, now.her) } : straight(now));
-        for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) for (const go of [straight, turnsBack]) {
-            let dark = null;
-            let put = null;
-            goHome(go, {
+    test('THEN THE FLASHLIGHT DIES FOR GOOD, A LONG WAY FROM THE DOOR (Steve: "a little earlier during the run back"), and all three of them are at their back', () => {
+        for (const seed of [1, 2, 3]) {
+            let left = null;
+            const { walk, first } = goHome(straight, {
                 seed,
-                look: (now, events, before) => {
-                    const { smile } = now.figures;
-                    if (dark === null && before.smile.mode === 'away' && smile.mode === 'coming') dark = !now.torch.on;
-                    // As the light comes back.
-                    if (dark !== null && !put && now.torch.on) put = { gap: K.gapOf(now, smile), me: { ...now.me }, at: { x: smile.x, z: smile.z } };
+                look: (now, events) => {
+                    if (events.some((e) => e.type === 'dead')) {
+                        left = flat(now.me, door);
+                        const back = toward(door, now.me);
+                        for (const one of Object.values(now.figures)) {
+                            expect(one.mode).toBe('running');
+                            expect(K.gapOf(now, one)).toBeGreaterThan(4.5);
+                            // On the far side of them from the cabin.
+                            expect(Math.cos(toward(now.me, one) - back)).toBeGreaterThan(0.3);
+                        }
+                    }
+                    if (partOf(now) === 'run' && now.phase === 'walking') expect(now.torch.on).toBe(false);
                 }
             });
-            expect(dark).toBe(true);
-            expect(put.gap).toBeGreaterThan(L.clear - 0.2);
-            // It hides the fire: nearer than its own width to the line. (Up to
-            // 0.4 off, for somebody still coming round from her: 24 seeds.)
-            const off = wrap(toward(put.me, put.at) - toward(put.me, fire));
-            expect(Math.abs(Math.sin(off)) * put.gap).toBeLessThan(0.45);
-            expect(flat(put.at, fire)).toBeLessThan(flat(put.me, fire));
-            expect(standable(put.at.x, put.at.z, woods, 0.25)).toBe(true);
-            expect(blocked({ x: put.me.x, y: W.eye, z: put.me.z }, { ...put.at, y: 1 }, woods)).toBe(false);
-            expect(blocked({ ...put.at, y: 1 }, { x: fire.x, y: 0.5, z: fire.z }, woods)).toBe(false);
+            // (It was twelve meters, to the fire.)
+            expect(left).toBeGreaterThan(16);
+            expect(left).toBeLessThan(L.dies + 0.5);
+            expect(first('home').t - first('dead').t).toBeGreaterThan(4.5);
+            expect(first('home').t - first('dead').t).toBeLessThan(7);
+            expect(walk.phase).toBe('home');
         }
-    });
-
-    test('and to go on looking at the fire is to have a light on it, which is the end of them', () => {
-        for (const seed of [1, 2, 3]) {
-            const { walk, first } = goHome((now) => ({ yaw: toward(now.me, fire), input: { forward: 1 } }), { seed });
-            expect(walk).toMatchObject({ phase: 'caught', by: 'smile' });
-            expect(first('blocked').gap).toBeGreaterThan(5);
-            // With time to do something about it.
-            expect(first('caught').t - first('blocked').t).toBeGreaterThan(1.3);
-        }
-    });
-
-    test('THEN THE FLASHLIGHT DIES FOR GOOD, and all three of them are at their back, and nobody is seen to arrive', () => {
-        const { walk, first } = goHome(undefined, {
-            look: (now, events) => {
-                if (events.some((e) => e.type === 'dead')) {
-                    const back = toward(fire, now.me);
-                    for (const one of Object.values(now.figures)) {
-                        expect(one.mode).toBe('running');
-                        expect(K.gapOf(now, one)).toBeGreaterThan(4.5);
-                        // On the far side of them from the fire.
-                        expect(Math.cos(toward(now.me, one) - back)).toBeGreaterThan(0.3);
-                    }
-                }
-                if (partOf(now) === 'run' && now.phase === 'walking') expect(now.torch.on).toBe(false);
-            }
-        });
-        expect(first('dead').t - first('falter').t).toBeGreaterThan(2);
-        // Ten meters of it, or so.
-        expect(first('home').t - first('dead').t).toBeGreaterThan(3.5);
-        expect(walk.phase).toBe('home');
     });
 });
 
 describe('THE RUN IS THE OTHER RULE: everything until now has taught them to stop, or to turn round', () => {
-    test('whoever keeps walking gets there, WITH SOMETHING A STEP BEHIND THEM', () => {
+    test('whoever keeps running gets there, WITH SOMETHING A STEP BEHIND THEM', () => {
         for (let seed = 1; seed <= 6; seed++) {
             const gaps = [];
-            const { walk } = goHome(undefined, { seed, look: (now) => { if (running(now) && now.phase === 'walking') gaps.push(K.nearestOf(now)); } });
+            const { walk } = goHome(straight, { seed, look: (now) => { if (running(now) && now.phase === 'walking') gaps.push(K.nearestOf(now)); } });
             expect(walk.phase).toBe('home');
             expect(gaps[0]).toBeGreaterThan(4.5);
             const last = gaps[gaps.length - 1];
             expect(last).toBeLessThan(1.8);
-            expect(last).toBeGreaterThan(W.her.touch + 0.2);
+            expect(last).toBeGreaterThan(W.her.touch + 0.1);
         }
     });
 
     test.each([
         ['stops', () => ({ input: {} })],
-        ['turns round to face them', (walk) => ({ yaw: toward(fire, walk.me), input: {} })],
-        ['backs away from them, toward the fire', (walk) => ({ yaw: toward(fire, walk.me), input: { forward: -1 } })],
-        ['runs back at them', (walk) => ({ yaw: toward(fire, walk.me), input: { forward: 1 } })]
+        ['turns round to face them', (walk) => ({ yaw: toward(door, walk.me), input: {} })],
+        ['backs away from them, toward the door', (walk) => ({ yaw: toward(door, walk.me), input: { forward: -1 } })],
+        ['runs back at them', (walk) => ({ yaw: toward(door, walk.me), input: { forward: 1 } })]
     ])('whoever %s does not', (name, then) => {
         for (const seed of [1, 2, 3]) {
-            const { walk, first } = goHome((now) => (running(now, 0.9) ? then(now) : round(now)), { seed });
+            const { walk, first } = goHome((now) => (running(now, 0.9) ? then(now) : straight(now)), { seed });
             expect(walk.phase).toBe('caught');
             expect(K.isRun(walk)).toBe(true);
             expect(first('caught').t - first('dead').t).toBeLessThan(4);
         }
     });
 
-    test('A MOMENT\'S FRIGHT IS NOT THE END OF THEM, and nor is a step round a tree', () => {
-        for (const seed of [1, 2, 3]) {
-            expect(goHome((now) => (partOf(now) === 'run' && now.last.time < 1.1 ? { input: {} } : round(now)), { seed }).walk.phase).toBe('home');
-            expect(goHome((now) => (running(now, 2) && now.last.time < 2.5 ? { yaw: toward(now.me, fire), input: { side: 1 } } : round(now)), { seed }).walk.phase).toBe('home');
-        }
+    test('ONLY WHOEVER GOES STRAIGHT FOR THE DOOR (Steve): not at a walk, not half round the woods, and not looking back for long', () => {
+        const between = (now, from, to) => partOf(now) === 'run' && now.last.time > from && now.last.time < to;
+        const off = (degrees) => (now) => ({ yaw: line(now) + (partOf(now) === 'run' && flat(now.me, door) > 5 ? degrees * DEG : 0), input: { forward: 1 } });
+        const back = (seconds) => (now) => (between(now, 2, 2 + seconds) ? { yaw: line(now) + Math.PI, input: { forward: 1 } } : straight(now));
+        expect(homes((now) => ({ yaw: line(now), input: { forward: 0.79 } }))).toBe(0);
+        expect(homes(back(1.2))).toBe(0);
+        expect(homes(off(45))).toBeLessThan(3);
+        // (AND THIS IS ALL IT ASKS. A glance is not the end of anybody.)
+        expect(homes(straight)).toBe(6);
+        expect(homes(off(20))).toBe(6);
+        expect(homes(back(0.5))).toBe(6);
     });
 
-    test('NOBODY IS CAUGHT FOR WHAT IS IN THEIR WAY: with a tree or the tent before them, whoever goes on walking is as good as there', () => {
+    test('A MOMENT\'S FRIGHT IS NOT THE END OF THEM, and nor is a step round a tree', () => {
+        expect(homes((now) => (partOf(now) === 'run' && now.last.time < 1.1 ? { input: {} } : straight(now)))).toBe(6);
+        expect(homes((now) => (running(now, 2) && now.last.time < 2.5 ? { yaw: line(now), input: { side: 1 } } : straight(now)))).toBe(6);
+    });
+
+    test('NOBODY IS CAUGHT FOR WHAT IS IN THEIR WAY: with a tree or the wall of the cabin before them, whoever goes on running for the door is as good as there', () => {
         const { lanterns } = K.createWalk(woods, C, { from: 5 });
-        const out = toward(fire, lanterns[4]);
+        const out = toward(door, lanterns[4]);
+        let tried = 0;
         for (let slip = -0.45; slip <= 0.46; slip += 0.09) {
             const walk = K.createWalk(woods, C, { seed: 1, from: 5 });
-            Object.assign(walk.me, { x: fire.x + Math.sin(out + slip) * 13.9, z: fire.z - Math.cos(out + slip) * 13.9 });
+            Object.assign(walk.me, { x: door.x + Math.sin(out + slip) * 19, z: door.z - Math.cos(out + slip) * 19 });
             if (!standable(walk.me.x, walk.me.z, woods, 0.3)) continue;
-            walk.last.part = 'blocked';
-            for (let t = 0; t < 14 && walk.phase === 'walking'; t += DT) K.stepWalk(walk, { yaw: toward(walk.me, fire), pitch: 0 }, { forward: 1 }, DT);
-            // (The tent stopped whoever touched it dead, and they stood there.)
-            expect(walk.phase).toBe('home');
+            tried += 1;
+            walk.last.part = 'behind';
+            for (let t = 0; t < 14 && walk.phase === 'walking'; t += DT) K.stepWalk(walk, { yaw: line(walk), pitch: 0 }, { forward: 1 }, DT);
+            expect(`${slip.toFixed(2)} ${walk.phase}`).toBe(`${slip.toFixed(2)} home`);
         }
+        expect(tried).toBeGreaterThan(5);
     });
 
     test('and nor for being held up by it: it is where they are trying to go that counts', () => {
         const held = (forward) => {
             const walk = K.createWalk(woods, C, { seed: 1, from: 5 });
-            Object.assign(walk.me, { x: fire.x, z: fire.z - 9 });
+            Object.assign(walk.me, { x: door.x, z: door.z - 9 });
             walk.last.part = 'run';
             walk.last.left = 9;
             // Something as wide as a car, square in the way.
-            walk.solids.push({ x: fire.x, z: walk.me.z + 1.4, radius: 1 });
-            K.stand(walk, walk.figures.blind, { x: fire.x, z: walk.me.z - 4 }, 'running');
+            walk.solids.push({ x: door.x, z: walk.me.z + 1.4, radius: 1 });
+            K.stand(walk, walk.figures.blind, { x: door.x, z: walk.me.z - 4 }, 'running');
             for (let t = 0; t < 4 && walk.phase === 'walking'; t += DT) K.stepWalk(walk, { yaw: Math.PI, pitch: 0 }, { forward }, DT);
-            expect(flat(walk.me, fire)).toBeGreaterThan(8);
+            expect(flat(walk.me, door)).toBeGreaterThan(8);
             return walk.phase;
         };
         expect(held(1)).toBe('walking');
         expect(held(0)).toBe('caught');
     });
 
-    test('ONLY THE ONE WITH NO EYES COMES INTO THE FIRELIGHT: light has never been anything to it', () => {
-        const inside = new Set();
-        const edge = circleOf(W.fuel, C);
-        for (const seed of [1, 2, 3, 4]) goHome(undefined, { seed, look: (now) => {
+    test('THE LIGHT FROM THE DOOR HOLDS NONE OF THEM BACK, and there is nowhere to stop short of it', () => {
+        const near = new Set();
+        for (const seed of [1, 2, 3, 4]) goHome(straight, { seed, look: (now) => {
             if (now.phase !== 'walking') return;
-            for (const one of Object.values(now.figures)) if (K.isThere(one) && flat(one, fire) < edge) inside.add(one.who);
+            for (const one of Object.values(now.figures)) if (one.mode === 'running' && flat(one, cabin.zone) < cabin.zone.radius) near.add(one.who);
         } });
-        expect([...inside]).toEqual(['blind']);
-        // So the last two meters are no place to stop, even in the light.
-        const { walk } = goHome((now) => (flat(now.me, fire) < 4.6 && partOf(now) === 'run' ? {} : round(now)));
-        expect(walk).toMatchObject({ phase: 'caught', by: 'blind' });
+        expect([...near].sort()).toEqual(['blind', 'her', 'smile']);
+        for (const seed of [1, 2, 3]) expect(goHome((now) => (partOf(now) === 'run' && flat(now.me, door) < 2.5 ? {} : straight(now)), { seed }).walk.phase).toBe('caught');
     });
 
     test('nobody runs who cannot be drawn yet, and it is still the way home', () => {
-        const { walk, first } = goHome(undefined, { walk: fifth(1, { ready: (who) => who === 'smile' }) });
+        const { walk, first } = goHome(straight, { walk: fifth(1, { ready: (who) => who === 'smile' }) });
         expect(first('breath').t).toBe(undefined);
         expect(first('dead').t).toBeGreaterThan(0);
         expect(walk.phase).toBe('home');
     });
 
     test('there is nothing to dread like it', () => {
-        goHome(undefined, { look: (now) => { if (running(now) && now.phase === 'walking') expect(K.dreadOf(now)).toBe(1); } });
+        goHome(straight, { look: (now) => { if (running(now) && now.phase === 'walking') expect(K.dreadOf(now)).toBe(1); } });
     });
 
     test('CAUGHT IN IT, THEY GO ON FROM THE FIFTH LANTERN, and all of it happens again', () => {
         const walk = K.createWalk(woods, C, { seed: 7, from: 5 });
         expect(partOf(walk)).toBe('dark');
-        const { first, types } = goHome(undefined, { walk });
+        const { first, types } = goHome(straight, { walk });
         expect(walk.phase).toBe('home');
-        for (const type of ['breath', 'falter', 'dead']) expect(types).toContain(type);
+        for (const type of ['breath', 'dead']) expect(types).toContain(type);
         // With a moment to find their feet.
         expect(first('breath').t).toBeGreaterThan(0.8);
     });
 });
 
-describe('at the fire', () => {
+describe('in the cabin', () => {
     /** Somebody home, and the rest of it. `turn(walk)` is where they look. */
-    function atFire(turn, { seconds = 30, seed = 1, options } = {}) {
-        const { walk, yaw: from } = goHome(undefined, options ? { walk: fifth(seed, options) } : { seed });
+    function inside(turn, { seconds = 30, seed = 1, options, each = () => {} } = {}) {
+        const { walk, yaw: from } = goHome(straight, options ? { walk: fifth(seed, options) } : { seed });
         expect(walk.phase).toBe('home');
         let yaw = from;
         const events = [];
         for (let t = 0; t < seconds && !walk.over; t += DT) {
             const want = turn(walk, yaw);
             if (want !== undefined) yaw += Math.max(-3.5 * DT, Math.min(3.5 * DT, wrap(want - yaw)));
-            const before = { x: walk.figures.blind.x, z: walk.figures.blind.z, there: K.isThere(walk.figures.blind) };
+            // (Held down or not, there is nowhere for them to go.)
             for (const event of K.stepWalk(walk, { yaw, pitch: 0 }, { forward: 1 }, DT)) events.push({ ...event, t });
             // NOBODY IS CAUGHT HERE, whatever they do.
             expect(walk.phase).toBe('home');
-            const { blind } = walk.figures;
-            if (before.there) expect(flat(before, blind)).toBe(0);
+            expect(isHome(walk.me, cabin)).toBe(true);
+            each(walk, t, yaw);
         }
         const first = (type) => events.find((e) => e.type === type) || {};
         return { walk, events, first };
     }
-    const looksBack = (walk) => (K.isThere(walk.figures.blind) ? toward(walk.me, walk.figures.blind) : toward(fire, walk.me));
+    const looksBack = (walk) => (K.isThere(walk.figures.blind) ? toward(walk.me, walk.figures.blind) : toward(walk.me, { x: 0, z: -3 }));
 
-    test('THERE ARE TWO OF THEM WHERE THE LIGHT ENDS, with room for another between, and the flashlight is back to count them by', () => {
-        const { walk } = goHome();
+    test('THERE ARE TWO OF THEM OUTSIDE OF THE DOOR, with room for another between, both to be seen through it, and the flashlight is back to count them by', () => {
+        const { walk } = goHome(straight);
         const { her, smile, blind } = walk.figures;
         expect([her.mode, smile.mode, blind.mode]).toEqual(['watching', 'watching', 'away']);
         for (const one of [her, smile]) {
-            expect(flat(one, fire)).toBeGreaterThan(circleOf(W.fuel, C));
-            expect(flat(one, fire)).toBeLessThan(circleOf(W.fuel, C) + 1.6);
+            expect(inCabin(one.x, one.z, cabin, 0.5)).toBe(false);
+            expect(flat(one, door)).toBeLessThan(4);
+            for (const side of [-0.15, 0, 0.15]) expect(cabinBlocks(E.stands, { x: one.x + side, z: one.z }, cabin)).toBe(false);
         }
-        expect(flat(her, smile)).toBeGreaterThan(2);
-        for (let t = 0; t < 1; t += DT) K.stepWalk(walk, { yaw: walk.me.yaw, pitch: 0 }, {}, DT);
+        expect(flat(her, smile)).toBeGreaterThan(1.3);
+        for (let t = 0; t < E.in + 0.2; t += DT) K.stepWalk(walk, { yaw: Math.PI, pitch: 0 }, {}, DT);
+        // They are carried on into the room, and no further than the middle.
+        expect(flat(walk.me, E.stands)).toBeLessThan(0.05);
         expect(walk.torch.on).toBe(true);
         expect(walk.watched).toBe(0);
+        expect(walk.door).toBe(1);
     });
 
-    test('THEY COUNT THEM, IT BREATHES AT THEIR BACK, THEY TURN, and that is the last thing they see', () => {
+    test('THEY COUNT THEM, THE DOOR SHUTS BY ITSELF, IT IS QUIET, AND IT BREATHES IN THE ROOM BEHIND THEM', () => {
         for (const seed of [1, 2, 3]) {
             let placed = null;
-            const { walk, first } = atFire((now, yaw) => {
-                if (!placed && K.isThere(now.figures.blind)) placed = { aside: K.asideOf(now, now.figures.blind), gap: K.gapOf(now, now.figures.blind), yaw };
-                return looksBack(now);
-            }, { seed });
-            expect(first('watched').t).toBeLessThan(first('breath').t);
+            let alone = 0;
+            const { walk, first } = inside(looksBack, { seed, each: (now, t, yaw) => {
+                const { her, smile, blind } = now.figures;
+                if (!K.isThere(blind) && !placed) {
+                    // (Nobody in the room until then, and nobody left to be seen
+                    // once it is shut.)
+                    if (now.door === 0) { alone += DT; expect([her.mode, smile.mode]).toEqual(['away', 'away']); }
+                    return;
+                }
+                if (!placed) placed = { aside: K.asideOf(now, blind), gap: K.gapOf(now, blind), at: { x: blind.x, z: blind.z }, yaw, door: now.door };
+            } });
+            const [watched, slam, breath, turned, over] = ['watched', 'slam', 'breath', 'turned', 'over'].map((type) => first(type).t);
+            expect([watched, slam, breath, turned, over]).toEqual([watched, slam, breath, turned, over].sort((a, b) => a - b));
+            expect(slam - watched).toBeGreaterThan(E.counts);
+            expect(alone).toBeGreaterThan(1.2);
+            expect(alone).toBeLessThan(2.5);
             expect(first('breath')).toMatchObject({ who: 'blind' });
-            expect(first('breath').t - first('watched').t).toBeGreaterThan(1.4);
-            expect(first('breath').t - first('watched').t).toBeLessThan(2.4);
+            // IN THE ROOM, with room to stand there, at their back and near.
+            expect(placed.door).toBe(0);
+            expect(isRoomIn(placed.at.x, placed.at.z, cabin, 0.25)).toBe(true);
             expect(placed.aside).toBeGreaterThan(120 * DEG);
             expect(placed.gap).toBeLessThan(2.6);
-            expect(first('turned').gap).toBeLessThan(2.6);
-            // Long enough to have been seen, and not to be looked at.
-            expect(first('over').t - first('turned').t).toBeGreaterThan(0.7);
-            expect(first('over').t - first('turned').t).toBeLessThan(1.2);
             expect(walk.over).toBe(true);
             expect(walk.torch.on).toBe(false);
             expect(K.stepWalk(walk, { yaw: 0, pitch: 0 }, {}, DT)).toEqual([]);
         }
     });
 
-    test('and whoever never looks round is not kept there: it breathes, and it is over', () => {
-        const { first, events } = atFire(() => undefined);
+    test('THEY TURN AND IT COMES AT THEM, until its face is all there is (Steve: "could we zoom-in more on the figure\'s face at the end?")', () => {
+        const went = [];
+        const { walk, first } = inside(looksBack, { each: (now) => { if (now.end.part === 'face') went.push({ gap: K.gapOf(now, now.figures.blind), k: now.end.k }); } });
+        for (let i = 1; i < went.length; i++) {
+            expect(went[i].gap).toBeLessThanOrEqual(went[i - 1].gap + 1e-9);
+            expect(went[i].k).toBeGreaterThanOrEqual(went[i - 1].k);
+        }
+        expect(went[went.length - 1].gap).toBeCloseTo(E.near, 2);
+        // In less than half a second, and then it goes on coming, a very little.
+        const there = went.findIndex(({ k }) => k >= 1);
+        expect(there * DT).toBeLessThan(0.4);
+        expect(went[went.length - 1].k).toBeGreaterThan(1.1);
+        // Long enough to have been seen, and not to be looked at.
+        expect(first('over').t - first('turned').t).toBeGreaterThan(0.8);
+        expect(first('over').t - first('turned').t).toBeLessThan(1.5);
+        expect(walk.figures.blind).toMatchObject({ mode: 'watching', look: 2, lit: true });
+    });
+
+    test('and whoever never looks round is not kept there: it shuts, it breathes, at their back whichever way that is, and it is over', () => {
+        let aside = 0;
+        const { first, events } = inside(() => undefined, { each: (now) => { if (K.isThere(now.figures.blind)) aside = Math.max(aside, K.asideOf(now, now.figures.blind)); } });
         expect(events.map((e) => e.type)).not.toContain('turned');
-        expect(first('breath').t).toBeGreaterThan(4);
-        expect(first('over').t).toBeLessThan(L.waits + L.most + 1);
+        expect(aside).toBeGreaterThan(120 * DEG);
+        expect(first('slam').t).toBeGreaterThan(4);
+        expect(first('breath').t).toBeGreaterThan(first('slam').t);
+        expect(first('over').t).toBeLessThan(E.in + E.waits + E.shut + E.quiet + E.most + 1);
     });
 
     test('with nobody made yet to be there, it is over all the same', () => {
-        const { first } = atFire(looksBack, { options: { ready: () => false } });
+        const { first } = inside(looksBack, { options: { ready: () => false } });
         expect(first('breath').t).toBe(undefined);
-        expect(first('over').t).toBeLessThan(L.waits + 1);
+        expect(first('slam').t).toBeGreaterThan(0);
+        expect(first('over').t).toBeLessThan(E.in + E.waits + E.shut + E.quiet + 1);
     });
 });

@@ -19,8 +19,8 @@
  * EVERY ONE OF THEM CAN BE SEEN COMING, and every one is stopped by doing
  * the right thing, from however near. Nothing here is luck.
  *
- * NOBODY IS SEEN TO ARRIVE. A figure is only ever put where the visitor is
- * not looking, or where a trunk is in the way.
+ * NOBODY IS SEEN TO ARRIVE. A figure is only ever put outside of the picture,
+ * behind a trunk, OR PAST WHERE THE FOG CLOSES, and then they come out of it.
  */
 
 import { pointAt, bearingOf, standable, blocked } from './woods.min.js';
@@ -28,10 +28,10 @@ import { aimDirection } from './light.min.js';
 import { DEG, clamp, mix, flat, moved, isLit, isBeamed, lightsOf, asideOf } from './walkground.min.js';
 
 /** A figure, nowhere yet. `mode` is `away`, `waiting` (standing where it will
- *  be found), `coming` (awake), `reaching` (her hand is over the flashlight,
- *  follow.js), `shown` (what a lantern shows), `running` (nothing holds it,
- *  homeward.js) or `watching` (at the end, by the fire). `look` is which
- *  head it has. */
+ *  be found), `coming` (awake), `crossing` (going by in front of a light,
+ *  crossing.js), `reaching` (her hand is over the flashlight, follow.js),
+ *  `shown` (what a lantern shows), `running` (nothing holds it, homeward.js)
+ *  or `watching` (at the end, at the cabin). `look` is which head it has. */
 export function figureOf(who) {
     return {
         who, mode: 'away', x: 0, z: 0, yaw: 0, look: 0, lit: false, litFor: 0, darkFor: 0, seen: 0, wait: 0, walked: 0, steps: 0,
@@ -72,11 +72,11 @@ const either = (walk) => (walk.random() < 0.5 ? -1 : 1);
  *  and where they are going (`goal`). */
 export const PLACES = Object.freeze({
     /** A little to one side of the way, to be come upon. */
-    aside: (walk, goal) => around(walk, goal, spread(walk, [20 * DEG, 36 * DEG]) * either(walk), spread(walk, [8, 12])),
+    aside: (walk, goal) => around(walk, goal, spread(walk, [10 * DEG, 30 * DEG]) * either(walk), spread(walk, [walk.W.sees + 0.1, 14.5])),
     /** Behind, and already coming. */
     behind: (walk, goal) => around(walk, goal, Math.PI + spread(walk, [-50 * DEG, 50 * DEG]), spread(walk, [7.8, 10.5])),
     /** In the way. */
-    way: (walk, goal) => around(walk, goal, spread(walk, [-9 * DEG, 9 * DEG]), spread(walk, [9.5, 14])),
+    way: (walk, goal) => around(walk, goal, spread(walk, [-9 * DEG, 9 * DEG]), spread(walk, [walk.W.sees + 0.1, 15.5])),
     /** Off to one side, to be heard before it is seen. */
     wide: (walk, goal) => around(walk, goal, spread(walk, walk.W.blind.wide) * either(walk), spread(walk, walk.W.blind.out))
 });
@@ -88,7 +88,9 @@ function around(walk, goal, aside, range) {
 }
 
 /** Whether a figure can be put somewhere: open ground, clear of the lanterns
- *  and everybody else, in the dark, and out of the beam or behind a trunk. */
+ *  and everybody else, in the dark, and WHERE IT IS NOT SEEN TO COME: past the
+ *  fog, out of the picture, or behind a trunk. (Out of the beam was enough
+ *  when the night was black. Now they are a shape on the fog without one.) */
 function willDo(walk, figure, at) {
     const { C, W, woods, me } = walk;
     if (Math.hypot(at.x, at.z) > W.me.most || !standable(at.x, at.z, woods, 0.4)) return false;
@@ -97,7 +99,7 @@ function willDo(walk, figure, at) {
     if (Object.values(walk.figures).some((one) => one !== figure && isThere(one) && flat(one, at) < 4)) return false;
     const there = { ...figure, ...at, yaw: bearingOf(me.x - at.x, me.z - at.z) };
     if (isLit(walk, there)) return false;
-    if (asideOf(walk, at) > W.torch.angle + 1.5 * DEG) return true;
+    if (flat(at, me) > W.sees || asideOf(walk, at) > walk.half + 4 * DEG) return true;
     return blocked({ x: me.x, y: C.seat.eyeHeight, z: me.z }, { x: at.x, y: W.eye - 0.1, z: at.z }, woods);
 }
 
@@ -112,38 +114,10 @@ export function putOut(walk, figure, how, goal) {
     return false;
 }
 
-/**
- * Somebody who is THERE ALREADY as the light comes on (2026-12-26): in it, and
- * in plain sight, by the way to `goal`. Only for the first moment of a walk,
- * since nobody is ever seen to arrive. `WALK.trip.there` has how far to the
- * side and how far off. Returns whether there was anywhere.
- */
-export function putThere(walk, figure, goal) {
-    const { W, woods, me } = walk;
-    const T = W.trip.there;
-    const { wide, out, fails } = T[figure.who];
-    const far = flat(me, goal);
-    const side = either(walk);
-    for (let i = 0; i < 60; i++) {
-        const at = around(walk, goal, spread(walk, wide) * (i % 2 ? -side : side), far + spread(walk, out));
-        if (Math.hypot(at.x, at.z) > T.most || !standable(at.x, at.z, woods, 0.35) || walk.lanterns.some((one) => flat(at, one) < T.clear)) continue;
-        // (All of the figure, and not one shoulder of it past a trunk.)
-        const way = bearingOf(at.x - me.x, at.z - me.z);
-        const seen = [-0.25, 0, 0.25].every((k) => !blocked({ x: me.x, y: W.eye, z: me.z }, { x: at.x + Math.cos(way) * k, y: 1.4, z: at.z + Math.sin(way) * k }, woods));
-        if (!seen) continue;
-        // (She waits to be looked at, for whoever is facing some other way.)
-        stand(walk, figure, at, figure.who === 'her' ? 'waiting' : 'coming');
-        // (The flashlight lasts until they are at the lantern with her.)
-        if (fails) walk.falter.next = spread(walk, fails);
-        return true;
-    }
-    return false;
-}
-
 // ---- Going from one place to another -------------------------------------------------
 
-/** One step of `far` meters toward `goal`, round the trunks and, for those
- *  who stay out of the light, round that. A footstep every `stride`. */
+/** One step of `far` meters toward `goal`, round the trunks and the walls and,
+ *  for those who stay out of the light, round that. A footstep every `stride`. */
 export function go(walk, figure, goal, far, { body, stride, clear = null, run = false }) {
     const { woods, solids, me } = walk;
     const way = bearingOf(goal.x - figure.x, goal.z - figure.z);
@@ -194,10 +168,31 @@ function underLight(figure, lit, dt) {
 
 // ---- Wet hair ------------------------------------------------------------------------
 
+/** How many times it does, on this stretch. */
+const timesOf = ({ leg, W: { falter: Q } }) => (leg ? Q.times : Q.first);
+
 /** Whether the flashlight, kept on her, is going to go out. */
 export function isFailing(walk) {
     const { her, falter, W: { falter: Q } } = walk;
-    return falter.used < Q.times && falter.left === 0 && gapOf(walk, her) <= Q.to && asideOf(walk, her) <= 16 * DEG;
+    return falter.used < timesOf(walk) && falter.left === 0 && gapOf(walk, her) <= Q.to && isHeld(walk);
+}
+
+/** Whether it is their flashlight that is on her, and not only the light from
+ *  the cabin's doorway. */
+const isHeld = (walk) => asideOf(walk, walk.her) <= 16 * DEG;
+
+/** ON THE FIRST STRETCH SHE LETS THEM GO. Held for long enough once the light
+ *  no longer fails, it flickers and there is nobody in it: whoever has just
+ *  learned how to keep her is not made to stand there keeping her. */
+function letsGo(walk) {
+    const { her, falter, torch, W } = walk;
+    if (her.litFor < W.falter.lets || falter.left > 0 || walk.last || !isHeld(walk)) return false;
+    Object.assign(falter, { left: W.falter.out[0], next: null, warned: false, gone: true });
+    torch.on = false;
+    walk.visit = false;
+    walk.events.push({ type: 'falter', lets: true });
+    Object.assign(her, figureOf('her'));
+    return true;
 }
 
 /** THE FLASHLIGHT GIVES OUT while she is held in it (walkground.js `falter`).
@@ -205,7 +200,7 @@ export function isFailing(walk) {
 function giveOut(walk, dt, gap) {
     const { her, falter, torch, me, woods, W } = walk;
     const Q = W.falter;
-    if (!isFailing(walk)) return false;
+    if (!isFailing(walk)) return walk.leg === 0 && letsGo(walk);
     if (falter.next === null) falter.next = spread(walk, Q.after);
     if (!falter.warned && her.litFor > falter.next - Q.warn) {
         falter.warned = true;
@@ -250,7 +245,7 @@ function giveOut(walk, dt, gap) {
 
 /**
  * SHE MOVES ONLY IN THE DARK. While any light is on her, the flashlight's,
- * the fire's or a lantern's, she does not move at all.
+ * the cabin's or a lantern's, she does not move at all.
  *
  * SHE GOES ROUND BEHIND. In the dark she does not come straight on: she
  * makes for a place at the visitor's back, so whoever looks away from her
@@ -259,7 +254,7 @@ function giveOut(walk, dt, gap) {
  * SHE GIVES ONE WARNING. Coming up in the dark she stops a moment, near
  * enough to be heard breathing, and that is the time to turn round.
  *
- * SHE DOES NOT COME INTO THE LIGHT of the fire or a lit lantern. She stands
+ * SHE DOES NOT COME INTO THE LIGHT of the cabin or a lit lantern. She stands
  * at the edge of it.
  *
  * AND A FLASHLIGHT DOES NOT HOLD HER FOR EVER (`giveOut`).

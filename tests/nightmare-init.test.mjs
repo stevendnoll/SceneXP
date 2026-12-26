@@ -463,7 +463,7 @@ describe('main.js, booted without a browser', () => {
         // Nobody is told what they are looking at.
         expect([...captions].filter((words) => words && !/^(Footsteps|Breathing), /.test(words))).toEqual([]);
         expect(slate().classList.contains('hidden')).toBe(false);
-        expect(slate().children.map((line) => line.textContent)).toEqual(['The Tree Line', 'Light five lanterns. Get back to the fire.']);
+        expect(slate().children.map((line) => line.textContent)).toEqual(['The Tree Line', 'Light five lanterns. Get back to the cabin.']);
         expect(dom.el('status-line').textContent).toContain('Light five lanterns.');
         expect(walk().prompt).toBe('');
         on(null, 5);
@@ -510,7 +510,9 @@ describe('main.js, booted without a browser', () => {
         tick(60, 1 / 30);
         const back = walk();
         expect(back).toMatchObject({ phase: 'paused', time: was.time, me: was.me });
-        expect(back.gap).toBeLessThan(2);
+        // (In front of them, in the light from the door. They have not gone out
+        // of it yet, and she does not come in.)
+        expect(back.gap).toBeLessThan(5);
         press('Keep playing');
         expect(walk()).toMatchObject({ phase: 'playing', away: false });
         tick(6, 1 / 30);
@@ -579,7 +581,7 @@ describe('main.js, booted without a browser', () => {
         const { me } = walk();
         key('keydown', 'KeyW');
         for (let i = 0; i < 1800 && walk().phase === 'playing'; i++) {
-            if (Math.hypot(walk().me.x - me.x, walk().me.z - me.z) > 5) key('keyup', 'KeyW');
+            if (Math.hypot(walk().me.x - me.x, walk().me.z - me.z) > 11) key('keyup', 'KeyW');
             tick(1, 1 / 20);
         }
         expect(walk().walk).toBe('caught');
@@ -705,40 +707,26 @@ describe('main.js, booted without a browser', () => {
         expect(walk()).toMatchObject({ phase: 'playing', leg: 3, share: { open: false, busy: false } });
     }, 60000);
 
-    /** The way home from the fifth lantern: round at the breath, and back when
-     *  she is gone. Then with the flashlight well to one
-     *  side of the way, walking crabwise, and a step or two wider of whatever
-     *  is in front of the fire. Returns all that was asked of them. */
-    const crabHome = (walk, during = () => {}) => {
-        const start = main.getState().view.yaw;
-        const behind = () => { key('keydown', 'KeyB'); key('keyup', 'KeyB'); };
-        const on = (done) => { for (let i = 0; i < 400 && !done(); i++) { tick(1, 1 / 20); during(walk()); } };
-        on(() => /^Breathing/.test(walk().caption));
-        behind();
-        on(() => walk().last === 'blocked' && walk().torch.on);
-        behind();
-        on(() => Math.abs(main.getState().view.yaw - start) < 0.05);
-        const from = main.getState().view.yaw;
-        key('keydown', 'ArrowRight');
-        for (let i = 0; i < 200 && main.getState().view.yaw - from < Math.atan(WALK.me.side) + 0.025; i++) tick(1, 1 / 60);
-        key('keyup', 'ArrowRight');
-        key('keydown', 'KeyW');
-        key('keydown', 'KeyA');
+    /** The way home from the fifth lantern: straight on for the door, turning
+     *  only to keep it in front of them. Returns all that was asked of them. */
+    const runHome = (walk, during = () => {}) => {
         const said = [walk().prompt];
-        let wide = 0;
-        for (let i = 0; i < 1200 && walk().phase === 'playing'; i++) {
-            if (walk().last === 'blocked' && walk().torch.on) {
-                wide += 1;
-                if (wide === 1) key('keyup', 'KeyA');
-                if (wide === 16) key('keydown', 'KeyA');
-            }
-            tick(1, 1 / 20);
+        key('keydown', 'KeyW');
+        let held = null;
+        for (let i = 0; i < 1600 && walk().phase === 'playing'; i++) {
+            const { me } = walk();
+            const door = me.z > 0.3 ? { x: 0, z: 4 } : { x: 0, z: 0.85 };
+            const off = Math.atan2(door.x - me.x, -(door.z - me.z)) - main.getState().view.yaw;
+            const way = Math.atan2(Math.sin(off), Math.cos(off));
+            const want = Math.abs(way) < 0.06 ? null : way > 0 ? 'ArrowRight' : 'ArrowLeft';
+            if (want !== held) { if (held) key('keyup', held); if (want) key('keydown', want); held = want; }
+            tick(1, 1 / 30);
             const { prompt } = walk();
             if (prompt && prompt !== said[said.length - 1]) said.push(prompt);
             during(walk());
         }
+        if (held) key('keyup', held);
         key('keyup', 'KeyW');
-        key('keyup', 'KeyA');
         return said;
     };
     const wordsIn = (card) => {
@@ -748,17 +736,18 @@ describe('main.js, booted without a browser', () => {
         return all.join('\n');
     };
 
-    test('HOME IS NOT THE END OF IT: the run, two of them where the light ends, and then black, and the card on it', async () => {
+    test('HOME IS NOT THE END OF IT: the run for the cabin, two of them outside of the door, the door shut, one in the room, and then black, and the card on it', async () => {
         const { card, press, walk } = await bootWalk({ search: '?lanterns=5&seed=23&trip=first' });
         press(BEGIN);
         const parts = new Set();
-        const said = crabHome(walk, ({ last, torch }) => { parts.add(last); if (last === 'run') expect(torch.on).toBe(false); });
-        expect([...parts]).toEqual(['dark', 'behind', 'blocked', 'run']);
+        const said = runHome(walk, ({ last, torch }) => { parts.add(last); if (last === 'run') expect(torch.on).toBe(false); });
+        expect([...parts]).toEqual(['dark', 'behind', 'run']);
         // ONE THING TO DO, on the last of it, and it is the opposite of all
         // the others.
-        expect(said).toContain('Keep your light off it.\nSomething is standing in front of the fire.');
-        expect(said[said.length - 1]).toBe('Keep walking.\nNothing holds them back now.');
-        expect(walk()).toMatchObject({ phase: 'ending', walk: 'home', end: 'look', figures: { her: 'watching', smile: 'watching', blind: 'away' } });
+        expect(said[said.length - 1]).toBe('Run to the cabin.\nNothing holds them back now.');
+        // (Their own feet are on boards, by then.)
+        tick(1, 1 / 20);
+        expect(walk()).toMatchObject({ phase: 'ending', walk: 'home', figures: { her: 'watching', smile: 'watching', blind: 'away' } });
         // The run is the closest call there was, for the trail camera.
         tick(50, 1 / 20);
         expect(walk().closest).toMatchObject({ type: 'run' });
@@ -773,6 +762,12 @@ describe('main.js, booted without a browser', () => {
         expect(walk().prompt).toBe('Count them.');
         expect(dom.el('veil').classList.contains('is-down')).toBe(false);
         for (let i = 0; i < 100 && walk().end === 'look'; i++) tick(1, 1 / 20);
+        // THE DOOR SHUTS ON THEM BY ITSELF, and there is nothing to be told.
+        expect(walk()).toMatchObject({ end: 'shut', over: false, figures: { blind: 'away' } });
+        for (let i = 0; i < 40 && !walk().said.includes('slam'); i++) tick(1, 1 / 20);
+        expect(walk().caption).toBe('The door slams shut');
+        expect(walk().figures).toEqual({ her: 'away', smile: 'away', blind: 'away' });
+        for (let i = 0; i < 100 && walk().end === 'shut'; i++) tick(1, 1 / 20);
         expect(walk()).toMatchObject({ end: 'back', over: false, figures: { blind: 'watching' } });
         expect(walk().caption).toMatch(/^Breathing, behind you$/);
         turnTo(() => walk().end === 'face');
@@ -788,7 +783,7 @@ describe('main.js, booted without a browser', () => {
         expect(walk().phase).toBe('over');
         expect(card.classList.contains('hidden')).toBe(false);
         expect(wordsIn(card)).toContain('You made it back');
-        expect(wordsIn(card)).toContain('Two of them stopped where the light ends.');
+        expect(wordsIn(card)).toContain('Two of them stopped at the door. The third was already inside.');
         press('Walk it again');
         expect(walk()).toMatchObject({ phase: 'playing', leg: 0, tries: 1, spent: 0, over: false, last: null });
         expect(dom.el('veil').classList.contains('is-down')).toBe(false);
@@ -797,11 +792,11 @@ describe('main.js, booted without a browser', () => {
     test('CAUGHT IN THE RUN, they are told the one rule of it, and not the rule of whoever it was', async () => {
         const { card, press, walk } = await bootWalk({ search: '?lanterns=5&seed=23&trip=first' });
         press(BEGIN);
-        crabHome(walk, ({ last }) => { if (last === 'run') { key('keyup', 'KeyW'); key('keyup', 'KeyA'); } });
-        expect(walk()).toMatchObject({ phase: 'ending', walk: 'caught', last: 'run' });
+        runHome(walk, ({ last }) => { if (last === 'run') key('keyup', 'KeyW'); });
+        expect(walk()).toMatchObject({ walk: 'caught', last: 'run' });
         tick(80, 1 / 20);
         expect(wordsIn(card)).toContain('They caught up with you');
-        expect(wordsIn(card)).toContain('Do not stop, and do not turn around.');
+        expect(wordsIn(card)).toContain('Do not stop, and do not look back.');
         expect(wordsIn(card)).toContain('5 of 5 lanterns lit');
         press('Go on from the last lantern');
         expect(walk()).toMatchObject({ phase: 'playing', leg: 5, last: 'dark', tries: 2 });
@@ -843,7 +838,7 @@ describe('main.js, booted without a browser', () => {
     test('THE OLD SHRIEK IS NOWHERE IN THE WALK (Steve, 2026-12-25: "which is the worst shriek")', async () => {
         const { readFileSync, readdirSync } = await import('fs');
         const folder = new URL('../www/nightmare/js/', import.meta.url);
-        const files = readdirSync(folder).filter((name) => /^(walk\w*|opening|homeward|follow|fingers|footfall|trip|feint)\.js$/.test(name));
+        const files = readdirSync(folder).filter((name) => /^(walk\w*|opening|homeward|follow|fingers|footfall|trip|feint|crossing|cabin\w*|fog)\.js$/.test(name));
         expect(files.length).toBeGreaterThan(12);
         for (const name of files) expect(`${name} ${/['"](sting|shriek)['"]/.test(readFileSync(new URL(name, folder), 'utf8'))}`).toBe(`${name} false`);
     });
@@ -857,10 +852,14 @@ describe('main.js, booted without a browser', () => {
         key('keydown', 'KeyW');
         tick(90, 1 / 30);
         key('keyup', 'KeyW');
-        const taken = walk().said.filter((voice) => voice === 'mine').length;
+        const taken = walk().said.filter((voice) => ['mine', 'boards'].includes(voice)).length;
         expect(taken).toBeGreaterThan(3);
         expect(feet()).toHaveLength(taken);
         feet().forEach((side, i, all) => { if (i) expect(side).toBe(-all[i - 1]); });
+        // ON THE BOARDS OF THE CABIN, and then never again out in the woods.
+        const steps = walk().said.filter((voice) => ['mine', 'boards'].includes(voice));
+        expect(steps[0]).toBe('boards');
+        expect(steps.slice(steps.indexOf('mine'))).not.toContain('boards');
     }, 60000);
 
     test('ONE FOOTSTEP TOO MANY, ON THE PAGE (2026-12-25): they stop, and it is written down', async () => {
@@ -878,22 +877,19 @@ describe('main.js, booted without a browser', () => {
     test('EVERY WALK IS ANOTHER ONE, ON THE PAGE (2026-12-26): caught, they go on on the same one, and to begin again is a new one, the other way round', async () => {
         const { press, walk } = await bootWalk({ search: '?seed=2&opening=off' });
         press(BEGIN);
-        const { hand, turn } = walk().trip;
-        const { x, z } = main.getState().walk.me;
-        // A few steps, and then only standing there.
+        const { hand, way } = walk().trip;
+        // Out of the cabin and well on, and then only standing there.
         key('keydown', 'KeyW');
-        tick(60, 1 / 20);
+        tick(110, 1 / 20);
         key('keyup', 'KeyW');
         until(walk, 90);
         tick(80, 1 / 20);
         expect(walk()).toMatchObject({ phase: 'over', walk: 'caught', leg: 0 });
         press('Try again');
-        expect(walk()).toMatchObject({ phase: 'playing', tries: 2, trip: { hand, turn } });
+        expect(walk()).toMatchObject({ phase: 'playing', tries: 2, trip: { hand, way } });
         key('keydown', 'Escape');
         press('Start over');
         expect(walk()).toMatchObject({ phase: 'playing', tries: 1, trip: { hand: -hand } });
-        const me = main.getState().walk.me;
-        expect(Math.hypot(me.x - x, me.z - z)).toBeGreaterThan(5);
     }, 60000);
 
     test('A BREATH AND NOBODY THERE, ON THE PAGE (2026-12-26): it is written as hers is, the rain stops, and it is nobody\'s closest call', async () => {
@@ -987,8 +983,39 @@ describe('main.js, booted without a browser', () => {
         // written where her breath is.
         captions.clear();
         on(() => walk().sky.falls !== 'on' || walk().leg === 5 || walk().phase !== 'playing', 900);
-        if (walk().sky.falls === 'held') expect(walk()).toMatchObject({ caption: 'Breathing, behind you', sky: { rain: 0 } });
+        if (walk().sky.falls === 'held') {
+            // (And nobody else's feet are written over that for as long as it
+            // is there, though they are coming too.)
+            for (let i = 0; i < 40; i++) { expect(walk()).toMatchObject({ caption: 'Breathing, behind you', sky: { rain: 0 } }); tick(1, 1 / 30); }
+        }
         key('keyup', 'KeyW');
+    }, 90000);
+
+    test('A SMALL SOUND IS NEVER READ OUT OVER WHAT MATTERS, for whoever plays by ear, however the dice fall', async () => {
+        // (Whether its clicking is written is drawn. Here it always would be.)
+        const real = Math.random;
+        Math.random = () => 0.1;
+        try {
+            const { press, walk } = await bootWalk({ search: '?seed=2&opening=off&lanterns=4&trip=first' });
+            press(BEGIN);
+            key('keydown', 'KeyW');
+            const lines = [];
+            for (let i = 0; i < 280 && walk().phase === 'playing'; i++) {
+                tick(1, 1 / 30);
+                const line = dom.el('status-line').textContent;
+                if (!lines.length || lines[lines.length - 1].line !== line) lines.push({ line, at: i / 30 });
+            }
+            key('keyup', 'KeyW');
+            const all = lines.map(({ line }) => line);
+            for (const line of ['Lightning. She is standing in front of you, a long way off', 'Lightning. She is close', 'Lightning. She is not there']) expect(all).toContain(line);
+            // It is written, when there is nothing else to be, and never sooner
+            // than what was there has been read.
+            const clicks = lines.map((one, i) => ({ ...one, i })).filter(({ line, i }) => i && line.startsWith('Clicking'));
+            expect(clicks.length).toBeGreaterThan(0);
+            for (const { at, i } of clicks) expect(at - lines[i - 1].at).toBeGreaterThan(1.5);
+        } finally {
+            Math.random = real;
+        }
     }, 90000);
 
     test('LEAVES GO BY ON A GUST, ON THE PAGE (2026-12-25), with nobody near', async () => {
@@ -1015,7 +1042,7 @@ describe('main.js, booted without a browser', () => {
     }, 90000);
 
     test('THE RAIN STOPS, ON THE PAGE (2026-12-25), as something is left behind them in the dark, and it is written down, and so is its coming back', async () => {
-        const { press, walk } = await bootWalk({ search: '?seed=1&opening=off&lanterns=1&trip=first' });
+        const { press, walk } = await bootWalk({ search: '?seed=3&opening=off&lanterns=1&trip=first' });
         press(BEGIN);
         key('keydown', 'KeyW');
         for (let i = 0; i < 300 && !walk().sky.calm; i++) tick(1, 1 / 30);
@@ -1025,6 +1052,7 @@ describe('main.js, booted without a browser', () => {
         // WHAT IT STOPPED FOR IS WRITTEN ALREADY, and matters more. It has
         // its turn after that, with the rain still gone.
         expect(walk().caption).toMatch(/^It is closer/);
+        key('keyup', 'KeyW');
         for (let i = 0; i < 90 && walk().caption !== 'The rain stops'; i++) tick(1, 1 / 30);
         expect(walk().caption).toBe('The rain stops');
         expect(walk().sky.calm).toBeGreaterThan(0);
@@ -1033,9 +1061,23 @@ describe('main.js, booted without a browser', () => {
         expect(walk().sky.wind).toBeLessThan(0.05);
         // What is left in the trees can be heard, with no rain over it.
         expect(walk().said).toContain('drip');
+        // And it comes back. (What is written by then is whatever else there is
+        // to be, and the next test is of when there is nothing.)
         for (let i = 0; i < 240 && walk().sky.falls !== 'on'; i++) tick(1, 1 / 30);
-        expect(walk().caption).toBe('It is raining again');
+        expect(walk()).toMatchObject({ phase: 'playing', sky: { falls: 'on', calm: 0 } });
+    }, 60000);
+
+    test('IT NEVER SAYS THAT THE RAIN HAS STOPPED WHILE IT RAINS: it is back sooner than that has been read, and says so', async () => {
+        const { press, walk } = await bootWalk({ search: '?seed=1&opening=off&lanterns=3&trip=first' });
+        press(BEGIN);
+        key('keydown', 'KeyW');
+        for (let i = 0; i < 300 && !walk().sky.calm; i++) tick(1, 1 / 30);
+        // (They stop for it, and it leaves, and that is the end of the quiet.)
         key('keyup', 'KeyW');
+        let before = '';
+        for (let i = 0; i < 150 && walk().sky.falls !== 'on'; i++) { before = walk().caption; tick(1, 1 / 30); }
+        expect(before).toBe('The rain stops');
+        expect(walk()).toMatchObject({ phase: 'playing', caption: 'It is raining again', sky: { falls: 'on' } });
     }, 60000);
 
     test('THE FOOTPRINTS, ON THE PAGE (2026-12-25): there for the way home, and said for whoever cannot see them', async () => {
@@ -1044,11 +1086,11 @@ describe('main.js, booted without a browser', () => {
         expect(walk().prints).toBeGreaterThan(20);
         const told = new Set();
         key('keydown', 'KeyW');
-        for (let i = 0; i < 900 && !told.has('There are bare footprints on the wet ground, going to the fire') && walk().phase === 'playing'; i++) {
+        for (let i = 0; i < 900 && !told.has('There are bare footprints on the wet ground, going to the cabin') && walk().phase === 'playing'; i++) {
             tick(1, 1 / 30);
             told.add(dom.el('status-line').textContent);
         }
-        expect(told).toContain('There are bare footprints on the wet ground, going to the fire');
+        expect(told).toContain('There are bare footprints on the wet ground, going to the cabin');
         expect(walk().sky).toMatchObject({ rain: 0, struck: 0 });
         key('keyup', 'KeyW');
         // There are none before that.

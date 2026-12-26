@@ -82,7 +82,9 @@ describe('IT RAINS THE WHOLE WAY OUT (Steve, 2026-12-25: "the rain falling and l
                 see: (event) => { if (event.type === 'rain' && !event.again && !event.heavy) first += 1; },
                 each: (walk) => { all += 1; if (walk.sky.rain > 0.05) wet += 1; }
             });
-            expect(`${from} ${wet / all > 0.5}`).toBe(`${from} true`);
+            // (Nearly half of the first, whoever only walks having her at their
+            // back for the rest of it, and it stops for her.)
+            expect(`${from} ${wet / all > (from ? 0.5 : 0.45)}`).toBe(`${from} true`);
             expect(first).toBe(from === 4 ? 0 : 3);
         }
         expect(K.createWalk(woods, C, { seed: 1 }).sky.rain).toBeGreaterThan(0.2);
@@ -138,7 +140,10 @@ describe('IT ALL STOPS BECAUSE SOMETHING IS CLOSE', () => {
         walk.due = [];
         walk.sky.gusts.next = { at: 99, peak: 1, rise: 1, hold: 1, fall: 1, ends: 102 };
         const { me } = walk;
-        const at = (gap) => K.stand(walk, walk.her, { x: me.x, z: me.z + gap }, 'coming');
+        // (Half way to the next lantern, looking back, so that nothing has a
+        // light on her.)
+        Object.assign(me, { x: me.x + Math.sin(me.yaw) * 10, z: me.z - Math.cos(me.yaw) * 10, yaw: me.yaw + Math.PI });
+        const at = (gap) => K.stand(walk, walk.her, { x: me.x - Math.sin(me.yaw) * gap, z: me.z + Math.cos(me.yaw) * gap }, 'coming');
         const go = (seconds) => { const all = []; for (let t = 0; t < seconds; t += DT) { all.push(...K.stepWalk(walk, { yaw: me.yaw, pitch: 0 }, { held: 0 }, DT).map(({ type }) => type)); } return all; };
         // (She is held where she is put: it is the wind that is looked at.)
         const step = walk.W.sky.calm;
@@ -314,15 +319,15 @@ describe('SHE IS IN THE LIGHTNING', () => {
 describe('THE BARE FEET ON THE WAY HOME', () => {
     const home = (seed) => K.createWalk(woods, C, { seed, from: 5 });
 
-    test('they are laid at the fifth lantern, go to the fire, and stop short of it', () => {
+    test('they are laid at the fifth lantern, go to the cabin, and stop short of its door', () => {
         expect(K.createWalk(woods, C, { seed: 1, from: 4 }).prints).toBe(null);
         for (const seed of seeds) {
             const { list } = home(seed).prints;
             expect(list.length).toBeGreaterThan(20);
             expect(list.length).toBeLessThanOrEqual(W.prints.most);
             const last = list[list.length - 1];
-            expect(flat(last, C.fire.at)).toBeGreaterThan(W.prints.stops - 1);
-            expect(flat(last, C.fire.at)).toBeLessThan(W.prints.stops + 1.5);
+            expect(flat(last, C.home)).toBeGreaterThanOrEqual(W.prints.stops - 0.01);
+            expect(flat(last, C.home)).toBeLessThan(W.prints.stops + 1.5);
             // Left and right, a step at a time, and none of them in a tree.
             for (let i = 1; i < list.length; i++) {
                 if (list[i].side !== list[i - 1].side) expect(flat(list[i], list[i - 1])).toBeLessThan(1);
@@ -488,7 +493,10 @@ describe('drawn', () => {
         walk.torch.on = false;
         for (const one of walk.lanterns) one.level = 0;
         air.update(walk, { eye: eyeOf(walk) });
-        const { list } = walk.prints;
+        // (Those near enough to be seen, and no others: the fog has the rest.)
+        const list = walk.prints.list.filter((one) => flat(one, walk.me) < 11);
+        expect(list.length).toBeGreaterThan(8);
+        expect(list.length).toBeLessThan(walk.prints.list.length);
         expect(air.prints.count).toBe(list.length);
         const m = new THREE.Matrix4();
         for (const [i, one] of list.entries()) {

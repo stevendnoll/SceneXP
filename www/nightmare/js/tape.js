@@ -40,7 +40,7 @@ const some = (from, keys) => Object.fromEntries(keys.map((key) => [key, from[key
 export function snapOf(walk, at, more = {}) {
     const { me, torch } = walk;
     return {
-        at, phase: walk.phase, by: walk.by, leg: walk.leg, time: walk.time, shows: Boolean(walk.show),
+        at, phase: walk.phase, by: walk.by, leg: walk.leg, time: walk.time, shows: Boolean(walk.show), door: walk.door === undefined ? 1 : walk.door, lunge: walk.end ? walk.end.k : 0,
         me: some(me, ['x', 'z', 'yaw', 'pitch', 'gone', 'pace']),
         torch: { on: torch.on, share: torch.share, flick: torch.flick, cover: torch.cover || 0, sway: torch.sway ? { ...torch.sway } : null },
         figures: Object.fromEntries(Object.entries(walk.figures).map(([who, figure]) => [who, some(figure, FIGURE)])),
@@ -82,7 +82,7 @@ export function ghostAt(strip, at) {
             pitch: between(a.me.pitch, b.me.pitch, k), gone: between(a.me.gone, b.me.gone, k), pace: between(a.me.pace, b.me.pace, k)
         },
         lanterns: place.lanterns.map((one, n) => ({ ...one, ...a.lanterns[n], level: between(a.lanterns[n].level, b.lanterns[n].level, k) })),
-        show: a.shows
+        show: a.shows, door: between(a.door, b.door, k), lunge: between(a.lunge, b.lunge, k)
     };
 }
 

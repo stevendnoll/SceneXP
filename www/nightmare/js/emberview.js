@@ -13,6 +13,7 @@
 
 import { emberList, emberAt, emberGlow, heatOf, createSparks, throwSparks, stepSparks, sparkAt } from './embers.min.js';
 import { discPixels, DISC_SIDE } from './airview.min.js';
+import { addsTo } from './fog.min.js';
 
 /**
  * The embers in the scene. `burst(at, count)` throws sparks up from a place
@@ -22,7 +23,7 @@ import { discPixels, DISC_SIDE } from './airview.min.js';
  */
 export function createEmberView(scene, config, { mobile = false } = {}) {
     const E = config.fire.embers;
-    const F = config.fire.at;
+    const F = config.fire.hearth || { x: config.fire.at.x, y: 0, z: config.fire.at.z };
     const { toward } = config.weather.wind;
     const embers = emberList(E, mobile ? E.mobile : E.count);
     const sparks = createSparks(E, mobile ? E.sparks.mobile : E.sparks.most);
@@ -36,10 +37,10 @@ export function createEmberView(scene, config, { mobile = false } = {}) {
     disc.magFilter = THREE.LinearFilter;
     disc.minFilter = THREE.LinearFilter;
     disc.needsUpdate = true;
-    const points = new THREE.Points(geometry, new THREE.PointsMaterial({
+    const points = new THREE.Points(geometry, addsTo(new THREE.PointsMaterial({
         size: E.size, map: disc, sizeAttenuation: true, vertexColors: true, transparent: true,
         depthWrite: false, blending: THREE.AdditiveBlending
-    }));
+    })));
     points.name = 'embers';
     points.frustumCulled = false;
     scene.add(points);
@@ -73,7 +74,7 @@ export function createEmberView(scene, config, { mobile = false } = {}) {
             const at = emberAt(ember, t, E, toward, gust);
             const glow = emberGlow(at.age, i, embers.length, fuel, drawn);
             if (glow > 0) lit += 1;
-            write(i, { x: F.x + at.x, y: at.y, z: F.z + at.z, age: at.age }, glow);
+            write(i, { x: F.x + at.x, y: F.y + at.y, z: F.z + at.z, age: at.age }, glow);
         });
         for (let i = 0; i < sparks.most; i++) {
             const spark = sparks.list[i];

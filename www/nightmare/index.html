@@ -19,7 +19,7 @@
          "The Tree Line" is a working title, as the folder's name is. -->
     <meta name="robots" content="noindex, nofollow">
 
-    <meta name="description" content="Leave your campfire with a flashlight, light five lanterns in the dark woods, and find your way back past the three who are out there. A 3D horror game in your browser.">
+    <meta name="description" content="Leave the cabin with a flashlight, light five lanterns out in the fog, and get back past the three who are out there. A 3D horror game in your browser.">
     <meta name="theme-color" content="#05070c">
     <meta name="author" content="Steve Noll">
 
@@ -31,7 +31,7 @@
 
     <!-- Open Graph -->
     <meta property="og:title" content="The Tree Line">
-    <meta property="og:description" content="Leave the campfire. Light five lanterns in the dark woods. Three things are out there, and each has its own rule.">
+    <meta property="og:description" content="Leave the cabin. Light five lanterns out in the fog. Three things are out there, and each has its own rule.">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="SceneXP">
     <meta property="og:url" content="https://www.scenexp.com/nightmare/">
@@ -47,14 +47,14 @@
     <meta property="og:image:type" content="image/jpeg">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
-    <meta property="og:image:alt" content="Bare woods at night. A flashlight beam reaches out between the trunks toward a small lit lantern, where a pale figure with long wet hair stands very still.">
+    <meta property="og:image:alt" content="Thick fog in the woods at night. One small lantern glows through it, with the black shape of a person standing in front of the light.">
 
     <!-- Twitter / X -->
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="The Tree Line">
-    <meta name="twitter:description" content="Leave the campfire. Light five lanterns in the dark woods. Three things are out there, and each has its own rule.">
+    <meta name="twitter:description" content="Leave the cabin. Light five lanterns out in the fog. Three things are out there, and each has its own rule.">
     <meta name="twitter:image" content="https://www.scenexp.com/nightmare/assets/og-nightmare.jpg?v=1">
-    <meta name="twitter:image:alt" content="Bare woods at night. A flashlight beam reaches out between the trunks toward a small lit lantern, where a pale figure with long wet hair stands very still.">
+    <meta name="twitter:image:alt" content="Thick fog in the woods at night. One small lantern glows through it, with the black shape of a person standing in front of the light.">
 
     <!-- Structured data: site identity for search engines.
          JSON-LD is a data block (not executed), so it is allowed under the CSP. -->
@@ -65,7 +65,7 @@
       "@id": "https://www.scenexp.com/nightmare/#webpage",
       "url": "https://www.scenexp.com/nightmare/",
       "name": "The Tree Line",
-      "description": "A 3D horror game in the browser. The visitor leaves a campfire with a flashlight, lights five lanterns out in the woods, and comes back. Three figures are out there, and each has its own rule.",
+      "description": "A 3D horror game in the browser. The visitor leaves a log cabin with a flashlight, lights five lanterns out in the foggy woods, and runs back to its door. Three figures are out there, and each has its own rule.",
       "inLanguage": "en-US",
       "isPartOf": {
         "@type": "WebSite",
@@ -112,6 +112,7 @@
     <link rel="modulepreload" href="js/watcherview.min.js">
     <link rel="modulepreload" href="js/fireview.min.js">
     <link rel="modulepreload" href="js/campview.min.js">
+    <link rel="modulepreload" href="js/cabinview.min.js">
     <link rel="modulepreload" href="js/emberview.min.js">
     <link rel="modulepreload" href="js/airview.min.js">
     <link rel="modulepreload" href="js/look.min.js">
@@ -144,11 +145,14 @@
     <link rel="modulepreload" href="../shared/js/recorder-1.0.0.min.js">
     <link rel="modulepreload" href="../shared/js/sharefile-1.0.0.min.js">
     <link rel="modulepreload" href="js/postcard.min.js">
+    <link rel="modulepreload" href="js/cabin.min.js">
     <link rel="modulepreload" href="../shared/js/resolution-1.0.0.min.js">
     <link rel="modulepreload" href="js/horizonview.min.js">
+    <link rel="modulepreload" href="js/fog.min.js">
     <link rel="modulepreload" href="js/camp.min.js">
     <link rel="modulepreload" href="js/bark.min.js">
     <link rel="modulepreload" href="js/understory.min.js">
+    <link rel="modulepreload" href="js/cabinshape.min.js">
     <link rel="modulepreload" href="js/embers.min.js">
     <link rel="modulepreload" href="js/air.min.js">
     <link rel="modulepreload" href="js/walk.min.js">
@@ -177,12 +181,14 @@
     <link rel="modulepreload" href="js/stir.min.js">
     <link rel="modulepreload" href="js/trip.min.js">
     <link rel="modulepreload" href="js/feint.min.js">
+    <link rel="modulepreload" href="js/crossing.min.js">
     <link rel="modulepreload" href="js/strangerview.min.js">
     <link rel="modulepreload" href="js/walkmaker.min.js">
     <link rel="modulepreload" href="js/trailcam.min.js">
     <link rel="modulepreload" href="js/reel.min.js">
     <link rel="modulepreload" href="js/voicebox.min.js">
     <link rel="modulepreload" href="js/weathervoices.min.js">
+    <link rel="modulepreload" href="js/cabinvoices.min.js">
     <link rel="modulepreload" href="js/stranger.min.js">
     <link rel="modulepreload" href="js/walkfigures.min.js">
     <!-- END generated modulepreload -->
@@ -205,8 +211,8 @@
         <div class="noscript-fallback">
             <h1>The Tree Line</h1>
             <p>This is a 3D game, and it needs JavaScript to run. You leave a
-                small campfire in deep woods at night with a flashlight, light
-                five lanterns out among the trees, and find your way back.
+                small log cabin in deep woods at night with a flashlight,
+                light five lanterns out in the fog, and find your way back.
                 Three things are out there, and each has its own rule. It is
                 meant to be frightening.</p>
             <p>SceneXP is a home for 3D experiences that run right in your
@@ -232,12 +238,12 @@
     </div>
 
     <!-- The live page's heading. Screen-reader only: the card carries the
-         visible title and is put away once the visitor looks at the camp,
+         visible title and is put away once the visitor begins,
          so without this one a visitor navigating by heading would then find
          nothing. -->
     <h1 class="sr-only">The Tree Line</h1>
 
-    <canvas id="game-canvas" role="img" aria-label="A small campfire in a clearing at night, with bare trees all around it"></canvas>
+    <canvas id="game-canvas" role="img" aria-label="The open door of a small log cabin at night, with thick fog and bare trees outside"></canvas>
 
     <!-- THE PICTURE GONE TO BLACK, when a night is lost (js/main.js). Over
          the view and under the cards, and never in the way of a touch. -->
@@ -607,7 +613,7 @@
     <div id="walk-help-card" class="nm-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="walk-help-title" aria-describedby="walk-help-words">
         <div class="nm-card nm-long">
             <h2 id="walk-help-title" class="nm-title">How to play</h2>
-            <p id="walk-help-words" class="nm-premise">Light all five lanterns, then walk back to your fire.</p>
+            <p id="walk-help-words" class="nm-premise">Light all five lanterns, then get back to the cabin.</p>
             <h3 class="nm-sub">Who is out there</h3>
             <ul class="nm-how">
                 <li><strong>The one with wet hair</strong> moves only in the dark. Keep your light on her and she cannot move. If you hear breathing, turn around.</li>
@@ -619,6 +625,7 @@
                 <li><strong>One at a time.</strong> A small light shows you the next one. Stand close, face it, and hold to light it.</li>
                 <li><strong>If one of them reaches you,</strong> you go on from the last lantern you lit.</li>
                 <li><strong>Listen.</strong> Stop walking now and then. Your own footsteps cover theirs.</li>
+                <li><strong>The way back.</strong> When your flashlight dies, run straight for the light in the cabin's doorway. Do not stop, and do not look back.</li>
                 <li><strong>Stay on this page.</strong> To leave it is to look away, and the one with wet hair moves in the dark.</li>
             </ul>
             <h3 class="nm-sub">Controls</h3>

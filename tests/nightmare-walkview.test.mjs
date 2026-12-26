@@ -14,14 +14,13 @@ const K = await import('../www/nightmare/js/walk.js');
 const { buildWoods } = await import('../www/nightmare/js/woods.js');
 const { buildScene, aimCamera } = await import('../www/nightmare/js/stage.js');
 const { createWoodsView } = await import('../www/nightmare/js/woodsview.js');
-const { createCampView } = await import('../www/nightmare/js/campview.js');
+const { createCabinView } = await import('../www/nightmare/js/cabinview.js');
 const { createFireView } = await import('../www/nightmare/js/fireview.js');
 const { createEmberView } = await import('../www/nightmare/js/emberview.js');
-const { createAirView } = await import('../www/nightmare/js/airview.js');
 const { createWalkView } = await import('../www/nightmare/js/walkview.js');
 const { createTreeCull } = await import('../www/nightmare/js/walktrees.js');
 const { createFingers } = await import('../www/nightmare/js/fingers.js');
-const { createWalkAir, nearCamp } = await import('../www/nightmare/js/walkair.js');
+const { createWalkAir } = await import('../www/nightmare/js/walkair.js');
 const { createStormView } = await import('../www/nightmare/js/stormview.js');
 const { NIGHTMARE_LIGHTNING } = await import('../www/nightmare/js/config.js');
 const { createMaker } = await import('../www/nightmare/js/walkmaker.js');
@@ -67,11 +66,12 @@ function viewIn(scene, which) {
     return view;
 }
 /** A walk with some of them standing about: `[who, gap, off the view]`. */
-function staged(list, { from = 1, share = 0.5, turn = 0, trip = K.firstTrip(W) } = {}) {
+function staged(list, { from = 1, share = 0.5, at = null, turn = 0, trip = K.firstTrip(W) } = {}) {
     const walk = K.createWalk(woods, C, { from, trip });
     const a = from ? walk.lanterns[from - 1] : W.start;
     const g = walk.goal;
     Object.assign(walk.me, { x: a.x + (g.x - a.x) * share, z: a.z + (g.z - a.z) * share, yaw: Math.atan2(g.x - a.x, a.z - g.z) + turn });
+    if (at) Object.assign(walk.me, { x: at.x, z: at.z });
     for (const [who, gap, off = 0] of list) {
         const way = walk.me.yaw + off;
         K.stand(walk, walk.figures[who], { x: walk.me.x + Math.sin(way) * gap, z: walk.me.z - Math.cos(way) * gap }, 'coming');
@@ -283,7 +283,7 @@ describe('only the trees that can be seen', () => {
     test('NOT ONE IS MISSING from the picture, whichever way they look, and those behind are not drawn', () => {
         const { built, view } = scene();
         const all = view.trees.map((mesh) => ({ mesh, trunks: mesh.userData.trunks, was: mesh.instanceMatrix.array.slice() }));
-        const cull = createTreeCull(view);
+        const cull = createTreeCull(view, { fog: C.night.fog });
         const { camera } = built;
         const total = all.reduce((sum, { trunks }) => sum + trunks.length, 0);
         let missing = 0;
@@ -298,7 +298,8 @@ describe('only the trees that can be seen', () => {
                 const has = new Set();
                 for (let i = 0; i < mesh.count; i++) has.add(mesh.instanceMatrix.array.slice(i * 16, i * 16 + 16).join());
                 trunks.forEach((trunk, i) => {
-                    if (flat(trunk, at) > 60) return;
+                    // (AND THOSE THE FOG HAS ALL OF ARE NOT DRAWN AT ALL.)
+                    if (flat(trunk, at) > C.night.fog.far) return;
                     const inPicture = [0, 1.5, 4, 8].some((y) => {
                         const p = new THREE.Vector3(trunk.x, y, trunk.z).project(camera);
                         return Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && p.z < 1;
@@ -308,12 +309,12 @@ describe('only the trees that can be seen', () => {
             }
         }
         expect(missing).toBe(0);
-        expect(most).toBeLessThan(total * 0.6);
+        expect(most).toBeLessThan(total * 0.12);
     }, 60000);
 
     test('SEEN FROM A TREE, it is the visitor\'s beam that casts them, wherever that is (`bearer`)', () => {
         const { built, view } = scene();
-        const cull = createTreeCull(view);
+        const cull = createTreeCull(view, { fog: C.night.fog });
         const facing = { yaw: 4, pitch: 0 };
         const own = cull.update(spots[1], facing, built.camera);
         expect(cull.update(spots[1], facing, built.camera, { ...spots[1], yaw: 4 })).toEqual(own);
@@ -327,14 +328,18 @@ describe('only the trees that can be seen', () => {
 
     test('and only those in the beam are asked for a shadow', () => {
         const { built, view } = scene();
-        const cull = createTreeCull(view);
+        const cull = createTreeCull(view, { fog: C.night.fog });
         const { drawn, lit } = cull.update(spots[1], { yaw: 4, pitch: 0 }, built.camera);
         expect(lit).toBeGreaterThan(0);
-        expect(lit).toBeLessThan(drawn / 2);
-        const mesh = view.trees.find((one) => one.count > 0);
-        const count = mesh.count;
+        // (There are so few in the fog that most of them are in the beam.)
+        expect(lit).toBeLessThan(drawn);
+        // (Of all the kinds of them together: one kind may be in it altogether.)
+        const some = view.trees.filter((one) => one.count > 0);
+        const [mesh] = some;
+        const { count } = mesh;
+        const casts = some.reduce((sum, one) => { one.onBeforeShadow(); const n = one.count; one.onAfterShadow(); return sum + n; }, 0);
+        expect(casts).toBe(lit);
         mesh.onBeforeShadow();
-        expect(mesh.count).toBeLessThan(count);
         mesh.onAfterShadow();
         expect(mesh.count).toBe(count);
         // Everything drawn in the beam is at the front of the list.
@@ -343,41 +348,14 @@ describe('only the trees that can be seen', () => {
     });
 });
 
-test('FROM A LONG WAY OFF THE CAMP THROWS NO SHADOW IN A FLASHLIGHT, and there is less of it (2026-12-26), which is what pays for the smile up close: near it, it does', () => {
-    const [things, pile] = [{ castShadow: true }, { castShadow: true }];
-    const air = { group: { visible: true }, leaves: { mesh: { visible: true } } };
-    const at = (off) => ({ x: C.fire.at.x + off, z: C.fire.at.z });
-    const casts = [things, pile];
-    expect(nearCamp(air, at(26), C, { casts })).toBe(false);
-    expect([things.castShadow, pile.castShadow, air.group.visible]).toEqual([false, false, false]);
-    expect(nearCamp(air, at(12), C, { casts })).toBe(true);
-    expect([things.castShadow, pile.castShadow, air.group.visible]).toEqual([true, true, true]);
-    // SEEN FROM A TREE it is still the visitor's flashlight that throws it.
-    expect(nearCamp(air, at(26), C, { casts, from: at(12) })).toBe(false);
-    expect([things.castShadow, air.group.visible]).toEqual([true, false]);
-    // The leaves by the seat go too, and of the coals the hot ones stay.
-    const fire = createFireView(new THREE.Scene(), C);
-    const litter = { visible: true };
-    const drawn = () => Math.min(fire.coals.geometry.drawRange.count, fire.coals.geometry.attributes.position.count);
-    const all = fire.coals.geometry.attributes.position.count;
-    nearCamp(air, at(26), C, { litter, coals: fire.coals });
-    expect(litter.visible).toBe(false);
-    expect(drawn()).toBe(all / 2);
-    // (A coal is a whole number of these, and so none is cut in two.)
-    expect((all / 2) % (all / C.fire.coals.count)).toBe(0);
-    nearCamp(air, at(12), C, { litter, coals: fire.coals });
-    expect([litter.visible, drawn()]).toEqual([true, all]);
-});
-
-test('A PHONE CAN DRAW IT, with two of them close, or all three at their heels: 60 draws and 100,000 triangles, as the game has', () => {
+test('A PHONE CAN DRAW IT, with two of them close, or all three at their heels: 60 draws and 100,000 triangles, as the game has, OUT IN THE FOG AND IN THE CABIN', () => {
     const built = buildScene(C, { aspect: 9 / 19.5, mobile: true });
     const woodsView = createWoodsView(built.scene, C, woods, { mobile: true });
-    const air = createAirView(built.scene, C, { mobile: true, woods });
     const fire = createFireView(built.scene, C);
-    createEmberView(built.scene, C, { mobile: true });
-    const campView = createCampView(built.scene, C, woods, { mobile: true });
+    const embers = createEmberView(built.scene, C, { mobile: true });
+    const cabinView = createCabinView(built.scene, C);
     const view = viewIn(built.scene);
-    const cull = createTreeCull(woodsView, { mobile: true });
+    const cull = createTreeCull(woodsView, { mobile: true, fog: C.night.fog });
     const fingers = createFingers(built.torch, W.hand);
     const weather = createWalkAir(built.scene, C, W, { mobile: true });
     const storm = createStormView(built.scene, built.camera, C, NIGHTMARE_LIGHTNING);
@@ -394,28 +372,31 @@ test('A PHONE CAN DRAW IT, with two of them close, or all three at their heels: 
     // the one that is lighter to draw), and on any route there is (trip.js).
     // These are the ones with the most to draw of all those on the list.
     const pair = (one, two) => [[one, 4, 0.12], [two, 9, -0.15]];
-    const route = (hand, turn) => {
-        expect(hand > 0 ? W.trip.right : W.trip.left).toContain(turn);
-        return { ...K.firstTrip(W), places: W.lantern.places.map(([degrees, out]) => [hand * (degrees + turn), out]) };
-    };
-    const [tight, wide, back] = [route(1, 24), route(1, 30), route(-1, -84)];
+    const route = (hand, way) => ({ ...K.firstTrip(W), hand, way, places: (hand > 0 ? W.trip.right : W.trip.left)[way] });
+    const [tight, wide, back] = [route(1, 5), route(1, 8), route(-1, 2)];
     const stagings = [
         ...[2, 4].flatMap((from) => [pair('her', 'smile'), pair('smile', 'her'), pair('blind', 'her')].map((list) => ({ from, shares: [0.1, 0.5, 0.9], list, on: true }))),
         { from: 4, shares: [0.3, 0.6], list: pair('smile', 'her'), on: true, sky: { rain: 1, gust: 1, flash: 1 }, trip: tight },
         { from: 4, shares: [0.6, 0.9], list: pair('her', 'smile'), on: true, sky: { rain: 1, gust: 1, flash: 1 }, trip: wide },
         { from: 3, shares: [0.05, 0.3], list: pair('her', 'smile'), on: true, sky: { rain: 1, gust: 1, flash: 1 }, trip: back },
         { from: 3, shares: [0.05, 0.3], list: pair('smile', 'blind'), on: true, trip: back },
-        // THE RUN, and somebody looking back at all three with no light. And
-        // the two of them at the edge of the firelight, with one.
-        { from: 5, shares: [0.65, 0.75, 0.85], list: [['her', 2.6, 0.05], ['smile', 3.2, 0.3], ['blind', 3, -0.25]], on: false },
-        { from: 5, shares: [0.9], list: [['her', 2.9, -0.4], ['smile', 2.9, 0.4]], on: true },
+        // THE RUN, and somebody looking back at all three with no light, as far
+        // as the doorstep of the cabin.
+        { from: 5, shares: [0.5, 0.75, 0.9, 0.97], list: [['her', 2.6, 0.05], ['smile', 3.2, 0.3], ['blind', 3, -0.25]], on: false },
+        // IN THE CABIN: the two of them outside of the door with the
+        // flashlight on them, and the one behind them, with the fire.
+        { from: 5, at: W.end.stands, list: [['her', 4.6, 0.16], ['smile', 4.8, -0.16]], on: true, door: 1 },
+        { from: 5, at: W.end.stands, list: [['blind', 1.6, 0]], on: true, door: 0 },
+        // And as they wake there, and go out of it with her in front of them.
+        { from: 0, shares: [0, 0.1, 0.25], list: [['her', 5, 0.1]], on: true, door: 1 },
         // HER HAND OVER THE LIGHT, and the mist it falls on, with her behind.
         { from: 2, shares: [0.2, 0.3, 0.4], list: [['her', W.hand.back, Math.PI]], on: true, cover: 0.5 },
         // THE STORM, with the two of them and all of its rain and leaves.
         { from: 4, shares: [0.3, 0.6], list: pair('blind', 'her'), on: true, sky: { rain: 1, gust: 1, flash: 1 } }
     ];
-    for (const { from, shares, list, on, cover = 0, sky = {}, trip } of stagings) for (const share of shares) for (let turn = 0; turn < 6.2; turn += 0.52) {
-        const walk = staged(list, { from, share, turn, ...(trip ? { trip } : {}) });
+    for (const { from, shares = [0], at = null, list, on, cover = 0, sky = {}, trip, door = 1 } of stagings) for (const share of shares) for (let turn = 0; turn < 6.2; turn += 0.52) {
+        const walk = staged(list, { from, share, at, turn, ...(trip ? { trip } : {}) });
+        walk.door = door;
         built.setTorch(on);
         fingers.show(cover);
         expect(torch.shadow.autoUpdate).toBe(on);
@@ -427,13 +408,17 @@ test('A PHONE CAN DRAW IT, with two of them close, or all three at their heels: 
         // (It is raining, so there is no moon and no stars, and that is what
         // the rain is drawn with.)
         built.setCloud(walk.sky.cloud);
-        nearCamp(air, eye, C, { casts: [campView.camp, woodsView.woodpile], litter: campView.litter, coals: fire.coals });
-        // (A stroke, where there is one, in the middle of the picture.)
+        // (As walkplay.js has it: the fire is not drawn from where the cabin is
+        // not.)
+        const near = cabinView.update(eye, { open: door, shimmer: 1 });
+        fire.group.visible = near;
+        embers.points.visible = near;
+        // (A stroke, where there is one, which is only the fog gone white.)
         storm.reset();
         if (sky.flash) storm.hold(C.lightning.attackSeconds, { bearing: walk.me.yaw, side: 1 });
         storm.sync(0);
-        if (storm.bolt) storm.bolt.position.set(eye.x, 0, eye.z);
-        if (sky.flash) expect(storm.bolt.visible).toBe(true);
+        // (There is no sky for there to be a bolt in. walkplay.js puts it out.)
+        if (storm.bolt) storm.bolt.visible = false;
         aimCamera(camera, walk.me.yaw, 0);
         camera.position.set(walk.me.x, W.eye, walk.me.z);
         cull.update(walk.me, walk.me, camera);

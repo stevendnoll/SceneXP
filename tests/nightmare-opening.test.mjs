@@ -8,6 +8,7 @@
 const { NIGHTMARE_CONFIG } = await import('../www/nightmare/js/config.js');
 const K = await import('../www/nightmare/js/walk.js');
 const { buildWoods, standable, blocked } = await import('../www/nightmare/js/woods.js');
+const { inCabin } = await import('../www/nightmare/js/cabin.js');
 
 const C = K.walkRules(NIGHTMARE_CONFIG);
 const W = K.WALK;
@@ -57,7 +58,9 @@ describe('the first ten seconds', () => {
         expect(walk.torch.on).toBe(false);
         for (let t = 0; t < 3 && !walk.torch.on; t += DT) K.stepWalk(walk, { yaw: me.yaw, pitch: 0 }, {}, DT);
         expect(flat(me, her)).toBeCloseTo(O.gap, 1);
-        expect(O.gap).toBeGreaterThan(7.5);
+        // (Not so far that the fog has her.)
+        expect(O.gap).toBeGreaterThan(6.5);
+        expect(O.gap).toBeLessThan(W.sees * 0.6);
         expect(K.asideOf(walk, her)).toBeLessThan(2 * DEG);
         expect(K.asideOf(walk, lantern)).toBeLessThan(25 * DEG);
         expect(lantern.glow).toBe(1);
@@ -232,8 +235,13 @@ describe('the first ten seconds', () => {
 
 describe('THE PAGE LEFT IS THE FLASHLIGHT OFF', () => {
     /** So far along a leg, walking to the next lantern. */
-    function along(from, seconds, seed = 2) {
+    function along(from, seconds, seed = 2, on = 0) {
         const walk = K.createWalk(woods, C, { seed, from });
+        // (Whoever goes by in front of the first lantern has been.)
+        walk.crossed = true;
+        // (`on` so many meters already, out of the light of the last lantern.)
+        const way = toward(walk.me, walk.goal);
+        Object.assign(walk.me, { x: walk.me.x + Math.sin(way) * on, z: walk.me.z - Math.cos(way) * on });
         for (let t = 0; t < seconds && walk.phase === 'walking'; t += DT) K.stepWalk(walk, { yaw: toward(walk.me, walk.goal), pitch: 0 }, { forward: 1 }, DT);
         return walk;
     }
@@ -255,7 +263,9 @@ describe('THE PAGE LEFT IS THE FLASHLIGHT OFF', () => {
     }
 
     test('she is right in front of them when they come back, lit, and has not caught them', () => {
-        const walk = along(0, 0.2);
+        // (On a stretch she is still to come on, and out of the cabin.)
+        const walk = along(0, 0, 2, 11);
+        expect(walk.due.map(({ who }) => who)).toContain('her');
         expect(K.isThere(walk.her)).toBe(false);
         expect(K.lookAway(walk)).toBe(true);
         const { her } = walk.figures;
@@ -268,11 +278,18 @@ describe('THE PAGE LEFT IS THE FLASHLIGHT OFF', () => {
         // NEVER TWICE FOR ONE LEG: she was to come, and she has.
         expect(walk.due).toEqual([]);
         expect(walk.visit).toBe(false);
+        // LEFT FROM IN THE CABIN, she is out in the light from the door, and not
+        // in the room with them.
+        const home = along(0, 0);
+        expect(K.lookAway(home)).toBe(true);
+        expect(inCabin(home.her.x, home.her.z, woods.cabin, 0.5)).toBe(false);
+        expect(K.isLit(home, home.her)).toBe(true);
+        expect(K.gapOf(home)).toBeLessThan(5);
     });
 
     test('AND WHOEVER THEN DOES THE RIGHT THING LIVES: she cries out, the light fails, she is behind them, and they turn', () => {
         for (const seed of [1, 2, 3, 4]) {
-            const walk = along(0, 1, seed);
+            const walk = along(0, 0, seed, 11);
             K.lookAway(walk);
             const types = goesOn(walk, 14).map((e) => e.type);
             expect(types[0]).toBe('found');

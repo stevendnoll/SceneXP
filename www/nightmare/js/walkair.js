@@ -10,10 +10,9 @@
  *
  * WHAT HAS NO LIGHT ON IT IS NOT DRAWN AT ALL (airview.js). The rain and the
  * mist are added to the picture, as bright as the flashlight, a lantern or
- * the lightning makes them where they are. So THERE IS NO GRAY VEIL over the
- * dark, which is what a fog would have been: the black is as black, and what
- * stands in it is as plain, down to its waist. The leaves and the prints are
- * real surfaces under the real lights.
+ * the lightning makes them where they are. (THE FOG IS ANOTHER THING, fog.js,
+ * and is over everything here.) The leaves and the prints are real surfaces
+ * under the real lights. None of it is under the cabin's roof.
  *
  * SIX DRAWS AT THE MOST, and never all of them together.
  *
@@ -25,6 +24,7 @@ import { leafGeometry } from './campview.min.js';
 import { discPixels, DISC_SIDE } from './airview.min.js';
 import { seeded } from './woods.min.js';
 import { aimDirection, torchPlace } from './light.min.js';
+import { inCabin } from './cabin.min.js';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const smooth = (low, high, v) => { const t = clamp01((v - low) / (high - low)); return t * t * (3 - 2 * t); };
@@ -48,7 +48,7 @@ const wrap = (v, middle, size) => middle + ((((v - middle) % size) + size * 1.5)
 export const AIR = Object.freeze({
     leaves: { count: 300, mobile: 130, box: 12, lift: [0.25, 2.4], size: [0.07, 0.15], clear: 0.5 },
     rain: { count: 1300, mobile: 560, box: 10, height: 5, fall: 9.5, long: 0.42, slant: 0.12, glow: 0.5, near: 0.7, splashes: 170, splashesMobile: 80 },
-    mist: { rows: 11, across: 42, mobileRows: 6, mobileAcross: 26, from: 2.3, to: 15, wide: 1.05, heights: [[0, 0], [0.24, 0.85], [0.55, 1], [0.92, 0.5], [1.4, 0]], glow: 0.3, flash: 0.4, drift: 0.32 }
+    mist: { rows: 11, across: 42, mobileRows: 6, mobileAcross: 26, from: 2.3, to: 15, wide: 1.05, heights: [[0, 0], [0.24, 0.85], [0.55, 1], [0.92, 0.5], [1.4, 0]], glow: 0.13, flash: 0.2, drift: 0.32 }
 });
 
 /** The flashlight as a cone of light, for whatever is added to the picture:
@@ -97,7 +97,7 @@ function buildLeaves(config, mobile) {
     spots.forEach((leaf, i) => mesh.setColorAt(i, tint.set(V.colors[Math.floor(random() * V.colors.length)])));
     const stand = new THREE.Object3D();
     const [ax, az] = [Math.sin(toward), -Math.cos(toward)];
-    function update(sky, eye, still) {
+    function update(sky, eye, still, cabin) {
         const some = Math.round(count * clamp01(sky.leaves));
         mesh.visible = some > 0;
         if (!some) return;
@@ -113,7 +113,8 @@ function buildLeaves(config, mobile) {
             // that stops.)
             const hop = 0.35 + 0.65 * Math.abs(Math.sin(gone * 0.55 + leaf.spin));
             const y = V.lies + leaf.lift * Math.min(1, blow * 1.25) * hop;
-            const near = Math.hypot(x - eye.x, y - eye.y, z - eye.z) < L.clear;
+            // (None blow in, nor onto the lens.)
+            const near = Math.hypot(x - eye.x, y - eye.y, z - eye.z) < L.clear || inCabin(x, z, cabin, 0.1);
             const tumble = Math.min(1, blow * 2.5);
             stand.position.set(x, y, z);
             stand.rotation.set(-Math.PI / 2 + tumble * Math.sin(gone * 3.1 + leaf.spin) * 1.4, tumble * Math.cos(gone * 2.3 + leaf.spin) * 1.1, leaf.spin + gone * 1.9);
@@ -170,6 +171,8 @@ function buildRain(config, mobile) {
         points.visible = some > 0;
         if (!some) return;
         const cone = coneOf(world);
+        // (NOT UNDER THE ROOF, nor where it comes out past the walls.)
+        const { cabin } = world.woods || {};
         for (let i = 0; i < some; i++) {
             const [a, b, phase] = spots[i];
             const x = wrap(a, eye.x, R.box);
@@ -180,7 +183,7 @@ function buildRain(config, mobile) {
             streaks.position.set([x, top, z, x + sx, low, z + sz], i * 6);
             const off = Math.hypot(x - eye.x, top - eye.y, z - eye.z);
             // (A streak at the lens would be a bar across the picture.)
-            const k = R.glow * smooth(R.near, R.near + 0.8, off) * (1 - smooth(3.5, R.box / 2, off));
+            const k = inCabin(x, z, cabin, 0.35) ? 0 : R.glow * smooth(R.near, R.near + 0.8, off) * (1 - smooth(3.5, R.box / 2, off));
             const beam = cone && k > 0 ? cone(x, (top + low) / 2, z) : 0;
             paint(streaks.color, i * 6, beam, sky.flash * 0.5, k * 0.3);
             paint(streaks.color, i * 6 + 3, beam, sky.flash * 0.5, k);
@@ -195,7 +198,7 @@ function buildRain(config, mobile) {
             const x = wrap((u - Math.floor(u)) * R.box, eye.x, R.box);
             const z = wrap((v - Math.floor(v)) * R.box, eye.z, R.box);
             splash.position.set([x, 0.03 + (turn - n) * 0.05, z], i * 3);
-            const k = sky.rain * (1 - (turn - n)) * (1 - smooth(4, R.box / 2, Math.hypot(x - eye.x, z - eye.z)));
+            const k = inCabin(x, z, cabin, 0.35) ? 0 : sky.rain * (1 - (turn - n)) * (1 - smooth(4, R.box / 2, Math.hypot(x - eye.x, z - eye.z)));
             paint(splash.color, i * 3, cone ? cone(x, 0.03, z) : 0, sky.flash * 0.6, k * 0.55);
         }
         for (const { geometry } of [streaks, splash]) for (const name of ['position', 'color']) geometry.attributes[name].needsUpdate = true;
@@ -230,7 +233,7 @@ export function partedAt(x, z, wakes, clock, lasts) {
     return left;
 }
 
-/** WHERE THE BARE FEET WENT IT HAS NOT CLOSED: a way through it to the fire,
+/** WHERE THE BARE FEET WENT IT HAS NOT CLOSED: a way through it to the cabin,
  *  with the prints in it to be seen. */
 export function troddenAt(x, z, feet) {
     let near = 9;
@@ -284,13 +287,15 @@ function buildMist(config, mobile) {
         const flash = sky.flash * M.flash;
         // (Whole banks of it go by, the way the wind is going.)
         const feet = world.prints ? world.prints.list : null;
+        const { cabin } = world.woods || {};
         const wakes = sky.wakes.filter((one) => Math.hypot(one.x - me.x, one.z - me.z) < M.to + 2);
         for (let r = 0; r < rows; r++) for (let c = 0; c < across; c++) {
             const { off, edge } = offs[r];
             const { aside, edge: rim } = asides[c];
             const x = me.x + Math.sin(me.yaw + aside) * off;
             const z = me.z - Math.cos(me.yaw + aside) * off;
-            const thick = mistAt(x - drift.x * t, z - drift.z * t, t);
+            // (It does not come in.)
+            const thick = inCabin(x, z, cabin, 0.2) ? 0 : mistAt(x - drift.x * t, z - drift.z * t, t);
             const k = M.glow / rows * 1.6 * sky.mist * edge * rim * thick * partedAt(x, z, wakes, sky.clock, W.sky.wake.lasts) * (feet ? troddenAt(x, z, feet) : 1);
             // (It stands higher where there is more of it.)
             const high = 0.35 + 1.05 * thick;
@@ -345,8 +350,8 @@ export function footShape() {
 /** Water standing in them, which is what there is to see: the leaves are as
  *  dark as anything pressed into them would be. It is as bright as this in a
  *  light, and `dark` of that out of one: under the moon alone they were blue,
- *  and shone. */
-const FEET = { long: 0.36, high: 0.016, color: [2.1, 2.35, 2.55], opacity: 0.6, dark: 0.07 };
+ *  and shone. None is drawn past `sees`, where the fog has them (fog.js). */
+const FEET = { long: 0.36, high: 0.016, color: [2.1, 2.35, 2.55], opacity: 0.6, dark: 0.07, sees: 11 };
 
 function buildPrints(most) {
     const geometry = new THREE.BufferGeometry();
@@ -366,62 +371,29 @@ function buildPrints(most) {
     mesh.visible = false;
     const stand = new THREE.Object3D();
     const tint = new THREE.Color();
-    let drawn = null;
-    function light(world, list) {
+    /** (ONLY THOSE NEAR ENOUGH TO BE SEEN IN THE FOG. There are sixty of them,
+     *  and nearly all of them were drawn for nobody.) */
+    function update(world, eye) {
+        const list = world.prints ? world.prints.list.slice(0, most).filter(({ x, z }) => Math.hypot(x - eye.x, z - eye.z) < FEET.sees) : [];
+        mesh.count = list.length;
+        mesh.visible = list.length > 0;
+        if (!mesh.visible) return;
         const cone = coneOf(world);
         const lamps = lampsNear(world, 20);
-        list.slice(0, most).forEach(({ x, z }, i) => {
+        list.forEach(({ x, z, yaw, side }, i) => {
             const warm = lamps.reduce((sum, one) => sum + one.level * (1 - smooth(1, 6, Math.hypot(one.x - x, one.z - z))), 0);
             const lit = clamp01((cone ? cone(x, 0, z) : 0) + warm + world.sky.flash);
             mesh.setColorAt(i, tint.setScalar(FEET.dark + (1 - FEET.dark) * lit));
-        });
-        mesh.instanceColor.needsUpdate = true;
-    }
-    function update(world) {
-        const list = world.prints ? world.prints.list : null;
-        const some = Boolean(list && list.length);
-        mesh.visible = some;
-        if (!some) return;
-        light(world, list);
-        if (list === drawn) return;
-        drawn = list;
-        mesh.count = Math.min(most, list.length);
-        list.slice(0, most).forEach(({ x, z, yaw, side }, i) => {
             stand.position.set(x, FEET.high, z);
             stand.rotation.set(0, -yaw, 0);
             stand.scale.set(FEET.long * side, 1, FEET.long);
             stand.updateMatrix();
             mesh.setMatrixAt(i, stand.matrix);
         });
+        mesh.instanceColor.needsUpdate = true;
         mesh.instanceMatrix.needsUpdate = true;
     }
     return { mesh, update };
-}
-
-/** How near the fire the dust, the moths and the leaves round it are drawn, in
- *  meters. (They are within nine of it, and a leaf seen from here is under a
- *  pixel.) */
-const CAMP_AIR = 20;
-/** How many corners there are to a coal (camp.js `coalShape`). */
-const COAL = 168;
-/** The campfire's own air (airview.js), only for whoever is near enough to see
- *  any. IT IS THREE DRAWS, which out in the trees are the weather's. Nor from
- *  further than that does a flashlight (at `from`) ask the camp's own things,
- *  `casts`, for a shadow: it would fall behind them, on ground the fire has
- *  lit. The fallen leaves by the seat (`litter`) go as the air does, and the
- *  outer half of the `coals`, a pixel or two each from there. Returns
- *  whether the air is drawn. */
-export function nearCamp(air, eye, C, { casts = [], from = eye, litter = null, coals = null } = {}) {
-    const within = (at) => Math.hypot(at.x - C.fire.at.x, at.z - C.fire.at.z) < CAMP_AIR;
-    const near = within(eye);
-    for (const mesh of casts) mesh.castShadow = within(from);
-    if (litter) litter.visible = near;
-    // (Whole ones. They are in order from the middle out, and the hot ones are
-    // in the middle.)
-    if (coals) coals.geometry.setDrawRange(0, near ? Infinity : Math.floor(coals.geometry.attributes.position.count / 2 / COAL) * COAL);
-    air.group.visible = near;
-    air.leaves.mesh.visible = near;
-    return near;
 }
 
 /**
@@ -438,11 +410,11 @@ export function createWalkAir(scene, config, W, { mobile = false } = {}) {
     return {
         leaves: leaves.mesh, rain: rain.lines, splashes: rain.points, mist: mist.mesh, prints: prints.mesh,
         update(world, { eye, still = false }) {
-            leaves.update(world.sky, eye, still);
+            leaves.update(world.sky, eye, still, (world.woods || {}).cabin);
             // (Rain and mist are round the visitor, whoever is looking on.)
             rain.update(world, { x: world.me.x, y: world.C.seat.eyeHeight, z: world.me.z }, still);
             mist.update(world, still);
-            prints.update(world);
+            prints.update(world, eye);
         }
     };
 }

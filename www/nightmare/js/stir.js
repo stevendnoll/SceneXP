@@ -30,6 +30,7 @@
 
 import { flat, asideOf, lightsOf } from './walkground.min.js';
 import { figureOf, isThere, gapOf, stand } from './walkers.min.js';
+import { inCabin } from './cabin.min.js';
 import { pointAt, standable, blocked } from './woods.min.js';
 import { roomAt, rounds } from './homeward.min.js';
 import { strike } from './walkweather.min.js';
@@ -50,12 +51,13 @@ function isAlone(walk) {
 }
 
 /** Whether something else is being shown them. */
-const isShown = (walk) => Boolean(walk.show || walk.hand || walk.storm || walk.feint || walk.last || walk.falter.left > 0);
+const isShown = (walk) => Boolean(walk.show || walk.hand || walk.storm || walk.feint || walk.cross || walk.last || walk.falter.left > 0);
 
 /** Whether something else has the moment. */
 function isBusy(walk) {
     const { figures: { her, blind }, W: { stir: Q } } = walk;
-    if (isShown(walk) || walk.echo.left !== null) return true;
+    // (Nobody hears anything of the woods from in the cabin, over a fire.)
+    if (isShown(walk) || walk.echo.left !== null || inCabin(walk.me.x, walk.me.z, walk.woods.cabin)) return true;
     if (isThere(blind) && (blind.mind === 'hunt' || gapOf(walk, blind) < Q.clear)) return true;
     return her.mode === 'coming' && gapOf(walk, her) < Q.clear;
 }
@@ -70,7 +72,8 @@ const KINDS = {
             const [one] = Object.values(walk.figures).filter((figure) => figure.who !== 'smile' && isThere(figure) && !figure.lit && gapOf(walk, figure) < Q.carries).sort((a, b) => gapOf(walk, a) - gapOf(walk, b));
             const side = walk.random() < 0.5 ? -1 : 1;
             const at = one || roomAt(walk, me.yaw + side * spread(walk, Q.round), [[0, spread(walk, Q.off)], [0.2, Q.off[0]], [-0.2, Q.off[0]]], 0.1);
-            if (!at) return false;
+            // (Nor by accident is it where somebody is who it is not.)
+            if (!at || (!one && Object.values(walk.figures).some((figure) => isThere(figure) && flat(figure, at) < 1))) return false;
             walk.events.push({ type: 'snap', who: one ? one.who : null, x: at.x, z: at.z, gap: flat(at, me) });
             return true;
         }

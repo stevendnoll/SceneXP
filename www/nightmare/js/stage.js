@@ -74,6 +74,8 @@ import { createResolution } from '../../shared/js/resolution-1.0.0.min.js';
 import { fireIntensity, flareIntensity, swayLocal, focusOf } from './light.min.js';
 import { starSpots, starShare } from './weather.min.js';
 import { createHorizon, SKY_ORDER } from './horizonview.min.js';
+import { fogColor, patchFog } from './fog.min.js';
+import { cabinOf } from './cabin.min.js';
 
 const DEG = Math.PI / 180;
 
@@ -246,7 +248,11 @@ function buildStars(config) {
  * caller sets the same way: main.js `coverFor`).
  */
 export function buildScene(config, { aspect = 16 / 9, mobile = false, shadows = true } = {}) {
-    patchFade(THREE);
+    // IN THE WALK'S FOG (fog.js) there is no sky, and what is far off is the
+    // color of the fog.
+    const G = config.night.fog || null;
+    if (G) patchFog(THREE, config.camp.cabin ? cabinOf(config.camp.cabin) : null, G);
+    else patchFade(THREE);
     const scene = new THREE.Scene();
     const lens = config.lens;
     const N = config.night;
@@ -268,6 +274,11 @@ export function buildScene(config, { aspect = 16 / 9, mobile = false, shadows = 
     stars.points.position.set(0, config.seat.eyeHeight, 0);
     scene.add(stars.points);
     const horizon = createHorizon(scene, config);
+    if (G) {
+        // (The dome is what there is to see where there is nothing.)
+        sky.material.fog = true;
+        horizon.group.visible = false;
+    }
 
     // The flashlight, in the hand.
     const T = config.torch;
@@ -390,6 +401,9 @@ export function buildScene(config, { aspect = 16 / 9, mobile = false, shadows = 
     let skyDrawn = 0;
     // How closed the sky is, 0 to 1, and what the stars were last drawn at.
     let cloud = 0;
+    // What the eye has of the fog, and how much flashlight there is in it.
+    let eyes = 1;
+    let beam = 0;
     let starsDrawn = '';
     const starColor = new THREE.Color(config.weather.stars.color);
 
@@ -411,7 +425,7 @@ export function buildScene(config, { aspect = 16 / 9, mobile = false, shadows = 
         });
         stars.geometry.attributes.color.needsUpdate = true;
         // A sky that is closed is not drawn.
-        stars.points.visible = seen > 0;
+        stars.points.visible = !G && seen > 0;
     }
 
     function applyNight() {
@@ -448,6 +462,13 @@ export function buildScene(config, { aspect = 16 / 9, mobile = false, shadows = 
         const far = filled ? reach : lens.far * 4;
         fade.near = filled ? near : lens.far * 2;
         fade.far = far + (lens.far - far) * Math.min(1, flashing);
+        if (G) {
+            const [r, g, b] = fogColor(eyes * brightness, flashing, G);
+            fade.color.setRGB(Math.min(1, r), Math.min(1, g), Math.min(1, b), THREE.SRGBColorSpace);
+            // (A flashlight is nothing in the lightning.)
+            fade.near = beam * (1 - Math.min(1, flashing));
+            fade.far = G.far;
+        }
         // THE SKY: the night's own, brighter in the last light, and in the
         // morning each corner of the dome on its way to the day's color.
         const gain = brightness * (1 + (D.sky - 1) * last) * (1 + B.skyGain * Math.min(1, flashing));
@@ -582,6 +603,15 @@ export function buildScene(config, { aspect = 16 / 9, mobile = false, shadows = 
         applyNight();
     }
 
+    /** What there is to see of the fog (fog.js `stepEyes`), 0 to 1, and how
+     *  much of the flashlight is in it. */
+    function setFog(level, light = 0) {
+        if (!G || (level === eyes && light === beam)) return;
+        eyes = level;
+        beam = light;
+        applyNight();
+    }
+
     /** How closed the sky is, 0 (every star) to 1 (none). */
     function setCloud(share) {
         const next = Math.max(0, Math.min(1, share));
@@ -606,7 +636,7 @@ export function buildScene(config, { aspect = 16 / 9, mobile = false, shadows = 
     applyNight();
     return {
         scene, camera, fade, sky, stars: stars.points, torch, fire, fill, flare, flash, brands, sun, sunNow, horizon,
-        setFire, setTorch, setBrightness, setFill, setDusk, setMorning, setSway, setBrands, setFlare, setFlash, setCloud, setMoon, blowClouds, carry, setNightEye
+        setFire, setTorch, setBrightness, setFill, setDusk, setMorning, setSway, setBrands, setFlare, setFlash, setCloud, setMoon, blowClouds, carry, setNightEye, setFog
     };
 }
 

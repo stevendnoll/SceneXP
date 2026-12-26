@@ -135,12 +135,17 @@ export function clipNear(corners, near) {
  *                         for it to cast (from a depth map of its own, in
  *                         perspective, `near` meters out)
  *                'sun'    direction (toward the sun)
+ *              Any of them may have a `mask(point)`, 0 to 1, for a light that
+ *              the page's own shader keeps out of somewhere.
  *              Falloff and cone are three.js's own (getDistanceAttenuation
  *              and getSpotAttenuation), so a still is lit as the page is.
  *   ambient    `{ sky, ground }`, a hemisphere's two colors, linear, each
  *              times its intensity.
  *   fade       `{ near, far, eye, color }`: three.js's fog, a smoothstep by
  *              the distance from `eye`, toward `color` (black by default).
+ *              Or `{ at(point) }`, for a fog with rules of its own: it returns
+ *              `[share, color]`, how much of what is at a point it has taken
+ *              and what it is there, 0 to 255 a channel.
  *   instances  true draws every instance of an InstancedMesh where it
  *              stands, in place of the one un-placed copy drawn otherwise.
  *
@@ -483,6 +488,7 @@ export function render(object, camera, w, h, {
                 const shaded = cast.get(L);
                 // (`through` is what a shadow lets by: three's `shadow.intensity`.)
                 if (shaded && shaded(p, n)) reach *= L.through || 0;
+                if (reach > 0 && L.mask) reach *= L.mask(p);
                 if (reach <= 0) continue;
                 const sheen = look ? shineOf(n, toward, look, tri.shine) : 0;
                 for (let ch = 0; ch < 3; ch++) {
@@ -492,7 +498,10 @@ export function render(object, camera, w, h, {
             }
             out = albedo.map((c, ch) => toScreen8(c * e[ch] / Math.PI + wet[ch] + (tri.glow ? tri.glow[ch] : 0)));
         }
-        if (fade && tri.fades) {
+        if (fade && fade.at && tri.fades) {
+            const [k, to] = fade.at(p);
+            out = out.map((c, ch) => (tri.add ? c * (1 - k) : c + (to[ch] - c) * k));
+        } else if (fade && tri.fades) {
             const k = 1 - smoothstep(fade.near, fade.far, Math.hypot(p[0] - fade.eye[0], p[1] - fade.eye[1], p[2] - fade.eye[2]));
             out = out.map((c, ch) => fadeTo[ch] + (c - fadeTo[ch]) * k);
         }
@@ -516,7 +525,9 @@ export function render(object, camera, w, h, {
         const [n0, n1, n2] = tri.normals;
         const [p0, p1, p2] = tri.world;
         walk(tri.screen, W, H, (i, w0, w1, w2) => {
-            const z = w0 * s0[2] + w1 * s1[2] + w2 * s2[2];
+            // (How deep it is, in perspective: taken straight across the screen,
+            // a long triangle near the eye was in front of what it was behind.)
+            const z = lights ? 1 / (w0 / s0[2] + w1 / s1[2] + w2 / s2[2]) : w0 * s0[2] + w1 * s1[2] + w2 * s2[2];
             if (z >= depth[i] || cutAt(tri, w0, w1, w2)) return;
             const n = norm([
                 flip * (w0 * n0[0] + w1 * n1[0] + w2 * n2[0]),
@@ -614,7 +625,7 @@ export function render(object, camera, w, h, {
                 const half = Math.max(0.5, side / 2);
                 let k2 = share;
                 if (fade && cloud.material.fog !== false) {
-                    k2 *= 1 - smoothstep(fade.near, fade.far, Math.hypot(world[0] - fade.eye[0], world[1] - fade.eye[1], world[2] - fade.eye[2]));
+                    k2 *= 1 - (fade.at ? fade.at(world)[0] : smoothstep(fade.near, fade.far, Math.hypot(world[0] - fade.eye[0], world[1] - fade.eye[1], world[2] - fade.eye[2])));
                 }
                 for (let py = Math.floor(sy - half); py <= Math.floor(sy + half - 1e-6); py++) {
                     for (let px = Math.floor(sx - half); px <= Math.floor(sx + half - 1e-6); px++) {

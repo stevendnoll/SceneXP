@@ -70,7 +70,7 @@ function flat(out, a, b, c, normal, color) {
 
 /** One flat triangle, wound so that it faces away from `inside`. One with
  *  no area (a ring drawn to a point) is left out. */
-function face(out, a, b, c, inside, color) {
+export function face(out, a, b, c, inside, color) {
     const n = cross(minus(b, a), minus(c, a));
     if (Math.hypot(n[0], n[1], n[2]) < 1e-9) return;
     const normal = unit(n);
@@ -79,7 +79,7 @@ function face(out, a, b, c, inside, color) {
 }
 
 /** A thin thing seen from both its sides (a flap of cloth). */
-function sheet(out, a, b, c, color) {
+export function sheet(out, a, b, c, color) {
     const normal = unit(cross(minus(b, a), minus(c, a)));
     flat(out, a, b, c, normal, color);
     flat(out, a, c, b, times(normal, -1), color);
@@ -126,7 +126,7 @@ export function stack(out, rings, color, { end = color, heart = null, open = fal
 
 /** A level ring: `sides` corners round (x, y, z), `wide` by `deep` across,
  *  each moved about by up to `rough` of itself. */
-function level(x, y, z, wide, deep, sides, { turn = 0, rough = 0, random = null } = {}) {
+export function level(x, y, z, wide, deep, sides, { turn = 0, rough = 0, random = null } = {}) {
     const ring = [];
     for (let i = 0; i < sides; i++) {
         const a = turn + (i / sides) * Math.PI * 2;
@@ -187,7 +187,7 @@ export function stand(out, made, { x = 0, y = 0, z = 0, turn = 0, lean = 0 }) {
 
 /** Faces that are each a little lighter or darker than the last, as bark,
  *  stone and old cloth are. */
-function worn(color, share, random) {
+export function worn(color, share, random) {
     return () => times(color, 1 + (random() * 2 - 1) * share);
 }
 
@@ -376,7 +376,7 @@ export function mugShape(M) {
 }
 
 /** A ring with its corners cut off: cloth over a full pack. */
-function soft(x, y, z, wide, deep) {
+export function soft(x, y, z, wide, deep) {
     const cut = Math.min(wide, deep) * 0.28;
     const w = wide / 2;
     const d = deep / 2;

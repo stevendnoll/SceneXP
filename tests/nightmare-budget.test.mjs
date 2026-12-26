@@ -132,8 +132,10 @@ describe('what a frame costs', () => {
         const source = await readFile(new URL('../www/nightmare/js/main.js', import.meta.url), 'utf8');
         const made = [...new Set([...source.matchAll(/= (?:[^;\n]*\? )?(create\w+View)\(/g)].map((match) => match[1]))];
         // (The three figures to choose between are fetched and built only for
-        // a local address that asks, `?figure=`: no visitor pays for them.)
-        expect(made.filter((name) => name !== 'createStrangerView').sort()).toEqual(Object.keys(VIEWS).sort());
+        // a local address that asks, `?figure=`: no visitor pays for them. AND
+        // THE CABIN IS THE WALK'S, in place of the camp: it is counted there,
+        // tests/nightmare-walkview.)
+        expect(made.filter((name) => !['createStrangerView', 'createCabinView'].includes(name)).sort()).toEqual(Object.keys(VIEWS).sort());
     });
 
     test('a desktop, at its worst, is inside the budget', () => {

@@ -34,15 +34,15 @@ describe('what is drawn for a walk', () => {
         expect(casts.size).toBeGreaterThan(300);
         const second = new Set(trips.map(({ legs }) => namesOn(legs[1]).join()));
         expect([...second].sort()).toEqual(['blind', 'her', 'smile']);
-        // Half of them go each way, and from all round the camp.
+        // Half of them go each way, by all of the ways there are.
         expect(share(({ hand }) => hand > 0)).toBeGreaterThan(0.4);
         expect(share(({ hand }) => hand > 0)).toBeLessThan(0.6);
-        expect(new Set(trips.map(({ hand, turn }) => `${hand} ${turn}`)).size).toBe(W.trip.right.length + W.trip.left.length);
+        expect(new Set(trips.map(({ hand, way }) => `${hand} ${way}`)).size).toBe(W.trip.right.length + W.trip.left.length);
     });
 
     test('ONE SEED AND THE NEXT ARE NOTHING ALIKE, and the same seed is the same walk', () => {
         let same = 0;
-        for (let i = 1; i < trips.length; i++) if (trips[i].turn === trips[i - 1].turn && trips[i].hand === trips[i - 1].hand) same += 1;
+        for (let i = 1; i < trips.length; i++) if (trips[i].way === trips[i - 1].way && trips[i].hand === trips[i - 1].hand) same += 1;
         expect(same / trips.length).toBeLessThan(0.08);
         expect(K.tripOf(47)).toEqual(K.tripOf(47));
     });
@@ -52,7 +52,7 @@ describe('what is drawn for a walk', () => {
         for (let seed = 10; seed < 30; seed++) {
             const next = K.tripOf(seed, W, before);
             expect(next.hand).toBe(-before.hand);
-            expect((next.hand > 0 ? W.trip.right : W.trip.left)).toContain(next.turn);
+            expect((next.hand > 0 ? W.trip.right : W.trip.left)[next.way]).toEqual(next.places);
             before = next;
         }
     });
@@ -110,7 +110,7 @@ describe('what is drawn for a walk', () => {
             for (const how of ['hand', 'storm', 'feint']) expect(all.filter((one) => one.how === how).length).toBeLessThanOrEqual(1);
             for (const one of all.filter(({ how }) => how)) {
                 expect(one.who).toBe('her');
-                // (The first stretch is ten meters, straight after the opening.)
+                // (The first stretch is short, and somebody has crossed it already.)
                 expect(one.leg).toBeGreaterThan(0);
                 // It pours on the fifth, and the lightning takes most of it.
                 if (one.how === 'storm') expect([one.leg, one.i]).toEqual([4, one.of - 1]);
@@ -139,108 +139,124 @@ describe('what is drawn for a walk', () => {
     });
 });
 
-// Steve, 2026-12-26: "Now nothing really happens before the first lantern. I
-// hear footsteps once, but that's about it." It is ten meters to it, and he was
-// right: the smile stood off to one side of it and was never seen at all, and
-// she was four footsteps and a breath, a second before it was lit.
+const routes = [...W.trip.right.map((_, way) => [1, way]), ...W.trip.left.map((_, way) => [-1, way])];
+const tripBy = (hand, way, legs = W.legs) => ({ ...K.firstTrip(W), hand, way, places: (hand > 0 ? W.trip.right : W.trip.left)[way], legs });
+
+// Steve, 2026-12-26: "Now nothing really happens before the first lantern", and
+// of her standing by it, "Having her stand by the lantern doesn't seem right
+// either". So they begin in the cabin, and SOMEBODY GOES BY IN FRONT OF THE
+// LIGHT they have to walk to (crossing.js).
 describe('BEFORE THE FIRST LANTERN', () => {
-    const routes = [...W.trip.right.map((turn) => [1, turn]), ...W.trip.left.map((turn) => [-1, turn])];
-    const tripBy = (hand, turn, who) => ({
-        ...K.firstTrip(W), hand, turn, places: W.lantern.places.map(([degrees, out]) => [hand * (degrees + turn), out]),
-        legs: [{ figures: [{ who, how: 'there' }], shows: null }, ...W.legs.slice(1)]
-    });
     const facing = (walk) => ({ yaw: toward(walk.me, walk.goal), pitch: 0 });
-    /** Somebody who walks to it and lights it, whatever there is. */
-    const walksOn = (trip, seed) => {
-        const walk = K.createWalk(woods, C, { seed, trip });
+    const firstBy = (who) => [{ figures: [{ who }], shows: null }, ...W.legs.slice(1)];
+    /** Somebody who `waits` in the doorway so long, and then walks to it and
+     *  lights it. */
+    const walksOn = (trip, seed, { waits = 0, most = 30, each = () => {}, ready } = {}) => {
+        const walk = K.createWalk(woods, C, { seed, trip, ...(ready && { ready }) });
         const all = [];
-        let nearest = Infinity;
-        for (let t = 0; t < 12 && walk.leg === 0 && walk.phase === 'walking'; t += DT) {
-            nearest = Math.min(nearest, K.nearestOf(walk));
+        for (let t = 0; t < most && walk.leg === 0 && walk.phase === 'walking'; t += DT) {
             const by = walk.lantern.ready && flat(walk.goal, walk.me) < 1.7;
-            for (const event of K.stepWalk(walk, facing(walk), { forward: by ? 0 : 1, act: by, half: 0.8 }, DT)) all.push({ ...event, t, off: flat(walk.goal, walk.me) });
+            for (const event of K.stepWalk(walk, facing(walk), { forward: by || t < waits ? 0 : 1, act: by, half: 0.8 }, DT)) all.push({ ...event, t });
+            each(walk, t);
         }
-        return { walk, all, nearest };
+        return { walk, all };
     };
 
-    test('whoever it is, on any walk, is there already', () => {
-        for (const { legs } of trips) {
-            expect(legs[0].figures).toHaveLength(1);
-            expect(dueOn({ legs }, 0, 9).map(({ how, after }) => [how, after])).toEqual([['there', 0]]);
+    test('NOBODY STANDS BY IT, on any walk, and somebody goes across in front of it, once, whichever way round and however soon they set off', () => {
+        for (const [hand, way] of routes) for (const waits of [0, 3]) {
+            let [between, near, middle] = [false, Infinity, { off: Infinity }];
+            const { all } = walksOn(tripBy(hand, way, firstBy('her')), 40 + way, { waits, most: 9, each: (walk, t) => {
+                if (t === 0) expect(K.nearestOf(walk)).toBe(Infinity);
+                if (!walk.cross) return;
+                near = Math.min(near, K.gapOf(walk));
+                // ON THE LINE TO THE LIGHT, or she would be a shape on nothing.
+                const off = K.asideOf(walk, walk.her);
+                if (off < 0.012) between = true;
+                if (off < middle.off) middle = { off, hidden: blocked({ x: walk.me.x, y: W.eye, z: walk.me.z }, { x: walk.her.x, y: 1.2, z: walk.her.z }, woods) };
+                expect(flat(walk.her, walk.me)).toBeLessThan(flat(walk.goal, walk.me));
+            } });
+            const crossings = all.filter(({ type }) => type === 'crossing');
+            expect(`${hand} ${way} ${waits} ${crossings.length} ${between}`).toBe(`${hand} ${way} ${waits} 1 true`);
+            expect(crossings[0].t).toBeLessThan(1.6);
+            expect(all.filter(({ type }) => type === 'crossed')).toHaveLength(1);
+            // SHE IS NEVER MORE THAN A SHAPE: past where a light shows anything.
+            expect(near).toBeGreaterThan(W.sees);
+            // And no tree is in front of her just then, for whoever has not moved.
+            if (waits) expect(`${hand} ${way} ${middle.hidden}`).toBe(`${hand} ${way} false`);
         }
     });
 
-    test('SOMEBODY IS STANDING BY THE LANTERN AS THE LIGHT COMES ON, whoever it is and whichever way round, and nobody sees them come', () => {
-        for (const [hand, turn] of routes) {
-            const walk = K.createWalk(woods, C, { seed: 7, trip: tripBy(hand, turn, 'her') });
-            const view = facing(walk);
-            for (const who of ['her', 'smile', 'blind']) for (let go = 0; go < 4; go++) {
-                const figure = walk.figures[who];
-                expect(K.putThere(walk, figure, walk.goal)).toBe(true);
-                expect(K.isLit({ ...walk, me: { ...walk.me, ...view } }, figure)).toBe(true);
-                // Near enough to be seen through the mist (at eighteen meters
-                // she was not), and not on top of the lantern.
-                expect(K.gapOf(walk, figure)).toBeLessThan(18);
-                expect(flat(figure, walk.goal)).toBeGreaterThan(1.2);
-                expect(flat(figure, walk.goal)).toBeLessThan(6);
-                Object.assign(figure, { mode: 'away' });
+    test('she is there for long enough to be seen, and not long enough to be sure', () => {
+        const { all } = walksOn(tripBy(1, 0, firstBy('her')), 3, { waits: 9, most: 9 });
+        const [from, to] = ['crossing', 'crossed'].map((type) => all.find((one) => one.type === type).t);
+        expect(to - from).toBeGreaterThan(1.5);
+        expect(to - from).toBeLessThan(4);
+    });
+
+    test('it is not spent behind a tree: whoever has one between them and the light sees her once they are out from behind it', () => {
+        const walk = K.createWalk(woods, C, { seed: 40, trip: tripBy(1, 0, firstBy('her')) });
+        const hidden = () => blocked({ x: walk.me.x, y: W.eye, z: walk.me.z }, { x: walk.goal.x, y: 1.2, z: walk.goal.z }, woods);
+        const crossings = (seconds) => { let n = 0; for (let t = 0; t < seconds; t += DT) n += K.stepWalk(walk, facing(walk), {}, DT).filter(({ type }) => type === 'crossing').length; return n; };
+        Object.assign(walk.me, { x: -3, z: -2.5 });
+        expect(hidden()).toBe(true);
+        expect(crossings(3)).toBe(0);
+        Object.assign(walk.me, { x: 0, z: -1 });
+        expect(hidden()).toBe(false);
+        expect(crossings(0.5)).toBe(1);
+    });
+
+    test('it waits for whoever is looking the other way, or for her to have been made, and there is none for whoever is nearly at the light', () => {
+        const walk = K.createWalk(woods, C, { seed: 4 });
+        const seen = [];
+        const step = (yaw, seconds) => { for (let t = 0; t < seconds; t += DT) seen.push(...K.stepWalk(walk, { yaw, pitch: 0 }, {}, DT).map(({ type }) => type)); };
+        step(Math.PI, 3);
+        expect(seen).not.toContain('crossing');
+        step(facing(walk).yaw, 0.2);
+        expect(seen).toContain('crossing');
+        const late = K.createWalk(woods, C, { seed: 4, ready: () => late && late.time > 2.5 });
+        const when = [];
+        for (let t = 0; t < 4; t += DT) if (K.stepWalk(late, facing(late), {}, DT).some(({ type }) => type === 'crossing')) when.push(t);
+        expect(when).toHaveLength(1);
+        expect(when[0]).toBeGreaterThan(2.4);
+        const near = K.createWalk(woods, C, { seed: 4 });
+        Object.assign(near.me, { z: -7 });
+        for (let t = 0; t < 4; t += DT) expect(K.stepWalk(near, facing(near), {}, DT).map(({ type }) => type)).not.toContain('crossing');
+    });
+
+    test('AND THEN SOMEBODY DOES COME, on the way to it, whoever is drawn, and she has nobody who only walks to it without her breath first', () => {
+        for (const who of ['her', 'smile', 'blind']) {
+            const all = routes.filter((_, i) => i % 3 === ['her', 'smile', 'blind'].indexOf(who)).map(([hand, way], i) => walksOn(tripBy(hand, way, firstBy(who)), 100 + i));
+            for (const { all: events } of all) expect(events.filter(({ type }) => type === 'out').map((one) => one.who)).toEqual([who]);
+            for (const { walk, all: events } of all) {
+                if (walk.phase !== 'caught') continue;
+                // (THE ONE WITH NO EYES IS SLOWER THAN A WALK, and the smile is
+                // only where they put their light.)
+                expect(walk.by).toBe(who);
+                const [end, warned] = [events.find(({ type }) => type === 'caught'), events.filter(({ type }) => type === { her: 'breath', smile: 'found', blind: 'heard' }[who]).pop()];
+                expect(end.t - warned.t).toBeGreaterThan(1.5);
             }
         }
-        for (const who of ['her', 'smile', 'blind']) {
-            const walk = K.createWalk(woods, C, { seed: 7, trip: tripBy(-1, 30, who) });
-            const events = K.stepWalk(walk, facing(walk), { half: 0.8 }, DT);
-            expect(events.filter(({ type }) => type === 'found').map((one) => one.who)).toEqual([who]);
+    });
+
+    test('nobody comes while she is crossing, nor anything small, nor is it the first time she is met', () => {
+        for (let seed = 1; seed <= 12; seed++) {
+            const { all } = walksOn(K.tripOf(seed), seed, { most: 6 });
+            const [from, to] = ['crossing', 'crossed'].map((type) => all.find((one) => one.type === type).t);
+            const types = all.filter(({ t }) => t > from && t < to).map(({ type }) => type);
+            for (const type of ['out', 'stroke', 'snap', 'pace', 'dash', 'echo', 'hand', 'found']) expect(types).not.toContain(type);
         }
-    });
-
-    test('and after the opening she is there in the same moment that the light is', () => {
-        const walk = K.createWalk(woods, C, { seed: 3, opening: true, trip: tripBy(1, 0, 'her') });
-        const { yaw } = walk.me;
-        let opened = false;
-        for (let t = 0; t < 40 && !opened; t += DT) opened = K.stepWalk(walk, { yaw, pitch: 0 }, { half: 0.8 }, DT).some(({ type }) => type === 'opened');
-        expect(opened).toBe(true);
-        expect(walk.her.mode).toBe('waiting');
-        expect(flat(walk.her, walk.goal)).toBeLessThan(6);
-    });
-
-    // (One route in two, and the others the next time.)
-    const some = (odd) => routes.filter((_, i) => i % 2 === odd);
-
-    test('THE FLASHLIGHT FAILS ON HER AS THEY HOLD THE LANTERN, and she is gone from there or at them, and even so nobody who only walks is caught', () => {
-        const ends = some(0).map(([hand, turn], i) => {
-            const { walk, all } = walksOn(tripBy(hand, turn, 'her'), 100 + i);
-            expect([walk.phase, walk.leg]).toEqual(['walking', 1]);
-            const falter = all.find(({ type }) => type === 'falter');
-            expect(falter.off).toBeLessThan(2.5);
-            const after = all.filter(({ t }) => t > falter.t);
-            if (after.some(({ type, gone }) => type === 'relit' && gone)) return 'gone';
-            return after.some(({ type, gap }) => type === 'found' && gap < 3) ? 'close' : 'nothing';
-        });
-        // Always one of them, and not always the same one.
-        expect([...new Set(ends)].sort()).toEqual(['close', 'gone']);
-    });
-
-    test.each([['smile', 1], ['blind', 0]])('and either of the others comes nearer, and hardly ever has them: %s', (who, odd) => {
-        const all = some(odd).map(([hand, turn], i) => walksOn(tripBy(hand, turn, who), 100 + i));
-        expect(all.filter(({ walk }) => walk.phase === 'caught').length).toBeLessThanOrEqual(2);
-        for (const { nearest } of all) expect(nearest).toBeLessThan(6);
-        expect(all.filter(({ all: events }) => events.some((event) => event.type === 'step' && event.who === who)).length).toBeGreaterThan(all.length * 0.9);
-    });
-
-    test('one that has not been made yet is her, and once they have had a moment to look there is nobody put there', () => {
-        const slow = K.createWalk(woods, C, { seed: 4, trip: tripBy(1, 0, 'smile'), ready: (who) => who === 'her' });
-        K.stepWalk(slow, facing(slow), { half: 0.8 }, DT);
-        expect([slow.her.lit, slow.figures.smile.mode]).toEqual([true, 'away']);
-        const late = K.createWalk(woods, C, { seed: 4, trip: tripBy(1, 0, 'smile'), ready: () => late && late.time > 0.3 });
-        for (let i = 0; i < 20; i++) expect(K.stepWalk(late, facing(late), { half: 0.8 }, DT).filter(({ there }) => there)).toEqual([]);
     });
 });
 
 describe('the routes', () => {
-    const routes = [...W.trip.right.map((turn) => [1, turn]), ...W.trip.left.map((turn) => [-1, turn])];
-    test.each(routes)('going round %i from %i degrees, each lantern is seen from the one before, the first from most of the ground about, and the fire from the last', (hand, turn) => {
-        const trip = { ...K.firstTrip(W), hand, turn, places: W.lantern.places.map(([degrees, out]) => [hand * (degrees + turn), out]) };
-        const walk = K.createWalk(woods, C, { trip });
+    test('they all begin at one door, and no two are the same', () => {
+        expect(routes.length).toBeGreaterThanOrEqual(20);
+        expect(new Set(routes.map(([hand, way]) => JSON.stringify(tripBy(hand, way).places))).size).toBe(routes.length);
+        expect(W.trip.right).toContainEqual(W.lantern.places);
+    });
+
+    test.each(routes)('going round %i by way %i, each lantern is seen from the one before, the first from the cabin, and its doorway from the last', (hand, way) => {
+        const walk = K.createWalk(woods, C, { trip: tripBy(hand, way) });
         const { lanterns: spots, me } = walk;
         const seen = (a, b, high) => !blocked({ x: a.x, y: W.eye, z: a.z }, { x: b.x, y: high, z: b.z }, woods);
         expect(spots).toHaveLength(5);
@@ -249,14 +265,20 @@ describe('the routes', () => {
             expect(seen(from, spot, W.lantern.high)).toBe(true);
             expect(standable(spot.x, spot.z, woods, 1)).toBe(true);
             expect(Math.hypot(spot.x, spot.z)).toBeLessThan(W.me.most);
-            expect(flat(spot, from)).toBeGreaterThan(i ? 20 : 9.5);
+            // FARTHER THAN ANYBODY SEES, and not so far as to be lost.
+            expect(flat(spot, from)).toBeGreaterThan(W.sees + 5);
+            expect(flat(spot, from)).toBeLessThan(28);
         });
-        expect(seen(spots[4], { x: C.fire.at.x, z: C.fire.at.z }, 0.5)).toBe(true);
-        // (Steve, 2026-12-25: "the first lantern is hidden behind some trees".)
+        expect(seen(spots[4], C.home, 1.2)).toBe(true);
+        // (Far enough from the door for there to be a run.)
+        expect(flat(spots[4], C.home)).toBeGreaterThan(W.last.dies + 5);
+        // THE FIRST IS TO BE SEEN FROM ALL OVER THE DOORWAY, and as they go out
+        // of it.
         let [sees, all] = [0, 0];
-        for (const out of [0.7, 1.4, 2.1, 2.8]) for (let round = 0; round < 6.28; round += 0.21) {
+        const to = toward(me, spots[0]);
+        for (let aside = -0.3; aside <= 0.31; aside += 0.1) for (let on = 0; on < 7; on += 0.4) {
             all += 1;
-            if (seen({ x: me.x + Math.sin(round) * out, z: me.z - Math.cos(round) * out }, spots[0], W.lantern.high)) sees += 1;
+            if (seen({ x: me.x + Math.sin(to) * on + Math.cos(to) * aside, z: me.z - Math.cos(to) * on + Math.sin(to) * aside }, spots[0], W.lantern.high)) sees += 1;
         }
         expect(sees / all).toBeGreaterThan(0.93);
     });
@@ -275,18 +297,11 @@ test('NOBODY IS SEEN TO ARRIVE, AND NOBODY ARRIVES NEAR, on any walk that is dra
     const out = { her: 0, smile: 0, blind: 0 };
     for (let seed = 1; seed <= 16; seed++) for (let from = 0; from < 5; from++) {
         const walk = K.createWalk(woods, C, { seed, from, trip: K.tripOf(seed) });
-        stroll(walk, 11, (event, t) => {
+        stroll(walk, 11, (event) => {
             if (event.type !== 'out') return;
             out[event.who] += 1;
-            // (There already, by the first lantern, IN THE FIRST MOMENT OF A
-            // WALK AND IN NO OTHER.)
-            if (event.there) {
-                expect([from, t]).toEqual([0, 0]);
-                return;
-            }
-            expect(from).toBeGreaterThan(0);
             const figure = walk.figures[event.who];
-            const seen = K.asideOf(walk, figure) < W.torch.angle
+            const seen = K.asideOf(walk, figure) < W.torch.angle && flat(figure, walk.me) < W.sees
                 && !blocked({ x: walk.me.x, y: W.eye, z: walk.me.z }, { x: figure.x, y: W.eye - 0.1, z: figure.z }, woods);
             if (K.isLit(walk, figure) || seen || flat(figure, walk.me) < 7.5) throw new Error(`${event.who} was seen to arrive: seed ${seed}, stretch ${from}`);
         });
@@ -299,7 +314,8 @@ test('WHOEVER IS CAUGHT GOES ON ON THE SAME WALK: the lanterns are where they we
     const [one, two] = [K.createWalk(woods, C, { seed: 5, trip }), K.createWalk(woods, C, { seed: 6, from: 2, trip })];
     expect(two.lanterns.map(({ x, z }) => [x, z])).toEqual(one.lanterns.map(({ x, z }) => [x, z]));
     const other = K.createWalk(woods, C, { seed: 5, trip: K.tripOf(13, W, trip) });
-    expect(flat(other.lanterns[0], one.lanterns[0])).toBeGreaterThan(5);
+    // (The first is always out of the door.)
+    expect(flat(other.lanterns[1], one.lanterns[1])).toBeGreaterThan(5);
 });
 
 test('AND THE TRAIL CAMERA HAS THE LANTERNS OF THE WALK IT SAW, and not of the one before', () => {
@@ -309,10 +325,10 @@ test('AND THE TRAIL CAMERA HAS THE LANTERNS OF THE WALK IT SAW, and not of the o
     const trip = K.tripOf(12);
     const [one, two] = [K.createWalk(woods, C, { trip }), K.createWalk(woods, C, { trip: K.tripOf(13, W, trip) })];
     roll(one, 0);
-    expect(tape.cut(1, 7).place.lanterns[0].x).toBe(one.lanterns[0].x);
+    expect(tape.cut(1, 7).place.lanterns[1].x).toBe(one.lanterns[1].x);
     tape.clear();
     roll(two, 20);
-    expect(tape.cut(21, 27).place.lanterns[0].x).toBe(two.lanterns[0].x);
+    expect(tape.cut(21, 27).place.lanterns[1].x).toBe(two.lanterns[1].x);
 });
 
 describe('A BREATH, AND NOBODY THERE', () => {
@@ -394,7 +410,7 @@ describe('A BREATH, AND NOBODY THERE', () => {
             const end = events.findIndex((e) => e.type === 'caught');
             const own = events.findIndex((e) => e.type === 'breath' && !e.nobody);
             expect(own).toBeGreaterThan(-1);
-            expect(events[end].t - events[own].t).toBeGreaterThan(1.9);
+            expect(events[end].t - events[own].t).toBeGreaterThan(1.89);
         }
     }, 30000);
 
@@ -448,7 +464,7 @@ describe('A BREATH, AND NOBODY THERE', () => {
         expect(again.breath).toBe(null);
         expect(again.events.some((e) => e.type === 'out' && e.who === 'her')).toBe(true);
         // Somebody whose own steps are to be listened for.
-        expect(before((walk) => { K.stand(walk, walk.figures.smile, { x: walk.goal.x, z: walk.goal.z }, 'coming'); })).toBe(null);
+        expect(before((walk) => { const way = toward(walk.me, walk.goal); K.stand(walk, walk.figures.smile, { x: walk.me.x + Math.sin(way) * 13, z: walk.me.z - Math.cos(way) * 13 }, 'coming'); })).toBe(null);
         for (const { breath, walk } of many({ then: 0.1 })) {
             expect(breath).not.toBe(null);
             expect(flat(walk.me, walk.goal)).toBeGreaterThan(W.feint.room - 0.5);

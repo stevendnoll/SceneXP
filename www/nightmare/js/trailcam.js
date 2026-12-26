@@ -14,6 +14,7 @@
  * not one behind the other, and the visitor's face to it if it can be. Where
  * there is no such place, `chaseCam` is over the visitor's shoulder.
  */
+import { isRoomIn, inCabin } from './cabin.min.js';
 import { bearingOf, standable, blocked, turnBetween } from './woods.min.js';
 import { DEG, clamp, flat } from './walkground.min.js';
 import { ghostAt } from './tape.min.js';
@@ -26,7 +27,7 @@ import { ghostAt } from './tape.min.js';
  * its light holds for each meter they are off.
  */
 export const CAM = Object.freeze({
-    high: 2.1, ranges: Object.freeze([3, 3.8, 4.8, 6]), round: 15 * DEG, looks: 8, half: Object.freeze([14 * DEG, 22 * DEG]), least: 0.55, bright: 5.2,
+    high: 2.1, ranges: Object.freeze([3, 3.8, 4.8, 6]), indoors: Object.freeze([2.1, 2.5, 2.9, 1.8]), round: 15 * DEG, looks: 8, half: Object.freeze([14 * DEG, 22 * DEG]), least: 0.55, bright: 5.2,
     chase: Object.freeze({ back: 2.6, high: 2.25, aside: 0.55, fov: 62 })
 });
 
@@ -90,7 +91,7 @@ function judge(at, looks, who, woods, aspect) {
  * nowhere will do.
  */
 export function placeCam(strip, { from = strip.from, to = strip.to, aspect = 9 / 16 } = {}) {
-    const { woods, C } = strip.place;
+    const { woods } = strip.place;
     const who = subjectOf(strip, to);
     const looks = Array.from({ length: CAM.looks }, (_, i) => ghostAt(strip, from + (to - from) * i / (CAM.looks - 1)));
     const last = looks[looks.length - 1];
@@ -99,9 +100,12 @@ export function placeCam(strip, { from = strip.from, to = strip.to, aspect = 9 /
     const share = it ? Math.min(0.5, 1.6 / Math.max(0.1, flat(it, last.me))) : 0;
     const middle = it ? { x: last.me.x + (it.x - last.me.x) * share, z: last.me.z + (it.z - last.me.z) * share } : last.me;
     let best = null;
-    for (const range of CAM.ranges) for (let round = 0; round < Math.PI * 2 - 1e-6; round += CAM.round) {
+    // (In the cabin it is up in a corner, and everything is nearer.)
+    const inside = inCabin(last.me.x, last.me.z, woods.cabin);
+    const mayBe = (at) => (inside ? isRoomIn(at.x, at.z, woods.cabin, 0.12) : standable(at.x, at.z, woods, 0.45));
+    for (const range of inside ? CAM.indoors : CAM.ranges) for (let round = 0; round < Math.PI * 2 - 1e-6; round += CAM.round) {
         const at = { x: middle.x + Math.sin(round) * range, z: middle.z - Math.cos(round) * range };
-        if (!standable(at.x, at.z, woods, 0.45) || flat(at, C.fire.at) < 1.6) continue;
+        if (!mayBe(at)) continue;
         const one = judge(at, looks, who, woods, aspect);
         if (one && one.worth >= CAM.least && (!best || one.score > best.score)) best = one;
     }

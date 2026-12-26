@@ -20,7 +20,13 @@
  *
  * Units are meters, the seat is the origin, the fire is down the negative Z
  * axis, and a bearing is measured from straight ahead, positive to the right.
+ *
+ * THE WALK HAS A CABIN where the seat has a tent and a fire (cabin.js). Its
+ * walls are in the way of a line and of a body here as a trunk is, and a
+ * place that has none is as it always was.
  */
+
+import { cabinOf, cabinBlocks, inCabin } from './cabin.min.js';
 
 /** A repeatable source of numbers from 0 up to 1 (mulberry32). */
 export function seeded(seed) {
@@ -155,11 +161,11 @@ export function trunkBlocks(from, to, trunk) {
 
 /**
  * Whether anything in the woods stands between two points ({ x, y, z }): a
- * trunk, or the tent. `woods` is what `buildWoods` returns.
+ * trunk, the tent, or a wall. `woods` is what `buildWoods` returns.
  */
 export function blocked(from, to, woods) {
     if (!woods) return false;
-    if (tentBlocks(from, to, woods.tent)) return true;
+    if (tentBlocks(from, to, woods.tent) || cabinBlocks(from, to, woods.cabin)) return true;
     for (const trunk of woods.trunks) if (trunkBlocks(from, to, trunk)) return true;
     return false;
 }
@@ -197,10 +203,11 @@ export function propsOf(camp) {
 
 /**
  * Whether a ground point is free to stand on: `margin` meters clear of
- * every trunk, not under the tent, and not in anything in the camp.
+ * every trunk, not under the tent, not in the cabin, and not in anything in
+ * the camp.
  */
 export function standable(x, z, woods, margin = 0.35) {
-    if (tentHeightAt(x, z, woods.tent) > 0) return false;
+    if (tentHeightAt(x, z, woods.tent) > 0 || inCabin(x, z, woods.cabin, margin)) return false;
     for (const prop of woods.props || []) if (Math.hypot(x - prop.x, z - prop.z) < prop.radius) return false;
     for (const trunk of woods.trunks) {
         const reach = trunk.radius + margin;
@@ -355,9 +362,10 @@ function plant(trunks, random, W, { from, to, count, spacing, inward, near }) {
 
 /**
  * The woods. `W` is the config's `woods` and `camp` its `camp`.
- * Returns `{ clearing, trunks, tent, props }`: every trunk as
+ * Returns `{ clearing, trunks, tent, cabin, props }`: every trunk as
  * `{ x, z, radius, height, variant, turn, near }`, the tent as `tentOf`
- * gives it, and what else in the camp cannot be stood in (`propsOf`).
+ * gives it and the cabin as `cabinOf` does (each null where the camp has
+ * none), and what else in the camp cannot be stood in (`propsOf`).
  */
 export function buildWoods(W, camp, seed = W.seed) {
     const random = seeded(seed);
@@ -366,5 +374,5 @@ export function buildWoods(W, camp, seed = W.seed) {
     // line to stand in. The far ring is spread evenly over its ground.
     plant(trunks, random, W, { from: W.clearing, to: W.near.to, count: W.near.count, spacing: W.near.spacing, inward: 1.6, near: true });
     plant(trunks, random, W, { from: W.near.to, to: W.far.to, count: W.far.count, spacing: W.far.spacing, inward: 0.62, near: false });
-    return { clearing: W.clearing, trunks, tent: tentOf(camp.tent), props: propsOf(camp) };
+    return { clearing: W.clearing, trunks, tent: camp.tent ? tentOf(camp.tent) : null, cabin: camp.cabin ? cabinOf(camp.cabin) : null, props: propsOf(camp) };
 }

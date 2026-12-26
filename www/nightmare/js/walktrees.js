@@ -18,6 +18,9 @@ const BEAM = { half: 0.36, crown: 4.5, far: 48 };
  *  lantern to another is farther than the seat ever sees, and past this one
  *  bare tree is a line on a painted wood. */
 const FAR = { desktop: 62, phone: 46 };
+/** IN A FOG it is as far off as that closes, and the trunk's own width. (Only
+ *  the trunk: a crown nearer than that is mostly overhead, and in it.) */
+const PAST = 1.2;
 
 /** How far round to each side a view takes in, in radians, or PI when it is
  *  turned up or down so far that it may be anything. */
@@ -45,8 +48,8 @@ export function within(at, me, yaw, half, reach) {
  * in the beam. (`bearer` is whoever has the flashlight, `{ x, z, yaw }`, when
  * that is not the eye it is seen by.)
  */
-export function createTreeCull(woodsView, { mobile = false } = {}) {
-    const most = FAR[mobile ? 'phone' : 'desktop'];
+export function createTreeCull(woodsView, { mobile = false, fog = null } = {}) {
+    const most = fog ? fog.far + PAST : FAR[mobile ? 'phone' : 'desktop'];
     const kinds = (woodsView.trees || []).filter((mesh) => mesh.instanceMatrix && mesh.instanceMatrix.array && mesh.userData.trunks).map((mesh) => {
         const kind = { mesh, trunks: mesh.userData.trunks, all: mesh.instanceMatrix.array.slice(), order: '', lit: 0, drawn: mesh.count };
         mesh.onBeforeShadow = () => { mesh.count = kind.lit; };

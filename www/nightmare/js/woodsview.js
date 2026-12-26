@@ -735,7 +735,8 @@ export function createWoodsView(scene, config, woods, { mobile = false } = {}) {
     const deep = new THREE.Mesh(geometryOf(deepWoodsArrays(D)), wall);
     deep.name = 'deep-woods';
     deep.frustumCulled = false;
-    group.add(deep);
+    // (In the walk's fog there is nothing out there to see.)
+    if (config.scenery.deep !== false) group.add(deep);
 
     // The bushes in front of it, and the leaves that have not come down
     // (understory.js). Neither casts a shadow: the only shadows in these
@@ -769,18 +770,21 @@ export function createWoodsView(scene, config, woods, { mobile = false } = {}) {
             matte(0xffffff, { vertexColors: true, side: THREE.DoubleSide }), 'foliage', swayLeaves);
     }
 
-    // The tent.
-    const T = config.camp.tent;
-    const cloth = tentArrays(woods.tent);
-    const tentGeometry = geometryOf(cloth);
-    for (const g of cloth.groups) tentGeometry.addGroup(g.start, g.count, g.material);
-    const tent = new THREE.Mesh(tentGeometry, [
-        matte(T.color, { side: THREE.DoubleSide }), matte(T.inside, { side: THREE.DoubleSide })
-    ]);
-    tent.name = 'tent';
-    tent.castShadow = true;
-    tent.receiveShadow = true;
-    group.add(tent);
+    // The tent, where there is one.
+    let tent = null;
+    if (woods.tent) {
+        const T = config.camp.tent;
+        const cloth = tentArrays(woods.tent);
+        const tentGeometry = geometryOf(cloth);
+        for (const g of cloth.groups) tentGeometry.addGroup(g.start, g.count, g.material);
+        tent = new THREE.Mesh(tentGeometry, [
+            matte(T.color, { side: THREE.DoubleSide }), matte(T.inside, { side: THREE.DoubleSide })
+        ]);
+        tent.name = 'tent';
+        tent.castShadow = true;
+        tent.receiveShadow = true;
+        group.add(tent);
+    }
 
     // The woodpile: the logs left, each one drawn, lying in rows.
     const P = config.camp.woodpile;
@@ -815,7 +819,8 @@ export function createWoodsView(scene, config, woods, { mobile = false } = {}) {
     woodpile.castShadow = true;
     woodpile.receiveShadow = true;
     woodpile.frustumCulled = false;
-    group.add(woodpile);
+    // (In the cabin the wood is by the fire, cabinshape.js.)
+    if (!config.camp.cabin) group.add(woodpile);
 
     /** Draw this many logs in the pile. */
     let drawn = P.logs;
