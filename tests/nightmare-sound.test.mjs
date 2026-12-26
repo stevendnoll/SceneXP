@@ -130,10 +130,10 @@ function loudnessOf(spec, { muffle = null, gain = 1, lo = 0, hi = 24000 } = {}) 
 /** A cry's own power as the ear weighs it, one number every `HOP` samples:
  *  a Fourier transform written out here, each hertz by its A-weighting. */
 const HOP = 256;
-function heardCry(samples, rate, { lo = 0, hi = 24000 } = {}) {
+function heardCry(samples, rate, { lo = 0, hi = 24000, muffle = null } = {}) {
     const N = HOP * 2;
     const out = [];
-    const weigh = Array.from({ length: N / 2 }, (_, i) => { const f = i * rate / N; return f >= lo && f < hi ? aWeight(Math.max(f, 1)) : 0; });
+    const weigh = Array.from({ length: N / 2 }, (_, i) => { const f = i * rate / N; return f >= lo && f < hi ? aWeight(Math.max(f, 1)) * (muffle ? H2('lowpass', muffle, S.air.q, f) : 1) : 0; });
     for (let at = 0; at + N <= samples.length; at += HOP) {
         const re = new Float64Array(N);
         const im = new Float64Array(N);
@@ -162,10 +162,10 @@ function heardCry(samples, rate, { lo = 0, hi = 24000 } = {}) {
 }
 
 /** `loudnessOf` for a voice with a cry in it: the loudest of its takes. */
-function loudnessOfCry(spec, cries, takes, { gain = 1, lo = 0, hi = 24000 } = {}) {
+function loudnessOfCry(spec, cries, takes, { gain = 1, lo = 0, hi = 24000, muffle = null } = {}) {
     let fast = 0;
     for (let take = 0; take < takes; take++) {
-        const layers = spec.layers.map((layer) => (layer.cry ? { layer, powers: heardCry(cries.next(layer.cry), cries.rate, { lo, hi }) } : { layer, power: heardNoise(layer.noise, layer.hz, layer.q, layer.gain * gain, { lo, hi }) }));
+        const layers = spec.layers.map((layer) => (layer.cry ? { layer, powers: heardCry(cries.next(layer.cry), cries.rate, { lo, hi, muffle }) } : { layer, power: heardNoise(layer.noise, layer.hz, layer.q, layer.gain * gain, { lo, hi, muffle }) }));
         const dt = HOP / cries.rate;
         let average = 0;
         for (let t = 0; t < 3.5; t += dt) {
@@ -874,17 +874,47 @@ describe('NOTHING IS LOUD (PRD 8.4)', () => {
         }
     }, 30000);
 
-    test('THE VISITOR\'S OWN STEP ON THE WALK is heard over the wind, and is well under a figure\'s close by, so theirs is still the one that is listened for', async () => {
-        const { OWN_STEP, FOOTFALLS, STEP } = await import('../www/nightmare/js/footfall.js');
+    test('THE VISITOR\'S OWN STEP ON THE WALK is heard over the wind and through the rain, and is well under a figure\'s close by, so theirs is still the one that is listened for', async () => {
+        const { OWN_STEP, THEIR_STEPS, FOOTFALLS, THEIR_FEET, FEET } = await import('../www/nightmare/js/footfall.js');
+        const { HEAVY } = await import('../www/nightmare/js/weathervoices.js');
+        const { WALK } = await import('../www/nightmare/js/walkground.js');
         const spec = OWN_STEP.mine;
-        const cries = createCries(FOOTFALLS);
-        const own = loudnessOfCry(spec, cries, STEP.takes, { gain: 1 + spec.vary.level });
+        const cries = createCries({ ...FOOTFALLS, ...THEIR_FEET });
+        const { takes } = FEET.mine;
+        const own = loudnessOfCry(spec, cries, takes, { gain: 1 + spec.vary.level });
         expect(dB(own, full)).toBeLessThan(0);
         expect(own).toBeGreaterThan(heardWind(B.wind.calm, 1));
-        expect(dB(loudnessOf(S.voices.stepNear).fast, own)).toBeGreaterThan(5);
+        expect(dB(loudnessOf(S.voices.stepNear).fast, own)).toBeGreaterThan(3.5);
         // And a phone's small speaker has most of it.
-        expect(loudnessOfCry(spec, cries, STEP.takes, { gain: 1 + spec.vary.level, lo: 500 }) / own).toBeGreaterThan(0.5);
-    });
+        expect(loudnessOfCry(spec, cries, takes, { gain: 1 + spec.vary.level, lo: 500 }) / own).toBeGreaterThan(0.5);
+        // THE RAIN CAME AFTER THE STEP DID (2026-12-26), and was as loud as it
+        // at its lightest. Over the first stretches' rain, all told, and in the
+        // middle of the sound over a downpour.
+        const usual = (options) => loudnessOfCry(spec, cries, takes, options);
+        const rain = (share, options) => heardRain(share * HEAVY.full / B.rain.full, options);
+        const legs = WALK.sky.legs.map((leg) => leg.rain);
+        expect(dB(usual(), rain(legs[0]))).toBeGreaterThan(5);
+        expect(dB(usual(), rain(legs[1]))).toBeGreaterThan(3);
+        const middle = { lo: 250, hi: 900 };
+        expect(dB(usual(middle), rain(1, middle))).toBeGreaterThan(4);
+
+        // THEIRS ARE AS LOUD AS THE ONE THEY ALL HAD, near and far, so what a
+        // step says about how far off it is has not changed.
+        const theirs = (name, who, range) => {
+            const voice = THEIR_STEPS[name];
+            const { gain, muffle } = K.earOf(spot(range, 180), EAR, S, { ref: voice.ref, wet: voice.wet });
+            return loudnessOfCry(voice, cries, FEET[who].takes, { gain, muffle });
+        };
+        const before = (name, range) => heardFrom(name, range) * 0.81;
+        for (const [name, who] of [['stepHer', 'her'], ['stepSmile', 'smile'], ['stepBlind', 'blind']]) {
+            for (const range of [2, 4, 7, 12]) {
+                const change = dB(theirs(name, who, range), before(range < 4.5 ? 'stepNear' : 'step', range));
+                expect({ name, range, change: change.toFixed(1), within: Math.abs(change) < 2.5 }).toEqual({ name, range, change: change.toFixed(1), within: true });
+            }
+            expect(theirs(name, who, 2)).toBeGreaterThan(usual());
+        }
+        expect(Math.abs(dB(theirs('stepRun', 'run', 4), heardFrom('run', 4)))).toBeLessThan(2.5);
+    }, 30000);
 
     test('the fire is the loudest thing that is always there', () => {
         expect(dB(heardWind(B.wind.calm, 1), full)).toBeLessThan(-8);

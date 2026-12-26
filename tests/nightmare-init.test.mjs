@@ -410,7 +410,7 @@ describe('main.js, booted without a browser', () => {
         const level = Math.abs(walk().torch.sway.x);
         // It dies, and there are bare feet.
         on('gone', 9);
-        expect(walk().said.filter((voice) => voice === 'run').length).toBeGreaterThan(8);
+        expect(walk().said.filter((voice) => voice === 'stepRun').length).toBeGreaterThan(8);
         on('behind', 9);
         tick(1, 1 / 30);
         expect(walk().prompt).toBe('Look behind you.\nMove the mouse, or press B.');
@@ -636,6 +636,9 @@ describe('main.js, booted without a browser', () => {
         }
         expect([...said]).toContain('Stand still.\nIt moves only when you do.');
         expect(walk()).toMatchObject({ walk: 'caught', by: 'blind', leg: 3 });
+        // ITS OWN FEET AND THEIRS, and nobody has the seated game's (2026-12-26).
+        for (const voice of ['mine', 'stepBlind']) expect(walk().said).toContain(voice);
+        for (const voice of ['step', 'stepNear', 'run']) expect(walk().said).not.toContain(voice);
         // TWO OF ITS OWN, and not the old shriek.
         expect(walk().said.slice(-2).sort()).toEqual(['bellow', 'retch']);
         tick(80, 1 / 20);
@@ -830,6 +833,21 @@ describe('main.js, booted without a browser', () => {
         for (const name of files) expect(`${name} ${/['"](sting|shriek)['"]/.test(readFileSync(new URL(name, folder), 'utf8'))}`).toBe(`${name} false`);
     });
 
+    test('THEIR OWN STEPS, ON THE PAGE (2026-12-26): one foot and then the other', async () => {
+        const { press, walk } = await bootWalk();
+        press(BEGIN);
+        const { gaitOf } = await import('../www/nightmare/js/footfall.js');
+        const { pan } = gaitOf(0, 1);
+        const feet = () => dom.audio.nodes.filter((node) => node.kind === 'panner' && Math.abs(node.pan.value) === pan).map((node) => Math.sign(node.pan.value));
+        key('keydown', 'KeyW');
+        tick(90, 1 / 30);
+        key('keyup', 'KeyW');
+        const taken = walk().said.filter((voice) => voice === 'mine').length;
+        expect(taken).toBeGreaterThan(3);
+        expect(feet()).toHaveLength(taken);
+        feet().forEach((side, i, all) => { if (i) expect(side).toBe(-all[i - 1]); });
+    }, 60000);
+
     test('ONE FOOTSTEP TOO MANY, ON THE PAGE (2026-12-25): they stop, and it is written down', async () => {
         const { press, walk } = await bootWalk({ search: '?seed=2&opening=off&lanterns=1' });
         press(BEGIN);
@@ -1010,7 +1028,7 @@ describe('main.js, booted without a browser', () => {
         const names = [];
         const read = (node) => { names.push(node.textContent || ''); (node.children || []).forEach(read); };
         read(boardPanel());
-        for (const voice of ['gasp', 'giggle', 'croak', 'bellow', 'sting', 'mine', 'extra', 'nail']) expect(names).toContain(voice);
+        for (const voice of ['gasp', 'giggle', 'croak', 'bellow', 'sting', 'mine', 'extra', 'nail', 'stepHer', 'stepSmile', 'stepBlind', 'stepRun']) expect(names).toContain(voice);
         await boot({ seated: true, search: '?board' });
         for (let i = 0; i < 400 && main.getState().phase === 'loading'; i++) await new Promise((go) => { setImmediate(go); });
         names.length = 0;

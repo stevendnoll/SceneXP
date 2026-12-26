@@ -70,20 +70,23 @@ describe('the voices on it', () => {
 
     test('AND EVERY ONE OF THE WALK\'S, on a board that asks for them (`?board`, 2026-12-24)', async () => {
         const { VOICES } = await import('../www/nightmare/js/walkvoices.js');
-        const { OWN_STEP, OTHER_STEPS } = await import('../www/nightmare/js/footfall.js');
+        const { OWN_STEP, OTHER_STEPS, THEIR_STEPS } = await import('../www/nightmare/js/footfall.js');
         const { WEATHER_VOICES } = await import('../www/nightmare/js/weathervoices.js');
         // (The visitor's own step, and the two it could be instead. And the
         // weather, which is over their heads or at their feet.)
         const own = Object.keys({ ...OWN_STEP, ...OTHER_STEPS.voices });
         const sky = Object.keys(WEATHER_VOICES);
-        expect(B.WALKED.map((row) => row.voice).sort()).toEqual([...Object.keys(VOICES), ...own, ...sky].sort());
+        // (And theirs, on the ground where they stand.)
+        const feet = Object.keys(THEIR_STEPS);
+        expect(B.WALKED.map((row) => row.voice).sort()).toEqual([...Object.keys(VOICES), ...own, ...sky, ...feet].sort());
         for (const row of B.WALKED.filter(({ voice }) => own.includes(voice) && voice !== 'extra')) expect(row.ranges).toEqual([0]);
+        for (const row of B.WALKED.filter(({ voice }) => feet.includes(voice))) expect([row.height < 0.2, Math.min(...row.ranges) > 1.5]).toEqual([true, true]);
         // (The one too many is not at their feet.)
         expect(Math.min(...B.WALKED.find(({ voice }) => voice === 'extra').ranges)).toBeGreaterThan(2);
         // (Each at the height of a face, whichever list it is on.)
         // (But her fingers are on the flashlight, in the visitor's own hand.)
         expect(B.WALKED.find(({ voice }) => voice === 'nail').ranges).toEqual([0]);
-        for (const row of B.WALKED.filter(({ voice }) => ![...own, ...sky, 'nail'].includes(voice))) expect(B.boardSpot(row.voice, 0, row.ranges[0])[1]).toBe(1.5);
+        for (const row of B.WALKED.filter(({ voice }) => ![...own, ...sky, ...feet, 'nail'].includes(voice))) expect(B.boardSpot(row.voice, 0, row.ranges[0])[1]).toBe(1.5);
     });
 
     test('what is in the visitor\'s own hand, or chest, has no side', () => {

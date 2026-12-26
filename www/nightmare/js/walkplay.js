@@ -55,6 +55,7 @@ import { createTape } from './tape.min.js';
 import { createWalkShare } from './walkshare.min.js';
 import { heldAt } from './bodyview.min.js';
 import { createFingers } from './fingers.min.js';
+import { stepOf, gaitOf, RUNS } from './footfall.min.js';
 
 export { walkRules };
 
@@ -449,13 +450,14 @@ export function installWalk({
     const S = rules.sound;
 
     function say(voice, at, options = {}) {
-        const { pitch = 1, ...rest } = options;
+        const { pitch = 1, pan = null, ...rest } = options;
         const cue = cueOf(voice, at, listener(), S, { rng, ...rest });
         if (!cue) return;
         // (The last few, for the tests to ask about.)
         said.push(voice);
         if (said.length > 300) said.shift();
         cue.rate *= pitch;
+        if (pan !== null) cue.pan = pan;
         // (Taped whether or not their sound is on: a video of it has sound,
         // and is made without a word out of their speakers.)
         tape.hear([cue], t);
@@ -542,14 +544,10 @@ export function installWalk({
             switch (event.type) {
             // THE VISITOR'S OWN STEPS ARE IN THE WAY OF THEIRS. Standing
             // still is how to hear them.
-            case 'mine': say('mine', null); break;
+            case 'mine': say('mine', null, gaitOf(walk.me.steps, walk.me.pace / W.me.pace)); break;
             case 'step':
-                if (event.who === 'smile') {
-                    say('stepNear', at, { level: 0.9, pitch: 1.05 });
-                    say('teeth', at, { level: event.run ? 1 : 0.6, after: 0.04 });
-                } else {
-                    say(event.run ? 'run' : event.gap < 4.5 ? 'stepNear' : 'step', at, { level: event.run ? 1 : 0.9, pitch: event.who === 'blind' ? 0.74 : 0.86 });
-                }
+                say(stepOf(event.who, event.run), at, { pitch: event.run ? RUNS[event.who] || 1 : 1 });
+                if (event.who === 'smile') say('teeth', at, { level: event.run ? 1 : 0.6, after: 0.04 });
                 if (t - stepSaid > 5 && event.gap < 12 && !isRun(walk)) {
                     stepSaid = t;
                     write(C.step[event.who], at);
@@ -655,7 +653,7 @@ export function installWalk({
                 if (event.first) write(C.pace, at, 2);
                 break;
             case 'dash':
-                say('run', at, { level: 0.75 });
+                say('stepRun', at, { level: 0.75 });
                 if (event.first) write(C.dash, at, 1.6);
                 break;
             case 'stood': tell(C.stood); break;
@@ -729,7 +727,7 @@ export function installWalk({
                 write(C.gutter);
                 break;
             case 'fled':
-                for (let i = 0; i < 6; i++) say('run', at, { after: i * 0.19, level: 0.85 - i * 0.12 });
+                for (let i = 0; i < 6; i++) say('stepRun', at, { after: i * 0.19, level: 0.85 - i * 0.12 });
                 write(C.fled, at);
                 break;
             // ON THE WAY HOME. It is humming, in front of the fire.

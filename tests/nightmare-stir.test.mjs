@@ -94,7 +94,7 @@ describe('THERE IS NEVER NOTHING', () => {
     });
 
     test('NONE OF IT IS LOUD: the screams are where they were', () => {
-        for (const voice of ['snap', 'extra', 'run']) {
+        for (const voice of ['snap', 'extra', 'stepRun']) {
             expect(C.sound.voices[voice]).toBeDefined();
             expect(Boolean(C.sound.voices[voice].loud)).toBe(false);
         }

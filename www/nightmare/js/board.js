@@ -95,6 +95,8 @@ export const WALKED = Object.freeze([
     { voice: 'nail', ranges: [0], height: 1 },
     { voice: 'mineLeaves', ranges: [0], height: 0 },
     { voice: 'mineSoft', ranges: [0], height: 0 },
+    // And theirs, each its own.
+    ...['stepHer', 'stepSmile', 'stepBlind', 'stepRun'].map((voice) => ({ voice, ranges: [9, 4.5, 2.2], height: 0.1 })),
     // And the weather (weathervoices.js).
     { voice: 'skitter', ranges: [4, 2.6], height: 0.05 },
     { voice: 'clap', ranges: [24], height: 20 },

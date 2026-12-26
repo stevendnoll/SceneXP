@@ -16,7 +16,7 @@ import { pointAt, bearingOf, standable, blocked, tentHeightAt, turnBetween } fro
 import { beamAt, torchPlace, circleOf, fireAt, distanceAttenuation } from './light.min.js';
 import { VOICES, CRIES } from './walkvoices.min.js';
 import { createCries } from './voicebox.min.js';
-import { OWN_STEP, FOOTFALLS, OTHER_STEPS } from './footfall.min.js';
+import { OWN_STEP, THEIR_STEPS, FOOTFALLS, THEIR_FEET, OTHER_STEPS } from './footfall.min.js';
 import { WEATHER_VOICES, WEATHER_CRIES, HEAVY } from './weathervoices.min.js';
 
 export const DEG = Math.PI / 180;
@@ -304,8 +304,8 @@ export function walkRules(config, W = WALK, { others = false } = {}) {
         // most as loud as a full fire is.
         sound: {
             ...S, bed: { ...S.bed, rain: { ...S.bed.rain, ...HEAVY } },
-            voices: { ...S.voices, ...VOICES, ...WEATHER_VOICES, ...OWN_STEP, ...(others ? OTHER_STEPS.voices : {}) },
-            cries: createCries({ ...CRIES, ...FOOTFALLS, ...WEATHER_CRIES, ...(others ? OTHER_STEPS.cries : {}) }),
+            voices: { ...S.voices, ...VOICES, ...WEATHER_VOICES, ...OWN_STEP, ...THEIR_STEPS, ...(others ? OTHER_STEPS.voices : {}) },
+            cries: createCries({ ...CRIES, ...FOOTFALLS, ...WEATHER_CRIES, ...THEIR_FEET, ...(others ? OTHER_STEPS.cries : {}) }),
             score: { ...S.score, whine: { ...S.score.whine, level: S.score.whine.level * 1.75, swell: 0.7 } }
         }
     };
