@@ -112,6 +112,34 @@ export function putOut(walk, figure, how, goal) {
     return false;
 }
 
+/**
+ * Somebody who is THERE ALREADY as the light comes on (2026-12-26): in it, and
+ * in plain sight, by the way to `goal`. Only for the first moment of a walk,
+ * since nobody is ever seen to arrive. `WALK.trip.there` has how far to the
+ * side and how far off. Returns whether there was anywhere.
+ */
+export function putThere(walk, figure, goal) {
+    const { W, woods, me } = walk;
+    const T = W.trip.there;
+    const { wide, out, fails } = T[figure.who];
+    const far = flat(me, goal);
+    const side = either(walk);
+    for (let i = 0; i < 60; i++) {
+        const at = around(walk, goal, spread(walk, wide) * (i % 2 ? -side : side), far + spread(walk, out));
+        if (Math.hypot(at.x, at.z) > T.most || !standable(at.x, at.z, woods, 0.35) || walk.lanterns.some((one) => flat(at, one) < T.clear)) continue;
+        // (All of the figure, and not one shoulder of it past a trunk.)
+        const way = bearingOf(at.x - me.x, at.z - me.z);
+        const seen = [-0.25, 0, 0.25].every((k) => !blocked({ x: me.x, y: W.eye, z: me.z }, { x: at.x + Math.cos(way) * k, y: 1.4, z: at.z + Math.sin(way) * k }, woods));
+        if (!seen) continue;
+        // (She waits to be looked at, for whoever is facing some other way.)
+        stand(walk, figure, at, figure.who === 'her' ? 'waiting' : 'coming');
+        // (The flashlight lasts until they are at the lantern with her.)
+        if (fails) walk.falter.next = spread(walk, fails);
+        return true;
+    }
+    return false;
+}
+
 // ---- Going from one place to another -------------------------------------------------
 
 /** One step of `far` meters toward `goal`, round the trunks and, for those

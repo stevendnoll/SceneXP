@@ -34,9 +34,10 @@ const others = (walk) => Object.values(walk.figures).filter((one) => one !== wal
 const inDark = (walk, at) => !lightsOf(walk, walk.W.her.clear).some((light) => flat(at, light) < light.radius);
 
 /** She is here before she was due, or was not due at all and is only
- *  visiting (walkers.js `giveOut`). Her hand is still to come either way. */
+ *  visiting (walkers.js `giveOut`). Her hand is still to come either way, and
+ *  so is a breath that is nobody's. */
 export function early(walk) {
-    const mine = walk.due.findIndex((one) => one.who === 'her' && one.how !== 'hand');
+    const mine = walk.due.findIndex((one) => one.who === 'her' && one.how !== 'hand' && one.how !== 'sham');
     walk.visit = walk.visit || (mine < 0 && !isThere(walk.her));
     if (mine >= 0) walk.due.splice(mine, 1);
 }

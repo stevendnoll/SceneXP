@@ -2685,8 +2685,8 @@ async function init() {
     if (qa.figure !== null) await installFigures();
     if (walking && !qa.board) {
         walk = installWalk({
-            doc: document, stage, woods, woodsView, fireView, emberView, air, storm, audio, hud, look, rules, el,
-            settings: () => state.settings, mobile: state.mobile, still: state.still, seed: qa.seed === null ? state.nextSeed : qa.seed, lit: qa.lanterns, opening: qa.opening, signal,
+            doc: document, stage, woods, woodsView, fireView, emberView, campThings: { casts: [campView.camp, woodsView.woodpile], litter: campView.litter }, air, storm, audio, hud, look, rules, el,
+            settings: () => state.settings, mobile: state.mobile, still: state.still, seed: qa.seed === null ? state.nextSeed : qa.seed, lit: qa.lanterns, opening: qa.opening, trip: qa.trip, signal,
             side: (name) => openSide(name === 'help' ? 'walk-help' : name), home: CONFIG.site.home.path
         });
         await walk.warm();

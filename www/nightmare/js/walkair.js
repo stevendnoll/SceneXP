@@ -402,11 +402,23 @@ function buildPrints(most) {
  *  meters. (They are within nine of it, and a leaf seen from here is under a
  *  pixel.) */
 const CAMP_AIR = 20;
+/** How many corners there are to a coal (camp.js `coalShape`). */
+const COAL = 168;
 /** The campfire's own air (airview.js), only for whoever is near enough to see
- *  any. IT IS THREE DRAWS, which out in the trees are the weather's. Returns
- *  whether they are. */
-export function nearCamp(air, eye, C) {
-    const near = Math.hypot(eye.x - C.fire.at.x, eye.z - C.fire.at.z) < CAMP_AIR;
+ *  any. IT IS THREE DRAWS, which out in the trees are the weather's. Nor from
+ *  further than that does a flashlight (at `from`) ask the camp's own things,
+ *  `casts`, for a shadow: it would fall behind them, on ground the fire has
+ *  lit. The fallen leaves by the seat (`litter`) go as the air does, and the
+ *  outer half of the `coals`, a pixel or two each from there. Returns
+ *  whether the air is drawn. */
+export function nearCamp(air, eye, C, { casts = [], from = eye, litter = null, coals = null } = {}) {
+    const within = (at) => Math.hypot(at.x - C.fire.at.x, at.z - C.fire.at.z) < CAMP_AIR;
+    const near = within(eye);
+    for (const mesh of casts) mesh.castShadow = within(from);
+    if (litter) litter.visible = near;
+    // (Whole ones. They are in order from the middle out, and the hot ones are
+    // in the middle.)
+    if (coals) coals.geometry.setDrawRange(0, near ? Infinity : Math.floor(coals.geometry.attributes.position.count / 2 / COAL) * COAL);
     air.group.visible = near;
     air.leaves.mesh.visible = near;
     return near;

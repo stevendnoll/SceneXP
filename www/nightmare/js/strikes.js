@@ -29,19 +29,22 @@ import { figureOf, isThere, gapOf, stand } from './walkers.min.js';
 import { roomAt, rounds } from './homeward.min.js';
 import { strike } from './walkweather.min.js';
 
-/** Somewhere in front of them she can be seen to be standing, or null. */
-function inFront(walk, ranges) {
-    const { me, woods, W, figures: { blind } } = walk;
+/** Somewhere in front of them she can be seen to be standing, or null. (`yaw`
+ *  is which way that is, for somebody who is about to turn to it, and
+ *  `asides` how far to each side of it she may be, and `may` whatever else
+ *  there is to ask of a place.) */
+export function inFront(walk, ranges, { yaw = walk.me.yaw, asides = walk.W.storm.aside, may = () => true } = {}) {
+    const { me, woods, W, figures: { smile, blind } } = walk;
     const lights = lightsOf(walk, W.her.clear);
-    for (const range of ranges) for (const aside of W.storm.aside) {
-        const way = pointAt(me.yaw + aside, range);
+    for (const range of ranges) for (const aside of asides) {
+        const way = pointAt(yaw + aside, range);
         const at = { x: me.x + way.x, z: me.z + way.z };
         if (Math.hypot(at.x, at.z) > W.me.most || !standable(at.x, at.z, woods, 0.3)) continue;
         if (lights.some((light) => flat(at, light) < light.radius) || walk.lanterns.some((one) => flat(at, one) < 1.2)) continue;
-        if (isThere(blind) && flat(blind, at) < 1.6) continue;
+        if ([smile, blind].some((one) => isThere(one) && flat(one, at) < 1.6)) continue;
         // (All of her, and not a hand past a trunk.)
-        const seen = (x, y) => !blocked({ x: me.x, y: W.eye, z: me.z }, { x: at.x + Math.cos(me.yaw) * x, y, z: at.z + Math.sin(me.yaw) * x }, woods);
-        if (seen(0, 1.5) && seen(0.2, 1.2) && seen(-0.2, 1.2)) return at;
+        const seen = (x, y) => !blocked({ x: me.x, y: W.eye, z: me.z }, { x: at.x + Math.cos(yaw) * x, y, z: at.z + Math.sin(yaw) * x }, woods);
+        if (seen(0, 1.5) && seen(0.2, 1.2) && seen(-0.2, 1.2) && may(at)) return at;
     }
     return null;
 }

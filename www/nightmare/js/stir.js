@@ -50,7 +50,7 @@ function isAlone(walk) {
 }
 
 /** Whether something else is being shown them. */
-const isShown = (walk) => Boolean(walk.show || walk.hand || walk.storm || walk.last || walk.falter.left > 0);
+const isShown = (walk) => Boolean(walk.show || walk.hand || walk.storm || walk.feint || walk.last || walk.falter.left > 0);
 
 /** Whether something else has the moment. */
 function isBusy(walk) {

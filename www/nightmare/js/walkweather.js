@@ -112,7 +112,8 @@ function stepWind(walk, L, dt) {
             // In the opening there is only the one of them.)
             if (near > Q.near * 1.3 && sky.calm < Q.lasts - Q.least) sky.calm = 0;
             if (breath) sky.calm = Q.lasts;
-            if (walk.opening) sky.calm = Math.max(sky.calm, 0.6);
+            // (Nor while there is a breath they have still to look for.)
+            if (walk.opening || walk.feint) sky.calm = Math.max(sky.calm, 0.6);
             if (sky.calm === 0) {
                 sky.calmAt = clock + Q.again;
                 sky.gusts.next = nextGust(clock + 1, sky.rng, S.gusts);
@@ -190,7 +191,7 @@ export function strike(walk, { aside = 0.5, distance = 600 } = {}) {
  *  waits a while for there to be somebody to see by it. */
 function stepStrokes(walk, L, half) {
     const { sky, W: { sky: { strokes: Q } } } = walk;
-    const busy = walk.show || walk.hand || walk.storm || walk.stir.going || walk.due.some((one) => one.how === 'storm');
+    const busy = walk.show || walk.hand || walk.storm || walk.feint || walk.stir.going || walk.due.some((one) => one.how === 'storm');
     if (!L.strokes || busy) {
         sky.strikeAt = null;
         return;

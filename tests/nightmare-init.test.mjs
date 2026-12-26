@@ -203,15 +203,28 @@ describe('main.js, booted without a browser', () => {
     });
 
     test('a visitor\'s address never stages a proof frame or shows a readout, whatever it asks for', async () => {
-        await boot({ search: '?proof=3&shadows=off&fuel=0&stats&yaw=90&play=off&stare=off&ending=lost' });
-        const state = main.getState();
+        // The same visitor twice, and the second time they ask for nothing.
+        // (Which way a walk begins is drawn for each one.)
+        const real = Math.random;
+        const sameAgain = async (search) => {
+            let n = 12345;
+            Math.random = () => (n = (n * 16807) % 2147483647) / 2147483647;
+            try {
+                await boot({ search });
+            } finally {
+                Math.random = real;
+            }
+            return main.getState();
+        };
+        const plain = (await sameAgain('')).view;
+        const state = await sameAgain('?proof=3&shadows=off&fuel=0&stats&yaw=90&trip=first&seed=2&play=off&stare=off&ending=lost');
         expect(state.proof).toBe(null);
         expect(state.walk).toMatchObject({ phase: 'card', leg: 0, card: true });
         // Everything a visitor can do is on: none of that is theirs to
         // turn off.
         expect(state.play).toEqual(CONFIG.play);
         expect(state.shadows).toBe(true);
-        expect(Math.abs(state.view.yaw)).toBeLessThan(0.5);
+        expect(state.view).toEqual(plain);
         tick(60);
         expect(main.getState().stats).toBe(null);
     });
@@ -323,9 +336,11 @@ describe('main.js, booted without a browser', () => {
     /** What there is to press, on the first screen. */
     const BEGIN = 'Turn on your flashlight';
     /** Boot the walk, on a local address so that its seed can be named, and
-     *  without the opening (which has its own tests) unless it is asked for. */
+     *  without the opening (which has its own tests) unless it is asked for.
+     *  And the walk that was the same every time, for it to be known who is on
+     *  each stretch: what is drawn for a visitor has tests of its own. */
     async function bootWalk(options = {}) {
-        await boot({ hostname: 'localhost', search: '?seed=2&opening=off', ...options });
+        await boot({ hostname: 'localhost', search: '?seed=2&opening=off&trip=first', ...options });
         expect(main.getState().phase).toBe('looking');
         const card = dom.documentStub.body.children.find((node) => node.id === 'walk-card');
         const buttons = [];
@@ -388,7 +403,7 @@ describe('main.js, booted without a browser', () => {
     const slate = () => dom.documentStub.body.children.find((node) => node.id === 'walk-slate');
 
     test('THE FIRST SCREEN IS ONE LINE AND ONE BUTTON, and what the button does is her (2026-12-25): the name of it comes after, and then they are on their way', async () => {
-        const { card, press, walk } = await bootWalk({ search: '?seed=2' });
+        const { card, press, walk } = await bootWalk({ search: '?seed=2&trip=first' });
         expect(card.classList.contains('is-opening')).toBe(true);
         expect(offered(card)).toEqual([BEGIN, 'Begin without sound', 'How to play', 'Settings']);
         // Its name is read out, and not shown yet.
@@ -583,7 +598,7 @@ describe('main.js, booted without a browser', () => {
     const until = (walk, seconds) => { for (let i = 0; i < seconds * 20 && walk().phase === 'playing'; i++) tick(1, 1 / 20); };
 
     test('STOPPING FOR THE ONE WITH NO EYES IS SEEN TO WORK: they are told it has stopped, then that they can walk on, and they can (Steve, 2026-12-24: "I don\'t know how to make it stop chasing me")', async () => {
-        const { press, walk } = await bootWalk({ search: '?lanterns=3&seed=2' });
+        const { press, walk } = await bootWalk({ search: '?lanterns=3&seed=2&trip=first' });
         press(BEGIN);
         key('keydown', 'KeyW');
         // (They are told whose steps to listen for, and NOT TO STAND STILL
@@ -615,7 +630,7 @@ describe('main.js, booted without a browser', () => {
     }, 60000);
 
     test('TO BE CAUGHT COSTS THE WAY FROM THE LAST LANTERN: they are told whose rule it was, and go on from there, or begin again', async () => {
-        const { card, press, walk } = await bootWalk({ search: '?lanterns=3&seed=2' });
+        const { card, press, walk } = await bootWalk({ search: '?lanterns=3&seed=2&trip=first' });
         const words = () => {
             const all = [];
             const read = (node) => { all.push(node.textContent || ''); (node.children || []).forEach(read); };
@@ -656,7 +671,7 @@ describe('main.js, booted without a browser', () => {
     }, 60000);
 
     test('WHAT THE TRAIL CAMERA SAW IS ONE PRESS FROM BEING CAUGHT, on a card of its own, and Done goes back (Steve, 2026-12-24: "sharing is our best bet for going viral")', async () => {
-        const { card, press, walk } = await bootWalk({ search: '?lanterns=3&seed=2' });
+        const { card, press, walk } = await bootWalk({ search: '?lanterns=3&seed=2&trip=first' });
         const buttons = () => within(card, 'BUTTON').filter((b) => !b.classList.contains('hidden')).map((b) => b.textContent);
         press(BEGIN);
         // Nothing has happened yet, so there is nothing to see again.
@@ -734,7 +749,7 @@ describe('main.js, booted without a browser', () => {
     };
 
     test('HOME IS NOT THE END OF IT: the run, two of them where the light ends, and then black, and the card on it', async () => {
-        const { card, press, walk } = await bootWalk({ search: '?lanterns=5&seed=23' });
+        const { card, press, walk } = await bootWalk({ search: '?lanterns=5&seed=23&trip=first' });
         press(BEGIN);
         const parts = new Set();
         const said = crabHome(walk, ({ last, torch }) => { parts.add(last); if (last === 'run') expect(torch.on).toBe(false); });
@@ -780,7 +795,7 @@ describe('main.js, booted without a browser', () => {
     }, 60000);
 
     test('CAUGHT IN THE RUN, they are told the one rule of it, and not the rule of whoever it was', async () => {
-        const { card, press, walk } = await bootWalk({ search: '?lanterns=5&seed=23' });
+        const { card, press, walk } = await bootWalk({ search: '?lanterns=5&seed=23&trip=first' });
         press(BEGIN);
         crabHome(walk, ({ last }) => { if (last === 'run') { key('keyup', 'KeyW'); key('keyup', 'KeyA'); } });
         expect(walk()).toMatchObject({ phase: 'ending', walk: 'caught', last: 'run' });
@@ -828,7 +843,7 @@ describe('main.js, booted without a browser', () => {
     test('THE OLD SHRIEK IS NOWHERE IN THE WALK (Steve, 2026-12-25: "which is the worst shriek")', async () => {
         const { readFileSync, readdirSync } = await import('fs');
         const folder = new URL('../www/nightmare/js/', import.meta.url);
-        const files = readdirSync(folder).filter((name) => /^(walk\w*|opening|homeward|follow|fingers|footfall)\.js$/.test(name));
+        const files = readdirSync(folder).filter((name) => /^(walk\w*|opening|homeward|follow|fingers|footfall|trip|feint)\.js$/.test(name));
         expect(files.length).toBeGreaterThan(12);
         for (const name of files) expect(`${name} ${/['"](sting|shriek)['"]/.test(readFileSync(new URL(name, folder), 'utf8'))}`).toBe(`${name} false`);
     });
@@ -849,7 +864,7 @@ describe('main.js, booted without a browser', () => {
     }, 60000);
 
     test('ONE FOOTSTEP TOO MANY, ON THE PAGE (2026-12-25): they stop, and it is written down', async () => {
-        const { press, walk } = await bootWalk({ search: '?seed=2&opening=off&lanterns=1' });
+        const { press, walk } = await bootWalk({ search: '?seed=2&opening=off&lanterns=1&trip=first' });
         press(BEGIN);
         key('keydown', 'KeyW');
         tick(80, 1 / 30);
@@ -860,8 +875,48 @@ describe('main.js, booted without a browser', () => {
         expect(walk().caption).toBe('A footstep, behind you');
     }, 60000);
 
+    test('EVERY WALK IS ANOTHER ONE, ON THE PAGE (2026-12-26): caught, they go on on the same one, and to begin again is a new one, the other way round', async () => {
+        const { press, walk } = await bootWalk({ search: '?seed=2&opening=off' });
+        press(BEGIN);
+        const { hand, turn } = walk().trip;
+        const { x, z } = main.getState().walk.me;
+        // A few steps, and then only standing there.
+        key('keydown', 'KeyW');
+        tick(60, 1 / 20);
+        key('keyup', 'KeyW');
+        until(walk, 90);
+        tick(80, 1 / 20);
+        expect(walk()).toMatchObject({ phase: 'over', walk: 'caught', leg: 0 });
+        press('Try again');
+        expect(walk()).toMatchObject({ phase: 'playing', tries: 2, trip: { hand, turn } });
+        key('keydown', 'Escape');
+        press('Start over');
+        expect(walk()).toMatchObject({ phase: 'playing', tries: 1, trip: { hand: -hand } });
+        const me = main.getState().walk.me;
+        expect(Math.hypot(me.x - x, me.z - z)).toBeGreaterThan(5);
+    }, 60000);
+
+    test('A BREATH AND NOBODY THERE, ON THE PAGE (2026-12-26): it is written as hers is, the rain stops, and it is nobody\'s closest call', async () => {
+        // (A seed with one on the stretch after the first lantern.)
+        const { press, walk } = await bootWalk({ search: '?seed=34&opening=off&lanterns=1' });
+        press(BEGIN);
+        expect(walk().trip.due).toEqual(['her feint']);
+        key('keydown', 'KeyW');
+        for (let i = 0; i < 400 && !walk().feint; i++) tick(1, 1 / 30);
+        expect(walk().feint).toBe(true);
+        expect(walk().figures.her).toBe('away');
+        expect(walk().caption).toMatch(/^Breathing/);
+        tick(3, 1 / 30);
+        expect(walk().sky.falls).toBe('held');
+        key('keyup', 'KeyW');
+        // They only stand there. It is over, and there was nobody to see.
+        for (let i = 0; i < 150 && walk().feint; i++) tick(1, 1 / 30);
+        expect(walk().feint).toBe(false);
+        expect(walk().closest).toBe(null);
+    }, 60000);
+
     test('HER HAND OVER THE FLASHLIGHT, ON THE PAGE (2026-12-25): everything stops, it is written down, and then they are to look behind them', async () => {
-        const { press, walk } = await bootWalk({ search: '?seed=2&opening=off&lanterns=2' });
+        const { press, walk } = await bootWalk({ search: '?seed=2&opening=off&lanterns=2&trip=first' });
         press(BEGIN);
         expect(walk()).toMatchObject({ leg: 2, hand: null, stopped: 0 });
         key('keydown', 'KeyW');
@@ -893,7 +948,7 @@ describe('main.js, booted without a browser', () => {
     }, 60000);
 
     test('THE STORM, ON THE PAGE (2026-12-25): it pours, she is in the lightning, and she screams when she is close', async () => {
-        const { press, walk } = await bootWalk({ search: '?seed=2&opening=off&lanterns=4' });
+        const { press, walk } = await bootWalk({ search: '?seed=2&opening=off&lanterns=4&trip=first' });
         // (Nobody is flashed at who was not told.)
         press(BEGIN);
         expect(walk()).toMatchObject({ leg: 4, lightning: null, sky: { falls: 'none' } });
@@ -937,7 +992,7 @@ describe('main.js, booted without a browser', () => {
     }, 90000);
 
     test('LEAVES GO BY ON A GUST, ON THE PAGE (2026-12-25), with nobody near', async () => {
-        const { press, walk } = await bootWalk({ search: '?seed=2&opening=off&lanterns=1' });
+        const { press, walk } = await bootWalk({ search: '?seed=2&opening=off&lanterns=1&trip=first' });
         press(BEGIN);
         const captions = new Set();
         let gusts = 0;
@@ -960,7 +1015,7 @@ describe('main.js, booted without a browser', () => {
     }, 90000);
 
     test('THE RAIN STOPS, ON THE PAGE (2026-12-25), as something is left behind them in the dark, and it is written down, and so is its coming back', async () => {
-        const { press, walk } = await bootWalk({ search: '?seed=1&opening=off&lanterns=1' });
+        const { press, walk } = await bootWalk({ search: '?seed=1&opening=off&lanterns=1&trip=first' });
         press(BEGIN);
         key('keydown', 'KeyW');
         for (let i = 0; i < 300 && !walk().sky.calm; i++) tick(1, 1 / 30);
@@ -984,7 +1039,7 @@ describe('main.js, booted without a browser', () => {
     }, 60000);
 
     test('THE FOOTPRINTS, ON THE PAGE (2026-12-25): there for the way home, and said for whoever cannot see them', async () => {
-        const { press, walk } = await bootWalk({ search: '?seed=23&opening=off&lanterns=5' });
+        const { press, walk } = await bootWalk({ search: '?seed=23&opening=off&lanterns=5&trip=first' });
         press(BEGIN);
         expect(walk().prints).toBeGreaterThan(20);
         const told = new Set();
@@ -997,7 +1052,7 @@ describe('main.js, booted without a browser', () => {
         expect(walk().sky).toMatchObject({ rain: 0, struck: 0 });
         key('keyup', 'KeyW');
         // There are none before that.
-        const before = await bootWalk({ search: '?seed=2&opening=off&lanterns=3' });
+        const before = await bootWalk({ search: '?seed=2&opening=off&lanterns=3&trip=first' });
         before.press(BEGIN);
         expect(before.walk().prints).toBe(0);
     }, 90000);
@@ -1063,7 +1118,7 @@ describe('main.js, booted without a browser', () => {
     }, 60000);
 
     test('a visitor\'s address cannot light the lanterns for them, or name the walk they get, and a local one can', async () => {
-        await boot({ search: '?lanterns=4&seed=2&fuel=0&torch=off' });
+        await boot({ search: '?lanterns=4&seed=2&fuel=0&torch=off&trip=first' });
         expect(main.getState().walk).toMatchObject({ leg: 0, torch: { on: true } });
         within(walkCard(), 'BUTTON').find((b) => b.textContent === BEGIN).click();
         expect(main.getState().walk).toMatchObject({ phase: 'playing', leg: 0 });
@@ -1345,7 +1400,7 @@ describe('the page', () => {
 
     test('the build\'s list of modules names everything main.js imports', () => {
         const block = html.slice(html.indexOf('BEGIN generated modulepreload'), html.indexOf('END generated modulepreload'));
-        for (const name of ['main', 'config', 'woods', 'light', 'stage', 'woodsview', 'watcherview', 'fireview', 'carving', 'qa', 'look', 'air', 'airview', 'audio', 'sound', 'night', 'fire', 'watchers', 'lesson', 'cues', 'hud', 'store', 'ending', 'walkplay', 'walk', 'walkers', 'walkground', 'walkview', 'walkvoices', 'voicebox', 'footfall', 'bark', 'homeward', 'follow', 'fingers']) {
+        for (const name of ['main', 'config', 'woods', 'light', 'stage', 'woodsview', 'watcherview', 'fireview', 'carving', 'qa', 'look', 'air', 'airview', 'audio', 'sound', 'night', 'fire', 'watchers', 'lesson', 'cues', 'hud', 'store', 'ending', 'walkplay', 'walk', 'walkers', 'walkground', 'walkview', 'walkvoices', 'voicebox', 'footfall', 'bark', 'homeward', 'follow', 'fingers', 'trip', 'feint']) {
             expect(block).toContain(`js/${name}.min.js`);
         }
         // And the shared part the end card's Share button is.

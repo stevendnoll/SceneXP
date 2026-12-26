@@ -99,7 +99,11 @@
  *                    time: each of the three far off, near and caught, what
  *                    the lanterns show, two at once, and the end of it.
  *                    MOMENT=2,4 draws only those (from 0; 20 to 33 are the
- *                    opening and the page come back to), SHEET= names the
+ *                    opening and the page come back to, 53 to 58 a breath
+ *                    with nobody there and what is in front of them when
+ *                    they turn back, 59 to 61 where three of the drawn
+ *                    walks begin, 62 to 67 who is there already as one
+ *                    does, and a while after), SHEET= names the
  *                    file, PHONE=1 has the figures a phone is given,
  *                    and SHAPE=tall is a phone held upright
  *   burn.png         what a visitor does about them now (2026-12-20,
@@ -462,16 +466,16 @@ async function drawWalk() {
     const { createWalkView } = await import('../www/nightmare/js/walkview.js');
     const { beamOnto } = await import('../www/nightmare/js/finale.js');
     const { createFingers } = await import('../www/nightmare/js/fingers.js');
-    const { createWalkAir } = await import('../www/nightmare/js/walkair.js');
+    const { createWalkAir, nearCamp } = await import('../www/nightmare/js/walkair.js');
     const R = K.walkRules(C);
     // (`SHAPE=tall` is a phone held upright.)
     const shape = process.env.SHAPE === 'tall' ? TALL : WIDE;
     const built = buildScene(R, { aspect: shape });
     built.sky.visible = false;
     const woods = W.buildWoods(R.woods, R.camp);
-    createWoodsView(built.scene, R, woods);
+    const { woodpile } = createWoodsView(built.scene, R, woods);
     const fire = createFireView(built.scene, R);
-    createCampView(built.scene, R, woods);
+    const { camp, litter } = createCampView(built.scene, R, woods);
     const view = createWalkView(built.scene, { mobile: Boolean(process.env.PHONE) });
     const fingers = createFingers(built.torch, K.WALK.hand);
     const air = createWalkAir(built.scene, R, K.WALK, { mobile: Boolean(process.env.PHONE) });
@@ -483,8 +487,8 @@ async function drawWalk() {
     /** `from` lanterns lit, the visitor a `share` of the way on to the next,
      *  turned `turn` from it, and `who` standing: `[name, gap, off the view,
      *  look, more]`. */
-    const moment = ({ from = 0, share = null, at = null, yaw = null, turn = 0, pitch = 0, who = [], progress = 0, lit = false, torch = true, caught = null, onto = 0, flare = 0, cover = 0, sky = {}, bolt = 0, tracks = false }) => {
-        const walk = K.createWalk(woods, R, { seed: 1, from, ready: view.ready });
+    const moment = ({ from = 0, share = null, at = null, yaw = null, turn = 0, pitch = 0, who = [], progress = 0, lit = false, torch = true, caught = null, onto = 0, flare = 0, cover = 0, sky = {}, bolt = 0, tracks = false, trip = K.firstTrip() }) => {
+        const walk = K.createWalk(woods, R, { seed: 1, from, trip, ready: view.ready });
         const a = from ? spots[from - 1] : K.WALK.start;
         const b = walk.goal;
         if (at) Object.assign(walk.me, at);
@@ -517,6 +521,7 @@ async function drawWalk() {
         Object.assign(walk.sky, sky, { flash: bolt }, typeof sky.wakes === 'function' ? { wakes: sky.wakes(walk) } : {});
         if (!tracks) walk.prints = null;
         air.update(walk, { eye: { x: walk.me.x, y: R.seat.eyeHeight, z: walk.me.z } });
+        nearCamp({ group: {}, leaves: { mesh: {} } }, walk.me, R, { casts: [camp, woodpile], litter, coals: fire.coals });
         built.setCloud(walk.sky.cloud);
         built.setFlash(bolt, walk.me.yaw + 0.4 + R.flash.aside);
         built.setFire(K.WALK.fuel, { dip: 0 });
@@ -616,6 +621,52 @@ async function drawWalk() {
         ['bare feet', { from: 5, share: 0.02, tracks: true }],
         ['bare feet, looking down', { from: 5, share: 0.02, pitch: -0.3, tracks: true }]
     );
+    // A BREATH, AND NOBODY THERE (feint.js), as it is played by somebody who
+    // turns to it and turns back: 53 to 58. And where three of the drawn walks
+    // begin (trip.js): 59 to 61.
+    const turnTo = (yaw, want, most) => yaw + Math.max(-most, Math.min(most, Math.atan2(Math.sin(want - yaw), Math.cos(want - yaw))));
+    for (const seed of [4, 11, 23]) {
+        const trip = K.tripOf(seed);
+        trip.legs[2] = { figures: [{ who: 'her', how: 'feint' }], shows: null };
+        const walk = K.createWalk(woods, R, { seed, from: 2, trip });
+        let [facing, breath, looked, since, taken] = [walk.me.yaw, null, 0, 0, false];
+        const sky = () => Object.fromEntries(['mist', 'leaves', 'cloud', 'rain', 'clock', 'blown', 'gust'].map((key) => [key, walk.sky[key]]));
+        const still = (name, who = []) => MOMENTS.push([name, { from: 2, trip, at: { x: walk.me.x, z: walk.me.z }, yaw: facing, who, sky: sky() }]);
+        for (let i = 0; i < 900 && since < 0.2; i++) {
+            const back = breath && looked < 0.5;
+            facing = turnTo(facing, way(walk.me, back ? breath : walk.goal), 0.16);
+            const events = K.stepWalk(walk, { yaw: facing, pitch: 0 }, { forward: 1, half: 0.8 }, 1 / 30);
+            breath = breath || events.find((event) => event.nobody) || null;
+            if (back && Math.abs(turnTo(0, way(walk.me, breath) - facing, 9)) < 0.1) looked += 1 / 30;
+            if (back && looked > 0.18 && !taken) {
+                taken = true;
+                still(`the breath, and nobody (seed ${seed})`);
+            }
+            if (walk.her.lit) since += 1 / 30;
+        }
+        still('and when they turn back', [['her', K.gapOf(walk), way(walk.me, walk.her) - facing, walk.her.look]]);
+    }
+    for (const seed of [2, 3, 8]) {
+        const trip = K.tripOf(seed);
+        const { me } = K.createWalk(woods, R, { trip });
+        MOMENTS.push([`a walk that begins at ${trip.turn} degrees, going ${trip.hand > 0 ? 'right' : 'left'}`, { trip, at: { x: me.x, z: me.z }, yaw: me.yaw, sky: { mist: 0.75, clock: 8 } }]);
+    }
+    // WHO IS THERE ALREADY as a walk begins (walkers.js `putThere`), and a
+    // while after, for somebody who only walks: 62 to 67.
+    for (const [seed, who] of [[2, 'her'], [3, 'smile'], [8, 'blind']]) {
+        const trip = K.tripOf(seed);
+        trip.legs[0] = { figures: [{ who, how: 'there' }], shows: null };
+        const walk = K.createWalk(woods, R, { seed, trip });
+        const { me, figures } = walk;
+        const still = (name) => MOMENTS.push([name, { trip, at: { x: me.x, z: me.z }, yaw: me.yaw, flare: walk.time < 1 ? 0.9 : 0, sky: { mist: 0.75, clock: 8, rain: 0.3 }, who: [[who, K.gapOf(walk, figures[who]), way(me, figures[who]) - me.yaw, figures[who].look]] }]);
+        // (Or, for her, once the flashlight has failed and is back.)
+        for (let i = 0, back = false; i < 220 && walk.leg === 0 && !(who === 'her' ? back && K.isThere(walk.her) && walk.her.lit : i > 60 && K.gapOf(walk, figures[who]) < 5); i++) {
+            const by = walk.lantern.ready && Math.hypot(walk.goal.x - me.x, walk.goal.z - me.z) < 1.7;
+            back = K.stepWalk(walk, { yaw: way(me, walk.goal), pitch: 0 }, { forward: by ? 0 : 1, act: by, half: 0.8 }, 1 / 30).some((event) => event.type === 'relit') || back;
+            if (!i) still(`${who}, there already`);
+        }
+        still(`${who}, a while after`);
+    }
     const only = process.env.MOMENT ? process.env.MOMENT.split(',').map(Number) : MOMENTS.map((_, i) => i);
     const cells = only.map((i) => moment(MOMENTS[i][1]));
     const file = await writeSheet(process.env.SHEET || 'walk.png', cells, w, h, Math.min(Number(process.env.COLUMNS_) || 3, cells.length));

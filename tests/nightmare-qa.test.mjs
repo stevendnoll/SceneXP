@@ -63,7 +63,7 @@ describe('what an address asks for', () => {
         expect(Q.qaOptions('', C)).toEqual(Q.NO_QA);
         expect(Q.qaOptions('?utm_source=x&proof=&yaw=abc&fuel=lots', C)).toEqual(Q.NO_QA);
         expect(Q.NO_QA).toEqual({
-            proof: null, figure: null, walk: true, lanterns: 0, opening: true, yaw: null, pitch: null, fuel: null, brightness: null,
+            proof: null, figure: null, walk: true, lanterns: 0, opening: true, trip: null, yaw: null, pitch: null, fuel: null, brightness: null,
             torch: true, fill: true, shadows: true, stats: false, board: false, listen: null, seed: null, lesson: true,
             level: null, clock: null,
             // Everything a visitor can do about them is on, and no ending
@@ -110,13 +110,16 @@ describe('what an address asks for', () => {
         // And whether it begins with her.
         expect(Q.qaOptions('?opening=off', C)).toMatchObject({ walk: true, opening: false });
         expect(Q.qaOptions('?opening', C).opening).toBe(true);
+        // And the walk that was the same every time, to compare with.
+        expect(Q.qaOptions('?trip=first', C).trip).toBe('first');
+        expect(Q.qaOptions('?trip=2', C).trip).toBe(null);
         for (const bad of ['0', '6', '-1', '2.5', 'two', '']) expect(Q.qaOptions(`?lanterns=${bad}`, C).lanterns).toBe(0);
     });
 
     test('the view, the fire and the switches', () => {
         const asked = Q.qaOptions('?proof=2&yaw=-75&pitch=12&fuel=0.3&torch=off&fill=off&shadows=off&brightness=1.5&stats&board&listen=headphones&seed=47&lesson=off', C);
         expect(asked).toEqual({
-            proof: 1, figure: null, walk: false, lanterns: 0, opening: true, yaw: -75, pitch: 12, fuel: 0.3, brightness: 1.5, torch: false, fill: false, shadows: false,
+            proof: 1, figure: null, walk: false, lanterns: 0, opening: true, trip: null, yaw: -75, pitch: 12, fuel: 0.3, brightness: 1.5, torch: false, fill: false, shadows: false,
             stats: true, board: true, listen: 'headphones', seed: 47, lesson: false, level: null, clock: null,
             play: Q.NO_QA.play, ending: null, hold: false, act: null, flare: false, flash: false, scare: null,
             scenery: Q.NO_QA.scenery, arm: null

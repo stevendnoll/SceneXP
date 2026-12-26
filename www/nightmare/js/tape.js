@@ -141,7 +141,8 @@ export function createTape(T = TAPE) {
             snaps = [];
             sounds = [];
             pending = null;
-            if (!keep) best = null;
+            // (AND THE LANTERNS ARE NOT WHERE THEY WERE, trip.js.)
+            if (!keep) best = place = null;
         },
         length: () => snaps.length
     };

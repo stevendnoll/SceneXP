@@ -41,7 +41,7 @@
  * if their settings ask for it.
  */
 
-import { createWalk, stepWalk, walkRules, gapOf, reachesIn, isFailing, nearestOf, dreadOf, lookAway, isTitle, isRun, WALK } from './walk.min.js';
+import { createWalk, stepWalk, walkRules, gapOf, reachesIn, isFailing, nearestOf, dreadOf, lookAway, isTitle, isRun, tripOf, firstTrip, WALK } from './walk.min.js';
 import { bearingOf, pointAt } from './woods.min.js';
 import { createWalkView } from './walkview.min.js';
 import { createWalkAir, nearCamp } from './walkair.min.js';
@@ -338,14 +338,16 @@ function createSlate(doc) {
 /**
  * The walk, with a card up and nothing begun. It is handed what the page has
  * built, `lit` is how many lanterns to begin with, and `opening` whether it
- * begins with her (a local address may skip it). Returns `{ frame(delta),
+ * begins with her (a local address may skip it). `trip` is 'first' for the walk
+ * that was the same every time, which only a local address asks for (trip.js).
+ * Returns `{ frame(delta),
  * live(), unlocked(), hide(), returned(), state() }`: `live` is whether the
  * view is the visitor's, and `unlocked`, `hide` and `returned` are the mouse
  * having been let go, the page left, and somebody back on it.
  */
 export function installWalk({
-    doc, stage, woods, woodsView, fireView, emberView, air, storm, audio, hud, look, rules, el, settings,
-    mobile = false, still = false, seed = 1, lit = 0, opening = true, side = () => {}, home = '/', signal, rng = Math.random
+    doc, stage, woods, woodsView, fireView, emberView, campThings = {}, air, storm, audio, hud, look, rules, el, settings,
+    mobile = false, still = false, seed = 1, lit = 0, opening = true, trip: asked = null, side = () => {}, home = '/', signal, rng = Math.random
 }) {
     const W = WALK;
     const view = createWalkView(stage.scene, { mobile, W });
@@ -371,9 +373,18 @@ export function installWalk({
     let echoed = false;
     // (And nor is she in the lightning.)
     let stormed = false;
-    const make = (from = 0, first = false) => {
+    // WHAT WAS DRAWN FOR THIS WALK (trip.js), which is the same one for whoever
+    // is caught and goes on, and another for whoever begins again. And the
+    // stretches there has been a breath and nobody on (feint.js).
+    let trip = null;
+    const fooled = new Set();
+    const make = (from = 0, first = false, on = false) => {
         if (!from) handed = stormed = false;
-        return createWalk(woods, rules, { seed: seed + Math.max(0, round - 1), W, from, opening: first, hand: !handed, storm: !stormed, echoed, ready: view.ready, close: view.close });
+        if (!trip || (!on && round > 1)) {
+            trip = asked === 'first' ? firstTrip(W) : tripOf(seed + round * 7919, W, trip);
+            fooled.clear();
+        }
+        return createWalk(woods, rules, { seed: seed + Math.max(0, round - 1), W, from, trip, opening: first, hand: !handed, storm: !stormed, feint: !fooled.has(from), echoed, ready: view.ready, close: view.close });
     };
     let walk = make();
     // How long they have been at it, and in how many goes.
@@ -562,8 +573,11 @@ export function installWalk({
                     metAt = t;
                     break;
                 }
+                // (A breath and nobody there sounds the same and is written the
+                // same, or it would be known for what it is.)
+                if (event.nobody) fooled.add(walk.leg);
                 // (Everybody has the opening. It is nobody's closest call.)
-                if (!walk.opening) tape.note('breath', 'her', event.gap, t);
+                else if (!walk.opening) tape.note('breath', 'her', event.gap, t);
                 break;
             case 'out':
                 // The other two are learned on sight. This one is to be
@@ -845,7 +859,7 @@ export function installWalk({
         calmOwed = false;
         storm.reset();
         tries += 1;
-        walk = make(lanterns, first && opening && !lanterns);
+        walk = make(lanterns, first && opening && !lanterns, on);
         away = false;
         ended = 0;
         rule = { who: null, at: Infinity };
@@ -1275,7 +1289,7 @@ export function installWalk({
         const eyeAt = cam || { x: me.x, y: eye() + Math.abs(Math.sin(step)) * 0.022 * bob, z: me.z };
         const way = cam || aim;
         // (The game's dust is round the seat. The walk has its own.)
-        if (nearCamp(air, eyeAt, rules)) air.update(at, { yaw: 0, pitch: 0, torch: false, fuel: W.fuel }, { still: calm, rain: 0, gust, delta, bats: 0 });
+        if (nearCamp(air, eyeAt, rules, { ...campThings, from: me, coals: fireView.coals })) air.update(at, { yaw: 0, pitch: 0, torch: false, fuel: W.fuel }, { still: calm, rain: 0, gust, delta, bats: 0 });
         stage.setNightEye(cam ? { x: cam.x, y: cam.y + 0.15, z: cam.z, reach: cam.reach } : null);
         stage.setLens(cam ? cam.fov : null);
         // (WHAT HANGS IN THE AIR WHILE EVERYTHING IS STOPPED hangs there: its
@@ -1447,6 +1461,7 @@ export function installWalk({
             sky: Object.fromEntries(['wind', 'gust', 'leaves', 'mist', 'cloud', 'rain', 'falls', 'calm', 'flash', 'struck'].map((key) => [key, walk.sky[key]])), prints: walk.prints ? walk.prints.list.length : 0, echoes: walk.echo.count,
             opening: walk.opening ? walk.opening.part : null, away, visit: walk.visit, last: walk.last ? walk.last.part : null, end: walk.end ? walk.end.part : null, over: walk.over,
             prompt, caption: caption.left > 0 ? caption.words : '', card: card.isOpen(), triangles: view.triangles(),
+            trip: { hand: trip.hand, turn: trip.turn, due: walk.due.map(({ who, how }) => `${who} ${how}`) }, feint: Boolean(walk.feint),
             taped: tape.length(), closest: tape.best() ? { type: tape.best().type, who: tape.best().who } : null, share: share.state()
         }),
         walk: () => walk

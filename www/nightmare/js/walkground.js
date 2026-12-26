@@ -76,7 +76,45 @@ export const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
  *            where they are put (walkers.js `PLACES`) and `after` how many
  *            meters into the leg. `shows` is what a lantern shows as it is
  *            lit. NEVER MORE THAN TWO OF THEM, and each met alone first. The
- *            way home has nobody here: it is `last`.
+ *            way home has nobody here: it is `last`. (THIS IS THE WALK AS IT
+ *            WAS EVERY TIME until 2026-12-26, and what its rules are tested
+ *            on. A visitor's is drawn afresh, `trip`.)
+ *   trip     EVERY WALK IS ANOTHER ONE (trip.js). `right` and `left` are how
+ *            far round the camp from `places` one may begin, in degrees, going
+ *            each way: ONLY THOSE WHERE EVERY LANTERN CAN BE SEEN FROM THE
+ *            ONE BEFORE, the first of them from most of the ground about, and
+ *            A PHONE CAN DRAW ANY TWO OF THEM on every stretch of it.
+ *            `first` is who is on the first stretch, and `pairs` which two are
+ *            together, each as likely as its number. `nobody` is the chance
+ *            of a stretch with nobody on it, and `sham` of a breath there. She
+ *            comes by `storm`, `hand` and `feint` with those chances where
+ *            there is a stretch of hers for it, and `bare` is the chance of a
+ *            second lantern that shows nothing. `after` is how many meters
+ *            into a stretch: the `first`, `one` on any other, by her own ways,
+ *            and the `next` of two so many after the one before. `how` is
+ *            where each is put, as likely as it is often there.
+ *            THE FIRST LANTERN IS TEN METERS OFF, which is seven seconds,
+ *            and nobody has the time to come. So whoever it is is `there`
+ *            already as the light comes on, IN IT, and beside the lantern
+ *            they have to go up to: `wide` of the way there and so many
+ *            meters farther `out`, `clear` of the lantern itself, and not
+ *            beyond `most` from the fire. (Steve, 2026-12-26: "nothing really
+ *            happens before the first lantern.") Only in the first moment,
+ *            and with no room for it then, by its `or`. The flashlight
+ *            does not `fails` on her for so many seconds, which is when they
+ *            are at the lantern and holding it. (Five meters farther off she
+ *            was behind the mist, and could not be seen at all. And with the
+ *            light gone as soon as it ever is, she had four in five of those
+ *            who only walked before they were there. She is nearly in line
+ *            with it, or the light has slid off her by the time they are.)
+ *   feint    A BREATH, AND NOBODY THERE (feint.js). It is `behind`, to
+ *            somebody walking (`pace`) and facing within `on` of the way, with
+ *            `room` still to go. Looked at for `looks` seconds inside `view`,
+ *            she is in `front` of them, `aside` from the way by so little,
+ *            if that is no nearer than `away` to where they are looking, and
+ *            `stands` so long before she comes. She keeps in front until
+ *            that is `margin` from being in the picture. Not looked at in
+ *            `waits`, it is over. `give` as with her hand.
  *   last     THE WAY HOME (homeward.js). `hush` after the fifth lantern is
  *            out she is `behind`, at one of these ranges. Met and gone, or
  *            `blocks` meters from the fire, the light is `out`, and the smile
@@ -225,6 +263,26 @@ export const WALK = Object.freeze({
         { figures: [{ who: 'blind', how: 'wide', after: 2 }, { who: 'her', how: 'storm', after: 3 }], shows: 'dark' },
         { figures: [], shows: null }
     ],
+    trip: {
+        right: [-90, -72, -60, -42, -18, 0, 6, 24, 30, 54, 66, 78, 84, 90],
+        left: [-90, -84, -78, -72, -54, -42, -30, -12, 0, 30, 36, 48, 54, 60, 72, 84],
+        first: { her: 5, smile: 1, blind: 1 }, pairs: { herblind: 5, hersmile: 5, others: 1 },
+        nobody: 0.25, sham: 0.8, storm: 0.75, hand: 0.9, feint: 0.9, bare: 0.25,
+        after: { first: [0, 0], one: [1.5, 9], next: [1.5, 5], hand: [3.5, 10], feint: [3, 9], sham: [4, 11], storm: [1, 3] },
+        how: {
+            first: { her: ['there'], smile: ['there'], blind: ['there'] },
+            her: ['aside', 'aside', 'behind', 'way'], smile: ['way', 'way', 'way', 'aside'], blind: ['wide', 'wide', 'way']
+        },
+        there: {
+            clear: 1.3, most: 48,
+            her: { wide: [1 * DEG, 3 * DEG], out: [1.2, 2.6], fails: [4.4, 5.2], or: 'aside' },
+            smile: { wide: [7 * DEG, 10 * DEG], out: [1.5, 3.5], or: 'way' }, blind: { wide: [7 * DEG, 12 * DEG], out: [2.5, 4.5], or: 'wide' }
+        }
+    },
+    feint: {
+        behind: [2.5, 2.2, 2.9, 3.3], front: [2.9, 3.2, 2.6, 3.7, 4.3], aside: [0, 0.05, -0.05, 0.1, -0.1], pace: 1, on: 40 * DEG, room: 10.5, view: 32 * DEG, looks: 0.3,
+        away: 95 * DEG, margin: 8 * DEG, waits: 3.2, stands: 3.5, give: 6
+    },
     last: {
         hush: 0.2, behind: [2.4, 2.1, 2.8, 3.3], blocks: 23, out: 0.8, stands: 14.2, clear: 5.2, runs: 14,
         from: { her: [0.06, 5.6], smile: [0.6, 6.3], blind: [-0.5, 6.8] },
@@ -315,11 +373,11 @@ export function walkRules(config, W = WALK, { others = false } = {}) {
 
 /**
  * Where the lanterns hang, in the order they are lit: each as near its
- * wanted place as these woods allow it to be SEEN FROM THE ONE BEFORE IT
+ * wanted place (`places`, trip.js) as these woods allow it to be SEEN FROM THE ONE BEFORE IT
  * (the first from where a visitor begins), with room to stand round it. The
  * last has the fire in sight.
  */
-export function lanternSpots(woods, C, W = WALK) {
+export function lanternSpots(woods, C, W = WALK, places = W.lantern.places) {
     const L = W.lantern;
     const spots = [];
     const seen = (from, spot) => {
@@ -330,9 +388,9 @@ export function lanternSpots(woods, C, W = WALK) {
             { x: spot.x + Math.cos(run) * aside, y: L.high, z: spot.z + Math.sin(run) * aside }, woods
         ));
     };
-    L.places.forEach(([degrees, out], i) => {
+    places.forEach(([degrees, out], i) => {
         const from = i ? spots[i - 1] : W.start;
-        const last = i === L.places.length - 1;
+        const last = i === places.length - 1;
         const find = () => {
             for (let off = 0; off <= L.search; off += 0.5 * DEG) for (const side of off ? [1, -1] : [1]) {
                 for (let give = 0; give <= L.give; give += 0.5) for (const way of give ? [1, -1] : [1]) {
