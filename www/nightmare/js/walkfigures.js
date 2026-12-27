@@ -16,7 +16,7 @@
  */
 
 import { strangerOf, KINDS } from './stranger.min.js';
-import { bentAt, bentOf, STOOP } from './stoop.min.js';
+import { skeletonOf, weightsOf } from './bones.min.js';
 
 /** The heads, by whose and which (walkers.js `look`). The last is how a
  *  visitor meets it. */
@@ -81,12 +81,13 @@ function together(parts) {
         name: parts[0].name, position: new Float32Array(sum('position')), normal: new Float32Array(sum('normal')),
         color: new Float32Array(sum('color')), index: new Uint32Array(sum('index'))
     };
-    if (parts[0].bent) out.bent = { position: new Float32Array(sum('position')), normal: new Float32Array(sum('normal')) };
+    // (Four bones to a corner, and the share of each.)
+    Object.assign(out, { bone: new Uint8Array(sum('bone')), share: new Float32Array(sum('share')) });
     let corner = 0;
     let at = 0;
     for (const part of parts) {
         for (const name of ['position', 'normal', 'color']) out[name].set(part[name], corner * 3);
-        if (out.bent) for (const name of ['position', 'normal']) out.bent[name].set(part.bent[name], corner * 3);
+        for (const name of ['bone', 'share']) out[name].set(part[name], corner * 4);
         for (let i = 0; i < part.index.length; i++) out.index[at + i] = part.index[i] + corner;
         corner += part.position.length / 3;
         at += part.index.length;
@@ -94,32 +95,11 @@ function together(parts) {
     return out;
 }
 
-/** One leg of a sculpted pair, with nothing kept of the other. */
-function legOf(part, side) {
-    const index = [];
-    for (let t = 0; t < part.index.length; t += 3) {
-        const three = [part.index[t], part.index[t + 1], part.index[t + 2]];
-        if (three.reduce((all, i) => all + part.position[i * 3], 0) * side > 0) index.push(...three);
-    }
-    const kept = new Map();
-    const pick = { position: [], normal: [], color: [] };
-    const renumbered = index.map((i) => {
-        if (!kept.has(i)) {
-            kept.set(i, kept.size);
-            for (const name of ['position', 'normal', 'color']) pick[name].push(part[name][i * 3], part[name][i * 3 + 1], part[name][i * 3 + 2]);
-        }
-        return kept.get(i);
-    });
-    return {
-        name: part.name, leg: side, position: new Float32Array(pick.position), normal: new Float32Array(pick.normal),
-        color: new Float32Array(pick.color), index: new Uint32Array(renumbered)
-    };
-}
+/** The bones of each of them (bones.js), as it is sculpted. */
+export const JOINTS = Object.freeze(Object.fromEntries(Object.entries(HEADS).map(([who, heads]) => [who, skeletonOf(heads[0])])));
 
-/** Make one of them: `{ who, level, look, face, triangles, parts }`, where a
- *  part with `leg` (1 its left, -1 its right) swings from the hip. The one that
- *  stoops (stoop.js) has every other part of it `bent` as well, and `down`,
- *  which is where its face is then. */
+/** Make one of them: `{ who, level, look, face, triangles, parts }`, each part
+ *  with the bones that carry it, whichever of its limbs it was sculpted with. */
 export function makePiece({ who, level, look, mobile }) {
     const cut = CUTS[mobile ? 'phone' : 'desktop'][level];
     const body = look < 0;
@@ -128,18 +108,12 @@ export function makePiece({ who, level, look, mobile }) {
     // the smile hid it.)
     const hair = level === 'face' ? kind.hair : { ...kind.hair, stray: kind.hair.stray * (who === 'smile' ? 0 : 0.4) };
     const { parts, face } = strangerOf({ ...kind, hair }, { ...cut, only: body ? 'body' : 'head' });
-    const stoops = who === STOOP.who;
-    if (stoops) for (const part of parts) if (!part.legs) part.bent = bentOf({ ...part, head: !body });
-    const names = [...new Set(parts.filter((part) => !part.legs).map((part) => part.name))];
-    const made = names.map((name) => together(parts.filter((part) => part.name === name && !part.legs)));
-    // (Its trousers and its feet are one leg.)
-    const legs = parts.filter((part) => part.legs);
-    if (legs.length) made.push(...[1, -1].map((side) => legOf(together(legs), side)));
-    const down = stoops ? bentAt({ name: 'skin', head: true }, face).position : null;
-    return { who, level, look, face, down, triangles: made.reduce((all, part) => all + part.index.length / 3, 0), parts: made };
+    const carried = parts.map((part) => ({ ...part, ...weightsOf(JOINTS[who], { ...part, head: !body }) }));
+    const made = [...new Set(parts.map((part) => part.name))].map((name) => together(carried.filter((part) => part.name === name)));
+    return { who, level, look, face, triangles: made.reduce((all, part) => all + part.index.length / 3, 0), parts: made };
 }
 
 /** The buffers of a piece, to be handed over and not copied. */
 export const buffersOf = (piece) => piece.parts.flatMap((part) => [
-    part.position.buffer, part.normal.buffer, part.color.buffer, part.index.buffer, ...(part.bent ? [part.bent.position.buffer, part.bent.normal.buffer] : [])
+    part.position.buffer, part.normal.buffer, part.color.buffer, part.index.buffer, part.bone.buffer, part.share.buffer
 ]);

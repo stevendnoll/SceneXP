@@ -146,22 +146,28 @@ export const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
  *            DOOR, at `headway` of a run or better, IS LOST AND STAYS LOST, and
  *            once that comes to `slack` seconds they come `pace`. (`grace` of it
  *            is free, for whoever was facing the other way.) `stride` is a
- *            running one, and `every` how often the smile is somewhere else.
+ *            running one.
  *            `flank` is THE TWO WHO ARE BESIDE THEM: so far `ahead` and so far
- *            `aside` as they set out, and at the door, and never more than
- *            `within` of the way from the middle of the picture to its edge.
- *            They go no nearer the door than `short` of it, keep `clear` of the
- *            wall and leave the visitor `room`, are beside the way they are going
- *            for as far as that `swerves` from the way there, and the man `turns` that much from them to where he is
- *            going. Each `flash` is `after` so long, with no more than so much
- *            `left` to go, and that far off, and `waits` for a tree to be out
- *            of the way of them. (`from` is where they are for
+ *            `aside` as they set out, and never more than `within` of the way
+ *            from the middle of the picture to its edge, nor nearer to the way
+ *            they are going than it `passes` them (from in front, and beside).
+ *            (And `sooner` meters on, they still have it in the picture.) Each `stands` for so long after
+ *            it has been lit up (or so long in all), and runs on ahead to be
+ *            `short` of the door by when they have `turns` to go, or are as `near`
+ *            as that to it. Then it comes at them, at its `pace`, and leaves them
+ *            `room`. It `gathers` so much speed in a second, keeps `clear` of the
+ *            wall, and is beside the way they are going for as far as that
+ *            `swerves` from the way there. Each `flash` is `after` so long, with no
+ *            more than so much `left` to go, and that far off, and `waits` for a
+ *            tree to be out of the way of them. (`from` is where they are for
  *            somebody with no room beside them.)
  *   end      IN THE CABIN. They are carried `in` to `stands`, in so many
  *            seconds, and the flashlight is back in `relights`. Two of them are
  *            outside at `out`, and once they have been counted (`counts` seconds,
  *            or `waits` for somebody who does not look) the door is `shut`, in so
- *            many seconds, and it is `quiet`. Then the third is inside, at their
+ *            many seconds, and it is `quiet`. Then THE FIRE GOES OUT, and is so
+ *            long about it (`dies`), and there is only the flashlight for as long
+ *            as `black`. Then the third is inside, at their
  *            `back`, between them and the fire (or between them and the `door`,
  *            for whoever is still looking at the fire). Turned to within `view` of, IT
  *            COMES AT THEM: from there to `near` in `lunge` seconds, with the
@@ -355,15 +361,16 @@ export const WALK = Object.freeze({
     last: {
         hush: 0.2, behind: [2.4, 2.1, 2.8, 3.3], dies: 20, waits: 9,
         from: { her: [0.06, 5.6], smile: [0.6, 6.3], blind: [-0.5, 6.8] },
-        keep: 1.35, pace: 6.4, headway: 0.87, slack: 0.8, grace: 0.9, stride: 1.05, every: 0.17,
+        keep: 1.35, pace: 6.4, headway: 0.87, slack: 0.8, grace: 0.9, stride: 1.05,
         flank: {
-            ahead: [7.6, 2.6], aside: [3.8, 1.4], within: 0.72, short: 1.3, clear: 0.42, room: 1.15, swerves: 0.5, turns: 0.3,
-            flash: [{ after: 0.45, waits: 1.1, left: Infinity, distance: 520 }, { after: 1.8, waits: 0.5, left: 7.4, distance: 110 }]
+            ahead: 8.8, aside: 3.4, within: 0.8, sooner: 2.8, passes: [0.95, 1.35], clear: 0.42, room: 1.15, swerves: 0.5,
+            stands: [0.3, 1.3], short: 2.4, turns: 8.9, near: 2.4, pace: 2.4, gathers: 18,
+            flash: [{ after: 0.4, waits: 0.6, left: Infinity, distance: 520 }, { after: 1.8, waits: 0.3, left: 7.7, distance: 110 }]
         }
     },
     end: {
         in: 0.75, stands: { x: 0, z: 2.4 }, relights: 0.6, out: { her: [-0.72, -2.1], smile: [0.78, -2.35] }, counts: 1.8, waits: 7,
-        shut: 0.32, quiet: 1.5, back: { x: 0.1, z: 4.0 }, door: { x: 0, z: 1.42 }, view: 30 * DEG, lunge: 0.26, near: 0.44, zoom: 2.1, creeps: 0.22, dim: 0.14, stare: 1.2, most: 6
+        shut: 0.32, quiet: 1.25, dies: 1.4, black: 0.8, back: { x: 0.1, z: 4.0 }, door: { x: 0, z: 1.42 }, view: 30 * DEG, lunge: 0.26, near: 0.44, zoom: 2.1, creeps: 0.22, dim: 0.14, stare: 1.2, most: 6
     },
     echo: { after: 2.2, beat: [0.46, 0.6], behind: [2.9, 3.3, 2.6, 3.7], chance: 0.7, most: 5, apart: 5, real: 2, stands: 1.1, clear: { smile: 5, blind: 12 } },
     hand: {
@@ -542,12 +549,10 @@ export function beamOn(point, me, torch, C, woods, W = WALK) {
 }
 
 /** The places on a figure a light is measured at: its head, both shoulders,
- *  its hands and its feet. (Two thirds as far up on the one that is a child:
- *  a light that goes by over its head is not on it.) */
+ *  its hands and its feet. */
 export function pointsOf(figure) {
-    const size = figure.who === 'smile' ? 0.67 : 1;
-    const across = { x: Math.cos(figure.yaw) * 0.17 * size, z: Math.sin(figure.yaw) * 0.17 * size };
-    const at = (y, side) => ({ x: figure.x + across.x * side, y: y * size, z: figure.z + across.z * side });
+    const across = { x: Math.cos(figure.yaw) * 0.17, z: Math.sin(figure.yaw) * 0.17 };
+    const at = (y, side) => ({ x: figure.x + across.x * side, y, z: figure.z + across.z * side });
     return [at(1.58, 0), at(1.32, 1), at(1.32, -1), at(0.86, 1.2), at(0.86, -1.2), at(0.3, 0)];
 }
 

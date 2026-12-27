@@ -59,10 +59,11 @@ const between = (a, b, k) => a + (b - a) * k;
 const turned = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 
 /** A figure part way from one look to the next. ONE THAT IS SUDDENLY
- *  SOMEWHERE ELSE WAS NEVER IN BETWEEN: the smile goes a step at a time, and
+ *  SOMEWHERE ELSE WAS NEVER IN BETWEEN: the smile goes a step at a time until
+ *  the run home, and
  *  she has been put behind them in the dark. */
 function figureBetween(a, b, k) {
-    if (a.mode === 'away' || b.mode === 'away' || a.who === 'smile' || flat(a, b) > TAPE.jump) return a;
+    if (a.mode === 'away' || b.mode === 'away' || (a.who === 'smile' && a.mode !== 'running') || flat(a, b) > TAPE.jump) return a;
     return { ...a, x: between(a.x, b.x, k), z: between(a.z, b.z, k), yaw: turned(a.yaw, b.yaw, k), walked: between(a.walked, b.walked, k), stoop: between(a.stoop || 0, b.stoop || 0, k) };
 }
 

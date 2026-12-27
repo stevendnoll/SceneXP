@@ -70,7 +70,7 @@ describe('AN OUTLINE IS ALL THERE IS OF ANYBODY IN A FOG', () => {
         }
         return { wide: Math.max(...xs) - Math.min(...xs), gap: Math.min(...xs.map(Math.abs)) };
     };
-    const tall = { veiled: 1.725, smiling: 1.18, sealed: 1.92 };
+    const tall = { veiled: 1.725, smiling: 1.79, sealed: 1.92 };
 
     test('ONE OF THEM IS IN A GOWN, and the other two stand on two legs, with daylight between', () => {
         for (const [kind, gown] of [['veiled', true], ['smiling', false], ['sealed', false]]) {
@@ -80,10 +80,11 @@ describe('AN OUTLINE IS ALL THERE IS OF ANYBODY IN A FOG', () => {
         }
     });
 
-    test('the man is half as wide again across the shoulders as she is, and the child is narrower than both', () => {
+    test('the man is half as wide again across the shoulders as she is, and the thin one is no wider than she is', () => {
         const wide = Object.fromEntries(S.NAMES.map((kind) => [kind, across(kind, tall[kind] * 0.78, (part) => part.name === 'cloth').wide]));
         expect(wide.sealed).toBeGreaterThan(wide.veiled * 1.4);
-        expect(wide.smiling).toBeLessThan(wide.veiled * 0.85);
+        expect(wide.sealed).toBeGreaterThan(wide.smiling * 1.25);
+        expect(wide.smiling / tall.smiling).toBeLessThan(wide.veiled / tall.veiled * 1.2);
     });
 
     test('and all three of them have the long black hair', () => {
@@ -119,8 +120,8 @@ describe.each(S.NAMES)('%s', (kind) => {
             high = Math.max(high, part.position[i]);
         }
         expect(Math.abs(low)).toBeLessThan(0.01);
-        // (NOT ALL OF ONE HEIGHT any more: a woman, a child, and a man.)
-        const [least, most] = { veiled: [1.62, 1.8], smiling: [1.1, 1.26], sealed: [1.86, 2] }[kind];
+        // (NOT ALL OF ONE HEIGHT any more: a woman, a thin one, and a big man.)
+        const [least, most] = { veiled: [1.62, 1.8], smiling: [1.72, 1.86], sealed: [1.86, 2] }[kind];
         expect(high).toBeGreaterThan(least);
         expect(high).toBeLessThan(most);
     });

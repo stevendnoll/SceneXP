@@ -87,16 +87,18 @@ describe('the tape', () => {
 
     test('ONE THAT IS SUDDENLY SOMEWHERE ELSE WAS NEVER IN BETWEEN: she is put behind them, and the smile goes a step at a time', () => {
         const [{ walk }] = CAUGHT.her;
-        const strip = (who, gap) => {
+        const strip = (who, gap, mode = 'coming') => {
             const [a, b] = [snapOf(walk, 0), snapOf(walk, 0.05)];
-            Object.assign(a.figures[who], { mode: 'coming', x: 0, z: 0 });
-            Object.assign(b.figures[who], { mode: 'coming', x: gap, z: 0 });
+            Object.assign(a.figures[who], { mode, x: 0, z: 0 });
+            Object.assign(b.figures[who], { mode, x: gap, z: 0 });
             return { snaps: [a, b], place: { C: walk.C, W: walk.W, woods, lanterns: walk.lanterns } };
         };
         expect(ghostAt(strip('her', 0.1), 0.025).figures.her.x).toBeCloseTo(0.05, 6);
         expect(ghostAt(strip('her', 9), 0.025).figures.her.x).toBe(0);
         expect(ghostAt(strip('smile', 0.6), 0.025).figures.smile.x).toBe(0);
         expect(ghostAt(strip('smile', 0.6), 0.05).figures.smile.x).toBeCloseTo(0.6, 6);
+        // (But for the run home, where it runs as the others do.)
+        expect(ghostAt(strip('smile', 0.3, 'running'), 0.025).figures.smile.x).toBeCloseTo(0.15, 6);
     });
 
     test('what was heard is kept with it, in its order, and where it all stopped', () => {

@@ -320,16 +320,16 @@ describe('main.js, booted without a browser', () => {
         expect(main.getState().phase).toBe('looking');
         expect(dom.el('welcome-card').classList.contains('hidden')).toBe(true);
         expect(buttons()).toHaveLength(6);
-        expect(chosen()).toEqual(['2. The child who smiles', 'Far']);
+        expect(chosen()).toEqual(['2. The one who smiles', 'Far']);
         const far = main.getState().frame.dim;
         // The space bar brings it nearer, and by the last look the
         // flashlight has been turned well down.
         key('keydown', 'Space');
         key('keydown', 'Space');
-        expect(chosen()).toEqual(['2. The child who smiles', 'Face to face']);
+        expect(chosen()).toEqual(['2. The one who smiles', 'Face to face']);
         expect(main.getState().frame.dim).toBeLessThan(far / 2);
         buttons().find((b) => b.textContent === 'Far').click();
-        expect(chosen()).toEqual(['2. The child who smiles', 'Far']);
+        expect(chosen()).toEqual(['2. The one who smiles', 'Far']);
         tick(3);
     }, 60000);
 
@@ -798,8 +798,16 @@ describe('main.js, booted without a browser', () => {
         for (let i = 0; i < 40 && !walk().said.includes('slam'); i++) tick(1, 1 / 20);
         expect(walk().caption).toBe('The door slams shut');
         expect(walk().figures).toEqual({ her: 'away', smile: 'away', blind: 'away' });
+        expect(walk().fire).toBeGreaterThan(0.5);
         for (let i = 0; i < 100 && walk().end === 'shut'; i++) tick(1, 1 / 20);
-        expect(walk()).toMatchObject({ end: 'back', over: false, figures: { blind: 'watching' } });
+        // THE FIRE GOES OUT (Steve, 2026-12-26: "the fire going out also nudges
+        // the user to turn around"), with nobody in there yet, and they are told.
+        expect(walk()).toMatchObject({ end: 'dark', over: false, figures: { blind: 'away' } });
+        expect(walk().caption).toBe('The fire goes out');
+        for (let i = 0; i < 100 && walk().fire > 0; i++) tick(1, 1 / 20);
+        expect(walk()).toMatchObject({ end: 'dark', fire: 0, figures: { blind: 'away' } });
+        for (let i = 0; i < 100 && walk().end === 'dark'; i++) tick(1, 1 / 20);
+        expect(walk()).toMatchObject({ fire: 0, end: 'back', over: false, figures: { blind: 'watching' } });
         expect(walk().caption).toMatch(/^Breathing, behind you$/);
         turnTo(() => walk().end === 'face');
         expect(card.classList.contains('hidden')).toBe(true);
@@ -824,6 +832,8 @@ describe('main.js, booted without a browser', () => {
         for (let i = 0; i < 20 * 20 && walk().share.busy; i++) {
             const { share: { shot, shown } } = walk();
             if (shot === 'saw') drawn.push(shown.join());
+            // (Nor is anything to be heard of the fire.)
+            expect(walk().caption).not.toBe('The fire goes out');
             tick(1, 1 / 20);
         }
         expect(walk().share.busy).toBe(false);
@@ -833,6 +843,8 @@ describe('main.js, booted without a browser', () => {
         dom.el('walk-share-done-btn').click();
         press('Walk it again');
         expect(walk()).toMatchObject({ phase: 'playing', leg: 0, tries: 1, spent: 0, over: false, last: null });
+        // (And it is lit again.)
+        expect(walk().fire).toBeGreaterThan(0.5);
         expect(dom.el('veil').classList.contains('is-down')).toBe(false);
     }, 60000);
 
@@ -2071,7 +2083,7 @@ describe('the page', () => {
         const card = html.slice(from, html.indexOf('<!--', from));
         expect(card).toMatch(/^<div id="walk-help-card" class="nm-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="walk-help-title" aria-describedby="walk-help-words">/);
         expect(card.match(/class="nm-primary[ "]/g)).toHaveLength(1);
-        for (const rule of [/The woman with wet hair<\/strong> moves only in the dark/, /The child who smiles<\/strong> moves only in the light/, /The man with no eyes<\/strong> moves only when you do. Stand still and it stops/]) expect(card).toMatch(rule);
+        for (const rule of [/The woman with wet hair<\/strong> moves only in the dark/, /The one who smiles<\/strong> moves only in the light/, /The man with no eyes<\/strong> moves only when you do. Stand still and it stops/]) expect(card).toMatch(rule);
         for (const list of ['nm-for-keys', 'nm-for-touch']) {
             const keys = card.slice(card.indexOf(list), card.indexOf('</dl>', card.indexOf(list)));
             expect([...keys.matchAll(/<dt>([^<]+)</g)].map((m) => m[1])).toEqual(['Walk', 'Look', 'Light a lantern', 'Look behind', 'Zoom', 'Sound', 'Pause']);

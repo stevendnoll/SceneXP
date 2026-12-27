@@ -258,10 +258,11 @@ const blend = (a, b, t) => a.map((v, i) => mix(v, b[i], clamp(t, 0, 1)));
  *   build   whose body it has (`BUILDS`), if that is not hers
  */
 /**
- * A MAN'S BODY, AND A CHILD'S, in meters, standing.
+ * A BIG MAN'S BODY, AND A THIN ONE'S, in meters, standing. (The thin one was a
+ * child for a day, and was too small to be seen in the fog. Steve, 2026-12-26:
+ * "maybe we should drop that option.")
  *   neck    where its head turns, and how big its `head` is of hers. `jaw` is
- *           one with corners to it, a heavy brow and a thick neck, and `round`
- *           is a cheek with something still in it
+ *           one with corners to it, a heavy brow and a thick neck
  *   chest, belly, hips   each a middle and how far it goes each way, melted
  *           together, and `trap` is from the neck to the shoulder
  *   arm, leg             the joints of its left ones, `thick` how thick an arm is
@@ -269,7 +270,8 @@ const blend = (a, b, t) => a.map((v, i) => mix(v, b[i], clamp(t, 0, 1)));
  *           a leg in cloth at the hip, the knee and the foot
  *   hand, foot           how big, of hers
  *   sleeve  how much of the upper arm is covered, or 1 for all of an arm.
- *           `shirt` is where the hem of it is, and `cuff` that of the trousers
+ *           `shirt` is where the hem of it is, how much wider it has got by
+ *           there (`flare`), and `cuff` is where that of the trousers is
  */
 export const BUILDS = Object.freeze({
     man: {
@@ -278,11 +280,11 @@ export const BUILDS = Object.freeze({
         trap: [[0.045, 1.6, -0.03], 0.075, 0.095], arm: { shoulder: [0.238, 1.478, -0.02], elbow: [0.318, 1.15, -0.045], wrist: [0.338, 0.85, 0.03] },
         thick: [0.079, 0.056, 0.05, 0.034], leg: { hip: [0.1, 0.9, 0], knee: [0.122, 0.5, 0.018], ankle: [0.135, 0.09, -0.02] }, trouser: [0.108, 0.082, 0.073]
     },
-    child: {
-        neck: [0, 0.945, -0.014], head: 0.86, round: true, hand: 0.7, foot: 0.72, sleeve: 1, shirt: 0.5, cuff: 0.09,
-        chest: [0, 0.8, -0.006, 0.104, 0.135, 0.076], belly: [0, 0.655, 0.004, 0.1, 0.13, 0.08], hips: [0, 0.56, 0, 0.098, 0.085, 0.078],
-        trap: [[0.028, 0.915, -0.016], 0.034, 0.045], arm: { shoulder: [0.114, 0.875, -0.01], elbow: [0.15, 0.7, -0.018], wrist: [0.158, 0.535, 0.01] },
-        thick: [0.036, 0.03, 0.026, 0.018], leg: { hip: [0.055, 0.52, 0], knee: [0.06, 0.29, 0.008], ankle: [0.065, 0.055, -0.012] }, trouser: [0.062, 0.05, 0.047]
+    thin: {
+        neck: [0, 1.53, -0.02], head: 0.98, hand: 1.14, foot: 1.12, sleeve: 1, shirt: 0.755, flare: 0.27, cuff: 0.2,
+        chest: [0, 1.29, -0.01, 0.142, 0.22, 0.096], belly: [0, 1.06, 0.002, 0.112, 0.2, 0.084], hips: [0, 0.93, -0.004, 0.124, 0.11, 0.09],
+        trap: [[0.032, 1.5, -0.024], 0.044, 0.056], arm: { shoulder: [0.178, 1.424, -0.014], elbow: [0.226, 1.075, -0.03], wrist: [0.236, 0.75, 0.016] },
+        thick: [0.046, 0.036, 0.031, 0.022], leg: { hip: [0.076, 0.9, 0], knee: [0.084, 0.49, 0.014], ankle: [0.09, 0.084, -0.018] }, trouser: [0.076, 0.058, 0.05]
     }
 });
 
@@ -295,11 +297,11 @@ export const KINDS = Object.freeze({
         gown: { dry: 0x827d72, wet: 0x2a241e, bare: false }
     },
     smiling: {
-        name: 'The child who smiles', seed: 97, build: BUILDS.child,
+        name: 'The one who smiles', seed: 97, build: BUILDS.thin,
         head: { roll: -17, pitch: 2 },
         eyes: 0.0082, white: true, mouth: { wide: 0.0425, lift: 0.0165, open: 0.0092, teeth: true },
-        hair: { clear: [[0.032, 0.008, 0.02], [-0.032, 0.008, 0.02], [0, -0.05, 0.03], [0.03, -0.045, 0.014], [-0.03, -0.045, 0.014]], stray: 0.1, locks: 170, long: [0.26, 0.42] },
-        gown: { dry: 0x77736a, wet: 0x1d1814, legs: 0x6c6860 }
+        hair: { clear: [[0.032, 0.008, 0.02], [-0.032, 0.008, 0.02], [0, -0.05, 0.03], [0.03, -0.045, 0.014], [-0.03, -0.045, 0.014]], stray: 0.1, locks: 150, long: [0.4, 0.62] },
+        gown: { dry: 0x716c60, wet: 0x241f19, legs: 0x2c2a27 }
     },
     sealed: {
         name: 'The man with no eyes', seed: 23, build: BUILDS.man,
@@ -385,7 +387,6 @@ export function headField(kind) {
             d = join(d, limb(ax, y, z, [0.008, 0.032, 0.0795], [0.05, 0.034, 0.058], 0.0115, 0.0095), 0.014);
             d = join(d, limb(x, y, z, [0, -0.05, -0.034], [0, -0.2, -0.04], 0.058, 0.07), 0.03);
         }
-        if (B.round) d = join(d, ellipsoid(ax, y, z, 0.03, -0.035, 0.045, 0.034, 0.04, 0.034), 0.03);
         // Cheekbones, with the cheeks fallen in under them.
         d = join(d, limb(ax, y, z, [0.034, -0.014, 0.0665], [0.0605, -0.004, 0.028], 0.0105, 0.0095), 0.018);
         d = carve(d, ellipsoid(ax, y, z, 0.0615 + M.lift * 0.45, -0.052 - drop * 0.4, 0.043, 0.0155, 0.029, 0.026), 0.024);
@@ -505,7 +506,18 @@ function foldsAt(x, y, z, seed) {
         + (1 - down) * 0.0035 * noise(x * 16, y * 22, z * 16 + seed);
 }
 
-export function gownField(kind) {
+/** A sleeve, loose, and longer than the arm in it. (`ax` is on its own side.) */
+function sleeveAt(ax, x, y, z) {
+    const upper = limb(ax, y, z, ARM.shoulder, ARM.elbow, 0.049, 0.044);
+    const lower = limb(ax, y, z, ARM.elbow, [ARM.wrist[0], ARM.wrist[1] + 0.012, ARM.wrist[2]], 0.044, 0.05);
+    const ruck = 0.0045 * sin(y * 95 + noise(x * 22, y * 9, z * 22) * 3.2) * smooth(1.33, 1.1, y);
+    const cuff = ARM.wrist[1] + 0.006 + 0.012 * noise(x * 40, 1, z * 40);
+    return most(join(upper, lower, 0.02) - ruck, cuff - y);
+}
+
+/** (Without its `arms` it is what the rest of her moves in: they are pieces of
+ *  their own, or there would be a web between them and her side.) */
+export function gownField(kind, { arms = true } = {}) {
     const K = kindOf(kind);
     const s = K.seed % 7;
     return (x, y, z) => {
@@ -515,14 +527,7 @@ export function gownField(kind) {
         let d = (l - 1) * least(rx, rz) * 0.92;
         d = join(d, limb(ax, y, z, [0.045, 1.432, -0.012], ARM.shoulder, 0.034, 0.05), 0.045);
         if (K.gown.bare) d = join(d, limb(ax, y, z, ARM.shoulder, [0.18, 1.29, -0.018], 0.05, 0.053), 0.02);
-        else {
-            // Sleeves, loose, and longer than its arms are.
-            const upper = limb(ax, y, z, ARM.shoulder, ARM.elbow, 0.049, 0.044);
-            const lower = limb(ax, y, z, ARM.elbow, [ARM.wrist[0], ARM.wrist[1] + 0.012, ARM.wrist[2]], 0.044, 0.05);
-            const ruck = 0.0045 * sin(y * 95 + noise(x * 22, y * 9, z * 22) * 3.2) * smooth(1.33, 1.1, y);
-            const cuff = ARM.wrist[1] + 0.006 + 0.012 * noise(x * 40, 1, z * 40);
-            d = join(d, most(join(upper, lower, 0.02) - ruck, cuff - y), 0.012);
-        }
+        else if (arms) d = join(d, sleeveAt(ax, x, y, z), 0.012);
         d -= foldsAt(x, y, z, s);
         // The hem is torn.
         const round = atan2(x, z);
@@ -606,24 +611,26 @@ export function legField() {
     };
 }
 
-// ---- A man's, and a child's -------------------------------------------------------
+// ---- A big man's, and a thin one's ------------------------------------------------
 
 /** How big a built one is of hers, for a fold or a seam to be as big as it
  *  would be on it. */
 const sizeOf = (B) => B.neck[1] / NECK[1];
 
-/** A trunk with shoulders on it. */
-const torso = (B, x, y, z) => {
+/** A trunk with shoulders on it, which are `full`, or slighter for a sleeve to
+ *  go over. */
+const torso = (B, x, y, z, full = 1) => {
     const ax = abs(x);
     let d = ellipsoid(x, y, z, ...B.chest);
     d = join(d, ellipsoid(x, y, z, ...B.belly), 0.05);
     d = join(d, ellipsoid(x, y, z, ...B.hips), 0.05);
-    return join(d, limb(ax, y, z, B.trap[0], B.arm.shoulder, B.trap[1], B.trap[2]), 0.05);
+    return join(d, limb(ax, y, z, B.trap[0], B.arm.shoulder, B.trap[1], B.trap[2] * full), 0.05);
 };
 
 /** A shirt: open at the neck, torn round the hem, and with its sleeves torn
- *  off where `sleeve` says, or as long as its arms are. */
-export function shirtField(kind) {
+ *  off where `sleeve` says, or as long as its arms are. (Without its `arms`, or
+ *  `only` the sleeve on one side, 1 or -1, as with the gown.) */
+export function shirtField(kind, { arms = true, only = 0 } = {}) {
     const K = kindOf(kind);
     const B = K.build;
     const s = K.seed % 7;
@@ -631,17 +638,23 @@ export function shirtField(kind) {
     const { shoulder, elbow, wrist } = B.arm;
     const whole = B.sleeve >= 1;
     const end = whole ? wrist : shoulder.map((v, a) => mix(v, elbow[a], B.sleeve * 1.5));
+    const yoke = B.trap[0].map((v, a) => mix(v, shoulder[a], 0.4));
     return (x, y, z) => {
-        const ax = abs(x);
-        let d = torso(B, x, y, z) - 0.014 * size;
-        // It hangs from the chest, and does not follow the waist in.
-        const l = hypot(x / (B.chest[3] * 0.98), z / (B.chest[5] * 1.02));
+        const ax = only ? x * only : abs(x);
+        let d = torso(B, x, y, z, arms ? 1 : 0.8) - 0.014 * size;
+        // It hangs from the chest, and does not follow the waist in. (A long one
+        // is wider by its hem, to go over what is under it.)
+        const flare = 1 + (B.flare || 0) * smooth(B.belly[1], B.hips[1] - 0.12, y);
+        const l = hypot(x / (B.chest[3] * 0.98 * flare), z / (B.chest[5] * 1.02 * flare));
         d = join(d, most((l - 1) * B.chest[5] * 0.9, y - B.chest[1] + 0.04 * size), 0.05 * size);
         let arm;
-        if (whole) arm = join(limb(ax, y, z, shoulder, elbow, B.thick[0] * 1.24, B.thick[1] * 1.35), limb(ax, y, z, elbow, wrist, B.thick[1] * 1.35, B.thick[3] * 2.1), 0.015);
-        else arm = limb(ax, y, z, shoulder, end, B.thick[0] * 1.14, B.thick[1] * 1.4);
+        if (whole) arm = join(limb(ax, y, z, shoulder, elbow, B.trap[2] * 0.94, B.thick[1] * 1.35), limb(ax, y, z, elbow, wrist, B.thick[1] * 1.35, B.thick[3] * 2.1), 0.015);
+        else arm = limb(ax, y, z, shoulder, end, B.trap[2] * 0.92, B.thick[1] * 1.4);
         arm = most(arm, end[1] + 0.012 * noise(x * 40, 2, z * 40) - y);
-        d = join(d, arm, 0.03 * size);
+        // (A sleeve that is a piece of its own goes up over the shoulder and in
+        // toward the neck, where it lies along what is under it.)
+        if (only) d = join(arm, limb(ax, y, z, yoke, shoulder, mix(B.trap[1], B.trap[2], 0.4), B.trap[2] * 1.02), 0.03 * size) - 0.012 * size;
+        else if (arms) d = join(d, arm, 0.03 * size);
         // Wet cloth hangs in long folds from the shoulders and is dragged in at
         // the waist: down it and across it, and never the same twice.
         const [fx, fy, fz] = [x / size, y / size, z / size];
@@ -652,7 +665,7 @@ export function shirtField(kind) {
         const hem = B.shirt + (0.03 * noise(round * 2.4 + s, 2, 1) + 0.016 * noise(round * 8 + s, 4, 1)) * size;
         // Open at the neck.
         const collar = B.neck[1] - 0.045 * size - most(0, 0.16 * size - ax * 1.7) * smooth(0.0, 0.06 * size, z);
-        return most(d, hem - y, y - collar - 0.004 * noise(x * 60, 5, z * 60));
+        return only ? d : most(d, hem - y, y - collar - 0.004 * noise(x * 60, 5, z * 60));
     };
 }
 
@@ -1005,7 +1018,15 @@ export function strangerOf(kind, { fine = 0.0026, hair = {}, small = 1, only = n
                 })
             });
         };
-        sewn(gown, K.gown.dry, { min: [-wide, B.shirt - 0.08, -deep], max: [wide, B.neck[1] + 0.05, deep] });
+        sewn(shirtField(kind, { arms: false }), K.gown.dry, { min: [-wide, B.shirt - 0.08, -deep], max: [wide, B.neck[1] + 0.05, deep] });
+        // (Each sleeve goes with its arm.)
+        const end = B.sleeve >= 1 ? wrist[1] : mix(shoulder[1], elbow[1], B.sleeve * 1.5);
+        for (const side of [1, -1]) {
+            const [near, far] = [mix(B.trap[0][0], shoulder[0], 0.4) - B.trap[2] - 0.03, wide];
+            sewn(shirtField(kind, { only: side }), K.gown.dry, {
+                min: [side > 0 ? near : -far, end - 0.05, -0.15], max: [side > 0 ? far : -near, B.trap[0][1] + B.trap[2] + 0.03, 0.15]
+            }, { arm: side });
+        }
         sewn(trouserField(kind), K.gown.legs, { min: [-0.3, B.cuff - 0.06, -0.2], max: [0.3, B.hips[1] + 0.09, 0.2] }, { legs: true });
         // (Its feet are black with earth, and are one piece with its trousers.)
         const feet = builtFeet(kind);
@@ -1031,15 +1052,20 @@ export function strangerOf(kind, { fine = 0.0026, hair = {}, small = 1, only = n
     } else if (only !== 'head') {
         const dry = linear(K.gown.dry);
         const wet = linear(K.gown.wet);
-        parts.push({
-            name: 'cloth',
-            ...painted(sculpt(gown, { min: [-0.33, 0.24, -0.27], max: [0.33, 1.5, 0.27], cell: fine * 4.2 }), gown, 0.05, (p, n, open) => {
+        const sewn = (field, box, more = {}) => parts.push({
+            name: 'cloth', ...more,
+            ...painted(sculpt(field, { ...box, cell: fine * 4.2 }), gown, 0.05, (p, n, open) => {
                 const [x, y, z] = p;
                 const soaked = smooth(1.12, 0.4, y) * 0.95 + 0.75 * rough(x * 6 + K.seed, y * 3.4, z * 6);
                 const spill = smooth(-0.05, 0.3, noise(x * 13, y * 4, K.seed)) * smooth(0.98, 1.36, y) * smooth(0.13, 0.05, abs(x)) * smooth(0.02, 0.06, z);
                 return blend(dry, wet, clamp(soaked, 0, 1) * 0.92 + spill * 0.6).map((c) => c * (1 + 0.1 * noise(x * 160, y * 160, z * 160)) * mix(0.2, 1, open));
             })
         });
+
+        sewn(gownField(kind, { arms: false }), { min: [-0.33, 0.24, -0.27], max: [0.33, 1.5, 0.27] });
+        if (!K.gown.bare) for (const side of [1, -1]) {
+            sewn((x, y, z) => sleeveAt(x * side, x, y, z), { min: [side > 0 ? 0.08 : -0.3, 0.8, -0.1], max: [side > 0 ? 0.3 : -0.08, 1.47, 0.1] }, { arm: side });
+        }
 
         for (const side of [1, -1]) {
             const hand = handField(side);

@@ -320,7 +320,7 @@ export function stepHer(walk, dt) {
 /**
  * IT MOVES ONLY IN THE LIGHT, and only the flashlight's: she has taught a
  * visitor to keep the light on what frightens them, and this is what that
- * costs. It is a child, and stands in the way. Found, it lets a moment pass, and then it is
+ * costs. It stands in the way. Found, it lets a moment pass, and then it is
  * nearer, and nearer, A STEP AT A TIME WITH NOTHING IN BETWEEN, and the
  * longer it is lit the faster they come.
  *
@@ -334,10 +334,7 @@ export function stepSmile(walk, dt) {
     const B = W.smile;
     const seen = smile.seen;
     const gap = flat(smile, me);
-    // (UP CLOSE A CHILD IS UNDER THE BEAM of anybody looking straight ahead of
-    // them. It is what they are pointing it at that counts.)
-    const under = walk.torch.on && gap < 1.7 && asideOf(walk, smile) < walk.C.torch.angle;
-    if (underLight(smile, under || isBeamed(walk, smile, B.heed), dt)) {
+    if (underLight(smile, isBeamed(walk, smile, B.heed), dt)) {
         walk.events.push({ type: 'found', who: 'smile', gap, first: seen === 0, x: smile.x, z: smile.z });
     }
     if (!smile.lit) {
@@ -395,7 +392,7 @@ export function reachesIn(walk) {
  * nearer, took that for the wrong thing, and moved. A RULE HAS TO BE SEEN TO
  * WORK BY WHOEVER IS KEEPING IT.)
  *
- * AND IT BENDS DOWN TO WHOEVER IS STANDING STILL (`stoop`, and stoop.js), the
+ * AND IT BENDS DOWN TO WHOEVER IS STANDING STILL (`stoop`, and stride.js), the
  * nearer it is to them the farther, until its face is a hand or two from
  * theirs. It is only listening. It stands up again to go.
  *

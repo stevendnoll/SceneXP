@@ -170,7 +170,7 @@ export const WORDS = Object.freeze({
         falter: 'Your flashlight goes out', gone: 'She is not there', gutter: 'A lantern goes out', fled: 'Something runs', lit: 'The lantern is lit',
         dead: 'Your flashlight dies', run: 'One of them is running behind you, and there is one on each side',
         ran: 'All of them are running', crossing: 'Someone walks past the light',
-        watched: 'Two of them stand outside the door', slam: 'The door slams shut', turned: 'It is in the cabin with you',
+        watched: 'Two of them stand outside the door', slam: 'The door slams shut', fireout: 'The fire goes out', turned: 'It is in the cabin with you',
         still: 'Every sound stops', echo: 'A footstep', hand: 'Fingers close over your flashlight',
         calm: 'The rain stops', rain: 'Rain', pours: 'Heavy rain', back: 'It is raining again', thunder: 'Thunder', leaves: 'Blowing leaves',
         snap: 'A twig snaps', pace: 'Footsteps, in time with yours', dash: 'Something runs',
@@ -828,6 +828,14 @@ export function installWalk({
                 say('slam', from(0, 1.1, woods.cabin.front), { level: 1 });
                 write(C.slam, null, 1.8);
                 break;
+            // THE FIRE GOES OUT, and nobody is sent that either.
+            case 'fireout': {
+                const F = rules.fire.at;
+                tape.stop();
+                for (const [voice, after, pitch] of [['pop', 0.1, 0.8], ['pop', 0.45, 0.7], ['hiss', 0.7, 0.6], ['hiss', 1.05, 0.42]]) say(voice, from(F.x, F.y, F.z), { after, pitch });
+                write(C.fireout, null, 2.2);
+                break;
+            }
             case 'turned':
                 say('bellow', at, { level: 1 });
                 say('howl', at, { after: 0.03, level: 0.7 });
@@ -1013,7 +1021,7 @@ export function installWalk({
         const on = beamOnto(range, rules);
         return { x: on.x, y: on.y - look.state.pitch };
     }
-    /** And as far up as the one with no eyes has bent down to them (stoop.js):
+    /** And as far up as the one with no eyes has bent down to them (stride.js):
      *  its face is so near by then that the beam went by under it. */
     function heldTo(blind, from) {
         const k = blind.mode === 'coming' && asideOf(walk, blind) < 35 * Math.PI / 180 ? blind.stoop : 0;
@@ -1232,6 +1240,10 @@ export function installWalk({
         }
     }
 
+    /** What there is on the fire, all of it until the very end (homeward.js).
+     *  (There is no word of it on a tape: that is for whoever is in there.) */
+    const fuelOf = ({ fire = 1 }) => W.fuel * fire;
+
     const depthOf = () => Math.min(0.85, 0.15 + walk.leg * 0.14 + Math.min(0.1, walk.legTime / 200));
 
     /** The woods, as they sound to somebody in `world` facing `facing`. */
@@ -1250,7 +1262,7 @@ export function installWalk({
         // THE CRICKETS KNOW. They stop when anything is anywhere near.
         const still = Number.isFinite(gap) ? Math.max(0, Math.min(1, (17 - gap) / 4)) : 0;
         audio.bed({
-            fuel: W.fuel, wind: sky.wind * out, gust: sky.gust * out, rain: sky.rain * out, hush: world.show || world.phase === 'home' ? 1 : still,
+            fuel: fuelOf(world), wind: sky.wind * out, gust: sky.gust * out, rain: sky.rain * out, hush: world.show || world.phase === 'home' ? 1 : still,
             drawn: 1 - (3 / Math.max(3, off)) ** 0.8, off: quiet || stop, sudden: stop || sky.sudden > 0 || world.phase === 'caught' || (quiet && Boolean(world.opening))
         });
         return { gap, off, fire };
@@ -1307,7 +1319,7 @@ export function installWalk({
         if (phase !== 'playing' || black || stop || !audio.hears()) return;
         if (t >= popAt) {
             if (popAt > 0 && off < 14) say('pop', fire);
-            popAt = nextPop(t, W.fuel, rng, S.bed.fire.pops);
+            popAt = nextPop(t, fuelOf(walk), rng, S.bed.fire.pops);
         }
         // Its handle, in the wind: there is a way to it with the eyes shut.
         if (t >= creakAt) {
@@ -1362,10 +1374,11 @@ export function installWalk({
         const gust = sky.gust * (1 - stop);
         const wind = { wind: sky.wind * (1 - stop), gust, rain: 0, cloud: sky.cloud };
         const lamps = view.show(world, at, { still: calm, drift, ...(cam ? { eye: cam } : {}) });
-        const shimmer = fireView.update(at, W.fuel, { still: calm, gust: 0, drawn: 0 });
+        const fuel = fuelOf(world);
+        const shimmer = fireView.update(at, fuel, { still: calm, gust: 0, drawn: 0 });
         woodsView.blow(delta, wind, { still: calm });
         stage.blowClouds(delta, wind.wind, { still: calm });
-        stage.setFire(W.fuel, { shimmer, dip: 0 });
+        stage.setFire(fuel, { shimmer, dip: 0 });
         stage.setBrands(lamps);
         stage.setCloud(sky.cloud);
         stage.setFlash(sky.flash, sky.bearing);
@@ -1387,9 +1400,9 @@ export function installWalk({
         const way = cam || aim;
         // THE CABIN, and the fire in it only if there is any of it to be seen.
         // (What comes off the fire goes up the chimney.)
-        const house = cabinView ? cabinView.update(eyeAt, { open: world.opening ? 0 : world.door === undefined ? 1 : world.door, shimmer, from: me }) : true;
+        const house = cabinView ? cabinView.update(eyeAt, { open: world.opening ? 0 : world.door === undefined ? 1 : world.door, shimmer, from: me, fire: fuel / W.fuel }) : true;
         fireView.group.visible = house;
-        if (house) emberView.update(at, delta, { fuel: W.fuel, gust: 0, drawn: 0, still: calm });
+        if (house) emberView.update(at, delta, { fuel, gust: 0, drawn: 0, still: calm });
         else emberView.points.visible = false;
         stage.setNightEye(cam ? { x: cam.x, y: cam.y + 0.15, z: cam.z, reach: cam.reach } : null);
         stage.setLens(cam ? cam.fov : null);
@@ -1418,13 +1431,14 @@ export function installWalk({
     const share = createWalkShare({
         doc, el, stage, signal, mobile, still, title: rules.site.title, sound: heard,
         /** A moment of the tape, or with nothing the walk as it is. */
-        paint(ghost, { cam = null, face: caught = null } = {}) {
+        paint(ghost, { cam = null, face: caught = null, lead = [] } = {}) {
             if (!ghost) {
                 draw(walk, { at: t, facing: look.state, sway });
                 stage.draw(0);
                 return;
             }
             const facing = { yaw: ghost.me.yaw, pitch: ghost.me.pitch, zoomNow: ghost.zoom };
+            view.lead(lead.map((one) => [one, one.at]));
             // (Whoever is sent this has asked for nothing less: `calm` is
             // for the visitor's own screen, and they are not shown it.)
             draw(ghost, { at: ghost.at + (caught || 0), facing, sway: ghost.torch.sway, bob: Math.min(1, ghost.me.pace / W.me.pace), cam, caught, calm: false, held: ghost.held });
@@ -1560,7 +1574,7 @@ export function installWalk({
             progress: walk.lantern ? walk.lantern.progress : 1, torch: { on: walk.torch.on, share: walk.torch.share, sway: walk.torch.sway, cover: walk.torch.cover },
             hand: walk.hand ? walk.hand.fingers : null, stopped, said: [...said], lightning: walk.storm ? walk.storm.part : null, stutter: walk.stutter ? walk.stutter.count : null,
             sky: Object.fromEntries(['wind', 'gust', 'leaves', 'mist', 'cloud', 'rain', 'falls', 'calm', 'flash', 'struck'].map((key) => [key, walk.sky[key]])), prints: walk.prints ? walk.prints.list.length : 0, echoes: walk.echo.count,
-            opening: walk.opening ? walk.opening.part : null, away, visit: walk.visit, last: walk.last ? walk.last.part : null, end: walk.end ? walk.end.part : null, over: walk.over,
+            opening: walk.opening ? walk.opening.part : null, away, visit: walk.visit, last: walk.last ? walk.last.part : null, end: walk.end ? walk.end.part : null, fire: fuelOf(walk), over: walk.over,
             prompt, caption: caption.left > 0 ? caption.words : '', card: card.isOpen(), triangles: view.triangles(), larger,
             trip: { hand: trip.hand, way: trip.way, due: walk.due.map(({ who, how }) => `${who} ${how}`) }, feint: Boolean(walk.feint),
             taped: tape.length(), closest: tape.best() ? { type: tape.best().type, who: tape.best().who } : null, share: share.state()

@@ -9,15 +9,13 @@
  * of its heads (walkfigures.js). They are changed over a little way inside
  * the beam's edge of sight, and a head only in the dark.
  *
- * HOW THEY GET ABOUT (Steve, 2026-12-26: "the 3rd figure (eyes closed) has the
- * best walk. Could we update the walk of figure 1 to look more like figure 3?").
- * THE ONE WITH NO EYES LIMPS (`limp`), a big man and taller than anybody, one leg
- * dragged up to the other, and folds at the waist to listen (stoop.js). AND SO
- * DOES SHE, on the other leg, and a light stops her in the middle of it. (She
- * went in jerks for a day, as if there were pictures missing.) THE SMILE, WHICH
- * IS A CHILD, DOES NOT WALK AT ALL. It is somewhere, and then it is somewhere
- * nearer. AND WITH THE LIGHT OFF IT, ITS EYES AND ITS TEETH CAN STILL BE SEEN,
- * just: it has to be walked round, and it is small, and it is dark.
+ * HOW THEY GET ABOUT is stride.js, and each has a skeleton to do it with
+ * (bones.js), which the graphics card moves its corners by. (They had two stiff
+ * legs that swung, and arms that did nothing. Steve, 2026-12-26: "the figures'
+ * movements still don't look right.") A light stops her in the middle of a step,
+ * and the smile stops in the middle of every one. AND WITH THE LIGHT OFF IT, ITS
+ * EYES AND ITS TEETH CAN STILL BE SEEN, just: it has to be walked round, and it
+ * is dark.
  */
 
 import { meshOf } from './strangerview.min.js';
@@ -25,9 +23,10 @@ import { seeded } from './woods.min.js';
 import { lanternIntensity, isThere, gapOf, WALK } from './walk.min.js';
 import { createMaker } from './walkmaker.min.js';
 import { addsTo } from './fog.min.js';
-import { SIZE, FACE, HIP } from './stoop.min.js';
+import { BONES } from './bones.min.js';
+import { JOINTS } from './walkfigures.min.js';
+import { SIZE, FACE, createStride, facingOf } from './stride.min.js';
 
-const DEG = Math.PI / 180;
 /** Where near begins, in meters, and how much farther it goes on for. */
 const NEAR = { from: 6, slack: 0.8 };
 /** What of a figure is worth a shadow, and what of it a phone can afford,
@@ -35,19 +34,6 @@ const NEAR = { from: 6, slack: 0.8 };
 const CASTS = {
     desktop: { far: ['skin', 'cloth', 'hair'], near: ['skin', 'cloth', 'hair'], face: ['skin', 'cloth', 'hair'] },
     phone: { far: [], near: ['skin', 'cloth'], face: ['skin'] }
-};
-
-/** HOW THEY LIMP, in degrees: how far the good leg goes to each side of them,
- *  from where to where the other is dragged behind, how far over onto that one
- *  they come down, and how far round each step turns them. `leans` is forward,
- *  as they go and by how much more as they come down. In meters, how far they
- *  drop, and how much of a step is all at once. `side` is which leg is the good
- *  one, or two of them would go along in step. The one that stoops has some of
- *  that in its walk (`hunch`, and what each step adds to it), and leans at `hunt`. */
-const LIMP = {
-    // (Her gown hides her feet, so it is the rest of her that has to say it.)
-    her: { side: -1, good: 27, bad: [24, 3], over: 14, round: 11, leans: [7, 8], drop: 0.08, surge: 0.12 },
-    blind: { side: 1, good: 27, bad: [24, 3], over: 11, round: 8, leans: [0, 0], drop: 0.075, surge: 0.12, hunt: 7, hunch: [0.12, 0.17] }
 };
 
 /** How brightly the smile is seen in the dark, of what it is in the light. */
@@ -59,7 +45,6 @@ const GLOW_TALL = 2.3;
 function createFigure(who) {
     const group = new THREE.Group();
     group.name = who;
-    group.rotation.order = 'YXZ';
     group.scale.setScalar(SIZE[who]);
     group.visible = false;
     const levels = {};
@@ -67,37 +52,33 @@ function createFigure(who) {
         const node = new THREE.Group();
         node.visible = false;
         group.add(node);
-        levels[name] = { node, legs: [], heads: [], pieces: 0, triangles: 0 };
+        levels[name] = { node, heads: [], pieces: 0, triangles: 0 };
     }
-    return { who, group, levels, swing: 0, was: null, level: 'far', triangles: 0, shining: [], lit: true, bending: [] };
+    // ONE SKELETON for whatever of it is worn. (Its bones are not in the scene:
+    // `put` says where each is.)
+    const bones = BONES.map(() => new THREE.Bone());
+    const skeleton = new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4()));
+    return { who, group, levels, skeleton, stride: createStride(who, JOINTS[who]), pose: null, level: 'far', triangles: 0, shining: [], lit: true };
 }
 
 function addPiece(figure, piece, { casts, glimmer }) {
     const level = figure.levels[piece.level];
     const holder = new THREE.Group();
     for (const part of piece.parts) {
-        const mesh = meshOf(part);
+        const mesh = meshOf(part, figure.skeleton);
         mesh.castShadow = casts[piece.level].includes(part.name);
-        if (part.bent) figure.bending.push(mesh);
         if (figure.who === 'smile' && glimmer[part.name]) {
             const dark = glimmer[part.name];
             figure.shining.push({ mesh, bright: mesh.material, dark });
             if (!figure.lit) mesh.material = dark;
         }
-        if (part.leg) {
-            mesh.position.y = -HIP[figure.who];
-            const leg = new THREE.Group();
-            leg.position.y = HIP[figure.who];
-            leg.add(mesh);
-            holder.add(leg);
-            level.legs[part.leg > 0 ? 0 : 1] = leg;
-        } else holder.add(mesh);
+        holder.add(mesh);
     }
     level.node.add(holder);
     level.pieces += 1;
     if (piece.look >= 0) {
         holder.visible = false;
-        level.heads[piece.look] = { head: holder, face: piece.face, down: piece.down, triangles: piece.triangles };
+        level.heads[piece.look] = { head: holder, face: piece.face, triangles: piece.triangles };
     } else level.triangles = piece.triangles;
 }
 
@@ -234,7 +215,8 @@ function buildDust({ mobile }) {
 /**
  * All of it in the scene. `show(walk, t, { still })` draws a walk as it
  * stands, `t` seconds in, and returns the lamps to light (stage.js
- * `setBrands`). `confront(walk, range, who)` puts whoever has caught them (or
+ * `setBrands`). `lead(moments)` is what they did just before, for a picture on its
+ * own. `confront(walk, range, who)` puts whoever has caught them (or
  * `who`) face to face and returns the view that is on it, `{ yaw, pitch }`. `ready(who)` is
  * whether one can be drawn yet, `close(who)` whether as fine as it is from
  * near, and `first()` a promise of the first.
@@ -253,9 +235,16 @@ export function createWalkView(scene, { mobile = false, W = WALK, Kind } = {}) {
     // first sight of those eyes is no moment to be waiting for a shader.
     const early = new THREE.Mesh(new THREE.RingGeometry(0.0001, 0.0002, 3), glimmer.eyes);
     early.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(early.geometry.attributes.position.count * 3), 3));
-    // (And what bends is another shader for each thing it is made of.)
-    const speck = { position: new Float32Array(9), normal: new Float32Array(9).fill(1), color: new Float32Array(9), index: new Uint32Array([0, 1, 2]) };
-    for (const name of ['skin', 'cloth', 'hair', 'dark']) early.add(meshOf({ ...speck, name, bent: speck }));
+    // (And what has bones in it is another shader for each thing it is made of,
+    // and for the eyes and teeth that are seen in the dark.)
+    const speck = {
+        position: new Float32Array(9), normal: new Float32Array(9).fill(1), color: new Float32Array(9), index: new Uint32Array([0, 1, 2]),
+        bone: new Uint8Array(12), share: new Float32Array(12).fill(0.25)
+    };
+    for (const name of ['skin', 'cloth', 'hair', 'dark', 'eyes', 'teeth']) early.add(meshOf({ ...speck, name }, figures.her.skeleton));
+    const shines = meshOf({ ...speck, name: 'eyes' }, figures.her.skeleton);
+    shines.material = glimmer.eyes;
+    early.add(shines);
     early.traverse((one) => { one.frustumCulled = false; });
     early.visible = false;
     scene.add(early);
@@ -273,9 +262,8 @@ export function createWalkView(scene, { mobile = false, W = WALK, Kind } = {}) {
         for (const level of Object.values(figure.levels)) level.heads.forEach((one) => { one.head.visible = false; });
         const worn = heads[look] || heads.find(Boolean);
         if (worn) worn.head.visible = true;
-        const body = figure.levels[name === 'face' ? 'near' : name];
-        figure.triangles = body.triangles + (worn ? worn.triangles : 0);
-        return { worn, legs: body.legs };
+        figure.triangles = figure.levels[name === 'face' ? 'near' : name].triangles + (worn ? worn.triangles : 0);
+        return worn;
     }
     /** Whether the smile is drawn by the light on it or by its own. */
     function light(figure, lit) {
@@ -283,38 +271,16 @@ export function createWalkView(scene, { mobile = false, W = WALK, Kind } = {}) {
         figure.lit = lit;
         for (const { mesh, bright, dark } of figure.shining) mesh.material = lit ? bright : dark;
     }
-    /** How far down it is bent, 0 to 1. */
-    function bend(figure, k) {
-        for (const mesh of figure.bending) mesh.morphTargetInfluences[0] = k;
+    /** Its bones, where a pose has them. */
+    function put(figure, pose) {
+        figure.pose = pose;
+        pose.forEach(({ r, t }, i) => figure.skeleton.bones[i].matrixWorld.set(r[0], r[1], r[2], t[0], r[3], r[4], r[5], t[1], r[6], r[7], r[8], t[2], 0, 0, 0, 1));
     }
     const whole = (figure, name) => figure.levels[name].pieces > figure.levels.far.heads.length;
 
-    /** How one of them is, at a step, with `k` of a limp in it: `{ x, y, z, yaw,
-     *  over, lean }`. */
-    function limp(figure, she, legs, k) {
-        const L = LIMP[she.who];
-        // (Running, hers are the steps that are heard, homeward.js.)
-        const step = she.who === 'her' && she.mode === 'running' ? W.last.stride : W[she.who].step;
-        const phase = she.walked / step * Math.PI;
-        // The good leg is out in front as each second step lands, and the
-        // other is brought up to it on the one between.
-        const swung = Math.cos(phase);
-        const down = Math.max(0, -Math.sin(phase));
-        const turns = [-L.good * swung, (L.bad[0] + L.bad[1]) / 2 + (L.bad[0] - L.bad[1]) / 2 * swung];
-        legs.forEach((leg, i) => { leg.rotation.x = turns[L.side > 0 ? i : 1 - i] * DEG * k; });
-        const ahead = Math.sin(phase) * L.surge * k;
-        let lean = (L.leans[0] + L.leans[1] * down) * k;
-        if (L.hunch) {
-            const stoop = she.stoop || 0;
-            bend(figure, Math.min(1, stoop + (1 - stoop) * (L.hunch[0] + L.hunch[1] * down * k)));
-            // (Bent right over, its weight goes back.)
-            lean = (she.mind === 'hunt' ? L.hunt : 2) - 6 * stoop;
-        }
-        return {
-            x: she.x + Math.sin(she.yaw) * ahead, y: -L.drop * down * k, z: she.z - Math.cos(she.yaw) * ahead,
-            yaw: she.yaw + swung * L.round * L.side * DEG * k, over: (0.35 + 0.65 * down) * L.over * L.side * DEG * k, lean: lean * DEG
-        };
-    }
+    /** How it is, as it walks. (Running, theirs are the steps that are heard,
+     *  homeward.js.) */
+    const strides = (figure, she, still, t) => figure.stride.step(she, { t, still, long: she.mode === 'running' ? W.last.stride : W[she.who].step || W[she.who].stride });
 
     function showFigure(figure, walk, she, still, eye, t) {
         figure.group.visible = isThere(she) && figure.levels.far.pieces > 0;
@@ -322,23 +288,11 @@ export function createWalkView(scene, { mobile = false, W = WALK, Kind } = {}) {
         if (figure.shining.length) light(figure, she.lit);
         const gap = gapOf(walk, she);
         const near = whole(figure, 'near') && Math.min(gap, Math.hypot(she.x - eye.x, she.z - eye.z)) < NEAR.from + (figure.level === 'near' ? NEAR.slack : 0);
-        const { legs } = wear(figure, near ? 'near' : 'far', she.look);
-        const { was } = figure;
-        const going = was && Math.abs(she.walked - was.walked) > 1e-5;
-        // (Put somewhere, and not walked there, it stands as anybody does.)
-        if (!was || she.walked < was.walked || Math.hypot(she.x - was.x, she.z - was.z) > she.walked - was.walked + 0.05) figure.swing = 0;
-        // A LIGHT STOPS HER AS SHE IS, with a foot dragging.
-        else if (going || !(she.lit && she.who === 'her')) figure.swing += (Number(going) - figure.swing) * 0.2;
-        figure.was = { x: she.x, z: she.z, walked: she.walked };
-        if (she.who === 'smile') {
-            // Each time it is somewhere it is standing a little otherwise.
-            figure.group.position.set(she.x, 0, she.z);
-            figure.group.rotation.set(7 * DEG * she.heat, Math.PI - she.yaw, Math.sin(she.steps * 2.4) * 5 * DEG);
-            return;
-        }
-        const at = limp(figure, she, legs, still ? 0 : figure.swing);
-        figure.group.position.set(at.x, at.y, at.z);
-        figure.group.rotation.set(at.lean + (she.who === 'her' && she.look === 2 ? 5 * DEG : 0), Math.PI - at.yaw, at.over);
+        wear(figure, near ? 'near' : 'far', she.look);
+        const at = strides(figure, she, still, t);
+        put(figure, at.pose);
+        figure.group.position.set(at.x, 0, at.z);
+        figure.group.rotation.set(0, Math.PI - at.yaw, 0);
     }
 
     function showLantern(one, L, me, t, still, alone) {
@@ -398,11 +352,20 @@ export function createWalkView(scene, { mobile = false, W = WALK, Kind } = {}) {
         return lamps.sort((a, b) => a.off - b.off).slice(0, walk.C.brand.most);
     }
 
+    /** The moments before one that is to be drawn, `[walk, t]` of each: for them to
+     *  be in the middle of a step in it, and not only standing there. */
+    function lead(moments) {
+        for (const [walk, t] of moments) for (const figure of Object.values(figures)) {
+            const she = walk.figures[figure.who];
+            if (isThere(she)) strides(figure, she, false, t);
+        }
+    }
+
     /** (`k` is how far into it they are. ONE THAT IS TALLER COMES DOWN TO THEM as
      *  it gets there, and until then they are looking up at it. It is as much
      *  farther off besides, for a face to be as big in the picture whoever's it
-     *  is, or nearer for a small one, and `range` is how far that was. The child
-     *  has come up off the ground to do it. Nobody can see that.) */
+     *  is, and `range` is how far that was. The others are stood as much lower as
+     *  puts theirs there. Nobody can see that.) */
     function confront(walk, range = 0.46, who = walk.by || 'her', k = 1) {
         const { me } = walk;
         const she = walk.figures[who];
@@ -411,12 +374,12 @@ export function createWalkView(scene, { mobile = false, W = WALK, Kind } = {}) {
         const name = figure.levels.face.pieces ? 'face' : whole(figure, 'near') ? 'near' : 'far';
         const look = figure.levels.far.heads.length - 1;
         light(figure, true);
-        const { worn, legs } = wear(figure, name, look);
+        const worn = wear(figure, name, look);
         const size = SIZE[she.who];
         range *= 1 + (FACE[she.who] - 1) * k;
-        const upright = worn ? worn.face : [0, 1.55, 0.08];
-        const face = upright.map((v, i) => (worn && worn.down ? v + (worn.down[i] - v) * k : v) * size);
-        bend(figure, k);
+        const { pose, face: at } = facingOf(JOINTS[she.who], she.who === 'blind' ? k : 0, worn ? worn.face : [0, 1.55, 0.08]);
+        const face = at.map((v) => v * size);
+        put(figure, pose);
         const yaw = Math.atan2(she.x - me.x, -(she.z - me.z));
         const round = yaw - Math.atan2(face[0], range);
         const out = range + face[2];
@@ -424,12 +387,11 @@ export function createWalkView(scene, { mobile = false, W = WALK, Kind } = {}) {
         const up = (eye + 0.01 - face[1]) * k;
         figure.group.position.set(me.x + Math.sin(round) * out, up, me.z - Math.cos(round) * out);
         figure.group.rotation.set(0, -round, 0);
-        legs.forEach((leg) => { leg.rotation.x = 0; });
         return { yaw, pitch: Math.atan2(up + face[1] - eye, range), range };
     }
 
     return {
-        show, confront, early, figures, lanterns, dust, ready: maker.ready, close: (who) => whole(figures[who], 'near'), first: maker.first, dispose: maker.dispose,
+        show, lead, confront, early, figures, lanterns, dust, ready: maker.ready, close: (who) => whole(figures[who], 'near'), first: maker.first, dispose: maker.dispose,
         triangles: () => Object.fromEntries(Object.values(figures).map((figure) => [figure.who, figure.group.visible ? figure.triangles : 0]))
     };
 }

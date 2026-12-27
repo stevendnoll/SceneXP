@@ -56,9 +56,9 @@ function softDisc() {
 }
 
 /**
- * The cabin in the scene. `update(eye, { open, shimmer, from })` each frame:
+ * The cabin in the scene. `update(eye, { open, shimmer, from, fire })` each frame:
  * where it is seen from, how far open the door is (0 to 1), how the fire is
- * burning, and where the flashlight is. It returns whether any of the house is
+ * burning, where the flashlight is, and how much of the fire is left (0 to 1). It returns whether any of the house is
  * near enough to be drawn, which is whether the fire in it is.
  */
 export function createCabinView(scene, config) {
@@ -97,7 +97,7 @@ export function createCabinView(scene, config) {
     const middle = { x: 0, z: (cabin.front + cabin.back) / 2 };
     const across = Math.hypot(cabin.half, (cabin.back - cabin.front) / 2) + 0.6;
 
-    function update(eye, { open = 1, shimmer = 1, from = eye } = {}) {
+    function update(eye, { open = 1, shimmer = 1, from = eye, fire = 1 } = {}) {
         const near = Math.hypot(eye.x - middle.x, eye.z - middle.z) < far + across;
         group.visible = near;
         // (Nor does a flashlight ask it for a shadow from out in the trees. AND
@@ -109,7 +109,7 @@ export function createCabinView(scene, config) {
         door.castShadow = casts;
         // It is shut across +x from its hinge, and opens into the room.
         door.rotation.y = -OPEN * clamp01(open);
-        panes.material.color.copy(pane).multiplyScalar(0.5 + 0.4 * shimmer);
+        panes.material.color.copy(pane).multiplyScalar((0.5 + 0.4 * shimmer) * fire);
         const level = beaconAt(eye, cabin, clamp01(open)) * BEACON.level;
         glow.visible = level > 0;
         if (glow.visible) {

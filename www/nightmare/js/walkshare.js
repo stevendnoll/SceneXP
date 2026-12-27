@@ -46,6 +46,10 @@ export const SHARE_WORDS = Object.freeze({
 /** How long the words are on, and how they come and go. */
 const RULE = { from: 0.15, fade: 0.35 };
 
+/** How many moments before one there are, for them to be in the middle of a step
+ *  in it, thirty to a second. */
+const LEAD = 36;
+
 /**
  * The card, wired and shut. `el` is the page's elements, `paint(ghost, shot)`
  * draws a moment of the tape on the stage, `sound` is what of it is heard
@@ -89,15 +93,17 @@ export function createWalkShare({
 
     /** One moment, drawn on `g` with what is written on it. `cam` is a place
      *  (trailcam.js), `true` for over their shoulder, or null for their eyes,
-     *  which are turned `onto` something if there is anything they should see. */
-    function shoot(g, size, strip, at, { cam = null, face = null, onto = null } = {}) {
+     *  which are turned `onto` something if there is anything they should see.
+     *  (`fresh`, and there was nothing drawn just before it: whoever is out there
+     *  has been walking all the same.) */
+    function shoot(g, size, strip, at, { cam = null, face = null, onto = null, fresh = false } = {}) {
         const ghost = ghostAt(strip, at);
         if (onto) Object.assign(ghost.me, { yaw: Math.atan2(onto.x - ghost.me.x, ghost.me.z - onto.z), pitch: 0 });
         const from = cam === true ? chaseCam(ghost) : cam;
         shown = Object.values(ghost.figures).filter(isThere).map(({ who }) => who);
         if (from) body.show(ghost);
         else body.hide();
-        paint(ghost, { cam: from, face });
+        paint(ghost, { cam: from, face, lead: fresh ? Array.from({ length: LEAD }, (_, i) => ghostAt(strip, at - (LEAD - i) / 30)) : [] });
         g.drawImage(el.canvas, 0, 0, size.width, size.height);
         if (from) drawCam(g, size.width, size.height, { grain: grained(), stamp: stampOf(ghost.time), number: ghost.leg + 1, slip: [random(), random()] });
     }
@@ -145,7 +151,7 @@ export function createWalkShare({
         try {
             stage.frameAs(size);
             const cam = placeCam(moment.strip, { from: moment.from, to: moment.at, aspect: size.width / size.height });
-            shoot(g, size, moment.strip, moment.at, { cam: cam || true });
+            shoot(g, size, moment.strip, moment.at, { cam: cam || true, fresh: true });
             drawPicture(g, size.width, size.height, S.words);
             canvas.setAttribute('role', 'img');
             canvas.setAttribute('aria-label', W.seen(S.words));
@@ -210,7 +216,7 @@ export function createWalkShare({
             const from = running || (clip.heard !== null && Math.abs(at - clip.heard) <= 0.3) ? clip.heard : at - 1e-3;
             sound.play(shot.strip, from, at);
             clip.heard = at;
-            shoot(g, REEL.size, shot.strip, at, { cam: shot.kind === 'cam' ? S.cams.get(shot) : null, face: shot.kind === 'face' ? into : null, onto: shot.onto || null });
+            shoot(g, REEL.size, shot.strip, at, { cam: shot.kind === 'cam' ? S.cams.get(shot) : null, face: shot.kind === 'face' ? into : null, onto: shot.onto || null, fresh: entered });
         } else {
             if (entered) sound.cut();
             clip.heard = null;

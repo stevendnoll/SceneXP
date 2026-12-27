@@ -125,7 +125,7 @@ export function createWalk(woods, C, { seed = 1, W = WALK, from = 0, opening = f
         cross: null, crossed: from > 0,
         // How far to each side the picture goes, for nobody to be put in it,
         // and how far open the cabin's door is.
-        half: 0.8, door: 1,
+        half: 0.8, door: 1, fire: 1,
         // The weather. She is in the lightning (`storm`), if that is still to
         // come (`stormy`). The visitor's own way on this leg, and whose feet
         // have been over it.
@@ -594,6 +594,7 @@ export function lookAway(walk) {
  *   gust, calm      the wind gets up (`alone` if nobody is about), and it all
  *                   stops dead, for her `breath` or not
  *   rain            it rains (`again`, or `heavy`)
+ *   fireout         the fire in the cabin goes out (homeward.js)
  *   snap, pace, dash, stood   when there is nothing else (stir.js)
  *   murmur          somebody laughing or whispering, by `name`, with nobody
  *                   there (stir.js), and from a `second` place after it, or not

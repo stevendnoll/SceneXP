@@ -103,7 +103,7 @@ describe('the trail camera\'s card', () => {
         share = createWalkShare({
             doc, win, el, still, body, title: 'The Tree Line', random: () => 0.5,
             stage: { frameAs: (size) => log.stage.push(size ? size.width : 'back') },
-            paint: (ghost, shot = {}) => log.paints.push(ghost ? { at: ghost.at, cam: Boolean(shot.cam), face: shot.face, me: ghost.me } : null),
+            paint: (ghost, shot = {}) => log.paints.push(ghost ? { at: ghost.at, cam: Boolean(shot.cam), face: shot.face, me: ghost.me, lead: (shot.lead || []).map((one) => one.at) } : null),
             sound: {
                 start() { log.sound.push('start'); return ['track']; }, play: (strip, from, to) => { if (strip) log.sound.push([from, to]); },
                 cut: () => log.sound.push('cut'), stop: () => log.sound.push('stop')
@@ -116,6 +116,21 @@ describe('the trail camera\'s card', () => {
         for (let t = 0; t < seconds && share.isBusy(); t += 1 / 30) share.frame(1 / 30);
         for (let i = 0; i < 6; i++) await null;
     }
+
+    test('WHOEVER IS IN IT IS IN THE MIDDLE OF A STEP: a picture, and the first of each shot, come with the second before them', async () => {
+        build();
+        await share.open({ kind: 'home', who: 'her', leg: 5, time: 300, last: TAPE.cut(4, 12), best: TAPE.best(), end: 5, shut: 8 });
+        await play();
+        const drawn = log.paints.filter(Boolean);
+        const led = drawn.filter(({ lead }) => lead.length);
+        // The picture, what is behind their shoulder, and what they saw.
+        expect(led).toHaveLength(3);
+        for (const { at, lead } of led) {
+            expect(lead[0]).toBeLessThan(at - 1);
+            expect(lead.at(-1)).toBeCloseTo(at - 1 / 30, 6);
+            for (let i = 1; i < lead.length; i++) expect(lead[i]).toBeGreaterThan(lead[i - 1]);
+        }
+    });
 
     test('HOME, IT ENDS ON THE DOOR, whichever way they were looking (an upright picture is narrow), and nothing after it', async () => {
         build();
