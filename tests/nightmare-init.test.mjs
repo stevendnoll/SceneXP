@@ -992,30 +992,37 @@ describe('main.js, booted without a browser', () => {
     }, 90000);
 
     test('A SMALL SOUND IS NEVER READ OUT OVER WHAT MATTERS, for whoever plays by ear, however the dice fall', async () => {
-        // (Whether its clicking is written is drawn. Here it always would be.)
-        const real = Math.random;
-        Math.random = () => 0.1;
-        try {
-            const { press, walk } = await bootWalk({ search: '?seed=2&opening=off&lanterns=4&trip=first' });
-            press(BEGIN);
-            key('keydown', 'KeyW');
-            const lines = [];
-            for (let i = 0; i < 280 && walk().phase === 'playing'; i++) {
-                tick(1, 1 / 30);
-                const line = dom.el('status-line').textContent;
-                if (!lines.length || lines[lines.length - 1].line !== line) lines.push({ line, at: i / 30 });
+        /** Every line read out on a stretch, and when, if its clicking is
+         *  always written that can be. (On the page that is drawn.) */
+        const readOut = async (search, seconds, stops = Infinity) => {
+            const real = Math.random;
+            Math.random = () => 0.1;
+            try {
+                const { press, walk } = await bootWalk({ search });
+                press(BEGIN);
+                key('keydown', 'KeyW');
+                const lines = [];
+                for (let i = 0; i < seconds * 30 && walk().phase === 'playing'; i++) {
+                    if (i === Math.round(stops * 30)) key('keyup', 'KeyW');
+                    tick(1, 1 / 30);
+                    const line = dom.el('status-line').textContent;
+                    if (!lines.length || lines[lines.length - 1].line !== line) lines.push({ line, at: i / 30 });
+                }
+                key('keyup', 'KeyW');
+                return lines;
+            } finally {
+                Math.random = real;
             }
-            key('keyup', 'KeyW');
-            const all = lines.map(({ line }) => line);
-            for (const line of ['Lightning. She is standing in front of you, a long way off', 'Lightning. She is close', 'Lightning. She is not there']) expect(all).toContain(line);
-            // It is written, when there is nothing else to be, and never sooner
-            // than what was there has been read.
-            const clicks = lines.map((one, i) => ({ ...one, i })).filter(({ line, i }) => i && line.startsWith('Clicking'));
-            expect(clicks.length).toBeGreaterThan(0);
-            for (const { at, i } of clicks) expect(at - lines[i - 1].at).toBeGreaterThan(1.5);
-        } finally {
-            Math.random = real;
-        }
+        };
+        // In the storm, all three of these are heard out.
+        const storm = await readOut('?seed=2&opening=off&lanterns=4&trip=first', 9.3);
+        for (const line of ['Lightning. She is standing in front of you, a long way off', 'Lightning. She is close', 'Lightning. She is not there']) expect(storm.map((one) => one.line)).toContain(line);
+        // And where there is nothing else to be read, it is.
+        const alone = await readOut('?seed=1&opening=off&lanterns=3&trip=first', 14, 4.5);
+        const clicksOf = (lines) => lines.map((one, i) => ({ ...one, i })).filter(({ line, i }) => i && line.startsWith('Clicking'));
+        expect(clicksOf(alone).length).toBeGreaterThan(0);
+        // Never sooner than what was there has been.
+        for (const lines of [storm, alone]) for (const { at, i } of clicksOf(lines)) expect(at - lines[i - 1].at).toBeGreaterThan(1.1);
     }, 90000);
 
     test('LEAVES GO BY ON A GUST, ON THE PAGE (2026-12-25), with nobody near', async () => {

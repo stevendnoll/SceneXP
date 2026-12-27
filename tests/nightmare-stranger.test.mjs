@@ -108,6 +108,18 @@ describe('what each of them has to show', () => {
         expect(partsOf('smiling', 'teeth')).toHaveLength(1);
     });
 
+    test('HERS ARE BLACK FROM LID TO LID, with every head she has (Steve, 2026-12-26), and the smile\'s are still somebody\'s', async () => {
+        const { HEADS } = await import('../www/nightmare/js/walkfigures.js');
+        const brightest = (kind) => Math.max(...S.strangerOf(kind).parts.filter(({ name }) => name === 'eyes').flatMap(({ color }) => [...color]));
+        for (const head of HEADS.her) expect(brightest(head)).toBeLessThan(0.002);
+        // (Those have to be seen in the dark, and it is a person's eyes over
+        // that mouth that are wrong.)
+        for (const head of HEADS.smile) expect(brightest(head)).toBeGreaterThan(0.3);
+        // What makes hers an eye is the flashlight on it: wet, and nothing else is as wet.
+        const { FINISH } = await import('../www/nightmare/js/strangerview.js');
+        for (const [name, { roughness }] of Object.entries(FINISH)) if (name !== 'eyes') expect(roughness).toBeGreaterThan(FINISH.eyes.roughness);
+    });
+
     /** How many corners of hair hang in front of a place on its face. */
     const hairOver = (kind, [x, y], wide) => {
         const at = S.headFrame(kind).from(x, y, 0.075);

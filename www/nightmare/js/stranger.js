@@ -236,7 +236,8 @@ const blend = (a, b, t) => a.map((v, i) => mix(v, b[i], clamp(t, 0, 1)));
  * WHAT EACH OF THEM IS.
  *   head    `roll` its head over on one side and `pitch` it down, in degrees
  *   eyes    how far its lids are apart, in meters, or null for none at all.
- *           An ordinary eye at rest is about 0.0045.
+ *           An ordinary eye at rest is about 0.0045. They are somebody's
+ *           eyes, or `black` from lid to lid
  *   mouth   `wide` from the middle to a corner (0.026 is ordinary), `lift`
  *           of the corners, `open` at the middle, `low` how much farther
  *           down it is than a shut one, `teeth` or none, and `bite` if they
@@ -252,7 +253,7 @@ export const KINDS = Object.freeze({
     veiled: {
         name: 'Wet hair, one eye', seed: 41,
         head: { roll: 17, pitch: 13 },
-        eyes: 0.0066, mouth: { wide: 0.041, lift: 0.006, open: 0.0016, teeth: false },
+        eyes: 0.0066, black: true, mouth: { wide: 0.041, lift: 0.006, open: 0.0016, teeth: false },
         hair: { clear: [[0.034, 0.008, 0.016], [0.026, -0.058, 0.017]], stray: 0.12, locks: 250, long: [0.42, 0.62] },
         gown: { dry: 0x827d72, wet: 0x2a241e, bare: false }
     },
@@ -667,8 +668,13 @@ export function growHair(kind, solid, frame, { strands: each = 6, step: STEP = 0
 // ---- The eyes ---------------------------------------------------------------------
 
 /** One eye, a ball with its rings drawn round the way it looks (`gaze`, in
- *  the head's frame): a small pupil in a pale ring, and too much white. */
-function eyeball(centre, gaze, seed, ROUND = 40) {
+ *  the head's frame): a small pupil in a pale ring, and too much white.
+ *
+ *  OR `dark`, AND NONE OF THAT: black all over, like her mouth (Steve,
+ *  2026-12-26: "a little less human and a little more possessed/demonic").
+ *  All there is on it is the flashlight, wet, which is what says that it is
+ *  an eye and not a hole, and that it is on whoever is holding one. */
+function eyeball(centre, gaze, seed, ROUND = 40, dark = false) {
     const RINGS = [0, 6, 9.5, 10.5, 20, 25, 27.5, 29, 36, 48, 62, 80, 100, 130, 180];
     const black = linear(0x050404);
     const pale = linear(0x9fa9a6);
@@ -693,7 +699,7 @@ function eyeball(centre, gaze, seed, ROUND = 40) {
             position.push(...n.map((w, i) => centre[i] + w * EYE.r));
             normal.push(...n);
             let tone;
-            if (deg < 10) tone = black;
+            if (dark || deg < 10) tone = black;
             else if (deg < 26) tone = blend(pale, rim, 0.35 * hash(k, seed, 1) + smooth(20, 26, deg) * 0.5);
             else if (deg < 28) tone = rim;
             else tone = blend(white, red, smooth(38, 80, deg) * 0.75 + (hash(k >> 1, seed, 7) > 0.72 ? 0.3 * smooth(30, 48, deg) : 0));
@@ -786,7 +792,7 @@ export function strangerOf(kind, { fine = 0.0026, hair = {}, small = 1, only = n
             for (const side of [1, -1]) {
                 const gaze = frame.turnInto(0, -0.05, 1);
                 const l = hypot(...gaze);
-                parts.push({ name: 'eyes', ...placed(eyeball([EYE.x * side, EYE.y, EYE.z], gaze.map((v) => v / l), side + 4, nearest(40 / small)), frame) });
+                parts.push({ name: 'eyes', ...placed(eyeball([EYE.x * side, EYE.y, EYE.z], gaze.map((v) => v / l), side + 4, nearest(40 / small), K.black), frame) });
             }
         }
         if (M.open > 0.004) {
