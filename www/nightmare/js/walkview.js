@@ -11,13 +11,13 @@
  *
  * HOW THEY GET ABOUT (Steve, 2026-12-26: "the 3rd figure (eyes closed) has the
  * best walk. Could we update the walk of figure 1 to look more like figure 3?").
- * THE ONE WITH NO EYES LIMPS (`limp`), a third taller than anybody, one leg
+ * THE ONE WITH NO EYES LIMPS (`limp`), a big man and taller than anybody, one leg
  * dragged up to the other, and folds at the waist to listen (stoop.js). AND SO
  * DOES SHE, on the other leg, and a light stops her in the middle of it. (She
- * went in jerks for a day, as if there were pictures missing.) THE SMILE DOES
- * NOT WALK AT ALL. It is somewhere, and then it is somewhere nearer. AND WITH
- * THE LIGHT OFF IT, ITS EYES AND ITS TEETH CAN STILL BE SEEN, just: it has to be
- * walked round, and a black gown in black woods could not be.
+ * went in jerks for a day, as if there were pictures missing.) THE SMILE, WHICH
+ * IS A CHILD, DOES NOT WALK AT ALL. It is somewhere, and then it is somewhere
+ * nearer. AND WITH THE LIGHT OFF IT, ITS EYES AND ITS TEETH CAN STILL BE SEEN,
+ * just: it has to be walked round, and it is small, and it is dark.
  */
 
 import { meshOf } from './strangerview.min.js';
@@ -25,10 +25,9 @@ import { seeded } from './woods.min.js';
 import { lanternIntensity, isThere, gapOf, WALK } from './walk.min.js';
 import { createMaker } from './walkmaker.min.js';
 import { addsTo } from './fog.min.js';
-import { SIZE } from './stoop.min.js';
+import { SIZE, FACE, HIP } from './stoop.min.js';
 
 const DEG = Math.PI / 180;
-const HIP = 0.7;
 /** Where near begins, in meters, and how much farther it goes on for. */
 const NEAR = { from: 6, slack: 0.8 };
 /** What of a figure is worth a shadow, and what of it a phone can afford,
@@ -86,9 +85,9 @@ function addPiece(figure, piece, { casts, glimmer }) {
             if (!figure.lit) mesh.material = dark;
         }
         if (part.leg) {
-            mesh.position.y = -HIP;
+            mesh.position.y = -HIP[figure.who];
             const leg = new THREE.Group();
-            leg.position.y = HIP;
+            leg.position.y = HIP[figure.who];
             leg.add(mesh);
             holder.add(leg);
             level.legs[part.leg > 0 ? 0 : 1] = leg;
@@ -402,7 +401,8 @@ export function createWalkView(scene, { mobile = false, W = WALK, Kind } = {}) {
     /** (`k` is how far into it they are. ONE THAT IS TALLER COMES DOWN TO THEM as
      *  it gets there, and until then they are looking up at it. It is as much
      *  farther off besides, for a face to be as big in the picture whoever's it
-     *  is, and `range` is how far that was.) */
+     *  is, or nearer for a small one, and `range` is how far that was. The child
+     *  has come up off the ground to do it. Nobody can see that.) */
     function confront(walk, range = 0.46, who = walk.by || 'her', k = 1) {
         const { me } = walk;
         const she = walk.figures[who];
@@ -413,7 +413,7 @@ export function createWalkView(scene, { mobile = false, W = WALK, Kind } = {}) {
         light(figure, true);
         const { worn, legs } = wear(figure, name, look);
         const size = SIZE[she.who];
-        range *= 1 + (size - 1) * k;
+        range *= 1 + (FACE[she.who] - 1) * k;
         const upright = worn ? worn.face : [0, 1.55, 0.08];
         const face = upright.map((v, i) => (worn && worn.down ? v + (worn.down[i] - v) * k : v) * size);
         bend(figure, k);

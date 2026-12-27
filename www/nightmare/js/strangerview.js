@@ -106,7 +106,8 @@ export function createStrangerView(scene, config, { bearing = 0, fine } = {}) {
         const round = near ? -Math.atan2(fx, range) : 0;
         figure.position.set(Math.sin(bearing + round) * out, lift, -Math.cos(bearing + round) * out);
         figure.rotation.set(0, Math.atan2(-Math.sin(bearing + round), Math.cos(bearing + round)), 0);
-        const aim = near ? 0.035 : name === 'close' ? 1.38 - eye : 1.15 - eye;
+        // (Wherever its face is: they are not all of one height.)
+        const aim = near ? 0.035 : fy - eye - (name === 'close' ? 0.17 : 0.4);
         // (The flashlight is in a hand, beside and below the eye, so on a
         // thing this near it is leaned over onto it, as the face's is.)
         return { yaw: bearing, pitch: Math.atan2(aim, range), dim, sway: name === 'far' ? null : beamOnto(Math.hypot(range, aim), config) };

@@ -4,7 +4,8 @@
  * (walkers.js `stepBlind`). How it looks doing it is in
  * tests/nightmare-walkview.
  */
-const { bentAt, bentOf, STOOP, SIZE } = await import('../www/nightmare/js/stoop.js');
+const { bentAt, bentOf, STOOP, SIZE, FACE, HIP } = await import('../www/nightmare/js/stoop.js');
+const { KINDS } = await import('../www/nightmare/js/stranger.js');
 const { makePiece, HEADS } = await import('../www/nightmare/js/walkfigures.js');
 const { NIGHTMARE_CONFIG } = await import('../www/nightmare/js/config.js');
 const K = await import('../www/nightmare/js/walk.js');
@@ -16,23 +17,28 @@ const woods = buildWoods(C.woods, C.camp);
 const skin = { name: 'skin' };
 
 describe('how it folds', () => {
-    test('it is only taller, and only that one is', () => {
-        expect(SIZE).toEqual({ her: 1, smile: 1, blind: 1.32 });
+    test('it is made bigger, and only that one is, and its face and its legs are where they are said to be', () => {
+        expect(SIZE).toEqual({ her: 1, smile: 1, blind: 1.18 });
+        for (const [who, kind] of [['her', 'veiled'], ['smile', 'smiling'], ['blind', 'sealed']]) {
+            const { build = { head: 1, leg: { hip: [0, 0.7, 0] } } } = KINDS[kind];
+            expect(FACE[who]).toBeCloseTo(build.head * SIZE[who], 1);
+            expect(HIP[who]).toBeCloseTo(build.leg.hip[1], 5);
+        }
         expect(STOOP.who).toBe('blind');
     });
 
     test('ITS FEET ARE WHERE THEY WERE, its back goes down, and its face is still to the front', () => {
         expect(bentAt({ name: 'cloth' }, [0.05, 0.4, 0.1]).position).toEqual([0.05, 0.4, 0.1]);
-        const chest = bentAt(skin, [0, 1.35, 0.08], [0, 0, 1]);
+        const chest = bentAt(skin, [0, 1.42, 0.12], [0, 0, 1]);
         expect(chest.position[1]).toBeLessThan(1.2);
-        expect(chest.position[2]).toBeGreaterThan(0.35);
+        expect(chest.position[2]).toBeGreaterThan(0.4);
         // The front of its chest is to the ground, nearly.
         expect(chest.normal[1]).toBeLessThan(-0.8);
         // AND ITS FACE IS NOT. (Tipped over in one piece it looked at the floor.)
-        const face = bentAt({ name: 'skin', head: true }, [0, 1.58, 0.09], [0, 0, 1]);
+        const face = bentAt({ name: 'skin', head: true }, [0, 1.75, 0.1], [0, 0, 1]);
         expect(face.normal[2]).toBeGreaterThan(0.98);
-        expect(face.position[1]).toBeLessThan(1.35);
-        expect(face.position[2]).toBeGreaterThan(0.5);
+        expect(face.position[1]).toBeLessThan(1.5);
+        expect(face.position[2]).toBeGreaterThan(0.55);
     });
 
     test('ITS ARMS HANG STRAIGHT DOWN, and so does the hair in front of its face, and what is behind lies on its back', () => {
@@ -40,13 +46,13 @@ describe('how it folds', () => {
             const [a, b] = [from, to].map((y) => bentAt(part, [x, y, z]).position);
             return { down: a[1] - b[1], along: Math.abs(a[2] - b[2]) };
         };
-        const arm = hang({ name: 'skin', arm: 1 }, 0.2, 1.3, 0.8, 0);
-        expect(arm.down).toBeGreaterThan(0.48);
+        const arm = hang({ name: 'skin', arm: 1 }, 0.3, 1.35, 0.8, 0);
+        expect(arm.down).toBeGreaterThan(0.53);
         expect(arm.along).toBeLessThan(0.08);
-        const front = hang({ name: 'hair', head: true }, 0.04, 1.45, 1.1, 0.08);
+        const front = hang({ name: 'hair', head: true }, 0.04, 1.6, 1.25, 0.1);
         expect(front.down).toBeCloseTo(0.35, 2);
         expect(front.along).toBeLessThan(0.01);
-        const back = hang({ name: 'hair', head: true }, 0.02, 1.4, 1.2, -0.09);
+        const back = hang({ name: 'hair', head: true }, 0.02, 1.55, 1.35, -0.1);
         expect(back.along).toBeGreaterThan(back.down);
     });
 

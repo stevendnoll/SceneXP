@@ -416,8 +416,9 @@ describe('THE SMILE MOVES ONLY IN THE LIGHT', () => {
             expect(smile.lit).toBe(false);
             expect(placeOf(smile)).toEqual(at);
             // (There is weather, and there are other things in the woods. None
-            // of what is heard is this one, or from where it is.)
-            expect(events.filter((event) => event.who === 'smile' || (event.x !== undefined && event.type !== 'mine' && flat(event, smile) < 0.5))).toEqual([]);
+            // of what is heard is this one, or from where it is. But that it may
+            // be heard to laugh there, from a way off, stir.js.)
+            expect(events.filter((event) => event.type !== 'murmur' || event.gap < W.echo.clear.smile).filter((event) => event.who === 'smile' || (event.x !== undefined && event.type !== 'mine' && flat(event, smile) < 0.5))).toEqual([]);
         }
     });
 

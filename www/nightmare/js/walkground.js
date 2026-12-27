@@ -147,6 +147,16 @@ export const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
  *            once that comes to `slack` seconds they come `pace`. (`grace` of it
  *            is free, for whoever was facing the other way.) `stride` is a
  *            running one, and `every` how often the smile is somewhere else.
+ *            `flank` is THE TWO WHO ARE BESIDE THEM: so far `ahead` and so far
+ *            `aside` as they set out, and at the door, and never more than
+ *            `within` of the way from the middle of the picture to its edge.
+ *            They go no nearer the door than `short` of it, keep `clear` of the
+ *            wall and leave the visitor `room`, are beside the way they are going
+ *            for as far as that `swerves` from the way there, and the man `turns` that much from them to where he is
+ *            going. Each `flash` is `after` so long, with no more than so much
+ *            `left` to go, and that far off, and `waits` for a tree to be out
+ *            of the way of them. (`from` is where they are for
+ *            somebody with no room beside them.)
  *   end      IN THE CABIN. They are carried `in` to `stands`, in so many
  *            seconds, and the flashlight is back in `relights`. Two of them are
  *            outside at `out`, and once they have been counted (`counts` seconds,
@@ -264,7 +274,11 @@ export const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
  *            `across` behind, so many of them (`feet`, one `every`). She
  *            `stands` in the lightning at these, `margin` outside of the
  *            beam, `often`, when a stroke has had nobody to show for `lets`
- *            seconds. Not with anybody nearer than `clear`.
+ *            seconds. Not with anybody nearer than `clear`. A voice out of the
+ *            fog wants nothing for as long as `soon`, and `hushes` for so long
+ *            after the one before. There is none within `leaves` of the
+ *            lantern, which has its own to show. It `lasts` for so long, and
+ *            nobody sets out over it.
  *   prints   BARE FEET, on the way home (tracks.js): the last `trail` of the
  *            visitor's own steps, and then all the way to the cabin's door.
  */
@@ -341,7 +355,11 @@ export const WALK = Object.freeze({
     last: {
         hush: 0.2, behind: [2.4, 2.1, 2.8, 3.3], dies: 20, waits: 9,
         from: { her: [0.06, 5.6], smile: [0.6, 6.3], blind: [-0.5, 6.8] },
-        keep: 1.35, pace: 6.4, headway: 0.87, slack: 0.8, grace: 0.9, stride: 1.05, every: 0.17
+        keep: 1.35, pace: 6.4, headway: 0.87, slack: 0.8, grace: 0.9, stride: 1.05, every: 0.17,
+        flank: {
+            ahead: [7.6, 2.6], aside: [3.8, 1.4], within: 0.72, short: 1.3, clear: 0.42, room: 1.15, swerves: 0.5, turns: 0.3,
+            flash: [{ after: 0.45, waits: 1.1, left: Infinity, distance: 520 }, { after: 1.8, waits: 0.5, left: 7.4, distance: 110 }]
+        }
     },
     end: {
         in: 0.75, stands: { x: 0, z: 2.4 }, relights: 0.6, out: { her: [-0.72, -2.1], smile: [0.78, -2.35] }, counts: 1.8, waits: 7,
@@ -363,7 +381,7 @@ export const WALK = Object.freeze({
     },
     blind: {
         wide: [9 * DEG, 30 * DEG], out: [12.6, 14.5],
-        hears: 10, fresh: 0.95, turns: [0.8, 0.35], over: 0.4, lead: [0.6, 5], pace: [1.6, 4.4], step: 0.8, body: 0.24, stoops: [4.4, 2], bends: 1.9, leans: 0.74,
+        hears: 10, fresh: 0.95, turns: [0.8, 0.35], over: 0.4, lead: [0.6, 5], pace: [1.6, 4.4], step: 0.8, body: 0.24, stoops: [4.4, 2], bends: 1.9, leans: 0.82,
         stop: 1.4, touch: 1, listens: [2, 2.8], aside: [15 * DEG, 30 * DEG], off: [15, 18], sure: [1.8, 9], under: 1, wakes: 6, warn: 1.8
     },
     sky: {
@@ -391,7 +409,8 @@ export const WALK = Object.freeze({
     stir: {
         wait: [3.6, 5], carries: 14, clear: 7.5, round: [100 * DEG, 165 * DEG], off: [5, 8.5],
         steps: [4, 7], beside: [128 * DEG, 4.6], late: 0.2, feet: 8, every: 0.15, across: [4.2, 5.5],
-        stands: [10, 9.3, 11, 8.6, 11.8, 8], margin: 4 * DEG, lets: 1.2, often: 0.65
+        stands: [10, 9.3, 11, 8.6, 11.8, 8], margin: 4 * DEG, lets: 1.2, often: 0.65,
+        soon: 1, hushes: [5, 9], leaves: 2.4, lasts: 2.5
     },
     prints: { trail: 14, stops: 0.5, stride: 0.6, wide: 0.1, most: 64, sees: 7 },
     // The fifth lantern: how long it burns, and then how long from one
@@ -523,10 +542,12 @@ export function beamOn(point, me, torch, C, woods, W = WALK) {
 }
 
 /** The places on a figure a light is measured at: its head, both shoulders,
- *  its hands and its feet. */
+ *  its hands and its feet. (Two thirds as far up on the one that is a child:
+ *  a light that goes by over its head is not on it.) */
 export function pointsOf(figure) {
-    const across = { x: Math.cos(figure.yaw) * 0.17, z: Math.sin(figure.yaw) * 0.17 };
-    const at = (y, side) => ({ x: figure.x + across.x * side, y, z: figure.z + across.z * side });
+    const size = figure.who === 'smile' ? 0.67 : 1;
+    const across = { x: Math.cos(figure.yaw) * 0.17 * size, z: Math.sin(figure.yaw) * 0.17 * size };
+    const at = (y, side) => ({ x: figure.x + across.x * side, y: y * size, z: figure.z + across.z * side });
     return [at(1.58, 0), at(1.32, 1), at(1.32, -1), at(0.86, 1.2), at(0.86, -1.2), at(0.3, 0)];
 }
 

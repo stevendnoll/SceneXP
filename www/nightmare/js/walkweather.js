@@ -179,7 +179,9 @@ export function strike(walk, { aside = 0.5, distance = 600 } = {}) {
  *  waits a while for there to be somebody to see by it. */
 function stepStrokes(walk, L, half) {
     const { sky, W: { sky: { strokes: Q } } } = walk;
-    const busy = walk.show || walk.hand || walk.storm || walk.feint || walk.stutter || walk.stir.going || walk.due.some((one) => one.how === 'storm');
+    // (On the run it falls where it is told to, homeward.js.)
+    const run = walk.last && walk.last.part === 'run' && walk.phase !== 'home';
+    const busy = run || walk.show || walk.hand || walk.storm || walk.feint || walk.stutter || walk.stir.going || walk.due.some((one) => one.how === 'storm');
     // (Nor once the door is on its way shut: it is quiet in there, for a reason.)
     if (!L.strokes || busy || (walk.end && walk.door < 1)) {
         sky.strikeAt = null;

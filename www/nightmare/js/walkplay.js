@@ -48,7 +48,7 @@ import { bearingOf, pointAt } from './woods.min.js';
 import { createWalkView } from './walkview.min.js';
 import { createWalkAir } from './walkair.min.js';
 import { createTreeCull } from './walktrees.min.js';
-import { OWN, createAnswer, createPick } from './walkvoices.min.js';
+import { OWN, MURMURS, createAnswer, createPick } from './walkvoices.min.js';
 import { cueOf, earOf, heartOf, nextPop } from './sound.min.js';
 import { keyBelongsElsewhere } from './look.min.js';
 import { screenSpot, fovFor, zoomedFov, aimCamera } from './stage.min.js';
@@ -168,7 +168,8 @@ export const WORDS = Object.freeze({
         },
         breath: 'Breathing', heard: 'It heard you', shown: 'Something walks by', listen: 'It is listening', throat: 'Clicking',
         falter: 'Your flashlight goes out', gone: 'She is not there', gutter: 'A lantern goes out', fled: 'Something runs', lit: 'The lantern is lit',
-        dead: 'Your flashlight dies', run: 'All of them are running', crossing: 'Someone walks past the light',
+        dead: 'Your flashlight dies', run: 'One of them is running behind you, and there is one on each side',
+        ran: 'All of them are running', crossing: 'Someone walks past the light',
         watched: 'Two of them stand outside the door', slam: 'The door slams shut', turned: 'It is in the cabin with you',
         still: 'Every sound stops', echo: 'A footstep', hand: 'Fingers close over your flashlight',
         calm: 'The rain stops', rain: 'Rain', pours: 'Heavy rain', back: 'It is raining again', thunder: 'Thunder', leaves: 'Blowing leaves',
@@ -697,6 +698,16 @@ export function installWalk({
                 say('stepRun', at, { level: 0.75 });
                 if (event.first) write(C.dash, at, 1.6);
                 break;
+            // SOMEBODY LAUGHING, WITH NOBODY THERE (walkvoices.js `MURMURS`).
+            case 'murmur': {
+                const one = MURMURS.find(({ name }) => name === event.name);
+                const { voice, pitch, level, again, words } = one;
+                say(voice, from(event.x, 1.5, event.z), { pitch, level });
+                if (event.second) say(voice, from(event.second.x, 1.5, event.second.z), { pitch: again.pitch, level, after: again.after });
+                // (Not over what they have just been told. Over the leaves, yes.)
+                if (t - toldAt > 1.6) write(C.voices[words], at, 1.8);
+                break;
+            }
             case 'stood': tell(C.stood); break;
             case 'stroke': thunder(event); break;
             // SHE IS IN THE LIGHTNING (strikes.js): far off, and then close,
@@ -800,7 +811,8 @@ export function installWalk({
                     const one = walk.figures[who];
                     if (one.mode === 'running') say(voice, from(one.x, 1.5, one.z), { after, level: 0.9 });
                 }
-                hud.say(`${C.dead}. ${C.run}.`);
+                // (There is not always room for one on each side.)
+                hud.say(`${C.dead}. ${event.sides === 2 ? C.run : C.ran}.`);
                 break;
             case 'home':
                 // (The last of the run is what there is to see again.)

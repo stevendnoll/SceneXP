@@ -132,7 +132,9 @@ export function makePiece({ who, level, look, mobile }) {
     if (stoops) for (const part of parts) if (!part.legs) part.bent = bentOf({ ...part, head: !body });
     const names = [...new Set(parts.filter((part) => !part.legs).map((part) => part.name))];
     const made = names.map((name) => together(parts.filter((part) => part.name === name && !part.legs)));
-    for (const part of parts) if (part.legs) made.push(legOf(part, 1), legOf(part, -1));
+    // (Its trousers and its feet are one leg.)
+    const legs = parts.filter((part) => part.legs);
+    if (legs.length) made.push(...[1, -1].map((side) => legOf(together(legs), side)));
     const down = stoops ? bentAt({ name: 'skin', head: true }, face).position : null;
     return { who, level, look, face, down, triangles: made.reduce((all, part) => all + part.index.length / 3, 0), parts: made };
 }

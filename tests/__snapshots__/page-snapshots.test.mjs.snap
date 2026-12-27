@@ -6006,15 +6006,15 @@ html [lang="en"]
         ul.nm-how
           li
             strong
-              "The one with wet hair"
+              "The woman with wet hair"
             "moves only in the dark. Keep your light on her and she cannot move. If you hear breathing, turn around."
           li
             strong
-              "The one who smiles"
+              "The child who smiles"
             "moves only in the light. Keep your flashlight off it, and walk around it."
           li
             strong
-              "The one with no eyes"
+              "The man with no eyes"
             "moves only when you do. Stand still and it stops. Wait a moment longer, and it leaves, for a while."
         h3.nm-sub
           "The lanterns"
@@ -6038,7 +6038,7 @@ html [lang="en"]
           li
             strong
               "Stay on this page."
-            "To leave it is to look away, and the one with wet hair moves in the dark."
+            "To leave it is to look away, and the woman with wet hair moves in the dark."
         h3.nm-sub
           "Controls"
         dl.nm-keys.nm-for-keys

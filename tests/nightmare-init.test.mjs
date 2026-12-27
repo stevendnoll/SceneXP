@@ -320,16 +320,16 @@ describe('main.js, booted without a browser', () => {
         expect(main.getState().phase).toBe('looking');
         expect(dom.el('welcome-card').classList.contains('hidden')).toBe(true);
         expect(buttons()).toHaveLength(6);
-        expect(chosen()).toEqual(['2. The smile', 'Far']);
+        expect(chosen()).toEqual(['2. The child who smiles', 'Far']);
         const far = main.getState().frame.dim;
         // The space bar brings it nearer, and by the last look the
         // flashlight has been turned well down.
         key('keydown', 'Space');
         key('keydown', 'Space');
-        expect(chosen()).toEqual(['2. The smile', 'Face to face']);
+        expect(chosen()).toEqual(['2. The child who smiles', 'Face to face']);
         expect(main.getState().frame.dim).toBeLessThan(far / 2);
         buttons().find((b) => b.textContent === 'Far').click();
-        expect(chosen()).toEqual(['2. The smile', 'Far']);
+        expect(chosen()).toEqual(['2. The child who smiles', 'Far']);
         tick(3);
     }, 60000);
 
@@ -745,12 +745,34 @@ describe('main.js, booted without a browser', () => {
         return all.join('\n');
     };
 
+    test('SOMEBODY LAUGHS WITH NOBODY THERE (Steve, 2026-12-26), and it is written down: what it was, and which way', async () => {
+        const { press, walk } = await bootWalk({ search: '?lanterns=2&seed=2' });
+        press(BEGIN);
+        const [written, heard] = [new Set(), new Set()];
+        // (Standing still, there is nobody on the way.)
+        for (let i = 0; i < 20 * 80 && walk().phase === 'playing'; i++) {
+            tick(1, 1 / 20);
+            const { caption, said, figures } = walk();
+            for (const voice of said) heard.add(voice);
+            const [, words] = /^(Giggling|Laughter|Whispering|Humming|Sobbing|Moaning), (behind you|to your left|to your right)$/.exec(caption || '') || [];
+            if (!words) continue;
+            written.add(words);
+            expect(figures).toEqual({ her: 'away', smile: 'away', blind: 'away' });
+        }
+        expect([...written].sort()).toEqual(['Giggling', 'Humming', 'Laughter', 'Moaning', 'Sobbing', 'Whispering']);
+        for (const voice of ['giggle', 'hum', 'whisper', 'sob', 'moan']) expect(heard).toContain(voice);
+        for (const voice of ['cackle', 'wail', 'howl', 'breath']) expect(heard).not.toContain(voice);
+    }, 60000);
+
     test('HOME IS NOT THE END OF IT: the run for the cabin, two of them outside of the door, the door shut, one in the room, and then black, and the card on it', async () => {
         const { card, press, walk } = await bootWalk({ search: '?lanterns=5&seed=23&trip=first' });
         press(BEGIN);
         const parts = new Set();
-        const said = runHome(walk, ({ last, torch }) => { parts.add(last); if (last === 'run') expect(torch.on).toBe(false); });
+        const told = new Set();
+        const said = runHome(walk, ({ last, torch }) => { parts.add(last); told.add(dom.el('status-line').textContent.trim()); if (last === 'run') expect(torch.on).toBe(false); });
         expect([...parts]).toEqual(['dark', 'behind', 'run']);
+        // WHERE THE THREE OF THEM ARE is said, for whoever cannot see it.
+        expect([...told]).toContain('Your flashlight dies. One of them is running behind you, and there is one on each side.');
         // ONE THING TO DO, on the last of it, and it is the opposite of all
         // the others.
         expect(said[said.length - 1]).toBe('Run to the cabin.\nNothing holds them back now.');
@@ -2049,7 +2071,7 @@ describe('the page', () => {
         const card = html.slice(from, html.indexOf('<!--', from));
         expect(card).toMatch(/^<div id="walk-help-card" class="nm-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="walk-help-title" aria-describedby="walk-help-words">/);
         expect(card.match(/class="nm-primary[ "]/g)).toHaveLength(1);
-        for (const rule of [/wet hair<\/strong> moves only in the dark/, /smiles<\/strong> moves only in the light/, /no eyes<\/strong> moves only when you do. Stand still and it stops/]) expect(card).toMatch(rule);
+        for (const rule of [/The woman with wet hair<\/strong> moves only in the dark/, /The child who smiles<\/strong> moves only in the light/, /The man with no eyes<\/strong> moves only when you do. Stand still and it stops/]) expect(card).toMatch(rule);
         for (const list of ['nm-for-keys', 'nm-for-touch']) {
             const keys = card.slice(card.indexOf(list), card.indexOf('</dl>', card.indexOf(list)));
             expect([...keys.matchAll(/<dt>([^<]+)</g)].map((m) => m[1])).toEqual(['Walk', 'Look', 'Light a lantern', 'Look behind', 'Zoom', 'Sound', 'Pause']);

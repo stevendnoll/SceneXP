@@ -310,6 +310,36 @@ export const OWN = Object.freeze({
     blind: { found: ['croak', 'rasp', 'sniff'], close: ['bellow', 'retch'], held: ['sniff', 'croak'], face: ['bellow'] }
 });
 
+const round = (from, to) => Object.freeze([from * Math.PI / 180, to * Math.PI / 180]);
+
+/**
+ * WHAT IS HEARD WITH NOBODY THERE (stir.js `murmur`). Steve, 2026-12-26: "when
+ * the user is walking between lanterns with no figures in view, what if we used
+ * more audio that sounded like laughter, whispering, or other creepy sounds?"
+ *
+ * They are the voices the three have, from out in the fog: each `off` so many
+ * meters, `round` so far from the view, at a `pitch` and a `level` of its own.
+ * `again` is one that is ANSWERED FROM THE OTHER SIDE, so long after, by another
+ * pitch. `words` is the voice it is written down as, if not its own. `who` is
+ * whose it is as well: with the smile out there in the dark, it is one of its,
+ * and is where it is. (The levels are measured: all of them within a few
+ * decibels of one another, and over the rain.) NONE OF THEM IS A LOUD ONE, and none is a throat clicking
+ * or a breath, which are what there is to listen for.
+ */
+export const MURMURS = Object.freeze([
+    { name: 'laughs', voice: 'giggle', off: [7, 9.5], round: round(65, 160), who: 'smile' },
+    { name: 'answers', voice: 'giggle', off: [6, 8], round: round(70, 120), again: { after: 2.3, pitch: 0.8 } },
+    { name: 'whispers', voice: 'whisper', off: [1.1, 1.5], round: round(95, 150) },
+    { name: 'around', voice: 'whisper', off: [1.6, 2.2], round: round(80, 120), pitch: 0.92, again: { after: 1.7, pitch: 1.1 } },
+    { name: 'sings', voice: 'hum', off: [7, 10], round: round(60, 165), who: 'smile' },
+    { name: 'sings low', voice: 'hum', off: [6, 8.5], round: round(80, 165), pitch: 0.56, level: 1.9 },
+    { name: 'cries', voice: 'sob', off: [7, 10], round: round(60, 165) },
+    { name: 'moans', voice: 'moan', off: [8, 11], round: round(60, 165), pitch: 0.9 },
+    { name: 'laughs low', voice: 'giggle', off: [6, 8.5], round: round(80, 165), pitch: 0.6, level: 0.75, words: 'cackle' }
+].map((one) => Object.freeze({ pitch: 1, level: 1, again: null, words: one.voice, who: null, ...one })));
+/** Those of them that may be the smile. */
+export const SMILES = Object.freeze(MURMURS.filter(({ who }) => who === 'smile'));
+
 /** Something that picks one of a list: every one of them once, in no order,
  *  before any is heard again, and never what that list gave last, or what
  *  was picked last out of any. `rng` is the chance in it. */

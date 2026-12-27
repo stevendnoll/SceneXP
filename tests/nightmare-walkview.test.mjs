@@ -25,7 +25,7 @@ const { createStormView } = await import('../www/nightmare/js/stormview.js');
 const { NIGHTMARE_LIGHTNING } = await import('../www/nightmare/js/config.js');
 const { createMaker } = await import('../www/nightmare/js/walkmaker.js');
 const F = await import('../www/nightmare/js/walkfigures.js');
-const { SIZE } = await import('../www/nightmare/js/stoop.js');
+const { FACE } = await import('../www/nightmare/js/stoop.js');
 
 const C = K.walkRules(NIGHTMARE_CONFIG);
 const W = K.WALK;
@@ -170,7 +170,7 @@ describe('a piece', () => {
             expect(wrong).toBe(0);
             const legs = piece.parts.filter((part) => part.leg).map((part) => part.leg).sort();
             expect(legs).toEqual(job.look < 0 ? [-1, 1] : []);
-            if (job.look >= 0) expect(piece.face[1]).toBeGreaterThan(1.3);
+            if (job.look >= 0) expect(piece.face[1]).toBeGreaterThan({ her: 1.45, smile: 1, blind: 1.68 }[job.who]);
         }
     }, 60000);
 
@@ -205,7 +205,7 @@ describe('what is drawn', () => {
                 figure.group.updateMatrixWorld(true);
                 const box = new THREE.Box3().setFromObject(figure.levels[figure.level].node);
                 expect(Math.abs(box.min.y)).toBeLessThan(0.04);
-                expect(box.max.y).toBeGreaterThan(1.5);
+                expect(box.max.y).toBeGreaterThan({ her: 1.5, smile: 1.05, blind: 1.9 }[who]);
                 const face = new THREE.Vector3(...figure.levels[figure.level].heads[0].face).applyMatrix4(figure.group.matrixWorld);
                 expect(flat(face, walk.me)).toBeLessThan(flat(walk.figures[who], walk.me));
             }
@@ -263,8 +263,8 @@ describe('what is drawn', () => {
             expect(Math.abs(face.y)).toBeLessThan(0.08);
             expect(face.z).toBeLessThan(1);
             expect(WHO.filter((one) => view.figures[one].group.visible)).toEqual([who]);
-            // (And as big in it, whoever is the taller.)
-            expect(at.range).toBeCloseTo(0.46 * SIZE[who], 5);
+            // (And as big in it, whoever's face is the bigger.)
+            expect(at.range).toBeCloseTo(0.46 * FACE[who], 5);
             // (They are not made to look up at it. It has come down to them.)
             expect(Math.abs(at.pitch)).toBeLessThan(0.03);
         }
@@ -296,13 +296,14 @@ describe('what is drawn', () => {
         return new THREE.Vector3(...face.map((v, i) => (down ? v + (down[i] - v) * k : v))).applyMatrix4(figure.group.matrixWorld);
     };
 
-    test('THE ONE WITH NO EYES IS A THIRD TALLER THAN THE OTHER TWO, and bends until its face is level with whoever stands still for it', () => {
+    test('A WOMAN, A CHILD AND A BIG MAN (Steve, 2026-12-26: "why do all of our figures look like women in dresses?"), and the man bends until its face is level with whoever stands still for it', () => {
         const view = viewIn(new THREE.Scene());
         const tops = WHO.map((who) => {
             view.show(staged([[who, 8]]), 1, { still: true });
             return topOf(view.figures[who]);
         });
-        expect(Math.abs(tops[0] - tops[1])).toBeLessThan(0.08);
+        expect(tops[1]).toBeLessThan(tops[0] * 0.75);
+        expect(tops[0]).toBeLessThan(tops[2] * 0.8);
         expect(tops[2]).toBeGreaterThan(2.15);
         expect(tops[2]).toBeLessThan(2.4);
         // (Under the roof of the cabin, where it is at the last.)

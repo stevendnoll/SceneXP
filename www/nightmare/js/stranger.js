@@ -24,6 +24,13 @@
  *   smiling   the hair parted, both eyes open too far, and all of its teeth
  *   sealed    skin where its eyes should be, and its mouth hanging open
  *
+ * AND BY WHO THEY ARE. (Steve, 2026-12-26: "why do all of our figures look like
+ * women in dresses?" They had one body between them, narrow and in a gown, and
+ * in a fog an outline is all there is of anybody.) The first is still a woman
+ * in a gown. THE ONE THAT SMILES IS A CHILD, in what it was put to bed in, and
+ * THE ONE WITH NO EYES IS A MAN, and a big one (`BUILDS`). The long black hair
+ * they all have.
+ *
  * In meters, standing at the origin, facing +z, its left at +x.
  */
 
@@ -247,8 +254,38 @@ const blend = (a, b, t) => a.map((v, i) => mix(v, b[i], clamp(t, 0, 1)));
  *           of those that do anyway, thin, `locks` how many, `long` in
  *           meters
  *   gown    what it wears, dry and where it is wet and dirty, and whether
- *           its arms are bare
+ *           its arms are bare, or `legs`, which is its trousers
+ *   build   whose body it has (`BUILDS`), if that is not hers
  */
+/**
+ * A MAN'S BODY, AND A CHILD'S, in meters, standing.
+ *   neck    where its head turns, and how big its `head` is of hers. `jaw` is
+ *           one with corners to it, a heavy brow and a thick neck, and `round`
+ *           is a cheek with something still in it
+ *   chest, belly, hips   each a middle and how far it goes each way, melted
+ *           together, and `trap` is from the neck to the shoulder
+ *   arm, leg             the joints of its left ones, `thick` how thick an arm is
+ *           at the shoulder, the elbow, below it and the wrist, and `trouser`
+ *           a leg in cloth at the hip, the knee and the foot
+ *   hand, foot           how big, of hers
+ *   sleeve  how much of the upper arm is covered, or 1 for all of an arm.
+ *           `shirt` is where the hem of it is, and `cuff` that of the trousers
+ */
+export const BUILDS = Object.freeze({
+    man: {
+        neck: [0, 1.625, -0.02], head: 1.1, jaw: true, hand: 1.42, foot: 1.3, sleeve: 0.52, shirt: 0.88, cuff: 0.15,
+        chest: [0, 1.36, -0.012, 0.205, 0.25, 0.142], belly: [0, 1.1, 0, 0.17, 0.24, 0.128], hips: [0, 0.94, -0.006, 0.168, 0.13, 0.126],
+        trap: [[0.045, 1.6, -0.03], 0.075, 0.095], arm: { shoulder: [0.238, 1.478, -0.02], elbow: [0.318, 1.15, -0.045], wrist: [0.338, 0.85, 0.03] },
+        thick: [0.079, 0.056, 0.05, 0.034], leg: { hip: [0.1, 0.9, 0], knee: [0.122, 0.5, 0.018], ankle: [0.135, 0.09, -0.02] }, trouser: [0.108, 0.082, 0.073]
+    },
+    child: {
+        neck: [0, 0.945, -0.014], head: 0.86, round: true, hand: 0.7, foot: 0.72, sleeve: 1, shirt: 0.5, cuff: 0.09,
+        chest: [0, 0.8, -0.006, 0.104, 0.135, 0.076], belly: [0, 0.655, 0.004, 0.1, 0.13, 0.08], hips: [0, 0.56, 0, 0.098, 0.085, 0.078],
+        trap: [[0.028, 0.915, -0.016], 0.034, 0.045], arm: { shoulder: [0.114, 0.875, -0.01], elbow: [0.15, 0.7, -0.018], wrist: [0.158, 0.535, 0.01] },
+        thick: [0.036, 0.03, 0.026, 0.018], leg: { hip: [0.055, 0.52, 0], knee: [0.06, 0.29, 0.008], ankle: [0.065, 0.055, -0.012] }, trouser: [0.062, 0.05, 0.047]
+    }
+});
+
 export const KINDS = Object.freeze({
     veiled: {
         name: 'Wet hair, one eye', seed: 41,
@@ -258,18 +295,18 @@ export const KINDS = Object.freeze({
         gown: { dry: 0x827d72, wet: 0x2a241e, bare: false }
     },
     smiling: {
-        name: 'The smile', seed: 97,
-        head: { roll: -24, pitch: 5 },
+        name: 'The child who smiles', seed: 97, build: BUILDS.child,
+        head: { roll: -17, pitch: 2 },
         eyes: 0.0082, white: true, mouth: { wide: 0.0425, lift: 0.0165, open: 0.0092, teeth: true },
-        hair: { clear: [[0.032, 0.008, 0.02], [-0.032, 0.008, 0.02], [0, -0.05, 0.03], [0.03, -0.045, 0.014], [-0.03, -0.045, 0.014]], stray: 0.1, locks: 170, long: [0.4, 0.6] },
-        gown: { dry: 0x1b191a, wet: 0x0b0a0a, bare: false }
+        hair: { clear: [[0.032, 0.008, 0.02], [-0.032, 0.008, 0.02], [0, -0.05, 0.03], [0.03, -0.045, 0.014], [-0.03, -0.045, 0.014]], stray: 0.1, locks: 170, long: [0.26, 0.42] },
+        gown: { dry: 0x77736a, wet: 0x1d1814, legs: 0x6c6860 }
     },
     sealed: {
-        name: 'No eyes', seed: 23,
-        head: { roll: 11, pitch: -5 },
+        name: 'The man with no eyes', seed: 23, build: BUILDS.man,
+        head: { roll: 9, pitch: 9 },
         eyes: null, mouth: { wide: 0.0185, lift: -0.004, open: 0.0275, low: 0.02, teeth: false },
-        hair: { clear: [[0.03, 0.006, 0.014], [-0.03, 0.006, 0.02], [0, -0.075, 0.022]], stray: 0.35, locks: 84, long: [0.3, 0.55] },
-        gown: { dry: 0x77736a, wet: 0x1d1814, bare: true }
+        hair: { clear: [[0.03, 0.006, 0.014], [-0.03, 0.006, 0.02], [0, -0.075, 0.022]], stray: 0.3, locks: 125, long: [0.36, 0.6] },
+        gown: { dry: 0x4a453d, wet: 0x120f0d, legs: 0x24211f }
     }
 });
 
@@ -286,9 +323,12 @@ const HEAD = [0, 1.6, 0.004];
 export const TALL = 1.725;
 
 /** Turns between a figure's own frame and its head's: `into` and `from` for
- *  points, `turnFrom` for directions. */
+ *  points, `turnFrom` for directions. (A head is made at the one size, and is
+ *  as big as its body wants on the way out.) */
 export function headFrame(kind) {
-    const { roll, pitch } = kindOf(kind).head;
+    const { head: { roll, pitch }, build } = kindOf(kind);
+    const [nx, ny, nz] = build ? build.neck : NECK;
+    const size = build ? build.head : 1;
     const cr = cos(roll * DEG);
     const sr = sin(roll * DEG);
     const cp = cos(pitch * DEG);
@@ -307,8 +347,8 @@ export function headFrame(kind) {
     const up = [HEAD[0] - NECK[0], HEAD[1] - NECK[1], HEAD[2] - NECK[2]];
     return {
         turnFrom, turnInto,
-        from: (x, y, z) => { const p = turnFrom(x + up[0], y + up[1], z + up[2]); return [p[0] + NECK[0], p[1] + NECK[1], p[2] + NECK[2]]; },
-        into: (x, y, z) => { const p = turnInto(x - NECK[0], y - NECK[1], z - NECK[2]); return [p[0] - up[0], p[1] - up[1], p[2] - up[2]]; }
+        from: (x, y, z) => { const p = turnFrom(x + up[0], y + up[1], z + up[2]); return [p[0] * size + nx, p[1] * size + ny, p[2] * size + nz]; },
+        into: (x, y, z) => { const p = turnInto((x - nx) / size, (y - ny) / size, (z - nz) / size); return [p[0] - up[0], p[1] - up[1], p[2] - up[2]]; }
     };
 }
 
@@ -330,6 +370,7 @@ function lipsAt(x, M) {
  */
 export function headField(kind) {
     const K = kindOf(kind);
+    const B = K.build || {};
     const M = K.mouth;
     // A jaw that hangs takes the chin with it.
     const drop = M.open > 0.02 ? 0.036 : 0;
@@ -339,6 +380,12 @@ export function headField(kind) {
         d = join(d, ellipsoid(x, y, z, 0, -0.018, 0.02, 0.0565, 0.084, 0.0655), 0.03);
         d = join(d, ellipsoid(x, y, z, 0, -0.07 - drop, 0.026, 0.041, 0.033, 0.05), 0.028);
         d = join(d, hypot(x, y + 0.099 + drop, z - 0.0635) - 0.0125, 0.026);
+        if (B.jaw) {
+            d = join(d, limb(ax, y, z, [0.055, -0.052 - drop * 0.6, -0.004], [0.026, -0.1 - drop, 0.05], 0.0155, 0.0165), 0.02);
+            d = join(d, limb(ax, y, z, [0.008, 0.032, 0.0795], [0.05, 0.034, 0.058], 0.0115, 0.0095), 0.014);
+            d = join(d, limb(x, y, z, [0, -0.05, -0.034], [0, -0.2, -0.04], 0.058, 0.07), 0.03);
+        }
+        if (B.round) d = join(d, ellipsoid(ax, y, z, 0.03, -0.035, 0.045, 0.034, 0.04, 0.034), 0.03);
         // Cheekbones, with the cheeks fallen in under them.
         d = join(d, limb(ax, y, z, [0.034, -0.014, 0.0665], [0.0605, -0.004, 0.028], 0.0105, 0.0095), 0.018);
         d = carve(d, ellipsoid(ax, y, z, 0.0615 + M.lift * 0.45, -0.052 - drop * 0.4, 0.043, 0.0155, 0.029, 0.026), 0.024);
@@ -556,6 +603,121 @@ export function legField() {
             d = join(d, limb(ax, y, z, [tx, 0.016, 0.1], [tx, 0.011, tz], 0.0095 - i * 0.0006, 0.0085 - i * 0.0008), 0.006);
         }
         return most(d, -y);
+    };
+}
+
+// ---- A man's, and a child's -------------------------------------------------------
+
+/** How big a built one is of hers, for a fold or a seam to be as big as it
+ *  would be on it. */
+const sizeOf = (B) => B.neck[1] / NECK[1];
+
+/** A trunk with shoulders on it. */
+const torso = (B, x, y, z) => {
+    const ax = abs(x);
+    let d = ellipsoid(x, y, z, ...B.chest);
+    d = join(d, ellipsoid(x, y, z, ...B.belly), 0.05);
+    d = join(d, ellipsoid(x, y, z, ...B.hips), 0.05);
+    return join(d, limb(ax, y, z, B.trap[0], B.arm.shoulder, B.trap[1], B.trap[2]), 0.05);
+};
+
+/** A shirt: open at the neck, torn round the hem, and with its sleeves torn
+ *  off where `sleeve` says, or as long as its arms are. */
+export function shirtField(kind) {
+    const K = kindOf(kind);
+    const B = K.build;
+    const s = K.seed % 7;
+    const size = sizeOf(B);
+    const { shoulder, elbow, wrist } = B.arm;
+    const whole = B.sleeve >= 1;
+    const end = whole ? wrist : shoulder.map((v, a) => mix(v, elbow[a], B.sleeve * 1.5));
+    return (x, y, z) => {
+        const ax = abs(x);
+        let d = torso(B, x, y, z) - 0.014 * size;
+        // It hangs from the chest, and does not follow the waist in.
+        const l = hypot(x / (B.chest[3] * 0.98), z / (B.chest[5] * 1.02));
+        d = join(d, most((l - 1) * B.chest[5] * 0.9, y - B.chest[1] + 0.04 * size), 0.05 * size);
+        let arm;
+        if (whole) arm = join(limb(ax, y, z, shoulder, elbow, B.thick[0] * 1.24, B.thick[1] * 1.35), limb(ax, y, z, elbow, wrist, B.thick[1] * 1.35, B.thick[3] * 2.1), 0.015);
+        else arm = limb(ax, y, z, shoulder, end, B.thick[0] * 1.14, B.thick[1] * 1.4);
+        arm = most(arm, end[1] + 0.012 * noise(x * 40, 2, z * 40) - y);
+        d = join(d, arm, 0.03 * size);
+        // Wet cloth hangs in long folds from the shoulders and is dragged in at
+        // the waist: down it and across it, and never the same twice.
+        const [fx, fy, fz] = [x / size, y / size, z / size];
+        const slant = noise(fx * 5 + s, fy * 2.2, fz * 5) * 2.6;
+        const pull = 0.0075 * noise(fx * 21 + slant, fy * 4.2 + slant, fz * 21) + 0.005 * (1 - abs(noise(fx * 9 + fy * 5, fy * 9 - fx * 4, fz * 9 + s))) * smooth(1.35, 1.0, fy);
+        d -= (pull + 0.008 * noise(x * 9 / size, y * 7 / size, z * 9 / size + s) + 0.004 * noise(x * 24, y * 14, z * 24)) * size;
+        const round = atan2(x, z);
+        const hem = B.shirt + (0.03 * noise(round * 2.4 + s, 2, 1) + 0.016 * noise(round * 8 + s, 4, 1)) * size;
+        // Open at the neck.
+        const collar = B.neck[1] - 0.045 * size - most(0, 0.16 * size - ax * 1.7) * smooth(0.0, 0.06 * size, z);
+        return most(d, hem - y, y - collar - 0.004 * noise(x * 60, 5, z * 60));
+    };
+}
+
+/** Its trousers, soaked, and gone at the ankles. */
+export function trouserField(kind) {
+    const B = kindOf(kind).build;
+    const size = sizeOf(B);
+    const { hip, knee, ankle } = B.leg;
+    return (x, y, z) => {
+        const ax = abs(x);
+        let d = limb(ax, y, z, hip, knee, B.trouser[0], B.trouser[1]);
+        d = join(d, limb(ax, y, z, knee, [ankle[0], ankle[1] + 0.03, ankle[2]], B.trouser[1], B.trouser[2]), 0.03);
+        d = join(d, ellipsoid(x, y, z, B.hips[0], B.hips[1], B.hips[2], B.hips[3] * 1.05, B.hips[4], B.hips[5] * 1.05), 0.04 * size);
+        const low = smooth(knee[1], ankle[1], y);
+        d -= (0.011 * noise(x / size * 13, y / size * 20 + noise(x * 9, y * 5, z * 9) * 2, z / size * 13) * (0.35 + low) + 0.006 * noise(x * 12, y * 7, z * 12)) * size;
+        const round = atan2(ax - knee[0], z);
+        const hem = B.cuff + (0.03 * noise(round * 2.2 + (x > 0 ? 3 : 9), 1, 1) + 0.014 * noise(round * 7, 4, 1)) * size;
+        return most(d, hem - y, y - B.hips[1] - 0.06 * size);
+    };
+}
+
+/** What is bare of it: its neck, and as much of its chest as the collar shows. */
+export function throatField(kind) {
+    const B = kindOf(kind).build;
+    const size = sizeOf(B);
+    return (x, y, z) => {
+        const ax = abs(x);
+        let d = torso(B, x, y, z);
+        d = join(d, limb(x, y, z, [0, B.neck[1] - 0.12 * size, -0.02], [0, B.neck[1] + 0.02, -0.024], B.trap[1], B.trap[1] * 0.92), 0.04 * size);
+        const top = B.arm.shoulder[1];
+        d = join(d, limb(ax, y, z, [0.02 * size, top - 0.012, B.chest[5] * 0.62], [B.arm.shoulder[0] * 0.8, top + 0.03 * size, 0.01], 0.0095 * size, 0.009 * size), 0.014);
+        return carve(d, ellipsoid(x, y, z, 0, top + 0.004, B.chest[5] * 0.8, 0.018 * size, 0.016 * size, 0.014 * size), 0.02);
+    };
+}
+
+/** An arm of its own, with hers from the wrist down, as big as this one's. */
+function builtArm(kind, side) {
+    const B = kindOf(kind).build;
+    const hand = handField(1);
+    const k = B.hand;
+    const [wx, wy, wz] = ARM.wrist;
+    const { shoulder, elbow, wrist } = B.arm;
+    return (px, y, z) => {
+        const x = px * side;
+        // (Only from the wrist down is it taken from hers.)
+        const hx = (x - wrist[0]) / k + wx;
+        const hy = (y - wrist[1]) / k + wy;
+        const hz = (z - wrist[2]) / k + wz;
+        let d = most(hand(hx, hy, hz) * k, y - wrist[1] - 0.03 * k);
+        d = join(d, limb(x, y, z, elbow, wrist, B.thick[1], B.thick[3]), 0.018 * k);
+        d = join(d, ellipsoid(x, y, z, elbow[0] + 0.004, mix(elbow[1], wrist[1], 0.28), mix(elbow[2], wrist[2], 0.28), B.thick[1] * 1.12, (elbow[1] - wrist[1]) * 0.36, B.thick[1] * 1.2), 0.03);
+        return join(d, limb(x, y, z, shoulder, elbow, B.thick[0], B.thick[1]), 0.02);
+    };
+}
+
+/** And her feet, on its ankles. */
+function builtFeet(kind) {
+    const B = kindOf(kind).build;
+    const feet = legField();
+    const k = B.foot;
+    const { knee, ankle } = B.leg;
+    return (x, y, z) => {
+        const ax = abs(x);
+        const d = most(feet((ax - ankle[0]) / k + LEG.ankle[0], y / k, (z - ankle[2]) / k + LEG.ankle[2]) * k, y - 0.16 * k);
+        return most(join(d, limb(ax, y, z, knee, ankle, B.thick[1], B.thick[3]), 0.02), -y);
     };
 }
 
@@ -815,8 +977,58 @@ export function strangerOf(kind, { fine = 0.0026, hair = {}, small = 1, only = n
 
     }
 
-    const gown = gownField(kind);
-    if (only !== 'head') {
+    const B = K.build;
+    const gown = B ? shirtField(kind) : gownField(kind);
+    const throat = B ? throatField(kind) : null;
+    const paintLimb = (field, tips) => (p, n, open) => {
+        let tone = skin.map((c) => c * 0.92 * mottle(p));
+        const vein = 1 - abs(noise(p[0] * 55, p[1] * 26, p[2] * 55));
+        tone = blend(tone, bruise, 0.35 * smooth(0.93, 0.995, vein));
+        tone = blend(tone, earth, tips(p));
+        return tone.map((c) => c * mix(0.2, 1, open));
+    };
+    if (B && only !== 'head') {
+        const size = sizeOf(B);
+        const cut = fine * sqrt(size);
+        const { wrist, elbow, shoulder } = B.arm;
+        const wide = wrist[0] + 0.12;
+        const deep = B.chest[5] + 0.09;
+        const sewn = (field, dry, box, more = {}) => {
+            const [clean, wet] = [linear(dry), linear(K.gown.wet)];
+            parts.push({
+                name: 'cloth', ...more,
+                ...painted(sculpt(field, { ...box, cell: cut * 4.7 }), field, 0.05 * size, (p, n, open) => {
+                    const [x, y, z] = p.map((v) => v / size);
+                    const soaked = smooth(0.8, 0.1, y) * 0.9 + 0.75 * rough(x * 6 + K.seed, y * 3.4, z * 6);
+                    const spill = smooth(-0.05, 0.3, noise(x * 13, y * 4, K.seed)) * smooth(0.98, 1.3, y) * smooth(0.15, 0.05, abs(x)) * smooth(0.02, 0.06, z);
+                    return blend(clean, wet, clamp(soaked, 0, 1) * 0.92 + spill * 0.6).map((c) => c * (1 + 0.1 * noise(x * 160, y * 160, z * 160)) * mix(0.2, 1, open));
+                })
+            });
+        };
+        sewn(gown, K.gown.dry, { min: [-wide, B.shirt - 0.08, -deep], max: [wide, B.neck[1] + 0.05, deep] });
+        sewn(trouserField(kind), K.gown.legs, { min: [-0.3, B.cuff - 0.06, -0.2], max: [0.3, B.hips[1] + 0.09, 0.2] }, { legs: true });
+        // (Its feet are black with earth, and are one piece with its trousers.)
+        const feet = builtFeet(kind);
+        parts.push({
+            name: 'cloth', legs: true,
+            ...painted(sculpt(feet, { min: [-0.26, -0.02, -0.12], max: [0.26, B.cuff + 0.14, 0.26 * B.foot], cell: cut * 3.6 }), feet, 0.025,
+                paintLimb(feet, (p) => 0.95 * smooth(0.34, 0.06, p[1] / size + 0.06 * noise(p[0] * 26, p[1] * 14, p[2] * 26))))
+        });
+        const high = B.sleeve >= 1 ? wrist[1] + 0.07 : elbow[1] + 0.2;
+        for (const side of [1, -1]) {
+            const arm = builtArm(kind, side);
+            parts.push({
+                name: 'skin', arm: side,
+                ...painted(sculpt(arm, {
+                    min: [side > 0 ? shoulder[0] - 0.1 : -wide, wrist[1] - 0.2 * B.hand, -0.16], max: [side > 0 ? wide : 0.1 - shoulder[0], high, 0.19], cell: cut * 2
+                }), arm, 0.025, paintLimb(arm, (p) => 0.85 * smooth(wrist[1] - 0.09 * B.hand, wrist[1] - 0.17 * B.hand, p[1] + 0.012 * noise(p[0] * 90, p[1] * 90, p[2] * 90))))
+            });
+        }
+        parts.push({
+            name: 'skin',
+            ...painted(sculpt(throat, { min: [-wide * 0.8, B.chest[1] - 0.06, -deep], max: [wide * 0.8, B.neck[1] + 0.03, deep], cell: cut * 3 }), throat, 0.03, paintLimb(throat, () => 0))
+        });
+    } else if (only !== 'head') {
         const dry = linear(K.gown.dry);
         const wet = linear(K.gown.wet);
         parts.push({
@@ -829,13 +1041,6 @@ export function strangerOf(kind, { fine = 0.0026, hair = {}, small = 1, only = n
             })
         });
 
-        const paintLimb = (field, tips) => (p, n, open) => {
-            let tone = skin.map((c) => c * 0.92 * mottle(p));
-            const vein = 1 - abs(noise(p[0] * 55, p[1] * 26, p[2] * 55));
-            tone = blend(tone, bruise, 0.35 * smooth(0.93, 0.995, vein));
-            tone = blend(tone, earth, tips(p));
-            return tone.map((c) => c * mix(0.2, 1, open));
-        };
         for (const side of [1, -1]) {
             const hand = handField(side);
             const [wx, wy, wz] = ARM.wrist;
@@ -866,6 +1071,7 @@ export function strangerOf(kind, { fine = 0.0026, hair = {}, small = 1, only = n
     // Hair lies on the head and on the shoulders.
     const solid = (x, y, z) => {
         const q = frame.into(x, y, z);
+        if (B) return least(head(q[0], q[1], q[2]) * B.head, gown(x, y, z), y < B.neck[1] + 0.02 ? throat(x, y, z) : 1);
         return least(y > 1.3 ? head(q[0], q[1], q[2]) : 1, y < 1.55 ? gown(x, y, z) : 1);
     };
     if (only !== 'body') parts.push({ name: 'hair', ...growHair(kind, solid, frame, hair) });

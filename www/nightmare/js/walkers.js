@@ -320,7 +320,7 @@ export function stepHer(walk, dt) {
 /**
  * IT MOVES ONLY IN THE LIGHT, and only the flashlight's: she has taught a
  * visitor to keep the light on what frightens them, and this is what that
- * costs. It stands in the way. Found, it lets a moment pass, and then it is
+ * costs. It is a child, and stands in the way. Found, it lets a moment pass, and then it is
  * nearer, and nearer, A STEP AT A TIME WITH NOTHING IN BETWEEN, and the
  * longer it is lit the faster they come.
  *
@@ -334,7 +334,10 @@ export function stepSmile(walk, dt) {
     const B = W.smile;
     const seen = smile.seen;
     const gap = flat(smile, me);
-    if (underLight(smile, isBeamed(walk, smile, B.heed), dt)) {
+    // (UP CLOSE A CHILD IS UNDER THE BEAM of anybody looking straight ahead of
+    // them. It is what they are pointing it at that counts.)
+    const under = walk.torch.on && gap < 1.7 && asideOf(walk, smile) < walk.C.torch.angle;
+    if (underLight(smile, under || isBeamed(walk, smile, B.heed), dt)) {
         walk.events.push({ type: 'found', who: 'smile', gap, first: seen === 0, x: smile.x, z: smile.z });
     }
     if (!smile.lit) {

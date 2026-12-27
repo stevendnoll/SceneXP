@@ -20,6 +20,13 @@
  *   stood   she is standing in the lightning, off to one side of the
  *           flashlight, and then it is dark, and she is not
  *
+ *   murmur  LAUGHING, WHISPERING, SOMETHING BEING SUNG, out in the fog with
+ *           nobody there (walkvoices.js `MURMURS`), all of them once before any
+ *           is heard again. There is so long at the least between one and the
+ *           next (`WALK.stir.hushes`): often enough to be waited for, and not
+ *           to be got used to. If the smile is out there in the dark, it is
+ *           the smile, and it is where it is.
+ *
  * NONE OF THEM IS LOUD, AND NONE OF THEM CAN CATCH ANYBODY. Being frightened
  * is mostly waiting to be. The screams are where they were.
  *
@@ -34,15 +41,16 @@ import { inCabin } from './cabin.min.js';
 import { pointAt, standable, blocked } from './woods.min.js';
 import { roomAt, rounds } from './homeward.min.js';
 import { strike } from './walkweather.min.js';
+import { MURMURS, SMILES, createPick } from './walkvoices.min.js';
 
 const spread = (walk, [low, high]) => low + (high - low) * walk.random();
 
 /** Nothing yet. `quiet` is how long there has been nothing, `wait` how long
  *  there may be, `last` what it was, and `going` one that is not over. */
-export const stirOf = () => ({ quiet: 0, wait: 4, last: null, dashed: false, going: null, count: 0, stood: 0, asked: null });
+export const stirOf = () => ({ quiet: 0, wait: 4, last: null, dashed: false, going: null, count: 0, stood: 0, asked: null, hushed: 4, until: 0, pick: null });
 
 /** What there is no need to add to. */
-const SOMETHING = new Set(['found', 'breath', 'heard', 'listen', 'stroke', 'calm', 'echo', 'hand', 'falter', 'seen', 'lit', 'gutter', 'fled', 'snap', 'pace', 'dash']);
+const SOMETHING = new Set(['found', 'breath', 'heard', 'listen', 'stroke', 'calm', 'echo', 'hand', 'falter', 'seen', 'lit', 'gutter', 'fled', 'snap', 'pace', 'dash', 'murmur', 'blinked']);
 
 /** Whether anybody's steps are to be listened for. */
 function isAlone(walk) {
@@ -129,6 +137,33 @@ const KINDS = {
             return going.count >= Q.feet;
         }
     },
+    murmur: {
+        begin(walk, half) {
+            const { me, stir, sky, figures: { smile, blind }, W: { stir: Q } } = walk;
+            // (Nobody in the picture, and not the one that has to be listened to.
+            // Nor while everything has stopped: that is a quiet to be heard.)
+            if (stir.hushed > 0 || sky.calm > 0 || !isAlone(walk) || isThere(blind)) return false;
+            const its = isThere(smile);
+            if (its && (smile.lit || asideOf(walk, smile) < half)) return false;
+            // (Nor over the first breath of whoever is about to come.)
+            if (walk.lantern && flat(me, walk.goal) < Q.leaves) return false;
+            if (!stir.pick) stir.pick = createPick(walk.random);
+            const one = stir.pick(its ? SMILES : MURMURS);
+            const side = walk.random() < 0.5 ? -1 : 1;
+            const [aside, range] = [Math.max(half + Q.margin, spread(walk, one.round)), spread(walk, one.off)];
+            const place = (way) => {
+                const { x, z } = pointAt(me.yaw + aside * way, range);
+                return { x: me.x + x, z: me.z + z };
+            };
+            const at = its ? { x: smile.x, z: smile.z } : place(side);
+            const second = one.again && !its ? place(-side) : null;
+            stir.hushed = spread(walk, Q.hushes);
+            stir.until = walk.time + Q.lasts + (second ? one.again.after : 0);
+            walk.events.push({ type: 'murmur', name: one.name, who: its ? 'smile' : null, x: at.x, z: at.z, gap: flat(at, me), second });
+            return true;
+        },
+        step: () => true
+    },
     stood: {
         begin(walk, half) {
             const { me, her, stir, woods, W } = walk;
@@ -168,6 +203,7 @@ const KINDS = {
 /** A moment of it. `half` is how far to each side the picture goes. */
 export function stepStir(walk, { half = 0.6 } = {}, dt) {
     const { stir, W: { stir: Q } } = walk;
+    stir.hushed -= dt;
     if (stir.going) {
         if (KINDS[stir.going.kind].step(walk, stir.going, dt)) stir.going = null;
         stir.quiet = 0;
@@ -187,6 +223,13 @@ export function stepStir(walk, { half = 0.6 } = {}, dt) {
             Object.assign(stir, { quiet: 0, last: 'stood', count: stir.count + 1 });
             return;
         }
+    }
+    // A VOICE DOES NOT WAIT FOR AS LONG AS THE REST. (It is ten to seventeen
+    // seconds from one lantern to the next. Taking its turn with the twigs
+    // there were none, in forty walks of a stretch.)
+    if (stir.quiet > Q.soon && !isBusy(walk) && KINDS.murmur.begin(walk, half)) {
+        Object.assign(stir, { quiet: 0, wait: spread(walk, Q.wait), last: 'murmur', count: stir.count + 1 });
+        return;
     }
     if (stir.quiet < stir.wait || isBusy(walk)) return;
     // Never the same one twice running, if there is another.

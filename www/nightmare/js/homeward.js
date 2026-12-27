@@ -13,7 +13,7 @@
  *   dark      the lanterns go out, the farthest first, coming their way
  *   behind    the fifth goes, and she is already at their back
  *   run       the flashlight dies for good, a long way from the door, and all
- *             three of them run
+ *             three of them run: SHE IS BEHIND, AND THERE IS ONE ON EACH SIDE
  *
  * and in the cabin (`comeHome`):
  *
@@ -31,19 +31,32 @@
  * sprint as directly as possible to the cabin's door survive.") Whatever they
  * lose in looking round, or in going some other way, stays lost.
  *
+ * AND THEY SEE IT COMING. (Steve, 2026-12-26: "the problem is that all 3 figures
+ * are roughly equal distance behind the user ... have the other 2 figures come in
+ * from the left and right sides of the screen? So the user sees the 2 side figures
+ * closing in as they race for the cabin door.") The child and the man are out in
+ * front of them, one to each side of the way there (`flankAt`), and go for the
+ * same door, nearer and nearer to them. With the flashlight dead there is only
+ * THE LIGHTNING to see them by, so it is not left to chance here: they are
+ * lit up once where they start, and once when they are nearly on them.
+ *
  * NONE OF THEM IS KEPT OUT OF ANY LIGHT ANY MORE, and they come as far as the
  * door. NOBODY IS CAUGHT IN THE CABIN: they have won, and it is only the last
  * thing they see.
  */
 
-import { pointAt, bearingOf, standable } from './woods.min.js';
-import { DEG, clamp, flat, isBeamed, asideOf } from './walkground.min.js';
+import { pointAt, bearingOf, standable, blocked } from './woods.min.js';
+import { DEG, clamp, mix, flat, isBeamed, asideOf } from './walkground.min.js';
 import { figureOf, isThere, gapOf, stand, face, go, caught } from './walkers.min.js';
+import { strike } from './walkweather.min.js';
 
 /** The way home, about to begin, `after` so many seconds more. */
 export function beginLast(walk, after = 0) {
-    walk.last = { part: 'dark', time: -after, left: flat(walk.me, walk.C.home), lost: 0, warned: false, owed: 0, came: false };
+    walk.last = { part: 'dark', time: -after, left: flat(walk.me, walk.C.home), lost: 0, warned: false, owed: 0, came: false, sides: {}, way: 0, far: 0, flashes: 0, lit: null };
 }
+
+/** A turn, the short way round, to either side. */
+const around = (turn) => Math.atan2(Math.sin(turn), Math.cos(turn));
 
 /** Whether nothing holds any of them any more. */
 export const isRun = (walk) => Boolean(walk.last) && walk.last.part === 'run' && walk.phase !== 'home';
@@ -53,13 +66,14 @@ function turnTo(last, part) {
 }
 
 /** The first of some places, each `[aside, range]` from a bearing, with room
- *  to stand in it, or null. */
-export function roomAt(walk, bearing, tries, margin = 0.3) {
+ *  to stand in it, or null. (`seen` if there is to be nothing in front of it.) */
+export function roomAt(walk, bearing, tries, margin = 0.3, seen = false) {
     const { me, woods, W } = walk;
     for (const [aside, range] of tries) {
         const spot = pointAt(bearing + aside, range);
         const at = { x: me.x + spot.x, z: me.z + spot.z };
         if (Math.hypot(at.x, at.z) > W.me.most || !standable(at.x, at.z, woods, margin)) continue;
+        if (seen && blocked({ x: me.x, y: W.eye, z: me.z }, { ...at, y: 1 }, woods)) continue;
         return at;
     }
     return null;
@@ -111,16 +125,51 @@ const PARTS = {
     run
 };
 
-/** THE LIGHT IS DEAD AND THEY ARE ALL AT THEIR BACK. */
+/**
+ * WHERE ONE OF THE TWO BESIDE THEM IS TRYING TO BE: so far on the way they are
+ * going, and so far to its own `side` of that (-1 or 1), and less of both as
+ * `k` goes from 0 to 1. IT IS KEPT IN THE PICTURE, which on a phone held upright
+ * is most of what there is to do: nearer to the way there, or farther along it.
+ *
+ * AND IT IS NEVER IN THE WAY. It stops short of the door, for them to go by it,
+ * and where the wall leaves it no room beside them it lets them get ahead.
+ */
+export function flankAt(walk, side, k, way = bearingOf(walk.C.home.x - walk.me.x, walk.C.home.z - walk.me.z)) {
+    const { me, C, W: { last: { flank: S } } } = walk;
+    const slope = Math.tan(clamp(walk.half * S.within, 0.12, 0.9));
+    const [near, wide] = [mix(S.ahead[0], S.ahead[1], k), mix(S.aside[0], S.aside[1], k)];
+    const aside = Math.max(S.aside[1], Math.min(wide, near * slope));
+    const over = pointAt(way + Math.PI / 2, side);
+    let at = null;
+    for (let ahead = Math.min(Math.max(near, aside / slope), flat(me, C.home) - S.short); ; ahead -= 0.3) {
+        const on = pointAt(way, ahead);
+        at = { x: me.x + on.x + over.x * aside, z: me.z + on.z + over.z * aside };
+        // (In front of the wall, and not in it.)
+        if (Math.abs(at.x) < C.camp.cabin.half + S.clear) at.z = Math.min(at.z, C.camp.cabin.front - S.clear);
+        if (ahead < -1.5 || (at.x - me.x) * over.x + (at.z - me.z) * over.z > S.room) return at;
+    }
+}
+
+/** THE LIGHT IS DEAD. She is at their back, and the other two are in front of
+ *  them, one on each side. (Or behind them, for one with no room to be there.) */
 function loose(walk) {
     const { last, figures, C, me, W } = walk;
+    const { from, flank: S } = W.last;
     const back = bearingOf(me.x - C.home.x, me.z - C.home.z);
     turnTo(last, 'run');
-    Object.assign(last, { lost: -W.last.grace, left: flat(me, C.home), owed: 0 });
-    for (const [who, [aside, range]] of Object.entries(W.last.from)) {
+    Object.assign(last, { lost: -W.last.grace, left: flat(me, C.home), owed: 0, sides: {}, way: back + Math.PI, far: flat(me, C.home), flashes: 0, lit: null });
+    const hand = walk.random() < 0.5 ? -1 : 1;
+    for (const [who, [aside, range]] of Object.entries(from)) {
         const figure = figures[who];
-        const slips = [0, 0.15, -0.15, 0.3, -0.3, 0.5, -0.5];
-        const at = walk.ready(who) ? roomAt(walk, back + aside, rounds(slips, [range, range + 0.7, range - 0.5, range + 1.4])) : null;
+        const side = who === 'her' ? 0 : who === 'smile' ? hand : -hand;
+        let at = null;
+        if (walk.ready(who) && side) {
+            const spot = flankAt(walk, side, 0);
+            const [way, off] = [bearingOf(spot.x - me.x, spot.z - me.z), flat(spot, me)];
+            at = roomAt(walk, way, rounds([0, 0.06, 0.12, -0.06, 0.18].map((slip) => slip * side), [off, off - 0.8, off + 0.6, off - 1.6]), 0.3, true);
+        }
+        if (at) last.sides[who] = side;
+        else if (walk.ready(who)) at = roomAt(walk, back + aside, rounds([0, 0.15, -0.15, 0.3, -0.3, 0.5, -0.5], [range, range + 0.7, range - 0.5, range + 1.4]));
         if (!at) {
             Object.assign(figure, figureOf(who));
             continue;
@@ -128,7 +177,27 @@ function loose(walk) {
         stand(walk, figure, at, 'running');
         Object.assign(figure, { look: who === 'smile' ? 1 : 2, heat: 1, mind: 'hunt' });
     }
-    walk.events.push({ type: 'dead' });
+    walk.events.push({ type: 'dead', sides: Object.keys(last.sides).length });
+}
+
+/** Whether both of them are there to be seen, with no tree in the way. */
+function areSeen(walk) {
+    const { last, me, woods, figures, W } = walk;
+    return Object.keys(last.sides).every((who) => asideOf(walk, figures[who]) < walk.half * 0.95
+        && !blocked({ x: me.x, y: W.eye, z: me.z }, { x: figures[who].x, y: 1, z: figures[who].z }, woods));
+}
+
+/** The lightning they are seen by: as they set out, and as they are nearly on
+ *  them, overhead. It waits a moment for a tree to be out of the way. (And is
+ *  asked for again if it may not be yet, comfort.js.) */
+function flashes(walk) {
+    const { last, W: { last: { flank: S } } } = walk;
+    if (last.flashes >= S.flash.length) return;
+    const { after, left, distance, waits } = S.flash[last.flashes];
+    if (last.time < after || last.left > left) return;
+    if (last.lit === null) last.lit = last.time;
+    if (!areSeen(walk) && last.time < last.lit + waits) return;
+    if (strike(walk, { aside: walk.half * 0.4, distance })) Object.assign(last, { flashes: last.flashes + 1, lit: null });
 }
 
 /**
@@ -143,6 +212,9 @@ function loose(walk) {
  * on: nobody loses anything by a tree that was in their way in the dark. (Nor
  * is a moment's fright the end of anybody: there are `grace` seconds before
  * any of it counts, which is time to turn round.)
+ *
+ * THE TWO IN FRONT CLOSE IN FROM THE SIDES, and until then have nobody: whoever
+ * goes straight for the door goes in between them.
  */
 function run(walk, dt) {
     const { last, figures, me, C, W } = walk;
@@ -159,8 +231,30 @@ function run(walk, dt) {
     // (The smile's steps have nothing in between, even now.)
     last.owed += dt;
     const steps = last.owed >= L.every;
+    // (Beside the way they are going, and not only the way there: and that is
+    // not to be thrown about by one step round a tree.)
+    const there = bearingOf(C.home.x - me.x, C.home.z - me.z);
+    const off = Math.hypot(me.vx, me.vz) > 1 ? around(bearingOf(me.vx, me.vz) - there) : 0;
+    last.way += around(there + clamp(off, -L.flank.swerves, L.flank.swerves) - last.way) * (1 - Math.exp(-4 * dt));
+    // (By how far they have got, or by how long they have been about it.)
+    const k = clamp(Math.max(1 - left / last.far, last.time * fast / last.far), 0, 1);
     for (const figure of Object.values(figures)) {
         if (figure.mode !== 'running') continue;
+        if (flees && last.sides[figure.who]) {
+            // (One they are about to run into gets out of their way first.)
+            const close = gapOf(walk, figure) < L.flank.room;
+            if (figure.who === 'smile' && !steps && !close) continue;
+            const to = close ? { x: figure.x * 2 - me.x, z: figure.z * 2 - me.z } : flankAt(walk, last.sides[figure.who], k, last.way);
+            const most = L.pace * (figure.who === 'smile' && !close ? last.owed : dt);
+            go(walk, figure, to, Math.min(most, flat(to, figure)), { body: W.her.body, stride: L.stride, run: true });
+            face(walk, figure);
+            // (The man is on his way somewhere, and is looking at them. The
+            // child has no way of walking to be seen in.)
+            if (figure.who === 'blind') {
+                figure.yaw += around(bearingOf(C.home.x - figure.x, C.home.z - figure.z) - figure.yaw) * L.flank.turns;
+            }
+            continue;
+        }
         const gap = gapOf(walk, figure);
         // (How near the smile was when it last moved, and not how far they have
         // got since: it was closing on that as well.)
@@ -177,6 +271,7 @@ function run(walk, dt) {
         }
     }
     if (steps) last.owed = 0;
+    flashes(walk);
 }
 
 /** A moment of the way home. */

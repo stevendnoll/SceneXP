@@ -6,8 +6,8 @@
  * Steve, of the three of them: "should we consider adjusting the figures'
  * height/size, and how they walk? Or maybe we have more of a variety?" They
  * were all of them the one height, with the one walk between two of them. This
- * one is a third taller now (`SIZE`), which is a head and shoulders over
- * whoever it has come for. AND WHOEVER STANDS STILL FOR IT, AS THEY MUST, HAS
+ * one is a head and shoulders over whoever it has come for now (`SIZE`), and
+ * since that evening it is a man, made that big (stranger.js `BUILDS`). AND WHOEVER STANDS STILL FOR IT, AS THEY MUST, HAS
  * IT FOLD AT THE WAIST UNTIL ITS FACE IS LEVEL WITH THEIRS, to listen.
  *
  * It is not tipped over, or it was a plank. Every corner of it is carried by
@@ -25,12 +25,20 @@ const smooth = (low, high, v) => {
     return t * t * (3 - 2 * t);
 };
 
-/** How tall each is, of what they were made. */
-export const SIZE = Object.freeze({ her: 1, smile: 1, blind: 1.32 });
+/** How tall each is, of what they were made. And, of hers, how big the FACE of
+ *  each is then, and how far up its legs swing from before it is any taller. */
+export const SIZE = Object.freeze({ her: 1, smile: 1, blind: 1.18 });
+export const FACE = Object.freeze({ her: 1, smile: 0.86, blind: 1.3 });
+export const HIP = Object.freeze({ her: 0.7, smile: 0.52, blind: 0.9 });
 
 /** Where it folds, `[y, z]`, in meters before it is any taller, and how far:
- *  its `back` from upright, and its `neck` as far up again but for a little. */
-export const STOOP = Object.freeze({ who: 'blind', hip: [0.93, -0.01], neck: [1.44, -0.02], shoulder: [1.385, -0.012], back: 62 * DEG, up: 56 * DEG, arms: 7 * DEG });
+ *  its `back` from upright, and its `neck` as far up again but for a little.
+ *  From where to where its `waist` gives, its throat turns into its `head`, and
+ *  (to each side) its shirt into its `sleeve`, which is no lower than `cuff`. */
+export const STOOP = Object.freeze({
+    who: 'blind', hip: [0.95, -0.01], neck: [1.6, -0.022], shoulder: [1.478, -0.02], back: 62 * DEG, up: 56 * DEG, arms: 7 * DEG,
+    waist: [0.88, 1.24], head: [1.58, 1.67], hair: 1.68, sleeve: [0.19, 0.25], cuff: [1.14, 1.27]
+});
 
 /** Turned forward by an angle about a place. */
 function turned([y, z], [atY, atZ], angle) {
@@ -48,25 +56,25 @@ function byArm([y, z], K) {
 
 /** What carries a corner of `part`, as `[share, angle, place]`. */
 function carriedBy(part, x, y, z, K) {
-    const back = smooth(0.86, 1.2, y);
+    const back = smooth(K.waist[0], K.waist[1], y);
     if (part.arm) return [[1, K.arms, byArm([y, z], K)]];
     const mine = [[1 - back, 0, [y, z]]];
     if (part.name === 'hair' || part.head) {
         // (The chin is lower than the top of its neck, and goes with the head.)
-        const head = smooth(1.42, 1.5, y + 0.8 * Math.max(0, z));
+        const head = smooth(K.head[0], K.head[1], y + 0.8 * Math.max(0, z));
         // HAIR IN FRONT HANGS from where it leaves the head, and what is down
         // its back lies there.
-        const loose = part.name === 'hair' && y < 1.5 ? smooth(-0.05, 0.02, z) : 0;
+        const loose = part.name === 'hair' && y < K.hair ? smooth(-0.05, 0.02, z) : 0;
         if (loose > 0) {
-            const from = byHead([1.5, z], K);
-            mine.push([loose, 0, [from[0] + y - 1.5, from[1]]]);
+            const from = byHead([K.hair, z], K);
+            mine.push([loose, 0, [from[0] + y - K.hair, from[1]]]);
         }
         mine[0][0] *= 1 - loose;
         mine.push([back * (1 - head) * (1 - loose), K.back, byBack([y, z], K)], [back * head * (1 - loose), K.back - K.up, byHead([y, z], K)]);
         return mine;
     }
     // (And its sleeves go with its arms.)
-    const sleeve = part.name === 'cloth' ? smooth(0.12, 0.17, abs(x)) * smooth(1.1, 1.22, y) : 0;
+    const sleeve = part.name === 'cloth' ? smooth(K.sleeve[0], K.sleeve[1], abs(x)) * smooth(K.cuff[0], K.cuff[1], y) : 0;
     mine.push([back * (1 - sleeve), K.back, byBack([y, z], K)], [back * sleeve, K.arms, byArm([y, z], K)]);
     return mine;
 }

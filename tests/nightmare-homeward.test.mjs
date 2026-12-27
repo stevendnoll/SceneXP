@@ -16,7 +16,7 @@
  */
 const { NIGHTMARE_CONFIG } = await import('../www/nightmare/js/config.js');
 const K = await import('../www/nightmare/js/walk.js');
-const { buildWoods, standable } = await import('../www/nightmare/js/woods.js');
+const { buildWoods, standable, blocked } = await import('../www/nightmare/js/woods.js');
 const { cabinBlocks, inCabin, isHome, isRoomIn } = await import('../www/nightmare/js/cabin.js');
 
 const C = K.walkRules(NIGHTMARE_CONFIG);
@@ -126,7 +126,7 @@ describe('the way home', () => {
         expect(K.isRun(walk)).toBe(false);
     });
 
-    test('THEN THE FLASHLIGHT DIES FOR GOOD, A LONG WAY FROM THE DOOR (Steve: "a little earlier during the run back"), and all three of them are at their back', () => {
+    test('THEN THE FLASHLIGHT DIES FOR GOOD, A LONG WAY FROM THE DOOR (Steve: "a little earlier during the run back"), WITH HER AT THEIR BACK AND ONE ON EACH SIDE OF THE WAY', () => {
         for (const seed of [1, 2, 3]) {
             let left = null;
             const { walk, first } = goHome(straight, {
@@ -135,12 +135,20 @@ describe('the way home', () => {
                     if (events.some((e) => e.type === 'dead')) {
                         left = flat(now.me, door);
                         const back = toward(door, now.me);
-                        for (const one of Object.values(now.figures)) {
+                        const { her, smile, blind } = now.figures;
+                        for (const one of [her, smile, blind]) {
                             expect(one.mode).toBe('running');
                             expect(K.gapOf(now, one)).toBeGreaterThan(4.5);
-                            // On the far side of them from the cabin.
-                            expect(Math.cos(toward(now.me, one) - back)).toBeGreaterThan(0.3);
                         }
+                        // On the far side of them from the cabin.
+                        expect(Math.cos(toward(now.me, her) - back)).toBeGreaterThan(0.3);
+                        // And between them and the cabin, to one side and the other.
+                        const sides = [smile, blind].map((one) => wrap(toward(now.me, one) - back - Math.PI));
+                        for (const side of sides) {
+                            expect(Math.abs(side)).toBeGreaterThan(0.15);
+                            expect(Math.abs(side)).toBeLessThan(0.8);
+                        }
+                        expect(sides[0] * sides[1]).toBeLessThan(0);
                     }
                     if (partOf(now) === 'run' && now.phase === 'walking') expect(now.torch.on).toBe(false);
                 }
@@ -152,6 +160,79 @@ describe('the way home', () => {
             expect(first('home').t - first('dead').t).toBeLessThan(7);
             expect(walk.phase).toBe('home');
         }
+    });
+});
+
+describe('THEY SEE IT COMING (Steve, 2026-12-26: "the user sees the 2 side figures closing in as they race for the cabin door")', () => {
+    /** The run as it is seen: where the two of them were at each moment of it,
+     *  and at each stroke of lightning. */
+    const seenBy = (seed, half) => {
+        const [path, strokes] = [[], []];
+        const walk = K.createWalk(woods, C, { seed, from: 5, trip: K.tripOf(seed) });
+        let { yaw } = walk.me;
+        for (let t = 0; t < 40 && walk.phase === 'walking'; t += DT) {
+            yaw += Math.max(-3.5 * DT, Math.min(3.5 * DT, wrap(line(walk) - yaw)));
+            const events = K.stepWalk(walk, { yaw, pitch: 0 }, { forward: 1, half }, DT);
+            if (partOf(walk) !== 'run' || walk.phase !== 'walking') continue;
+            const { me, figures: { smile, blind } } = walk;
+            const two = [smile, blind].map((one) => ({
+                gap: K.gapOf(walk, one), side: wrap(toward(me, one) - me.yaw), left: flat(me, door),
+                clear: !blocked({ x: me.x, y: W.eye, z: me.z }, { x: one.x, y: 1, z: one.z }, woods), x: one.x, z: one.z
+            }));
+            path.push(two);
+            if (events.some(({ type }) => type === 'stroke')) strokes.push(two);
+        }
+        return { walk, path, strokes };
+    };
+
+    test.each([['a wide picture', 0.8], ['a phone held upright', 0.3]])('in %s both are in it for most of the way, one to the left and one to the right, and nearer and nearer', (name, half) => {
+        const hands = new Set();
+        for (let seed = 1; seed <= 6; seed++) {
+            const { walk, path } = seenBy(seed, half);
+            expect(walk.phase).toBe('home');
+            const both = path.filter((two) => two.every(({ side }) => Math.abs(side) < half) && two[0].side * two[1].side < 0);
+            expect(both.length / path.length).toBeGreaterThan(0.55);
+            const mean = (from, to) => { const some = path.slice(Math.floor(path.length * from), Math.floor(path.length * to)).flat(); return some.reduce((sum, { gap }) => sum + gap, 0) / some.length; };
+            const [far, middle, near] = [mean(0, 0.15), mean(0.4, 0.55), mean(0.85, 1)];
+            expect(far).toBeGreaterThan(middle + 0.7);
+            expect(middle).toBeGreaterThan(near + 2);
+            expect(near).toBeLessThan(3);
+            hands.add(Math.sign(path[0][0].side));
+        }
+        // (Not always the same one on the same side.)
+        expect(hands.size).toBe(2);
+    });
+
+    test.each([['a wide picture', 0.8], ['a phone held upright', 0.3]])('THE LIGHTNING IS NOT LEFT TO CHANCE: in %s it shows both of them twice, and the second time they are nearer', (name, half) => {
+        for (let seed = 1; seed <= 6; seed++) {
+            const { strokes } = seenBy(seed, half);
+            expect(strokes).toHaveLength(2);
+            for (const two of strokes) for (const one of two) {
+                expect(Math.abs(one.side)).toBeLessThan(half);
+                expect(one.clear).toBe(true);
+            }
+            expect(Math.max(...strokes[1].map(({ gap }) => gap))).toBeLessThan(Math.min(...strokes[0].map(({ gap }) => gap)) - 0.4);
+            // (There is some of the way still to go.)
+            expect(strokes[1][0].left).toBeGreaterThan(4);
+        }
+    });
+
+    test('THEY ARE NEVER IN THE WAY, nor in the wall of the cabin: whoever goes straight for the door goes in between them', () => {
+        const { half, front } = cabin;
+        for (const wide of [0.8, 0.3]) for (let seed = 1; seed <= 6; seed++) {
+            const { path } = seenBy(seed, wide);
+            for (const two of path) for (const one of two) {
+                expect(one.gap).toBeGreaterThan(W.her.touch + 0.1);
+                if (Math.abs(one.x) < half) expect(one.z).toBeLessThan(front);
+            }
+        }
+    });
+
+    test('with no room to one side of them, that one is behind them with her, and the visitor is told so', () => {
+        const walk = K.createWalk(woods, C, { seed: 1, from: 5, ready: (who) => who !== 'blind' });
+        const { first } = goHome(straight, { walk });
+        expect(first('dead').sides).toBe(1);
+        expect(goHome(straight, { seed: 1 }).first('dead').sides).toBe(2);
     });
 });
 

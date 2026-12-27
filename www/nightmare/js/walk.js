@@ -494,6 +494,9 @@ function stepArrivals(walk) {
     const first = due[0];
     // (Nearly at the lantern there is only room behind them.)
     if (gone < first.after || left < (first.how === 'behind' ? W.her.keep : W.smile.keep) || !walk.ready(first.who)) return;
+    // (HER BREATH IS ALL THE WARNING THERE IS, and nobody begins to come over a
+    // voice out of the fog, stir.js. As long as there is still room to.)
+    if (walk.time < walk.stir.until && left > W.smile.keep + 6) return;
     // (Not a search every frame.)
     walk.tryAt = walk.time + 0.2;
     const figure = figures[first.who];
@@ -592,6 +595,8 @@ export function lookAway(walk) {
  *                   stops dead, for her `breath` or not
  *   rain            it rains (`again`, or `heavy`)
  *   snap, pace, dash, stood   when there is nothing else (stir.js)
+ *   murmur          somebody laughing or whispering, by `name`, with nobody
+ *                   there (stir.js), and from a `second` place after it, or not
  *   stroke, seen    lightning, and her in it (or not, if not `there`)
  *   blink, blinked  the flashlight stutters: out, and back, and her in it (or
  *                   not, if not `there`)

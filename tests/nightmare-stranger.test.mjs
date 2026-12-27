@@ -59,6 +59,44 @@ describe('finding a surface', () => {
     });
 });
 
+describe('AN OUTLINE IS ALL THERE IS OF ANYBODY IN A FOG', () => {
+    /** How wide one is across at a height, without its arms, and whether there
+     *  is a gap down the middle of it there. */
+    const across = (kind, y, more = () => true) => {
+        const xs = [];
+        for (const part of whole[kind].parts) {
+            if (part.name === 'hair' || !more(part)) continue;
+            for (let i = 0; i < part.position.length; i += 3) if (Math.abs(part.position[i + 1] - y) < 0.02) xs.push(part.position[i]);
+        }
+        return { wide: Math.max(...xs) - Math.min(...xs), gap: Math.min(...xs.map(Math.abs)) };
+    };
+    const tall = { veiled: 1.725, smiling: 1.18, sealed: 1.92 };
+
+    test('ONE OF THEM IS IN A GOWN, and the other two stand on two legs, with daylight between', () => {
+        for (const [kind, gown] of [['veiled', true], ['smiling', false], ['sealed', false]]) {
+            const { gap } = across(kind, tall[kind] * 0.3);
+            if (gown) expect(across(kind, tall[kind] * 0.3).wide).toBeGreaterThan(0.35);
+            else expect(gap).toBeGreaterThan(0.004);
+        }
+    });
+
+    test('the man is half as wide again across the shoulders as she is, and the child is narrower than both', () => {
+        const wide = Object.fromEntries(S.NAMES.map((kind) => [kind, across(kind, tall[kind] * 0.78, (part) => part.name === 'cloth').wide]));
+        expect(wide.sealed).toBeGreaterThan(wide.veiled * 1.4);
+        expect(wide.smiling).toBeLessThan(wide.veiled * 0.85);
+    });
+
+    test('and all three of them have the long black hair', () => {
+        for (const kind of S.NAMES) {
+            const hair = whole[kind].parts.find(({ name }) => name === 'hair');
+            const ys = hair.position.filter((_, i) => i % 3 === 1).sort();
+            // Down past the shoulders, and dark.
+            expect(ys[ys.length - 1] - ys[0]).toBeGreaterThan(tall[kind] * 0.2);
+            expect(hair.color.every((v) => v < 0.05)).toBe(true);
+        }
+    });
+});
+
 describe.each(S.NAMES)('%s', (kind) => {
     test('is made of numbers, every corner of it, and only of things there is a finish for', () => {
         for (const part of whole[kind].parts) {
@@ -81,8 +119,10 @@ describe.each(S.NAMES)('%s', (kind) => {
             high = Math.max(high, part.position[i]);
         }
         expect(Math.abs(low)).toBeLessThan(0.01);
-        expect(high).toBeGreaterThan(1.62);
-        expect(high).toBeLessThan(1.8);
+        // (NOT ALL OF ONE HEIGHT any more: a woman, a child, and a man.)
+        const [least, most] = { veiled: [1.62, 1.8], smiling: [1.1, 1.26], sealed: [1.86, 2] }[kind];
+        expect(high).toBeGreaterThan(least);
+        expect(high).toBeLessThan(most);
     });
 
     test('its mouth is in its face, and does not come out through its cheek', () => {

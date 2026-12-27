@@ -14,13 +14,14 @@ const { NIGHTMARE_CONFIG } = await import('../www/nightmare/js/config.js');
 const K = await import('../www/nightmare/js/walk.js');
 const { stepStir, stirOf } = await import('../www/nightmare/js/stir.js');
 const { buildWoods, pointAt } = await import('../www/nightmare/js/woods.js');
+const { MURMURS, SMILES } = await import('../www/nightmare/js/walkvoices.js');
 
 const C = K.walkRules(NIGHTMARE_CONFIG);
 const W = K.WALK;
 const Q = W.stir;
 const woods = buildWoods(C.woods, C.camp);
 const DT = 1 / 30;
-const KINDS = ['snap', 'pace', 'dash', 'stood'];
+const KINDS = ['snap', 'pace', 'dash', 'stood', 'murmur'];
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const toward = (a, b) => Math.atan2(b.x - a.x, -(b.z - a.z));
@@ -50,10 +51,11 @@ function stroll({ seed = 1, from = 0, until = from + 1, most = 70, half = 0.8, s
 }
 
 /** Somebody alone in the woods, with nobody due and the wind as it is. */
-function alone({ seed = 3, from = 2 } = {}) {
+function alone({ seed = 3, from = 2, voices = false } = {}) {
     const walk = K.createWalk(woods, C, { seed, from, storm: false, hand: false });
     walk.due = [];
     walk.stir.wait = 0;
+    if (!voices) walk.stir.hushed = Infinity;
     const { yaw } = walk.me;
     const go = (seconds, input = { forward: 1 }) => {
         const all = [];
@@ -97,6 +99,153 @@ describe('THERE IS NEVER NOTHING', () => {
         for (const voice of ['snap', 'extra', 'stepRun']) {
             expect(C.sound.voices[voice]).toBeDefined();
             expect(Boolean(C.sound.voices[voice].loud)).toBe(false);
+        }
+    });
+});
+
+describe('SOMEBODY LAUGHS, OR WHISPERS, WITH NOBODY THERE (Steve, 2026-12-26)', () => {
+    /** So many of them, for somebody standing alone in the woods. */
+    const murmurs = (many, seed = 3, half = 0.8) => {
+        const { walk, go } = alone({ seed, voices: true });
+        const all = [];
+        for (let i = 0; i < many * 40 && all.length < many; i++) {
+            walk.stir.hushed = 0;
+            for (const event of go(0.4, { half })) if (event.type === 'murmur') all.push({ ...event, aside: K.asideOf(walk, event), me: { ...walk.me } });
+        }
+        return all;
+    };
+
+    /** Somebody who knows the rules, more or less: they turn round to her,
+     *  stand still for the one with no eyes, and go round the smile. */
+    const rounder = (seed) => {
+        const walk = K.createWalk(woods, C, { seed, from: 0, trip: K.tripOf(seed) });
+        const { me, figures: { her, smile, blind } } = walk;
+        const heard = [];
+        let { yaw } = me;
+        for (let t = 0; t < 200 && walk.phase === 'walking' && walk.leg < 5; t += DT) {
+            const met = her.mode === 'coming';
+            yaw += Math.max(-3.2 * DT, Math.min(3.2 * DT, wrap(toward(me, met ? her : walk.goal) - yaw)));
+            const ready = walk.lantern && walk.lantern.ready && flat(walk.goal, me) < 1.7;
+            const wait = met || (blind.mode === 'coming' && blind.mind === 'hunt');
+            const by = K.isThere(smile) && K.gapOf(walk, smile) < 4 ? 1 : 0;
+            for (const { type } of K.stepWalk(walk, { yaw, pitch: 0 }, { ...(wait ? {} : ready ? { act: true } : { forward: 1, side: by }), half: 0.8 }, DT)) {
+                if (KINDS.includes(type)) heard.push({ type, leg: walk.leg });
+            }
+        }
+        return { heard, leg: walk.leg };
+    };
+
+    test('ON EVERY WALK, and on most stretches of it, and it is not all there is', () => {
+        // (It is ten to seventeen seconds from one lantern to the next. Made to
+        // wait for as long as a twig does, there were none.)
+        const walks = [1, 2, 3, 4, 5, 6, 7, 8].map(rounder);
+        for (const { heard, leg } of walks) {
+            const voices = heard.filter(({ type }) => type === 'murmur');
+            expect(voices.length).toBeGreaterThanOrEqual(leg > 2 ? 2 : 1);
+            expect(voices.length).toBeLessThan(9);
+        }
+        const all = walks.flatMap(({ heard }) => heard);
+        expect(all.filter(({ type }) => type !== 'murmur').length).toBeGreaterThan(8);
+        expect(new Set(all.filter(({ type }) => type === 'murmur').map(({ leg }) => leg)).size).toBe(5);
+    }, 60000);
+
+    test('EVERY ONE OF THEM BEFORE ANY IS HEARD AGAIN, never the same twice running, and a while between', () => {
+        for (const seed of [3, 4]) {
+            const names = murmurs(27, seed).map(({ name }) => name);
+            expect(new Set(names.slice(0, 9)).size).toBe(MURMURS.length);
+            expect(names.filter((name, i) => i && name === names[i - 1])).toEqual([]);
+        }
+        const { walk, go } = alone({ voices: true });
+        const at = [];
+        for (let t = 0; t < 90; t += DT) if (go(DT / 2, {}).some(({ type }) => type === 'murmur')) at.push(t);
+        expect(at.length).toBeGreaterThan(4);
+        for (let i = 1; i < at.length; i++) expect(at[i] - at[i - 1]).toBeGreaterThan(Q.hushes[0]);
+        expect(walk.phase).toBe('walking');
+    });
+
+    test('IT IS OUT OF THE PICTURE, in a wide one or a narrow one, and what answers it is on the other side of them', () => {
+        for (const half of [0.3, 0.8, 1.2]) for (const { aside, second, me, x, z } of murmurs(18, 5, half)) {
+            expect(aside).toBeGreaterThan(half);
+            if (!second) continue;
+            const [one, other] = [{ x, z }, second].map((spot) => wrap(toward(me, spot) - me.yaw));
+            expect(Math.abs(other)).toBeGreaterThan(half);
+            expect(one * other).toBeLessThan(0);
+        }
+        expect(murmurs(9).filter(({ second }) => second)).toHaveLength(MURMURS.filter(({ again }) => again).length);
+    });
+
+    test('NOBODY IS NEAR, OR IN THE PICTURE. And if the smile is out there in the dark, it is the smile, and where it is', () => {
+        let its = 0;
+        for (const from of [0, 1, 2, 3, 4]) for (const seed of [5, 6, 7]) stroll({ seed, from, see: (event, walk) => {
+            if (event.type !== 'murmur') return;
+            const { her, smile, blind } = walk.figures;
+            expect([her, blind].some(K.isThere)).toBe(false);
+            expect(K.isThere(smile)).toBe(event.who === 'smile');
+        } });
+        for (let i = 0; i < 12; i++) {
+            const { walk, go } = alone({ seed: i + 1, voices: true });
+            const { me, figures: { smile } } = walk;
+            const way = pointAt(me.yaw + 2, 8);
+            K.stand(walk, smile, { x: me.x + way.x, z: me.z + way.z }, 'coming');
+            smile.moves = W.smile.moves;
+            Object.assign(walk.stir, { hushed: 0, wait: Infinity });
+            const one = go(1.5, {}).find(({ type }) => type === 'murmur');
+            if (!one) continue;
+            its += 1;
+            expect(one).toMatchObject({ who: 'smile', x: smile.x, z: smile.z, second: null });
+            expect(SMILES.map(({ name }) => name)).toContain(one.name);
+            // In the light, or in the picture, it is not heard to at all.
+            smile.lit = true;
+            Object.assign(walk.stir, { hushed: 0, quiet: 2 });
+            walk.events = [];
+            stepStir(walk, { half: 0.8 }, DT);
+            expect(walk.events.some(({ type }) => type === 'murmur')).toBe(false);
+        }
+        expect(its).toBeGreaterThan(8);
+    }, 60000);
+
+    test('nor with the man about, or while everything has stopped: those are to be listened to', () => {
+        /** Whether there is one, with something about the woods seen to first. */
+        const isOne = (set) => {
+            const { walk } = alone({ voices: true });
+            Object.assign(walk.stir, { hushed: 0, quiet: 2, wait: Infinity });
+            walk.events = [];
+            set(walk);
+            stepStir(walk, { half: 0.8 }, DT);
+            return walk.events.some(({ type }) => type === 'murmur');
+        };
+        expect(isOne(() => {})).toBe(true);
+        expect(isOne((walk) => { walk.sky.calm = 1; })).toBe(false);
+        // (A long way behind them, and not coming.)
+        for (const who of ['blind', 'her']) expect(isOne((walk) => {
+            const way = pointAt(walk.me.yaw + Math.PI, 13);
+            K.stand(walk, walk.figures[who], { x: walk.me.x + way.x, z: walk.me.z + way.z }, who === 'her' ? 'waiting' : 'coming');
+        })).toBe(false);
+        expect(isOne((walk) => Object.assign(walk.me, { x: walk.goal.x + 1, z: walk.goal.z }))).toBe(false);
+    });
+
+    test('HER BREATH IS NOT UNDER ONE: it is all the warning there is, so nobody sets out until it is over', () => {
+        const outAt = (until) => {
+            const walk = K.createWalk(woods, C, { seed: 1, from: 1, storm: false, hand: false });
+            walk.due = [{ who: 'smile', how: 'way', after: 0 }];
+            Object.assign(walk.stir, { until, hushed: Infinity });
+            for (let t = 0; t < 8; t += DT) if (K.stepWalk(walk, { yaw: walk.me.yaw, pitch: 0 }, {}, DT).some(({ type }) => type === 'out')) return t;
+            return null;
+        };
+        expect(outAt(0)).toBeLessThan(0.5);
+        const at = outAt(2.5);
+        expect(at).toBeGreaterThan(2.4);
+        expect(at).toBeLessThan(3.2);
+    });
+
+    test('none of them is a loud one, or a thing to be listened for, and each is made of a voice there is', () => {
+        for (const { voice, off, round, level } of MURMURS) {
+            expect(C.sound.voices[voice]).toBeDefined();
+            expect(Boolean(C.sound.voices[voice].loud)).toBe(false);
+            expect(['throat', 'breath', 'croak', 'rasp', 'sniff']).not.toContain(voice);
+            expect(off[1]).toBeLessThan(14);
+            expect(round[1]).toBeLessThanOrEqual(Math.PI);
+            expect(level).toBeLessThan(2);
         }
     });
 });
