@@ -105,7 +105,8 @@ export const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
  *            ONLY THOSE WHERE EVERY LANTERN CAN BE SEEN FROM THE ONE BEFORE, the
  *            first of them from inside the cabin, and with nothing in the way of
  *            whoever runs home from the last. (They were found by a search.)
- *            `first` is who is on the first stretch, and `pairs` which two are
+ *            SHE IS ON THE FIRST STRETCH, always, and put where she will be
+ *            seen (`how.first`). `pairs` is which two are
  *            together, each as likely as its number. `nobody` is the chance
  *            of a stretch with nobody on it, and `sham` of a breath there. She
  *            comes by `storm`, `hand` and `feint` with those chances where
@@ -176,22 +177,22 @@ export const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
  *            not what stops her.
  *            `grace` the moment of dark she lets pass. `breath` the pause
  *            that is the warning, inside `near`. `touch` is near enough.
- *   falter   THE LIGHT CANNOT HOLD HER FOR EVER. Held in it for `after`
- *            seconds (a different time each time), it sputters (`warn`
- *            seconds before) and goes out for `out`, and she comes `pace`
- *            in the dark: nearer when it is back, and never nearer than
- *            `stop`. IF SHE WAS INSIDE `face` ALREADY SHE IS NOT THERE AT
- *            ALL, but `behind` meters off at their back, and is about to be
- *            heard. After that (or `times`, which is enough to get there
- *            from anywhere) it holds her for good, until the next lantern. ON THE
- *            FIRST STRETCH it is `first` times at the most, and held for `lets`
- *            seconds more she is gone.
- *            (Steve, 2026-12-24: "some of the best gameplay moments are when
- *            I hold the flashlight on the one that goes still, but then it
- *            teleports. I haven't seen it in the latest versions". It was
- *            once a leg, and only from inside 8.5 meters, and she is found
- *            at 8 to 12 and does not move while she is lit: whoever stood
- *            and held her saw it one time in five.)
+ *   falter   THE LIGHT CANNOT HOLD HER FOR EVER. When it has been on her for
+ *            `after` seconds, all told (a different time each time, and off her
+ *            for under `slips` is not off her), it sputters (`warn` seconds
+ *            before) and goes out for `out`, and she comes `pace` in the dark:
+ *            nearer when it is back, and never nearer than `stop`. THE SECOND
+ *            TIME SHE IS NOT THERE, or the first if she was inside `face`: she is
+ *            `behind` meters off at their back, and is about to be heard. Found
+ *            again it is all to do again, until she has been round them `times`
+ *            (`first` on the first stretch), and then the light goes and she has
+ *            gone with it.
+ *            (Steve, 2026-12-26: "Figure 1 stays in the flashlight for too long
+ *            before it teleports ... After the second flashlight flicker, figure
+ *            1 should teleport". MEASURED: it was ten seconds from across a
+ *            clearing, with up to four flickers, and one time in eight it was
+ *            never. It is four and a half now. With `times` at 2 the walk was
+ *            as good as over once she had gone: 4 loud moments a minute, from 6.)
  *   smile    `heed` is how much of the holding light is light enough to come
  *            in. It lets `grace` seconds of it pass, and then it comes
  *            `stride` meters at a time, every `every` seconds: the first
@@ -323,10 +324,10 @@ export const WALK = Object.freeze({
             [[-6, 21], [-64, 31], [-36, 41.4], [0, 34], [46, 33.5]],
             [[1, 21], [-60, 28], [-20, 31], [12, 40], [46, 30.5]]
         ],
-        first: { her: 5, smile: 1, blind: 1 }, pairs: { herblind: 5, hersmile: 5, others: 1 },
-        nobody: 0.25, sham: 0.8, storm: 0.75, hand: 0.9, feint: 0.9, stutter: 0.8, bare: 0.25,
-        after: { first: [4, 7], one: [1.5, 9], next: [1.5, 5], hand: [3.5, 10], feint: [2.5, 6], sham: [4, 11], storm: [1, 3], stutter: [0.8, 3.5], glimpse: [0.3, 1.5] },
-        how: { her: ['aside', 'aside', 'behind', 'way'], smile: ['way', 'way', 'way', 'aside'], blind: ['wide', 'wide', 'way'] }
+        pairs: { herblind: 5, hersmile: 5, others: 1 },
+        nobody: 0.15, sham: 0.8, storm: 0.75, hand: 0.9, feint: 0.9, stutter: 0.8, bare: 0.25,
+        after: { first: [6.2, 7.8], one: [1.5, 9], next: [1.5, 5], hand: [3.5, 10], feint: [2.5, 6], sham: [4, 11], storm: [1, 3], stutter: [0.8, 3.5], glimpse: [0.3, 1.5] },
+        how: { first: ['ahead'], her: ['aside', 'aside', 'behind', 'way'], smile: ['way', 'way', 'way', 'aside'], blind: ['wide', 'wide', 'way'] }
     },
     feint: {
         behind: [2.5, 2.2, 2.9, 3.3], front: [2.9, 3.2, 2.6, 3.7, 4.3], aside: [0, 0.05, -0.05, 0.1, -0.1], pace: 1, on: 40 * DEG, room: 10.5, view: 32 * DEG, looks: 0.3,
@@ -354,7 +355,7 @@ export const WALK = Object.freeze({
         waits: 5, pace: [2.8, 3.3], eager: 25, grace: 0.4, step: 0.58, body: 0.24, round: 6,
         near: 2.7, breath: 1.9, again: 5.5, keep: 3.5, touch: 0.85, clear: 0.45, looks: [8.5, 3.3]
     },
-    falter: { after: [1.7, 3.1], to: 16, warn: 0.45, out: [0.6, 0.9], pace: 6.5, stop: 1.7, face: 3.2, behind: [3.6, 4.4], times: 6, first: 3, lets: 3.2 },
+    falter: { after: [[1.2, 2.1], [0.8, 1.5]], to: 16, warn: 0.45, slips: 0.5, out: [0.6, 0.9], pace: 6.5, stop: 1.7, face: 3.2, behind: [3.6, 4.4], times: 6, first: 2 },
     smile: {
         heed: 0.45, grace: 0.6, stride: 0.52, every: [0.44, 0.29], heat: 3, cool: 2.4, body: 0.24, touch: 0.95, clear: 0.45,
         lost: 17, moves: 3, again: 2.5, keep: 8

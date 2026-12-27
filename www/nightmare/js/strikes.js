@@ -72,7 +72,7 @@ export function comeBehind(walk) {
     if (!at || lightsOf(walk, W.her.clear).some((light) => flat(at, light) < light.radius)) return false;
     stand(walk, her, at, 'coming');
     Object.assign(her, { darkFor: W.her.grace, seen: 0, look: 1 });
-    Object.assign(falter, { next: null, warned: false, used: Math.min(falter.used, W.falter.times - 1) });
+    Object.assign(falter, { next: null, warned: false, flicks: 0, held: 0, used: Math.min(falter.used, W.falter.times - 1) });
     return true;
 }
 

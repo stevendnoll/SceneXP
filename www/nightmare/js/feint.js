@@ -101,6 +101,6 @@ export function stepFeint(walk, { half = 0.6 } = {}, dt) {
     }
     walk.visit = false;
     standAt(walk, at);
-    Object.assign(falter, { next: null, warned: false });
+    Object.assign(falter, { next: null, warned: false, flicks: 0, held: 0 });
     Object.assign(feint, { there: true, time: 0 });
 }

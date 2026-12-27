@@ -902,10 +902,10 @@ describe('main.js, booted without a browser', () => {
     }, 60000);
 
     test('A BREATH AND NOBODY THERE, ON THE PAGE (2026-12-26): it is written as hers is, the rain stops, and it is nobody\'s closest call', async () => {
-        // (A seed with one on the stretch after the first lantern.)
-        const { press, walk } = await bootWalk({ search: '?seed=34&opening=off&lanterns=1' });
+        // (A seed with one on a later stretch, and somebody else after it.)
+        const { press, walk } = await bootWalk({ search: '?seed=7&opening=off&lanterns=2' });
         press(BEGIN);
-        expect(walk().trip.due).toEqual(['her feint']);
+        expect(walk().trip.due[0]).toBe('her feint');
         key('keydown', 'KeyW');
         for (let i = 0; i < 400 && !walk().feint; i++) tick(1, 1 / 30);
         expect(walk().feint).toBe(true);

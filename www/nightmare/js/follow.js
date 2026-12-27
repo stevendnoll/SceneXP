@@ -90,7 +90,7 @@ export function stepEcho(walk, going, dt) {
         stand(walk, her, at, 'coming');
         // (She stands where that step was, long enough to be turned to.)
         Object.assign(her, { darkFor: -Q.stands, look: 1, seen: 0 });
-        Object.assign(walk.falter, { next: null, warned: false, used: Math.min(walk.falter.used, W.falter.times - 1) });
+        Object.assign(walk.falter, { next: null, warned: false, flicks: 0, held: 0, used: Math.min(walk.falter.used, W.falter.times - 1) });
     }
     walk.events.push({ type: 'echo', who: hers ? 'her' : null, x: at.x, z: at.z, gap: flat(at, me) });
 }

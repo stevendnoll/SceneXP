@@ -34,7 +34,9 @@ describe('what is drawn for a walk', () => {
         const casts = new Set(trips.map(({ legs }) => JSON.stringify(legs)));
         expect(casts.size).toBeGreaterThan(300);
         const second = new Set(trips.map(({ legs }) => namesOn(legs[1]).join()));
-        expect([...second].sort()).toEqual(['blind', 'her', 'smile']);
+        expect([...second].sort()).toEqual(['blind', 'smile']);
+        // SHE IS THE FIRST OF THEM, on every walk (Steve, 2026-12-26).
+        for (const { legs } of trips) expect(namesOn(legs[0])).toEqual(['her']);
         // Half of them go each way, by all of the ways there are.
         expect(share(({ hand }) => hand > 0)).toBeGreaterThan(0.4);
         expect(share(({ hand }) => hand > 0)).toBeLessThan(0.6);
@@ -77,11 +79,11 @@ describe('what is drawn for a walk', () => {
         }
     });
 
-    test('SOMETIMES NOBODY COMES: one stretch of one walk in four or five, and never two in a walk', () => {
+    test('SOMETIMES NOBODY COMES: one stretch of one walk in six, and never two in a walk', () => {
         const empty = ({ legs }) => legs.slice(0, 5).filter((leg) => !namesOn(leg).length).length;
         expect(Math.max(...trips.map(empty))).toBe(1);
-        expect(share((trip) => empty(trip) === 1)).toBeGreaterThan(0.17);
-        expect(share((trip) => empty(trip) === 1)).toBeLessThan(0.33);
+        expect(share((trip) => empty(trip) === 1)).toBeGreaterThan(0.1);
+        expect(share((trip) => empty(trip) === 1)).toBeLessThan(0.25);
     });
 
     test('a lantern shows somebody who has been met, nobody twice, and at least one of them nothing', () => {
@@ -237,6 +239,22 @@ describe('BEFORE THE FIRST LANTERN', () => {
                 expect(end.t - warned.t).toBeGreaterThan(1.5);
             }
         }
+    });
+
+    test('SHE IS SEEN BEFORE THE FIRST LANTERN IS LIT, by whoever only walks to it, a moment after the shape on the light has gone (Steve, 2026-12-26: "I didn\'t see the first figure until after I lit the first lantern")', () => {
+        let seen = 0;
+        for (let seed = 1; seed <= 60; seed++) {
+            let shown = 0;
+            const { all } = walksOn(K.tripOf(seed), seed, { most: 9, each: (walk) => {
+                if (walk.her.mode === 'crossing' || !K.isThere(walk.her) || flat(walk.her, walk.me) > W.sees) return;
+                if (K.asideOf(walk, walk.her) < 0.5 && !blocked({ x: walk.me.x, y: W.eye, z: walk.me.z }, { x: walk.her.x, y: 1.4, z: walk.her.z }, woods)) shown += DT;
+            } });
+            const [crossed, out] = ['crossed', 'out'].map((type) => all.find((one) => one.type === type));
+            expect(out).toMatchObject({ who: 'her' });
+            expect(out.t).toBeGreaterThanOrEqual(crossed.t);
+            if (shown > 0.4) seen += 1;
+        }
+        expect(seen).toBeGreaterThanOrEqual(57);
     });
 
     test('nobody comes while she is crossing, nor anything small, nor is it the first time she is met', () => {

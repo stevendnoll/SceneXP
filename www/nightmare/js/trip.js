@@ -58,8 +58,10 @@ const PAIRS = Object.freeze({ hersmile: ['her', 'smile'], herblind: ['her', 'bli
 
 /** Who is on each of the five stretches, as lists of names. */
 function companyOf(random, T) {
-    const first = weighted(random, T.first);
-    const [second, third] = shuffled(random, ['her', 'smile', 'blind'].filter((who) => who !== first));
+    // (SHE IS THE FIRST, always: Steve, 2026-12-26, "I didn't see the first figure
+    // until after I lit the first lantern". It was one of the others on two walks
+    // in seven.)
+    const [second, third] = shuffled(random, ['smile', 'blind']);
     const last = PAIRS[weighted(random, T.pairs)];
     // The two in the middle: the one still to be met, and either two that
     // have been or nobody at all.
@@ -70,7 +72,7 @@ function companyOf(random, T) {
         // (The only two that have been met may be the two at the end.)
         middle = may.length ? PAIRS[weighted(random, Object.fromEntries(may.map((name) => [name, T.pairs[name]])))] : last;
     }
-    return [[first], [second], ...(early ? [middle, [third]] : [[third], middle]), last];
+    return [['her'], [second], ...(early ? [middle, [third]] : [[third], middle]), last];
 }
 
 /** How she comes on each stretch that is hers, by its place in the walk. Her
@@ -161,7 +163,7 @@ export function dueOn(trip, leg, seed, W = WALK) {
     const random = sourceOf(seed, 7013 + leg * 389);
     let from = 0;
     return trip.legs[leg].figures.map((one, i) => {
-        const how = one.how || anyOf(random, T.how[one.who]);
+        const how = one.how || anyOf(random, leg ? T.how[one.who] : T.how.first);
         const range = !leg ? T.after.first : i ? T.after.next : T.after[how] || T.after.one;
         const after = one.after === undefined ? from + between(random, range) : one.after;
         from = after;

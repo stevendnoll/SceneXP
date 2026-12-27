@@ -108,7 +108,7 @@ export function createWalk(woods, C, { seed = 1, W = WALK, from = 0, opening = f
         lanterns, lantern: lanterns[from] || null, goal,
         figures, her: figures.her, due: dueOn(trip, from, seed, W), heard: null,
         // (Going on from the fifth, they are out already, and stay out.)
-        show: null, dark: from < lanterns.length ? null : { out: from }, falter: { left: 0, used: 0, next: null, warned: false }, watched: 0, events: [],
+        show: null, dark: from < lanterns.length ? null : { out: from }, falter: { left: 0, used: 0, flicks: 0, held: 0, next: null, warned: false }, watched: 0, events: [],
         // The opening, while there is one, and whether she is only here
         // because they left the page.
         opening: null, visit: false,
@@ -266,7 +266,7 @@ function light(walk) {
     walk.stutter = null;
     walk.cross = null;
     walk.crossed = true;
-    Object.assign(falter, { used: 0, next: null, warned: false });
+    Object.assign(falter, { used: 0, flicks: 0, held: 0, next: null, warned: false });
     walk.torch.on = false;
     walk.leg += 1;
     walk.legTime = 0;
@@ -335,7 +335,7 @@ function comeAfter(walk, show) {
     early(walk);
     her.mode = 'coming';
     walk.tail = true;
-    Object.assign(falter, { next: null, warned: false, used: Math.min(falter.used, W.falter.times - 1) });
+    Object.assign(falter, { next: null, warned: false, flicks: 0, held: 0, used: Math.min(falter.used, W.falter.times - 1) });
     return true;
 }
 
@@ -561,7 +561,7 @@ export function lookAway(walk) {
     // (Found again, she says so.)
     Object.assign(her, { look: gapOf(walk, her) > W.her.looks[1] ? 1 : 2, seen: 0 });
     // (Lit, and turned down as it would have been for somebody so near.)
-    Object.assign(falter, { left: 0, next: null, warned: false, gone: false, used: Math.min(falter.used, W.falter.times - 1) });
+    Object.assign(falter, { left: 0, next: null, warned: false, flicks: 0, held: 0, gone: false, used: Math.min(falter.used, W.falter.times - 1) });
     Object.assign(torch, { on: true, flick: 1, share: clamp(((flat(at, me) - 0.15) / W.dim.far) ** W.dim.curve, W.dim.least, 1) });
     Object.assign(me, { vx: 0, vz: 0, pace: 0 });
     return true;

@@ -300,7 +300,7 @@ const PARTS = {
         const goal = lantern || walk.goal;
         Object.assign(me, W.start, { yaw: bearingOf(goal.x - W.start.x, goal.z - W.start.z), pitch: 0, vx: 0, vz: 0, pace: 0 });
         walk.trail = [];
-        Object.assign(falter, { used: 0, next: null, warned: false, gone: false });
+        Object.assign(falter, { used: 0, flicks: 0, held: 0, next: null, warned: false, gone: false });
         Object.assign(walk, { opening: null, time: 0, legTime: 0, legFrom: { x: me.x, z: me.z }, heard: null, tryAt: 0 });
         walk.events.push({ type: 'opened', yaw: me.yaw });
     }

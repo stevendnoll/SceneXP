@@ -71,6 +71,8 @@ const either = (walk) => (walk.random() < 0.5 ? -1 : 1);
 /** The ways to put one: each gives a place to try, from where the visitor is
  *  and where they are going (`goal`). */
 export const PLACES = Object.freeze({
+    /** In front of them, and to be SEEN: she is the first there is. */
+    ahead: (walk, goal) => around(walk, goal, spread(walk, [3 * DEG, 13 * DEG]) * either(walk), spread(walk, [walk.W.sees + 0.1, 14])),
     /** A little to one side of the way, to be come upon. */
     aside: (walk, goal) => around(walk, goal, spread(walk, [10 * DEG, 30 * DEG]) * either(walk), spread(walk, [walk.W.sees + 0.1, 14.5])),
     /** Behind, and already coming. */
@@ -108,6 +110,8 @@ export function putOut(walk, figure, how, goal) {
     for (let i = 0; i < 30; i++) {
         const at = PLACES[how](walk, goal);
         if (!willDo(walk, figure, at)) continue;
+        // (No tree between them and one who is there to be seen.)
+        if (how === 'ahead' && blocked({ x: walk.me.x, y: walk.W.eye, z: walk.me.z }, { ...at, y: 1.4 }, walk.woods)) continue;
         stand(walk, figure, at, how === 'behind' || figure.who !== 'her' ? 'coming' : 'waiting');
         return true;
     }
@@ -168,78 +172,78 @@ function underLight(figure, lit, dt) {
 
 // ---- Wet hair ------------------------------------------------------------------------
 
-/** How many times it does, on this stretch. */
-const timesOf = ({ leg, W: { falter: Q } }) => (leg ? Q.times : Q.first);
-
 /** Whether the flashlight, kept on her, is going to go out. */
 export function isFailing(walk) {
     const { her, falter, W: { falter: Q } } = walk;
-    return falter.used < timesOf(walk) && falter.left === 0 && gapOf(walk, her) <= Q.to && isHeld(walk);
+    return falter.left === 0 && gapOf(walk, her) <= Q.to && isHeld(walk);
 }
 
 /** Whether it is their flashlight that is on her, and not only the light from
- *  the cabin's doorway. */
-const isHeld = (walk) => asideOf(walk, walk.her) <= 16 * DEG;
+ *  the cabin's doorway. (WHEREVER IN IT SHE IS: only the middle of the beam
+ *  counted, and at the edge of it she could be kept for ever.) */
+const isHeld = (walk) => isBeamed(walk, walk.her) || (walk.torch.on && gapOf(walk) < 1.7 && asideOf(walk, walk.her) < 30 * DEG);
 
-/** ON THE FIRST STRETCH SHE LETS THEM GO. Held for long enough once the light
- *  no longer fails, it flickers and there is nobody in it: whoever has just
- *  learned how to keep her is not made to stand there keeping her. */
-function letsGo(walk) {
-    const { her, falter, torch, W } = walk;
-    if (her.litFor < W.falter.lets || falter.left > 0 || walk.last || !isHeld(walk)) return false;
-    Object.assign(falter, { left: W.falter.out[0], next: null, warned: false, gone: true });
-    torch.on = false;
-    walk.visit = false;
-    walk.events.push({ type: 'falter', lets: true });
+/** SHE IS NOT THERE. She is behind them, and which way to look is what her
+ *  breath is for, and she has still to draw it. */
+function comeRound(walk) {
+    const { her, falter, me, woods, W } = walk;
+    const Q = W.falter;
+    falter.gone = true;
+    falter.used += 1;
+    falter.flicks = 0;
+    for (let i = 0; i < 40; i++) {
+        const spot = pointAt(me.yaw + Math.PI + spread(walk, [-0.5, 0.5]) * (1 + i / 20), spread(walk, Q.behind));
+        const at = { x: me.x + spot.x, z: me.z + spot.z };
+        if (Math.hypot(at.x, at.z) > W.me.most || !standable(at.x, at.z, woods, 0.3) || lightsOf(walk, W.her.clear).some((light) => flat(at, light) < light.radius)) continue;
+        stand(walk, her, at, 'coming');
+        her.darkFor = -falter.left;
+        return;
+    }
+    // (With a lantern or a tree wherever that would be, it is in a moment.)
     Object.assign(her, figureOf('her'));
-    return true;
+    walk.due.unshift({ who: 'her', how: 'behind', after: 0 });
 }
 
-/** THE FLASHLIGHT GIVES OUT while she is held in it (walkground.js `falter`).
- *  Returns whether it just has. */
+/**
+ * THE FLASHLIGHT GIVES OUT while she is held in it (walkground.js `falter`).
+ * Returns whether it just has.
+ *
+ * TWICE AT THE MOST, AND THE SECOND TIME SHE IS NOT THERE (Steve, 2026-12-26:
+ * "Figure 1 stays in the flashlight for too long before it teleports"). The
+ * first brings her nearer. It was as many times as it took for her to be in
+ * their face, which from across a clearing was four, and once she had been
+ * round behind them and been found again she could be kept for good.
+ *
+ * AND SHE DOES NOT GO ROUND THEM FOR EVER. Found again when she has been behind
+ * them as often as she will be on this stretch, the light goes and so has she:
+ * whoever has learned to find her is not made to go on and on finding her.
+ */
 function giveOut(walk, dt, gap) {
-    const { her, falter, torch, me, woods, W } = walk;
+    const { her, falter, torch, W } = walk;
     const Q = W.falter;
-    if (!isFailing(walk)) return walk.leg === 0 && letsGo(walk);
-    if (falter.next === null) falter.next = spread(walk, Q.after);
-    if (!falter.warned && her.litFor > falter.next - Q.warn) {
+    if (!isFailing(walk)) return false;
+    // (All of the time that it has been on her. A hand is never still, and each
+    // time the edge of the beam slipped off her it had all to do again.)
+    falter.held += dt;
+    if (falter.next === null) falter.next = spread(walk, Q.after[Math.min(falter.flicks, Q.after.length - 1)]);
+    if (!falter.warned && falter.held > falter.next - Q.warn) {
         falter.warned = true;
         torch.flick = 0.25;
         walk.events.push({ type: 'sputter' });
     }
-    if (her.litFor <= falter.next) return false;
-    falter.used += 1;
-    falter.left = spread(walk, Q.out);
-    falter.next = null;
-    falter.warned = false;
+    if (falter.held <= falter.next) return false;
+    const lets = falter.used >= (walk.leg ? Q.times : Q.first);
+    Object.assign(falter, { left: spread(walk, Q.out), next: null, warned: false, held: 0, flicks: falter.flicks + 1 });
     torch.on = false;
-    walk.events.push({ type: 'falter' });
+    walk.events.push({ type: 'falter', lets });
     // (Come only because they left the page, she is gone for good. On the way
     // home as well: there is something else to look at, homeward.js.)
-    if (walk.visit || walk.last) {
+    if (walk.visit || walk.last || lets) {
         walk.visit = false;
         falter.gone = true;
         Object.assign(her, figureOf('her'));
-        return true;
-    }
-    if (gap < Q.face) {
-        // SHE WAS IN THEIR FACE, AND SHE IS NOT THERE. Which way to look is
-        // what the breath is for, and she has still to draw it.
-        for (let i = 0; i < 16; i++) {
-            const spot = pointAt(me.yaw + Math.PI + spread(walk, [-0.5, 0.5]), spread(walk, Q.behind));
-            const at = { x: me.x + spot.x, z: me.z + spot.z };
-            if (Math.hypot(at.x, at.z) > W.me.most || !standable(at.x, at.z, woods, 0.3) || lightsOf(walk, W.her.clear).some((light) => flat(at, light) < light.radius)) continue;
-            stand(walk, her, at, 'coming');
-            her.darkFor = -falter.left;
-            falter.gone = true;
-            // (And that is the last of it: found again, she can be kept.)
-            falter.used = Q.times;
-            return true;
-        }
-    }
-    her.mode = 'coming';
-    her.hurry = falter.left;
-    her.darkFor = W.her.grace;
+    } else if (gap < Q.face || falter.flicks >= Q.after.length) comeRound(walk);
+    else Object.assign(her, { mode: 'coming', hurry: falter.left, darkFor: W.her.grace });
     return true;
 }
 
@@ -268,6 +272,7 @@ export function stepHer(walk, dt) {
 
     const Q = W.falter;
     if (her.lit && giveOut(walk, dt, gap)) return;
+    if (her.darkFor > Q.slips) walk.falter.held = 0;
     if (her.mode === 'waiting') {
         her.wait += dt;
         if (!her.lit) face(walk, her);
