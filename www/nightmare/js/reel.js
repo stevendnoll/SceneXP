@@ -16,8 +16,10 @@
  *   its face, and the shriek
  *   black, and the dare
  * SOMEBODY WHO GOT HOME has their closest call from the trail camera, which is
- * most often the run for the door, and then what was behind them when they
- * got there. And somebody who stops to look at a close call has that.
+ * most often the run for the door, and then THE DOOR SHUTTING on two of them,
+ * and the dare. That there is anything after that is not in it, nor in the
+ * picture, and nobody they send it to is told (tape.js `stop`). And somebody who
+ * stops to look at a close call has that.
  *
  * NOTHING THAT IS WRITTEN IS WHERE AN APP PUTS ITS BUTTONS: the foot of the
  * frame and its right edge are left alone.
@@ -30,8 +32,9 @@ export const REEL = Object.freeze({
     // Seconds: what they saw, the camera, black after a face, and the dare.
     saw: 2.6, cam: 4.3, black: 0.5, slate: 3, short: 1.4,
     // How long before it is over the camera gives way to the face, and how
-    // long after a close call it stays.
-    cut: 0.25, stays: 1.4, home: [1.7, 1.9]
+    // long after a close call it stays. And how long before the door has shut,
+    // and after.
+    cut: 0.25, stays: 1.4, shuts: [1.9, 0.8]
 });
 
 export const REEL_WORDS = Object.freeze({
@@ -81,13 +84,15 @@ export function wordsOf({ kind, who, leg, time }) {
  * long }` and, for one with something in it, `strip` and the `from` and `to`
  * of it. `kind` is `saw`, `cam`, `face`, `black` or `slate`. `last` is the
  * end of the walk (tape.js) with `end`, when it ended, and `best` the
- * closest call of it. `looked` is when somebody home turned round and saw it.
+ * closest call of it. `shut` is when the door had shut, for somebody home. THEY
+ * ARE TURNED TO IT (`onto`), whichever way they were looking: a wide picture had
+ * it at one side, and this one is upright.
  */
-export function planOf({ kind, last = null, best = null, end = 0, looked = null, face = 1.15 }, R = REEL) {
+export function planOf({ kind, last = null, best = null, end = 0, shut = null, face = 1.15 }, R = REEL) {
     const shots = [];
-    const add = (name, strip, from, to) => {
+    const add = (name, strip, from, to, more = {}) => {
         const a = Math.max(from, strip.from);
-        if (to - a >= R.short) shots.push({ kind: name, strip, from: a, to, long: to - a });
+        if (to - a >= R.short) shots.push({ kind: name, strip, from: a, to, long: to - a, ...more });
     };
     const both = (strip, to) => {
         // With too little tape for the two of them, the camera has it all.
@@ -101,8 +106,7 @@ export function planOf({ kind, last = null, best = null, end = 0, looked = null,
         shots.push({ kind: 'black', long: R.black });
     } else if (kind === 'home') {
         if (best) add('cam', best, best.mark + R.stays - R.cam, Math.min(best.to, best.mark + R.stays));
-        const at = looked === null ? end : looked;
-        if (last) add('saw', last, at - R.home[0], Math.min(last.to, at + R.home[1]));
+        if (last && shut !== null) add('saw', last, shut - R.shuts[0], Math.min(last.to, shut + R.shuts[1]), { onto: { x: 0, z: last.place.woods.cabin.front } });
     } else if (best) both(best, Math.min(best.to, best.mark + R.stays));
     shots.push({ kind: 'slate', long: R.slate });
     let begin = 0;
@@ -125,10 +129,13 @@ export function reelAt(plan, t) {
 }
 
 /** The moment a picture is of, `{ strip, from, at }`, or null. */
-export function pictureAt({ kind, last, best, end }) {
+export function pictureAt({ kind, last, best, end, shut = null }) {
     if (kind === 'caught' && last) return { strip: last, from: Math.max(last.from, end - 1.4), at: Math.max(last.from, end - 0.3) };
     if (best) return { strip: best, from: Math.max(best.from, best.mark - 0.2), at: Math.min(best.to, best.mark + 0.7) };
-    return last ? { strip: last, from: Math.max(last.from, last.to - 1.4), at: last.to } : null;
+    if (!last) return null;
+    // (Nothing ever came near them. Two of them were at the door, all the same.)
+    const at = Math.min(last.to, shut === null ? end : shut - 0.4);
+    return { strip: last, from: Math.max(last.from, at - 1.4), at };
 }
 
 export const fileOf = (kind, extension, R = REEL) => `${R.file}-${kind}.${extension}`;

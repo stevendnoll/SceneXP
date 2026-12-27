@@ -446,9 +446,9 @@ export function installWalk({
     // The wind has stopped, and it is still to be written.
     let calmOwed = false;
     let nextAt = -Infinity;
-    // When the last of them was met, in the cabin. How near the run came, and
-    // whose it was.
-    let metAt = Infinity;
+    // When the cabin's door shut on them. How near the run came, and whose
+    // it was.
+    let shutAt = null;
     let ran = Infinity;
     let ranFrom = null;
     let blackAt = Infinity;
@@ -592,12 +592,13 @@ export function installWalk({
                 }
                 break;
             case 'breath':
-                // (Hers, or in the cabin the breath of something bigger.)
+                // (Hers, or in the cabin the breath of something bigger. AND
+                // THAT IS KEPT FOR WHOEVER IS IN THERE: it is not in a video.)
+                if (event.who === 'blind') tape.stop();
                 say('breath', at, { level: 1, pitch: event.who === 'blind' ? 0.78 : 1 });
                 write(C.breath, at, 2);
                 if (event.who === 'blind') {
                     say('sniff', at, { after: 1.5, level: 0.9 });
-                    metAt = t;
                     break;
                 }
                 // (A breath and nobody there sounds the same and is written the
@@ -813,11 +814,11 @@ export function installWalk({
                 break;
             // AND THE DOOR SHUTS ON THEM (homeward.js), by itself.
             case 'slam':
+                shutAt = t;
                 say('slam', from(0, 1.1, woods.cabin.front), { level: 1 });
                 write(C.slam, null, 1.8);
                 break;
             case 'turned':
-                metAt = t;
                 say('bellow', at, { level: 1 });
                 say('howl', at, { after: 0.03, level: 0.7 });
                 hud.say(C.turned);
@@ -912,7 +913,7 @@ export function installWalk({
         ended = 0;
         rule = { who: null, at: Infinity };
         nextAt = lanterns ? t + 0.5 : -Infinity;
-        metAt = Infinity;
+        shutAt = null;
         ran = Infinity;
         ranFrom = null;
         blackAt = Infinity;
@@ -1060,7 +1061,7 @@ export function installWalk({
         const last = tape.cut(home ? endedAt - 3 : endedAt - 12, home ? t : endedAt + 2);
         result = {
             kind: home ? 'home' : 'caught', who: home ? (best ? best.who : null) : walk.by, leg: walk.leg, time: spent,
-            last, best, end: endedAt, looked: Number.isFinite(metAt) ? metAt : null
+            last, best, end: endedAt, shut: shutAt
         };
         return result;
     }
@@ -1127,7 +1128,7 @@ export function installWalk({
         stage.setSway(beamOnto(at.range, rules));
         return { yaw: before.yaw + turn * s, pitch: before.pitch + (at.pitch - before.pitch) * s, zoom: 1 + (E.zoom - 1) * (calm ? 1 : k) };
     }
-    const lungeOf = (world) => (world.end ? world.end.k : world.lunge) || 0;
+    const lungeOf = (world) => (world.end ? world.end.k : 0);
     /** The picture, so many times as large. */
     function enlarge(times) {
         larger = times;

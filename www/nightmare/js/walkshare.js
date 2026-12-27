@@ -19,6 +19,7 @@ import { canRecord, pickMime, extensionOf, startRecording } from '../../shared/j
 import { shareFile, canShareFiles, saveFile } from '../../shared/js/sharefile-1.0.0.min.js';
 import { installShare, shareUrl } from '../../shared/js/share-1.0.0.min.js';
 import { ghostAt } from './tape.min.js';
+import { isThere } from './walkers.min.js';
 import { placeCam, chaseCam } from './trailcam.min.js';
 import { createBody } from './bodyview.min.js';
 import {
@@ -62,6 +63,8 @@ export function createWalkShare({
     let made = null;
     // And being made: `{ t, g, out, rec, before }`.
     let clip = null;
+    // Who was out there in the last of it that was drawn.
+    let shown = [];
     let open = false;
 
     const text = (id, words) => { if (el[id]) el[id].textContent = words; };
@@ -85,10 +88,13 @@ export function createWalkShare({
     }
 
     /** One moment, drawn on `g` with what is written on it. `cam` is a place
-     *  (trailcam.js), `true` for over their shoulder, or null for their eyes. */
-    function shoot(g, size, strip, at, { cam = null, face = null } = {}) {
+     *  (trailcam.js), `true` for over their shoulder, or null for their eyes,
+     *  which are turned `onto` something if there is anything they should see. */
+    function shoot(g, size, strip, at, { cam = null, face = null, onto = null } = {}) {
         const ghost = ghostAt(strip, at);
+        if (onto) Object.assign(ghost.me, { yaw: Math.atan2(onto.x - ghost.me.x, ghost.me.z - onto.z), pitch: 0 });
         const from = cam === true ? chaseCam(ghost) : cam;
+        shown = Object.values(ghost.figures).filter(isThere).map(({ who }) => who);
         if (from) body.show(ghost);
         else body.hide();
         paint(ghost, { cam: from, face });
@@ -204,7 +210,7 @@ export function createWalkShare({
             const from = running || (clip.heard !== null && Math.abs(at - clip.heard) <= 0.3) ? clip.heard : at - 1e-3;
             sound.play(shot.strip, from, at);
             clip.heard = at;
-            shoot(g, REEL.size, shot.strip, at, { cam: shot.kind === 'cam' ? S.cams.get(shot) : null, face: shot.kind === 'face' ? into : null });
+            shoot(g, REEL.size, shot.strip, at, { cam: shot.kind === 'cam' ? S.cams.get(shot) : null, face: shot.kind === 'face' ? into : null, onto: shot.onto || null });
         } else {
             if (entered) sound.cut();
             clip.heard = null;
@@ -315,7 +321,7 @@ export function createWalkShare({
     }
 
     /** The card is up. `result` is reel.js's: `{ kind, who, leg, time, last,
-     *  best, end, looked }`, the same one again for the same card again. */
+     *  best, end, shut }`, the same one again for the same card again. */
     async function show(result) {
         open = true;
         if (made && made.result === result && (made.video || !made.mime)) {
@@ -383,7 +389,7 @@ export function createWalkShare({
             body.dispose();
         },
         state: () => (made ? {
-            open, busy: Boolean(clip), t: clip ? clip.t : null, kind: made.result.kind, line: made.words.line, ask: made.words.ask,
+            open, busy: Boolean(clip), t: clip ? clip.t : null, shot: clip && clip.i >= 0 ? made.plan.shots[clip.i].kind : null, shown, kind: made.result.kind, line: made.words.line, ask: made.words.ask,
             shots: made.plan.shots.map((shot) => shot.kind), total: made.plan.total, picture: Boolean(made.canvas), video: made.video ? made.video.name : null
         } : { open, busy: false })
     };

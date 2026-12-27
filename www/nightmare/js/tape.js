@@ -14,6 +14,10 @@
  * the walk besides (`note`), for somebody who gets home or only stops to
  * look: `before` seconds of it and `after`.
  *
+ * NOTHING OF THE LAST OF IT IS EVER ON IT (`stop`). Steve, 2026-12-26: "the share
+ * video spoils the last jump scare at the end". Whoever is sent one has not been
+ * in that cabin yet.
+ *
  * NOTHING LEAVES THE PAGE. It is a few hundred small lists in memory, gone
  * with the tab.
  */
@@ -41,7 +45,7 @@ const some = (from, keys) => Object.fromEntries(keys.map((key) => [key, from[key
 export function snapOf(walk, at, more = {}) {
     const { me, torch } = walk;
     return {
-        at, phase: walk.phase, by: walk.by, leg: walk.leg, time: walk.time, shows: Boolean(walk.show), door: walk.door === undefined ? 1 : walk.door, lunge: walk.end ? walk.end.k : 0,
+        at, phase: walk.phase, by: walk.by, leg: walk.leg, time: walk.time, shows: Boolean(walk.show), door: walk.door === undefined ? 1 : walk.door,
         me: some(me, ['x', 'z', 'yaw', 'pitch', 'gone', 'pace']),
         torch: { on: torch.on, share: torch.share, flick: torch.flick, cover: torch.cover || 0, sway: torch.sway ? { ...torch.sway } : null },
         figures: Object.fromEntries(Object.entries(walk.figures).map(([who, figure]) => [who, some(figure, FIGURE)])),
@@ -83,7 +87,7 @@ export function ghostAt(strip, at) {
             pitch: between(a.me.pitch, b.me.pitch, k), gone: between(a.me.gone, b.me.gone, k), pace: between(a.me.pace, b.me.pace, k)
         },
         lanterns: place.lanterns.map((one, n) => ({ ...one, ...a.lanterns[n], level: between(a.lanterns[n].level, b.lanterns[n].level, k) })),
-        show: a.shows, door: between(a.door, b.door, k), lunge: between(a.lunge, b.lunge, k)
+        show: a.shows, door: between(a.door, b.door, k)
     };
 }
 
@@ -91,6 +95,7 @@ export function ghostAt(strip, at) {
  * The tape. `roll` a look at the walk as it goes, `hear` the cues as they are
  * played (audio.js's own, so they are the same sounds again), `hush` where
  * every sound was stopped, and `note` what happened, for the closest call.
+ * `stop`, and it hears and sees nothing more until it is cleared.
  * `cut(from, to)` is a strip of it, `{ from, to, snaps, sounds, place }`, or
  * null, and `best()` the closest call: a strip with `mark`, `who` and `type`.
  */
@@ -100,6 +105,7 @@ export function createTape(T = TAPE) {
     let place = null;
     let pending = null;
     let best = null;
+    let stopped = false;
 
     function cut(from, to) {
         const first = snaps.findIndex((one) => one.at >= from - T.every);
@@ -118,7 +124,9 @@ export function createTape(T = TAPE) {
 
     return {
         cut, settle,
+        stop() { stopped = true; },
         roll(walk, at, more) {
+            if (stopped) return;
             if (!place) place = { C: walk.C, W: walk.W, woods: walk.woods, lanterns: walk.lanterns.map(({ x, z, bearing }) => ({ x, z, bearing })) };
             const last = snaps[snaps.length - 1];
             // (The end of it is kept whenever it comes.)
@@ -128,12 +136,12 @@ export function createTape(T = TAPE) {
             while (sounds.length && sounds[0].at < at - T.long) sounds.shift();
             if (pending && at >= pending.at + T.after) settle();
         },
-        hear(cues, at) { for (const cue of cues) sounds.push({ at, cue }); },
-        hush(at) { sounds.push({ at, hush: true }); },
+        hear(cues, at) { if (!stopped) for (const cue of cues) sounds.push({ at, cue }); },
+        hush(at) { if (!stopped) sounds.push({ at, hush: true }); },
         /** Something happened, `gap` meters off. */
         note(type, who, gap, at) {
             const score = (WORTH[type] || 0) * (1 - gap / T.reach);
-            if (!(score > 0.3) || (best && score <= best.score) || (pending && score <= pending.score)) return;
+            if (stopped || !(score > 0.3) || (best && score <= best.score) || (pending && score <= pending.score)) return;
             pending = { type, who, at, score };
         },
         best: () => best,
@@ -142,6 +150,7 @@ export function createTape(T = TAPE) {
             snaps = [];
             sounds = [];
             pending = null;
+            stopped = false;
             // (AND THE LANTERNS ARE NOT WHERE THEY WERE, trip.js.)
             if (!keep) best = place = null;
         },

@@ -112,6 +112,25 @@ describe('the tape', () => {
         expect(tape.cut(5, 7).sounds).toEqual([]);
     });
 
+    test('STOPPED, IT HEARS AND SEES NOTHING MORE, until it is begun again', () => {
+        const [{ walk }] = CAUGHT.her;
+        const tape = createTape();
+        for (let t = 0; t < 4; t += 0.05) tape.roll(walk, t);
+        tape.stop();
+        for (let t = 4; t < 9; t += 0.05) tape.roll(walk, t);
+        tape.hear([{ voice: 'bellow' }], 5);
+        tape.hush(6);
+        tape.note('breath', 'her', 0.5, 5);
+        tape.settle();
+        const all = tape.cut(0, 20);
+        expect(all.to).toBeLessThan(4);
+        expect(all.sounds).toEqual([]);
+        expect(tape.best()).toBe(null);
+        tape.clear();
+        for (let t = 20; t < 24; t += 0.05) tape.roll(walk, t);
+        expect(tape.cut(20, 24).to).toBeGreaterThan(23.8);
+    });
+
     test('THE CLOSEST CALL is the best of them, has what led to it and what came after, and is kept by somebody going on', () => {
         const [{ walk }] = CAUGHT.her;
         const tape = createTape();
@@ -246,12 +265,19 @@ describe('what is in it', () => {
         expect(kinds(sound(R.planOf({ kind: 'caught', last: short, end: one.end })))).toEqual(['cam', 'face', 'black', 'slate']);
     });
 
-    test('HOME: the closest call, and then the three of them. AND A CLOSE CALL is that and the dare', () => {
-        const home = sound(R.planOf({ kind: 'home', last, best, end: one.end - 3, looked: one.end - 2 }));
+    test('HOME: the closest call, and then the door shutting. AND A CLOSE CALL is that and the dare', () => {
+        const shut = one.end - 1;
+        const home = sound(R.planOf({ kind: 'home', last, best, end: one.end - 3, shut }));
         expect(kinds(home)).toEqual(['cam', 'saw', 'slate']);
         expect(home.shots[1].strip).toBe(last);
+        // The two of them at it, and it shut on them, and hardly any more.
+        expect(home.shots[1].from).toBeLessThan(shut - K.WALK.end.shut - 1);
+        expect(home.shots[1].to).toBeGreaterThan(shut + 0.3);
+        expect(home.shots[1].to).toBeLessThan(shut + K.WALK.end.quiet - 0.4);
+        // (Whichever way they were looking, it is of the door.)
+        expect(home.shots[1].onto).toEqual({ x: 0, z: woods.cabin.front });
         // (Somebody nothing ever came near.)
-        expect(kinds(sound(R.planOf({ kind: 'home', last, end: one.end - 3 })))).toEqual(['saw', 'slate']);
+        expect(kinds(sound(R.planOf({ kind: 'home', last, end: one.end - 3, shut })))).toEqual(['saw', 'slate']);
         expect(kinds(sound(R.planOf({ kind: 'close', best })))).toEqual(['saw', 'cam', 'slate']);
     });
 
@@ -271,7 +297,10 @@ describe('what is in it', () => {
     test('a picture is of the worst of it', () => {
         expect(R.pictureAt({ kind: 'caught', last, best, end: one.end })).toMatchObject({ strip: last, at: one.end - 0.3 });
         expect(R.pictureAt({ kind: 'close', last: null, best, end: 0 })).toMatchObject({ strip: best, at: best.mark + 0.7 });
-        expect(R.pictureAt({ kind: 'home', last, best: null, end: one.end })).toMatchObject({ strip: last, at: last.to });
+        expect(R.pictureAt({ kind: 'home', last, best, end: one.end, shut: one.end })).toMatchObject({ strip: best, at: best.mark + 0.7 });
+        // Home, and nothing ever came near: still nothing of what came after.
+        expect(R.pictureAt({ kind: 'home', last, best: null, end: one.end - 4, shut: one.end - 2 }).at).toBeCloseTo(one.end - 2.4, 9);
+        expect(R.pictureAt({ kind: 'home', last, best: null, end: one.end - 4 }).at).toBeCloseTo(one.end - 4, 9);
         expect(R.pictureAt({ kind: 'home', last: null, best: null, end: 0 })).toBe(null);
     });
 });

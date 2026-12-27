@@ -560,9 +560,9 @@ async function drawWalk() {
         const { smile } = walk.figures;
         smile.lit = lit || (K.isThere(smile) && K.isBeamed(walk, smile, K.WALK.smile.heed));
         // (In the middle of a stride, and not having just been put there.)
-        for (const [name, gap, , , more = {}] of who) if (more.walked) {
+        for (const [name, , , , more = {}] of who) if (more.walked) {
             const { x, z } = walk.figures[name];
-            Object.assign(view.figures[name], { swing: 1, last: more.walked - 1, hops: more.steps || 0, held: { x: x + 0.1, z, walked: more.walked - 0.3, at: clock - 1, until: clock - 1, gap } });
+            Object.assign(view.figures[name], { swing: 1, was: { x, z, walked: more.walked - 0.01 } });
         }
         const lamps = view.show(walk, clock);
         let aim = { yaw: walk.me.yaw, pitch };
@@ -693,7 +693,9 @@ async function drawWalk() {
     };
     const ENDS = { caught: ['her', 'smile', 'blind'].map((name) => [`caught by ${name}`, caughtBy(name)]), zooms: [1, 2, 2.6, 3.2].flatMap((zoom) => ['her', 'smile', 'blind'].map((name) => [`${name} x${zoom}`, caughtBy(name, zoom)])), tall: [...[9, 5.5].map((gap) => [`no eyes, ${gap} m off`, { from: 3, share: 0.35, turn: 0.5, who: [['blind', gap, 0, 0, { mind: 'hunt', known: true }]] }]), ...[[2.4, 0.75], [1.4, 1]].map(([gap, stoop]) => [`listening, ${gap} m off`, { from: 3, share: 0.45, turn: 0.4, who: [['blind', gap, 0.05, 1, { stoop, known: true }]] }]), ['and side on', { from: 3, share: 0.35, turn: 0.5, who: [['blind', 3.4, 0.02, 1, { stoop: 1, yaw: 1.2, known: true }]] }]],
         limp: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [`limping ${i}`, { from: 3, share: 0.35, turn: 0.5, who: [['blind', 3.6, 0.12, 0, { mind: 'hunt', known: true, yaw: -1.2, walked: 8 + i * 0.2 }]] }]),
-        jerks: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [`her, held ${i}`, { from: 3, share: 0.35, turn: 0.5, who: [['her', 5.4 - i * 0.36, 0.12, i > 5 ? 2 : 1, { walked: 8 + i * 0.31, steps: i }]] }]),
+        herlimp: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [`her, limping ${i}`, { from: 3, share: 0.35, turn: 0.5, who: [['her', 3.2, 0.12, 0, { yaw: -1.2, walked: 8.12 + i * 0.145 }]] }]),
+        shuts: [1, 0.45, 0].map((door) => [`the door ${door}`, inRoom(0, { outside: door > 0, door })]),
+        across: [-0.4, -0.2, 0, 0.2].map((cross) => [`crossing ${cross}`, { cross, trip: K.tripOf(5) }]),
         stutter: [...[0, 1, 2].map((i) => [`stutter ${i}`, { from: 1, share: 0.12, who: [['her', K.WALK.stutter.stands[i][0], K.WALK.stutter.aside[i][0], i]] }]), ['and nobody', { from: 1, share: 0.12 }]],
         next: [1, 2, 3].flatMap((i) => [2.48, 0.83].map((clock) => [`next after ${i}`, beside(i, Number(process.env.OFF) || 13, { clock })])) };
 

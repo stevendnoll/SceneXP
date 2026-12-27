@@ -36,7 +36,7 @@ function taped() {
     return tape;
 }
 const TAPE = taped();
-const caught = () => ({ kind: 'caught', who: 'her', leg: 2, time: 95, last: TAPE.cut(0, 12), best: TAPE.best(), end: 10, looked: null });
+const caught = () => ({ kind: 'caught', who: 'her', leg: 2, time: 95, last: TAPE.cut(0, 12), best: TAPE.best(), end: 10, shut: null });
 const close = () => ({ kind: 'close', who: 'her', leg: 1, time: 40, last: null, best: TAPE.best(), end: 0 });
 
 const IDS = ['title', 'stage', 'status', 'video-btn', 'picture-btn', 'link-btn', 'avatar', 'done-btn'];
@@ -103,7 +103,7 @@ describe('the trail camera\'s card', () => {
         share = createWalkShare({
             doc, win, el, still, body, title: 'The Tree Line', random: () => 0.5,
             stage: { frameAs: (size) => log.stage.push(size ? size.width : 'back') },
-            paint: (ghost, shot = {}) => log.paints.push(ghost ? { at: ghost.at, cam: Boolean(shot.cam), face: shot.face } : null),
+            paint: (ghost, shot = {}) => log.paints.push(ghost ? { at: ghost.at, cam: Boolean(shot.cam), face: shot.face, me: ghost.me } : null),
             sound: {
                 start() { log.sound.push('start'); return ['track']; }, play: (strip, from, to) => { if (strip) log.sound.push([from, to]); },
                 cut: () => log.sound.push('cut'), stop: () => log.sound.push('stop')
@@ -116,6 +116,29 @@ describe('the trail camera\'s card', () => {
         for (let t = 0; t < seconds && share.isBusy(); t += 1 / 30) share.frame(1 / 30);
         for (let i = 0; i < 6; i++) await null;
     }
+
+    test('HOME, IT ENDS ON THE DOOR, whichever way they were looking (an upright picture is narrow), and nothing after it', async () => {
+        build();
+        const shut = 8;
+        // (To one side of it, and looking at the floor.)
+        const strip = TAPE.cut(4, 12);
+        const last = { ...strip, snaps: strip.snaps.map((one) => ({ ...one, me: { ...one.me, x: 0.4, yaw: 0.6, pitch: -0.3 } })) };
+        await share.open({ kind: 'home', who: 'her', leg: 5, time: 300, last, best: TAPE.best(), end: 5, shut });
+        expect(share.state().shots).toEqual(['cam', 'saw', 'slate']);
+        log.paints.length = 0;
+        await play();
+        const saw = log.paints.filter((one) => one && !one.cam);
+        expect(saw.length).toBeGreaterThan(60);
+        const { front } = woods.cabin;
+        for (const { me, at } of saw) {
+            // (Straight at the middle of it from where they are.)
+            const reach = (me.z - front) / Math.cos(me.yaw);
+            expect(me.x + Math.sin(me.yaw) * reach).toBeCloseTo(0, 6);
+            expect(me.pitch).toBe(0);
+            expect(at).toBeLessThan(shut + K.WALK.end.quiet - 0.4);
+        }
+        expect(Math.max(...saw.map(({ at }) => at))).toBeGreaterThan(shut + 0.3);
+    });
 
     test('IT PLAYS AS IT OPENS, AND WHAT PLAYED IS THE VIDEO: sound asked for from the press, a frame painted before it is captured, and everything put back', async () => {
         const { text, node, hidden } = build();

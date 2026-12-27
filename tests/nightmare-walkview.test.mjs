@@ -360,57 +360,76 @@ describe('what is drawn', () => {
         expect(view.figures.blind.group.position.y).toBeCloseTo(0, 10);
     }, 60000);
 
-    test('SHE GOES IN JERKS: held, and then somewhere farther on, standing some other way, and never far from where she is', () => {
+    test('SO DOES SHE (Steve, 2026-12-26: "Could we update the walk of figure 1 to look more like figure 3?"): on the other leg, and never held up on the way', () => {
         const view = viewIn(new THREE.Scene());
-        const walk = staged([['her', 11]]);
-        const { her } = walk.figures;
-        const at = () => ({ x: view.figures.her.group.position.x, z: view.figures.her.group.position.z, over: view.figures.her.group.rotation.z, round: view.figures.her.group.rotation.y });
+        const walk = staged([['her', 11], ['blind', 9]]);
+        const { her, blind } = walk.figures;
+        const now = (who) => {
+            const { group, levels, level } = view.figures[who];
+            return { legs: levels[level].legs.map((leg) => leg.rotation.x), over: group.rotation.z, lean: group.rotation.x, y: group.position.y, at: { x: group.position.x, z: group.position.z } };
+        };
         const go = (t, still = false) => {
-            const way = Math.atan2(walk.me.x - her.x, her.z - walk.me.z);
-            her.x += Math.sin(way) * 3 / 60;
-            her.z -= Math.cos(way) * 3 / 60;
-            her.walked += 3 / 60;
+            for (const one of [her, blind]) {
+                const way = Math.atan2(walk.me.x - one.x, one.z - walk.me.z);
+                one.x += Math.sin(way) * 2 / 60;
+                one.z -= Math.cos(way) * 2 / 60;
+                one.walked += 2 / 60;
+            }
             view.show(walk, t, { still });
-            return flat(at(), her);
         };
         view.show(walk, 0);
-        const held = [];
-        let [since, was, behind] = [0, at(), 0];
-        const poses = new Set();
-        for (let i = 1; i <= 150; i++) {
-            behind = Math.max(behind, go(i / 60));
-            const now = at();
-            if (flat(now, was) > 1e-6) {
-                held.push(since);
-                poses.add(now.over.toFixed(2));
-                since = 0;
-            } else since += 1 / 60;
-            was = now;
+        const seen = [];
+        for (let i = 1; i <= 200; i++) {
+            go(i / 60);
+            if (i > 40) seen.push({ her: now('her'), blind: now('blind'), off: flat(now('her').at, her) });
         }
-        // Between four and twelve pictures of her a second, unevenly, and no two alike.
-        expect(held.length / 2.5).toBeGreaterThan(4);
-        expect(held.length / 2.5).toBeLessThan(12);
-        expect(Math.max(...held)).toBeGreaterThan(Math.min(...held.slice(1)) * 2);
-        expect(poses.size).toBeGreaterThan(held.length * 0.5);
-        expect(behind).toBeLessThan(0.56);
-        // IN A LIGHT SHE DOES NOT MOVE, not even to catch up with herself.
-        go(2.51);
+        const range = (list) => [Math.min(...list), Math.max(...list)];
+        // One leg goes out in front, and the other is only ever behind.
+        const [good, bad] = [1, 0].map((i) => range(seen.map(({ her: one }) => one.legs[i])));
+        expect(good[0]).toBeLessThan(-0.35);
+        expect(good[1]).toBeGreaterThan(0.35);
+        expect(bad[0]).toBeGreaterThan(0);
+        expect(bad[1]).toBeGreaterThan(0.3);
+        // She comes down on hers, and it comes down on the other.
+        const [over, its] = ['her', 'blind'].map((who) => range(seen.map((one) => one[who].over)));
+        expect(over[1]).toBeLessThan(-0.05);
+        expect(over[0]).toBeLessThan(over[1] * 2);
+        expect(its[0]).toBeGreaterThan(0.04);
+        expect(Math.min(...seen.map(({ her: one }) => one.y))).toBeLessThan(-0.06);
+        expect(Math.min(...seen.map(({ her: one }) => one.lean))).toBeGreaterThan(0.1);
+        // It is one movement (she was held, and then farther on), and where the
+        // rules have her, give or take the lurch.
+        const hops = seen.slice(1).map(({ her: one }, i) => flat(one.at, seen[i].her.at));
+        expect(Math.min(...hops)).toBeGreaterThan(0.004);
+        expect(Math.max(...hops)).toBeLessThan(0.07);
+        expect(Math.max(...seen.map(({ off }) => off))).toBeLessThan(0.15);
+
+        // A LIGHT STOPS HER AS SHE IS, with a foot dragging, and she is not seen
+        // to straighten up in it.
+        go(4);
+        const found = now('her');
         her.lit = true;
-        const found = at();
         for (let i = 0; i < 120; i++) {
-            view.show(walk, 2.52 + i / 60);
-            expect(at()).toEqual(found);
+            view.show(walk, 4.02 + i / 60);
+            expect(now('her')).toEqual(found);
         }
+        expect(Math.abs(found.over)).toBeGreaterThan(0.05);
         // PUT SOMEWHERE ELSE SHE IS THERE AT ONCE, and standing straight, in it or not.
         for (const lit of [true, false]) {
             K.stand(walk, her, { x: walk.me.x + 2 + Number(lit), z: walk.me.z + 1 }, 'shown');
             her.lit = lit;
-            view.show(walk, 4.6);
-            expect(flat(at(), her)).toBeLessThan(1e-9);
+            view.show(walk, 6.6);
+            expect(flat(now('her').at, her)).toBeLessThan(1e-9);
+            expect(Math.abs(now('her').over)).toBeLessThan(1e-9);
+            expect(now('her').legs.map(Math.abs)).toEqual([0, 0]);
         }
-        // (And as smooth as ever for whoever has asked for less to move.)
+        // (And with nothing of it for whoever has asked for less to move.)
         her.lit = false;
-        for (let i = 0; i < 30; i++) expect(go(5 + i / 60, true)).toBeLessThan(1e-9);
+        for (let i = 0; i < 30; i++) {
+            go(7 + i / 60, true);
+            expect(flat(now('her').at, her)).toBeLessThan(1e-9);
+            expect(Math.abs(now('her').over)).toBeLessThan(1e-9);
+        }
     }, 60000);
 
     test('NOBODY HAS TO BE TOLD WHICH LANTERN IS NOT LIT (Steve, 2026-12-26): it is dimmer, redder and smaller than any that is, from as far off, and it breathes', () => {

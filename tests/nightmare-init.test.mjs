@@ -793,6 +793,22 @@ describe('main.js, booted without a browser', () => {
         expect(card.classList.contains('hidden')).toBe(false);
         expect(wordsIn(card)).toContain('You made it back');
         expect(wordsIn(card)).toContain('Two of them stopped at the door. The third was already inside.');
+        // AND THAT IS FOR THEM TO KNOW (Steve, 2026-12-26: "the share video spoils
+        // the last jump scare at the end"). What they send ends as the door shuts.
+        press('See what the trail camera saw');
+        for (let i = 0; i < 400 && !walk().share.busy; i++) await new Promise((go) => { setImmediate(go); });
+        expect(walk().share).toMatchObject({ kind: 'home', line: 'I lit all five lanterns.', shots: ['cam', 'saw', 'slate'] });
+        const drawn = [];
+        for (let i = 0; i < 20 * 20 && walk().share.busy; i++) {
+            const { share: { shot, shown } } = walk();
+            if (shot === 'saw') drawn.push(shown.join());
+            tick(1, 1 / 20);
+        }
+        expect(walk().share.busy).toBe(false);
+        expect(drawn.length).toBeGreaterThan(40);
+        // The two of them outside, and then the door, and nobody.
+        expect(drawn.filter((who, i) => who !== drawn[i - 1])).toEqual(['her,smile', '']);
+        dom.el('walk-share-done-btn').click();
         press('Walk it again');
         expect(walk()).toMatchObject({ phase: 'playing', leg: 0, tries: 1, spent: 0, over: false, last: null });
         expect(dom.el('veil').classList.contains('is-down')).toBe(false);
