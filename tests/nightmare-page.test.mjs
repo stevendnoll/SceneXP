@@ -138,12 +138,38 @@ describe('main.js, booted without a browser', () => {
             key('keydown', 'Equal');
             tick();
             expect(S().view.zoom).toBe(Z.stops[1]);
-            // The stage is told, the same frame.
-            expect(told[told.length - 1]).toBeGreaterThan(1);
+            // The stage is told what the view has come to, every frame.
+            expect(told[told.length - 1]).toBe(S().view.zoomNow);
             expect([still, S().view.zoomNow === Z.stops[1]]).toEqual([still, still]);
             wait(1);
             expect(S().view.zoomNow).toBe(Z.stops[1]);
         }
+    });
+
+    // From 2026-12-24 to 12-27 the visitor's zoom was put in twice, and the
+    // most there is, 2.5, was drawn as 6.25.
+    test('TWICE IS TWICE: at every stop, and all the way there, the picture is as many times as large as was asked for, and no more', async () => {
+        const Z = CONFIG.lens.zoom;
+        await local('?seed=2&opening=off&trip=first');
+        press('Begin without sound');
+        tick();
+        // (What the lens makes of it is tests/nightmare-stage.)
+        const stage = main.__test__.stage();
+        const { setZoom } = stage;
+        let times = 1;
+        stage.setZoom = (zoom) => { times = zoom; setZoom(zoom); };
+        for (const stop of Z.stops.slice(1)) {
+            key('keydown', 'Equal');
+            for (let i = 0; i < 60; i++) {
+                tick();
+                expect(times).toBe(S().view.zoomNow);
+            }
+            expect([S().view.zoom, times]).toEqual([stop, stop]);
+        }
+        expect(times).toBe(Z.max);
+        for (let i = 1; i < Z.stops.length; i++) key('keydown', 'Minus');
+        wait(2);
+        expect(times).toBe(1);
     });
 
     test('A PAUSE KEEPS THE ZOOM, and gives the wheel back to the card', async () => {

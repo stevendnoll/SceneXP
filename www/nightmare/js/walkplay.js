@@ -1080,7 +1080,7 @@ export function installWalk({
         return {
             yaw: before.yaw + turn * s + Math.sin(seconds * 71) * shake,
             pitch: before.pitch + (at.pitch - before.pitch) * s + Math.sin(seconds * 83 + 1) * shake,
-            zoom: 1 + (zoomOn(stage.camera.aspect || 1.6) - 1) * (calm ? 1 : 1 - (1 - k) ** 4)
+            closer: 1 + (zoomOn(stage.camera.aspect || 1.6) - 1) * (calm ? 1 : 1 - (1 - k) ** 4)
         };
     }
     /** AND THE LAST OF THEM DOES IT IN THE CABIN, from across the room: `k` is
@@ -1094,7 +1094,7 @@ export function installWalk({
         const s = Math.min(1, part * 2.5);
         stage.setTorch(true, 1 - (1 - E.dim) * part);
         stage.setSway(beamOnto(at.range, rules));
-        return { yaw: before.yaw + turn * s, pitch: before.pitch + (at.pitch - before.pitch) * s, zoom: 1 + (E.zoom - 1) * (calm ? 1 : k) };
+        return { yaw: before.yaw + turn * s, pitch: before.pitch + (at.pitch - before.pitch) * s, closer: 1 + (E.zoom - 1) * (calm ? 1 : k) };
     }
     const lungeOf = (world) => (world.end ? world.end.k : 0);
     /** The picture, so many times as large. */
@@ -1105,7 +1105,7 @@ export function installWalk({
     function stageCaught() {
         const at = face(walk, ended, turnedFrom, still);
         look.set(at.yaw, at.pitch);
-        enlarge(at.zoom);
+        enlarge(at.closer);
         const dark = ended >= CAUGHT.dark;
         if (dark && el.veil && !el.veil.classList.contains('is-down')) {
             el.veil.classList.add('is-down');
@@ -1334,7 +1334,10 @@ export function installWalk({
         stage.setLens(cam ? cam.fov : null);
         weather.update(world, { eye: eyeAt, still: calm });
         aimCamera(stage.camera, way.yaw, way.pitch);
-        enlarge(cam ? 1 : facing.zoomNow * (aim.zoom || 1));
+        // (THE VISITOR'S ZOOM, ONCE, and `closer` only when something has them.
+        // Both were called `zoom`, and in play the view is its own aim, so
+        // theirs was put in twice: 1.5 was drawn as 2.25.)
+        enlarge(cam ? 1 : facing.zoomNow * (aim.closer || 1));
         stage.camera.position.set(eyeAt.x, eyeAt.y, eyeAt.z);
         trees.update(eyeAt, way, stage.camera, cam ? { x: me.x, z: me.z, yaw: facing.yaw } : null);
         // The sky is no nearer for having walked toward it.
