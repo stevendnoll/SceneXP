@@ -1153,7 +1153,9 @@ describe('main.js, booted without a browser', () => {
             told.add(dom.el('status-line').textContent);
         }
         expect(told).toContain('There are bare footprints on the wet ground, going to the cabin');
-        expect(walk().sky).toMatchObject({ rain: 0, struck: 0 });
+        // (IT IS STILL POURING, and that is not said over them.)
+        expect(walk().sky.falls).toBe('on');
+        expect([...told].filter((words) => /rain/i.test(words))).toEqual([]);
         key('keyup', 'KeyW');
         // There are none before that.
         const before = await bootWalk({ search: '?seed=2&opening=off&lanterns=3&trip=first' });

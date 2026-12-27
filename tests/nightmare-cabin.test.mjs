@@ -189,6 +189,45 @@ describe('what is drawn of it', () => {
         expect(Math.max(...floor.map((p) => p[1]))).toBeLessThan(0.1);
     });
 
+    test('NO LOG SHOWS IN A DOORWAY OR A WINDOW (Steve, 2026-12-26: "some of the ends of the logs show through the door frame"): they end inside of the timber', () => {
+        const middle = cabin.front + cabin.wall / 2;
+        const side = cabin.half - cabin.wall / 2;
+        const holes = [
+            { along: 0, at: middle, from: -cabin.door.half, to: cabin.door.half, low: 0.06, high: cabin.door.high },
+            ...cabin.panes.map((pane) => ({
+                along: pane.side === 'front' ? 0 : 2, at: { front: middle, left: -side, right: side }[pane.side],
+                from: pane.at - pane.wide / 2, to: pane.at + pane.wide / 2, low: pane.low, high: pane.low + pane.tall
+            }))
+        ];
+        const cut = [16, 8, 0].map((s) => { const v = ((LOOK.colors.cut >> s) & 255) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+        for (const { along, at, from, to, low, high } of holes) {
+            const across = 2 - along;
+            let [ends, inside] = [0, 0];
+            all.forEach(({ at: three }, i) => {
+                if (!three.every((p) => Math.abs(p[across] - at) < 0.2)) return;
+                // A sawn end: its color, lying across the wall (no log is quite
+                // level), by here.
+                // (Its heart is darker, and the frame's own timber darker than that.)
+                const share = arrays.color[i * 9] / cut[0];
+                const sawn = share > 0.5 && cut.every((c, k) => Math.abs(arrays.color[i * 9 + k] / c - share) < 0.02);
+                const flat = [1, 2].every((k) => Math.abs(three[0][along] - three[k][along]) < 0.006);
+                const by = Math.min(...[from, to].map((edge) => Math.abs(three[0][along] - edge)));
+                if (sawn && flat && by < 0.1 && three.every((p) => p[1] > low - 0.15 && p[1] < high + 0.15)) {
+                    ends += 1;
+                    expect(by).toBeGreaterThan(0.02);
+                    expect(three[0][along] < from || three[0][along] > to).toBe(true);
+                }
+                // And nothing hangs into it but its own bars and its glass.
+                for (const [a, b] of [[1, 0], [0, 1], [0, 0], [0.5, 0.5], [0.3, 0.3]]) {
+                    const p = [0, 1, 2].map((k) => three[0][k] * a + three[1][k] * b + three[2][k] * (1 - a - b));
+                    if (p[along] > from + 0.003 && p[along] < to - 0.003 && p[1] > low + 0.003 && p[1] < high - 0.003 && Math.abs(p[across] - at) > 0.03) inside += 1;
+                }
+            });
+            expect(ends).toBeGreaterThan(8);
+            expect(inside).toBe(0);
+        }
+    });
+
     test('the door fills its frame shut, and is out of the way open', () => {
         const scene = new THREE.Scene();
         const view = createCabinView(scene, C);

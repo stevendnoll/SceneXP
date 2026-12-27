@@ -75,9 +75,14 @@ function wallOf(out, { along, from, to, at, high, holes = [], odd = false }, ran
     }
 }
 
+/** How wide the timber round a hole is. THE LOGS STOP IN THE MIDDLE OF IT, and
+ *  not at its edge: there their sawn ends were flush with the inside of the
+ *  frame, and showed through it (Steve, 2026-12-26). */
+const T = 0.075;
+const sawn = ([from, to, low, high]) => [from - T / 2, to + T / 2, low, high];
+
 /** Timber round a hole in a wall that runs along x (`turn` for along z). */
 function frameOf(out, { from, to, low, high, at, thick, along = 'x' }, color) {
-    const T = 0.075;
     const put = (a, b, y0, y1) => (along === 'x' ? block(out, [a, b], [y0, y1], [at - thick, at + thick], color) : block(out, [at - thick, at + thick], [y0, y1], [a, b], color));
     put(from - T, from, low, high + T);
     put(to, to + T, low, high + T);
@@ -100,8 +105,8 @@ function wallsShape(out, cabin, random) {
     const { log: L, colors } = LOOK;
     const middle = wall / 2;
     const panes = cabin.panes.map((pane) => paneOf(pane, cabin));
-    const holesOf = (at) => panes.filter((one) => Math.abs(one.at - at) < 0.01).map((one) => [one.from, one.to, one.low, one.high]);
-    const doorway = [-door.half, door.half, 0, door.high];
+    const holesOf = (at) => panes.filter((one) => Math.abs(one.at - at) < 0.01).map((one) => sawn([one.from, one.to, one.low, one.high]));
+    const doorway = sawn([-door.half, door.half, 0, door.high]);
     const ends = [[front + middle, [doorway, ...holesOf(front + middle)]], [back - middle, []]];
     for (const [at, holes] of ends) wallOf(out, { along: 'x', from: -half + middle, to: half - middle, at, high, holes }, random);
     for (const at of [-half + middle, half - middle]) wallOf(out, { along: 'z', from: front + middle, to: back - middle, at, high, holes: holesOf(at), odd: true }, random);

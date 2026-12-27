@@ -96,8 +96,9 @@ const STILL = { most: 3.4, down: 0.12, up: 1.6, behind: 4 };
 /** THE WEATHER, HEARD. Thunder is late by how far off it is (`sound`, meters a
  *  second), and is overhead inside `near`. Leaves go by behind them on some
  *  gusts (`chance`), and not `again` for so many seconds. And how long the
- *  trees drip for once the rain has stopped, a drip `every` so often. */
-const WEATHER = { sound: 343, near: 200, high: 20, chance: 0.5, again: 12, drips: 15, every: [0.18, 0.9], first: 0.35 };
+ *  trees drip for once the rain has stopped, a drip `every` so often. Her breath
+ *  is `over` a storm that does not stop for it, by so many times as loud. */
+const WEATHER = { over: 1.9, sound: 343, near: 200, high: 20, chance: 0.5, again: 12, drips: 15, every: [0.18, 0.9], first: 0.35 };
 
 export const WORDS = Object.freeze({
     // One line and a button, on black. (Its title is there to be read out.)
@@ -170,7 +171,7 @@ export const WORDS = Object.freeze({
         dead: 'Your flashlight dies', run: 'All of them are running', crossing: 'Someone walks past the light',
         watched: 'Two of them stand outside the door', slam: 'The door slams shut', turned: 'It is in the cabin with you',
         still: 'Every sound stops', echo: 'A footstep', hand: 'Fingers close over your flashlight',
-        calm: 'The rain stops', rain: 'Rain', pours: 'Heavy rain', back: 'It is raining again', dry: 'The rain stops', thunder: 'Thunder', leaves: 'Blowing leaves',
+        calm: 'The rain stops', rain: 'Rain', pours: 'Heavy rain', back: 'It is raining again', thunder: 'Thunder', leaves: 'Blowing leaves',
         snap: 'A twig snaps', pace: 'Footsteps, in time with yours', dash: 'Something runs',
         // (Said, and not shown: they are in the picture.)
         seen: ['Lightning. She is standing in front of you, a long way off', 'Lightning. She is close', 'Lightning. She is not there'],
@@ -595,7 +596,8 @@ export function installWalk({
                 // (Hers, or in the cabin the breath of something bigger. AND
                 // THAT IS KEPT FOR WHOEVER IS IN THERE: it is not in a video.)
                 if (event.who === 'blind') tape.stop();
-                say('breath', at, { level: 1, pitch: event.who === 'blind' ? 0.78 : 1 });
+                // (And louder on the way home, where the storm does not stop for it.)
+                say('breath', at, { level: walk.last && event.who === 'her' ? WEATHER.over : 1, pitch: event.who === 'blind' ? 0.78 : 1 });
                 write(C.breath, at, 2);
                 if (event.who === 'blind') {
                     say('sniff', at, { after: 1.5, level: 0.9 });
@@ -677,14 +679,10 @@ export function installWalk({
             case 'rain':
                 dripsTo = -Infinity;
                 calmOwed = false;
+                // (On the way home there is something else to be said: the footprints.)
+                if (walk.prints) break;
                 if (!event.again) write(event.heavy ? C.pours : C.rain);
                 else if (caption.left === 0 || caption.words === C.calm) write(C.back, null, 1.2);
-                break;
-            case 'dry':
-                dripsTo = t + WEATHER.drips;
-                dripAt = t + WEATHER.first;
-                calmOwed = false;
-                write(C.dry);
                 break;
             // THERE IS NEVER NOTHING (stir.js).
             case 'snap':

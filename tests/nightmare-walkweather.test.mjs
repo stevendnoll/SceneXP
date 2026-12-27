@@ -57,7 +57,7 @@ function stroll({ seed = 1, from = 4, storm = true, only = null, most = 60, see 
 const seeds = [1, 2, 3, 4, 5, 6];
 
 describe('IT RAINS THE WHOLE WAY OUT (Steve, 2026-12-25: "the rain falling and leaves blowing the whole time")', () => {
-    test('AND IS WORSE WITH EVERY LANTERN, until the last of them, and then it is over', () => {
+    test('AND IS WORSE WITH EVERY LANTERN, and no better on the way home', () => {
         const legs = W.sky.legs;
         expect(legs).toHaveLength(6);
         const out = legs.slice(0, 5);
@@ -67,11 +67,11 @@ describe('IT RAINS THE WHOLE WAY OUT (Steve, 2026-12-25: "the rain falling and l
             expect(out[i].cloud).toBe(1);
             if (i) expect(out[i].rain).toBeGreaterThan(out[i - 1].rain);
         }
-        expect(legs.map(({ strokes }) => Boolean(strokes))).toEqual([false, false, false, true, true, false]);
-        expect(legs.map(({ pours }) => Boolean(pours))).toEqual([false, false, false, false, true, false]);
-        // (AND THE WAY HOME IS THE QUIETEST OF THEM.)
-        expect(legs[5]).toMatchObject({ rain: 0, leaves: 0 });
-        expect(Math.min(...legs.map(({ wind }) => wind))).toBe(legs[5].wind);
+        expect(legs.map(({ strokes }) => Boolean(strokes))).toEqual([false, false, false, true, true, true]);
+        expect(legs.map(({ pours }) => Boolean(pours))).toEqual([false, false, false, false, true, true]);
+        // (Steve, 2026-12-26: "Let's have the storm keep going until the very
+        // end." It was over at the fifth lantern before that.)
+        expect(legs[5]).toEqual({ ...legs[4], through: true });
     });
 
     test('from the first moment, for most of every stretch, and said the once', () => {
@@ -217,18 +217,41 @@ describe('AND HER BREATH IS NEVER UNDER IT', () => {
         expect(walk.sky.wet).toBe(1);
     });
 
-    test('AT THE FIFTH LANTERN IT IS OVER, that moment, and does not start again', () => {
-        const heard = [];
-        // (With nobody on the way, or whoever never turns round is caught.)
-        const walk = stroll({ seed: 5, from: 4, most: 90, storm: false, only: [], see: ({ type }) => heard.push(type) });
-        expect(walk.leg).toBe(5);
-        for (let t = 0; t < 8; t += DT) {
-            heard.push(...K.stepWalk(walk, { yaw: 0, pitch: 0 }, {}, DT).map(({ type }) => type));
-            expect(walk.sky.rain).toBe(0);
+    test('IT GOES ON TO THE VERY END: past the fifth lantern, through her breath and all of the run, and in the cabin until it is over', () => {
+        for (const seed of [2, 5]) {
+            const heard = [];
+            const walk = stroll({ seed, from: 4, most: 90, storm: false, only: [] });
+            expect(walk.leg).toBe(5);
+            const { me } = walk;
+            let [yaw, least, breath, stroke] = [me.yaw, 1, false, 0];
+            for (let t = 0; t < 60 && !walk.over; t += DT) {
+                const home = walk.phase === 'home';
+                const back = home && walk.end.part === 'back';
+                const want = home ? (back ? toward(me, walk.figures.blind) : 0) : toward(me, me.z > 0.3 ? { x: 0, z: 4 } : C.home);
+                yaw += Math.max(-3.2 * DT, Math.min(3.2 * DT, wrap(want - yaw)));
+                const events = K.stepWalk(walk, { yaw, pitch: 0 }, { forward: 1, half: 0.8 }, DT);
+                heard.push(...events.map(({ type }) => type));
+                if (events.some(({ type, who }) => type === 'breath' && who === 'her')) breath = true;
+                // NO LIGHTNING IN THE QUIET: there is something to be heard.
+                if (walk.door < 1 && events.some(({ type }) => type === 'stroke')) stroke += 1;
+                // (A little of a second for it to come back, if she had it stopped.)
+                if (t > 2.6) least = Math.min(least, walk.sky.rain);
+            }
+            expect(walk).toMatchObject({ phase: 'home', over: true });
+            expect(breath).toBe(true);
+            expect(heard).not.toContain('calm');
+            expect(least).toBeGreaterThan(0.7);
+            expect(stroke).toBe(0);
         }
-        expect(heard.filter((type) => type === 'dry')).toHaveLength(1);
-        expect(heard.slice(heard.indexOf('dry'))).not.toContain('rain');
     }, 60000);
+
+    test('and leaves are not sent after somebody who is being run after', () => {
+        const walk = K.createWalk(woods, C, { seed: 3, from: 5 });
+        const gusts = [];
+        for (let t = 0; t < 25; t += DT) gusts.push(...K.stepWalk(walk, { yaw: walk.me.yaw, pitch: 0 }, { forward: 1 }, DT).filter(({ type }) => type === 'gust'));
+        expect(gusts.length).toBeGreaterThan(0);
+        expect(gusts.every(({ alone }) => alone === false)).toBe(true);
+    });
 });
 
 describe('SHE IS IN THE LIGHTNING', () => {

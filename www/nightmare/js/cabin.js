@@ -39,7 +39,8 @@
  *   door    `half` its width, and how `high`. It is hung on the inside, at
  *           `hinge`, and opens into the room.
  *   panes   the windows, each `side` the wall it is in (`front`, `left`,
- *           `right`), its middle `at` along that wall, and its size.
+ *           `right`), its middle `at` along that wall, and its size. (The
+ *           top of each comes under a whole log, or one hangs down into it.)
  *   zone    the ground nobody else comes onto, round the middle of it.
  *   start   where they wake, facing out. `home` is the doorway, which is
  *           where they are going, and `safe` how far in they are home.
@@ -54,7 +55,7 @@ export const CABIN = Object.freeze({
     half: 2.6, front: 0.8, back: 5.6, wall: 0.24, high: 2.35, ridge: 3.75,
     door: { half: 0.53, high: 2.02 }, hinge: { x: -0.56, z: 1.12 },
     panes: [
-        { side: 'front', at: 1.62, low: 1.08, wide: 0.66, tall: 0.62 },
+        { side: 'front', at: 1.62, low: 1.08, wide: 0.66, tall: 0.55 },
         { side: 'left', at: 2.35, low: 1.08, wide: 0.7, tall: 0.62 },
         { side: 'right', at: 3.9, low: 1.08, wide: 0.7, tall: 0.62 }
     ],

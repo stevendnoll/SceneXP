@@ -21,7 +21,11 @@
  *   IN THE DOWNPOUR IT STOPS FOR NOTHING ELSE, and it covers her steps.
  *   THE MIST IS PARTED BY WHATEVER WALKS IN IT, and stays so for a while.
  *   A FLASH IS LIGHT, so she does not move in one (walk.js).
- *   AND AT THE FIFTH LANTERN IT IS OVER. The way home has no sound in it.
+ *   AND ON THE WAY HOME IT STOPS FOR NOBODY (`through`). It was over at the
+ *   fifth lantern, for a day. (Steve, 2026-12-26: "Let's have the storm keep
+ *   going until the very end.") So her breath is louder there (walkplay.js),
+ *   and there is no lightning once the cabin's door is on its way shut, for
+ *   what is in there with them to be heard.
  *
  * THERE IS NO GRAY IN IT. The mist and the rain are only ever as bright as the
  * light on them, so what was black is black, and she is as plain at ten
@@ -35,9 +39,6 @@ import { asideOf } from './walkground.min.js';
 
 const between = ([low, high], rng) => low + (high - low) * rng();
 const toward = (from, to, rate, dt) => from + (to - from) * (1 - Math.exp(-rate * dt));
-
-/** A breath of wind every so often, which is all the first stretch has. */
-export const lightGust = (at) => Math.max(0, Math.sin(at * 0.23) + Math.sin(at * 0.37 + 1) - 0.9) / 1.1;
 
 /**
  * The weather as a walk begins, or is gone on with, `leg` lanterns lit.
@@ -57,7 +58,7 @@ export function skyOf(leg, W, seed = 1) {
         // (`air` is how much of the wind is left, and `calm` how long it is
         // to be gone.)
         air: 1, calm: 0, calmAt: 0, sudden: 0,
-        // (`falls` is 'on', 'held' while it is calm, or 'over'.)
+        // (`falls` is 'on', or 'held' while it is calm.)
         falls: 'none', pour: L.rain, wet: 1, heavy: false, poured: 0,
         flash: 0, bearing: 0, strikeAt: null, struck: 0, governor: createGovernor(),
         wakes: []
@@ -94,36 +95,32 @@ function stepWind(walk, L, dt) {
     const { sky, W: { sky: S } } = walk;
     const Q = S.calm;
     const { clock } = sky;
-    if (!L.leaves) {
-        sky.gust = lightGust(walk.time) * sky.air;
-        sky.calm = 0;
-    } else {
-        const near = closing(walk);
-        const ready = sky.calm === 0 && clock >= sky.calmAt && !L.pours && !walk.show;
-        const breath = walk.events.some((event) => event.type === 'breath' && event.who === 'her');
-        // IT GETS UP FIRST, or there would be nothing to hear stop.
-        if (ready && near < Q.rises && near > Q.near && gustShare(sky.gusts.next, clock) === 0) {
-            sky.gusts.next = { at: clock, peak: 1, rise: Q.rise, hold: Q.holds, fall: 1.5, ends: clock + Q.rise + Q.holds + 1.5 };
-        }
-        if (sky.calm === 0 && (breath || (ready && near <= Q.near))) stopDead(walk, breath);
-        else if (sky.calm > 0) {
-            sky.calm = Math.max(0, sky.calm - dt);
-            // (Found, or gone: and not back at once, or it was never still.
-            // In the opening there is only the one of them.)
-            if (near > Q.near * 1.3 && sky.calm < Q.lasts - Q.least) sky.calm = 0;
-            if (breath) sky.calm = Q.lasts;
-            // (Nor while there is a breath they have still to look for.)
-            if (walk.opening || walk.feint) sky.calm = Math.max(sky.calm, 0.6);
-            if (sky.calm === 0) {
-                sky.calmAt = clock + Q.again;
-                sky.gusts.next = nextGust(clock + 1, sky.rng, S.gusts);
-            }
-        }
-        while (clock >= sky.gusts.next.ends) sky.gusts.next = nextGust(sky.gusts.next.ends, sky.rng, S.gusts);
-        const { at } = sky.gusts.next;
-        if (sky.calm === 0 && clock >= at && clock - dt < at) walk.events.push({ type: 'gust', alone: near === Infinity });
-        sky.gust = gustShare(sky.gusts.next, clock) * sky.air;
+    if (L.through) sky.calm = 0;
+    const near = closing(walk);
+    const ready = sky.calm === 0 && clock >= sky.calmAt && !L.pours && !walk.show;
+    const breath = !L.through && walk.events.some((event) => event.type === 'breath' && event.who === 'her');
+    // IT GETS UP FIRST, or there would be nothing to hear stop.
+    if (ready && near < Q.rises && near > Q.near && gustShare(sky.gusts.next, clock) === 0) {
+        sky.gusts.next = { at: clock, peak: 1, rise: Q.rise, hold: Q.holds, fall: 1.5, ends: clock + Q.rise + Q.holds + 1.5 };
     }
+    if (sky.calm === 0 && (breath || (ready && near <= Q.near))) stopDead(walk, breath);
+    else if (sky.calm > 0) {
+        sky.calm = Math.max(0, sky.calm - dt);
+        // (Found, or gone: and not back at once, or it was never still.
+        // In the opening there is only the one of them.)
+        if (near > Q.near * 1.3 && sky.calm < Q.lasts - Q.least) sky.calm = 0;
+        if (breath) sky.calm = Q.lasts;
+        // (Nor while there is a breath they have still to look for.)
+        if (walk.opening || walk.feint) sky.calm = Math.max(sky.calm, 0.6);
+        if (sky.calm === 0) {
+            sky.calmAt = clock + Q.again;
+            sky.gusts.next = nextGust(clock + 1, sky.rng, S.gusts);
+        }
+    }
+    while (clock >= sky.gusts.next.ends) sky.gusts.next = nextGust(sky.gusts.next.ends, sky.rng, S.gusts);
+    const { at } = sky.gusts.next;
+    if (sky.calm === 0 && clock >= at && clock - dt < at) walk.events.push({ type: 'gust', alone: near === Infinity && !walk.last });
+    sky.gust = gustShare(sky.gusts.next, clock) * sky.air;
     sky.air = sky.calm > 0 ? toward(sky.air, 0, Q.dies, dt) : toward(sky.air, 1, Q.back, dt);
     if (sky.air < 0.004) sky.air = 0;
     sky.wind = sky.base * sky.air;
@@ -133,16 +130,7 @@ function stepWind(walk, L, dt) {
  *  all while it is calm. `pour` is how hard it would be raining, and `wet` how
  *  much of that has come back. */
 function stepRain(walk, L, dt) {
-    const { sky, W: { sky: { rain: R, calm: Q } } } = walk;
-    if (!L.rain) {
-        // THE FIFTH LANTERN, and it is over. There is no wind after it either.
-        if (sky.falls === 'on' || sky.falls === 'held') {
-            Object.assign(sky, { falls: 'over', sudden: Q.sudden, air: 0 });
-            walk.events.push({ type: 'dry' });
-        }
-        Object.assign(sky, { pour: 0, rain: 0 });
-        return;
-    }
+    const { sky, W: { sky: { rain: R } } } = walk;
     sky.pour = toward(sky.pour, L.rain, R.ease, dt);
     if (sky.calm === 0) {
         sky.wet = Math.min(1, sky.wet + dt / R.rise);
@@ -192,7 +180,8 @@ export function strike(walk, { aside = 0.5, distance = 600 } = {}) {
 function stepStrokes(walk, L, half) {
     const { sky, W: { sky: { strokes: Q } } } = walk;
     const busy = walk.show || walk.hand || walk.storm || walk.feint || walk.stutter || walk.stir.going || walk.due.some((one) => one.how === 'storm');
-    if (!L.strokes || busy) {
+    // (Nor once the door is on its way shut: it is quiet in there, for a reason.)
+    if (!L.strokes || busy || (walk.end && walk.door < 1)) {
         sky.strikeAt = null;
         return;
     }

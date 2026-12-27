@@ -590,7 +590,7 @@ export function lookAway(walk) {
  *                   and the `relit` after it has `hand`
  *   gust, calm      the wind gets up (`alone` if nobody is about), and it all
  *                   stops dead, for her `breath` or not
- *   rain, dry       it rains (`again`, or `heavy`), and it is over
+ *   rain            it rains (`again`, or `heavy`)
  *   snap, pace, dash, stood   when there is nothing else (stir.js)
  *   stroke, seen    lightning, and her in it (or not, if not `there`)
  *   blink, blinked  the flashlight stutters: out, and back, and her in it (or

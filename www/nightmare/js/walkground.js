@@ -239,7 +239,8 @@ export const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
  *            while. The rain comes back in `rise`, is as hard as the stretch
  *            has it by `ease` (a rate), and goes up and down with the gusts
  *            (`swell`: with none, and what a whole one adds). Where it `pours`
- *            it stops only for her breath. `strokes` are how
+ *            it stops only for her breath, and where it goes on `through`
+ *            everything it does not stop for that. `strokes` are how
  *            long to the `first` of them and `every` other, how long one
  *            `waits` for somebody within `sees` to be in the picture, and how
  *            far off it is. She `holds` still in a flash as bright as that. A
@@ -372,7 +373,7 @@ export const WALK = Object.freeze({
             { wind: 0.5, leaves: 0.85, mist: 1, cloud: 1, rain: 0.5 },
             { wind: 0.55, leaves: 0.9, mist: 1, cloud: 1, rain: 0.6, strokes: true },
             { wind: 0.7, leaves: 1, mist: 0.7, cloud: 1, rain: 1, strokes: true, pours: true },
-            { wind: 0.12, leaves: 0, mist: 0.8, cloud: 0.5, rain: 0 }
+            { wind: 0.7, leaves: 1, mist: 0.7, cloud: 1, rain: 1, strokes: true, pours: true, through: true }
         ],
         ease: 0.3, speed: 5.5,
         gusts: { lull: [1.5, 5], rise: [0.7, 1.4], hold: [0.8, 2.2], fall: [1.4, 2.6], peak: [0.6, 1] },
