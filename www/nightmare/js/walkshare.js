@@ -23,7 +23,7 @@ import { isThere } from './walkers.min.js';
 import { placeCam, chaseCam } from './trailcam.min.js';
 import { createBody } from './bodyview.min.js';
 import {
-    REEL, REEL_WORDS, wordsOf, planOf, reelAt, pictureAt, fileOf, stampOf, grainPixels, drawCam, drawOver, drawSlate, drawPicture
+    REEL, wordsOf, planOf, reelAt, pictureAt, fileOf, stampOf, grainPixels, drawCam, drawOver, drawSlate, drawPicture
 } from './reel.min.js';
 
 export const SHARE_WORDS = Object.freeze({
@@ -400,5 +400,3 @@ export function createWalkShare({
         } : { open, busy: false })
     };
 }
-
-export { REEL_WORDS };

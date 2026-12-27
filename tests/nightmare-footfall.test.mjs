@@ -16,8 +16,7 @@ const { cueOf } = await import('../www/nightmare/js/sound.js');
 const { seeded } = await import('../www/nightmare/js/woods.js');
 
 const takesOf = (M) => Array.from({ length: M.takes }, (_, take) => F.footfall(5, take, M));
-const EVERY = { ...F.FEET, leaves: F.MATERIALS.leaves, soft: F.MATERIALS.soft };
-const STEPS = Object.fromEntries(Object.entries(EVERY).map(([name, M]) => [name, takesOf(M)]));
+const STEPS = Object.fromEntries(Object.entries(F.FEET).map(([name, M]) => [name, takesOf(M)]));
 const TAKES = STEPS.mine;
 const mean = (list) => list.reduce((sum, v) => sum + v, 0) / list.length;
 /** How loud a stretch of it is, from `a` to `b` seconds. */
@@ -121,7 +120,7 @@ test('ONE STEP IS ONE STEP: the foot comes down once and rolls, and it never lan
         }
         return most;
     };
-    for (const name of ['mine', 'her', 'blind', 'run', 'soft']) expect([name, mean(STEPS[name].map(again)) < 4]).toEqual([name, true]);
+    for (const name of ['mine', 'her', 'blind', 'run']) expect([name, mean(STEPS[name].map(again)) < 4]).toEqual([name, true]);
     // (The measure can tell: the same step again a sixth of a second after.)
     const twice = TAKES.map((step) => step.map((v, n) => v + (step[n - Math.round(VB.RATE * 0.16)] || 0) * 0.7));
     expect(mean(twice.map(again))).toBeGreaterThan(6);
@@ -137,7 +136,7 @@ test('THE ROLL IS THINGS BREAKING, AND NOT A HUSH, which under a crackle is how 
         for (let at = a; at < b; at += 0.002) some.push(level(samples, at, at + 0.002) ** 2);
         return Math.sqrt(mean(some.map((v) => (v - mean(some)) ** 2))) / mean(some);
     };
-    for (const [name, M] of Object.entries(EVERY)) {
+    for (const [name, M] of Object.entries(F.FEET)) {
         if (!M.roll) continue;
         expect([name, mean(STEPS[name].map((step) => uneven(above(step, 500), M.roll[0] + 0.03, M.roll[1] - 0.02))) > 0.95]).toEqual([name, true]);
     }
@@ -187,7 +186,7 @@ test('ON THE WALK they are made ahead of time with the cries, played one after a
     }
 });
 
-test('EVERYBODY HAS THEIR OWN: whose step it is, and nobody on the walk has the seated game\'s', () => {
+test('EVERYBODY HAS THEIR OWN: whose step it is, by a walk and at a run', () => {
     expect(['her', 'smile', 'blind'].map((who) => F.stepOf(who, false))).toEqual(['stepHer', 'stepSmile', 'stepBlind']);
     // Anybody running is running, but the smile, which never does.
     expect(['her', 'smile', 'blind', null].map((who) => F.stepOf(who, true))).toEqual(['stepRun', 'stepSmile', 'stepRun', 'stepRun']);

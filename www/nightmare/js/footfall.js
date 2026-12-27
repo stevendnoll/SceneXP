@@ -9,7 +9,7 @@
  * small ringing note. The third had nothing in it that rang, AND THEN IT BEGAN
  * TO RAIN. It was two ticks, a twentieth of a second of them, nearly all over
  * two thousand hertz: that is where rain is, and that is what a raindrop is.
- * And the figures still had the seated game's step, three puffs of hiss at the
+ * And the figures still had an older step, three puffs of hiss at the
  * same three moments, all of them the same one. (Steve, 2026-12-26: "The user's
  * footsteps and the figures' footsteps still don't sound quite right.")
  *
@@ -61,14 +61,6 @@ export const FEET = Object.freeze({
     run: Object.freeze({ takes: 8, long: 0.27, heel: 1, roll: null, toe: 0, slow: 0.95, press: 0.014, most: 5, weight: 0.75, giving: 1.05, crunch: 1, low: 88, middle: [230, 820], size: 1.25, gives: [8, 0], grains: 26, brush: 0, settle: 10 })
 });
 export const STEP = FEET.mine;
-
-/** WHAT ELSE THE VISITOR COULD HAVE UNDERFOOT, since nobody can hear a number:
- *  the sound board (`?board`) plays both beside the one the walk has. */
-export const MATERIALS = Object.freeze({
-    earth: STEP,
-    leaves: Object.freeze({ ...STEP, takes: 6, weight: 0.45, giving: 0.7, crunch: 1.3, size: 1.05, gives: [10, 11], brush: 12, settle: 10 }),
-    soft: Object.freeze({ ...STEP, takes: 6, weight: 0.8, giving: 1.3, crunch: 0.45, size: 1.7, gives: [6, 5], brush: 3, settle: 3 })
-});
 
 /** One step, its loudest eighth of a second at an RMS of one. `take` is
  *  which of them it is: the odd ones are the left foot's. */
@@ -171,7 +163,7 @@ export const THEIR_FEET = Object.freeze({
  *  how to hear them. */
 const layerOf = (cry, M, gain) => [{ cry, gain, at: 0, attack: 0.001, hold: M.long * 1.12, decay: 0.01 }];
 const voiceOf = (cry, M) => ({
-    bus: 'world', ref: 1, wet: 0.03, gap: 0.12, vary: { pitch: 0.06, level: 0.14 }, layers: layerOf(cry, M, 0.0205)
+    bus: 'world', ref: 1, wet: 0.03, vary: { pitch: 0.06, level: 0.14 }, layers: layerOf(cry, M, 0.0205)
 });
 /** ONE TOO MANY (follow.js): the same foot in the same leaves, behind them. It
  *  is out there and not at their feet, so it has a place, and it is a little
@@ -189,21 +181,15 @@ export const gaitOf = (steps, pace) => ({ pan: steps % 2 ? -SIDE : SIDE, level: 
 
 /** THEIRS. Each is as loud, near and far, as the step it had before it. */
 const theirs = (cry, M, gain, more) => ({
-    bus: 'figures', ref: 2, wet: 0.05, gap: 0.12, vary: { pitch: 0.08, level: 0.16 }, layers: layerOf(cry, M, gain), ...more
+    bus: 'figures', ref: 2, wet: 0.05, vary: { pitch: 0.08, level: 0.16 }, layers: layerOf(cry, M, gain), ...more
 });
 export const THEIR_STEPS = Object.freeze({
     stepHer: theirs('feetHer', FEET.her, 0.036),
     stepSmile: theirs('feetSmile', FEET.smile, 0.035),
     stepBlind: theirs('feetBlind', FEET.blind, 0.048),
-    stepRun: theirs('feetRun', FEET.run, 0.038, { ref: 4, gap: 0.06, vary: { pitch: 0.1, level: 0.18 } })
+    stepRun: theirs('feetRun', FEET.run, 0.038, { ref: 4, vary: { pitch: 0.1, level: 0.18 } })
 });
 /** The voice of a step of whoever it is (null is nobody they know), and how
  *  high a runner's is: something small, or something that is not. */
 export const stepOf = (who, run) => (run && who !== 'smile' ? 'stepRun' : { her: 'stepHer', smile: 'stepSmile', blind: 'stepBlind' }[who] || 'stepHer');
 export const RUNS = Object.freeze({ her: 1.08, blind: 0.86 });
-
-/** THE OTHERS, for the sound board alone: each by the name it has there. */
-export const OTHER_STEPS = Object.freeze({
-    voices: Object.freeze({ mineLeaves: voiceOf('leaves', MATERIALS.leaves), mineSoft: voiceOf('soft', MATERIALS.soft) }),
-    cries: Object.freeze({ leaves: kindOf(MATERIALS.leaves), soft: kindOf(MATERIALS.soft) })
-});

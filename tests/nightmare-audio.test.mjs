@@ -5,8 +5,8 @@
  *
  * FIRST ABOUT SILENCE, as the PRD is (8.2): no AudioContext until the
  * visitor chooses a way to listen, a browser without Web Audio or one that
- * refuses left quiet and unbroken, each of the three silences holding the
- * master at nothing, and a silent night put to sleep.
+ * refuses left quiet and unbroken, a pause and a visitor's own silence each
+ * holding the master at nothing, and a silent walk put to sleep.
  *
  * THEN ABOUT PLACE, which is what this engine adds to the Titans'. With
  * headphones a voice that has a place goes through a panner set to HRTF, at
@@ -24,11 +24,13 @@ import { installFakeAudio, endAll, reaches } from './helpers/fake-audio.mjs';
 const { createAudio, fillReverb } = await import('../www/nightmare/js/audio.js');
 const K = await import('../www/nightmare/js/sound.js');
 const { NIGHTMARE_CONFIG: CONFIG } = await import('../www/nightmare/js/config.js');
+const { walkRules } = await import('../www/nightmare/js/walkground.js');
 
-const S = CONFIG.sound;
+const S = walkRules(CONFIG).sound;
 const DEG = Math.PI / 180;
-const EAR = { x: 0, y: CONFIG.seat.eyeHeight, z: 0 };
-const FIRE = [CONFIG.fire.at.x, CONFIG.fire.at.y, CONFIG.fire.at.z];
+const EAR = { x: 0, y: 1.62, z: 0 };
+/** A fire dead ahead, a few steps off. */
+const FIRE = [0, 0.4, -2.6];
 const LISTENER = { ...EAR, yaw: 0 };
 const spot = (range, degrees = 180, height = 0.05) => [Math.sin(degrees * DEG) * range, height, -Math.cos(degrees * DEG) * range];
 const still = () => 0.5;
@@ -108,13 +110,13 @@ describe('silent until the visitor chooses', () => {
         expect(record.contexts).toHaveLength(0);
         expect(audio.mode()).toBe('none');
         expect(audio.isOn()).toBe(false);
-        // Everything is safe to call on a night nobody is listening to.
-        expect(audio.play([K.cueOf('step', spot(5), LISTENER, S)])).toBe(0);
+        // Everything is safe to call on a walk nobody is listening to.
+        expect(audio.play([K.cueOf('snap', spot(5), LISTENER, S)])).toBe(0);
         expect(audio.listen(0.4, 0.1)).toBe(false);
         expect(audio.wake()).toBe(false);
         expect(audio.cut()).toBe(0);
         audio.bed({ fuel: 1 });
-        audio.silence({ held: true, over: false });
+        audio.silence(true);
         audio.setVolume(0.5);
         expect(record.contexts).toHaveLength(0);
         expect(audio.state()).toMatchObject({ mode: 'none', on: false, built: false, level: 0, live: 0, fire: null });
@@ -170,12 +172,12 @@ describe('silent until the visitor chooses', () => {
         expect(() => make().setMode('headphones')).not.toThrow();
     });
 
-    test('a browser with no Web Audio, or one that refuses, is a quiet night and not a broken one', () => {
+    test('a browser with no Web Audio, or one that refuses, is a quiet walk and not a broken one', () => {
         win = {};
         const none = make();
         expect(none.setMode('headphones')).toBe('headphones');
         expect(none.state()).toMatchObject({ built: false, failed: true });
-        expect(none.play([K.cueOf('step', spot(5), LISTENER, S)])).toBe(0);
+        expect(none.play([K.cueOf('snap', spot(5), LISTENER, S)])).toBe(0);
         expect(none.wake()).toBe(false);
 
         win = {};
@@ -189,52 +191,41 @@ describe('silent until the visitor chooses', () => {
     });
 });
 
-describe('the three silences', () => {
+describe('the silences', () => {
     test('held is silence, and coming back from it is sound again', () => {
         const audio = make();
         audio.setMode('headphones');
-        audio.silence({ held: true, over: false });
+        audio.silence(true);
         expect(audio.state().level).toBe(0);
         expect(lastTarget(masterOf().gain)[1]).toBe(0);
-        expect(audio.play([K.cueOf('step', spot(5), LISTENER, S)])).toBe(0);
-        audio.silence({ held: false, over: false });
+        expect(audio.play([K.cueOf('snap', spot(5), LISTENER, S)])).toBe(0);
+        audio.silence(false);
         expect(lastTarget(masterOf().gain)[1]).toBe(S.master);
-        expect(audio.play([K.cueOf('step', spot(5), LISTENER, S)])).toBe(1);
+        expect(audio.play([K.cueOf('snap', spot(5), LISTENER, S)])).toBe(1);
     });
 
     test('COMING BACK FROM A PAUSE NEVER UN-MUTES SOMEONE WHO CHOSE SILENCE', () => {
         const audio = make();
         audio.setMode('speakers');
-        audio.silence({ held: true, over: false });
+        audio.silence(true);
         audio.setMode('none');
-        audio.silence({ held: false, over: false });
+        audio.silence(false);
         expect(audio.state().level).toBe(0);
         expect(lastTarget(masterOf().gain)[1]).toBe(0);
         // And choosing sound while it is held does not sound until it is let go.
-        audio.silence({ held: true, over: false });
+        audio.silence(true);
         audio.setMode('headphones');
         expect(audio.state().level).toBe(0);
-        audio.silence({ held: false, over: false });
+        audio.silence(false);
         expect(audio.state().level).toBe(S.master);
     });
 
-    test('a night that is over fades out slowly, and a pause quickly', () => {
-        const audio = make();
-        audio.setMode('headphones');
-        audio.silence({ held: false, over: true });
-        expect(lastTarget(masterOf().gain)).toEqual(['target', 0, ctx().currentTime + S.ahead, S.overFade]);
-        audio.silence({ held: false, over: false });
-        audio.silence({ held: true, over: false });
-        expect(lastTarget(masterOf().gain)[3]).toBe(S.fade);
-        expect(S.overFade).toBeGreaterThan(S.fade * 5);
-    });
-
-    test('a silent night is put to sleep, and a press wakes it', async () => {
+    test('a silent walk is put to sleep, and a press wakes it', async () => {
         const audio = make();
         audio.setMode('headphones');
         await settle();
         expect(ctx().state).toBe('running');
-        audio.silence({ held: true, over: false });
+        audio.silence(true);
         expect(record.suspended).toBe(0);
         expect(timers.list.filter((t) => !t.done)).toHaveLength(1);
         expect(timers.list[timers.list.length - 1].ms).toBe(S.sleepAfter * 1000);
@@ -243,10 +234,10 @@ describe('the three silences', () => {
         expect(record.suspended).toBe(1);
         expect(ctx().state).toBe('suspended');
         // Let go before it slept: it never does.
-        audio.silence({ held: false, over: false });
+        audio.silence(false);
         await settle();
-        audio.silence({ held: true, over: false });
-        audio.silence({ held: false, over: false });
+        audio.silence(true);
+        audio.silence(false);
         timers.runAll();
         expect(record.suspended).toBe(1);
         expect(audio.wake()).toBe(true);
@@ -271,7 +262,7 @@ describe('WITH HEADPHONES A SOUND IS WHERE IT IS', () => {
         const audio = make();
         audio.setMode('headphones');
         for (const at of [spot(12, 180), spot(30, -90), spot(2, 45, 1.6)]) {
-            const nodes = played(audio, K.cueOf('step', at, LISTENER, S, { rng: still }));
+            const nodes = played(audio, K.cueOf('snap', at, LISTENER, S, { rng: still }));
             const panners = kinds(nodes, 'panner3d');
             expect(panners).toHaveLength(1);
             expect(panners[0].panningModel).toBe('HRTF');
@@ -286,7 +277,7 @@ describe('WITH HEADPHONES A SOUND IS WHERE IT IS', () => {
         const audio = make();
         audio.setMode('headphones');
         played(audio, K.cueOf('knock', spot(40, -45, 1.4), LISTENER, S, { rng: still }));
-        played(audio, K.cueOf('stepNear', spot(2), LISTENER, S, { rng: still }));
+        played(audio, K.cueOf('creak', spot(2), LISTENER, S, { rng: still }));
         const panners = kinds(record.nodes, 'panner3d');
         expect(panners.length).toBeGreaterThanOrEqual(3);
         for (const panner of panners) expect(panner.rolloffFactor).toBe(0);
@@ -298,7 +289,7 @@ describe('WITH HEADPHONES A SOUND IS WHERE IT IS', () => {
     test('it reaches the figures\' part of the mix through its panner, and the echo before it', () => {
         const audio = make();
         audio.setMode('headphones');
-        const nodes = played(audio, K.cueOf('step', spot(20), LISTENER, S, { rng: still }));
+        const nodes = played(audio, K.cueOf('snap', spot(20), LISTENER, S, { rng: still }));
         const panner = kinds(nodes, 'panner3d')[0];
         const out = nodes[0];
         expect(reaches(out, panner)).toBe(true);
@@ -307,14 +298,14 @@ describe('WITH HEADPHONES A SOUND IS WHERE IT IS', () => {
         const convolver = record.nodes.find((n) => n.kind === 'convolver');
         const send = nodes.find((n) => n.kind === 'gain' && n !== out && reaches(n, convolver));
         expect(send).toBeDefined();
-        expect(send.gain.value).toBeCloseTo(K.cueOf('step', spot(20), LISTENER, S, { rng: still }).wet, 12);
+        expect(send.gain.value).toBeCloseTo(K.cueOf('snap', spot(20), LISTENER, S, { rng: still }).wet, 12);
         expect(reaches(panner, convolver)).toBe(false);
     });
 
     test('a voice with no place is not placed at all', () => {
         const audio = make();
         audio.setMode('headphones');
-        const nodes = played(audio, K.cueOf('tick', null, LISTENER, S, { rng: still }));
+        const nodes = played(audio, K.cueOf('click', null, LISTENER, S, { rng: still }));
         expect(kinds(nodes, 'panner3d')).toHaveLength(0);
         expect(kinds(nodes, 'panner')).toHaveLength(0);
     });
@@ -378,7 +369,7 @@ describe('WITH HEADPHONES A SOUND IS WHERE IT IS', () => {
         const axes = K.listenerAxes(90 * DEG, 0);
         expect(calls[calls.length - 1]).toEqual(['orientation', ...axes.forward, ...axes.up]);
         const at = spot(9, 135);
-        const nodes = played(audio, K.cueOf('step', at, LISTENER, S, { rng: still }));
+        const nodes = played(audio, K.cueOf('snap', at, LISTENER, S, { rng: still }));
         expect(kinds(nodes, 'panner3d')[0].at).toEqual(at);
     });
 
@@ -401,12 +392,12 @@ describe('ON SPEAKERS A SOUND IS TO ONE SIDE', () => {
     test('a voice with a place is panned left or right of the view, and nothing is placed', () => {
         const audio = make();
         audio.setMode('speakers');
-        const right = K.cueOf('step', spot(12, 90), LISTENER, S, { rng: still });
+        const right = K.cueOf('snap', spot(12, 90), LISTENER, S, { rng: still });
         const nodes = played(audio, right);
         expect(kinds(nodes, 'panner3d')).toHaveLength(0);
         expect(kinds(nodes, 'panner')).toHaveLength(1);
         expect(kinds(nodes, 'panner')[0].pan.value).toBeCloseTo(S.pan.width, 9);
-        const left = played(audio, K.cueOf('step', spot(12, -90), LISTENER, S, { rng: still }));
+        const left = played(audio, K.cueOf('snap', spot(12, -90), LISTENER, S, { rng: still }));
         expect(kinds(left, 'panner')[0].pan.value).toBeCloseTo(-S.pan.width, 9);
         expect(kinds(record.nodes, 'panner3d')).toHaveLength(0);
         expect(audio.state().placed).toBe(0);
@@ -415,7 +406,7 @@ describe('ON SPEAKERS A SOUND IS TO ONE SIDE', () => {
     test('a voice dead ahead or dead behind needs no panner', () => {
         const audio = make();
         audio.setMode('speakers');
-        const nodes = played(audio, K.cueOf('step', spot(12, 0), LISTENER, S, { rng: still }));
+        const nodes = played(audio, K.cueOf('snap', spot(12, 0), LISTENER, S, { rng: still }));
         expect(kinds(nodes, 'panner')).toHaveLength(0);
     });
 });
@@ -539,7 +530,7 @@ describe('the graph', () => {
     test('a far voice goes through the air\'s lowpass, at the pitch the ear worked out', () => {
         const audio = make();
         audio.setMode('speakers');
-        const cue = K.cueOf('step', spot(30), LISTENER, S, { rng: still });
+        const cue = K.cueOf('snap', spot(30), LISTENER, S, { rng: still });
         const nodes = played(audio, cue);
         const air = kinds(nodes, 'filter').find((f) => f.type === 'lowpass' && f.frequency.value === cue.muffle);
         expect(air).toBeDefined();
@@ -550,7 +541,7 @@ describe('the graph', () => {
     test('A CRY IS PLAYED AS IT WAS MADE: its own samples, handed over once, at the pitch and the loudness asked for', () => {
         const samples = Float32Array.from([0, 0.5, -0.5, 0]);
         const asked = [];
-        const spec = { bus: 'figures', ref: 5, wet: 0, gap: 0, vary: { pitch: 0, level: 0 }, layers: [{ cry: 'moan', gain: 0.03, at: 0.2, attack: 0.002, hold: 1, decay: 0.01 }] };
+        const spec = { bus: 'figures', ref: 5, wet: 0, vary: { pitch: 0, level: 0 }, layers: [{ cry: 'moan', gain: 0.03, at: 0.2, attack: 0.002, hold: 1, decay: 0.01 }] };
         const mine = { ...S, voices: { ...S.voices, moan: spec }, cries: { rate: 24000, next: (name) => { asked.push(name); return samples; } } };
         const audio = createAudio(mine, { ear: EAR, fire: FIRE, win: () => win, nav: () => nav, rng: still, timers: handTimers() });
         audio.setMode('speakers');
@@ -601,7 +592,7 @@ describe('the graph', () => {
     test('each layer rises, falls and stops on the cue\'s own clock, late by its distance', () => {
         const audio = make();
         audio.setMode('speakers');
-        const cue = K.cueOf('knock', spot(34.3, 0, CONFIG.seat.eyeHeight), LISTENER, S, { rng: still });
+        const cue = K.cueOf('knock', spot(34.3, 0, EAR.y), LISTENER, S, { rng: still });
         const nodes = played(audio, cue);
         const t0 = ctx().currentTime + S.ahead + cue.delay;
         expect(cue.delay).toBeCloseTo(0.1, 6);
@@ -623,16 +614,16 @@ describe('the graph', () => {
     test('a step\'s pitch moves with the cue, so no two are the same step', () => {
         const audio = make();
         audio.setMode('speakers');
-        const cue = { ...K.cueOf('step', null, LISTENER, S, { rng: still }), rate: 1.1 };
+        const cue = { ...K.cueOf('snap', null, LISTENER, S, { rng: still }), rate: 1.1 };
         const nodes = played(audio, cue);
         const first = kinds(nodes, 'source')[0].to[0];
-        expect(first.frequency.calls[0][1]).toBeCloseTo(S.voices.step.layers[0].hz * 1.1, 9);
+        expect(first.frequency.calls[0][1]).toBeCloseTo(S.voices.snap.layers[0].hz * 1.1, 9);
     });
 
     test('when a voice has finished, everything made for it is let go', () => {
         const audio = make();
         audio.setMode('headphones');
-        const nodes = played(audio, K.cueOf('step', spot(9), LISTENER, S, { rng: still }));
+        const nodes = played(audio, K.cueOf('snap', spot(9), LISTENER, S, { rng: still }));
         expect(nodes.every((n) => !n.disconnected)).toBe(true);
         endAll(record);
         expect(nodes.every((n) => n.disconnected)).toBe(true);
@@ -643,7 +634,7 @@ describe('the graph', () => {
     test('nothing piles up: past the cap a voice is dropped, and room comes back as voices end', () => {
         const audio = make();
         audio.setMode('speakers');
-        const cues = Array.from({ length: S.cap + 5 }, () => K.cueOf('tick', null, LISTENER, S, { rng: still }));
+        const cues = Array.from({ length: S.cap + 5 }, () => K.cueOf('click', null, LISTENER, S, { rng: still }));
         expect(audio.play(cues)).toBe(S.cap);
         expect(audio.state()).toMatchObject({ live: S.cap, played: S.cap, dropped: 5 });
         ctx().currentTime += 5;
@@ -667,7 +658,7 @@ describe('the graph', () => {
     test('a cue for no voice, or no cue at all, is passed over', () => {
         const audio = make();
         audio.setMode('speakers');
-        expect(audio.play([null, { voice: 'yodel', gain: 1 }, K.cueOf('tick', null, LISTENER, S)])).toBe(1);
+        expect(audio.play([null, { voice: 'yodel', gain: 1 }, K.cueOf('click', null, LISTENER, S)])).toBe(1);
         expect(audio.play([])).toBe(0);
         expect(audio.play(null)).toBe(0);
     });
@@ -703,9 +694,7 @@ describe('the bed', () => {
         expect(lastTarget(wind.gain)[1]).toBe(0);
     });
 
-    // PRD 4.7: "every sound stops at once". The bed's own pace is a slow
-    // swell, which is a fire dying away, not a silence falling.
-    test('THE MOMENT A NIGHT IS LOST THE BED STOPS AT ONCE: the same silence, got to in a blink and not at the bed\'s own slow pace', () => {
+    test('ASKED TO, THE BED STOPS AT ONCE, as a video ends: the same silence, got to in a blink and not at the bed\'s own slow pace', () => {
         const audio = make();
         audio.setMode('headphones');
         const fireFilters = kinds(record.nodes, 'filter').filter((f) => S.bed.fire.bands.some((band) => band.hz === f.frequency.value && band.type === f.type));
@@ -732,7 +721,7 @@ describe('the bed', () => {
         const sent = fire.gain.calls.length;
         audio.bed({ fuel: 0.8, wind: 0.5, off: true, sudden: true });
         expect(fire.gain.calls.length).toBe(sent);
-        // And the next night's fire comes up at its own pace again.
+        // And the next fire comes up at its own pace again.
         audio.bed({ fuel: 0.8, wind: 0.5 });
         expect(lastTarget(fire.gain)[1]).toBeCloseTo(K.bedOf({ fuel: 0.8 }, S.bed).fire, 12);
         expect(lastTarget(fire.gain)[3]).toBe(S.bed.swell);
@@ -773,7 +762,7 @@ describe('the bed', () => {
         expect(audio.isOn()).toBe(true);
     });
 
-    test('THE GUSTS ARE THE NIGHT\'S: the wind blows as hard as it is told to, and is followed closely', () => {
+    test('THE GUSTS ARE THE WEATHER\'S: the wind blows as hard as it is told to, and is followed closely', () => {
         const audio = make();
         audio.setMode('speakers');
         const { floor } = S.bed.wind;
@@ -781,7 +770,7 @@ describe('the bed', () => {
         // It is in series with the wind, and after it.
         const winds = kinds(record.nodes, 'filter').filter((f) => S.bed.wind.bands.some((band) => band.hz === f.frequency.value) && f.type === 'bandpass');
         expect(fedBy(winds).to).toContain(gust);
-        // In a lull it keeps its floor, however long the night goes on:
+        // In a lull it keeps its floor, however long the walk goes on:
         // nothing here gets up by itself.
         audio.bed({ fuel: 1, wind: 1 });
         ctx().currentTime += 60;
@@ -799,7 +788,7 @@ describe('the bed', () => {
         expect(lastTarget(gust.gain)[1]).toBe(floor);
     });
 
-    test('THE RAIN is its own part of the bed, silent until it falls, and stops for the board and for a night that is lost', () => {
+    test('THE RAIN is its own part of the bed, silent until it falls, and stops for the board and at the end of a video', () => {
         const audio = make();
         audio.setMode('speakers');
         const rain = fedBy(kinds(record.nodes, 'filter').filter((f) => f.type === 'bandpass' && S.bed.rain.bands.some((band) => band.hz === f.frequency.value)));
@@ -846,19 +835,19 @@ describe('putting it away', () => {
     test('dispose closes the context and leaves every call safe', async () => {
         const audio = make();
         audio.setMode('headphones');
-        audio.silence({ held: true, over: false });
+        audio.silence(true);
         audio.dispose();
         await settle();
         expect(record.closed).toBe(1);
         expect(timers.list.every((t) => t.done)).toBe(true);
-        expect(audio.play([K.cueOf('tick', null, LISTENER, S)])).toBe(0);
+        expect(audio.play([K.cueOf('click', null, LISTENER, S)])).toBe(0);
         expect(audio.listen(1, 0)).toBe(false);
         expect(audio.state().built).toBe(false);
         expect(() => audio.dispose()).not.toThrow();
     });
 });
 
-describe('THE NIGHT, TAPED (`tape`, for the share\'s video, 2026-12-21)', () => {
+describe('THE WALK, TAPED (`tape`, for the share\'s video, 2026-12-21)', () => {
     /** A browser that can hand a stream of the sound to a recorder. */
     const withTape = () => {
         record.Ctx.prototype.createMediaStreamDestination = function tapeOut() {
@@ -878,11 +867,11 @@ describe('THE NIGHT, TAPED (`tape`, for the share\'s video, 2026-12-21)', () => 
         const audio = make();
         audio.setMode('headphones');
         expect(tapeOf()).toBeUndefined();
-        expect(audio.isTaping()).toBe(false);
+        expect(audio.state().taping).toBe(false);
         const stream = audio.tape(true);
         expect(stream).toBe(tapeOf().stream);
         expect(stream.getAudioTracks()).toHaveLength(1);
-        expect(audio.isTaping()).toBe(true);
+        expect(audio.state().taping).toBe(true);
         expect(audio.state().taping).toBe(true);
         const limiter = record.nodes.find((n) => n.kind === 'compressor');
         expect(limiter.to).toContain(tapOf());
@@ -897,31 +886,9 @@ describe('THE NIGHT, TAPED (`tape`, for the share\'s video, 2026-12-21)', () => 
         // Stopped, and made once however often it is asked for.
         expect(audio.tape(false)).toBeNull();
         expect(lastTarget(tapOf().gain)[1]).toBe(0);
-        expect(audio.isTaping()).toBe(false);
+        expect(audio.state().taping).toBe(false);
         audio.tape(true);
         expect(record.nodes.filter((n) => n.kind === 'tape')).toHaveLength(1);
-    });
-
-    test('A NIGHT THAT IS OVER IS HEARD AGAIN WHILE IT IS TAPED, by a visitor with sound on, and is silent again after', () => {
-        withTape();
-        const audio = make();
-        audio.setMode('speakers');
-        audio.silence({ held: false, over: true });
-        expect(audio.state().level).toBe(0);
-        expect(audio.play([K.cueOf('shriek', null, LISTENER, S)])).toBe(0);
-        audio.tape(true);
-        expect(audio.state().level).toBe(S.master);
-        expect(lastTarget(masterOf().gain)[1]).toBe(S.master);
-        expect(audio.play([K.cueOf('shriek', null, LISTENER, S)])).toBe(1);
-        expect(audio.hears()).toBe(true);
-        audio.tape(false);
-        expect(audio.state().level).toBe(0);
-        expect(lastTarget(masterOf().gain)[1]).toBe(0);
-        expect(audio.play([K.cueOf('shriek', null, LISTENER, S)])).toBe(0);
-        // A page that is put away is silent, taped or not.
-        audio.tape(true);
-        audio.silence({ held: true, over: true });
-        expect(audio.state().level).toBe(0);
     });
 
     test('A VISITOR WHO CHOSE NO SOUND GETS A VIDEO WITH SOUND IN IT AND A SILENT DEVICE: the context is first made for the tape, and the master never leaves nothing', async () => {
@@ -940,7 +907,7 @@ describe('THE NIGHT, TAPED (`tape`, for the share\'s video, 2026-12-21)', () => 
         expect(ctx().state).toBe('running');
         // Something asked for is played, to the tape and to nobody's ears.
         expect(audio.state().level).toBe(0);
-        expect(audio.play([K.cueOf('shriek', null, LISTENER, S)])).toBe(1);
+        expect(audio.play([K.cueOf('breath', null, LISTENER, S)])).toBe(1);
         expect(masterOf().gain.value).toBe(0);
         for (const call of masterOf().gain.calls) expect(call[1]).toBe(0);
         expect(lastTarget(tapOf().gain)[1]).toBe(S.master);
@@ -952,7 +919,7 @@ describe('THE NIGHT, TAPED (`tape`, for the share\'s video, 2026-12-21)', () => 
         // And put to sleep once it is not.
         audio.tape(false);
         expect(audio.hears()).toBe(false);
-        expect(audio.play([K.cueOf('shriek', null, LISTENER, S)])).toBe(0);
+        expect(audio.play([K.cueOf('breath', null, LISTENER, S)])).toBe(0);
         timers.runAll();
         await settle();
         expect(record.suspended).toBe(1);
@@ -963,14 +930,14 @@ describe('THE NIGHT, TAPED (`tape`, for the share\'s video, 2026-12-21)', () => 
         const plain = make();
         plain.setMode('headphones');
         expect(plain.tape(true)).toBeNull();
-        expect(plain.isTaping()).toBe(false);
+        expect(plain.state().taping).toBe(false);
         expect(plain.tape(false)).toBeNull();
         // One that throws making it.
         record.Ctx.prototype.createMediaStreamDestination = () => { throw new Error('refused'); };
         const refused = make();
         refused.setMode('speakers');
         expect(refused.tape(true)).toBeNull();
-        expect(refused.isTaping()).toBe(false);
+        expect(refused.state().taping).toBe(false);
         // No Web Audio.
         win = {};
         const none = make();
@@ -986,7 +953,7 @@ describe('THE NIGHT, TAPED (`tape`, for the share\'s video, 2026-12-21)', () => 
         audio.setMode('speakers');
         audio.tape(true);
         audio.dispose();
-        expect(audio.isTaping()).toBe(false);
+        expect(audio.state().taping).toBe(false);
         expect(audio.tape(false)).toBeNull();
     });
 });
@@ -1015,7 +982,7 @@ describe('THE SCORE, PLAYED (`score`, config `sound.score`, 2026-12-23)', () => 
     };
     const limiterOf = () => record.nodes.find((n) => n.kind === 'compressor');
 
-    test('IT IS BUILT WITH THE REST AND IS SILENT: every tone running, each part at nothing until a night says', () => {
+    test('IT IS BUILT WITH THE REST AND IS SILENT: every tone running, each part at nothing until the walk says', () => {
         const audio = make();
         audio.setMode('headphones');
         const P = parts();
@@ -1057,7 +1024,7 @@ describe('THE SCORE, PLAYED (`score`, config `sound.score`, 2026-12-23)', () => 
         // Nothing else is on that bus: not the fire, and no voice.
         const fed = record.nodes.filter((n) => n.to.includes(P.whine.to[0]));
         expect(fed.sort()).toEqual([P.whine, P.drone].sort());
-        audio.play([K.cueOf('step', spot(5), LISTENER, S), K.cueOf('heart', null, LISTENER, S)]);
+        audio.play([K.cueOf('snap', spot(5), LISTENER, S), K.cueOf('heart', null, LISTENER, S)]);
         expect(record.nodes.filter((n) => n.to.includes(P.whine.to[0]))).toHaveLength(2);
         // No tone of it passes through a place in the world, in headphones
         // or out of them, and none goes to the echo.
@@ -1146,8 +1113,8 @@ describe('THE SCORE, PLAYED (`score`, config `sound.score`, 2026-12-23)', () => 
         const P = parts();
         audio.score({ dread: 0.9, depth: 0.5 });
         expect(lastTarget(P.whine.gain)[3]).toBe(SC.whine.swell);
-        audio.score({ dread: 0.9 * SC.dread.held, depth: 0.5 });
-        expect(lastTarget(P.whine.gain)[1]).toBeCloseTo(K.scoreOf({ dread: 0.9 * SC.dread.held }, SC).whine, 12);
+        audio.score({ dread: 0.3, depth: 0.5 });
+        expect(lastTarget(P.whine.gain)[1]).toBeCloseTo(K.scoreOf({ dread: 0.3 }, SC).whine, 12);
         expect(lastTarget(P.whine.gain)[3]).toBe(SC.whine.ease);
         audio.score({ dread: 0.9, depth: 0.5 });
         expect(lastTarget(P.whine.gain)[3]).toBe(SC.whine.swell);
@@ -1155,12 +1122,12 @@ describe('THE SCORE, PLAYED (`score`, config `sound.score`, 2026-12-23)', () => 
         expect(lastTarget(P.tones[0].frequency)[3]).toBe(SC.whine.bend);
     });
 
-    test('A SILENCE TAKES IT, OFF IS NONE OF IT, and with one of them in a visitor\'s face it stops as the bed does: at once', () => {
+    test('OFF IS NONE OF IT, at its own pace, and asked to it stops as the bed does: at once', () => {
         const audio = make();
         audio.setMode('headphones');
         const P = parts();
         audio.score({ dread: 0.8, depth: 0.6 });
-        audio.score({ dread: 0.8, depth: 0.6, heard: 0 });
+        audio.score({ dread: 0.8, depth: 0.6, off: true });
         expect(lastTarget(P.whine.gain)[1]).toBe(0);
         expect(lastTarget(P.drone.gain)[1]).toBe(0);
         // At its own pace: a hush, not a cut.
@@ -1191,34 +1158,12 @@ describe('THE SCORE, PLAYED (`score`, config `sound.score`, 2026-12-23)', () => 
         const want = K.scoreOf({ dread: 0.7, depth: 0.4 }, SC);
         expect(lastTarget(P.whine.gain)[1]).toBeCloseTo(want.whine, 12);
         expect(lastTarget(P.drone.gain)[1]).toBeCloseTo(want.drone, 12);
-        // The three silences are the master's, so a paused night and a
+        // The silences are the master's, so a paused walk and a
         // muted one are silent without it being told.
-        audio.silence({ held: true, over: false });
+        audio.silence(true);
         expect(lastTarget(masterOf().gain)[1]).toBe(0);
         audio.setMode('none');
         expect(lastTarget(masterOf().gain)[1]).toBe(0);
-    });
-
-    test('IT IS ON THE TAPE: a video of the night has the score in it, whatever the speakers are doing', () => {
-        record.Ctx.prototype.createMediaStreamDestination = function tapeOut() {
-            return this.node('tape', { stream: { getAudioTracks: () => [{ kind: 'audio' }] } });
-        };
-        try {
-            // A visitor who chose no sound: the tape is the first context.
-            const audio = make();
-            const stream = audio.tape(true);
-            expect(stream).not.toBeNull();
-            const P = parts();
-            const out = record.nodes.find((n) => n.kind === 'tape');
-            for (const osc of [...P.tones, ...P.lows]) expect(reaches(osc, out)).toBe(true);
-            audio.score({ dread: 1, depth: 1 });
-            expect(lastTarget(P.whine.gain)[1]).toBeCloseTo(SC.whine.level, 12);
-            // And their speakers have none of it.
-            expect(lastTarget(masterOf().gain)[1]).toBe(0);
-            audio.tape(false);
-        } finally {
-            delete record.Ctx.prototype.createMediaStreamDestination;
-        }
     });
 
     test('a browser with no stereo panner still has all of it, down the middle, and one put away has none', () => {

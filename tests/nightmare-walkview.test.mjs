@@ -5,6 +5,7 @@
  * the page, the lanterns, the trees that can be seen, and what a phone is
  * asked to draw. The rules are in tests/nightmare-walk.
  */
+import { readFile } from 'node:fs/promises';
 import { loadRealThree } from './helpers/real-three.mjs';
 
 const THREE = await loadRealThree();
@@ -21,8 +22,6 @@ const { createWalkView } = await import('../www/nightmare/js/walkview.js');
 const { createTreeCull } = await import('../www/nightmare/js/walktrees.js');
 const { createFingers } = await import('../www/nightmare/js/fingers.js');
 const { createWalkAir } = await import('../www/nightmare/js/walkair.js');
-const { createStormView } = await import('../www/nightmare/js/stormview.js');
-const { NIGHTMARE_LIGHTNING } = await import('../www/nightmare/js/config.js');
 const { createMaker } = await import('../www/nightmare/js/walkmaker.js');
 const F = await import('../www/nightmare/js/walkfigures.js');
 const { FACE, SIZE } = await import('../www/nightmare/js/stride.js');
@@ -466,7 +465,8 @@ describe('what is drawn', () => {
 
     test('A LANTERN HANGS FROM ITS POST, and no part of one is in the air (Steve, 2026-12-27: "the rope/chain doesn\'t reach/touch the lantern ring, so it looks like the lanterns are just floating")', () => {
         const scene = new THREE.Scene();
-        const { geometry } = viewIn(scene).lanterns.list[0].post;
+        // (All of what is iron: it is the one part that throws a shadow.)
+        const { geometry } = viewIn(scene).lanterns.list[0].group.children.find((one) => one.castShadow);
         const p = geometry.attributes.position.array;
         const corner = (i) => [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]];
         const near = 0.006;
@@ -506,9 +506,9 @@ describe('what is drawn', () => {
         const walk = K.createWalk(woods, C, { from: 3 });
         const lamps = view.show(walk, 1, { still: true });
         expect(view.lanterns.list.map((one) => one.glow.visible)).toEqual([true, true, true, true, false]);
-        expect(lamps).toHaveLength(C.brand.most);
+        expect(lamps).toHaveLength(C.lamps.most);
         const near = [...walk.lanterns.slice(0, 3)].sort((a, b) => flat(a, walk.me) - flat(b, walk.me));
-        expect(lamps.map(({ x, z }) => ({ x, z }))).toEqual(near.slice(0, C.brand.most).map(({ x, z }) => ({ x, z })));
+        expect(lamps.map(({ x, z }) => ({ x, z }))).toEqual(near.slice(0, C.lamps.most).map(({ x, z }) => ({ x, z })));
         const last = K.createWalk(woods, C, { from: 5 });
         expect(view.show(last, 1)).toEqual([]);
         expect(view.lanterns.list.some((one) => one.glow.visible)).toBe(false);
@@ -524,7 +524,7 @@ describe('only the trees that can be seen', () => {
     test('NOT ONE IS MISSING from the picture, whichever way they look, and those behind are not drawn', () => {
         const { built, view } = scene();
         const all = view.trees.map((mesh) => ({ mesh, trunks: mesh.userData.trunks, was: mesh.instanceMatrix.array.slice() }));
-        const cull = createTreeCull(view, { fog: C.night.fog });
+        const cull = createTreeCull(view, C.night.fog);
         const { camera } = built;
         const total = all.reduce((sum, { trunks }) => sum + trunks.length, 0);
         let missing = 0;
@@ -555,7 +555,7 @@ describe('only the trees that can be seen', () => {
 
     test('SEEN FROM A TREE, it is the visitor\'s beam that casts them, wherever that is (`bearer`)', () => {
         const { built, view } = scene();
-        const cull = createTreeCull(view, { fog: C.night.fog });
+        const cull = createTreeCull(view, C.night.fog);
         const facing = { yaw: 4, pitch: 0 };
         const own = cull.update(spots[1], facing, built.camera);
         expect(cull.update(spots[1], facing, built.camera, { ...spots[1], yaw: 4 })).toEqual(own);
@@ -569,7 +569,7 @@ describe('only the trees that can be seen', () => {
 
     test('and only those in the beam are asked for a shadow', () => {
         const { built, view } = scene();
-        const cull = createTreeCull(view, { fog: C.night.fog });
+        const cull = createTreeCull(view, C.night.fog);
         const { drawn, lit } = cull.update(spots[1], { yaw: 4, pitch: 0 }, built.camera);
         expect(lit).toBeGreaterThan(0);
         // (There are so few in the fog that most of them are in the beam.)
@@ -589,17 +589,16 @@ describe('only the trees that can be seen', () => {
     });
 });
 
-test('A PHONE CAN DRAW IT, with two of them close, or all three at their heels: 60 draws and 100,000 triangles, as the game has, OUT IN THE FOG AND IN THE CABIN', () => {
+test('A PHONE CAN DRAW IT, with two of them close, or all three at their heels: 60 draws and 100,000 triangles, OUT IN THE FOG AND IN THE CABIN', () => {
     const built = buildScene(C, { aspect: 9 / 19.5, mobile: true });
     const woodsView = createWoodsView(built.scene, C, woods, { mobile: true });
     const fire = createFireView(built.scene, C);
     const embers = createEmberView(built.scene, C, { mobile: true });
     const cabinView = createCabinView(built.scene, C);
     const view = viewIn(built.scene);
-    const cull = createTreeCull(woodsView, { mobile: true, fog: C.night.fog });
+    const cull = createTreeCull(woodsView, C.night.fog);
     const fingers = createFingers(built.torch, W.hand);
     const weather = createWalkAir(built.scene, C, W, { mobile: true });
-    const storm = createStormView(built.scene, built.camera, C, NIGHTMARE_LIGHTNING);
     const passes = (o) => (Array.isArray(o.material) ? o.geometry.groups.length : 1);
     const triangles = (o) => {
         if (!o.isMesh) return 0;
@@ -653,20 +652,13 @@ test('A PHONE CAN DRAW IT, with two of them close, or all three at their heels: 
         Object.assign(walk.sky, sky);
         const eye = { x: walk.me.x, y: W.eye, z: walk.me.z };
         weather.update(walk, { eye });
-        // (It is raining, so there is no moon and no stars, and that is what
-        // the rain is drawn with.)
-        built.setCloud(walk.sky.cloud);
         // (As walkplay.js has it: the fire is not drawn from where the cabin is
         // not.)
         const near = cabinView.update(eye, { open: door, shimmer: 1 });
         fire.group.visible = near;
         embers.points.visible = near;
-        // (A stroke, where there is one, which is only the fog gone white.)
-        storm.reset();
-        if (sky.flash) storm.hold(C.lightning.attackSeconds, { bearing: walk.me.yaw, side: 1 });
-        storm.sync(0);
-        // (There is no sky for there to be a bolt in. walkplay.js puts it out.)
-        if (storm.bolt) storm.bolt.visible = false;
+        // (A stroke is only the fog gone white: it is a light, and no draw.)
+        built.setFlash(sky.flash || 0, walk.me.yaw);
         aimCamera(camera, walk.me.yaw, 0);
         camera.position.set(walk.me.x, W.eye, walk.me.z);
         cull.update(walk.me, walk.me, camera);
@@ -701,3 +693,18 @@ test('A PHONE CAN DRAW IT, with two of them close, or all three at their heels: 
     expect(worst.draws).toBeLessThanOrEqual(60);
     expect(worst.triangles).toBeLessThanOrEqual(100000);
 }, 60000);
+
+test('EVERY VIEW THE PAGE MAKES IS COUNTED ABOVE: one that main.js or walkplay.js builds and this does not is a cost nobody sees', async () => {
+    const read = (name) => readFile(new URL(name, import.meta.url), 'utf8');
+    const made = new Set();
+    for (const name of ['main', 'walkplay']) for (const [, one] of (await read(`../www/nightmare/js/${name}.js`)).matchAll(/= (create(?:\w+View|WalkAir|Fingers|TreeCull))\(/g)) made.add(one);
+    expect([...made].sort()).toEqual([
+        'createCabinView', 'createEmberView', 'createFingers', 'createFireView', 'createStormView', 'createTreeCull', 'createWalkAir', 'createWalkView', 'createWoodsView'
+    ]);
+    // (The storm is a light and a level, and draws nothing: it is given no
+    // scene to put anything in.)
+    expect(await read('../www/nightmare/js/main.js')).toContain('createStormView(rules, NIGHTMARE_LIGHTNING,');
+    const mine = (await read('./nightmare-walkview.test.mjs')).split("test('A PHONE CAN DRAW IT")[1].split("\ntest('EVERY VIEW")[0];
+    for (const one of made) if (!['createStormView', 'createWalkView'].includes(one)) expect(`${one} ${mine.includes(`${one}(`)}`).toBe(`${one} true`);
+    expect(mine).toContain('viewIn(built.scene)');
+});

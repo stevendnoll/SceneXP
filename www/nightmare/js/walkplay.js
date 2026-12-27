@@ -4,9 +4,7 @@
  * heard and written while walk.js decides what happens and walkview.js draws
  * it. See walk.js for what it is and why.
  *
- * THIS IS THE GAME (Steve, 2026-12-24: "we're good to replace the preview
- * camp fire game with the new walk game play"). main.js builds the camp and
- * hands it the whole frame. The settings and how to play are the page's own
+ * main.js builds the woods and hands it the whole frame. The settings and how to play are the page's own
  * cards, opened from this one's and closed back to it (`side`, `back`).
  *
  * THE FIRST CARD IS NOT ONE (2026-12-25). It is black, with a button that
@@ -19,7 +17,7 @@
  * with the mouse in the game's hands, Escape is how anybody gets to another
  * tab, so that is where most of them will leave from.
  *
- * THREE WAYS IN, as the game has. The mouse looks, W, A, S and D walk, and
+ * THREE WAYS IN. The mouse looks, W, A, S and D walk, and
  * the left button lights the lantern. The keys alone will do: the arrows
  * look and Space lights it. On a phone a drag looks round, or a thumb held on a side of the
  * picture, and one button walks, which at the lantern is the one that
@@ -44,7 +42,7 @@
  */
 
 import { createWalk, stepWalk, stepAfter, walkRules, gapOf, asideOf, reachesIn, nearestOf, dreadOf, lookAway, isTitle, isRun, tripOf, firstTrip, WALK } from './walk.min.js';
-import { bearingOf, pointAt } from './woods.min.js';
+import { pointAt } from './woods.min.js';
 import { createWalkView } from './walkview.min.js';
 import { createWalkAir } from './walkair.min.js';
 import { createTreeCull } from './walktrees.min.js';
@@ -52,7 +50,7 @@ import { OWN, MURMURS, createAnswer, createPick } from './walkvoices.min.js';
 import { cueOf, earOf, heartOf, nextPop } from './sound.min.js';
 import { keyBelongsElsewhere } from './look.min.js';
 import { screenSpot, fovFor, zoomedFov, aimCamera } from './stage.min.js';
-import { beamOnto } from './finale.min.js';
+import { beamOnto } from './light.min.js';
 import { createTape } from './tape.min.js';
 import { createWalkShare } from './walkshare.min.js';
 import { heldAt } from './bodyview.min.js';
@@ -355,15 +353,13 @@ function createSlate(doc) {
  * having been let go, the page left, and somebody back on it.
  */
 export function installWalk({
-    doc, stage, woods, woodsView, fireView, emberView, cabinView = null, air, storm, audio, hud, look, rules, el, settings,
+    doc, stage, woods, woodsView, fireView, emberView, cabinView, storm, audio, hud, look, rules, el, settings,
     mobile = false, still = false, seed = 1, lit = 0, opening = true, trip: asked = null, side = () => {}, home = '/', signal, rng = Math.random
 }) {
     const W = WALK;
     const view = createWalkView(stage.scene, { mobile, W });
     const weather = createWalkAir(stage.scene, rules, W, { mobile });
-    const trees = createTreeCull(woodsView, { mobile, fog: rules.night.fog });
-    // (The camp's own dust and moths are not the walk's.)
-    for (const one of [air && air.group, air && air.leaves && air.leaves.mesh]) if (one) one.visible = false;
+    const trees = createTreeCull(woodsView, rules.night.fog);
     const eyes = createEyes();
     const fingers = createFingers(stage.torch, W.hand);
     if (signal) signal.addEventListener('abort', () => view.dispose());
@@ -857,7 +853,6 @@ export function installWalk({
         if (phase === 'card') begin(lit);
         else if (phase === 'paused' || phase === 'over') begin();
     });
-    for (const id of ['throw-btn', 'flare-btn']) if (el[id]) el[id].classList.add('hidden');
 
     function toggleSound() {
         audio.setMode(audio.isOn() ? 'none' : (mode === 'none' ? 'speakers' : mode));
@@ -911,7 +906,7 @@ export function installWalk({
         if (first) audio.setMode(mode);
         else audio.wake();
         phase = 'playing';
-        audio.silence({ held: false, over: false });
+        audio.silence(false);
         hud.setSound(audio.isOn());
         card.close();
         hud.show(true);
@@ -925,7 +920,7 @@ export function installWalk({
         look.reset();
         hud.show(false);
         prompt = '';
-        audio.silence({ held: true, over: false });
+        audio.silence(true);
         freeMouse();
         tape.settle();
         card.open(WORDS.paused, { watch: tape.best() ? WORDS.watch.close : '', sound: audio.isOn() ? mode : 'none' });
@@ -940,7 +935,7 @@ export function installWalk({
             if (chosen !== 'none') mode = chosen;
             hud.setSound(audio.isOn());
         }
-        audio.silence({ held: false, over: false });
+        audio.silence(false);
         card.close();
         hud.show(true);
         if (!mobile) look.lock();
@@ -952,7 +947,7 @@ export function installWalk({
     function hide() {
         const open = phase === 'playing' || (phase === 'paused' && card.isOpen());
         pause();
-        audio.silence({ held: true, over: false });
+        audio.silence(true);
         share.hide();
         if (!open || !lookAway(walk)) return;
         away = true;
@@ -991,7 +986,7 @@ export function installWalk({
     function returned() {
         clearTimeout(renaming);
         doc.title = named;
-        audio.silence({ held: phase === 'paused' && !away, over: false });
+        audio.silence(phase === 'paused' && !away);
         if (away) say('breath', from(walk.her.x, 1.5, walk.her.z), { level: over('breath') });
     }
     if (signal) signal.addEventListener('abort', () => clearTimeout(renaming));
@@ -1179,7 +1174,7 @@ export function installWalk({
             hud.setPrompt(prompt, { urgent: [WORDS.run, WORDS.behind, WORDS.turn, WORDS.turnTouch, WORDS.nudge.smile, WORDS.nudge.blind].includes(next) });
         }
         caption.left = Math.max(0, caption.left - delta);
-        hud.setCues({ glints: {}, caption: live() && caption.left > 0 && settings().cues ? caption.words : '' });
+        hud.setCaption(live() && caption.left > 0 && settings().cues ? caption.words : '');
         const { lantern, me } = walk;
         const shown = phase === 'playing' && Boolean(lantern && lantern.ready);
         const { camera } = stage;
@@ -1228,14 +1223,14 @@ export function installWalk({
     /** What is heard of a tape while a video is made of it (walkshare.js). */
     const heard = {
         start() {
-            audio.silence({ held: false, over: false });
+            audio.silence(false);
             const stream = audio.tape(true);
             return stream && stream.getAudioTracks ? stream.getAudioTracks() : [];
         },
         play(strip, after, to) {
             if (!strip) {
                 audio.bed({ fuel: W.fuel, wind: 0, gust: 0, rain: 0, hush: 1, drawn: 1, off: true, sudden: true });
-                audio.score({ dread: 0, depth: 0, heard: 1, off: true, sudden: true });
+                audio.score({ dread: 0, depth: 0, off: true, sudden: true });
                 return;
             }
             for (const one of strip.sounds) {
@@ -1248,7 +1243,7 @@ export function installWalk({
         stop() {
             audio.cut();
             audio.tape(false);
-            audio.silence({ held: phase === 'paused', over: false });
+            audio.silence(phase === 'paused');
         }
     };
 
@@ -1258,7 +1253,7 @@ export function installWalk({
         // (And where their video is played, that has a storm of its own.)
         const { gap, far, fire } = woodsSound(walk, look.state, phase === 'card' || share.isOpen());
         audio.score({
-            dread: phase === 'playing' ? dreadOf(walk) : 0, depth: depthOf(), heard: 1,
+            dread: phase === 'playing' ? dreadOf(walk) : 0, depth: depthOf(),
             off: phase !== 'playing' || black || !settings().score, sudden: caught || black
         });
         if (phase !== 'playing' || black || !audio.hears()) return;
@@ -1306,15 +1301,12 @@ export function installWalk({
      */
     function draw(world, { at, facing, delta = 0, sway: lean = null, bob = 0, cam = null, caught = null, before = facing, calm = still }) {
         const { me, torch, sky } = world;
-        const wind = { wind: sky.wind, gust: sky.gust, rain: 0, cloud: sky.cloud };
         const lamps = view.show(world, at, { still: calm, ...(cam ? { eye: cam } : {}) });
         const fuel = fuelOf(world);
-        const shimmer = fireView.update(at, fuel, { still: calm, gust: 0, drawn: 0 });
-        woodsView.blow(delta, wind, { still: calm });
-        stage.blowClouds(delta, wind.wind, { still: calm });
-        stage.setFire(fuel, { shimmer, dip: 0 });
-        stage.setBrands(lamps);
-        stage.setCloud(sky.cloud);
+        const shimmer = fireView.update(at, fuel, calm);
+        woodsView.blow(delta, sky, calm);
+        stage.setFire(fuel, shimmer);
+        stage.setLamps(lamps);
         stage.setFlash(sky.flash, sky.bearing);
         // (WHOSE HAND IT IS IN, AND THEN HOW IT LEANS. The other way about, the
         // lean was put straight again every frame, and from 12-24 to 12-25 no
@@ -1334,9 +1326,9 @@ export function installWalk({
         const way = cam || aim;
         // THE CABIN, and the fire in it only if there is any of it to be seen.
         // (What comes off the fire goes up the chimney.)
-        const house = cabinView ? cabinView.update(eyeAt, { open: world.opening ? 0 : world.door === undefined ? 1 : world.door, shimmer, from: me, fire: fuel / W.fuel }) : true;
+        const house = cabinView.update(eyeAt, { open: world.opening ? 0 : world.door === undefined ? 1 : world.door, shimmer, from: me, fire: fuel / W.fuel });
         fireView.group.visible = house;
-        if (house) emberView.update(at, delta, { fuel, gust: 0, drawn: 0, still: calm });
+        if (house) emberView.update(at, { fuel, still: calm });
         else emberView.points.visible = false;
         stage.setNightEye(cam ? { x: cam.x, y: cam.y + 0.15, z: cam.z, reach: cam.reach } : null);
         stage.setLens(cam ? cam.fov : null);
@@ -1346,11 +1338,7 @@ export function installWalk({
         stage.camera.position.set(eyeAt.x, eyeAt.y, eyeAt.z);
         trees.update(eyeAt, way, stage.camera, cam ? { x: me.x, z: me.z, yaw: facing.yaw } : null);
         // The sky is no nearer for having walked toward it.
-        for (const far of [stage.sky, stage.stars, stage.horizon && stage.horizon.group]) {
-            if (far) far.position.set(eyeAt.x, cam ? eyeAt.y : eye(), eyeAt.z);
-        }
-        // (NOR IS THERE A BOLT, in the fog: all of it goes white.)
-        if (storm.bolt) storm.bolt.visible = false;
+        stage.sky.position.set(eyeAt.x, cam ? eyeAt.y : eye(), eyeAt.z);
         return aim;
     }
     /** How far to each side the picture goes, in radians. */
@@ -1376,7 +1364,7 @@ export function installWalk({
             draw(ghost, { at: ghost.at + (caught || 0), facing, sway: ghost.torch.sway, bob: Math.min(1, ghost.me.pace / W.me.pace), cam, caught, calm: false });
             if (share.isBusy()) {
                 woodsSound(ghost, facing);
-                audio.score({ dread: ghost.dread, depth: ghost.depth, heard: 1, off: ghost.phase !== 'walking' || !settings().score, sudden: ghost.phase === 'caught' });
+                audio.score({ dread: ghost.dread, depth: ghost.depth, off: ghost.phase !== 'walking' || !settings().score, sudden: ghost.phase === 'caught' });
             }
             stage.draw(0);
         }
@@ -1398,7 +1386,6 @@ export function installWalk({
         }
         if (running) t += delta;
         look.update(delta);
-        look.takePresses();
         // The hand is a little behind the eye.
         const rate = delta > 0 ? Math.atan2(Math.sin(look.state.yaw - lastYaw), Math.cos(look.state.yaw - lastYaw)) / delta : 0;
         lastYaw = look.state.yaw;
@@ -1502,7 +1489,7 @@ export function installWalk({
             figures: Object.fromEntries(Object.values(walk.figures).map((one) => [one.who, one.mode])), tries, spent,
             progress: walk.lantern ? walk.lantern.progress : 1, torch: { on: walk.torch.on, share: walk.torch.share, sway: walk.torch.sway, cover: walk.torch.cover },
             hand: walk.hand ? walk.hand.fingers : null, said: [...said], lightning: walk.storm ? walk.storm.part : null, stutter: walk.stutter ? walk.stutter.count : null,
-            sky: Object.fromEntries(['wind', 'gust', 'leaves', 'mist', 'cloud', 'rain', 'falls', 'flash', 'struck'].map((key) => [key, walk.sky[key]])), prints: walk.prints ? walk.prints.list.length : 0, echoes: walk.echo.count,
+            sky: Object.fromEntries(['wind', 'gust', 'leaves', 'mist', 'rain', 'falls', 'flash', 'struck'].map((key) => [key, walk.sky[key]])), prints: walk.prints ? walk.prints.list.length : 0, echoes: walk.echo.count,
             opening: walk.opening ? walk.opening.part : null, away, visit: walk.visit, last: walk.last ? walk.last.part : null, end: walk.end ? walk.end.part : null, fire: fuelOf(walk), over: walk.over,
             prompt, caption: caption.left > 0 ? caption.words : '', card: card.isOpen(), triangles: view.triangles(), larger,
             trip: { hand: trip.hand, way: trip.way, due: walk.due.map(({ who, how }) => `${who} ${how}`) }, feint: Boolean(walk.feint), shapes: walk.shapes.count,

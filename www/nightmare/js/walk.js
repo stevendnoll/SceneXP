@@ -9,7 +9,7 @@
  * With one lantern and one figure he said "Now that is what I call creepy!",
  * and this is the whole of it. IT IS THE GAME NOW ("we're good to replace the
  * preview camp fire game with the new walk game play"), and the one before it
- * is at `?seated` on a local address (qa.js).
+ * was taken out on 2026-12-27.
  *
  * IT BEGINS WITH HER, out among the trees, and with no walking first
  * (opening.js, 2026-12-25). THAT WAS A BAD DREAM, AND THEY WAKE IN A CABIN
@@ -103,7 +103,7 @@ export function createWalk(woods, C, { seed = 1, W = WALK, from = 0, opening = f
     }
     const walk = {
         C, W, woods, trip, seed, ready, close, random: seeded(seed + from * 101),
-        solids: [...(woods.props || []), ...lanterns.map(({ x, z }) => ({ x, z, radius: W.lantern.body }))],
+        solids: lanterns.map(({ x, z }) => ({ x, z, radius: W.lantern.body })),
         phase: 'walking', by: null, leg: from, time: 0, legTime: from ? 10 : 0, me, legFrom: { x: me.x, z: me.z },
         torch: { on: true, share: 1, sway: null, flick: 1, cover: 0 },
         lanterns, lantern: lanterns[from] || null, goal,

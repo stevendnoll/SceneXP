@@ -1,8 +1,7 @@
 // © 2026 Continuum Commerce LLC. MIT licensed.
 /**
  * fingers.js - her hand over the flashlight, drawn (2026-12-25). follow.js
- * says when, and how far it has got (`cover`, 0 to 1). (The visitor's own
- * hand is handview.js.)
+ * says when, and how far it has got (`cover`, 0 to 1).
  *
  * NOTHING IS PAINTED ON THE TREES. There are five fingers in front of the
  * lamp, and the lamp throws their shadows as it throws everybody's. That is

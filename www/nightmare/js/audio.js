@@ -8,9 +8,9 @@
  * one echo for everything, a limiter, and a context that sleeps when
  * silent. What is new is where a sound is.
  *
- * NO AUDIO FILES, EVER (PRD 8.1). Every voice is noise through filters (or
- * a tone), shaped by the layer lists in config `sound.voices`. So nothing
- * is downloaded, nothing can fail to load half way through a night, and
+ * NO AUDIO FILES, EVER (PRD 8.1). Every voice is noise through filters, or a
+ * cry made here (voicebox.js), shaped by the layer lists in `sound.voices`. So
+ * nothing is downloaded, nothing can fail to load half way through a walk, and
  * the page's security policy needs no media-src.
  *
  * SILENT UNTIL THE VISITOR CHOOSES (PRD 8.2). No AudioContext exists until
@@ -21,7 +21,7 @@
  * THREE WAYS TO LISTEN (`setMode`).
  *
  *   HEADPHONES  A voice with a place goes through a PannerNode set to HRTF,
- *               at that place in the world, and the context's listener is
+ *               at that place from the ear, and the context's listener is
  *               turned to the view (`listen`). So a step behind the visitor
  *               is behind them, and it stays where it is as they turn
  *               toward it: turning the head is how a listener tells front
@@ -34,23 +34,21 @@
  *               of the view, as the Titans' does.
  *   NONE        No context is made.
  *
- * THE FIRE IS PLACED TOO. Its roar is not in the visitor's head but a
- * meter and a half in front of the seat, so with headphones it is behind
- * them when they look behind. It is the one sound that is always there,
- * and it tells the visitor which way they are facing with their eyes shut.
+ * THE FIRE IS PLACED TOO (`moveFire`). Its roar is not in the visitor's head
+ * but in the cabin, and it tells them the way home with their eyes shut.
  *
  * ON AN iPHONE plain Web Audio is muted by the ring switch. A visitor who
  * has chosen to listen has asked for it, so where Safari offers
  * navigator.audioSession it is set to playback, through the switch.
  *
- * ASLEEP WHEN SILENT. A muted, paused or finished night fades out and then
+ * ASLEEP WHEN SILENT. A muted or paused walk fades out and then
  * suspends the context, so it costs no battery.
  *
  * Every call is safe before the context exists, after it has gone, and in
  * a browser with no Web Audio at all, which is simply a quiet night.
  */
 
-import { levelOf, bedOf, scoreOf, toneGains, noiseShare, toneShare, layerEnd, holdOf, cleanMode, listenerAxes, earOf } from './sound.min.js';
+import { levelOf, bedOf, scoreOf, toneGains, noiseShare, layerEnd, holdOf, cleanMode, listenerAxes, earOf } from './sound.min.js';
 
 // White noise drawn evenly from -1 to 1 has this RMS level.
 const NOISE_RMS = 1 / Math.sqrt(3);
@@ -105,7 +103,7 @@ export function fillReverb(channels, rate, R, seconds, rng = Math.random) {
  * and navigator, read when a way to listen is first chosen.
  *
  * Returns { mode, isOn, setMode, wake, play, bed, listen, moveFire, setVolume,
- * silence, cut, tape, isTaping, hears, state, dispose }.
+ * silence, cut, tape, hears, state, dispose }.
  */
 export function createAudio(S, {
     mobile = false,
@@ -122,7 +120,6 @@ export function createAudio(S, {
     // A gesture has happened, so a context may be made.
     let unlocked = false;
     let held = false;
-    let over = false;
     // The visitor's volume, a share of the mix's own level (settings).
     let volume = 1;
     let master = null;
@@ -138,11 +135,11 @@ export function createAudio(S, {
     let noise = null;
     const buses = {};
     let bedParts = null;
-    let bedWant = { fuel: 0, wind: 0, gust: 0, rain: 0, hush: 0, drawn: 0, off: false };
+    let bedWant = { fuel: 0, wind: 0, gust: 0, rain: 0, hush: 0, drawn: 0, off: false, sudden: false };
     let bedSent = null;
-    // THE SCORE (`score`): off until a night is being played.
+    // THE SCORE (`score`): off until a walk is being played.
     let scoreParts = null;
-    let scoreWant = { dread: 0, depth: 0, heard: 1, off: true, sudden: false };
+    let scoreWant = { dread: 0, depth: 0, off: true, sudden: false };
     let scoreSent = null;
     let sleepTimer = null;
     // Where the view points, as the listener was last told.
@@ -158,9 +155,7 @@ export function createAudio(S, {
     const cap = mobile ? S.mobileCap : S.cap;
     const placedCap = mobile ? S.mobilePlaced : S.placed;
 
-    // A NIGHT THAT IS OVER IS HEARD AGAIN WHILE IT IS TAPED (`tape`): the
-    // video of it is being made, and a visitor with sound on hears it made.
-    const level = () => levelOf({ on: mode !== 'none', held, over: over && !taping }, S.master * volume);
+    const level = () => levelOf({ on: mode !== 'none', held }, S.master * volume);
 
     /** How much of white noise's power this filter passes, remembered. */
     function shareOf(type, hz, q) {
@@ -172,15 +167,6 @@ export function createAudio(S, {
     /** The gain that makes noise through this filter come out at `rms`. */
     function noiseGain(type, hz, q, rms) {
         return rms / (NOISE_RMS * Math.sqrt(Math.max(1e-9, shareOf(type, hz, q))));
-    }
-
-    /** The gain that makes a tone of this wave, through this filter, come
-     *  out at `rms`. A sine alone is its RMS times the root of two. */
-    function toneGain(layer, rms) {
-        const wave = layer.wave || 'sine';
-        const key = `tone|${wave}|${layer.hz}|${layer.through ? `${layer.through.type}|${layer.through.hz}|${layer.through.q}` : ''}`;
-        if (!shares.has(key)) shares.set(key, toneShare(wave, layer.hz, layer.through || null, ctx.sampleRate));
-        return rms / Math.sqrt(Math.max(1e-9, shares.get(key)));
     }
 
     function filter(type, hz, q) {
@@ -309,7 +295,7 @@ export function createAudio(S, {
                 back.connect(mix);
             }
             buildBed();
-            if (S.score) buildScore();
+            buildScore();
             return true;
         } catch (e) {
             ctx = null;
@@ -421,9 +407,8 @@ export function createAudio(S, {
         };
 
         // The wind, and in series with it a gain that carries the gusts.
-        // THE GUSTS ARE THE NIGHT'S (TASKS N5). They were drawn here, on the
-        // audio's own clock, until the night had weather: a wind that got
-        // up when nothing else did.
+        // THE GUSTS ARE THE WEATHER'S (walkweather.js), so the wind is heard to
+        // get up as the trees and the rain do.
         const wind = ctx.createGain();
         wind.gain.value = 0;
         const gust = ctx.createGain();
@@ -464,15 +449,14 @@ export function createAudio(S, {
         const still = { gust: B.gustStep };
         const moved = (key) => !(Math.abs(want[key] - bedSent[key]) <= (still[key] || B.still)) || (want[key] === 0 && bedSent[key] !== 0);
         // The bed swells and settles slowly, except when it is asked to
-        // stop AT ONCE (`sudden`: the moment a night is lost).
+        // stop AT ONCE (`sudden`: as a video ends).
         const tau = bedWant.sudden ? S.fade : B.swell;
-        // A fire that a knock has drawn down goes as fast as it is seen to.
+        // The fire is walked away from, and toward, as fast as they walk.
         if (moved('fire')) glide(bedParts.fire.level.gain, want.fire, bedWant.drawn > 0 ? Math.min(tau, B.drawFollow) : tau);
         if (moved('insects')) glide(bedParts.insects.gain, want.insects, tau);
         if (moved('wind')) glide(bedParts.wind.gain, want.wind, tau);
         if (moved('rain')) glide(bedParts.rain.gain, want.rain, tau);
-        // The gust is a moving thing already, so it is followed closely:
-        // what is heard getting up is what is drawing the fire in.
+        // The gust is a moving thing already, so it is followed closely.
         if (moved('gust')) glide(bedParts.gust.gain, want.gust, B.gustFollow);
         for (const key of Object.keys(bedSent)) if (moved(key)) bedSent[key] = want[key];
     }
@@ -482,7 +466,7 @@ export function createAudio(S, {
     /**
      * THE SCORE (2026-12-23, config `sound.score`, sound.js `scoreOf`): a
      * high note that follows how much there is to dread, and a low one that
-     * follows the night. Always running while the sound is on, each at
+     * follows how far out they are. Always running while the sound is on, each at
      * whatever level it is at, as the bed is, so neither ever begins.
      *
      * IT IS NOT IN THE WOODS, SO IT IS NOT PLACED: each high tone is a
@@ -598,19 +582,19 @@ export function createAudio(S, {
         }
     }
 
-    /** Bring the master to where the three silences say, and put the audio
+    /** Bring the master to where the two silences say, and put the audio
      *  to sleep once it has gone quiet, or wake it. */
-    function apply(tau = S.fade) {
+    function apply() {
         if (!ctx) return;
         const target = level();
         clearSleep();
         if (target > 0) {
             if (ctx.state !== 'running' && ctx.resume) quietly(ctx.resume());
-            glide(master.gain, target, tau);
+            glide(master.gain, target, S.fade);
             return;
         }
-        glide(master.gain, 0, tau);
-        // A night being taped is awake, however silent the speakers are.
+        glide(master.gain, 0, S.fade);
+        // A walk being taped is awake, however silent the speakers are.
         if (taping) {
             if (ctx.state !== 'running' && ctx.resume) quietly(ctx.resume());
             return;
@@ -667,7 +651,7 @@ export function createAudio(S, {
             nodes.push(pan);
             head = pan;
         }
-        head.connect(buses[cue.bus || spec.bus] || buses.world);
+        head.connect(buses[spec.bus] || buses.world);
 
         const rate = cue.rate || 1;
         let end = t0;
@@ -680,22 +664,7 @@ export function createAudio(S, {
             nodes.push(env);
             let source;
             let peak;
-            if (layer.tone) {
-                source = ctx.createOscillator();
-                source.type = layer.wave || 'sine';
-                sweep(source.frequency, layer.hz * rate, layer.to ? layer.to * rate : 0, layer.glide || 0, start);
-                if (layer.through) {
-                    const T = layer.through;
-                    const f = filter(T.type, T.hz * rate, T.q);
-                    source.connect(f);
-                    f.connect(env);
-                    nodes.push(f);
-                } else {
-                    source.connect(env);
-                }
-                peak = toneGain(layer, layer.gain);
-                source.start(start);
-            } else if (layer.cry) {
+            if (layer.cry) {
                 // ONE OF THE WALK'S (walkvoices.js): a throat, and it is
                 // already as loud as it says.
                 source = crySource(layer.cry, rate);
@@ -774,7 +743,7 @@ export function createAudio(S, {
         },
 
         /** Play sound.js's cues. Nothing while silent: a cue in a muted
-         *  night is not saved for later. (A night being taped is not
+         *  walk is not saved for later. (A walk being taped is not
          *  silent, whatever the speakers are doing.) Returns how many were
          *  played. */
         play(cues) {
@@ -817,10 +786,9 @@ export function createAudio(S, {
 
         /** The bed's moment: how well the fire is fed, how hard the wind
          *  blows and how hard it is gusting, how heavy the rain is, how
-         *  near something is, how far a knock has the fire down, whether it
-         *  is off (the sound board, or a night just lost), and whether it gets there at once
-         *  (`sudden`) and not at its own slow pace. Cheap to call every
-         *  frame. */
+         *  near something is, how far off the fire is, whether it is off, and
+         *  whether it gets there at once (`sudden`) and not at its own slow
+         *  pace. Cheap to call every frame. */
         bed(want) {
             bedWant = {
                 fuel: want.fuel || 0, wind: want.wind || 0, gust: want.gust || 0, rain: want.rain || 0,
@@ -831,13 +799,12 @@ export function createAudio(S, {
         },
 
         /** The score's moment (sound.js `scoreOf`): how much there is to
-         *  dread, how deep into the dark the night is, the share of it a
-         *  silence leaves, whether it is off (no night being played, or a
-         *  visitor who does not want it), and whether it stops at once
+         *  dread, how far out they are, whether it is off (no walk being
+         *  played, or a visitor who does not want it), and whether it stops at once
          *  (`sudden`). Cheap to call every frame. */
         score(want) {
             scoreWant = {
-                dread: want.dread || 0, depth: want.depth || 0, heard: want.heard === undefined ? 1 : want.heard,
+                dread: want.dread || 0, depth: want.depth || 0,
                 off: Boolean(want.off), sudden: Boolean(want.sudden)
             };
             applyScore();
@@ -880,21 +847,16 @@ export function createAudio(S, {
             return volume;
         },
 
-        /** The night's two silences: `held` (paused, or the tab hidden) and
-         *  `over` (the night has ended). Only acts on a change. */
+        /** Whether the walk is `held`: paused, or the tab hidden. */
         silence(next) {
-            const nextHeld = Boolean(next.held);
-            const nextOver = Boolean(next.over);
-            if (nextHeld === held && nextOver === over) return;
-            const fading = nextOver && !over && !nextHeld;
-            held = nextHeld;
-            over = nextOver;
-            apply(fading ? S.overFade : S.fade);
+            if (Boolean(next) === held) return;
+            held = Boolean(next);
+            apply();
         },
 
         /**
-         * THE NIGHT, TAPED, for a video of it (postcard.js, main.js). Turned
-         * on, it returns a MediaStream carrying everything the night
+         * THE WALK, TAPED, for a video of it (walkshare.js). Turned
+         * on, it returns a MediaStream carrying everything the walk
          * sounds like from here on, or null where a browser has none to
          * give. Turned off, the tape stops.
          *
@@ -933,9 +895,6 @@ export function createAudio(S, {
             return tapOut.stream || null;
         },
 
-        /** Whether the night is being taped. */
-        isTaping: () => taping,
-
         /** Whether anything asked for will be heard by somebody: the
          *  visitor, or the tape. */
         hears: () => mode !== 'none' || taping,
@@ -944,7 +903,7 @@ export function createAudio(S, {
             const now = ctx ? ctx.currentTime : 0;
             const sounding = ctx ? live.filter((one) => one.end > now) : [];
             return {
-                mode, on: mode !== 'none', built: Boolean(ctx), failed, held, over, taping, level: level(), volume,
+                mode, on: mode !== 'none', built: Boolean(ctx), failed, held, taping, level: level(), volume,
                 bed: bedSent ? { ...bedSent } : null,
                 score: scoreSent ? { ...scoreSent } : null,
                 fire: bedParts ? bedParts.fire.kind : null,

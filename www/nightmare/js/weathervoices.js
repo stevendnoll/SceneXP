@@ -17,9 +17,9 @@
 import { seeded } from './woods.min.js';
 import { RATE, loudest } from './voicebox.min.js';
 
-/** THE RAIN IS HEAVIER THAN THE CAMP'S WAS: a step is under it from `hides`
- *  meters off, and that is half as far (tests/nightmare-sound). */
-export const HEAVY = Object.freeze({ full: 0.0146, hides: 4 });
+/** HOW LOUD THE RAIN IS at its hardest: a step is under it from four meters off
+ *  (tests/nightmare-sound). */
+export const HEAVY = Object.freeze({ full: 0.0146 });
 
 /** AND WHAT HAS TO BE HEARD OVER IT, since it stops for nobody: how much is
  *  added to the level of each in the hardest of the rain, and less of that the
@@ -64,12 +64,12 @@ export const WEATHER_CRIES = Object.freeze({ skitter: Object.freeze({ takes: TAK
 
 export const WEATHER_VOICES = Object.freeze({
     skitter: {
-        bus: 'world', ref: 3, wet: 0.05, gap: 0.2, vary: { pitch: 0.14, level: 0.2 },
+        bus: 'world', ref: 3, wet: 0.05, vary: { pitch: 0.14, level: 0.2 },
         layers: [{ cry: 'skitter', gain: 0.0125, at: 0, attack: 0.002, hold: LONG * 1.15, decay: 0.01 }]
     },
     // The air tearing, the blow, and what rolls away from it.
     clap: {
-        bus: 'world', ref: 32, wet: 0.2, gap: 1, loud: true, vary: { pitch: 0.08, level: 0.08 },
+        bus: 'world', ref: 32, wet: 0.2, loud: true, vary: { pitch: 0.08, level: 0.08 },
         layers: [
             { noise: 'bandpass', hz: 2400, q: 0.6, gain: 0.034, attack: 0.002, hold: 0.05, decay: 0.09 },
             { noise: 'bandpass', hz: 900, q: 0.6, gain: 0.056, at: 0.012, attack: 0.003, hold: 0.12, decay: 0.22 },

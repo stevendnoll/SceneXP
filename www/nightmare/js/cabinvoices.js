@@ -72,11 +72,11 @@ export const CABIN_CRIES = Object.freeze({ boards: Object.freeze({ takes: BOARDS
 
 export const CABIN_VOICES = Object.freeze({
     boards: {
-        bus: 'world', ref: 1, wet: 0.05, gap: 0.12, vary: { pitch: 0.05, level: 0.14 },
+        bus: 'world', ref: 1, wet: 0.05, vary: { pitch: 0.05, level: 0.14 },
         layers: [{ cry: 'boards', gain: 0.021, at: 0, attack: 0.001, hold: BOARDS.long * 1.1, decay: 0.01 }]
     },
     slam: {
-        bus: 'world', ref: 5, wet: 0.1, gap: 1, loud: true, vary: { pitch: 0.03, level: 0.05 },
+        bus: 'world', ref: 5, wet: 0.1, loud: true, vary: { pitch: 0.03, level: 0.05 },
         layers: [
             { noise: 'bandpass', hz: 1500, q: 0.7, gain: 0.05, attack: 0.001, hold: 0.008, decay: 0.03 },
             { noise: 'bandpass', hz: 420, q: 0.8, gain: 0.075, attack: 0.001, hold: 0.03, decay: 0.08 },
@@ -90,7 +90,7 @@ export const CABIN_VOICES = Object.freeze({
         ]
     },
     loom: {
-        bus: 'figures', ref: 14, wet: 0.2, gap: 2, vary: { pitch: 0.04, level: 0.05 },
+        bus: 'figures', ref: 14, wet: 0.2, vary: { pitch: 0.04, level: 0.05 },
         layers: [
             { noise: 'lowpass', hz: 120, q: -3, gain: 0.075, attack: 0.7, hold: 0.35, decay: 0.8 },
             { noise: 'bandpass', hz: 310, q: 1.1, gain: 0.018, attack: 0.9, hold: 0.2, decay: 0.7 }

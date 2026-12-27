@@ -33,6 +33,7 @@
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { defaultSettings } from '../www/nightmare/js/store.js';
 
 const WWW = join(process.cwd(), 'www');
 
@@ -83,9 +84,9 @@ const PERSISTENT = {
     // and the control settings, under three scenexp.titan keys.
     'www/titan/js/store.js': 'the best times, the last difficulty and the control settings in Ember Titans',
     // The Tree Line (specs/nightmare N4, 2026-12-13, not yet released): the
-    // hour the longest night ended on each difficulty, the difficulty chosen
-    // last, and the settings, under three scenexp.nightmare keys.
-    'www/nightmare/js/store.js': 'the longest nights, the last difficulty and the settings in The Tree Line'
+    // settings, under one scenexp.nightmare key. (Its longest nights and last
+    // difficulty went with the seated game, 2026-12-27.)
+    'www/nightmare/js/store.js': 'the settings in The Tree Line'
 };
 
 /**
@@ -218,43 +219,30 @@ test('and the policy actually describes them, in words a visitor would use', () 
     expect(text).toMatch(/the difficulty you chose last and your control settings/i);
     expect(text).toMatch(/Forget my best times button on its end card/i);
 
-    // The Tree Line (specs/nightmare N4, 2026-12-13): only the hour a night
-    // ended, the difficulty and the settings, each setting named, that the
-    // way of listening is not kept, and how to clear the hours.
-    expect(text).toMatch(/The Tree Line keeps the hour your longest night ended on each difficulty, just a time on its own clock/i);
-    // (And, 2026-12-23, whether the score is played: a setting like the rest.)
-    expect(text).toMatch(/The settings are the brightness, the sound volume, the look speed, whether looking up and down is inverted, whether sounds are shown on screen, whether the tension music is played, and whether you have had its opening lesson and its \w+ later tips/i);
-    // EVERY SWITCH IT KEEPS IS ONE THE PAGE NAMES. The store's plain
-    // switches that are not tips: counted from the store, as the tips are.
-    const switches = readFileSync(join(WWW, 'nightmare/js/store.js'), 'utf8').match(/for \(const key of \[([^\]]+)\]\)/)[1]
-        .split(',').map((word) => word.trim().replace(/'/g, '')).filter((word) => !word.startsWith('met') && word !== 'taught');
-    expect(switches.sort()).toEqual(['cues', 'invert', 'score']);
-    // HOW MANY TIPS IS COUNTED FROM THE STORE, NOT REMEMBERED (2026-12-20).
-    // The page said "four" on the day the fright added five more, and the
-    // sentence above matched all the same. Each tip is one `met...` setting.
-    const kept = new Set(readFileSync(join(WWW, 'nightmare/js/store.js'), 'utf8').match(/\bmet[A-Z][A-Za-z]*(?=: false)/g));
-    const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
-    expect(kept.size).toBeGreaterThan(0);
-    expect(WORDS[kept.size]).toBeDefined();
-    expect(text).toContain(`its opening lesson and its ${WORDS[kept.size]} later tips`);
+    // The Tree Line (specs/nightmare N4, 2026-12-13): only the settings, each
+    // of them named, and that the way of listening is not kept.
+    expect(text).toMatch(/The Tree Line keeps your settings, and nothing else, in your browser's local storage: the brightness, the sound volume, the look speed, whether looking up and down is inverted, whether sounds are shown on screen, and whether the tension music is played\./i);
+    // EVERY SETTING IT KEEPS IS ONE THE PAGE NAMES, and every one the page
+    // names is kept: the fields of a record, from the store itself.
+    const kept = defaultSettings({ brightness: { start: 1 }, volume: { start: 1 }, speed: { start: 1 } });
+    expect(Object.keys(kept).sort()).toEqual(['brightness', 'cues', 'invert', 'score', 'speed', 'volume']);
     expect(text).toMatch(/How you chose to listen is never kept/i);
-    expect(text).toMatch(/Forget my longest nights button in its settings/i);
-    // ITS SHARE CARD (2026-12-21) makes a picture and a video of the night,
-    // on the device. The scene has the shared share-file part and no call
-    // of its own that sends a file anywhere, which is what makes this true.
-    expect(text).toMatch(/picture or a short video you make of your night is made right on your device and handed only to your own share sheet or downloads folder/i);
-    const nightmare = readFileSync(join(WWW, 'nightmare/js/main.js'), 'utf8');
+    // WHAT THE TRAIL CAMERA SAW (2026-12-24) is a picture and a video, made on
+    // the device. The scene has the shared share-file part, and none of its own
+    // scripts sends anything anywhere, which is what makes this true.
+    expect(text).toMatch(/picture or a short video you save from the trail camera is made right on your device and handed only to your own share sheet or downloads folder/i);
+    const nightmare = readdirSync(join(WWW, 'nightmare/js')).filter((file) => file.endsWith('.js') && !file.endsWith('.min.js'))
+        .map((file) => readFileSync(join(WWW, 'nightmare/js', file), 'utf8')).join('\n');
     expect(nightmare).toMatch(/from '\.\.\/\.\.\/shared\/js\/sharefile-1\.0\.0\.min\.js'/);
     expect(nightmare).not.toMatch(/\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket|FormData/);
-    // THE VISITOR'S OWN ARM (2026-12-23): a saved avatar dresses the arm
-    // that feeds the fire. It is read through the shared cameo part, which
-    // only reads, and the scene never names the avatar's key itself, so it
-    // cannot keep it again.
-    expect(text).toMatch(/If you have saved an avatar, the arm that feeds your fire is dressed to match it, read from where the Your Avatar page keeps it, and nothing about it is kept again or sent anywhere/i);
-    expect(nightmare).toMatch(/import \{ loadSaved \} from '\.\.\/\.\.\/shared\/js\/cameo-1\.0\.0\.min\.js'/);
+    // THE VISITOR IN IT is their avatar, if they have one. It is loaded through
+    // the avatar's own part and never saved, and the scene never names the
+    // avatar's key itself, so it cannot keep it again.
+    expect(text).toMatch(/If you have saved an avatar, the trail camera at the end of a walk shows you as your avatar, read from where the Your Avatar page keeps it, and nothing about it is kept again or sent anywhere/i);
+    expect(nightmare).toMatch(/import\('\.\.\/\.\.\/shared\/js\/avatar-1\.0\.0\.min\.js'\)/);
     expect(nightmare).not.toMatch(/scenexp-avatar/);
-    const cameo = readFileSync(join(WWW, 'shared/js/cameo-1.0.0.js'), 'utf8');
-    expect(cameo).not.toMatch(/setItem|removeItem|\.save\(|\.forget\(/);
+    const body = readFileSync(join(WWW, 'nightmare/js/bodyview.js'), 'utf8');
+    expect(body).not.toMatch(/setItem|removeItem|\.save\(|\.forget\(/);
 
     // Derby Day's garage (M3, 2026-10-19): the cars, and how to clear them.
     expect(text).toMatch(/Derby Day saves your cars/i);

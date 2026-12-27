@@ -44,7 +44,7 @@ const toward = (from, to, rate, dt) => from + (to - from) * (1 - Math.exp(-rate 
 
 /**
  * The weather as a walk begins, or is gone on with, `leg` lanterns lit.
- * `wind`, `gust`, `leaves`, `mist`, `cloud` and `rain` are 0 to 1, `blown` how
+ * `wind`, `gust`, `leaves`, `mist` and `rain` are 0 to 1, `blown` how
  * far the wind has carried the air, `clock` how long there has been any
  * weather, and `flash` how bright the lightning is, which is told to it.
  * `wakes` is where something has walked. It has a source of its own, so that
@@ -52,10 +52,10 @@ const toward = (from, to, rate, dt) => from + (to - from) * (1 - Math.exp(-rate 
  */
 export function skyOf(leg, W, seed = 1) {
     const L = W.sky.legs[leg];
-    const { wind, leaves, mist, cloud } = L;
+    const { wind, leaves, mist } = L;
     const rng = seeded(seed * 31 + leg * 7 + 5077);
     return {
-        rng, wind, gust: 0, leaves, mist, cloud, rain: L.rain * W.sky.rain.swell[0], blown: 0, clock: 0,
+        rng, wind, gust: 0, leaves, mist, rain: L.rain * W.sky.rain.swell[0], blown: 0, clock: 0,
         // (`comesAt` is when one may get up for somebody again.)
         gusts: { next: nextGust(1, rng, W.sky.gusts) }, comesAt: 0,
         // (`falls` is whether it has been said that it rains, and `poured` how
@@ -136,7 +136,7 @@ export function isInPicture(walk, half) {
  */
 export function strike(walk, { aside = 0.5, distance = 600 } = {}) {
     const { sky, C, me } = walk;
-    if (!askFlash(sky.governor, sky.clock, 'storm', C.comfort)) return false;
+    if (!askFlash(sky.governor, sky.clock, C.comfort)) return false;
     const side = sky.rng() < 0.5 ? -1 : 1;
     sky.struck += 1;
     walk.events.push({ type: 'stroke', bearing: me.yaw + aside * side, side, distance });
@@ -184,7 +184,7 @@ export function stepSky(walk, { flash = 0, half = 0.6 } = {}, dt) {
     const L = S.legs[walk.leg];
     sky.clock += dt;
     sky.flash = flash;
-    for (const key of ['wind', 'leaves', 'mist', 'cloud']) sky[key] = toward(sky[key], L[key], S.ease, dt);
+    for (const key of ['wind', 'leaves', 'mist']) sky[key] = toward(sky[key], L[key], S.ease, dt);
     stepWind(walk, L, dt);
     stepRain(walk, L, dt);
     stepStrokes(walk, L, half);

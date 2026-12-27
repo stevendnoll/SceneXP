@@ -7,10 +7,14 @@
  * for all three: where the trunks stand, that the clearing is clear, what
  * stands between two points, and what a bare tree is.
  */
-const { NIGHTMARE_CONFIG: C } = await import('../www/nightmare/js/config.js');
+const { NIGHTMARE_CONFIG } = await import('../www/nightmare/js/config.js');
 const W = await import('../www/nightmare/js/woods.js');
+const { walkRules } = await import('../www/nightmare/js/walkground.js');
 
+const C = walkRules(NIGHTMARE_CONFIG);
 const DEG = Math.PI / 180;
+/** As tall as the tallest of them stands, in meters (the man with no eyes). */
+const TALLEST = 2.3;
 const woods = W.buildWoods(C.woods, C.camp);
 const rangeOf = (t) => Math.hypot(t.x, t.z);
 
@@ -132,84 +136,7 @@ describe('the woods', () => {
     });
 });
 
-describe('the tent', () => {
-    const tent = woods.tent;
-
-    test('it stands behind the seat, its ridge running away from the fire', () => {
-        expect(tent.x).toBeCloseTo(0, 9);
-        expect(tent.z).toBeCloseTo(C.camp.tent.front + C.camp.tent.length / 2, 9);
-        expect(tent.along.z).toBeCloseTo(1, 9);
-        expect(tent.along.x * tent.across.x + tent.along.z * tent.across.z).toBeCloseTo(0, 12);
-        // Its near end is where the config says, well inside the clearing.
-        expect(tent.z - tent.halfLength).toBeCloseTo(C.camp.tent.front, 9);
-        expect(tent.z + tent.halfLength).toBeLessThan(C.woods.clearing);
-    });
-
-    test('its cloth is highest along the ridge and comes down to the ground at each side', () => {
-        expect(W.tentHeightAt(tent.x, tent.z, tent)).toBeCloseTo(tent.ridge, 12);
-        expect(W.tentHeightAt(tent.x + tent.halfWidth / 2, tent.z, tent)).toBeCloseTo(tent.ridge / 2, 12);
-        expect(W.tentHeightAt(tent.x + tent.halfWidth, tent.z, tent)).toBeCloseTo(0, 12);
-        expect(W.tentHeightAt(tent.x + tent.halfWidth + 0.01, tent.z, tent)).toBe(0);
-        expect(W.tentHeightAt(tent.x, tent.z + tent.halfLength + 0.01, tent)).toBe(0);
-        expect(W.tentHeightAt(0, 0, tent)).toBe(0);
-        // Woods with no tent have no cloth anywhere, and anybody may stand
-        // where it would have been.
-        expect(W.tentHeightAt(tent.x, tent.z, null)).toBe(0);
-        expect(W.standable(tent.x, tent.z, { trunks: [], tent: null })).toBe(true);
-    });
-
-    test('a line through it is blocked, and a line over it or beside it is not', () => {
-        const eye = { x: 0, y: 1.15, z: 0 };
-        const far = tent.z + tent.halfLength + 1;
-        expect(W.tentBlocks(eye, { x: 0, y: 0.6, z: far }, tent)).toBe(true);
-        expect(W.tentBlocks(eye, { x: 0, y: 4, z: far }, tent)).toBe(false);
-        expect(W.tentBlocks(eye, { x: tent.halfWidth + 1.5, y: 0.6, z: far }, tent)).toBe(false);
-        expect(W.tentBlocks(eye, { x: 0, y: 0.6, z: -8 }, tent)).toBe(false);
-        expect(W.tentBlocks(eye, { x: 0, y: 0.6, z: far }, null)).toBe(false);
-    });
-});
-
-describe('THE PART OF THE CIRCLE THE TENT STANDS IN (2026-12-19)', () => {
-    const tent = W.tentOf(C.camp.tent);
-    const T = C.camp.tent;
-
-    test('it is where the tent is, and as wide as its nearer end looks from the seat', () => {
-        const span = W.tentSpan(tent);
-        expect(W.turnBetween(span.bearing, T.bearing)).toBeCloseTo(0, 9);
-        // The corners nearest the seat are the ones farthest round.
-        expect(span.half).toBeCloseTo(Math.atan2(T.width / 2, T.front), 9);
-        expect(span.half).toBeGreaterThan(Math.atan2(T.width / 2, T.front + T.length));
-        expect(W.tentSpan(null)).toBe(null);
-        // A tent pitched somewhere else has its span there.
-        const moved = W.tentSpan(W.tentOf({ ...T, bearing: 90 * DEG, front: 7 }));
-        expect(W.turnBetween(moved.bearing, 90 * DEG)).toBeCloseTo(0, 9);
-        expect(moved.half).toBeCloseTo(Math.atan2(T.width / 2, 7), 9);
-    });
-
-    test('a bearing is behind it exactly when the line from the seat crosses its floor, and `clear` widens that', () => {
-        const span = W.tentSpan(tent);
-        const crosses = (bearing) => {
-            for (let range = 0.1; range < 12; range += 0.02) {
-                const at = W.pointAt(bearing, range);
-                if (W.tentHeightAt(at.x, at.z, tent) > 0) return true;
-            }
-            return false;
-        };
-        for (let degrees = -180; degrees < 180; degrees += 0.5) {
-            const bearing = degrees * DEG;
-            // (Not within a hair of its edge, where a walked line may miss.)
-            if (Math.abs(W.turnBetween(bearing, span.bearing) - span.half) < 0.5 * DEG) continue;
-            expect(`${degrees}: ${W.behindTent(bearing, tent)}`).toBe(`${degrees}: ${crosses(bearing)}`);
-        }
-        const edge = span.bearing + span.half;
-        expect(W.behindTent(edge + 3 * DEG, tent)).toBe(false);
-        expect(W.behindTent(edge + 3 * DEG, tent, 5 * DEG)).toBe(true);
-        expect(W.behindTent(edge + 6 * DEG, tent, 5 * DEG)).toBe(false);
-        expect(W.behindTent(span.bearing - span.half - 3 * DEG, tent, 5 * DEG)).toBe(true);
-        // Nothing is behind a tent that is not there.
-        expect(W.behindTent(span.bearing, null, 1)).toBe(false);
-    });
-
+describe('a turn', () => {
     test('the least turn between two bearings, the short way round', () => {
         expect(W.turnBetween(0, 0)).toBe(0);
         expect(W.turnBetween(170 * DEG, -170 * DEG)).toBeCloseTo(20 * DEG, 9);
@@ -237,16 +164,14 @@ describe('what stands between two points', () => {
         expect(W.trunkBlocks(at(0, 0), at(0.1, -10.1), trunk)).toBe(true);
     });
 
-    test('blocked asks every trunk and the tent, and nothing blocks with no woods', () => {
-        const some = { trunks: [{ x: 5, z: 5, radius: 0.2 }, trunk], tent: woods.tent };
+    test('blocked asks every trunk', () => {
+        const some = { trunks: [{ x: 5, z: 5, radius: 0.2 }, trunk], cabin: null };
         expect(W.blocked(at(0, 0), at(0, -20), some)).toBe(true);
         expect(W.blocked(at(0, 0), at(6, -20), some)).toBe(false);
-        expect(W.blocked(at(0, 0, 1.15), at(0, woods.tent.z + 3, 0.5), some)).toBe(true);
-        expect(W.blocked(at(0, 0), at(0, -20), null)).toBe(false);
     });
 
     test('the seat sees as far as the first trunk on a bearing, and to its reach past none', () => {
-        const one = { trunks: [trunk, { x: 0, z: -30, radius: 0.5 }], tent: null };
+        const one = { trunks: [trunk, { x: 0, z: -30, radius: 0.5 }], cabin: null };
         expect(W.sightAt(0, one, 60)).toBeCloseTo(9.7, 9);
         expect(W.sightAt(90 * DEG, one, 60)).toBe(60);
         expect(W.sightAt(180 * DEG, one, 60)).toBe(60);
@@ -255,11 +180,11 @@ describe('what stands between two points', () => {
         expect(W.sightAt(Math.asin(0.31 / 10), one, 60)).toBeGreaterThan(11);
     });
 
-    test('nobody can stand in a trunk or under the tent', () => {
+    test('nobody can stand in a trunk or in the cabin', () => {
         const t = woods.trunks[0];
         expect(W.standable(t.x, t.z, woods)).toBe(false);
         expect(W.standable(t.x + t.radius + 0.2, t.z, woods)).toBe(false);
-        expect(W.standable(woods.tent.x, woods.tent.z, woods)).toBe(false);
+        expect(W.standable(C.home.x, C.home.z, woods)).toBe(false);
         expect(W.standable(0, -6, woods)).toBe(true);
         expect(W.standable(4, 0, woods)).toBe(true);
     });
@@ -301,12 +226,12 @@ describe('a bare tree', () => {
             // (2026-12-13). The trees are an approved look and were not
             // re-cut for it, so above that piece the promise is the next
             // test's: a trunk strays so little that the post is still it.
-            expect(first.to[1] * T.reference.height).toBeGreaterThan(C.figure.height * 0.7);
+            expect(first.to[1] * T.reference.height).toBeGreaterThan(TALLEST * 0.7);
         }
     });
 
     test('and from there to the top of a figure it strays less than a third of its own radius', () => {
-        const top = C.figure.height / T.reference.height;
+        const top = TALLEST / T.reference.height;
         for (const tree of trees) {
             // The trunk's pieces come first, foot to fork. Where it is at
             // `top`, in its first piece or its second.
@@ -324,7 +249,7 @@ describe('a bare tree', () => {
 
     test('its first fork is well over a figure\'s head', () => {
         for (const tree of trees) {
-            expect(tree.fork * C.woods.trunk.height[0]).toBeGreaterThan(C.figure.height * 1.5);
+            expect(tree.fork * C.woods.trunk.height[0]).toBeGreaterThan(TALLEST * 1.5);
             expect(tree.fork).toBeLessThan(0.6);
         }
     });

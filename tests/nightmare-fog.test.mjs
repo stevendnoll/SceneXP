@@ -45,7 +45,7 @@ describe('how thick it is', () => {
         expect(F.fogBetween(from, out, cabin)).toBeGreaterThan(0.3);
     });
 
-    test('THE SEATED GAME HAS NONE OF IT', () => {
+    test('IT COMES WITH THE WALK\'S OWN RULES, and the config by itself has none', () => {
         expect(NIGHTMARE_CONFIG.night.fog).toBe(undefined);
         expect(C.night.fog).toEqual(FOG);
     });

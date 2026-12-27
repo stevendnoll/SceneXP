@@ -162,7 +162,7 @@ function buildLanterns(W, count) {
         glow.position.y = high - 0.03;
         one.add(post, flame, glow);
         group.add(one);
-        return { group: one, post, flame, glow };
+        return { group: one, flame, glow };
     });
     return { group, list };
 }
@@ -229,7 +229,7 @@ function buildDust({ mobile }) {
 /**
  * All of it in the scene. `show(walk, t, { still })` draws a walk as it
  * stands, `t` seconds in, and returns the lamps to light (stage.js
- * `setBrands`). `lead(moments)` is what they did just before, for a picture on its
+ * `setLamps`). `lead(moments)` is what they did just before, for a picture on its
  * own. `confront(walk, range, who)` puts whoever has caught them (or
  * `who`) face to face and returns the view that is on it, `{ yaw, pitch }`. `ready(who)` is
  * whether one can be drawn yet, `close(who)` whether as fine as it is from
@@ -365,7 +365,7 @@ export function createWalkView(scene, { mobile = false, W = WALK, Kind } = {}) {
         });
         dust.update(walk, t, still);
         // (There are two lamps to go round, and the nearest want them.)
-        return lamps.sort((a, b) => a.off - b.off).slice(0, walk.C.brand.most);
+        return lamps.sort((a, b) => a.off - b.off).slice(0, walk.C.lamps.most);
     }
 
     /** The moments before one that is to be drawn, `[walk, t]` of each: for them to

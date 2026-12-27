@@ -64,7 +64,6 @@ describe('IT RAINS THE WHOLE WAY OUT (Steve, 2026-12-25: "the rain falling and l
         for (let i = 0; i < 5; i++) {
             expect(out[i].leaves).toBeGreaterThan(0.5);
             expect(out[i].mist).toBeGreaterThan(0.5);
-            expect(out[i].cloud).toBe(1);
             if (i) expect(out[i].rain).toBeGreaterThan(out[i - 1].rain);
         }
         expect(legs.map(({ strokes }) => Boolean(strokes))).toEqual([false, false, false, true, true, true]);
@@ -89,13 +88,12 @@ describe('IT RAINS THE WHOLE WAY OUT (Steve, 2026-12-25: "the rain falling and l
         expect(K.createWalk(woods, C, { seed: 1 }).sky.rain).toBeGreaterThan(0.2);
     }, 60000);
 
-    test('A STEP CAN BE HEARD IN IT from as far as it goes on for, on every stretch but the downpour', async () => {
-        const { HEAVY } = await import('../www/nightmare/js/weathervoices.js');
+    test('A STEP CAN BE HEARD IN IT from as far as it goes on for, on every stretch but the downpour', () => {
         for (const leg of W.sky.legs.slice(0, 4)) {
             const most = leg.rain * (W.sky.rain.swell[0] + W.sky.rain.swell[1]);
             // (A sound is as loud as it is near. In the whole of the rain a
-            // step is under it from `hides` meters off.)
-            expect(HEAVY.hides / most).toBeGreaterThan(5);
+            // step is under it from four meters off: weathervoices.js.)
+            expect(4 / most).toBeGreaterThan(5);
         }
     });
 
@@ -309,7 +307,7 @@ describe('SHE IS IN THE LIGHTNING', () => {
             K.stepWalk(walk, { yaw: 0, pitch: 0 }, {}, DT);
         }
         expect(at.length).toBeGreaterThan(2);
-        for (const one of at) expect(at.filter((other) => other >= one && other < one + 1).length).toBeLessThanOrEqual(3);
+        for (const one of at) expect(at.filter((other) => other >= one && other < one + C.comfort.window).length).toBeLessThanOrEqual(C.comfort.most);
         // And in a walk, they are seconds apart.
         for (const seed of seeds) {
             const strokes = [];

@@ -200,7 +200,7 @@ export const VOICES = Object.freeze({
     // A DRY CLICKING IN A THROAT, which is how the one with no eyes finds
     // its way about, and how a visitor knows where it is.
     throat: {
-        bus: 'figures', ref: 4, wet: 0.1, gap: 0.3, vary: { pitch: 0.12, level: 0.15 },
+        bus: 'figures', ref: 4, wet: 0.1, vary: { pitch: 0.12, level: 0.15 },
         layers: each([0, 0.07, 0.13, 0.18, 0.225, 0.262, 0.3, 0.35], (i) => [
             { noise: 'bandpass', hz: 1150 - i * 45, q: 4, gain: 0.05 * (1 - i * 0.07), attack: 0.0008, decay: 0.014 },
             { noise: 'bandpass', hz: 420, q: 2, gain: 0.03 * (1 - i * 0.07), attack: 0.001, decay: 0.012 }
@@ -209,7 +209,7 @@ export const VOICES = Object.freeze({
     // A FINGER, LANDING ON THE FLASHLIGHT (follow.js): a nail on the glass,
     // and the tube it is in.
     nail: {
-        bus: 'world', ref: 1, wet: 0, gap: 0.05, vary: { pitch: 0.05, level: 0.1 },
+        bus: 'world', ref: 1, wet: 0, vary: { pitch: 0.05, level: 0.1 },
         layers: [
             { noise: 'bandpass', hz: 3500, q: 5, gain: 0.034, attack: 0.0004, decay: 0.006 },
             // (Just behind the click, and longer than it was: over a storm, a
@@ -219,24 +219,24 @@ export const VOICES = Object.freeze({
     },
     // TEETH, tapped together.
     teeth: {
-        bus: 'figures', ref: 4, wet: 0.06, gap: 0.12, vary: { pitch: 0.1, level: 0.15 },
+        bus: 'figures', ref: 4, wet: 0.06, vary: { pitch: 0.1, level: 0.15 },
         layers: each([0, 0.052, 0.101, 0.155, 0.2], (i) => [
             { noise: 'bandpass', hz: 3100 - (i % 2) * 500, q: 3, gain: 0.05, attack: 0.0005, decay: 0.008 }
         ])
     },
 
     // ---- Wet hair ----
-    gasp: { bus: 'figures', ref: 5, wet: 0.08, gap: 1.2, pitched: true, vary: { pitch: 0.04, level: 0.1 }, layers: [cried('gasp', 0.036)] },
-    moan: { bus: 'figures', ref: 5, wet: 0.14, gap: 1.6, pitched: true, vary: { pitch: 0.04, level: 0.1 }, layers: [cried('moan', 0.035)] },
-    sob: { bus: 'figures', ref: 5, wet: 0.1, gap: 1.6, pitched: true, vary: { pitch: 0.04, level: 0.1 }, layers: [cried('sob', 0.034)] },
-    whisper: { bus: 'figures', ref: 5, wet: 0.04, gap: 1.6, vary: { pitch: 0.05, level: 0.1 }, layers: [cried('whisper', 0.033)] },
+    gasp: { bus: 'figures', ref: 5, wet: 0.08, vary: { pitch: 0.04, level: 0.1 }, layers: [cried('gasp', 0.036)] },
+    moan: { bus: 'figures', ref: 5, wet: 0.14, vary: { pitch: 0.04, level: 0.1 }, layers: [cried('moan', 0.035)] },
+    sob: { bus: 'figures', ref: 5, wet: 0.1, vary: { pitch: 0.04, level: 0.1 }, layers: [cried('sob', 0.034)] },
+    whisper: { bus: 'figures', ref: 5, wet: 0.04, vary: { pitch: 0.05, level: 0.1 }, layers: [cried('whisper', 0.033)] },
 
     // ---- The smile ----
-    giggle: { bus: 'figures', ref: 5, wet: 0.08, gap: 1.2, pitched: true, vary: { pitch: 0.03, level: 0.1 }, layers: [cried('giggle', 0.043)] },
-    hum: { bus: 'figures', ref: 5, wet: 0.1, gap: 1.6, pitched: true, vary: { pitch: 0.02, level: 0.1 }, layers: [cried('hum', 0.045)] },
+    giggle: { bus: 'figures', ref: 5, wet: 0.08, vary: { pitch: 0.03, level: 0.1 }, layers: [cried('giggle', 0.043)] },
+    hum: { bus: 'figures', ref: 5, wet: 0.1, vary: { pitch: 0.02, level: 0.1 }, layers: [cried('hum', 0.045)] },
     // A WET BREATH IN THROUGH ITS TEETH, and they meet on it.
     slurp: {
-        bus: 'figures', ref: 5, wet: 0.06, gap: 1.2, vary: { pitch: 0.08, level: 0.1 },
+        bus: 'figures', ref: 5, wet: 0.06, vary: { pitch: 0.08, level: 0.1 },
         layers: [
             { noise: 'bandpass', hz: 3300, to: 4700, glide: 0.4, q: 2.4, gain: 0.026, attack: 0.1, hold: 0.24, decay: 0.03 },
             ...each([0.04, 0.09, 0.15, 0.2, 0.27, 0.33], (i) => [
@@ -247,11 +247,11 @@ export const VOICES = Object.freeze({
     },
 
     // ---- No eyes ----
-    croak: { bus: 'figures', ref: 5, wet: 0.1, gap: 1.2, pitched: true, vary: { pitch: 0.05, level: 0.12 }, layers: [cried('croak', 0.035)] },
-    rasp: { bus: 'figures', ref: 5, wet: 0.08, gap: 1.6, pitched: true, vary: { pitch: 0.05, level: 0.1 }, layers: [cried('rasp', 0.035)] },
+    croak: { bus: 'figures', ref: 5, wet: 0.1, vary: { pitch: 0.05, level: 0.12 }, layers: [cried('croak', 0.035)] },
+    rasp: { bus: 'figures', ref: 5, wet: 0.08, vary: { pitch: 0.05, level: 0.1 }, layers: [cried('rasp', 0.035)] },
     // IT SNIFFS: twice, and says something about it. (It cannot see the light.)
     sniff: {
-        bus: 'figures', ref: 5, wet: 0.05, gap: 1.4, pitched: true, vary: { pitch: 0.05, level: 0.1 },
+        bus: 'figures', ref: 5, wet: 0.05, vary: { pitch: 0.05, level: 0.1 },
         layers: [
             ...[[0, 0.05], [0.21, 0.16]].flatMap(([at, hold]) => [
                 { noise: 'bandpass', hz: 1700, to: 2600, glide: 0.1 + hold, q: 1.6, gain: 0.026, at, attack: 0.035, hold, decay: 0.018 },
@@ -263,40 +263,40 @@ export const VOICES = Object.freeze({
 
     // ---- Loud, and meant to be (config `sound.shock`): a cry, on a blow ----
     wail: {
-        bus: 'figures', ref: 6, wet: 0.14, gap: 1.5, loud: true, pitched: true, vary: { pitch: 0.04, level: 0.05 },
+        bus: 'figures', ref: 6, wet: 0.14, loud: true, vary: { pitch: 0.04, level: 0.05 },
         layers: [{ noise: 'lowpass', hz: 190, q: -3, gain: 0.102, attack: 0.002, hold: 0.05, decay: 0.09 }, cried('wail', 0.139)]
     },
     howl: {
-        bus: 'figures', ref: 6, wet: 0.14, gap: 1.5, loud: true, pitched: true, vary: { pitch: 0.04, level: 0.05 },
+        bus: 'figures', ref: 6, wet: 0.14, loud: true, vary: { pitch: 0.04, level: 0.05 },
         layers: [{ noise: 'lowpass', hz: 190, q: -3, gain: 0.102, attack: 0.002, hold: 0.05, decay: 0.09 }, cried('howl', 0.138)]
     },
     // (Nothing hits, with this one. It is drawn in, and it stops.)
     drawn: {
-        bus: 'figures', ref: 6, wet: 0.05, gap: 1.5, loud: true, pitched: true, vary: { pitch: 0.04, level: 0.05 },
+        bus: 'figures', ref: 6, wet: 0.05, loud: true, vary: { pitch: 0.04, level: 0.05 },
         layers: [{ noise: 'lowpass', hz: 190, q: -3, gain: 0.06, attack: 0.3, hold: 0.6, decay: 0.05 }, cried('drawn', 0.145)]
     },
     broken: {
-        bus: 'figures', ref: 6, wet: 0.12, gap: 1.5, loud: true, pitched: true, vary: { pitch: 0.04, level: 0.05 },
+        bus: 'figures', ref: 6, wet: 0.12, loud: true, vary: { pitch: 0.04, level: 0.05 },
         layers: [{ noise: 'lowpass', hz: 190, q: -3, gain: 0.102, attack: 0.002, hold: 0.05, decay: 0.09 }, cried('broken', 0.137)]
     },
     squeal: {
-        bus: 'figures', ref: 6, wet: 0.1, gap: 1.5, loud: true, pitched: true, vary: { pitch: 0.04, level: 0.05 },
+        bus: 'figures', ref: 6, wet: 0.1, loud: true, vary: { pitch: 0.04, level: 0.05 },
         layers: [{ noise: 'lowpass', hz: 190, q: -3, gain: 0.113, attack: 0.002, hold: 0.03, decay: 0.08 }, cried('squeal', 0.125)]
     },
     mimic: {
-        bus: 'figures', ref: 6, wet: 0.1, gap: 1.5, loud: true, pitched: true, vary: { pitch: 0.04, level: 0.05 },
+        bus: 'figures', ref: 6, wet: 0.1, loud: true, vary: { pitch: 0.04, level: 0.05 },
         layers: [{ noise: 'lowpass', hz: 190, q: -3, gain: 0.09, attack: 0.002, hold: 0.03, decay: 0.08 }, cried('mimic', 0.137)]
     },
     retch: {
-        bus: 'figures', ref: 6, wet: 0.12, gap: 1.5, loud: true, pitched: true, vary: { pitch: 0.04, level: 0.05 },
+        bus: 'figures', ref: 6, wet: 0.12, loud: true, vary: { pitch: 0.04, level: 0.05 },
         layers: [{ noise: 'lowpass', hz: 210, q: -3, gain: 0.1, attack: 0.006, hold: 0.3, decay: 0.1 }, cried('retch', 0.171)]
     },
     cackle: {
-        bus: 'figures', ref: 6, wet: 0.1, gap: 1.5, loud: true, pitched: true, vary: { pitch: 0.04, level: 0.05 },
+        bus: 'figures', ref: 6, wet: 0.1, loud: true, vary: { pitch: 0.04, level: 0.05 },
         layers: [{ noise: 'lowpass', hz: 190, q: -3, gain: 0.113, attack: 0.002, hold: 0.03, decay: 0.08 }, cried('cackle', 0.132)]
     },
     bellow: {
-        bus: 'figures', ref: 6, wet: 0.12, gap: 1.5, loud: true, pitched: true, vary: { pitch: 0.04, level: 0.05 },
+        bus: 'figures', ref: 6, wet: 0.12, loud: true, vary: { pitch: 0.04, level: 0.05 },
         layers: [{ noise: 'lowpass', hz: 210, q: -3, gain: 0.116, attack: 0.006, hold: 0.5, decay: 0.1 }, cried('bellow', 0.166)]
     }
 });

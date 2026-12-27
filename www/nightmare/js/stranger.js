@@ -1,8 +1,7 @@
 // © 2026 Continuum Commerce LLC. MIT licensed.
 /**
- * stranger.js - three nearly human figures, to be chosen between
- * (2026-12-24). Pure: no THREE, no DOM. strangerview.js draws them, and
- * they are seen only at `?figure=1`, `2` and `3` on a local address.
+ * stranger.js - the three nearly human figures (2026-12-24). Pure: no THREE,
+ * no DOM. walkfigures.js poses them, and strangerview.js draws them.
  *
  * WHY. Steve, of the carved figures, for the fifth time: "the figures
  * themselves still don't look scary enough." Every round before this one

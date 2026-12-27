@@ -1,29 +1,25 @@
 // © 2026 Continuum Commerce LLC. MIT licensed.
 /**
- * woods.js - the place, as plain records: where every trunk stands, where
- * the tent is, and what stands between two points.
+ * woods.js - the place, as plain records: where every trunk stands, and what
+ * stands between two points.
  *
  * PURE. No three.js and no DOM, so the place is the same thing to the three
  * that read it: the views draw these records, the rule of light tests its
- * sightlines against them (light.js), and the preview script renders them
- * (scripts/nightmare-preview.mjs). A trunk that is drawn is a trunk that
- * gives cover, because it is one record.
+ * sightlines against them (walkground.js `beamOn`), and the preview script
+ * renders them (scripts/nightmare-preview.mjs). A trunk that is drawn is a
+ * trunk that gives cover, because it is one record.
  *
- * THE SEAT NEVER MOVES, so everything that depends on distance is decided
- * once, here: a trunk is `near` (drawn as a whole bare tree) or it is not
- * (drawn as a plain trunk), for good.
+ * A trunk is `near` (drawn as a whole bare tree) or it is not (drawn as a plain
+ * trunk), for good.
  *
  * SEEDED. The same seed gives the same woods, trunk for trunk, on every
- * visit and under test. Changing the seed moves every trunk, which moves
- * every sightline, so the look proof's frames find their own clear line to
- * a figure rather than trusting a bearing (qa.js).
+ * visit and under test.
  *
- * Units are meters, the seat is the origin, the fire is down the negative Z
- * axis, and a bearing is measured from straight ahead, positive to the right.
+ * Units are meters, the middle of the clearing is the origin, and a bearing is
+ * measured from the negative Z axis, positive to the right.
  *
- * THE WALK HAS A CABIN where the seat has a tent and a fire (cabin.js). Its
- * walls are in the way of a line and of a body here as a trunk is, and a
- * place that has none is as it always was.
+ * THE CABIN IS IN THE CLEARING (cabin.js). Its walls are in the way of a line
+ * and of a body here as a trunk is.
  */
 
 import { cabinOf, cabinBlocks, inCabin } from './cabin.min.js';
@@ -40,49 +36,14 @@ export function seeded(seed) {
     };
 }
 
-/** The ground point `range` meters from the seat at `bearing`. */
+/** The ground point `range` meters from the middle at `bearing`. */
 export function pointAt(bearing, range) {
     return { x: Math.sin(bearing) * range, z: -Math.cos(bearing) * range };
 }
 
-/** The bearing of a ground point from the seat, from -PI to PI. */
+/** The bearing of a ground point from the middle, from -PI to PI. */
 export function bearingOf(x, z) {
     return Math.atan2(x, -z);
-}
-
-/**
- * The tent as the rule and the views both need it: its middle on the
- * ground, the unit direction its ridge runs (away from the seat), the unit
- * direction across it, its half length and half width, and the ridge's
- * height. `tent` is the config's `camp.tent`.
- */
-export function tentOf(tent) {
-    const along = pointAt(tent.bearing, 1);
-    const middle = tent.front + tent.length / 2;
-    return {
-        x: along.x * middle,
-        z: along.z * middle,
-        along,
-        across: { x: -along.z, z: along.x },
-        halfLength: tent.length / 2,
-        halfWidth: tent.width / 2,
-        ridge: tent.ridge
-    };
-}
-
-/**
- * How high the tent's cloth is over a ground point: the ridge's height along
- * its middle, falling in a straight line to nothing at each side, and
- * nothing at all outside its floor, or where there is no tent.
- */
-export function tentHeightAt(x, z, tent) {
-    if (!tent) return 0;
-    const dx = x - tent.x;
-    const dz = z - tent.z;
-    const along = dx * tent.along.x + dz * tent.along.z;
-    const across = dx * tent.across.x + dz * tent.across.z;
-    if (Math.abs(along) > tent.halfLength || Math.abs(across) > tent.halfWidth) return 0;
-    return tent.ridge * (1 - Math.abs(across) / tent.halfWidth);
 }
 
 /** The least turn between two bearings, in radians, 0 to PI. */
@@ -90,57 +51,6 @@ export function turnBetween(a, b) {
     const turn = Math.PI * 2;
     const d = (((a - b) % turn) + turn) % turn;
     return d > Math.PI ? turn - d : d;
-}
-
-/**
- * The part of the circle the tent stands in, as the seat has it: the
- * `bearing` of its middle and the `half` angle its floor takes up either
- * side of that, or null where there is no tent. Anything farther off than
- * the tent and inside that span has the cloth between it and the seat, and
- * is seen, if at all, over the ridge.
- */
-export function tentSpan(tent) {
-    if (!tent) return null;
-    const bearing = bearingOf(tent.x, tent.z);
-    let half = 0;
-    for (const along of [-tent.halfLength, tent.halfLength]) {
-        for (const across of [-tent.halfWidth, tent.halfWidth]) {
-            const x = tent.x + tent.along.x * along + tent.across.x * across;
-            const z = tent.z + tent.along.z * along + tent.across.z * across;
-            half = Math.max(half, turnBetween(bearingOf(x, z), bearing));
-        }
-    }
-    return { bearing, half };
-}
-
-/**
- * Whether the tent is in the way of a bearing: whether that line from the
- * seat crosses its floor, or passes within `clear` radians of doing so.
- */
-export function behindTent(bearing, tent, clear = 0) {
-    const span = tentSpan(tent);
-    return Boolean(span) && turnBetween(bearing, span.bearing) < span.half + clear;
-}
-
-/** How many places along a line the tent is tested at. Its floor is a
- *  little over two meters, so on a line of any length in the camp these are
- *  never more than a hand apart across it. */
-const TENT_SAMPLES = 48;
-
-/**
- * Whether the tent stands between two points ({ x, y, z } each): whether the
- * straight line from one to the other passes under its cloth anywhere.
- */
-export function tentBlocks(from, to, tent) {
-    if (!tent) return false;
-    for (let i = 1; i < TENT_SAMPLES; i++) {
-        const t = i / TENT_SAMPLES;
-        const x = from.x + (to.x - from.x) * t;
-        const z = from.z + (to.z - from.z) * t;
-        const y = from.y + (to.y - from.y) * t;
-        if (y < tentHeightAt(x, z, tent)) return true;
-    }
-    return false;
 }
 
 /**
@@ -161,17 +71,16 @@ export function trunkBlocks(from, to, trunk) {
 
 /**
  * Whether anything in the woods stands between two points ({ x, y, z }): a
- * trunk, the tent, or a wall. `woods` is what `buildWoods` returns.
+ * trunk or a wall. `woods` is what `buildWoods` returns.
  */
 export function blocked(from, to, woods) {
-    if (!woods) return false;
-    if (tentBlocks(from, to, woods.tent) || cabinBlocks(from, to, woods.cabin)) return true;
+    if (cabinBlocks(from, to, woods.cabin)) return true;
     for (const trunk of woods.trunks) if (trunkBlocks(from, to, trunk)) return true;
     return false;
 }
 
 /**
- * How far the seat can see along a bearing before a trunk is in the way, or
+ * How far there is to be seen from the middle along a bearing before a trunk is in the way, or
  * `reach` if none is: the nearest crossing of that line with any trunk.
  */
 export function sightAt(bearing, woods, reach) {
@@ -191,24 +100,11 @@ export function sightAt(bearing, woods, reach) {
 }
 
 /**
- * The things in the camp that nobody can stand in (TASKS N8): the woodpile
- * and the pack, each `{ name, x, z, radius }`. The kettle is inside the
- * ring round the fire nobody stands in anyway (`watch.firePit`). `camp` is
- * the config's, and a thing it does not have is not here.
- */
-export function propsOf(camp) {
-    return ['woodpile', 'pack'].filter((name) => camp[name] && camp[name].clear > 0)
-        .map((name) => ({ name, ...pointAt(camp[name].bearing, camp[name].range), radius: camp[name].clear }));
-}
-
-/**
  * Whether a ground point is free to stand on: `margin` meters clear of
- * every trunk, not under the tent, not in the cabin, and not in anything in
- * the camp.
+ * every trunk, and not in the cabin.
  */
 export function standable(x, z, woods, margin = 0.35) {
-    if (tentHeightAt(x, z, woods.tent) > 0 || inCabin(x, z, woods.cabin, margin)) return false;
-    for (const prop of woods.props || []) if (Math.hypot(x - prop.x, z - prop.z) < prop.radius) return false;
+    if (inCabin(x, z, woods.cabin, margin)) return false;
     for (const trunk of woods.trunks) {
         const reach = trunk.radius + margin;
         const dx = x - trunk.x;
@@ -361,11 +257,9 @@ function plant(trunks, random, W, { from, to, count, spacing, inward, near }) {
 }
 
 /**
- * The woods. `W` is the config's `woods` and `camp` its `camp`.
- * Returns `{ clearing, trunks, tent, cabin, props }`: every trunk as
- * `{ x, z, radius, height, variant, turn, near }`, the tent as `tentOf`
- * gives it and the cabin as `cabinOf` does (each null where the camp has
- * none), and what else in the camp cannot be stood in (`propsOf`).
+ * The woods. `W` is the config's `woods` and `camp` its `camp`. Returns
+ * `{ clearing, trunks, cabin }`: every trunk as `{ x, z, radius, height,
+ * variant, turn, near }`, and the cabin as `cabinOf` gives it.
  */
 export function buildWoods(W, camp, seed = W.seed) {
     const random = seeded(seed);
@@ -374,5 +268,5 @@ export function buildWoods(W, camp, seed = W.seed) {
     // line to stand in. The far ring is spread evenly over its ground.
     plant(trunks, random, W, { from: W.clearing, to: W.near.to, count: W.near.count, spacing: W.near.spacing, inward: 1.6, near: true });
     plant(trunks, random, W, { from: W.near.to, to: W.far.to, count: W.far.count, spacing: W.far.spacing, inward: 0.62, near: false });
-    return { clearing: W.clearing, trunks, tent: camp.tent ? tentOf(camp.tent) : null, cabin: camp.cabin ? cabinOf(camp.cabin) : null, props: propsOf(camp) };
+    return { clearing: W.clearing, trunks, cabin: cabinOf(camp.cabin) };
 }

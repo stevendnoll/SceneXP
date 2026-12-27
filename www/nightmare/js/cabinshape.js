@@ -1,7 +1,7 @@
 // © 2026 Continuum Commerce LLC. MIT licensed.
 /**
  * cabinshape.js - what the cabin looks like (2026-12-26). PURE: no three.js,
- * and made of the same flat cut shapes as the camp was (camp.js), by the same
+ * and made of flat cut shapes (camp.js), by the same
  * hand: every shape is three plain lists.
  *
  * Steve: "The interior of the cabin should be lit by a fireplace and should be
@@ -197,7 +197,6 @@ function hearthShape(out, cabin, random) {
     // The hole, black with soot, and its floor.
     const soot = rgbOf(colors.soot);
     const deep = z1 - 0.06;
-    const eye = [0, 0.4, z0 - 1];
     for (const side of [-1, 1]) board(out, [side * hole.half, 0, z0], [side * hole.half, hole.high, z0], [side * hole.half * 0.8, hole.high, deep], [side * hole.half * 0.8, 0, deep], [side * 3, 0.4, 5], times(soot, 1.7));
     board(out, [-hole.half, 0, deep], [hole.half, 0, deep], [hole.half, hole.high + 0.1, deep], [-hole.half, hole.high + 0.1, deep], [0, 0.4, deep + 1], soot);
     board(out, [-hole.half, 0.07, z0 - 0.02], [hole.half, 0.07, z0 - 0.02], [hole.half, 0.07, deep], [-hole.half, 0.07, deep], [0, -1, 5], times(soot, 1.5));
@@ -279,8 +278,7 @@ function roomShape(out, cabin, camp, random) {
 
     // Split wood by the fire, on its side.
     const [l0, , w0] = things.logs;
-    const P = { ...camp.woodpile, length: 0.44, radius: 0.066 };
-    const log = logShape(P);
+    const log = logShape(camp.woodpile);
     for (let n = 0, i = 0; n < 4; n++) for (let j = 0; j < 5 - n; j++, i++) {
         // (Lying along z, sawn ends to the room.)
         const lying = shape();

@@ -1,12 +1,11 @@
 // © 2026 Continuum Commerce LLC. MIT licensed.
 /**
- * The three nearly human figures to choose between (stranger.js,
- * strangerview.js, `?figure=` on a local address, 2026-12-24).
+ * The three nearly human figures (stranger.js, and what each part of one is
+ * made of, strangerview.js `FINISH`).
  *
  * What can be held here is that each is a whole, closed, standing person
- * with the face it says it has, and that the look that is meant to be of a
- * face is of its face. Whether any of them frightens is for an eye, and was
- * judged from scripts/nightmare-preview.mjs `stranger`.
+ * with the face it says it has. Whether any of them frightens is for an eye,
+ * and is judged from scripts/nightmare-preview.mjs.
  *
  * They are cut COARSELY here (`fine`), which is the same field in fewer
  * pieces: nothing below depends on how finely.
@@ -15,10 +14,8 @@ import { loadRealThree } from './helpers/real-three.mjs';
 
 const THREE = await loadRealThree();
 globalThis.THREE = THREE;
-const { NIGHTMARE_CONFIG: C } = await import('../www/nightmare/js/config.js');
 const S = await import('../www/nightmare/js/stranger.js');
-const { createStrangerView, LOOKS, FINISH } = await import('../www/nightmare/js/strangerview.js');
-const { aimCamera } = await import('../www/nightmare/js/stage.js');
+const { FINISH } = await import('../www/nightmare/js/strangerview.js');
 
 const COARSE = { fine: 0.007 };
 const whole = Object.fromEntries(S.NAMES.map((kind) => [kind, S.strangerOf(kind, COARSE)]));
@@ -206,41 +203,3 @@ describe('what each of them has to show', () => {
     });
 });
 
-describe('the looks at it', () => {
-    const scene = new THREE.Scene();
-    const bearing = 0.6;
-    const view = createStrangerView(scene, C, { bearing, ...COARSE });
-    const camera = new THREE.PerspectiveCamera(C.lens.wideFov, 16 / 9, C.lens.near, C.lens.far);
-    camera.position.set(0, C.seat.eyeHeight, 0);
-    camera.rotation.order = 'YXZ';
-
-    /** Where the middle of its face is in the picture, -1 to 1 each way. */
-    const faceOn = (kind, look) => {
-        const seen = view.show(kind, look);
-        aimCamera(camera, seen.yaw, seen.pitch);
-        scene.updateMatrixWorld(true);
-        camera.updateMatrixWorld(true);
-        const figure = view.group.children.find((child) => child.visible);
-        return new THREE.Vector3(...view.face(kind)).applyMatrix4(figure.matrixWorld).project(camera);
-    };
-
-    test.each(S.NAMES)('%s, face to face, has its face in the middle of the picture', (kind) => {
-        // (A head well over on its side was a third of the way to the edge.)
-        const at = faceOn(kind, 'face');
-        expect(Math.abs(at.x)).toBeLessThan(0.04);
-        expect(Math.abs(at.y)).toBeLessThan(0.08);
-        expect(at.z).toBeLessThan(1);
-    });
-
-    test('one at a time, on the ground until it bends down, and each look nearer than the last', () => {
-        let last = Infinity;
-        for (const { name } of LOOKS) {
-            view.show('smiling', name);
-            expect(view.group.children.filter((child) => child.visible)).toHaveLength(1);
-            const { x, y, z } = view.group.children.find((child) => child.visible).position;
-            expect(Math.hypot(x, z)).toBeLessThan(last);
-            last = Math.hypot(x, z);
-            if (name !== 'face') expect(y).toBe(0);
-        }
-    });
-});

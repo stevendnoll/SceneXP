@@ -1,6 +1,6 @@
 // © 2026 Continuum Commerce LLC. MIT licensed.
 /**
- * The seat's input (www/nightmare/js/look.js): a locked mouse, the keys, and
+ * The visitor's looking about (www/nightmare/js/look.js): a locked mouse, the keys, and
  * a thumb or two, each enough alone.
  *
  * The cases worth their place are the ones a visitor meets as "the view did
@@ -45,9 +45,9 @@ describe('the pure rules', () => {
         expect(K.clampPitch(0.2, SEAT)).toBe(0.2);
         expect(K.clampPitch(9, SEAT)).toBe(SEAT.pitchUp);
         expect(K.clampPitch(-9, SEAT)).toBe(-SEAT.pitchDown);
-        // Down far enough to see the fire at its feet, up far enough for
-        // the branches.
-        expect(SEAT.pitchDown).toBeGreaterThan(Math.atan2(SEAT.eyeHeight, Math.abs(CONFIG.fire.at.z)));
+        // Down far enough to see the ground a stride ahead, up far enough
+        // for the branches.
+        expect(SEAT.pitchDown).toBeGreaterThan(Math.atan2(1.62, 2));
         expect(SEAT.pitchUp).toBeGreaterThan(PI / 4);
     });
 
@@ -61,21 +61,9 @@ describe('the pure rules', () => {
         expect(PI / AIM.keyRate).toBeLessThan(2);
     });
 
-    test('arrows and WASD turn, Space is the action, F and B are the presses', () => {
-        expect(['ArrowLeft', 'KeyA'].map(K.keyOf)).toEqual(['left', 'left']);
-        expect(['ArrowRight', 'KeyD'].map(K.keyOf)).toEqual(['right', 'right']);
-        expect(['ArrowUp', 'KeyW'].map(K.keyOf)).toEqual(['up', 'up']);
-        expect(['ArrowDown', 'KeyS'].map(K.keyOf)).toEqual(['down', 'down']);
-        expect(K.keyOf('Space')).toBe('act');
-        expect(K.keyOf('Enter')).toBeNull();
-        expect(K.keyOf('KeyF')).toBeNull();
-        expect(K.pressOf('KeyF')).toBe('flare');
-        expect(K.pressOf('KeyB')).toBe('behind');
-        // E throws a burning stick, and is not a key that turns or holds.
-        expect(K.pressOf('KeyE')).toBe('brand');
-        expect(K.keyOf('KeyE')).toBeNull();
-        expect(K.pressOf('Space')).toBeNull();
-        expect(K.PRESSES).toEqual(['flare', 'behind', 'brand']);
+    test('the arrows turn the view and Space is the action, and the letters are left for walking', () => {
+        expect(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].map(K.keyOf)).toEqual(['left', 'right', 'up', 'down', 'act']);
+        for (const code of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyB', 'Enter', undefined]) expect(K.keyOf(code)).toBeNull();
     });
 
     test('a key belongs to a form control, to an editable thing, and to anything inside an open card', () => {
@@ -126,17 +114,13 @@ describe('the pure rules', () => {
         test('plus and minus, on the row and on the number pad, and nothing else of the page\'s', () => {
             expect(['Equal', 'NumpadAdd'].map(K.zoomKeyOf)).toEqual([1, 1]);
             expect(['Minus', 'NumpadSubtract'].map(K.zoomKeyOf)).toEqual([-1, -1]);
-            // Z and X as well, where the Titans have them, for a hand
-            // that is on the letters.
+            // Z and X as well, for a hand that is on the letters.
             expect(['KeyZ', 'KeyX'].map(K.zoomKeyOf)).toEqual([1, -1]);
-            for (const code of ['Space', 'KeyF', 'KeyB', 'KeyE', 'KeyM', 'ArrowUp', 'KeyW', 'Escape', 'Digit1', undefined]) {
+            for (const code of ['Space', 'KeyB', 'KeyM', 'ArrowUp', 'KeyW', 'Escape', 'Digit1', undefined]) {
                 expect(K.zoomKeyOf(code)).toBe(0);
             }
             // No key does two things.
-            for (const code of ['Equal', 'NumpadAdd', 'Minus', 'NumpadSubtract', 'KeyZ', 'KeyX']) {
-                expect(K.keyOf(code)).toBeNull();
-                expect(K.pressOf(code)).toBeNull();
-            }
+            for (const code of ['Equal', 'NumpadAdd', 'Minus', 'NumpadSubtract', 'KeyZ', 'KeyX']) expect(K.keyOf(code)).toBeNull();
         });
 
         test('a zoom is held inside the lens, and nonsense is the whole view', () => {
@@ -220,20 +204,16 @@ describe('the wiring', () => {
     let dom;
     let canvas;
     let button;
-    let flare;
     let behind;
-    let thrower;
     let body;
     let controller;
     let live;
     let locks;
     let look;
-    let refused;
 
     const make = (extra = {}) => K.createLook({
-        canvas, actButton: button, pressButtons: { flare, behind, brand: thrower }, seat: SEAT, aim: AIM,
-        signal: controller.signal, isActive: () => live, onLock: (locked) => locks.push(locked),
-        onLockError: () => { refused += 1; }, ...extra
+        canvas, actButton: button, behindButton: behind, sight: SIGHT, seat: SEAT, aim: AIM,
+        signal: controller.signal, isActive: () => live, onLock: (locked) => locks.push(locked), ...extra
     });
 
     beforeEach(() => {
@@ -241,14 +221,11 @@ describe('the wiring', () => {
         dom = installDom();
         canvas = dom.el('game-canvas');
         button = dom.el('act-btn');
-        flare = dom.el('flare-btn');
         behind = dom.el('behind-btn');
-        thrower = dom.el('throw-btn');
         body = dom.documentStub.body;
         controller = new AbortController();
         live = true;
         locks = [];
-        refused = 0;
         look = make();
     });
     afterEach(() => {
@@ -263,9 +240,17 @@ describe('the wiring', () => {
     };
     const touch = (target, type, pointerId, clientX = 0, clientY = 0) =>
         fire(target, type, { pointerId, pointerType: 'touch', clientX, clientY });
-    /** Run a look behind to its end. */
+    /** Run a look behind to its end, and well past it. */
     const finishTurn = () => {
-        for (let i = 0; i < 60 && (i === 0 || look.state.turning); i++) look.update(1 / 60);
+        for (let t = 0; t < AIM.behind.seconds + 0.2; t += 1 / 60) look.update(1 / 60);
+    };
+    /** Which way the view is turning by itself: one frame of it, put back. */
+    const turning = () => {
+        const { yaw } = look.state;
+        look.update(1 / 60);
+        const way = Math.sign(K.wrapYaw(look.state.yaw - yaw));
+        look.state.yaw = yaw;
+        return way;
     };
 
     test('a held arrow turns the view, faster the longer it is held, and stops on key-up', () => {
@@ -280,9 +265,9 @@ describe('the wiring', () => {
         key('keyup', 'ArrowRight');
         look.update(0.1);
         expect(look.state.yaw).toBeCloseTo(first + second, 12);
-        // Up looks up, left turns left, and WASD is the same four.
-        key('keydown', 'KeyW');
-        key('keydown', 'KeyA');
+        // Up looks up, and left turns left.
+        key('keydown', 'ArrowUp');
+        key('keydown', 'ArrowLeft');
         look.update(0.1);
         expect(look.state.pitch).toBeGreaterThan(0);
         expect(look.state.yaw).toBeLessThan(first + second);
@@ -360,8 +345,7 @@ describe('the wiring', () => {
         expect(key('keydown', 'Space', dom.documentStub.createElement('button')).defaultPrevented).toBe(false);
         expect(look.update(0.1).act).toBe(false);
         expect(key('keydown', 'KeyB', inCard).defaultPrevented).toBe(false);
-        expect(look.takePresses()).toEqual({ flare: false, behind: false, brand: false });
-        expect(look.state.yaw).toBe(before);
+        expect(look.update(0.1).yaw).toBe(before);
     });
 
     test('a held action never presses a button that takes the focus under it', () => {
@@ -381,20 +365,23 @@ describe('the wiring', () => {
         live = false;
         key('keydown', 'ArrowRight');
         key('keydown', 'Space');
-        key('keydown', 'KeyF');
         key('keydown', 'KeyB');
+        key('keydown', 'Equal');
         lock();
         fire(dom.documentStub, 'mousemove', { movementX: 200, movementY: 0 });
         touch(canvas, 'pointerdown', 1, 10, 10);
         touch(canvas, 'pointermove', 1, 200, 10);
-        fire(flare, 'click');
         fire(behind, 'click');
         const state = look.update(0.2);
         expect(state.yaw).toBe(0);
         expect(state.pitch).toBe(0);
         expect(state.act).toBe(false);
-        expect(state.turning).toBe(false);
-        expect(look.takePresses()).toEqual({ flare: false, behind: false, brand: false });
+        expect(state.zoom).toBe(1);
+        // Nor is any of it saved up for when it is.
+        live = true;
+        key('keyup', 'ArrowRight');
+        key('keyup', 'Space');
+        expect(turning()).toBe(0);
     });
 
     test('a locked mouse turns the view by its travel, and an unlocked one does not', () => {
@@ -429,42 +416,6 @@ describe('the wiring', () => {
         expect(look.update(0.016).act).toBe(false);
     });
 
-    test('THE RIGHT BUTTON THROWS A BURNING STICK, once, and is never a menu', () => {
-        lock();
-        fire(canvas, 'mousedown', { button: 2 });
-        expect(look.update(0.016).act).toBe(false);
-        // (It was the flare's until 2026-12-13. A stick is thrown several
-        // times a night, so it has the better button.)
-        expect(look.takePresses()).toEqual({ flare: false, behind: false, brand: true });
-        expect(look.takePresses()).toEqual({ flare: false, behind: false, brand: false });
-        expect(fire(canvas, 'contextmenu').defaultPrevented).toBe(true);
-    });
-
-    test('E and the thumb\'s button each throw one, a held E is one throw, and none is thrown from a card', () => {
-        expect(key('keydown', 'KeyE').defaultPrevented).toBe(true);
-        expect(look.takePresses()).toEqual({ flare: false, behind: false, brand: true });
-        key('keydown', 'KeyE', body, { repeat: true });
-        key('keydown', 'KeyE', body, { repeat: true });
-        expect(look.takePresses().brand).toBe(false);
-        fire(thrower, 'click');
-        expect(look.takePresses()).toEqual({ flare: false, behind: false, brand: true });
-        // With a modifier it is the browser's own shortcut.
-        key('keydown', 'KeyE', body, { ctrlKey: true });
-        key('keydown', 'KeyE', body, { metaKey: true });
-        expect(look.takePresses().brand).toBe(false);
-        // And nothing is thrown while the view is not live: a press made
-        // then is not kept for later.
-        live = false;
-        key('keydown', 'KeyE');
-        fire(thrower, 'click');
-        live = true;
-        expect(look.takePresses().brand).toBe(false);
-        // Letting everything go lets a press go too.
-        key('keydown', 'KeyE');
-        look.reset();
-        expect(look.takePresses().brand).toBe(false);
-    });
-
     test('a click on the view asks for the mouse back, only where it is told to', () => {
         let asked = 0;
         canvas.requestPointerLock = () => { asked += 1; };
@@ -481,17 +432,6 @@ describe('the wiring', () => {
         lock();
         fire(canvas, 'mousedown', { button: 0 });
         expect(asked).toBe(1);
-    });
-
-    test('a browser that refuses the mouse is reported, and one that cannot lock is not asked', () => {
-        expect(look.canLock()).toBe(false);
-        expect(() => look.lock()).not.toThrow();
-        canvas.requestPointerLock = () => { throw new Error('no'); };
-        expect(look.canLock()).toBe(true);
-        look.lock();
-        expect(refused).toBe(1);
-        fire(dom.documentStub, 'pointerlockerror');
-        expect(refused).toBe(2);
     });
 
     test('a finger dragged on the view turns it, and a second finger does not take over', () => {
@@ -542,7 +482,6 @@ describe('the wiring', () => {
             expect(K.holdSide(250, 200, 100, H)).toBe(0);
             expect(K.holdSide(290, 200, 100, H)).toBe(1);
             expect(K.holdSide(10, 0, 0, H)).toBe(0);
-            expect(K.holdSide(10, 0, WIDE, null)).toBe(0);
         });
 
         test('it builds to its rate as a held key does, so a short hold is a nudge, and a held thumb takes the view half way round in about two seconds', () => {
@@ -565,9 +504,9 @@ describe('the wiring', () => {
             touch(canvas, 'pointerdown', 7, RIGHT, 300);
             wait(H.after * 0.8);
             expect(look.state.yaw).toBe(0);
-            expect(look.state.panning).toBe(0);
+            expect(turning()).toBe(0);
             wait(H.after * 0.4);
-            expect(look.state.panning).toBe(1);
+            expect(turning()).toBe(1);
             const early = look.state.yaw;
             expect(early).toBeGreaterThan(0);
             wait(0.1);
@@ -584,13 +523,13 @@ describe('the wiring', () => {
             const stopped = look.state.yaw;
             wait(0.5);
             expect(look.state.yaw).toBe(stopped);
-            expect(look.state.panning).toBe(0);
+            expect(turning()).toBe(0);
             // And the other side, the other way.
             look.set(0, 0);
             touch(canvas, 'pointerdown', 8, LEFT, 300);
             wait(H.after + 0.3);
             expect(look.state.yaw).toBeLessThan(0);
-            expect(look.state.panning).toBe(-1);
+            expect(turning()).toBe(-1);
             touch(canvas, 'pointerup', 8, LEFT, 300);
         });
 
@@ -598,7 +537,7 @@ describe('the wiring', () => {
             touch(canvas, 'pointerdown', 7, MIDDLE, 300);
             wait(2);
             expect(look.state.yaw).toBe(0);
-            expect(look.state.panning).toBe(0);
+            expect(turning()).toBe(0);
         });
 
         test('A SWIPE IS STILL A SWIPE: a finger that moves before it has rested drags the view exactly as it did, and is never taken for a hold, however long it then stays down', () => {
@@ -608,7 +547,7 @@ describe('the wiring', () => {
             expect(look.state.yaw).toBeCloseTo(-60 * AIM.touch, 12);
             wait(3);
             expect(look.state.yaw).toBeCloseTo(-60 * AIM.touch, 12);
-            expect(look.state.panning).toBe(0);
+            expect(turning()).toBe(0);
             // Even back where it came down.
             touch(canvas, 'pointermove', 7, RIGHT, 300);
             wait(1);
@@ -625,21 +564,21 @@ describe('the wiring', () => {
             touch(canvas, 'pointermove', 7, RIGHT + H.slack * 0.5, 300);
             expect(look.state.yaw).toBeCloseTo(H.slack * 0.5 * AIM.touch, 12);
             wait(H.after + 0.2);
-            expect(look.state.panning).toBe(1);
+            expect(turning()).toBe(1);
             // One hair past the slack is a swipe.
             look.reset();
             look.set(0, 0);
             touch(canvas, 'pointerdown', 8, RIGHT, 300);
             touch(canvas, 'pointermove', 8, RIGHT, 300 + H.slack + 1);
             wait(H.after + 0.5);
-            expect(look.state.panning).toBe(0);
+            expect(turning()).toBe(0);
             expect(look.state.yaw).toBe(0);
         });
 
         test('WHILE IT HOLDS, up and down under the thumb still tilt the view, side to side does not drag it, the middle stops the turn, and the other side turns it back', () => {
             touch(canvas, 'pointerdown', 7, RIGHT, 300);
             wait(H.after + 0.1);
-            expect(look.state.panning).toBe(1);
+            expect(turning()).toBe(1);
             const yaw = look.state.yaw;
             // Straight up: a tilt, and no turn of its own.
             touch(canvas, 'pointermove', 7, RIGHT, 250);
@@ -650,12 +589,12 @@ describe('the wiring', () => {
             expect(look.state.yaw).toBe(yaw);
             wait(0.5);
             expect(look.state.yaw).toBe(yaw);
-            expect(look.state.panning).toBe(0);
+            expect(turning()).toBe(0);
             // And on to the left: it turns left, from a nudge again.
             touch(canvas, 'pointermove', 7, LEFT, 250);
             look.update(1 / 60);
-            expect(look.state.panning).toBe(-1);
             expect(yaw - look.state.yaw).toBeCloseTo(K.holdRate(1 / 60, H) / 60, 9);
+            expect(turning()).toBe(-1);
         });
 
         test('THE OTHER THUMB IS FREE: the action is held under one while the other holds the view in a turn', () => {
@@ -663,41 +602,32 @@ describe('the wiring', () => {
             touch(canvas, 'pointerdown', 2, LEFT, 300);
             wait(H.after + 0.2);
             expect(look.state.act).toBe(true);
-            expect(look.state.panning).toBe(-1);
+            expect(turning()).toBe(-1);
             touch(button, 'pointerup', 1);
             expect(look.update(1 / 60).act).toBe(false);
-            expect(look.state.panning).toBe(-1);
+            expect(turning()).toBe(-1);
         });
 
-        test('NOT BEHIND A CARD, NOT WITH ONE OF THEM ON THE VISITOR, AND NOT WITH TWO FINGERS DOWN: each is shown turning first', () => {
+        test('NOT BEHIND A CARD, AND NOT WITH TWO FINGERS DOWN: each is shown turning first', () => {
             touch(canvas, 'pointerdown', 7, RIGHT, 300);
             wait(H.after + 0.1);
-            expect(look.state.panning).toBe(1);
+            expect(turning()).toBe(1);
             let yaw = look.state.yaw;
             // A card comes up under the thumb.
             live = false;
             wait(0.5);
             expect(look.state.yaw).toBe(yaw);
-            expect(look.state.panning).toBe(0);
+            expect(turning()).toBe(0);
             live = true;
-            wait(0.1);
-            expect(look.state.yaw).toBeGreaterThan(yaw);
-            // One of them has hold of the visitor.
-            yaw = look.state.yaw;
-            look.setStruggle(true);
-            wait(0.5);
-            expect(look.state.yaw).toBe(yaw);
-            look.setStruggle(false);
             wait(0.1);
             expect(look.state.yaw).toBeGreaterThan(yaw);
             touch(canvas, 'pointerup', 7, RIGHT, 300);
             // A second finger makes it a pinch, and the first is no hold
             // even once the second has gone.
-            look = make({ sight: SIGHT });
             look.set(0, 0);
             touch(canvas, 'pointerdown', 3, RIGHT, 300);
             wait(H.after + 0.1);
-            expect(look.state.panning).toBe(1);
+            expect(turning()).toBe(1);
             yaw = look.state.yaw;
             touch(canvas, 'pointerdown', 4, RIGHT - 100, 300);
             wait(0.5);
@@ -705,15 +635,15 @@ describe('the wiring', () => {
             touch(canvas, 'pointerup', 4, RIGHT - 100, 300);
             wait(0.5);
             expect(look.state.yaw).toBe(yaw);
-            expect(look.state.panning).toBe(0);
+            expect(turning()).toBe(0);
         });
 
         test('it is let go with everything else when the window loses focus, and when the browser takes the touch away', () => {
             touch(canvas, 'pointerdown', 7, RIGHT, 300);
             wait(H.after + 0.1);
-            expect(look.state.panning).toBe(1);
+            expect(turning()).toBe(1);
             fire(dom.windowStub, 'blur');
-            expect(look.state.panning).toBe(0);
+            expect(turning()).toBe(0);
             const yaw = look.state.yaw;
             wait(0.5);
             expect(look.state.yaw).toBe(yaw);
@@ -739,24 +669,15 @@ describe('the wiring', () => {
             const plain = turned(() => look.configure({ speed: 1 }));
             expect(plain).toBeGreaterThan(0.3);
             expect(turned(() => look.configure({ speed: 2 }))).toBeCloseTo(plain * 2, 6);
-            look = make({ sight: SIGHT });
+            look = make();
             const zoomed = turned(() => { look.configure({ speed: 1 }); look.zoomTo(2); });
             expect(zoomed).toBeCloseTo(plain / 2, 6);
         });
 
-        test('A MOUSE IS NEVER A THUMB, and a seat told of no hold has none: a finger only drags', () => {
+        test('A MOUSE IS NEVER A THUMB', () => {
             fire(canvas, 'pointerdown', { pointerId: 9, pointerType: 'mouse', clientX: RIGHT, clientY: 300 });
             wait(1);
             expect(look.state.yaw).toBe(0);
-            const { hold: dropped, ...plain } = AIM;
-            expect(dropped).toBe(H);
-            look = make({ aim: plain });
-            touch(canvas, 'pointerdown', 7, RIGHT, 300);
-            wait(2);
-            expect(look.state.yaw).toBe(0);
-            expect(look.state.panning).toBe(0);
-            touch(canvas, 'pointermove', 7, RIGHT + 5, 300);
-            expect(look.state.yaw).toBeCloseTo(5 * AIM.touch, 12);
         });
     });
 
@@ -788,156 +709,54 @@ describe('the wiring', () => {
         expect(look.update(0.016).act).toBe(false);
     });
 
-    test('WITH ONE OF THEM IN THE VISITOR\'S FACE, A TOUCH ANYWHERE ON THE PICTURE IS THE ACTION (`setStruggle`, 2026-12-20): each touch one press, and none of them turns the view', () => {
-        // As it is on any other moment: a finger on the picture turns the
-        // view and is no action at all.
-        touch(canvas, 'pointerdown', 1, 100, 100);
-        touch(canvas, 'pointermove', 1, 130, 100);
-        expect(look.update(0.016).act).toBe(false);
-        expect(look.state.yaw).toBeCloseTo(30 * AIM.touch, 12);
-        touch(canvas, 'pointerup', 1, 130, 100);
-        const yaw = look.state.yaw;
-
-        look.setStruggle(true);
-        touch(canvas, 'pointerdown', 2, 200, 200);
-        expect(look.update(0.016).act).toBe(true);
-        // Dragged, it is still a press and still no turn.
-        touch(canvas, 'pointermove', 2, 400, 260);
-        expect(look.state.yaw).toBe(yaw);
-        expect(look.state.pitch).toBeCloseTo(0, 12);
-        // A second finger meanwhile is not a second press, and its lifting
-        // does not let the first go.
-        touch(canvas, 'pointerdown', 3, 10, 10);
-        touch(canvas, 'pointerup', 3, 10, 10);
-        expect(look.update(0.016).act).toBe(true);
-        touch(canvas, 'pointerup', 2, 400, 260);
-        expect(look.update(0.016).act).toBe(false);
-        // TAPPED AGAIN AND AGAIN, IT IS A PRESS EACH TIME, which is what
-        // shakes one off.
-        let presses = 0;
-        let was = false;
-        for (let i = 0; i < 5; i++) {
-            touch(canvas, 'pointerdown', 10 + i, 50 * i, 300);
-            const now = look.update(0.016).act;
-            if (now && !was) presses += 1;
-            touch(canvas, 'pointerup', 10 + i, 50 * i, 300);
-            was = look.update(0.016).act;
-        }
-        expect(presses).toBe(5);
-        expect(look.state.yaw).toBe(yaw);
-        // A touch the browser takes away is let go.
-        touch(canvas, 'pointerdown', 20, 0, 0);
-        expect(look.update(0.016).act).toBe(true);
-        touch(canvas, 'pointercancel', 20);
-        expect(look.update(0.016).act).toBe(false);
-        // The thumb's own button is still the action too.
-        touch(button, 'pointerdown', 21, 600, 300);
-        expect(look.update(0.016).act).toBe(true);
-        touch(button, 'pointerup', 21);
-        expect(look.update(0.016).act).toBe(false);
-        // And nothing is the action while a card has the page.
-        live = false;
-        touch(canvas, 'pointerdown', 22, 0, 0);
-        expect(look.update(0.016).act).toBe(false);
-        live = true;
-
-        // IT IS OVER, and a finger on the picture turns the view again.
-        look.setStruggle(false);
-        touch(canvas, 'pointerdown', 30, 0, 0);
-        touch(canvas, 'pointermove', 30, 10, 0);
-        expect(look.update(0.016).act).toBe(false);
-        expect(look.state.yaw).toBeCloseTo(yaw + 10 * AIM.touch, 12);
-    });
-
     test('a touch held on the view or the button starts nothing of the browser\'s own', () => {
         expect(fire(canvas, 'touchstart', { cancelable: true }).defaultPrevented).toBe(true);
         expect(fire(button, 'touchstart', { cancelable: true }).defaultPrevented).toBe(true);
         expect(fire(button, 'contextmenu').defaultPrevented).toBe(true);
-        // The buttons that are clicked keep their click.
-        expect(fire(flare, 'touchstart', { cancelable: true }).defaultPrevented).toBe(false);
+        // The button that is clicked keeps its click.
+        expect(fire(behind, 'touchstart', { cancelable: true }).defaultPrevented).toBe(false);
     });
 
-    test('F and the flare button each ask for a flare once, and a held F is one press', () => {
-        expect(key('keydown', 'KeyF').defaultPrevented).toBe(true);
-        expect(look.takePresses()).toEqual({ flare: true, behind: false, brand: false });
-        expect(look.takePresses()).toEqual({ flare: false, behind: false, brand: false });
-        // Still held: the key's repeats are not more flares.
-        key('keydown', 'KeyF', body, { repeat: true });
-        key('keydown', 'KeyF', body, { repeat: true });
-        expect(look.takePresses()).toEqual({ flare: false, behind: false, brand: false });
-        // Nor is a held B a second look behind once the first is done.
-        key('keydown', 'KeyB');
-        finishTurn();
-        key('keydown', 'KeyB', body, { repeat: true });
-        look.update(1 / 60);
-        expect(look.state.turning).toBe(false);
-        expect(look.state.yaw).toBeCloseTo(-PI, 9);
-        look.set(0, 0);
-        look.takePresses();
-        fire(flare, 'click');
-        expect(look.takePresses().flare).toBe(true);
-        // With a modifier it is the browser's own shortcut.
-        key('keydown', 'KeyF', body, { metaKey: true });
-        key('keydown', 'KeyF', body, { ctrlKey: true });
-        expect(look.takePresses().flare).toBe(false);
-    });
-
-    test('LOOK BEHIND lands exactly half way round, to the right, and is handed over once', () => {
+    test('LOOK BEHIND lands exactly half way round, to the right, by the key and by the button', () => {
         look.set(0.3, 0.1);
         key('keydown', 'KeyB');
-        expect(look.takePresses()).toEqual({ flare: false, behind: true, brand: false });
         look.update(1 / 60);
-        expect(look.state.turning).toBe(true);
         // It turns to the right: the yaw grows.
         expect(look.state.yaw).toBeGreaterThan(0.3);
+        // A second press while it is turning is not a second turn, and a key
+        // held down is one press.
+        key('keydown', 'KeyB');
+        fire(behind, 'click');
         finishTurn();
-        expect(look.state.turning).toBe(false);
+        expect(turning()).toBe(0);
         expect(look.state.yaw).toBeCloseTo(K.wrapYaw(0.3 + PI), 9);
+        key('keydown', 'KeyB', body, { repeat: true });
+        expect(turning()).toBe(0);
         // And leaves the pitch alone.
         expect(look.state.pitch).toBe(0.1);
         // It took about the time it is given, not a frame and not a second.
         look.set(0, 0);
         fire(behind, 'click');
         let frames = 0;
-        do { look.update(1 / 60); frames += 1; } while (look.state.turning && frames < 200);
+        do { look.update(1 / 60); frames += 1; } while (Math.abs(look.state.yaw + PI) > 1e-9 && frames < 200);
         expect(frames / 60).toBeGreaterThan(AIM.behind.seconds * 0.9);
         expect(frames / 60).toBeLessThan(AIM.behind.seconds + 0.06);
         expect(look.state.yaw).toBeCloseTo(-PI, 9);
     });
 
-    test('it turns toward the side it is told, and a second press while turning is not a second turn', () => {
-        look.setSide(-1);
-        look.lookBehind();
-        look.update(1 / 60);
-        expect(look.state.yaw).toBeLessThan(0);
-        // Asked again half way: still one half turn in all.
-        key('keydown', 'KeyB');
-        finishTurn();
-        expect(look.state.yaw).toBeCloseTo(-PI, 9);
-        look.setSide(1);
-        look.lookBehind();
-        finishTurn();
-        expect(look.state.yaw).toBeCloseTo(0, 9);
-    });
-
     test('for a visitor who asks for less motion it is a cut', () => {
-        look.configure({ still: true });
-        look.lookBehind();
-        look.update(1 / 60);
-        expect(look.state.turning).toBe(false);
-        expect(look.state.yaw).toBeCloseTo(-PI, 9);
-        // And from the start, when the page says so.
         controller.abort();
         controller = new AbortController();
         look = make({ still: true });
-        look.lookBehind();
+        fire(behind, 'click');
         look.update(1 / 60);
         expect(look.state.yaw).toBeCloseTo(-PI, 9);
+        expect(turning()).toBe(0);
     });
 
     test('the visitor can still turn the view while it looks behind', () => {
         lock();
-        look.lookBehind();
+        fire(behind, 'click');
         look.update(AIM.behind.seconds / 2);
         fire(dom.documentStub, 'mousemove', { movementX: 50, movementY: 0 });
         finishTurn();
@@ -950,7 +769,7 @@ describe('the wiring', () => {
         fire(dom.documentStub, 'mousemove', { movementX: 100, movementY: 0 });
         expect(look.state.yaw).toBeCloseTo(200 * AIM.mouse, 12);
         look.set(0, 0);
-        look.lookBehind();
+        fire(behind, 'click');
         finishTurn();
         expect(look.state.yaw).toBeCloseTo(-PI, 9);
         // Nonsense is the plain speed.
@@ -975,7 +794,6 @@ describe('the wiring', () => {
         key('keydown', 'ArrowRight');
         key('keydown', 'Space');
         touch(button, 'pointerdown', 1);
-        key('keydown', 'KeyF');
         look.update(0.1);
         const before = look.state.yaw;
         expect(look.state.act).toBe(true);
@@ -983,14 +801,13 @@ describe('the wiring', () => {
         look.update(0.1);
         expect(look.state.yaw).toBe(before);
         expect(look.state.act).toBe(false);
-        expect(look.takePresses()).toEqual({ flare: false, behind: false, brand: false });
         // A look behind caught half way is not left pointing sideways.
         look.set(0, 0);
-        look.lookBehind();
+        fire(behind, 'click');
         look.update(AIM.behind.seconds / 2);
         expect(Math.abs(look.state.yaw)).toBeLessThan(PI - 0.2);
         look.reset();
-        expect(look.state.turning).toBe(false);
+        expect(turning()).toBe(0);
         expect(look.state.yaw).toBeCloseTo(-PI, 9);
     });
 
@@ -1014,12 +831,6 @@ describe('the wiring', () => {
         const wheel = (deltaY, extra = {}) => fire(dom.documentStub, 'wheel', { deltaY, deltaMode: 0, cancelable: true, ...extra });
         /** Let the lens come to rest. */
         const settle = () => { for (let i = 0; i < 120; i++) look.update(1 / 60); };
-        beforeEach(() => {
-            controller.abort();
-            controller = new AbortController();
-            look = make({ sight: SIGHT });
-        });
-
         test('a night begins on the whole view, and plus goes in a stop a press, to the last and no farther', () => {
             expect(look.state).toMatchObject({ zoom: 1, zoomNow: 1 });
             const seen = [];
@@ -1050,7 +861,10 @@ describe('the wiring', () => {
             settle();
             expect(look.state.zoomNow).toBe(SIGHT.stops[1]);
             // Still: no glide at all.
-            look.configure({ still: true });
+            controller.abort();
+            controller = new AbortController();
+            look = make({ still: true });
+            look.zoomTo(SIGHT.stops[1]);
             key('keydown', 'Equal');
             look.update(1 / 60);
             expect(look.state.zoomNow).toBe(SIGHT.stops[2]);
@@ -1204,21 +1018,16 @@ describe('the wiring', () => {
 
         test('A LOOK BEHIND STILL LANDS BEHIND, however far in the view is', () => {
             look.zoomTo(SIGHT.max);
-            look.lookBehind();
+            fire(behind, 'click');
             finishTurn();
             expect(Math.abs(look.state.yaw)).toBeCloseTo(PI, 9);
         });
 
-        test('`zoomTo` puts the lens somewhere: at once, or gliding, and never outside its limits', () => {
+        test('`zoomTo` puts the lens somewhere at once, and never outside its limits', () => {
             look.zoomTo(2);
             expect(look.state).toMatchObject({ zoom: 2, zoomNow: 2 });
-            look.zoomTo(1, true);
-            expect(look.state).toMatchObject({ zoom: 1, zoomNow: 2 });
-            look.update(1 / 60);
-            expect(look.state.zoomNow).toBeLessThan(2);
-            expect(look.state.zoomNow).toBeGreaterThan(1);
-            settle();
-            expect(look.state.zoomNow).toBe(1);
+            look.zoomTo(1);
+            expect(look.state).toMatchObject({ zoom: 1, zoomNow: 1 });
             look.zoomTo(99);
             expect(look.state.zoom).toBe(SIGHT.max);
             look.zoomTo(-4);
@@ -1242,21 +1051,5 @@ describe('the wiring', () => {
             look.zoomTo(1.5);
             expect(look.update(1 / 60)).toMatchObject({ zoom: 1.5, zoomNow: 1.5 });
         });
-    });
-
-    test('A VIEW GIVEN NO LENS HAS NO ZOOM AT ALL: the keys, the wheel and two fingers are left as they were', () => {
-        // (`look` here is made without `sight`.)
-        expect(key('keydown', 'Equal').defaultPrevented).toBe(false);
-        const turned = fire(dom.documentStub, 'wheel', { deltaY: -100, deltaMode: 0, cancelable: true });
-        expect(turned.defaultPrevented).toBe(false);
-        touch(canvas, 'pointerdown', 1, 100, 300);
-        touch(canvas, 'pointerdown', 2, 200, 300);
-        touch(canvas, 'pointermove', 2, 300, 300);
-        look.zoomTo(2);
-        look.update(1 / 60);
-        expect(look.state).toMatchObject({ zoom: 1, zoomNow: 1 });
-        // And the first finger still turns the view.
-        touch(canvas, 'pointermove', 1, 110, 300);
-        expect(look.state.yaw).toBeCloseTo(10 * AIM.touch, 12);
     });
 });

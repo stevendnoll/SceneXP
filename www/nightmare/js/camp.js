@@ -1,31 +1,24 @@
 // © 2026 Continuum Commerce LLC. MIT licensed.
 /**
- * camp.js - the things in the camp, as flat cut shapes (TASKS N8): the ring
- * of stones, the logs in the fire and its ash, the log the visitor sits on,
- * the kettle and the mug, the pack, and what is on the front of the tent.
+ * camp.js - flat cut shapes, and the small things made of them: the coals, a
+ * log, the mug, the pack, and a fallen leaf. The cabin and what is in it
+ * (cabinshape.js) are made of the same, by the same hand.
  *
  * PURE. No three.js: every shape here is three plain lists (`position`,
  * `normal`, `color`, three numbers a corner), so its size, its place and
  * which way it faces are tested without a browser, and the preview script
  * draws the same triangles the page does.
  *
- * ONE MESH FOR ALL OF IT. The color is in the corners, so things of many
- * colors are one set of triangles and one draw (campview.js), where the
- * stones and the logs alone used to be twelve.
+ * THE COLOR IS IN THE CORNERS, so things of many colors are one set of
+ * triangles and one draw.
  *
  * CUT LIKE THE FIGURES. Every face is flat and has its own normal, every
- * shape is a stack of rings (`stack`), and no two stones are alike. The
- * camp is made by the same hand as everything else here.
+ * shape is a stack of rings (`stack`), and no two stones are alike.
  *
- * IT IS ALL LOW. Nothing but the tent is as high as the flashlight is held
- * (tests/nightmare-camp), so nothing in the camp can stand between the beam
- * and a figure, and the rule of light need not ask about any of it.
- *
- * Units are meters, the seat is the origin and the fire is down -z, as
- * everywhere (woods.js).
+ * Units are meters, as everywhere (woods.js).
  */
 
-import { seeded, pointAt } from './woods.min.js';
+import { seeded } from './woods.min.js';
 import { toLinear } from './light.min.js';
 
 /** A color as it is written (0xrrggbb), as the linear shares a vertex
@@ -55,7 +48,7 @@ export function shape() {
 }
 
 /** How many triangles a shape comes to. */
-export const trianglesIn = (out) => out.position.length / 9;
+const trianglesIn = (out) => out.position.length / 9;
 
 /** One flat triangle. `color` is linear shares, or a function of the
  *  face's middle and its normal. */
@@ -191,10 +184,10 @@ export function worn(color, share, random) {
     return () => times(color, 1 + (random() * 2 - 1) * share);
 }
 
-// ---- The fire ---------------------------------------------------------------------
+// ---- The coals --------------------------------------------------------------------
 
 /**
- * A stone: four rings, widest low down, every corner its own. `wide`,
+ * A lump: four rings, widest low down, every corner its own. `wide`,
  * `tall` and `deep` are about how big it is. It stands on the ground at
  * the origin.
  */
@@ -202,68 +195,6 @@ function stone(out, { wide, tall, deep }, color, random) {
     const ring = (y, k) => level(0, y * tall, 0, wide * k, deep * k, 7, { rough: 0.16, random })
         .map((p) => [p[0], p[1] <= 0 ? 0 : p[1] * (1 + (random() * 2 - 1) * 0.1), p[2]]);
     stack(out, [ring(0, 0.94), ring(0.32, 1.06), ring(0.74, 0.86), ring(1, 0.42)], color);
-}
-
-/**
- * The fire without its flames, about the fire's own middle on the ground:
- * the ring of stones, black with soot on the side that faces the flames,
- * the bed of ash inside them, and the logs, charred where they meet.
- * `F` is the config's `fire`.
- */
-export function hearthShape(F) {
-    const out = shape();
-    const R = F.stones;
-    const random = seeded(R.seed);
-    const soot = rgbOf(R.soot);
-    for (let i = 0; i < R.count; i++) {
-        const a = (i / R.count) * Math.PI * 2;
-        const size = R.size * (0.8 + ((i * 7) % 5) * 0.09);
-        const gray = times(rgbOf(R.color), 0.82 + random() * 0.42);
-        const made = shape();
-        stone(made, { wide: size * 1.15, tall: size * 0.82, deep: size * 1.35 }, gray, random);
-        const at = { x: Math.cos(a) * R.ring, z: Math.sin(a) * R.ring };
-        const from = out.position.length;
-        stand(out, made, { ...at, turn: -a + ((i * 3) % 4) * 0.2 });
-        // The soot: how squarely each face looks at the fire.
-        for (let k = from; k < out.position.length; k += 3) {
-            const inward = -(out.normal[k] * Math.cos(a) + out.normal[k + 2] * Math.sin(a));
-            const black = mix([out.color[k], out.color[k + 1], out.color[k + 2]], soot, Math.max(0, Math.min(0.85, inward)));
-            out.color.splice(k, 3, ...black);
-        }
-    }
-
-    // The ash: pale at its middle and dark at its rim, which the stones
-    // stand on.
-    const rim = level(0, R.ash.height * 0.5, 0, R.ring * 2, R.ring * 2, 14, { rough: 0.05, random });
-    const pale = rgbOf(R.ash.pale);
-    const dark = rgbOf(R.ash.dark);
-    rim.forEach((p, i) => {
-        const next = rim[(i + 1) % rim.length];
-        const a = [p[0] * 0.55, R.ash.height, p[2] * 0.55];
-        const b = [next[0] * 0.55, R.ash.height, next[2] * 0.55];
-        face(out, [0, R.ash.height, 0], a, b, [0, -1, 0], times(pale, 0.85 + random() * 0.3));
-        face(out, a, p, next, [0, -1, 0], times(dark, 0.85 + random() * 0.3));
-        face(out, a, next, b, [0, -1, 0], times(dark, 0.85 + random() * 0.3));
-    });
-
-    // The logs, leaning in on each other, where they have always been.
-    const W = F.logs;
-    const char = rgbOf(W.char);
-    const bark = rgbOf(W.color);
-    const ends = { end: rgbOf(W.cut), heart: times(rgbOf(W.cut), 0.7) };
-    for (let i = 0; i < W.count; i++) {
-        const a = (i / W.count) * Math.PI * 2 + 0.4;
-        const lean = 0.95;
-        const middle = [Math.cos(a) * 0.13, W.length * 0.27, Math.sin(a) * 0.13];
-        // Out and up from where they meet.
-        const way = [Math.cos(a) * Math.sin(lean), Math.cos(lean), Math.sin(a) * Math.sin(lean)];
-        const path = [-0.5, -0.1, 0.2, 0.5].map((k) => [middle[0] + way[0] * W.length * k, middle[1] + way[1] * W.length * k, middle[2] + way[2] * W.length * k]);
-        tube(out, path, [0.8, 0.92, 1, 0.98].map((k) => W.radius * k), 7, (at) => {
-            const far = dot(minus(at, middle), way) / W.length + 0.5;
-            return times(mix(char, bark, Math.max(0, Math.min(1, far * 1.5 - 0.35))), 0.85 + random() * 0.3);
-        }, ends);
-    }
-    return out;
 }
 
 /** The coals under the flames, about the fire's own middle: small lumps
@@ -285,7 +216,7 @@ export function coalShape(F) {
         const color = cold < 1 ? mix(heat[0], heat[1], cold) : mix(heat[1], heat[2], cold - 1);
         const made = shape();
         stone(made, { wide: size, tall: size * 0.7, deep: size * (0.8 + random() * 0.5) }, worn(color, 0.25, random), random);
-        stand(out, made, { x: Math.cos(a) * r, y: F.stones.ash.height * 0.8, z: Math.sin(a) * r, turn: random() * 6 });
+        stand(out, made, { x: Math.cos(a) * r, y: K.y, z: Math.sin(a) * r, turn: random() * 6 });
     }
     return out;
 }
@@ -294,8 +225,7 @@ export function coalShape(F) {
 
 /**
  * A split log lying along the y axis about its own middle, its ends sawn
- * and pale: one of the pile's, and the one in the hand. `P` is the
- * config's `camp.woodpile`.
+ * and pale. `P` is the config's `camp.woodpile`.
  */
 export function logShape(P) {
     const out = shape();
@@ -307,55 +237,7 @@ export function logShape(P) {
     return out;
 }
 
-/** The log the visitor sits on, lying across the line to the fire, just
- *  behind the eye: bark, sawn ends, and the stub of a limb. */
-export function seatShape(S) {
-    const out = shape();
-    const random = seeded(S.seed);
-    const path = [];
-    const radii = [];
-    for (let i = 0; i <= 5; i++) {
-        const k = i / 5;
-        path.push([(k - 0.5) * S.length, S.radius + (i % 5 === 0 ? 0 : (random() - 0.5) * 0.012), S.back + (random() - 0.5) * 0.02]);
-        radii.push(S.radius * (0.95 + random() * 0.07));
-    }
-    tube(out, path, radii, 9, worn(rgbOf(S.color), 0.22, random), { end: rgbOf(S.cut), heart: times(rgbOf(S.cut), 0.7) });
-    const at = S.length * 0.31;
-    tube(out, [[at, S.radius * 1.5, S.back + 0.06], [at + 0.05, S.radius * 2.15, S.back + 0.17]], [0.034, 0.024], 5,
-        worn(rgbOf(S.color), 0.2, random), { end: rgbOf(S.cut) });
-    return out;
-}
-
 // ---- What was brought -------------------------------------------------------------
-
-/** The kettle, on a flat stone of its own at the edge of the fire. */
-export function kettleShape(K) {
-    const out = shape();
-    const random = seeded(K.seed);
-    const H = K.hearth;
-    const slab = (y, k) => level(0, y * H.height, 0, H.width * k, H.width * 0.86 * k, 8, { rough: 0.08, random });
-    stack(out, [slab(0, 1), slab(0.6, 1.04), slab(1, 0.9)], worn(rgbOf(H.color), 0.14, random));
-
-    const tin = worn(rgbOf(K.color), 0.07, random);
-    const y = H.height;
-    const r = K.width / 2;
-    const h = K.height;
-    const ring = (up, k) => level(0, y + up * h, 0, K.width * k, K.width * k, 10);
-    // The body, its shoulder, the lid and the knob on it.
-    stack(out, [ring(0, 0.84), ring(0.08, 1), ring(0.56, 0.98), ring(0.8, 0.72), ring(0.88, 0.46)], tin);
-    stack(out, [ring(0.88, 0.5), ring(0.96, 0.3), ring(0.98, 0.1)], times(rgbOf(K.color), 1.25));
-    stack(out, [ring(0.98, 0.13), ring(1.06, 0.15)], rgbOf(K.trim));
-    // The spout, forward and up.
-    tube(out, [[0, y + 0.34 * h, r * 0.86], [0, y + 0.56 * h, r * 1.34], [0, y + 0.82 * h, r * 1.6]], [0.026, 0.018, 0.013], 6, tin, { end: rgbOf(K.trim) });
-    // The handle, over the top from side to side.
-    const arc = [];
-    for (let i = 0; i <= 8; i++) {
-        const a = (i / 8) * Math.PI;
-        arc.push([0, y + 0.72 * h + Math.sin(a) * 0.72 * h, -Math.cos(a) * r * 0.82]);
-    }
-    tube(out, arc, 0.0065, 4, rgbOf(K.trim));
-    return out;
-}
 
 /** A tin mug, with a dark rim and something left in it. */
 export function mugShape(M) {
@@ -434,94 +316,7 @@ export function packShape(P) {
     return out;
 }
 
-// ---- The tent ---------------------------------------------------------------------
-
-/**
- * What is on the front of the tent, where the tent stands (`tent` is
- * woods.js `tentOf`'s): the two poles, crossed at the peak, the doorway's
- * flaps, one tied back and one hanging half across, the mud along the hem,
- * a patch, and two ropes to two pegs. The cloth is woodsview.js's, as it
- * was, and all of this is on it or in front of it.
- */
-export function tentShape(tent, T) {
-    const out = shape();
-    const random = seeded(T.seed);
-    /** A place on the front, `proud` meters ahead of the cloth: `across` in
-     *  half widths, `y` in heights of the ridge. */
-    const at = (across, y, proud) => [
-        tent.x - tent.along.x * (tent.halfLength + proud) + tent.across.x * across * tent.halfWidth,
-        y * tent.ridge,
-        tent.z - tent.along.z * (tent.halfLength + proud) + tent.across.z * across * tent.halfWidth
-    ];
-    const pole = rgbOf(T.pole);
-    for (const side of [-1, 1]) {
-        // Up the edge of the cloth and on past the other.
-        tube(out, [at(side * 1.0, 0, 0.035), at(0, 1, 0.035 + (side > 0 ? 0.03 : 0)), at(-side * 0.1, 1.1, 0.035 + (side > 0 ? 0.03 : 0))], 0.017, 5, pole);
-    }
-    // The doorway is 0.42 of the half width each side at the ground, and
-    // 0.72 of the ridge high (woodsview.js tentArrays).
-    const inner = times(rgbOf(T.color), 0.72);
-    // One flap folded out flat on the cloth, as the door's own half turned
-    // over its edge, and tied there.
-    sheet(out, at(0.42, 0, 0.05), at(0, 0.72, 0.05), at(0.62, 0.25, 0.06), inner);
-    tube(out, [at(0.44, 0.27, 0.07), at(0.36, 0.23, 0.07)], 0.008, 4, rgbOf(T.rope));
-    // And one hanging where it fell.
-    sheet(out, at(-0.42, 0, 0.05), at(0, 0.72, 0.05), at(-0.13, 0.02, 0.1), times(rgbOf(T.color), 0.86));
-    // Mud along the hem, to either side of the door.
-    const mud = rgbOf(T.mud);
-    for (const side of [-1, 1]) {
-        const a = at(side * 0.46, 0, 0.012);
-        const b = at(side * 1.0, 0, 0.012);
-        const c = at(side * 0.93, 0.065, 0.012);
-        const d = at(side * 0.46, 0.04 + random() * 0.02, 0.012);
-        sheet(out, a, b, c, mud);
-        sheet(out, a, c, d, mud);
-    }
-    // A patch, sewn on by hand.
-    const patch = times(rgbOf(T.patch), 1);
-    const p = [at(-0.62, 0.15, 0.014), at(-0.5, 0.14, 0.014), at(-0.49, 0.27, 0.014), at(-0.61, 0.28, 0.014)];
-    sheet(out, p[0], p[1], p[2], patch);
-    sheet(out, p[0], p[2], p[3], patch);
-    // The ropes, from the peak out to either side, and their pegs.
-    for (const side of [-1, 1]) {
-        const foot = at(side * T.guy.across, 0, T.guy.ahead);
-        tube(out, [at(0, 1.03, 0.05), foot], 0.0055, 3, rgbOf(T.rope), { open: true });
-        tube(out, [[foot[0], 0, foot[2]], [foot[0] + (foot[0] - tent.x) * 0.03, 0.11, foot[2]]], [0.013, 0.016], 4, pole);
-    }
-    return out;
-}
-
-// ---- All of it --------------------------------------------------------------------
-
-/** The kettle's, the mug's and the pack's places: `{ x, z, turn }` each. A
- *  thing's front is turned to look `turn` radians round from +z. */
-export function placesOf(camp) {
-    const pack = pointAt(camp.pack.bearing, camp.pack.range);
-    return {
-        kettle: { x: camp.kettle.at.x, z: camp.kettle.at.z, turn: camp.kettle.turn },
-        mug: { x: camp.mug.at.x, z: camp.mug.at.z, turn: camp.mug.turn },
-        // The pack looks between the seat and the fire.
-        pack: { x: pack.x, z: pack.z, turn: Math.atan2(-pack.x, -pack.z) + camp.pack.turn, lean: camp.pack.lean }
-    };
-}
-
-/**
- * Everything in the camp that never moves and never glows, where it
- * stands, as typed arrays ready for one mesh: `{ position, normal, color,
- * triangles }`. `woods` is woods.js `buildWoods`'s.
- */
-export function campArrays(C, woods) {
-    const K = C.camp;
-    const at = placesOf(K);
-    const out = shape();
-    stand(out, hearthShape(C.fire), { x: C.fire.at.x, z: C.fire.at.z });
-    stand(out, seatShape(K.seat), {});
-    stand(out, kettleShape(K.kettle), at.kettle);
-    stand(out, mugShape(K.mug), at.mug);
-    stand(out, packShape(K.pack), at.pack);
-    if (woods && woods.tent) stand(out, tentShape(woods.tent, K.tent), {});
-    return arraysOf(out);
-}
+// ---- As arrays --------------------------------------------------------------------
 
 /** A shape as typed arrays. */
 export function arraysOf(out) {
@@ -564,47 +359,4 @@ export function leafArrays() {
         add(rib[0], high, rib[1]);
     }
     return { position: Float32Array.from(position), normal: Float32Array.from(normal), triangles: position.length / 9 };
-}
-
-/**
- * Where the leaves near the seat lie: `[{ x, y, z, size, turn, tip, roll,
- * tint }]`, thick by the visitor's feet and thinning out, and none of them
- * in the fire, under the tent or on anything in the camp. `L` is the
- * config's `camp.litter`.
- */
-export function litterSpots(C, woods, count) {
-    const L = C.camp.litter;
-    const random = seeded(L.seed);
-    const spots = [];
-    for (let attempt = 0; attempt < count * 6 && spots.length < count; attempt++) {
-        // Every draw is made before the place is judged (woods.js plant).
-        const range = L.from + (L.to - L.from) * random() ** L.inward;
-        const at = pointAt((random() * 2 - 1) * Math.PI, range);
-        const one = {
-            x: at.x, z: at.z, y: 0.006 + random() * 0.016,
-            size: L.size[0] + random() * (L.size[1] - L.size[0]),
-            turn: random() * Math.PI * 2, tip: (random() - 0.5) * L.tilt, roll: (random() - 0.5) * L.tilt,
-            tint: Math.floor(random() * C.weather.leaves.colors.length)
-        };
-        if (litterClear(one, C, woods)) spots.push(one);
-    }
-    return spots;
-}
-
-/** Whether a leaf may lie here: off the fire, the things in the camp, the
- *  log the visitor sits on and the tent's floor. */
-export function litterClear(spot, C, woods) {
-    const K = C.camp;
-    const off = (x, z, r) => Math.hypot(spot.x - x, spot.z - z) >= r;
-    if (!off(C.fire.at.x, C.fire.at.z, C.fire.stones.ring + C.fire.stones.size)) return false;
-    if (!off(K.kettle.at.x, K.kettle.at.z, K.kettle.hearth.width * 0.6) || !off(K.mug.at.x, K.mug.at.z, K.mug.width)) return false;
-    for (const prop of woods.props || []) if (!off(prop.x, prop.z, prop.radius)) return false;
-    if (Math.abs(spot.x) < K.seat.length / 2 + 0.08 && Math.abs(spot.z - K.seat.back) < K.seat.radius + 0.06) return false;
-    const tent = woods.tent;
-    if (!tent) return true;
-    const dx = spot.x - tent.x;
-    const dz = spot.z - tent.z;
-    const along = dx * tent.along.x + dz * tent.along.z;
-    const across = dx * tent.across.x + dz * tent.across.z;
-    return Math.abs(along) > tent.halfLength + 0.1 || Math.abs(across) > tent.halfWidth + 0.1;
 }

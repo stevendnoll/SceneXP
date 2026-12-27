@@ -136,13 +136,13 @@ describe('the stage, for a camera that is not their eye (stage.js)', () => {
     });
 
     test('WHAT IT SEES BY is at the camera, as bright as asked at the distance asked, and is out again after', () => {
-        const { color } = built.flare;
-        const was = [color.getHex(), built.flare.position.toArray(), built.flare.intensity];
+        const { nightEye } = built;
+        expect(nightEye.intensity).toBe(0);
         built.setNightEye({ x: 1, y: 2, z: 3, reach: 12 });
-        expect(built.flare.position.toArray()).toEqual([1, 2, 3]);
-        expect(built.flare.intensity / 12 ** built.flare.decay).toBeCloseTo(C.light.hold, 9);
-        expect(color.getHex()).toBe(0xffffff);
+        expect(nightEye.position.toArray()).toEqual([1, 2, 3]);
+        expect(nightEye.intensity / 12 ** nightEye.decay).toBeCloseTo(C.light.hold, 9);
+        expect(nightEye.color.getHex()).toBe(0xffffff);
         built.setNightEye(null);
-        expect([color.getHex(), built.flare.position.toArray(), built.flare.intensity]).toEqual(was);
+        expect(nightEye.intensity).toBe(0);
     });
 });

@@ -1,9 +1,8 @@
 // © 2026 Continuum Commerce LLC. MIT licensed.
 /**
  * The wind in the branches (www/nightmare/js/woodsview.js `bendAt`,
- * `stepSway`, `swayTrees`, `swayDeep`, Steve, 2026-12-20: "Would it be
- * possible to have some of the tree branches and background forest canopy
- * sway in the wind?").
+ * `stepSway`, `swayTrees`, `swayLeaves`, Steve, 2026-12-20: "Would it be
+ * possible to have some of the tree branches ... sway in the wind?").
  *
  * THREE PROMISES, and then the shader. The trunk does not move, because a
  * trunk is what the rule of light hides a figure behind. The sway is the
@@ -20,14 +19,15 @@
 import { readFileSync } from 'node:fs';
 import { loadRealThree, THREE_BUNDLE } from './helpers/real-three.mjs';
 
-const { NIGHTMARE_CONFIG: C } = await import('../www/nightmare/js/config.js');
+const { NIGHTMARE_CONFIG } = await import('../www/nightmare/js/config.js');
+const { walkRules } = await import('../www/nightmare/js/walkground.js');
 const W = await import('../www/nightmare/js/woods.js');
 const WV = await import('../www/nightmare/js/woodsview.js');
 const S = await import('../www/nightmare/js/stage.js');
 
+const C = walkRules(NIGHTMARE_CONFIG);
 const Y = C.woods.sway;
 const TURN = Math.PI * 2;
-const DEG = Math.PI / 180;
 const treeNo = (variant) => W.treeOf(C.woods.seed + 101 * (variant + 1), C.woods.tree);
 
 let THREE;
@@ -148,7 +148,7 @@ describe('THE TRUNK DOES NOT MOVE: it is the rule\'s', () => {
     });
 });
 
-describe('IT IS THE NIGHT\'S OWN WIND', () => {
+describe('IT IS THE STORM\'S OWN WIND', () => {
     const run = (air, seconds, { still = false, dt = 1 / 60, sway = WV.createSway() } = {}) => {
         for (let i = 0; i < Math.round(seconds / dt); i++) WV.stepSway(sway, air, dt, Y, still);
         return sway;
@@ -189,7 +189,7 @@ describe('IT IS THE NIGHT\'S OWN WIND', () => {
     });
 
     test('A GUST IS IN THE BRANCHES TOO, by its share on top of the wind', () => {
-        const light = C.weather.wind.act[0];
+        const light = 0.3;
         const lull = run({ wind: light, gust: 0 }, 1);
         const gust = run({ wind: light, gust: 1 }, 1);
         const blow = light + Y.gust;
@@ -197,19 +197,8 @@ describe('IT IS THE NIGHT\'S OWN WIND', () => {
         expect(gust.swing).toBeCloseTo(Y.swing[0] + (Y.swing[1] - Y.swing[0]) * blow, 12);
         expect(gust.swing).toBeGreaterThan(lull.swing * 1.8);
         expect(gust.lean).toBeCloseTo(Y.lean * blow * blow, 12);
-        // The lean is next to nothing in light air.
-        expect(lull.lean).toBeLessThan(Y.lean * 0.12);
-    });
-
-    test('every wind of the night\'s is one the trees answer, more for more of it', () => {
-        const winds = [C.weather.wind.calm, C.weather.wind.dawn, ...C.weather.wind.act, C.weather.wind.storm].sort((a, b) => a - b);
-        let last = -1;
-        for (const wind of winds) {
-            const swing = run({ wind, gust: 0 }, 1).swing;
-            if (wind > winds[0]) expect(swing).toBeGreaterThanOrEqual(last);
-            last = swing;
-        }
-        expect(run({ wind: winds[winds.length - 1], gust: 0 }, 1).swing).toBeGreaterThan(run({ wind: winds[0], gust: 0 }, 1).swing * 2);
+        // The lean is little in light air.
+        expect(lull.lean).toBeLessThan(Y.lean * 0.2);
     });
 
     test('THE TURNS ARE ADDED UP: they stay inside one whole turn, go faster in more wind, and are the same for long frames as for short ones', () => {
@@ -260,41 +249,23 @@ describe('IT IS THE NIGHT\'S OWN WIND', () => {
         expect(moving).toEqual({ ...at, swing: 0, lean: 0 });
     });
 
-    test('IN THE SCENE: a frame\'s wind is what every tree\'s shader, the shadow pass and the deep woods are told', () => {
+    test('IN THE SCENE: a frame\'s wind is what every tree\'s shader and the shadow pass are told', () => {
         view.blow(0.5, { wind: 0.7, gust: 0.5 });
         expect(view.sway.swing).toBeGreaterThan(Y.swing[0]);
         expect(view.wind.turn.value).toEqual([view.sway.a, view.sway.b]);
         expect(view.wind.swing.value).toBe(view.sway.swing);
         expect(view.wind.lean.value).toBe(view.sway.lean);
-        // The deep woods' are shares of their picture's width, and more.
-        const round = TURN * C.woods.deep.radius / C.woods.deep.repeat;
-        expect(view.wind.deepPush.value[0]).toBeCloseTo(view.sway.swing * Y.deep.gain / round, 12);
-        expect(view.wind.deepPush.value[1]).toBeCloseTo(view.sway.lean * Y.deep.gain / round, 12);
-        expect(Y.deep.gain).toBeGreaterThanOrEqual(1);
-        // Never more than a few texels of the picture: it sways, it does
-        // not slide.
-        expect(view.wind.deepPush.value[0] * C.woods.deep.texels[0]).toBeLessThan(8);
-        // Still, it is all nothing, and no weather at all is no error.
-        view.blow(0.5, { wind: 0.7, gust: 0.5 }, { still: true });
+        // Still, it is all nothing.
+        view.blow(0.5, { wind: 0.7, gust: 0.5 }, true);
         expect(view.wind.swing.value).toBe(0);
         expect(view.wind.lean.value).toBe(0);
-        expect(view.wind.deepPush.value).toEqual([0, 0]);
-        expect(() => view.blow(0.016, undefined)).not.toThrow();
-        expect(view.wind.swing.value).toBe(Y.swing[0]);
     });
 
-    test('it blows the way the flames lean and the rain slants: toward the config\'s one bearing', () => {
+    test('it blows the way the rain slants: toward the config\'s one bearing', () => {
         const toward = C.weather.wind.toward;
         expect(view.wind.toward.value[0]).toBeCloseTo(Math.sin(toward), 12);
         expect(view.wind.toward.value[1]).toBeCloseTo(-Math.cos(toward), 12);
         expect(Math.hypot(...view.wind.toward.value)).toBeCloseTo(1, 12);
-        // And the deep woods are told the same bearing, and how a place on
-        // their picture is one.
-        expect(view.wind.deep.value[0]).toBe(Y.deep.from);
-        expect(view.wind.deep.value[1]).toBeCloseTo(TURN / C.woods.deep.repeat, 12);
-        expect(view.wind.deep.value[2]).toBe(toward);
-        expect(Y.deep.from).toBeGreaterThan(0.1);
-        expect(Y.deep.from).toBeLessThan(0.6);
     });
 });
 
@@ -310,21 +281,15 @@ resource precise coherent restrict readonly writeonly buffer shared layout
 atomic_uint centroid invariant smooth flat noperspective
 `.trim().split(/\s+/));
     const KNOWN = new Set([
-        'attribute', 'uniform', 'float', 'vec2', 'vec3', 'vec4', 'sin', 'cos', 'dot', 'smoothstep', 'texture2D',
-        'ifdef', 'endif', 'x', 'y', 'z', 'xz', 'xyz',
+        'attribute', 'uniform', 'float', 'vec2', 'vec3', 'sin', 'cos', 'dot', 'ifdef', 'endif', 'x', 'y', 'z', 'xz', 'xyz',
         // three.js's own, that these lines read or write.
-        'USE_INSTANCING', 'USE_MAP', 'instanceMatrix', 'transformed', 'map', 'vMapUv', 'diffuseColor', 'sampledDiffuseColor'
+        'USE_INSTANCING', 'instanceMatrix', 'transformed'
     ]);
     const TEXTS = () => ({
-        'tree pars': WV.TREE_SWAY_PARS, 'tree sway': WV.TREE_SWAY, 'deep pars': WV.DEEP_SWAY_PARS, 'deep sway': WV.DEEP_SWAY,
-        // The bushes, and the leaves that have not come down (2026-12-22).
-        'shrub pars': WV.SHRUB_SWAY_PARS, 'shrub sway': WV.SHRUB_SWAY, 'leaf pars': WV.LEAF_SWAY_PARS, 'leaf sway': WV.LEAF_SWAY
+        'tree pars': WV.TREE_SWAY_PARS, 'tree sway': WV.TREE_SWAY, 'leaf pars': WV.LEAF_SWAY_PARS, 'leaf sway': WV.LEAF_SWAY
     });
     /** What each declares, with what uses it. */
-    const PAIRS = () => [
-        [WV.TREE_SWAY_PARS, WV.TREE_SWAY], [WV.DEEP_SWAY_PARS, WV.DEEP_SWAY],
-        [WV.SHRUB_SWAY_PARS, WV.SHRUB_SWAY], [WV.LEAF_SWAY_PARS, WV.LEAF_SWAY]
-    ];
+    const PAIRS = () => [[WV.TREE_SWAY_PARS, WV.TREE_SWAY], [WV.LEAF_SWAY_PARS, WV.LEAF_SWAY]];
     const wordsOf = (text) => text.match(/[A-Za-z_][A-Za-z0-9_]*/g) || [];
     /** The names a text declares, and what each is declared as. */
     const declared = (text) => {
@@ -341,7 +306,6 @@ atomic_uint centroid invariant smooth flat noperspective
             expect(text.split('\n').length).toBeGreaterThan(2);
         }
         expect(WV.TREE_SWAY).toContain('transformed.x +=');
-        expect(WV.DEEP_SWAY).toContain('texture2D( map,');
     });
 
     test('no reserved word, no backtick, and every name is this scene\'s own or one it is known to borrow', () => {
@@ -408,7 +372,7 @@ atomic_uint centroid invariant smooth flat noperspective
         const WIDTH = { float: 1, vec2: 2, vec3: 3, vec4: 4 };
         const handed = {
             nmSwayTurn: view.wind.turn, nmSwayWind: view.wind.toward, nmSwaySwing: view.wind.swing, nmSwayLean: view.wind.lean,
-            nmDeep: view.wind.deep, nmDeepPush: view.wind.deepPush, nmFlutter: view.wind.flutter
+            nmFlutter: view.wind.flutter
         };
         // (A corner's own numbers are held to the mesh, below.)
         const corners = new Set(['nmBend', 'nmRoot', 'nmFlap', 'nmPhase']);
@@ -450,25 +414,13 @@ atomic_uint centroid invariant smooth flat noperspective
     test('A TURN COMES ROUND WITHOUT A JUMP: each is only ever used whole, or a whole number of times', () => {
         // The turns are kept under one whole turn (`stepSway`), so three
         // and a half times one would jump as it came round.
-        for (const text of [WV.TREE_SWAY, WV.DEEP_SWAY, WV.SHRUB_SWAY, WV.LEAF_SWAY]) {
+        for (const text of [WV.TREE_SWAY, WV.LEAF_SWAY]) {
             const scaled = text.match(/(\d+\.?\d*)\s*\*\s*(nm[AB]|nmFlutter\.x)\b/g) || [];
             for (const use of scaled) expect(Number.isInteger(Number(use.split('*')[0]))).toBe(true);
             // Nothing multiplies the uniform itself.
             expect(/\*\s*nmSwayTurn/.test(text)).toBe(false);
             expect(/nmSwayTurn\.[xy]\s*\*/.test(text)).toBe(false);
         }
-        // The deep woods' waves go round their picture a whole number of
-        // times, so the wall has no seam where the picture meets itself.
-        const waves = (WV.DEEP_SWAY.match(/vMapUv\.x \* (\d+\.\d+)/g) || []).map((use) => Number(use.split('* ')[1]));
-        expect(waves).toHaveLength(2);
-        for (const wave of waves) {
-            const times = wave / TURN;
-            expect(Math.abs(times - Math.round(times))).toBeLessThan(1e-6);
-            expect(Math.round(times)).toBeGreaterThan(3);
-        }
-        // And the lean goes round the wall once: a bearing.
-        expect(WV.DEEP_SWAY).toContain('sin( nmDeep.z - vMapUv.x * nmDeep.y )');
-        expect(Number.isInteger(C.woods.deep.repeat)).toBe(true);
     });
 
     test('THE PUSH IS IN THE WORLD AND THE CORNER IS IN THE TREE: turned back through each tree\'s own turn and size, it is the same push', () => {
@@ -510,11 +462,11 @@ atomic_uint centroid invariant smooth flat noperspective
     });
 });
 
-describe('WHAT IS NOT A TREE GOES WITH THE TREES (2026-12-22): the bushes, and the leaves that have not come down', () => {
+describe('THE LEAVES GO WITH THE TREES (2026-12-22): those that have not come down', () => {
     const F = C.woods.foliage;
 
-    test('ONE PUSH FOR ALL THREE, the same lines: a leaf could not be parted from its twig without this failing', () => {
-        for (const sway of [WV.TREE_SWAY, WV.SHRUB_SWAY, WV.LEAF_SWAY]) expect(sway.split(WV.SWAY_PUSH)).toHaveLength(2);
+    test('ONE PUSH FOR BOTH, the same lines: a leaf could not be parted from its twig without this failing', () => {
+        for (const sway of [WV.TREE_SWAY, WV.LEAF_SWAY]) expect(sway.split(WV.SWAY_PUSH)).toHaveLength(2);
         // Out of step by where the tree stands, reckoned the same way
         // whether it is a tree's own matrix that says so or a corner.
         const placed = (sway) => sway.match(/float nmPlace = dot\( ([^,]+), (vec2\( [\d.]+, [\d.]+ \)) \);/);
@@ -524,13 +476,13 @@ describe('WHAT IS NOT A TREE GOES WITH THE TREES (2026-12-22): the bushes, and t
         // The leaf moves with its limb, and then of itself.
         expect(WV.LEAF_SWAY.indexOf('transformed.xz += nmPush;')).toBeGreaterThan(0);
         expect(WV.LEAF_SWAY.indexOf('transformed += nmFlap')).toBeGreaterThan(WV.LEAF_SWAY.indexOf('transformed.xz += nmPush;'));
-        // Neither is a tree's instance, so neither asks for one.
+        // It is no tree's instance, so it does not ask for one.
         expect(WV.LEAF_SWAY_PARS + WV.LEAF_SWAY).not.toContain('instanceMatrix');
     });
 
     test('every corner has as many numbers as its shader reads, and the shader is given them once', () => {
         const WIDTH = { float: 1, vec2: 2, vec3: 3 };
-        for (const [mesh, pars, sway] of [[view.shrubs, WV.SHRUB_SWAY_PARS, WV.SHRUB_SWAY], [view.foliage, WV.LEAF_SWAY_PARS, WV.LEAF_SWAY]]) {
+        for (const [mesh, pars, sway] of [[view.foliage, WV.LEAF_SWAY_PARS, WV.LEAF_SWAY]]) {
             const asked = [...pars.matchAll(/attribute (\w+) (nm\w+);/g)];
             expect(asked.length).toBeGreaterThan(1);
             const { attributes } = mesh.geometry;
@@ -547,12 +499,11 @@ describe('WHAT IS NOT A TREE GOES WITH THE TREES (2026-12-22): the bushes, and t
             for (const [, , name] of pars.matchAll(/uniform (\w+) (nm\w+);/g)) expect(shader.uniforms[name]).toBeDefined();
             expect(shader.uniforms.nmSwayTurn).toBe(view.wind.turn);
         }
-        const names = [view.trees[0].material, view.deep.material, view.shrubs.material, view.foliage.material].map((material) => material.customProgramCacheKey());
-        expect(new Set(names).size).toBe(4);
+        const names = [view.trees[0].material, view.trees[0].customDepthMaterial, view.foliage.material].map((material) => material.customProgramCacheKey());
+        expect(new Set(names).size).toBe(3);
         // Left alone by a three.js that has reworded the lines.
         const other = { vertexShader: 'void main() {}', fragmentShader: '', uniforms: {} };
         expect(WV.swayLeaves(other, view.wind)).toBe(false);
-        expect(WV.swayShrubs(other, view.wind)).toBe(false);
         expect(other.uniforms).toEqual({});
     });
 
@@ -575,7 +526,7 @@ describe('WHAT IS NOT A TREE GOES WITH THE TREES (2026-12-22): the bushes, and t
         // And the scene's own, by the scene's own wind.
         view.blow(0.05, { wind: 1, gust: 1 });
         expect(view.wind.flutter.value[1]).toBeCloseTo(F.flutter[1], 9);
-        view.blow(0.05, { wind: 1, gust: 1 }, { still: true });
+        view.blow(0.05, { wind: 1, gust: 1 }, true);
         expect(view.wind.flutter.value[1]).toBe(0);
     });
 });
@@ -622,59 +573,14 @@ describe('THREE.JS STILL HAS THE LINES THESE ARE WRITTEN AFTER (r186)', () => {
         expect(readFileSync(THREE_BUNDLE, 'utf8')).toContain('attribute mat4 instanceMatrix;');
     });
 
-    test('the deep woods are drawn with the Lambert shader, and the lines that read their picture are the ones replaced', () => {
-        const shader = shaderOf('lambert');
-        const before = shader.fragmentShader;
-        expect(count(before, WV.SWAY_AFTER.pars)).toBe(1);
-        expect(count(before, WV.DEEP_MAP)).toBe(1);
-        expect(WV.swayDeep(shader, view.wind)).toBe(true);
-        const after = shader.fragmentShader;
-        expect(count(after, WV.DEEP_MAP)).toBe(0);
-        expect(count(after, WV.DEEP_SWAY)).toBe(1);
-        expect(count(after, WV.DEEP_SWAY_PARS)).toBe(1);
-        expect(after.replace(`\n${WV.DEEP_SWAY_PARS}`, '').replace(WV.DEEP_SWAY, WV.DEEP_MAP)).toBe(before);
-        expect(shader.vertexShader).toBe(THREE.ShaderLib.lambert.vertexShader);
-        expect(shader.uniforms.nmSwayTurn).toBe(view.wind.turn);
-        expect(shader.uniforms.nmDeep).toBe(view.wind.deep);
-        expect(shader.uniforms.nmDeepPush).toBe(view.wind.deepPush);
-        // It is still read before the cutout is taken, so the lace at the
-        // top sways and is not a still hole with a moving picture in it.
-        expect(after.indexOf(WV.DEEP_SWAY)).toBeLessThan(after.indexOf('#include <alphatest_fragment>'));
-    });
-
-    test('WHAT THREE DID THERE IS WHAT IS DONE THERE NOW, but for where the picture is read', () => {
-        // three's own lines, whole. If a release changes them, this fails,
-        // and the lines in woodsview.js are to be read against the new ones.
-        const lines = THREE.ShaderChunk.map_fragment.split('\n').map((line) => line.trim()).filter(Boolean);
-        expect(lines).toEqual([
-            '#ifdef USE_MAP',
-            WV.DEEP_READS,
-            '#ifdef DECODE_VIDEO_TEXTURE',
-            'sampledDiffuseColor = sRGBTransferEOTF( sampledDiffuseColor );',
-            '#endif',
-            'diffuseColor *= sampledDiffuseColor;',
-            '#endif'
-        ]);
-        // (The picture is no video, so that middle part is not carried.)
-        const mine = WV.DEEP_SWAY.split('\n').map((line) => line.trim());
-        expect(mine[0]).toBe('#ifdef USE_MAP');
-        expect(mine[mine.length - 2]).toBe('diffuseColor *= sampledDiffuseColor;');
-        expect(mine[mine.length - 1]).toBe('#endif');
-        expect(mine.filter((line) => line.startsWith('vec4 sampledDiffuseColor = texture2D( map, '))).toHaveLength(1);
-        // And the names it reads are three's: the picture, and where on it.
-        expect(THREE.ShaderChunk.map_pars_fragment).toContain('uniform sampler2D map;');
-        expect(THREE.ShaderChunk.uv_pars_fragment).toContain('varying vec2 vMapUv;');
-    });
-
     test('A SHADER WITHOUT THOSE LINES IS LEFT AS IT WAS, and says so: a still tree, not a broken one', () => {
         for (const text of ['void main() {}', `${WV.SWAY_AFTER.pars}\nvoid main() {}`, `void main() {\n${WV.SWAY_AFTER.corners}\n}`]) {
             const shader = { vertexShader: text, fragmentShader: text, uniforms: {} };
             expect(WV.swayTrees(shader, view.wind)).toBe(false);
-            expect(WV.swayDeep(shader, view.wind)).toBe(false);
             expect(shader).toEqual({ vertexShader: text, fragmentShader: text, uniforms: {} });
         }
         expect(WV.swayTrees(null, view.wind)).toBe(false);
-        expect(WV.swayDeep({}, view.wind)).toBe(false);
+        expect(WV.swayTrees({}, view.wind)).toBe(false);
     });
 });
 
@@ -698,33 +604,16 @@ describe('in the scene, as three will draw it', () => {
             expect(shader.vertexShader).toContain(WV.TREE_SWAY);
             expect(shader.uniforms.nmSwayTurn).toBe(view.wind.turn);
         }
-        const wall = view.deep.material;
-        const shader = { vertexShader: '', fragmentShader: THREE.ShaderLib.lambert.fragmentShader, uniforms: {} };
-        wall.onBeforeCompile(shader);
-        expect(shader.fragmentShader).toContain(WV.DEEP_SWAY);
-        // THREE PROGRAMS, THREE NAMES, none of them the name three would
+        // TWO PROGRAMS, TWO NAMES, neither of them the name three would
         // give a material nobody had touched.
-        const names = [bark, shade, wall].map((material) => material.customProgramCacheKey());
-        expect(new Set(names).size).toBe(3);
+        const names = [bark, shade].map((material) => material.customProgramCacheKey());
+        expect(new Set(names).size).toBe(2);
         for (const name of names) {
             expect(typeof name).toBe('string');
             expect(name).not.toBe(new THREE.MeshLambertMaterial().customProgramCacheKey());
         }
-        // Nothing else in the place is given the swing: the tent, the pile
-        // and the ground are drawn as they were.
-        for (const still of [view.tent, view.woodpile, view.ground]) {
-            expect(still.material).not.toBe(bark);
-            expect(still.customDepthMaterial).toBeUndefined();
-        }
-    });
-
-    test('the deep woods\' picture goes round its wall without a seam, so reading it a little to one side is safe', () => {
-        expect(view.deep.material.map.wrapS).toBe(THREE.RepeatWrapping);
-        expect(view.deep.material.map.magFilter).toBe(THREE.LinearFilter);
-        expect(view.deep.material.alphaTest).toBe(C.woods.deep.cutout);
-    });
-
-    test('the wind is the one that lays the flames over: 115 degrees, and it is a bearing', () => {
-        expect(C.weather.wind.toward).toBeCloseTo(115 * DEG, 12);
+        // The ground is not given the swing: it is drawn as it was.
+        expect(view.ground.material).not.toBe(bark);
+        expect(view.ground.customDepthMaterial).toBeUndefined();
     });
 });

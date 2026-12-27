@@ -114,9 +114,9 @@ describe('the place', () => {
         expect(nearest).toBeGreaterThan(W.me.most + 2);
     });
 
-    test('the game has the numbers it always had', () => {
-        expect(NIGHTMARE_CONFIG.seat.eyeHeight).toBe(1.15);
-        expect(NIGHTMARE_CONFIG.woods.near.to).toBe(25);
+    test('its rules are laid over the config, and the config is left as it was', () => {
+        expect(C.seat.eyeHeight).toBe(W.eye);
+        expect(NIGHTMARE_CONFIG.seat.eyeHeight).toBe(undefined);
         expect(NIGHTMARE_CONFIG.sound.voices.throat).toBe(undefined);
         expect(C.light).toBe(NIGHTMARE_CONFIG.light);
     });

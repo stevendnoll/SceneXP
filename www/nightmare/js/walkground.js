@@ -22,7 +22,7 @@ import { CABIN, outOfCabin, throughDoor } from './cabin.min.js';
 import { FOG } from './fog.min.js';
 import { VOICES, CRIES } from './walkvoices.min.js';
 import { createCries } from './voicebox.min.js';
-import { OWN_STEP, THEIR_STEPS, FOOTFALLS, THEIR_FEET, OTHER_STEPS } from './footfall.min.js';
+import { OWN_STEP, THEIR_STEPS, FOOTFALLS, THEIR_FEET } from './footfall.min.js';
 import { WEATHER_VOICES, WEATHER_CRIES, HEAVY } from './weathervoices.min.js';
 import { CABIN_VOICES, CABIN_CRIES } from './cabinvoices.min.js';
 
@@ -33,13 +33,13 @@ export const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /**
  * THE NUMBERS OF IT.
- *   woods    whole trees as far as a visitor can walk, and nearer the cabin
- *            than they stood to the camp: `clearing` is where they begin.
+ *   woods    whole trees as far as a visitor can walk. `clearing` is where
+ *            they begin.
  *   sees     how far off anything can be made out in the fog. NOTHING IS LIT
  *            BEYOND IT, or somebody would be held by a light on what they
  *            cannot see, and anybody may be put there, even straight ahead:
  *            THEY COME OUT OF THE FOG.
- *   torch    a wider beam with a softer edge than the seat's, and `fill`
+ *   torch    a wide beam with a soft edge, and `fill`
  *            the night's own light: enough to walk by, and enough that
  *            something pale out of the beam is almost there.
  *   me       `pace` in meters a second, `back` and `side` the share of it
@@ -410,12 +410,12 @@ export const WALK = Object.freeze({
     },
     sky: {
         legs: [
-            { wind: 0.4, leaves: 0.7, mist: 0.75, cloud: 1, rain: 0.3 },
-            { wind: 0.5, leaves: 0.85, mist: 0.85, cloud: 1, rain: 0.4 },
-            { wind: 0.5, leaves: 0.85, mist: 1, cloud: 1, rain: 0.5 },
-            { wind: 0.55, leaves: 0.9, mist: 1, cloud: 1, rain: 0.6, strokes: true },
-            { wind: 0.7, leaves: 1, mist: 0.7, cloud: 1, rain: 1, strokes: true, pours: true },
-            { wind: 0.7, leaves: 1, mist: 0.7, cloud: 1, rain: 1, strokes: true, pours: true }
+            { wind: 0.4, leaves: 0.7, mist: 0.75, rain: 0.3 },
+            { wind: 0.5, leaves: 0.85, mist: 0.85, rain: 0.4 },
+            { wind: 0.5, leaves: 0.85, mist: 1, rain: 0.5 },
+            { wind: 0.55, leaves: 0.9, mist: 1, rain: 0.6, strokes: true },
+            { wind: 0.7, leaves: 1, mist: 0.7, rain: 1, strokes: true, pours: true },
+            { wind: 0.7, leaves: 1, mist: 0.7, rain: 1, strokes: true, pours: true }
         ],
         ease: 0.3, speed: 5.5,
         gusts: { lull: [1.5, 5], rise: [0.7, 1.4], hold: [0.8, 2.2], fall: [1.4, 2.6], peak: [0.6, 1] },
@@ -451,37 +451,24 @@ export const WALK = Object.freeze({
     dim: { far: 6, curve: 0.85, least: 0.13, rate: 5 }
 });
 
-/** A fire in a hearth: lower than one in a ring of stones, and what comes off
- *  it goes up a chimney. (`at` is its light, and `hearth` where it burns.) */
-const hearthOf = (F, K) => ({
-    ...F, color: 0xffa866, gain: 2.4, at: K.lamp, hearth: { ...K.hearth, y: 0.14 }, flames: { ...F.flames, height: 0.52, radius: 0.14, spread: 0.12 },
-    embers: { ...F.embers, rise: [0.3, 0.75], stray: 0.09, drift: 0 }
-});
-
-/** The config as the walk has it: standing up, with trees all the way, in the
- *  fog, and a cabin where the camp was. `others` are the steps it does not have
- *  (footfall.js), for the board. */
-export function walkRules(config, W = WALK, { others = false } = {}) {
+/** The config as the walk has it: at the height of somebody standing, in these
+ *  woods and this fog, with the cabin and every voice there is. */
+export function walkRules(config, W = WALK) {
     const S = config.sound;
     return {
         ...config,
         seat: { ...config.seat, eyeHeight: W.eye },
         torch: { ...config.torch, ...W.torch },
-        fire: hearthOf(config.fire, CABIN),
+        // (Its light is out in the room, and it burns on two irons.)
+        fire: { ...config.fire, at: CABIN.lamp, hearth: { ...CABIN.hearth, y: 0.14 } },
         home: CABIN.home,
-        camp: { ...config.camp, tent: null, cabin: CABIN, woodpile: { ...config.camp.woodpile, clear: 0 }, pack: { ...config.camp.pack, clear: 0 } },
+        camp: { ...config.camp, cabin: CABIN },
         night: { ...config.night, fill: { ...config.night.fill, intensity: W.fill }, fog: FOG },
-        // (NOTHING FAR OFF IS THERE TO BE DRAWN, fog.js.)
-        scenery: { ...config.scenery, moon: false, clouds: false, shrubs: false, deep: false },
         woods: { ...config.woods, clearing: W.woods.clearing, near: W.woods.near, far: W.woods.far },
-        // THE HIGH NOTE IS TO BE HEARD HERE (Steve could not hear it in the
-        // game). Away from the fire there is little over it, and it is at
-        // most as loud as a full fire is.
         sound: {
             ...S, bed: { ...S.bed, rain: { ...S.bed.rain, ...HEAVY } },
-            voices: { ...S.voices, ...VOICES, ...WEATHER_VOICES, ...CABIN_VOICES, ...OWN_STEP, ...THEIR_STEPS, ...(others ? OTHER_STEPS.voices : {}) },
-            cries: createCries({ ...CRIES, ...FOOTFALLS, ...CABIN_CRIES, ...WEATHER_CRIES, ...THEIR_FEET, ...(others ? OTHER_STEPS.cries : {}) }),
-            score: { ...S.score, whine: { ...S.score.whine, level: S.score.whine.level * 1.75, swell: 0.7 } }
+            voices: { ...S.voices, ...VOICES, ...WEATHER_VOICES, ...CABIN_VOICES, ...OWN_STEP, ...THEIR_STEPS },
+            cries: createCries({ ...CRIES, ...FOOTFALLS, ...CABIN_CRIES, ...WEATHER_CRIES, ...THEIR_FEET })
         }
     };
 }
@@ -551,12 +538,12 @@ export const moved = (from, dx, dz, body, woods, solids) => pushOut({ x: from.x 
 /** A lit lantern's lamp, as three.js's PointLight takes it: what makes its
  *  light at the edge of its circle exactly the holding level. */
 export function lanternIntensity(C, W = WALK) {
-    return C.light.hold / distanceAttenuation(W.lantern.circle, C.brand.cutoff, C.brand.decay);
+    return C.light.hold / distanceAttenuation(W.lantern.circle, C.lamps.cutoff, C.lamps.decay);
 }
 
 /** The flashlight's light at a point, from wherever the visitor stands:
- *  light.js's own beam, with the point brought to its seat, and whatever
- *  stands between. HOW FAR IT IS TURNED DOWN IS NOTHING TO THE RULES. That
+ *  light.js's own beam, with the point brought to them, and whatever stands
+ *  between. HOW FAR IT IS TURNED DOWN IS NOTHING TO THE RULES. That
  *  is an eye getting used to something near (walk.js `stepTorch`), and while
  *  it was in here a tree beside the visitor put her out of the light at
  *  eleven meters, plainly in the beam, and she kept on walking. BUT THE FOG IS:
@@ -585,12 +572,12 @@ export function isLit(walk, figure = walk.her) {
     // (At arm's length the beam goes by one side of her or the other, and
     // whoever is looking straight at her has her lit.)
     if (torch.on && flat(figure, me) < 1.7 && asideOf(walk, figure) < 30 * DEG) return true;
-    const lamps = walk.lanterns.filter((one) => one.level > 0 && flat(one, figure) < C.brand.cutoff + 1);
+    const lamps = walk.lanterns.filter((one) => one.level > 0 && flat(one, figure) < C.lamps.cutoff + 1);
     return pointsOf(figure).some((point) => {
         let light = fireAt(point, W.fuel, C) * throughDoor(point, woods.cabin);
         for (const one of lamps) {
             const off = Math.hypot(point.x - one.x, point.y - W.lantern.high, point.z - one.z);
-            light += lanternIntensity(C, W) * one.level * distanceAttenuation(off, C.brand.cutoff, C.brand.decay);
+            light += lanternIntensity(C, W) * one.level * distanceAttenuation(off, C.lamps.cutoff, C.lamps.decay);
         }
         return light + beamOn(point, me, torch, C, woods) >= C.light.hold;
     });

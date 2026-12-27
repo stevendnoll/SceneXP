@@ -8,7 +8,7 @@
  * every drop has its own place in the woods, and one that is left behind is
  * used again ahead, out of sight.
  *
- * WHAT HAS NO LIGHT ON IT IS NOT DRAWN AT ALL (airview.js). The rain and the
+ * WHAT HAS NO LIGHT ON IT IS NOT DRAWN AT ALL. The rain and the
  * mist are added to the picture, as bright as the flashlight, a lantern or
  * the lightning makes them where they are. (THE FOG IS ANOTHER THING, fog.js,
  * and is over everything here.) The leaves and the prints are real surfaces
@@ -20,8 +20,8 @@
  * mist does not drift, and the rain is heard and not drawn.
  */
 
-import { leafGeometry } from './campview.min.js';
-import { discPixels, DISC_SIDE } from './airview.min.js';
+import { leafArrays } from './camp.min.js';
+import { discPixels, DISC_SIDE } from './embers.min.js';
 import { seeded } from './woods.min.js';
 import { aimDirection, torchPlace } from './light.min.js';
 import { inCabin } from './cabin.min.js';
@@ -88,7 +88,10 @@ function buildLeaves(config, mobile) {
         x: random() * L.box, z: random() * L.box, lift: L.lift[0] + (L.lift[1] - L.lift[0]) * random() ** 1.6, rate: 0.65 + random() * 0.7,
         spin: random() * Math.PI * 2, size: L.size[0] + (L.size[1] - L.size[0]) * random()
     }));
-    const shape = leafGeometry();
+    const leaf = leafArrays();
+    const shape = new THREE.BufferGeometry();
+    shape.setAttribute('position', new THREE.BufferAttribute(leaf.position, 3));
+    shape.setAttribute('normal', new THREE.BufferAttribute(leaf.normal, 3));
     shape.rotateX(Math.PI / 2);
     const mesh = new THREE.InstancedMesh(shape, new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide, dithering: true }), count);
     mesh.name = 'walk-leaves';

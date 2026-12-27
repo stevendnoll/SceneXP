@@ -32,12 +32,8 @@ const { cabin } = woods;
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 describe('the rules of it', () => {
-    test('THE SEATED GAME HAS NONE, and the walk has it in place of a tent', () => {
-        expect(NIGHTMARE_CONFIG.camp.cabin).toBe(undefined);
-        expect(buildWoods(NIGHTMARE_CONFIG.woods, NIGHTMARE_CONFIG.camp).cabin).toBe(null);
-        expect(woods.tent).toBe(null);
+    test('IT IS THE WALK\'S, and nothing asks what there is of a cabin that is not there', () => {
         expect(cabin.solids.length).toBeGreaterThan(cabin.walls.length);
-        // (Nothing asks what there is of a cabin that is not there.)
         expect([B.inCabin(0, 3, null), B.cabinBlocks({ x: 0, z: -9 }, { x: 0, z: 9 }, null), B.throughDoor({ x: 0, y: 1, z: -3 }, null), B.openSky({ x: 0, y: 1, z: 3 }, null), B.indoors({ x: 0, y: 1, z: 0 }, { x: 0, y: 1, z: 9 }, null)]).toEqual([false, false, 1, 1, 0]);
     });
 

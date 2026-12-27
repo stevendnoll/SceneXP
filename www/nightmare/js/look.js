@@ -1,34 +1,25 @@
 // © 2026 Continuum Commerce LLC. MIT licensed.
 /**
- * look.js - a fixed seat's input: where the view points, what is held, and
- * what was pressed.
+ * look.js - where the view points, what is held, and a look behind. (The feet
+ * are walkplay.js's, and so are W, A, S and D.)
  *
  * ADAPTED FROM EMBER TITANS' aim.js (www/titan/js/aim.js), which was written
  * to be taken. What is the same: three ways in, each enough alone, a key
  * that asks who has focus before it acts, and a touch that starts nothing
- * of the browser's own. What is different is what a night at a fire needs:
+ * of the browser's own. What is different is what a walk in the dark needs:
  *
  *   THE VIEW TURNS ALL THE WAY ROUND. The Titans' gun is held inside a
  *   quarter turn. Here the yaw wraps, since what matters is very often
  *   behind the visitor.
  *
- *   ONE THING IS HELD, NOT FIRED (`state.act`): the left button, Space, or
- *   a thumb on the action button. What it does is decided elsewhere (it
- *   feeds the fire when the view is on the fire, TASKS N3). This file only
- *   says that it is down.
+ *   ONE THING IS HELD (`state.act`): the left button, Space, or a thumb on the
+ *   action button. What it does is decided elsewhere. This file only says that
+ *   it is down.
  *
- *   THREE THINGS ARE PRESSED, each handed over once (`takePresses`): a
- *   BURNING STICK thrown where the view points (`brand`: E, the right
- *   button, a button for a thumb), a flare (F, which is N5's and does
- *   nothing yet), and LOOK BEHIND (B, a button for a thumb). The right
- *   button was the flare's until 2026-12-13: a stick is thrown several
- *   times a night and a flare twice, so the stick has the better button.
- *
- *   LOOK BEHIND TURNS THE VIEW ITSELF, half way round, eased over a third
- *   of a second, toward the side last set with `setSide` (the side a sound
- *   came from, once there are sounds). A phone needs it: a full turn is
- *   several swipes, and the sound will often say "behind you" (PRD 9). With
- *   `still`, for a visitor who asks for less motion, it is a cut.
+ *   LOOK BEHIND (B, a button for a thumb) TURNS THE VIEW ITSELF, half way
+ *   round, eased over a third of a second. A phone needs it: a full turn is
+ *   several swipes. With `still`, for a visitor who asks for less motion, it is
+ *   a cut.
  *
  *   THE VIEW ZOOMS (Steve, 2026-12-20: "Could we please enable a zooming
  *   (with the +/- keys, mouse scroll wheel, and pinch gestures)? Maybe we
@@ -37,20 +28,19 @@
  *   trackpad's pinch is a wheel to the browser and does the same, plus and
  *   minus (or Z and X) step in and out through the lens's `stops`, and two
  *   fingers on the canvas pinch. What comes of it is one number,
- *   `state.zoom`, from the lens's `min` (the whole view, where every night
- *   begins) to its `max`, and `state.zoomNow`, which eases toward it so
- *   the view glides (and does not, for a visitor who asks for less
- *   motion). THE VIEW TURNS MORE SLOWLY ZOOMED IN, by exactly the zoom, so
- *   the same sweep of the hand crosses the same share of the frame. A look
- *   behind is still half a turn. NOTHING OF THE RULE ZOOMS: the flashlight
- *   is as wide as it was and points where the view points, so what a
- *   closer look costs is the edges of the picture, and nothing else.
+ *   `state.zoom`, from the lens's `min` (the whole view) to its `max`, and
+ *   `state.zoomNow`, which eases toward it so the view glides (and does not,
+ *   for a visitor who asks for less motion). THE VIEW TURNS MORE SLOWLY ZOOMED
+ *   IN, by exactly the zoom, so the same sweep of the hand crosses the same
+ *   share of the frame. A look behind is still half a turn. NOTHING OF THE RULE
+ *   ZOOMS: the flashlight is as wide as it was and points where the view
+ *   points, so what a closer look costs is the edges of the picture, and
+ *   nothing else.
  *
  *   A THUMB HELD ON A SIDE OF THE PICTURE TURNS THE VIEW THAT WAY (Steve,
  *   2026-12-23: "The last time I tested on a phone panning left and right
  *   got a little tedious. Instead of having to swipe to look left and
  *   right, could the user simple tap and hold a side of the screen?"). A
- *   whole turn was five or six swipes, and a night is spent turning. Now a
  *   finger that RESTS on the left or right of the picture (`aim.hold`:
  *   `after` seconds without wandering `slack` pixels) turns the view that
  *   way for as long as it stays down, building to its rate as a held key
@@ -69,8 +59,8 @@
  *   view. Losing the lock (Escape, a switch of tabs) is reported through
  *   `onLock`.
  *
- *   KEYS. Arrows or WASD turn. A held key builds to its full rate over
- *   half a second, so a tap is a nudge and a hold is a sweep.
+ *   KEYS. The arrows turn. A held key builds to its full rate over half a
+ *   second, so a tap is a nudge and a hold is a sweep.
  *
  *   TOUCH. A finger dragged on the canvas turns the view, as on a
  *   trackpad, and one held still on a side of it keeps the view turning
@@ -102,7 +92,7 @@ export function wrapYaw(yaw) {
     return folded >= Math.PI ? folded - turn : folded;
 }
 
-/** A pitch held inside the seat's limits. */
+/** A pitch held inside its limits. */
 export function clampPitch(pitch, seat) {
     return Math.max(-seat.pitchDown, Math.min(seat.pitchUp, pitch));
 }
@@ -122,7 +112,7 @@ export function keyRate(held, aim) {
  * no sides.
  */
 export function holdSide(x, left, width, hold) {
-    if (!hold || !(width > 0)) return 0;
+    if (!(width > 0)) return 0;
     const share = (x - left) / width;
     if (share < hold.side) return -1;
     if (share > 1 - hold.side) return 1;
@@ -137,26 +127,12 @@ export function holdRate(held, hold) {
 }
 
 const KEYS = {
-    ArrowLeft: 'left', KeyA: 'left',
-    ArrowRight: 'right', KeyD: 'right',
-    ArrowUp: 'up', KeyW: 'up',
-    ArrowDown: 'down', KeyS: 'down',
-    Space: 'act'
+    ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Space: 'act'
 };
 
 /** What a key code means to the view, or null. */
 export function keyOf(code) {
     return KEYS[code] || null;
-}
-
-const PRESS_KEYS = { KeyF: 'flare', KeyB: 'behind', KeyE: 'brand' };
-
-/** The three presses. */
-export const PRESSES = Object.freeze(['flare', 'behind', 'brand']);
-
-/** Which press a key code makes, or null. */
-export function pressOf(code) {
-    return PRESS_KEYS[code] || null;
 }
 
 const ZOOM_KEYS = {
@@ -249,40 +225,30 @@ export function turnShare(t, seconds) {
 }
 
 /**
- * Wire a seat's input. `isActive()` says whether the view is live (false
- * behind a card), and nothing turns, holds or presses while it is not.
+ * Wire the input. `isActive()` says whether the view is live (false behind a
+ * card), and nothing turns or holds while it is not.
  *
- * Returns `{ state, update(delta), lock(), canLock(), reset(),
- * set(yaw, pitch), zoomTo(zoom, glide), configure({ speed, invert, still }),
- * setSide(side), lookBehind(), takePresses(), setStruggle(on) }`. `state` is
- * `{ yaw, pitch, act, locked, turning, zoom, zoomNow, panning }`, read after
- * `update`. (`panning` is which way a held thumb is turning the view, -1,
- * 0 or 1.)
+ * Returns `{ state, update(delta), lock(), reset(), set(yaw, pitch),
+ * zoomTo(zoom), configure({ speed, invert }) }`. `state` is `{ yaw, pitch, act,
+ * locked, zoom, zoomNow }`, read after `update`.
  *
- * `actButton` is the touch button that is held, and `pressButtons` is
- * `{ flare, behind, brand }`, the touch buttons that are pressed. `seat` is the
- * config's (`pitchUp`, `pitchDown`) and `aim` its `aim`, whose `hold` is
- * the thumb held on a side of the picture (without it there is no such
- * thing, and a finger only drags). `sight` is the
- * zoom's settings (`{ min, max, stops, wheel, rate }`, the config's
- * `lens.zoom`), without which the view has no zoom at all. `still` makes a
- * look behind a cut, and a zoom one too. `onLockError` is told when the browser refuses the
- * mouse. `relock` asks for the mouse again on a click of the canvas while
- * the view is live without it. `letters` off leaves W, A, S and D to
- * somebody else (the walk, walkplay.js), and the arrows still turn the view.
+ * `actButton` is the touch button that is held, and `behindButton` the one
+ * that looks behind. `seat` is the config's (`pitchUp`, `pitchDown`), `aim` its
+ * `aim`, whose `hold` is the thumb held on a side of the picture, and `sight`
+ * the zoom's settings (`{ min, max, stops, wheel, rate }`, its `lens.zoom`).
+ * `still` makes a look behind a cut, and a zoom one too. `relock` asks for the
+ * mouse again on a click of the canvas while the view is live without it.
  */
 export function createLook({
-    canvas, actButton = null, pressButtons = {}, sight = null, seat, aim, signal, still = false,
-    isActive = () => true, onLock = () => {}, onLockError = () => {}, relock = false, letters = true,
-    doc = document, win = window
+    canvas, actButton = null, behindButton = null, sight, seat, aim, signal, still = false,
+    isActive = () => true, onLock = () => {}, relock = false, doc = document, win = window
 } = {}) {
-    const state = { yaw: 0, pitch: 0, act: false, locked: false, turning: false, zoom: 1, zoomNow: 1, panning: 0 };
+    const state = { yaw: 0, pitch: 0, act: false, locked: false, zoom: 1, zoomNow: 1 };
     // The second finger of a pinch, and how far apart the two were.
     const pinch = { id: null, x: 0, y: 0, gap: 0 };
-    // The visitor's settings: every way of turning is scaled by `speed`,
-    // `invert` swaps up and down, and `still` cuts where it would ease.
-    const feel = { speed: 1, invert: false, still: Boolean(still) };
-    const presses = { flare: false, behind: false, brand: false };
+    // The visitor's settings: every way of turning is scaled by `speed`, and
+    // `invert` swaps up and down.
+    const feel = { speed: 1, invert: false };
     const held = { left: false, right: false, up: false, down: false, act: false };
     // Seconds each axis has been held, for the build-up.
     const ramp = { x: 0, y: 0 };
@@ -292,12 +258,9 @@ export function createLook({
     // which makes it a swipe for good), whether it is holding the view in
     // a turn (`holding`), and for how long it has turned it (`ramp`).
     const drag = { id: null, x: 0, y: 0, fromX: 0, fromY: 0, rest: 0, moved: false, holding: false, ramp: 0 };
-    const hold = aim && aim.hold ? aim.hold : null;
+    const { hold } = aim;
     let actId = null;
-    // Whether one of them has hold of the visitor (`setStruggle`).
-    let struggle = false;
-    // A look behind under way: which way, and how far through it is.
-    let side = 1;
+    // A look behind under way: how far through it is.
     let turn = null;
     const on = (target, type, fn, extra) => {
         if (target && target.addEventListener) target.addEventListener(type, fn, { signal, ...extra });
@@ -313,29 +276,22 @@ export function createLook({
 
     /** Begin a look behind, unless one is under way. */
     function lookBehind() {
-        if (turn) return;
-        turn = { side, t: 0, done: 0 };
-    }
-
-    function ask(name) {
-        presses[name] = true;
-        if (name === 'behind') lookBehind();
+        if (!turn) turn = { t: 0, done: 0 };
     }
 
     // ---- Keys ---------------------------------------------------------------
 
     on(doc, 'keydown', (event) => {
-        const pressed = pressOf(event.code);
-        if (pressed) {
+        if (event.code === 'KeyB') {
             // Once per press: a held key repeats, and a press is not a hold.
             if (event.defaultPrevented || event.repeat || !isActive()) return;
             if (event.ctrlKey || event.metaKey || event.altKey) return;
-            if (keyBelongsElsewhere(event.target, pressed)) return;
+            if (keyBelongsElsewhere(event.target, 'behind')) return;
             event.preventDefault();
-            ask(pressed);
+            lookBehind();
             return;
         }
-        const way = sight ? zoomKeyOf(event.code) : 0;
+        const way = zoomKeyOf(event.code);
         if (way) {
             // A step a press. Not with a modifier: Ctrl and plus is the
             // browser's own zoom, and stays the browser's.
@@ -346,7 +302,7 @@ export function createLook({
             state.zoom = nextStop(state.zoom, way, sight);
             return;
         }
-        const key = letters || !/^Key/.test(event.code) ? keyOf(event.code) : null;
+        const key = keyOf(event.code);
         // A HELD KEY NEVER PRESSES A BUTTON (Ember Titans' accessibility
         // sweep). Holding Space, a visitor may still be holding it when a
         // card comes up and its button takes the focus. A browser presses a
@@ -382,7 +338,6 @@ export function createLook({
         if (!state.locked || !isActive()) return;
         turnBy((event.movementX || 0) * aim.mouse, -(event.movementY || 0) * aim.mouse);
     });
-    on(doc, 'pointerlockerror', () => onLockError());
     on(canvas, 'mousedown', (event) => {
         if (!isActive()) return;
         if (!state.locked) {
@@ -390,20 +345,19 @@ export function createLook({
             return;
         }
         if (event.button === 0) press.mouse = true;
-        if (event.button === 2) ask('brand');
     });
     // On the document, since a press can end anywhere.
     on(doc, 'mouseup', (event) => {
         if (event.button === 0) press.mouse = false;
     });
-    // The right button throws a burning stick, and is not a menu.
+    // A menu over the picture would take the mouse away.
     on(canvas, 'contextmenu', (event) => event.preventDefault());
 
     // The wheel, and a trackpad's pinch, which a browser sends as a wheel
     // with Ctrl held. Not passive: left alone, that pinch zooms the page.
     // Behind a card it is the card's, to scroll with.
     on(doc, 'wheel', (event) => {
-        if (!sight || !isActive()) return;
+        if (!isActive()) return;
         if (event.cancelable) event.preventDefault();
         // A pinch's wheel is small numbers for a large gesture.
         const scale = event.ctrlKey ? 4 : 1;
@@ -427,20 +381,10 @@ export function createLook({
 
     on(canvas, 'pointerdown', (event) => {
         if (event.pointerType === 'mouse' || !isActive()) return;
-        // WITH ONE OF THEM IN THE VISITOR'S FACE, A TOUCH ANYWHERE IS THE
-        // ACTION (`setStruggle`): the view is not theirs to turn, the
-        // thumb's button is under the dark, and nobody looks for a button
-        // with a thing on them. Each touch is one press, until it lifts.
-        if (struggle) {
-            if (actId !== null) return;
-            actId = event.pointerId;
-            press.touch = true;
-            return;
-        }
         if (drag.id !== null) {
             // A second finger: the two of them pinch the lens, and for as
             // long as they do the first one does not turn the view.
-            if (!sight || pinch.id !== null || event.pointerId === drag.id) return;
+            if (pinch.id !== null || event.pointerId === drag.id) return;
             pinch.id = event.pointerId;
             pinch.x = event.clientX;
             pinch.y = event.clientY;
@@ -476,7 +420,7 @@ export function createLook({
         if (event.pointerId !== drag.id) return;
         // A finger that wanders before it has rested is a swipe, for as
         // long as it is down.
-        if (!drag.holding && Math.hypot(event.clientX - drag.fromX, event.clientY - drag.fromY) > (hold ? hold.slack : 0)) drag.moved = true;
+        if (!drag.holding && Math.hypot(event.clientX - drag.fromX, event.clientY - drag.fromY) > hold.slack) drag.moved = true;
         // HOLDING, the turn is the hold's (`update`): what the thumb does
         // from side to side says which way, and only up and down drags.
         const across = drag.holding ? 0 : event.clientX - drag.x;
@@ -485,11 +429,6 @@ export function createLook({
         drag.y = event.clientY;
     });
     on(canvas, 'pointerup', (event) => {
-        if (event.pointerId === actId) {
-            actId = null;
-            press.touch = false;
-            return;
-        }
         if (event.pointerId === pinch.id) {
             pinch.id = null;
             return;
@@ -510,10 +449,6 @@ export function createLook({
     // A touch the browser took away (a system gesture) ends the drag too,
     // and a pinch with it.
     on(canvas, 'pointercancel', (event) => {
-        if (event.pointerId === actId) {
-            actId = null;
-            press.touch = false;
-        }
         if (event.pointerId === pinch.id) pinch.id = null;
         if (event.pointerId === drag.id) {
             drag.id = null;
@@ -522,13 +457,10 @@ export function createLook({
         }
     });
 
-    // The presses, as buttons. A click, so a thumb, a mouse and Enter on a
-    // focused button are all the same press.
-    for (const name of PRESSES) {
-        on(pressButtons[name], 'click', () => {
-            if (isActive()) ask(name);
-        });
-    }
+    // A click, so a thumb, a mouse and Enter on it focused are all the same press.
+    on(behindButton, 'click', () => {
+        if (isActive()) lookBehind();
+    });
 
     on(actButton, 'pointerdown', (event) => {
         if (!isActive() || actId !== null) return;
@@ -560,17 +492,17 @@ export function createLook({
 
     /** A THUMB HELD ON A SIDE OF THE PICTURE (`aim.hold`): once it has
      *  rested long enough it holds, and holding it turns the view toward
-     *  the side it is on. Returns which way it turned, -1, 0 or 1. */
+     *  the side it is on. */
     function spendHold(delta, live) {
-        if (!hold || drag.id === null || pinch.id !== null || struggle || !live) {
+        if (drag.id === null || pinch.id !== null || !live) {
             drag.holding = false;
             drag.ramp = 0;
-            return 0;
+            return;
         }
         if (!drag.holding) {
-            if (drag.moved) return 0;
+            if (drag.moved) return;
             drag.rest += Math.max(0, delta);
-            if (drag.rest < hold.after) return 0;
+            if (drag.rest < hold.after) return;
             drag.holding = true;
         }
         const box = pictureBox();
@@ -578,11 +510,10 @@ export function createLook({
         // In the middle it turns nothing, and begins again from a nudge.
         if (!way) {
             drag.ramp = 0;
-            return 0;
+            return;
         }
         drag.ramp += Math.max(0, delta);
         turnBy(way * holdRate(drag.ramp, hold) * Math.max(0, delta), 0);
-        return way;
     }
 
     /** Spend the held keys, a held thumb and any look behind into this
@@ -590,7 +521,7 @@ export function createLook({
      *  whether the action is held. */
     function update(delta) {
         const live = isActive();
-        if (sight) state.zoomNow = easedZoom(state.zoomNow, state.zoom, delta, sight, feel.still);
+        state.zoomNow = easedZoom(state.zoomNow, state.zoom, delta, sight, still);
         const x = (held.right ? 1 : 0) - (held.left ? 1 : 0);
         const y = (held.up ? 1 : 0) - (held.down ? 1 : 0);
         ramp.x = x && live ? ramp.x + delta : 0;
@@ -598,17 +529,16 @@ export function createLook({
         if (live && (x || y)) {
             turnBy(x * keyRate(ramp.x, aim) * delta, y * keyRate(ramp.y, aim) * delta);
         }
-        state.panning = spendHold(delta, live);
+        spendHold(delta, live);
         if (turn) {
             // The turn is the view's own, so the visitor's speed setting
             // does not stretch it: behind is always half way round.
             turn.t += Math.max(0, delta);
-            const share = feel.still ? 1 : turnShare(turn.t, aim.behind.seconds);
-            state.yaw = wrapYaw(state.yaw + turn.side * Math.PI * (share - turn.done));
+            const share = still ? 1 : turnShare(turn.t, aim.behind.seconds);
+            state.yaw = wrapYaw(state.yaw + Math.PI * (share - turn.done));
             turn.done = share;
             if (share >= 1) turn = null;
         }
-        state.turning = Boolean(turn);
         state.act = live && (held.act || press.mouse || press.touch);
         return state;
     }
@@ -616,38 +546,18 @@ export function createLook({
     /** Ask the browser for the mouse. It may say no, and a refusal is not an
      *  error: the keys still turn the view. */
     function lock() {
-        if (!canLock()) return;
+        if (!canvas || !canvas.requestPointerLock) return;
         try {
             const asked = canvas.requestPointerLock();
-            // Newer browsers answer with a promise, older ones with an event.
-            if (asked && asked.catch) asked.catch(() => onLockError());
-        } catch (e) {
-            onLockError();
-        }
-    }
-
-    /** Whether this browser can hand over the mouse at all. */
-    function canLock() {
-        return Boolean(canvas && canvas.requestPointerLock);
+            // (Newer browsers answer with a promise.)
+            if (asked && asked.catch) asked.catch(() => {});
+        } catch (e) { /* the keys, then */ }
     }
 
     /** The visitor's look settings. */
-    function configure({ speed = feel.speed, invert = feel.invert, still: quiet = feel.still } = {}) {
+    function configure({ speed, invert }) {
         feel.speed = Number.isFinite(speed) && speed > 0 ? speed : 1;
         feel.invert = Boolean(invert);
-        feel.still = Boolean(quiet);
-    }
-
-    /** Which way the next look behind turns: 1 to the right, -1 to the left. */
-    function setSide(next) {
-        side = next < 0 ? -1 : 1;
-    }
-
-    /** The presses asked for since last time, each handed over once. */
-    function takePresses() {
-        const out = { ...presses };
-        presses.flare = presses.behind = presses.brand = false;
-        return out;
     }
 
     /** Let go of everything held: behind a card, and when the window loses
@@ -663,12 +573,9 @@ export function createLook({
         actId = null;
         ramp.x = ramp.y = 0;
         state.act = false;
-        state.panning = 0;
-        presses.flare = presses.behind = presses.brand = false;
         if (turn) {
-            state.yaw = wrapYaw(state.yaw + turn.side * Math.PI * (1 - turn.done));
+            state.yaw = wrapYaw(state.yaw + Math.PI * (1 - turn.done));
             turn = null;
-            state.turning = false;
         }
     }
 
@@ -678,18 +585,10 @@ export function createLook({
         state.pitch = clampPitch(pitch, seat);
     }
 
-    /** Set the zoom, inside the lens's limits. At once, unless `glide`:
-     *  a night begins on the whole view, and comes back to it gently. */
-    function zoomTo(zoom, glide = false) {
-        state.zoom = sight ? clampZoom(zoom, sight) : 1;
-        if (!glide) state.zoomNow = state.zoom;
+    /** Set the zoom, inside the lens's limits, at once. */
+    function zoomTo(zoom) {
+        state.zoom = state.zoomNow = clampZoom(zoom, sight);
     }
 
-    /** Whether one of them has hold of the visitor (main.js): while it
-     *  has, a touch anywhere on the picture is a press of the action. */
-    function setStruggle(on) {
-        struggle = Boolean(on);
-    }
-
-    return { state, update, lock, canLock, reset, set, zoomTo, configure, setSide, lookBehind, takePresses, setStruggle };
+    return { state, update, lock, reset, set, zoomTo, configure };
 }

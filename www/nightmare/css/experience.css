@@ -1,13 +1,13 @@
 /* © 2026 Continuum Commerce LLC. MIT licensed. */
 
 /* ============================================================
-   The campfire (www/nightmare) experience styles
+   The Tree Line (www/nightmare) experience styles
    Loaded after the shared stylesheet, so these rules layer on
    top of ../shared/css/styles-1.0.0.css.
 
-   A FEW COLORS, FIVE CARDS, AND THE LITTLE THAT IS WRITTEN OVER THE
-   NIGHT: the hour, one line of words, a caption and a glint for each
-   sound, a ring on the fire, and two buttons for a thumb.
+   A FEW COLORS, FOUR CARDS, AND THE LITTLE THAT IS WRITTEN OVER THE
+   VIEW: a line of words and a smaller one, a caption for each sound, a
+   ring on a lantern, and two buttons for a thumb.
 
    EVERYTHING HERE HAS ITS OWN NAME. The shared stylesheet selects
    mostly by id, so an id it already owns would bring its styling
@@ -28,7 +28,6 @@
 :root {
     --nm-ember: #e8a35c;
     --nm-ember-strong: #f6c48e;
-    --nm-flare: #ff6a4d;
     --nm-on-ember: #1b1006;
     --nm-card: rgba(9, 11, 16, 0.94);
     --nm-card-solid: #090b10;
@@ -43,13 +42,7 @@
 .nm-hint.hidden,
 .nm-hud.hidden,
 .nm-caption.hidden,
-.nm-clock.hidden,
-.nm-best.hidden,
 .nm-ring.hidden,
-.nm-shake.hidden,
-.nm-flares.hidden,
-.nm-flare.hidden,
-.nm-throw.hidden,
 .nm-primary.hidden,
 .nm-help.hidden,
 .nm-eyebrow.hidden,
@@ -60,9 +53,9 @@
 }
 
 /* ---- The picture gone to black -------------------------------------------------
-   A night that is lost fades out (js/main.js). Over the view and what is
-   written on it, under the cards. How long it takes is one number, set
-   from the script. */
+   When one of them has reached the visitor (js/walkplay.js). Over the view
+   and what is written on it, under the cards. How long it takes is one
+   number, set from the script. */
 .nm-veil {
     position: fixed;
     inset: 0;
@@ -77,51 +70,37 @@
     opacity: 1;
 }
 
-/* ---- The hint ----------------------------------------------------------------
-   One line at the foot of the view, never in the way of a touch (the
-   canvas takes those). WORDS OVER THE VIEW SIT ON A CHIP dark enough that
-   they read at more than 4.5 to 1 with pure white behind it, the brightest
-   any frame can be: a flare, a flash of lightning, the morning. */
+/* ---- What to do -----------------------------------------------------------------
+   ONE LARGE LINE, WHERE THE EYES ARE ALREADY (Steve, 2026-12-24: "I don't
+   usually read the helper text on the screen because it is too small and I
+   don't always notice it"). It was fourteen pixels at the very foot of the
+   view. Now what to do is one short line in the cards' own serif, a fifth
+   of the way up, and why is a smaller one under it. Every face named is
+   one the device has. Never in the way of a touch (the canvas takes those).
+
+   THE DARK BEHIND IT is enough that it reads at more than 4.5 to 1 with
+   pure white behind it, the brightest any frame can be: a flash of
+   lightning. It fades away at both ends, so it is a shadow and not a box. */
 .nm-hint {
+    --nm-ends: clamp(1.4rem, 7vw, 5rem);
     position: fixed;
     left: 50%;
-    bottom: max(22px, env(safe-area-inset-bottom));
+    bottom: max(20vh, calc(env(safe-area-inset-bottom) + 118px));
     z-index: 90;
     transform: translateX(-50%);
-    max-width: min(92vw, 34rem);
-    margin: 0;
-    padding: 0.55rem 1rem;
-    font-size: 0.9rem;
-    line-height: 1.4;
-    text-align: center;
-    color: var(--ui-title);
-    background: rgba(4, 6, 10, 0.78);
-    border: 1px solid var(--nm-hairline);
-    border-radius: 3px;
-    pointer-events: none;
-}
-
-/* ON THE WALK IT IS LARGE, AND WHERE THE EYES ARE ALREADY (Steve, 2026-12-24:
-   "I don't usually read the helper text on the screen because it is too
-   small and I don't always notice it"). It was fourteen pixels at the very
-   foot of the view. Now what to do is one short line in the cards' own
-   serif, a fifth of the way up, and why is a smaller one under it. Every
-   face named is one the device has. THE DARK BEHIND IT IS STILL THERE, and
-   fades away at both ends, so it is a shadow and not a box. */
-body.is-walk .nm-hint {
-    --nm-ends: clamp(1.4rem, 7vw, 5rem);
-    bottom: max(20vh, calc(env(safe-area-inset-bottom) + 118px));
     width: max-content;
     max-width: min(96vw, 52rem);
+    margin: 0;
     padding: 0.7rem var(--nm-ends) 0.8rem;
     font-family: "Hoefler Text", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
     font-size: clamp(1.5rem, 1.1rem + 1.5vw, 2.4rem);
     line-height: 1.2;
     letter-spacing: 0.01em;
+    text-align: center;
     text-wrap: balance;
+    color: var(--ui-title);
     background: linear-gradient(to right, rgba(4, 6, 10, 0), rgba(4, 6, 10, 0.8) var(--nm-ends), rgba(4, 6, 10, 0.8) calc(100% - var(--nm-ends)), rgba(4, 6, 10, 0));
-    border: 0;
-    border-radius: 0;
+    pointer-events: none;
 }
 
 .nm-why {
@@ -134,17 +113,17 @@ body.is-walk .nm-hint {
 }
 
 /* Somebody is doing the one thing they should not, and has a moment. */
-body.is-walk .nm-hint.is-urgent {
+.nm-hint.is-urgent {
     font-size: clamp(1.9rem, 1.3rem + 2.4vw, 3.3rem);
     color: var(--nm-ember-strong);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-    .is-walk .nm-hint.is-new {
+    .nm-hint.is-new {
         animation: nm-arrive 0.42s ease-out;
     }
 
-    .is-walk .nm-hint.is-newer {
+    .nm-hint.is-newer {
         animation: nm-arrive-again 0.42s ease-out;
     }
 }
@@ -155,17 +134,6 @@ body.is-walk .nm-hint.is-urgent {
 
 @keyframes nm-arrive-again {
     from { opacity: 0; transform: translate(-50%, 0.6rem) scale(0.97); }
-}
-
-/* And what is heard, at the top, and the word under a lantern's ring. */
-.is-walk .nm-caption {
-    padding: 0.45rem 1.1rem;
-    font-family: "Hoefler Text", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
-    font-size: clamp(1.1rem, 1rem + 0.5vw, 1.4rem);
-}
-
-.is-walk .nm-dial-label {
-    font-size: clamp(1.05rem, 0.95rem + 0.4vw, 1.3rem);
 }
 
 /* ---- The card ----------------------------------------------------------------
@@ -254,8 +222,8 @@ body.is-walk .nm-hint.is-urgent {
     background: var(--nm-ember-strong);
 }
 
-/* THE ONE THING TO PRESS ON THE WELCOME, and so the largest thing on it
-   after the title. It comes straight after the words, before anything
+/* THE ONE THING TO PRESS ON THE WALK'S OWN CARD, and so the largest thing on
+   it after the title. It comes straight after the words, before anything
    that can be chosen, so it is on the first screen of any phone held
    either way (Steve, 2026-12-20: "On short screens the primary button is
    below the fold"). */
@@ -310,13 +278,6 @@ body.is-walk .nm-hint.is-urgent {
     margin: 0 auto;
 }
 
-.nm-note {
-    margin: -0.7rem auto 1.3rem;
-    max-width: 26rem;
-    font-size: 0.86rem;
-    line-height: 1.6;
-    color: var(--ui-subtitle);
-}
 
 .nm-help {
     margin: 0.5rem auto 0;
@@ -327,7 +288,7 @@ body.is-walk .nm-hint.is-urgent {
 }
 
 /* ---- How to play -----------------------------------------------------------------
-   A card of its own, from the welcome and from the pause. Two short lists
+   A card of its own, from the walk's. Two short lists
    under a small heading each, set left inside a hairline so the thing each
    line is about is the first thing read down its edge, and the controls as
    a table to be glanced at. */
@@ -429,19 +390,10 @@ body.is-walk .nm-hint.is-urgent {
     max-width: 20rem;
 }
 
-/* The longest night so far, on the welcome and on the end card. */
-.nm-best {
-    margin: -0.4rem auto 1.4rem;
-    max-width: 26rem;
-    font-size: 0.9rem;
-    line-height: 1.6;
-    color: var(--nm-ember);
-}
-
-/* ---- The share card -------------------------------------------------------------
-   The picture of the night, and then the video (js/main.js puts a canvas
-   or a video in the stage). It is shown whole, never cropped, in as much
-   of the card as leaves the buttons on the screen. */
+/* ---- What the trail camera saw -----------------------------------------------------
+   The last of the walk, playing, and then the video of it (js/walkshare.js
+   puts a canvas or a video in the stage). It is shown whole, never cropped,
+   in as much of the card as leaves the buttons on the screen. */
 .nm-share-stage {
     position: relative;
     display: flex;
@@ -454,7 +406,7 @@ body.is-walk .nm-hint.is-urgent {
 .nm-share-stage video {
     display: block;
     max-width: 100%;
-    max-height: min(42vh, 24rem);
+    max-height: min(52vh, 34rem);
     width: auto;
     height: auto;
     background: #000;
@@ -462,13 +414,8 @@ body.is-walk .nm-hint.is-urgent {
     border-radius: 3px;
 }
 
-/* THE TRAIL CAMERA'S CARD. The picture on it is upright, so on a wide screen
-   what to do with it is beside it, and all of it is on the first screen. */
-.nm-reel-stage canvas,
-.nm-reel-stage video {
-    max-height: min(52vh, 34rem);
-}
-
+/* The picture is upright, so on a wide screen what to do with it is beside it,
+   and all of it is on the first screen. */
 .nm-reel .nm-help a {
     color: var(--nm-ember-strong);
 }
@@ -556,11 +503,6 @@ body.is-walk .nm-hint.is-urgent {
     min-height: 44px;
     margin: 0;
     padding: 0.5rem 0.7rem;
-}
-
-/* WHAT IS THE SEATED GAME'S AND NOT THE WALK'S, in the settings they share. */
-.is-walk .nm-seated {
-    display: none;
 }
 
 /* ---- The first screen of the walk, and its name -----------------------------------
@@ -662,15 +604,15 @@ body.is-walk .nm-hint.is-urgent {
 }
 
 /* ---- What can be chosen, under the button ---------------------------------------
-   Two rows, each one of three: the night, and how to listen. Each is a
-   group of real radio buttons with its name drawn over it, so the arrow
-   keys move between them as they should. The one chosen is marked by a
+   How to listen, one of three: a group of real radio buttons with its name
+   drawn over each, so the arrow keys move between them as they should. The
+   one chosen is marked by a
    bright edge and bright words, and never by a fill: the one filled thing
    on the card is still how to begin.
 
-   THEY ARE UNDER THE BUTTON, AND ALREADY CHOSEN, so nobody has to read
-   them to begin. Each has its name at its left and a line under it, and on
-   a narrow screen the name goes on top. */
+   IT IS UNDER THE BUTTON, AND ALREADY CHOSEN, so nobody has to read it to
+   begin. It has its name at its left and a line under it, and on a narrow
+   screen the name goes on top. */
 .nm-options {
     display: grid;
     gap: 0.9rem;
@@ -788,7 +730,7 @@ body.is-walk .nm-hint.is-urgent {
 /* ---- The brightness check ----------------------------------------------------
    A slider in the settings, and while it is being moved the card gets out
    of the way: the veil lifts and everything but the slider's own box goes
-   nearly clear, so what is being judged is the night behind it
+   nearly clear, so what is being judged is the view behind it
    (js/main.js). */
 .nm-field {
     margin: 0 auto 1.5rem;
@@ -847,7 +789,7 @@ body.is-walk .nm-hint.is-urgent {
     background: rgba(4, 6, 10, 0.72);
 }
 
-/* ---- Over the night -----------------------------------------------------------
+/* ---- Over the view ------------------------------------------------------------
    Nothing here takes a touch but the buttons: the canvas has the rest.
 
    (The layer's id is `night-hud`. It must never be `hud`: the shared
@@ -942,118 +884,14 @@ body.is-walk .nm-hint.is-urgent {
     height: 68px;
 }
 
-/* Under each thumb: the one wanted most, and beside it a smaller one. */
-.nm-thumbs-side {
-    display: flex;
-    align-items: flex-end;
-    gap: 12px;
-}
-
-.nm-throw,
-.nm-flare {
-    width: 56px;
-    height: 56px;
-}
-
-/* THE FLARES LEFT, a red mark for each: one number, set from the script.
-   The same marks on the desktop's line and on the thumb's button. */
-.nm-marks {
-    display: block;
-    width: calc(var(--nm-flares, 0) * 9px - 4px);
-    height: 11px;
-    background: repeating-linear-gradient(to right, var(--nm-flare) 0 5px, transparent 5px 9px);
-}
-
-.nm-flare {
-    flex-direction: column;
-    gap: 5px;
-}
-
-.nm-flare .nm-marks {
-    height: 8px;
-}
-
-/* One can be lit. (An edge, as the stick's is.) */
-.nm-flare.is-ready {
-    border-color: var(--nm-flare);
-}
-
-/* None left. */
-.nm-flare.is-spent {
-    opacity: 0.55;
-}
-
-/* Under the hour, for a mouse and keys. */
-.nm-flares {
-    position: absolute;
-    top: calc(max(12px, env(safe-area-inset-top)) + 3.9rem);
-    left: max(12px, env(safe-area-inset-left));
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    min-width: 7.2rem;
-    margin: 0;
-    padding: 0.3rem 0.8rem;
-    font-size: 0.8rem;
-    letter-spacing: 0.04em;
-    white-space: nowrap;
-    color: var(--ui-title);
-    background: rgba(4, 6, 10, 0.78);
-    border: 1px solid var(--nm-hairline);
-    border-radius: 3px;
-}
-
-.is-touch .nm-flares {
-    display: none;
-}
-
-/* The fire is in view, or the flashlight is on one of them that it can
-   burn: this is the moment to hold it. */
-.nm-act.is-ready,
-.nm-act.is-burning {
+/* A lantern is near enough to light: this is the moment to hold it. */
+.nm-act.is-ready {
     color: var(--nm-on-ember);
     background: var(--nm-ember);
     border-color: var(--nm-ember-strong);
 }
 
-/* The fire has a stick to spare. (An edge and not a fill: the filled one
-   is the thing to do next, and this is only a thing that can be done.) */
-.nm-throw.is-ready {
-    border-color: var(--nm-ember-strong);
-}
-
-.is-touch .nm-hint {
-    bottom: calc(max(18px, env(safe-area-inset-bottom)) + 84px);
-}
-
-/* A SOUND, SEEN: light at the left or the right edge of the view, whichever
-   is the way to turn to it, cold so that it is never taken for the fire.
-   Its strength is one number, set from the script. NEVER ALONG THE TOP OR
-   THE BOTTOM (Steve, 2026-12-20): those two edges said "ahead" and
-   "behind", and neither is a way a visitor can turn. */
-.nm-glint {
-    position: absolute;
-    opacity: var(--nm-glint, 0);
-}
-
-.nm-glint-left,
-.nm-glint-right {
-    top: 12%;
-    bottom: 12%;
-    width: min(16vw, 150px);
-}
-
-.nm-glint-left {
-    left: 0;
-    background: linear-gradient(to right, rgba(206, 220, 244, 0.5), rgba(206, 220, 244, 0));
-}
-
-.nm-glint-right {
-    right: 0;
-    background: linear-gradient(to left, rgba(206, 220, 244, 0.5), rgba(206, 220, 244, 0));
-}
-
-/* The sound's words, at the top so they never sit on the lesson's line. */
+/* What is heard, at the top so it never sits on the line of what to do. */
 .nm-caption {
     position: absolute;
     left: 50%;
@@ -1061,8 +899,9 @@ body.is-walk .nm-hint.is-urgent {
     transform: translateX(-50%);
     max-width: min(64vw, 26rem);
     margin: 0;
-    padding: 0.4rem 0.85rem;
-    font-size: 0.84rem;
+    padding: 0.45rem 1.1rem;
+    font-family: "Hoefler Text", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+    font-size: clamp(1.1rem, 1rem + 0.5vw, 1.4rem);
     font-style: italic;
     line-height: 1.4;
     text-align: center;
@@ -1071,8 +910,8 @@ body.is-walk .nm-hint.is-urgent {
     border-radius: 3px;
 }
 
-/* On a narrow screen the hour and the two buttons have the top row between
-   them, so the words go under it. */
+/* On a narrow screen the two buttons have the top row, so the words go under
+   it. */
 @media (max-width: 760px) {
     .nm-caption {
         top: calc(max(12px, env(safe-area-inset-top)) + 6.4rem);
@@ -1084,17 +923,16 @@ body.is-walk .nm-hint.is-urgent {
     }
 }
 
-/* THE DIAL ON THE FIRE: how long to hold. It is drawn on the flames,
-   wherever the fire is in the view (two numbers, set from the script),
-   and its arc goes round once while a log goes on.
+/* THE DIAL ON A LANTERN: how long to hold. It is drawn on the lantern,
+   wherever that is in the view (two numbers, set from the script), and its
+   arc goes round once while it is being lit.
 
-   IT CARRIES ITS OWN DARK. The first one was a thin pale ring drawn on the
-   fire itself, pale on pale, with no word. So the arc is the ember on a
-   near-black disc, which reads over flames, over lit ground and over the
-   dark alike, and a word under it says what to do. */
+   IT CARRIES ITS OWN DARK: the arc is the ember on a near-black disc, which
+   reads over a flame, over lit ground and over the dark alike, and a word
+   under it says what to do. */
 .nm-ring {
     position: absolute;
-    /* Wherever the fire is, and never off the frame: the dial and the
+    /* Wherever the lantern is, and never off the frame: the dial and the
        word under it are kept whole at any size of screen. */
     left: clamp(60px, var(--nm-ring-x, 50%), calc(100% - 60px));
     top: clamp(48px, var(--nm-ring-y, 50%), calc(100% - 88px));
@@ -1135,7 +973,7 @@ body.is-walk .nm-hint.is-urgent {
     width: max-content;
     margin: 6px 0 0;
     padding: 0.25rem 0.6rem;
-    font-size: 0.8rem;
+    font-size: clamp(1.05rem, 0.95rem + 0.4vw, 1.3rem);
     line-height: 1.3;
     white-space: nowrap;
     /* Wider than the dial it sits under, and centered on it all the same:
@@ -1153,115 +991,10 @@ body.is-walk .nm-hint.is-urgent {
 }
 
 /* Empty and waiting, it is an offer and not yet a thing happening: the
-   disc is thin enough that the fire is still seen through it. Held, it
+   disc is thin enough that the lantern is still seen through it. Held, it
    goes dark behind the arc. */
 .nm-ring.is-idle .nm-dial-back {
     fill: rgba(4, 6, 10, 0.45);
-}
-
-/* THE RING ON ONE OF THEM: how much longer to keep the light on it. The
-   same mark as the dial on the fire, since it says the same thing, but
-   smaller, with no disc, and pale where the fire's is ember: it is drawn
-   over a figure that has to be seen, and it is the flashlight's work and
-   not the fire's. */
-.nm-stare {
-    width: 48px;
-    margin: -24px 0 0 -24px;
-}
-
-.nm-stare .nm-dial {
-    width: 48px;
-    height: 48px;
-}
-
-.nm-stare .nm-dial-track {
-    stroke: rgba(4, 6, 10, 0.72);
-    stroke-width: 9;
-}
-
-.nm-stare .nm-dial-arc {
-    stroke: var(--ui-title);
-    stroke-width: 9;
-}
-
-/* Waiting to be held, it is an offer: fainter, so the thing it is on is
-   what is looked at. Held, it is whole. */
-.nm-stare.is-idle .nm-dial {
-    opacity: 0.6;
-}
-
-/* ---- One of them has hold of the visitor ----------------------------------------
-   What to do, and a bar that fills as it is done (js/hud.js setShake). It
-   is over the black a lost night goes to (the veil is 150), since for as
-   long as it is shown it is the only thing to read, and under the cards.
-   Never in the way of a touch: on a phone the picture takes those, and
-   each one is a press. The words are large, because nobody reads small
-   print with a thing on them. */
-.nm-shake {
-    position: fixed;
-    left: 50%;
-    bottom: max(13vh, calc(env(safe-area-inset-bottom) + 56px));
-    z-index: 160;
-    transform: translateX(-50%);
-    width: min(88vw, 26rem);
-    padding: 0.8rem 1rem 0.9rem;
-    text-align: center;
-    background: rgba(4, 6, 10, 0.82);
-    border: 1px solid var(--nm-hairline);
-    border-radius: 3px;
-    pointer-events: none;
-}
-
-.nm-shake-words {
-    margin: 0 0 0.65rem;
-    font-size: 1.05rem;
-    line-height: 1.35;
-    color: var(--ui-title);
-}
-
-.nm-shake-bar {
-    display: block;
-    width: 100%;
-    height: 10px;
-}
-
-.nm-shake-track {
-    fill: rgba(255, 244, 226, 0.2);
-}
-
-.nm-shake-fill {
-    fill: var(--nm-ember-strong);
-}
-
-/* The hour, in the corner across from the pause button, big enough to be
-   read at a glance. The line under it is the night so far: one number,
-   set from the script. */
-.nm-clock {
-    position: absolute;
-    top: max(12px, env(safe-area-inset-top));
-    left: max(12px, env(safe-area-inset-left));
-    min-width: 7.2rem;
-    margin: 0;
-    padding: 0.45rem 0.8rem 0.5rem;
-    font-size: 0.95rem;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    font-variant-numeric: tabular-nums;
-    text-align: center;
-    white-space: nowrap;
-    color: var(--ui-title);
-    background: rgba(4, 6, 10, 0.78);
-    border: 1px solid var(--nm-hairline);
-    border-radius: 3px;
-}
-
-.nm-clock::after {
-    content: "";
-    display: block;
-    height: 3px;
-    margin-top: 0.45rem;
-    border-radius: 2px;
-    background: linear-gradient(to right, var(--nm-ember) calc(var(--nm-night, 0) * 100%), rgba(185, 194, 208, 0.3) 0);
 }
 
 .nm-primary:focus-visible,
@@ -1274,8 +1007,8 @@ body.is-walk .nm-hint.is-urgent {
 }
 
 /* ---- A narrow screen, and a short one -------------------------------------------
-   NARROW (a phone held upright): less air at the card's sides, each row's
-   name on top of it, and the longest name in the sound row set a little
+   NARROW (a phone held upright): less air at the card's sides, the sound
+   row's name on top of it, and the longest name in it set a little
    tighter so all three fit a 320 pixel screen.
 
    SHORT (a phone on its side, a small window): the card may be wider, so
@@ -1349,8 +1082,7 @@ body.is-walk .nm-hint.is-urgent {
         width: min(100%, 40rem);
     }
 
-    .nm-premise,
-    .nm-note {
+    .nm-premise {
         max-width: 34rem;
     }
 }
