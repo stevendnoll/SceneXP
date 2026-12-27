@@ -102,20 +102,38 @@ describe('what each of them has to show', () => {
         for (const kind of ['veiled', 'smiling']) {
             const eyes = partsOf(kind, 'eyes');
             expect(eyes).toHaveLength(2);
-            // The first corner of an eye is the middle of its pupil.
+            // The first corner of an eye is the middle of the front of it.
             for (const eye of eyes) expect(eye.normal[2]).toBeGreaterThan(0.99);
         }
         expect(partsOf('smiling', 'teeth')).toHaveLength(1);
     });
 
-    test('HERS ARE BLACK FROM LID TO LID, with every head she has (Steve, 2026-12-26), and the smile\'s are still somebody\'s', async () => {
+    test('HERS ARE BLACK FROM LID TO LID AND THE SMILE\'S ARE WHITE (Steve, 2026-12-26), with every head they have, and nobody has a pupil', async () => {
         const { HEADS } = await import('../www/nightmare/js/walkfigures.js');
-        const brightest = (kind) => Math.max(...S.strangerOf(kind).parts.filter(({ name }) => name === 'eyes').flatMap(({ color }) => [...color]));
-        for (const head of HEADS.her) expect(brightest(head)).toBeLessThan(0.002);
-        // (Those have to be seen in the dark, and it is a person's eyes over
-        // that mouth that are wrong.)
-        for (const head of HEADS.smile) expect(brightest(head)).toBeGreaterThan(0.3);
-        // What makes hers an eye is the flashlight on it: wet, and nothing else is as wet.
+        /** The colors of its eyes, by how far round from the middle each is. */
+        const colors = (kind) => S.strangerOf(kind).parts.filter(({ name }) => name === 'eyes').flatMap(({ color, normal }) => {
+            const middle = [...normal.slice(0, 3)];
+            return Array.from({ length: color.length / 3 }, (_, i) => ({
+                rgb: [...color.slice(i * 3, i * 3 + 3)],
+                off: Math.acos(Math.min(1, middle.reduce((sum, v, k) => sum + v * normal[i * 3 + k], 0))) * 180 / Math.PI
+            }));
+        });
+        for (const head of HEADS.her) for (const { rgb } of colors(head)) expect(Math.max(...rgb)).toBeLessThan(0.002);
+        for (const head of HEADS.smile) {
+            const all = colors(head);
+            // All of what shows between its lids is white, and as good as gray:
+            // nothing blue, and nothing in the middle of it.
+            const seen = all.filter(({ off }) => off < 40);
+            expect(seen.length).toBeGreaterThan(20);
+            for (const { rgb } of seen) {
+                expect(Math.min(...rgb)).toBeGreaterThan(0.45);
+                expect(rgb[2]).toBeLessThanOrEqual(rgb[0]);
+                expect(Math.max(...rgb) / Math.min(...rgb)).toBeLessThan(1.15);
+            }
+            // It is darker toward the lids, or it is a ball.
+            expect(Math.min(...all.filter(({ off }) => off > 95).map(({ rgb }) => rgb[0]))).toBeLessThan(0.3);
+        }
+        // What makes one an eye is the flashlight on it: wet, and nothing else is as wet.
         const { FINISH } = await import('../www/nightmare/js/strangerview.js');
         for (const [name, { roughness }] of Object.entries(FINISH)) if (name !== 'eyes') expect(roughness).toBeGreaterThan(FINISH.eyes.roughness);
     });

@@ -64,14 +64,16 @@ export function beginStorm(walk) {
     return true;
 }
 
-/** She is behind them, wherever there is room for her. */
-function comeBehind(walk) {
+/** She is behind them, wherever there is room for her. Returns whether there
+ *  was any. */
+export function comeBehind(walk) {
     const { her, me, W, falter } = walk;
     const at = roomAt(walk, me.yaw + Math.PI, rounds([0, 0.2, -0.2, 0.45, -0.45, 0.75, -0.75], W.storm.behind));
-    if (!at || lightsOf(walk, W.her.clear).some((light) => flat(at, light) < light.radius)) return;
+    if (!at || lightsOf(walk, W.her.clear).some((light) => flat(at, light) < light.radius)) return false;
     stand(walk, her, at, 'coming');
     Object.assign(her, { darkFor: W.her.grace, seen: 0, look: 1 });
     Object.assign(falter, { next: null, warned: false, used: Math.min(falter.used, W.falter.times - 1) });
+    return true;
 }
 
 /** And goes on: `warn`, `dark`, `flash`, `lit`, and the first three again. */

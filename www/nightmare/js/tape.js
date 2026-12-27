@@ -25,10 +25,11 @@ export const TAPE = Object.freeze({ every: 0.05, long: 15, before: 7, after: 1.6
  *  while the light is out is the best of it: nobody has ever seen that. But
  *  for all three of them running (homeward.js), a step behind. (`hand` is
  *  hers over their flashlight: from the camera, she is there to be seen. So
- *  is she in the lightning, `storm`.) */
-const WORTH = Object.freeze({ run: 1.6, relit: 1.35, hand: 1.36, storm: 1.5, breath: 1.15, heard: 1, found: 0.95 });
+ *  is she in the lightning, `storm`, and in a flashlight that will not stay
+ *  on, `stutter`.) */
+const WORTH = Object.freeze({ run: 1.6, relit: 1.35, hand: 1.36, storm: 1.5, stutter: 1.45, breath: 1.15, heard: 1, found: 0.95 });
 
-const FIGURE = ['who', 'mode', 'x', 'z', 'yaw', 'look', 'lit', 'heat', 'walked', 'steps', 'mind'];
+const FIGURE = ['who', 'mode', 'x', 'z', 'yaw', 'look', 'lit', 'heat', 'walked', 'steps', 'mind', 'stoop'];
 const LANTERN = ['lit', 'level', 'glow', 'progress'];
 /** The weather (walkweather.js), and which of it runs on between two looks. */
 const SKY = ['wind', 'gust', 'leaves', 'mist', 'cloud', 'rain', 'blown', 'clock', 'flash', 'bearing', 'wakes', 'sudden'];
@@ -58,7 +59,7 @@ const turned = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k
  *  she has been put behind them in the dark. */
 function figureBetween(a, b, k) {
     if (a.mode === 'away' || b.mode === 'away' || a.who === 'smile' || flat(a, b) > TAPE.jump) return a;
-    return { ...a, x: between(a.x, b.x, k), z: between(a.z, b.z, k), yaw: turned(a.yaw, b.yaw, k), walked: between(a.walked, b.walked, k) };
+    return { ...a, x: between(a.x, b.x, k), z: between(a.z, b.z, k), yaw: turned(a.yaw, b.yaw, k), walked: between(a.walked, b.walked, k), stoop: between(a.stoop || 0, b.stoop || 0, k) };
 }
 
 /**

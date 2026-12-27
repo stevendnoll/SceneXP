@@ -40,7 +40,7 @@ export function figureOf(who) {
         // the smile's
         heat: 0, next: 0, moves: 0, dueAt: 0,
         // the one with no eyes
-        mind: 'listen', left: 3, goal: null, going: 0, turning: 0, quiet: 0, sure: 0, known: false
+        mind: 'listen', left: 3, goal: null, going: 0, turning: 0, quiet: 0, sure: 0, known: false, stoop: 0
     };
 }
 
@@ -138,7 +138,7 @@ export function go(walk, figure, goal, far, { body, stride, clear = null, run = 
     figure.walked += went * k;
     if (figure.walked >= (figure.steps + 1) * stride) {
         figure.steps = Math.floor(figure.walked / stride);
-        walk.events.push({ type: 'step', who: figure.who, x: figure.x, z: figure.z, gap: flat(figure, me), run });
+        walk.events.push({ type: 'step', who: figure.who, x: figure.x, z: figure.z, gap: flat(figure, me), run, n: figure.steps });
     }
 }
 
@@ -387,6 +387,10 @@ export function reachesIn(walk) {
  * nearer, took that for the wrong thing, and moved. A RULE HAS TO BE SEEN TO
  * WORK BY WHOEVER IS KEEPING IT.)
  *
+ * AND IT BENDS DOWN TO WHOEVER IS STANDING STILL (`stoop`, and stoop.js), the
+ * nearer it is to them the farther, until its face is a hand or two from
+ * theirs. It is only listening. It stands up again to go.
+ *
  * A LIGHT ON IT CHANGES NOTHING, AND IS ANSWERED (`found`). It said nothing
  * at all, once, and a visitor with their light on it and it still coming
  * could only think the light was broken.
@@ -404,6 +408,8 @@ export function stepBlind(walk, dt) {
     const deaf = Boolean(walk.storm) || (blind.sure > 0 && (since < B.sure[0] || (since < B.sure[1] && gap < B.wakes)));
     const hears = deaf ? B.under : B.hears;
     const walking = me.pace > 0.4;
+    const down = blind.mind === 'listen' && blind.known ? clamp((B.stoops[0] - gap) / (B.stoops[0] - B.stoops[1]), 0, 1) : 0;
+    blind.stoop += (down - blind.stoop) * (1 - Math.exp(-B.bends * dt));
     blind.quiet = walking ? 0 : blind.quiet + dt;
     const fresh = walking && heard !== null && walk.time - heard.at < B.fresh && gap < hears;
     if (fresh) {
@@ -491,7 +497,8 @@ export function dreadOf(walk) {
     if (walk.phase !== 'walking') return 0;
     if (walk.last && walk.last.part === 'run') return 1;
     const { her, smile, blind } = walk.figures;
-    let most = walk.storm ? 0.6 : 0;
+    // (Each time the flashlight stutters she is nearer, and it is not over.)
+    let most = walk.storm ? 0.6 : walk.stutter ? 0.3 + 0.2 * walk.stutter.count : 0;
     if (her.mode === 'coming') most = clamp((13 - gapOf(walk, her)) / 11, 0, 1) * (her.lit ? 0.3 : 1);
     if (smile.mode === 'coming') most = Math.max(most, clamp((15 - gapOf(walk, smile)) / 12, 0, 1) * (smile.lit ? 0.45 + 0.55 * smile.heat : 0.2 + smile.heat * 0.3));
     if (blind.mode === 'coming') most = Math.max(most, clamp((9 - gapOf(walk, blind)) / 7.5, 0, 1) * (blind.mind === 'roam' ? 0.5 : 0.95));

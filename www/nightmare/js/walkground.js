@@ -109,7 +109,9 @@ export const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
  *            together, each as likely as its number. `nobody` is the chance
  *            of a stretch with nobody on it, and `sham` of a breath there. She
  *            comes by `storm`, `hand` and `feint` with those chances where
- *            there is a stretch of hers for it, and `bare` is the chance of a
+ *            there is a stretch of hers for it. The flashlight will `stutter`
+ *            on the second stretch with that one, and on one of the two after it
+ *            otherwise. `bare` is the chance of a
  *            second lantern that shows nothing. `after` is how many meters
  *            into a stretch: the `first`, `one` on any other, by her own ways,
  *            and the `next` of two so many after the one before. `how` is
@@ -122,6 +124,15 @@ export const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
  *            `stands` so long before she comes. She keeps in front until
  *            that is `margin` from being in the picture. Not looked at in
  *            `waits`, it is over. `give` as with her hand.
+ *   stutter  THE FLASHLIGHT STUTTERS (stutter.js), and she is in it each time it
+ *            is back: she `stands` at the first of these there is room at, so
+ *            far to each side (`aside`), nearer each time. It is `out` for so
+ *            long before each of them, and before there is nobody, and she
+ *            `stays` that long. It wants somebody whose flashlight is held
+ *            within `level` of level, with `room` still to go. WHERE SHE IS ONLY
+ *            SEEN there is somebody else to come, who has to be met, and it wants
+ *            `spare`. (A stretch is 20 to 27 meters, and this is nine of them for
+ *            whoever does not stop.) `give` as with her hand.
  *   last     THE WAY HOME (homeward.js). `hush` after the fifth lantern is
  *            out she is `behind`, at one of these ranges. `dies` meters from
  *            the door, or `waits` seconds after for somebody not going there,
@@ -213,6 +224,10 @@ export const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
  *            and it was gone until the next lantern: Steve, 2026-12-25, "it
  *            just seems to walk in the distance". None, and standing still
  *            only ever let it get nearer.)
+ *            Listening, it bends down to them: from the first of `stoops`
+ *            meters off, and all the way at the second, at a rate of `bends`,
+ *            which puts its face `leans` meters nearer than its feet. (`step`
+ *            was 0.62, until it was a third taller.)
  *            They are told to stand still when it is `warn` seconds from
  *            them, which is time to read it and to stop.
  *   sky      THE WEATHER (walkweather.js). `legs` is what each stretch has,
@@ -309,13 +324,17 @@ export const WALK = Object.freeze({
             [[1, 21], [-60, 28], [-20, 31], [12, 40], [46, 30.5]]
         ],
         first: { her: 5, smile: 1, blind: 1 }, pairs: { herblind: 5, hersmile: 5, others: 1 },
-        nobody: 0.25, sham: 0.8, storm: 0.75, hand: 0.9, feint: 0.9, bare: 0.25,
-        after: { first: [4, 7], one: [1.5, 9], next: [1.5, 5], hand: [3.5, 10], feint: [2.5, 6], sham: [4, 11], storm: [1, 3] },
+        nobody: 0.25, sham: 0.8, storm: 0.75, hand: 0.9, feint: 0.9, stutter: 0.8, bare: 0.25,
+        after: { first: [4, 7], one: [1.5, 9], next: [1.5, 5], hand: [3.5, 10], feint: [2.5, 6], sham: [4, 11], storm: [1, 3], stutter: [0.8, 3.5], glimpse: [0.3, 1.5] },
         how: { her: ['aside', 'aside', 'behind', 'way'], smile: ['way', 'way', 'way', 'aside'], blind: ['wide', 'wide', 'way'] }
     },
     feint: {
         behind: [2.5, 2.2, 2.9, 3.3], front: [2.9, 3.2, 2.6, 3.7, 4.3], aside: [0, 0.05, -0.05, 0.1, -0.1], pace: 1, on: 40 * DEG, room: 10.5, view: 32 * DEG, looks: 0.3,
         away: 95 * DEG, margin: 8 * DEG, waits: 3.2, stands: 3.5, give: 6
+    },
+    stutter: {
+        stands: [[8.4, 8.9, 7.9, 9.5, 7.3], [5.3, 5.7, 4.9, 6.2], [3, 3.3, 2.8, 3.6]], aside: [[0.11, 0.06, 0.15, 0], [-0.12, -0.07, -0.16, 0], [0.03, -0.03, 0.08, -0.08, 0.13]],
+        out: [0.16, 0.18, 0.2, 0.6], stays: [1, 0.7, 0.55], level: 20 * DEG, room: 13, spare: 17.5, give: 7
     },
     last: {
         hush: 0.2, behind: [2.4, 2.1, 2.8, 3.3], dies: 20, waits: 9,
@@ -342,7 +361,7 @@ export const WALK = Object.freeze({
     },
     blind: {
         wide: [9 * DEG, 30 * DEG], out: [12.6, 14.5],
-        hears: 10, fresh: 0.95, turns: [0.8, 0.35], over: 0.4, lead: [0.6, 5], pace: [1.6, 4.4], step: 0.62, body: 0.24,
+        hears: 10, fresh: 0.95, turns: [0.8, 0.35], over: 0.4, lead: [0.6, 5], pace: [1.6, 4.4], step: 0.8, body: 0.24, stoops: [4.4, 2], bends: 1.9, leans: 0.74,
         stop: 1.4, touch: 1, listens: [2, 2.8], aside: [15 * DEG, 30 * DEG], off: [15, 18], sure: [1.8, 9], under: 1, wakes: 6, warn: 1.8
     },
     sky: {

@@ -9,9 +9,12 @@
  * of its heads (walkfigures.js). They are changed over a little way inside
  * the beam's edge of sight, and a head only in the dark.
  *
- * SHE AND THE ONE WITH NO EYES WALK as something with weight does: a leg at
- * a time, the body over whichever is down. THE SMILE DOES NOT WALK AT ALL. It
- * is somewhere, and then it is somewhere nearer. AND WITH THE LIGHT OFF IT,
+ * EACH HAS A WAY OF ITS OWN TO GET ABOUT (Steve, 2026-12-26: "Or maybe we have
+ * more of a variety?"). SHE GOES IN JERKS (`jerked`), as if there were pictures
+ * missing: held as she is a moment, and then farther on and standing some other
+ * way. THE ONE WITH NO EYES LIMPS (`limp`), a third taller than anybody, one
+ * leg dragged up to the other, and folds at the waist to listen (stoop.js). THE
+ * SMILE DOES NOT WALK AT ALL. It is somewhere, and then it is somewhere nearer. AND WITH THE LIGHT OFF IT,
  * ITS EYES AND ITS TEETH CAN STILL BE SEEN, just: it has to be walked round,
  * and a black gown in black woods could not be.
  */
@@ -21,6 +24,7 @@ import { seeded } from './woods.min.js';
 import { lanternIntensity, isThere, gapOf, WALK } from './walk.min.js';
 import { createMaker } from './walkmaker.min.js';
 import { addsTo } from './fog.min.js';
+import { SIZE } from './stoop.min.js';
 
 const DEG = Math.PI / 180;
 const HIP = 0.7;
@@ -33,6 +37,18 @@ const CASTS = {
     phone: { far: [], near: ['skin', 'cloth'], face: ['skin'] }
 };
 
+/** HOW SHE GOES: held for each of these seconds in turn, or until she is `far`
+ *  meters on, and then as she is by then, tipped and turned by as much as this,
+ *  in degrees. (Uneven, or it is only a slow machine.) It is all in how she is
+ *  drawn. Where she is, and when she has them, is walkers.js's. */
+const JERK = { holds: [0.1, 0.07, 0.12, 0.24, 0.07, 0.13, 0.08, 0.3, 0.09], far: 0.5, over: 8, round: 11, lean: 7 };
+/** HOW IT LIMPS, in degrees: how far its good leg goes to each side of it, from
+ *  where to where the other is dragged behind, and how far over onto that one it
+ *  comes down, or leans at `hunt`. In meters, how far it drops, and how much of a
+ *  step is all at once. `hunch` is how much of a stoop there is in its walk, and
+ *  what each step adds to that. */
+const LIMP = { good: 27, bad: [24, 3], over: 11, hunt: 7, drop: 0.075, surge: 0.12, round: 8, hunch: [0.12, 0.17] };
+
 /** How brightly the smile is seen in the dark, of what it is in the light. */
 const GLIMMER = { eyes: 0.3, teeth: 0.24 };
 /** How far up from its flame a lantern's glow ever goes, in meters. */
@@ -43,6 +59,7 @@ function createFigure(who) {
     const group = new THREE.Group();
     group.name = who;
     group.rotation.order = 'YXZ';
+    group.scale.setScalar(SIZE[who]);
     group.visible = false;
     const levels = {};
     for (const name of ['far', 'near', 'face']) {
@@ -51,7 +68,7 @@ function createFigure(who) {
         group.add(node);
         levels[name] = { node, legs: [], heads: [], pieces: 0, triangles: 0 };
     }
-    return { who, group, levels, swing: 0, last: 0, level: 'far', triangles: 0, shining: [], lit: true };
+    return { who, group, levels, swing: 0, last: 0, level: 'far', triangles: 0, shining: [], lit: true, bending: [], held: null, hops: 0 };
 }
 
 function addPiece(figure, piece, { casts, glimmer }) {
@@ -60,6 +77,7 @@ function addPiece(figure, piece, { casts, glimmer }) {
     for (const part of piece.parts) {
         const mesh = meshOf(part);
         mesh.castShadow = casts[piece.level].includes(part.name);
+        if (part.bent) figure.bending.push(mesh);
         if (figure.who === 'smile' && glimmer[part.name]) {
             const dark = glimmer[part.name];
             figure.shining.push({ mesh, bright: mesh.material, dark });
@@ -78,7 +96,7 @@ function addPiece(figure, piece, { casts, glimmer }) {
     level.pieces += 1;
     if (piece.look >= 0) {
         holder.visible = false;
-        level.heads[piece.look] = { head: holder, face: piece.face, triangles: piece.triangles };
+        level.heads[piece.look] = { head: holder, face: piece.face, down: piece.down, triangles: piece.triangles };
     } else level.triangles = piece.triangles;
 }
 
@@ -234,7 +252,10 @@ export function createWalkView(scene, { mobile = false, W = WALK, Kind } = {}) {
     // first sight of those eyes is no moment to be waiting for a shader.
     const early = new THREE.Mesh(new THREE.RingGeometry(0.0001, 0.0002, 3), glimmer.eyes);
     early.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(early.geometry.attributes.position.count * 3), 3));
-    early.frustumCulled = false;
+    // (And what bends is another shader for each thing it is made of.)
+    const speck = { position: new Float32Array(9), normal: new Float32Array(9).fill(1), color: new Float32Array(9), index: new Uint32Array([0, 1, 2]) };
+    for (const name of ['skin', 'cloth', 'hair', 'dark']) early.add(meshOf({ ...speck, name, bent: speck }));
+    early.traverse((one) => { one.frustumCulled = false; });
     early.visible = false;
     scene.add(early);
     const worn = { casts: CASTS[mobile ? 'phone' : 'desktop'], glimmer };
@@ -261,36 +282,84 @@ export function createWalkView(scene, { mobile = false, W = WALK, Kind } = {}) {
         figure.lit = lit;
         for (const { mesh, bright, dark } of figure.shining) mesh.material = lit ? bright : dark;
     }
+    /** How far down it is bent, 0 to 1. */
+    function bend(figure, k) {
+        for (const mesh of figure.bending) mesh.morphTargetInfluences[0] = k;
+    }
     const whole = (figure, name) => figure.levels[name].pieces > figure.levels.far.heads.length;
 
-    function showFigure(figure, walk, she, still, eye) {
+    /** WHERE SHE IS DRAWN, which is where she was a moment ago (`JERK`): `{ x, z,
+     *  yaw, walked, over, round, lean }`. IN A LIGHT SHE IS AS IT FOUND HER, and
+     *  put somewhere else she is there at once. */
+    function jerked(figure, she, t) {
+        const { held } = figure;
+        const far = held ? Math.hypot(she.x - held.x, she.z - held.z) : 0;
+        const put = !held || t < held.at || she.walked < held.walked || far > she.walked - held.walked + 0.05;
+        if (!put && (she.lit || (t < held.until && far < JERK.far))) return held;
+        const hop = figure.hops += 1;
+        // (Standing where she was put, she stands as anybody does.)
+        const k = put || she.walked === held.walked ? 0 : 1;
+        const odd = (n) => Math.sin(hop * n) * k;
+        figure.held = {
+            x: she.x, z: she.z, yaw: she.yaw, walked: she.walked, at: t, until: t + JERK.holds[hop % JERK.holds.length],
+            over: odd(2.4) * JERK.over * DEG, round: odd(4.1) * JERK.round * DEG, lean: Math.max(0, odd(1.7)) * JERK.lean * DEG
+        };
+        return figure.held;
+    }
+    /** How the one with no eyes is, at a step, with `k` of a limp in it. */
+    function limp(figure, she, legs, k) {
+        const phase = she.walked / W.blind.step * Math.PI;
+        // Its good leg is out in front as each second step lands, and the
+        // other is brought up to it on the one between.
+        const swung = Math.cos(phase);
+        const down = Math.max(0, -Math.sin(phase));
+        const turns = [-LIMP.good * swung, (LIMP.bad[0] + LIMP.bad[1]) / 2 + (LIMP.bad[0] - LIMP.bad[1]) / 2 * swung];
+        legs.forEach((leg, i) => { leg.rotation.x = turns[i] * DEG * k; });
+        const stoop = she.stoop || 0;
+        bend(figure, Math.min(1, stoop + (1 - stoop) * (LIMP.hunch[0] + LIMP.hunch[1] * down * k)));
+        const ahead = Math.sin(phase) * LIMP.surge * k;
+        return {
+            x: she.x + Math.sin(she.yaw) * ahead, y: -LIMP.drop * down * k, z: she.z - Math.cos(she.yaw) * ahead,
+            yaw: she.yaw + swung * LIMP.round * DEG * k, over: (0.35 + 0.65 * down) * LIMP.over * DEG * k,
+            // (Bent right over, its weight goes back.)
+            lean: ((she.mind === 'hunt' ? LIMP.hunt : 2) - 6 * stoop) * DEG
+        };
+    }
+
+    function showFigure(figure, walk, she, still, eye, t) {
         figure.group.visible = isThere(she) && figure.levels.far.pieces > 0;
         if (!figure.group.visible) return;
         if (figure.shining.length) light(figure, she.lit);
         const gap = gapOf(walk, she);
         const near = whole(figure, 'near') && Math.min(gap, Math.hypot(she.x - eye.x, she.z - eye.z)) < NEAR.from + (figure.level === 'near' ? NEAR.slack : 0);
         const { legs } = wear(figure, near ? 'near' : 'far', she.look);
-        const step = she.who === 'blind' ? W.blind.step : W.her.step;
-        // A stride is two steps. It is over the leg that is down, and it
-        // stops as it is when it stops.
-        const stride = she.walked / step * Math.PI;
         const going = Math.abs(she.walked - figure.last) > 1e-5 && she.who !== 'smile' ? 1 : 0;
         figure.swing += (going - figure.swing) * (she.lit && she.who === 'her' ? 0 : 0.2);
         figure.last = she.walked;
         const k = still ? 0 : figure.swing;
+        if (she.who === 'blind') {
+            const at = limp(figure, she, legs, k);
+            figure.group.position.set(at.x, at.y, at.z);
+            figure.group.rotation.set(at.lean, Math.PI - at.yaw, at.over);
+            return;
+        }
+        const at = she.who === 'her' && !still ? jerked(figure, she, t) : { ...she, over: 0, round: 0, lean: 0 };
+        // A stride is two steps. She is over the leg that is down, and stops as
+        // she is when she stops.
+        const stride = at.walked / W.her.step * Math.PI;
         legs.forEach((leg, i) => { leg.rotation.x = (i ? -1 : 1) * Math.sin(stride) * 17 * DEG * k; });
-        let lean = she.who === 'her' && she.look === 2 ? 5 * DEG : 0;
-        let over = Math.cos(stride) * 2.6 * DEG * k;
+        let lean = at.lean * k + (she.who === 'her' && she.look === 2 ? 5 * DEG : 0);
+        let over = (Math.cos(stride) * 2.6 * DEG + at.over) * k;
         if (she.who === 'smile') {
             // Each time it is somewhere it is standing a little otherwise.
             lean = 7 * DEG * she.heat;
             over = Math.sin(she.steps * 2.4) * 5 * DEG;
-        } else if (she.who === 'blind') lean = she.mind === 'hunt' ? 11 * DEG : she.look === 1 && gap < 2.5 ? 13 * DEG : 2 * DEG;
-        figure.group.position.set(she.x, 0, she.z);
-        figure.group.rotation.set(lean, Math.PI - she.yaw, over);
+        }
+        figure.group.position.set(at.x, 0, at.z);
+        figure.group.rotation.set(lean, Math.PI - at.yaw - at.round * k, over);
     }
 
-    function showLantern(one, L, me, t, still) {
+    function showLantern(one, L, me, t, still, alone) {
         one.group.position.set(L.x, 0, L.z);
         // The post is on the side that is not in the way.
         one.group.rotation.y = -L.bearing;
@@ -312,10 +381,22 @@ export function createWalkView(scene, { mobile = false, W = WALK, Kind } = {}) {
         // walk toward. Near, it is a wick. From where there is nothing else to
         // be seen it is a soft light as big as somebody, so that whoever goes
         // by in front of it is seen to (crossing.js). One that is lit is more.
+        //
+        // AND NOBODY SHOULD HAVE TO BE TOLD WHICH OF THEM IS NOT LIT (Steve,
+        // 2026-12-26: "Unlit lanterns look too similar to lit lanterns"). Once
+        // any is, the next is an EMBER beside them: red, half as wide, and
+        // breathing, all but out and back, where they are gold and steady. (Not
+        // only smaller, for a lit one a long way off is small too. The first
+        // is `alone`, and has to be seen from the door.)
         const deep = Math.min(1, Math.max(0, (far - 2.5) / 13));
-        const wide = L.lit ? 0.9 + 1.4 * deep : (0.16 + 1.94 * deep) * (1 + 0.15 * flare);
+        const breath = still ? 0.6 : 0.5 + 0.5 * Math.sin(t * 1.9);
+        const wide = L.lit ? 0.9 + 1.4 * deep : (0.16 + (alone ? 1.94 : 0.94) * deep) * (1 + 0.15 * flare);
         one.glow.scale.set(wide, Math.min(wide, GLOW_TALL), 1);
-        one.glow.material.color.setScalar(L.lit ? 0.8 * burning : 0.55 + 0.06 * Math.sin(t * 1.4) + L.progress * 0.3 + 0.3 * flare);
+        if (L.lit) one.glow.material.color.setScalar(0.9 * burning);
+        else {
+            const ember = (alone ? 0.5 + 0.06 * Math.sin(t * 1.4) : 0.025 + 0.2 * breath * breath) + L.progress * 0.3 + 0.3 * flare;
+            one.glow.material.color.setRGB(ember, ember * (alone ? 0.86 : 0.5), ember * (alone ? 0.7 : 0.25));
+        }
         one.glow.rotation.y = Math.atan2(me.x - L.x, me.z - L.z) + L.bearing;
         return L.lit ? L.level * flicker : 0.7 * flare * flicker;
     }
@@ -323,10 +404,11 @@ export function createWalkView(scene, { mobile = false, W = WALK, Kind } = {}) {
     /** (`eye` is where it is seen from, when that is not the visitor, and
      *  `drift` how long the dust has had to fall, which is sometimes less.) */
     function show(walk, t, { still = false, eye = walk.me, drift = t } = {}) {
-        for (const figure of Object.values(figures)) showFigure(figure, walk, walk.figures[figure.who], still, eye);
+        for (const figure of Object.values(figures)) showFigure(figure, walk, walk.figures[figure.who], still, eye, t);
         const lamps = [];
+        const alone = !walk.lanterns.some((L) => L.lit);
         walk.lanterns.forEach((L, i) => {
-            const level = showLantern(lanterns.list[i], L, eye, t, still);
+            const level = showLantern(lanterns.list[i], L, eye, t, still, alone);
             if (level > 0) lamps.push({ x: L.x, y: W.lantern.high, z: L.z, intensity: lanternIntensity(walk.C, W) * level, off: Math.hypot(L.x - eye.x, L.z - eye.z) });
         });
         dust.update(walk, drift, still);
@@ -334,7 +416,11 @@ export function createWalkView(scene, { mobile = false, W = WALK, Kind } = {}) {
         return lamps.sort((a, b) => a.off - b.off).slice(0, walk.C.brand.most);
     }
 
-    function confront(walk, range = 0.46, who = walk.by || 'her') {
+    /** (`k` is how far into it they are. ONE THAT IS TALLER COMES DOWN TO THEM as
+     *  it gets there, and until then they are looking up at it. It is as much
+     *  farther off besides, for a face to be as big in the picture whoever's it
+     *  is, and `range` is how far that was.) */
+    function confront(walk, range = 0.46, who = walk.by || 'her', k = 1) {
         const { me } = walk;
         const she = walk.figures[who];
         const figure = figures[she.who];
@@ -343,14 +429,20 @@ export function createWalkView(scene, { mobile = false, W = WALK, Kind } = {}) {
         const look = figure.levels.far.heads.length - 1;
         light(figure, true);
         const { worn, legs } = wear(figure, name, look);
-        const face = worn ? worn.face : [0, 1.55, 0.08];
+        const size = SIZE[she.who];
+        range *= 1 + (size - 1) * k;
+        const upright = worn ? worn.face : [0, 1.55, 0.08];
+        const face = upright.map((v, i) => (worn && worn.down ? v + (worn.down[i] - v) * k : v) * size);
+        bend(figure, k);
         const yaw = Math.atan2(she.x - me.x, -(she.z - me.z));
         const round = yaw - Math.atan2(face[0], range);
         const out = range + face[2];
-        figure.group.position.set(me.x + Math.sin(round) * out, walk.C.seat.eyeHeight + 0.01 - face[1], me.z - Math.cos(round) * out);
+        const eye = walk.C.seat.eyeHeight;
+        const up = (eye + 0.01 - face[1]) * k;
+        figure.group.position.set(me.x + Math.sin(round) * out, up, me.z - Math.cos(round) * out);
         figure.group.rotation.set(0, -round, 0);
         legs.forEach((leg) => { leg.rotation.x = 0; });
-        return { yaw, pitch: 0.01 / range };
+        return { yaw, pitch: Math.atan2(up + face[1] - eye, range), range };
     }
 
     return {

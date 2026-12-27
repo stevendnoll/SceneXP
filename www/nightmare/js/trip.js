@@ -17,7 +17,8 @@
  *           lantern shows. ON ONE THERE MAY BE NOBODY, which is a thing to
  *           have braced for
  *   how     whether she comes by her hand, in the lightning, by a breath with
- *           nobody there (feint.js), or is only standing somewhere
+ *           nobody there (feint.js), by a flashlight that stutters
+ *           (stutter.js), or is only standing somewhere
  *   when    how far along, and it is drawn again for whoever is caught there
  *           and goes on: WHO IT WAS IS THE SAME, so that what they were just
  *           told about it is of use, and where and when are not
@@ -83,6 +84,16 @@ function entrancesOf(random, company, T) {
     return how;
 }
 
+/** WHERE THE FLASHLIGHT STUTTERS (stutter.js), which is somewhere on every walk:
+ *  the second stretch, more often than not, or one of the two after it. On one
+ *  of hers it is how she comes, and on anybody else's she is only seen. (Not
+ *  where she comes some other way already, and not with two others to come.) */
+function stutterOn(random, company, how, T) {
+    const may = (i) => !how[i] && (company[i].includes('her') || company[i].length < 2);
+    const others = shuffled(random, [2, 3]);
+    return (random() < T.stutter ? [1, ...others] : [...others, 1]).find(may);
+}
+
 /** What each of the first four lanterns shows: somebody met already, nobody
  *  twice, and one or two of them nothing. (She has been met before there is a
  *  walk at all, opening.js.) */
@@ -120,13 +131,16 @@ export function tripOf(seed, W = WALK, before = null) {
     const company = companyOf(random, T);
     const how = entrancesOf(random, company, T);
     const shows = showsOf(random, company, T);
+    const stutter = stutterOn(random, company, how, T);
+    if (stutter !== undefined && company[stutter].includes('her')) how[stutter] = 'stutter';
     const legs = company.map((names, i) => {
         const figures = shuffled(random, names).map((who) => (who === 'her' && how[i] ? { who, how: how[i] } : { who }));
         // Her hand and the breath want nobody else about yet, and the
         // lightning takes so long that whoever else there is comes before it.
-        const order = { hand: -1, feint: -1, storm: 1 };
+        const order = { hand: -1, feint: -1, stutter: -1, storm: 1 };
         figures.sort((a, b) => (order[a.how] || 0) - (order[b.how] || 0));
-        if (!figures.length && random() < T.sham) figures.push({ who: 'her', how: 'sham' });
+        if (i === stutter && how[i] !== 'stutter') figures.unshift({ who: 'her', how: 'glimpse' });
+        else if (!figures.length && random() < T.sham) figures.push({ who: 'her', how: 'sham' });
         return { figures, shows: shows[i] };
     });
     return {

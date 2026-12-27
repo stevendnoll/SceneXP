@@ -16,6 +16,7 @@
  */
 
 import { strangerOf, KINDS } from './stranger.min.js';
+import { bentAt, bentOf, STOOP } from './stoop.min.js';
 
 /** The heads, by whose and which (walkers.js `look`). The last is how a
  *  visitor meets it. */
@@ -80,10 +81,12 @@ function together(parts) {
         name: parts[0].name, position: new Float32Array(sum('position')), normal: new Float32Array(sum('normal')),
         color: new Float32Array(sum('color')), index: new Uint32Array(sum('index'))
     };
+    if (parts[0].bent) out.bent = { position: new Float32Array(sum('position')), normal: new Float32Array(sum('normal')) };
     let corner = 0;
     let at = 0;
     for (const part of parts) {
         for (const name of ['position', 'normal', 'color']) out[name].set(part[name], corner * 3);
+        if (out.bent) for (const name of ['position', 'normal']) out.bent[name].set(part.bent[name], corner * 3);
         for (let i = 0; i < part.index.length; i++) out.index[at + i] = part.index[i] + corner;
         corner += part.position.length / 3;
         at += part.index.length;
@@ -114,7 +117,9 @@ function legOf(part, side) {
 }
 
 /** Make one of them: `{ who, level, look, face, triangles, parts }`, where a
- *  part with `leg` (1 its left, -1 its right) swings from the hip. */
+ *  part with `leg` (1 its left, -1 its right) swings from the hip. The one that
+ *  stoops (stoop.js) has every other part of it `bent` as well, and `down`,
+ *  which is where its face is then. */
 export function makePiece({ who, level, look, mobile }) {
     const cut = CUTS[mobile ? 'phone' : 'desktop'][level];
     const body = look < 0;
@@ -123,11 +128,16 @@ export function makePiece({ who, level, look, mobile }) {
     // the smile hid it.)
     const hair = level === 'face' ? kind.hair : { ...kind.hair, stray: kind.hair.stray * (who === 'smile' ? 0 : 0.4) };
     const { parts, face } = strangerOf({ ...kind, hair }, { ...cut, only: body ? 'body' : 'head' });
+    const stoops = who === STOOP.who;
+    if (stoops) for (const part of parts) if (!part.legs) part.bent = bentOf({ ...part, head: !body });
     const names = [...new Set(parts.filter((part) => !part.legs).map((part) => part.name))];
     const made = names.map((name) => together(parts.filter((part) => part.name === name && !part.legs)));
     for (const part of parts) if (part.legs) made.push(legOf(part, 1), legOf(part, -1));
-    return { who, level, look, face, triangles: made.reduce((all, part) => all + part.index.length / 3, 0), parts: made };
+    const down = stoops ? bentAt({ name: 'skin', head: true }, face).position : null;
+    return { who, level, look, face, down, triangles: made.reduce((all, part) => all + part.index.length / 3, 0), parts: made };
 }
 
 /** The buffers of a piece, to be handed over and not copied. */
-export const buffersOf = (piece) => piece.parts.flatMap((part) => [part.position.buffer, part.normal.buffer, part.color.buffer, part.index.buffer]);
+export const buffersOf = (piece) => piece.parts.flatMap((part) => [
+    part.position.buffer, part.normal.buffer, part.color.buffer, part.index.buffer, ...(part.bent ? [part.bent.position.buffer, part.bent.normal.buffer] : [])
+]);

@@ -344,6 +344,10 @@ export function render(object, camera, w, h, {
         const pos = mesh.geometry.attributes.position;
         const nrm = mesh.geometry.attributes.normal;
         const uv = mesh.geometry.attributes.uv;
+        // (One shape part way to another, as a figure is that is bending down.)
+        const part = (mesh.morphTargetInfluences || [])[0] || 0;
+        const { position: [toPos] = [], normal: [toNrm] = [] } = part ? mesh.geometry.morphAttributes : {};
+        const toward = new THREE.Vector3();
         const painted = lights ? mesh.geometry.attributes.color : null;
         const index = mesh.geometry.index;
         const groups = Array.isArray(mesh.material) ? mesh.geometry.groups : null;
@@ -358,12 +362,16 @@ export function render(object, camera, w, h, {
         const eyed = [];
         const normals = [];
         for (let k = 0; k < pos.count; k++) {
-            v.fromBufferAttribute(pos, k).applyMatrix4(matrixWorld);
+            v.fromBufferAttribute(pos, k);
+            if (toPos) v.lerp(toward.fromBufferAttribute(toPos, k), part);
+            v.applyMatrix4(matrixWorld);
             world.push([v.x, v.y, v.z]);
             worldAll.push(world[k]);
             const c = v.clone().applyMatrix4(view);
             eyed.push([c.x, c.y, c.z]);
-            normals.push(nrm ? norm(v.fromBufferAttribute(nrm, k).applyMatrix3(n3).toArray()) : null);
+            if (nrm) v.fromBufferAttribute(nrm, k);
+            if (nrm && toNrm) v.lerp(toward.fromBufferAttribute(toNrm, k), part);
+            normals.push(nrm ? norm(v.applyMatrix3(n3).toArray()) : null);
         }
         const count = index ? index.count : pos.count;
         for (let t = 0; t < count; t += 3) {

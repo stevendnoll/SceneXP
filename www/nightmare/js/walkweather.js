@@ -191,7 +191,7 @@ export function strike(walk, { aside = 0.5, distance = 600 } = {}) {
  *  waits a while for there to be somebody to see by it. */
 function stepStrokes(walk, L, half) {
     const { sky, W: { sky: { strokes: Q } } } = walk;
-    const busy = walk.show || walk.hand || walk.storm || walk.feint || walk.stir.going || walk.due.some((one) => one.how === 'storm');
+    const busy = walk.show || walk.hand || walk.storm || walk.feint || walk.stutter || walk.stir.going || walk.due.some((one) => one.how === 'storm');
     if (!L.strokes || busy) {
         sky.strikeAt = null;
         return;

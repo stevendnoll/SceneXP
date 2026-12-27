@@ -236,8 +236,8 @@ const blend = (a, b, t) => a.map((v, i) => mix(v, b[i], clamp(t, 0, 1)));
  * WHAT EACH OF THEM IS.
  *   head    `roll` its head over on one side and `pitch` it down, in degrees
  *   eyes    how far its lids are apart, in meters, or null for none at all.
- *           An ordinary eye at rest is about 0.0045. They are somebody's
- *           eyes, or `black` from lid to lid
+ *           An ordinary eye at rest is about 0.0045. They are black from
+ *           lid to lid, or `white`
  *   mouth   `wide` from the middle to a corner (0.026 is ordinary), `lift`
  *           of the corners, `open` at the middle, `low` how much farther
  *           down it is than a shut one, `teeth` or none, and `bite` if they
@@ -253,14 +253,14 @@ export const KINDS = Object.freeze({
     veiled: {
         name: 'Wet hair, one eye', seed: 41,
         head: { roll: 17, pitch: 13 },
-        eyes: 0.0066, black: true, mouth: { wide: 0.041, lift: 0.006, open: 0.0016, teeth: false },
+        eyes: 0.0066, mouth: { wide: 0.041, lift: 0.006, open: 0.0016, teeth: false },
         hair: { clear: [[0.034, 0.008, 0.016], [0.026, -0.058, 0.017]], stray: 0.12, locks: 250, long: [0.42, 0.62] },
         gown: { dry: 0x827d72, wet: 0x2a241e, bare: false }
     },
     smiling: {
         name: 'The smile', seed: 97,
         head: { roll: -24, pitch: 5 },
-        eyes: 0.0082, mouth: { wide: 0.0425, lift: 0.0165, open: 0.0092, teeth: true },
+        eyes: 0.0082, white: true, mouth: { wide: 0.0425, lift: 0.0165, open: 0.0092, teeth: true },
         hair: { clear: [[0.032, 0.008, 0.02], [-0.032, 0.008, 0.02], [0, -0.05, 0.03], [0.03, -0.045, 0.014], [-0.03, -0.045, 0.014]], stray: 0.1, locks: 170, long: [0.4, 0.6] },
         gown: { dry: 0x1b191a, wet: 0x0b0a0a, bare: false }
     },
@@ -668,19 +668,19 @@ export function growHair(kind, solid, frame, { strands: each = 6, step: STEP = 0
 // ---- The eyes ---------------------------------------------------------------------
 
 /** One eye, a ball with its rings drawn round the way it looks (`gaze`, in
- *  the head's frame): a small pupil in a pale ring, and too much white.
+ *  the head's frame). NOBODY'S EYES (Steve, 2026-12-26: "a little less human
+ *  and a little more possessed/demonic"). They had a small pupil in a pale
+ *  ring, which was blue in this light. HERS ARE BLACK from lid to lid, like her
+ *  mouth, and THE SMILE'S ARE WHITE, which can be seen in the dark: a little
+ *  gray toward the lids, with a vein here and there, or it was a ball.
  *
- *  OR `dark`, AND NONE OF THAT: black all over, like her mouth (Steve,
- *  2026-12-26: "a little less human and a little more possessed/demonic").
- *  All there is on it is the flashlight, wet, which is what says that it is
- *  an eye and not a hole, and that it is on whoever is holding one. */
-function eyeball(centre, gaze, seed, ROUND = 40, dark = false) {
-    const RINGS = [0, 6, 9.5, 10.5, 20, 25, 27.5, 29, 36, 48, 62, 80, 100, 130, 180];
+ *  All that is on one is the flashlight, wet, and that is what says that it is
+ *  an eye and that it is on whoever is holding one. */
+function eyeball(centre, gaze, seed, ROUND = 40, white = false) {
+    const RINGS = [0, 14, 28, 36, 48, 62, 80, 100, 130, 180];
     const black = linear(0x050404);
-    const pale = linear(0x9fa9a6);
-    const rim = linear(0x2b2f30);
-    const white = linear(0xb7aea0);
-    const red = linear(0x7c3b33);
+    const pale = linear(0xd2d0c8);
+    const gray = linear(0x5e5a55);
     const up = abs(gaze[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
     const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
     const unit = (v) => { const l = hypot(...v) || 1; return v.map((c) => c / l); };
@@ -698,11 +698,8 @@ function eyeball(centre, gaze, seed, ROUND = 40, dark = false) {
             const n = [0, 1, 2].map((i) => gaze[i] * c + (u[i] * cos(a) + v[i] * sin(a)) * s);
             position.push(...n.map((w, i) => centre[i] + w * EYE.r));
             normal.push(...n);
-            let tone;
-            if (dark || deg < 10) tone = black;
-            else if (deg < 26) tone = blend(pale, rim, 0.35 * hash(k, seed, 1) + smooth(20, 26, deg) * 0.5);
-            else if (deg < 28) tone = rim;
-            else tone = blend(white, red, smooth(38, 80, deg) * 0.75 + (hash(k >> 1, seed, 7) > 0.72 ? 0.3 * smooth(30, 48, deg) : 0));
+            const vein = hash(k >> 1, seed, 7) > 0.72 ? 0.12 * smooth(30, 48, deg) : 0;
+            const tone = white ? blend(pale, gray, smooth(44, 84, deg) * 0.75 + vein) : black;
             color.push(...tone);
             if (r > 0) {
                 const b = r * ROUND + k;
@@ -792,7 +789,7 @@ export function strangerOf(kind, { fine = 0.0026, hair = {}, small = 1, only = n
             for (const side of [1, -1]) {
                 const gaze = frame.turnInto(0, -0.05, 1);
                 const l = hypot(...gaze);
-                parts.push({ name: 'eyes', ...placed(eyeball([EYE.x * side, EYE.y, EYE.z], gaze.map((v) => v / l), side + 4, nearest(40 / small), K.black), frame) });
+                parts.push({ name: 'eyes', ...placed(eyeball([EYE.x * side, EYE.y, EYE.z], gaze.map((v) => v / l), side + 4, nearest(40 / small), K.white), frame) });
             }
         }
         if (M.open > 0.004) {
@@ -846,7 +843,7 @@ export function strangerOf(kind, { fine = 0.0026, hair = {}, small = 1, only = n
             // (Dirt under its nails, and up its fingers.)
             const dirty = paintLimb(hand, (p) => 0.85 * smooth(wy - 0.11, wy - 0.17, p[1] + 0.012 * noise(p[0] * 90, p[1] * 90, p[2] * 90)));
             parts.push({
-                name: 'skin',
+                name: 'skin', arm: side,
                 ...painted(sculpt(hand, {
                     min: [side > 0 ? wx - 0.1 : -wx - 0.055, wy - 0.2, wz - 0.085], max: [side > 0 ? wx + 0.055 : -wx + 0.1, high, wz + 0.09], cell: fine * (K.gown.bare ? 1.5 : 1.25)
                 }), hand, 0.014, dirty)

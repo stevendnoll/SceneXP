@@ -658,12 +658,21 @@ describe('main.js, booted without a browser', () => {
         for (const voice of ['step', 'stepNear', 'run']) expect(walk().said).not.toContain(voice);
         // TWO OF ITS OWN, and not the old shriek.
         expect(walk().said.slice(-2).sort()).toEqual(['bellow', 'retch']);
-        tick(80, 1 / 20);
+        // IT IS ALL THERE IS TO SEE (Steve, 2026-12-26: "even larger / more
+        // zoomed-in"), and most of that by the time they know what it is.
+        tick(8, 1 / 20);
+        expect(walk().larger).toBeGreaterThan(1.7);
+        tick(14, 1 / 20);
+        expect(walk().larger).toBeGreaterThan(1.95);
+        expect(walk().larger).toBeLessThan(2.7);
+        tick(58, 1 / 20);
         expect(walk().phase).toBe('over');
         expect(words()).toContain('It heard you');
         expect(words()).toContain('3 of 5 lanterns lit');
         press('Go on from the last lantern');
         expect(walk()).toMatchObject({ phase: 'playing', walk: 'walking', leg: 3, time: 0, tries: 2 });
+        tick(1, 1 / 20);
+        expect(walk().larger).toBe(1);
         expect(walk().spent).toBeGreaterThan(3);
         key('keydown', 'KeyW');
         until(walk, 60);
@@ -990,6 +999,36 @@ describe('main.js, booted without a browser', () => {
         }
         key('keyup', 'KeyW');
     }, 90000);
+
+    test('THE FLASHLIGHT STUTTERS, ON THE PAGE (2026-12-26): she is nearer each time it is back, and it is said where, and then there is nobody', async () => {
+        const { press, walk } = await bootWalk({ search: '?seed=5&opening=off&lanterns=1' });
+        press(BEGIN);
+        expect(walk().trip.due[0]).toBe('her glimpse');
+        key('keydown', 'KeyW');
+        const told = [];
+        const loud = [];
+        let [out, was] = [0, true];
+        const heard = () => walk().said.filter((voice) => ['wail', 'howl', 'drawn', 'broken'].includes(voice)).length;
+        for (let i = 0; i < 600 && told[told.length - 1] !== 'She is not there'; i++) {
+            tick(1, 1 / 30);
+            const line = dom.el('status-line').textContent;
+            if (told[told.length - 1] !== line) {
+                told.push(line);
+                loud.push(heard());
+            }
+            if (was && !walk().torch.on) out += 1;
+            was = walk().torch.on;
+        }
+        const from = told.indexOf('Your flashlight stutters. She is standing in front of you');
+        expect(from).toBeGreaterThan(-1);
+        expect(told.slice(from)).toEqual(['Your flashlight stutters. She is standing in front of you', 'She is closer', 'She is right in front of you', 'She is not there']);
+        expect(out).toBe(4);
+        // SHE SCREAMS WHEN SHE IS RIGHT THERE, and has not before that.
+        expect(loud.slice(from).map((n) => n - loud[from])).toEqual([0, 0, 1, 1]);
+        // And it was hers only to be seen in: whoever is due is still to come.
+        expect(walk()).toMatchObject({ phase: 'playing', leg: 1, stutter: null, torch: { on: true }, figures: { her: 'away' } });
+        key('keyup', 'KeyW');
+    }, 60000);
 
     test('A SMALL SOUND IS NEVER READ OUT OVER WHAT MATTERS, for whoever plays by ear, however the dice fall', async () => {
         /** Every line read out on a stretch, and when, if its clicking is

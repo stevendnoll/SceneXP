@@ -25,6 +25,7 @@ const { createStormView } = await import('../www/nightmare/js/stormview.js');
 const { NIGHTMARE_LIGHTNING } = await import('../www/nightmare/js/config.js');
 const { createMaker } = await import('../www/nightmare/js/walkmaker.js');
 const F = await import('../www/nightmare/js/walkfigures.js');
+const { SIZE } = await import('../www/nightmare/js/stoop.js');
 
 const C = K.walkRules(NIGHTMARE_CONFIG);
 const W = K.WALK;
@@ -146,8 +147,12 @@ describe('the figures are made somewhere else', () => {
         }
         const [[piece, buffers]] = sent;
         expect(piece).toMatchObject({ who: 'blind', level: 'far', look: -1 });
-        expect(buffers).toHaveLength(piece.parts.length * 4);
+        // (All of it but its legs is made twice, upright and bent: stoop.js.)
+        const bent = piece.parts.filter((part) => part.bent);
+        expect(bent).toHaveLength(piece.parts.filter((part) => !part.leg).length);
+        expect(buffers).toHaveLength(piece.parts.length * 4 + bent.length * 2);
         for (const part of piece.parts) expect(buffers).toContain(part.position.buffer);
+        for (const part of bent) expect(buffers).toContain(part.bent.normal.buffer);
     });
 });
 
@@ -252,12 +257,194 @@ describe('what is drawn', () => {
             scene.updateMatrixWorld(true);
             const figure = view.figures[who];
             const { heads } = figure.levels.face;
-            const face = new THREE.Vector3(...heads[heads.length - 1].face).applyMatrix4(figure.group.matrixWorld).project(camera);
+            const worn = heads[heads.length - 1];
+            const face = new THREE.Vector3(...(worn.down || worn.face)).applyMatrix4(figure.group.matrixWorld).project(camera);
             expect(Math.abs(face.x)).toBeLessThan(0.05);
             expect(Math.abs(face.y)).toBeLessThan(0.08);
             expect(face.z).toBeLessThan(1);
             expect(WHO.filter((one) => view.figures[one].group.visible)).toEqual([who]);
+            // (And as big in it, whoever is the taller.)
+            expect(at.range).toBeCloseTo(0.46 * SIZE[who], 5);
+            // (They are not made to look up at it. It has come down to them.)
+            expect(Math.abs(at.pitch)).toBeLessThan(0.03);
         }
+    });
+
+    /** Where a corner of a mesh is in the world, bent as far as it is. */
+    const cornerAt = (mesh, i) => {
+        const { position } = mesh.geometry.attributes;
+        const at = new THREE.Vector3().fromBufferAttribute(position, i);
+        const k = (mesh.morphTargetInfluences || [])[0] || 0;
+        if (k) at.lerp(new THREE.Vector3().fromBufferAttribute(mesh.geometry.morphAttributes.position[0], i), k);
+        return at.applyMatrix4(mesh.matrixWorld);
+    };
+    /** How high the top of one is, as it is drawn. */
+    const topOf = (figure) => {
+        figure.group.updateMatrixWorld(true);
+        let top = 0;
+        figure.levels[figure.level].node.traverse((mesh) => {
+            if (!mesh.isMesh || !mesh.parent.visible) return;
+            for (let i = 0; i < mesh.geometry.attributes.position.count; i += 3) top = Math.max(top, cornerAt(mesh, i).y);
+        });
+        return top;
+    };
+    /** Its face, bent as far as it is drawn. */
+    const faceOf = (figure, look = 0) => {
+        const { face, down } = figure.levels[figure.level].heads[look];
+        const k = figure.bending.length ? figure.bending[0].morphTargetInfluences[0] : 0;
+        figure.group.updateMatrixWorld(true);
+        return new THREE.Vector3(...face.map((v, i) => (down ? v + (down[i] - v) * k : v))).applyMatrix4(figure.group.matrixWorld);
+    };
+
+    test('THE ONE WITH NO EYES IS A THIRD TALLER THAN THE OTHER TWO, and bends until its face is level with whoever stands still for it', () => {
+        const view = viewIn(new THREE.Scene());
+        const tops = WHO.map((who) => {
+            view.show(staged([[who, 8]]), 1, { still: true });
+            return topOf(view.figures[who]);
+        });
+        expect(Math.abs(tops[0] - tops[1])).toBeLessThan(0.08);
+        expect(tops[2]).toBeGreaterThan(2.15);
+        expect(tops[2]).toBeLessThan(2.4);
+        // (Under the roof of the cabin, where it is at the last.)
+        expect(tops[2]).toBeLessThan(C.camp.cabin.high);
+        const walk = staged([['blind', W.blind.stop]]);
+        const { blind } = walk.figures;
+        blind.look = 1;
+        let before = Infinity;
+        for (const stoop of [0, 0.25, 0.5, 0.75, 1]) {
+            blind.stoop = stoop;
+            view.show(walk, 1, { still: true });
+            const face = faceOf(view.figures.blind, 1);
+            // Down, and nearer, all the way.
+            expect(face.y).toBeLessThan(before);
+            before = face.y;
+            if (stoop < 1) continue;
+            expect(Math.abs(face.y - C.seat.eyeHeight)).toBeLessThan(0.2);
+            // As near as the rules think it is, for their flashlight not to be
+            // too much for it, and not so near that it is through them.
+            expect(Math.abs(flat(face, walk.me) - (W.blind.stop - W.blind.leans))).toBeLessThan(0.12);
+            expect(topOf(view.figures.blind)).toBeLessThan(2);
+        }
+        // The other two do not, and are not made twice.
+        expect(view.figures.her.bending).toEqual([]);
+        expect(view.figures.smile.bending).toEqual([]);
+    }, 60000);
+
+    test('IT LIMPS: one foot goes out in front and the other is only ever dragged up behind it, and it comes down on that side', () => {
+        const view = viewIn(new THREE.Scene());
+        const walk = staged([['blind', 5]]);
+        const { blind } = walk.figures;
+        blind.mind = 'hunt';
+        const seen = [];
+        for (let i = 0; i < 240; i++) {
+            blind.walked += 0.02;
+            view.show(walk, i / 60);
+            const { group, levels, level } = view.figures.blind;
+            if (i > 60) seen.push({ good: levels[level].legs[0].rotation.x, bad: levels[level].legs[1].rotation.x, over: group.rotation.z, y: group.position.y, at: flat(group.position, blind) });
+        }
+        const [low, high] = [(key) => Math.min(...seen.map((one) => one[key])), (key) => Math.max(...seen.map((one) => one[key]))];
+        // (Back is more than nothing.)
+        expect(low('good')).toBeLessThan(-0.35);
+        expect(high('good')).toBeGreaterThan(0.35);
+        expect(low('bad')).toBeGreaterThan(0);
+        expect(high('bad')).toBeGreaterThan(0.3);
+        // Never upright, and never over the other way.
+        expect(low('over')).toBeGreaterThan(0.04);
+        expect(high('over')).toBeGreaterThan(low('over') * 2);
+        expect(low('y')).toBeLessThan(-0.05);
+        // It is drawn where the rules have it, give or take the lurch.
+        expect(high('at')).toBeLessThan(0.15);
+        // Whoever has asked for less to move has none of that.
+        view.show(walk, 5, { still: true });
+        expect(view.figures.blind.levels.near.legs.map((leg) => Math.abs(leg.rotation.x))).toEqual([0, 0]);
+        expect(view.figures.blind.group.position.y).toBeCloseTo(0, 10);
+    }, 60000);
+
+    test('SHE GOES IN JERKS: held, and then somewhere farther on, standing some other way, and never far from where she is', () => {
+        const view = viewIn(new THREE.Scene());
+        const walk = staged([['her', 11]]);
+        const { her } = walk.figures;
+        const at = () => ({ x: view.figures.her.group.position.x, z: view.figures.her.group.position.z, over: view.figures.her.group.rotation.z, round: view.figures.her.group.rotation.y });
+        const go = (t, still = false) => {
+            const way = Math.atan2(walk.me.x - her.x, her.z - walk.me.z);
+            her.x += Math.sin(way) * 3 / 60;
+            her.z -= Math.cos(way) * 3 / 60;
+            her.walked += 3 / 60;
+            view.show(walk, t, { still });
+            return flat(at(), her);
+        };
+        view.show(walk, 0);
+        const held = [];
+        let [since, was, behind] = [0, at(), 0];
+        const poses = new Set();
+        for (let i = 1; i <= 150; i++) {
+            behind = Math.max(behind, go(i / 60));
+            const now = at();
+            if (flat(now, was) > 1e-6) {
+                held.push(since);
+                poses.add(now.over.toFixed(2));
+                since = 0;
+            } else since += 1 / 60;
+            was = now;
+        }
+        // Between four and twelve pictures of her a second, unevenly, and no two alike.
+        expect(held.length / 2.5).toBeGreaterThan(4);
+        expect(held.length / 2.5).toBeLessThan(12);
+        expect(Math.max(...held)).toBeGreaterThan(Math.min(...held.slice(1)) * 2);
+        expect(poses.size).toBeGreaterThan(held.length * 0.5);
+        expect(behind).toBeLessThan(0.56);
+        // IN A LIGHT SHE DOES NOT MOVE, not even to catch up with herself.
+        go(2.51);
+        her.lit = true;
+        const found = at();
+        for (let i = 0; i < 120; i++) {
+            view.show(walk, 2.52 + i / 60);
+            expect(at()).toEqual(found);
+        }
+        // PUT SOMEWHERE ELSE SHE IS THERE AT ONCE, and standing straight, in it or not.
+        for (const lit of [true, false]) {
+            K.stand(walk, her, { x: walk.me.x + 2 + Number(lit), z: walk.me.z + 1 }, 'shown');
+            her.lit = lit;
+            view.show(walk, 4.6);
+            expect(flat(at(), her)).toBeLessThan(1e-9);
+        }
+        // (And as smooth as ever for whoever has asked for less to move.)
+        her.lit = false;
+        for (let i = 0; i < 30; i++) expect(go(5 + i / 60, true)).toBeLessThan(1e-9);
+    }, 60000);
+
+    test('NOBODY HAS TO BE TOLD WHICH LANTERN IS NOT LIT (Steve, 2026-12-26): it is dimmer, redder and smaller than any that is, from as far off, and it breathes', () => {
+        const view = viewIn(new THREE.Scene(), () => false);
+        /** How one looks from `off` meters: its light, how red that is, how wide. */
+        const seen = (from, i, off, t, still = false) => {
+            const walk = K.createWalk(woods, C, { from });
+            const L = walk.lanterns[i];
+            view.show(walk, t, { still, eye: { x: L.x + off, y: 1.6, z: L.z } });
+            const { r, g } = view.lanterns.list[i].glow.material.color;
+            return { light: r, red: r / g, wide: view.lanterns.list[i].glow.scale.x };
+        };
+        const times = Array.from({ length: 40 }, (_, k) => k * 0.1);
+        for (const off of [6, 12, 20, 30]) for (const from of [1, 2, 3, 4]) {
+            const lit = times.map((t) => seen(from, from - 1, off, t));
+            const next = times.map((t) => seen(from, from, off, t));
+            const [least, most] = [Math.min(...next.map((one) => one.light)), Math.max(...next.map((one) => one.light))];
+            // At its brightest it has under a third of the light of one that is lit.
+            expect(most).toBeLessThan(Math.min(...lit.map((one) => one.light)) / 3);
+            expect(next[0].wide).toBeLessThan(lit[0].wide * 0.6);
+            expect(next[0].red).toBeGreaterThan(lit[0].red * 1.8);
+            // All but out, and back. The lit one only flickers.
+            expect(least).toBeLessThan(most / 5);
+            expect(Math.max(...lit.map((one) => one.light)) / Math.min(...lit.map((one) => one.light))).toBeLessThan(1.15);
+            // (Steady for whoever has asked for less to move, and never out.)
+            const still = times.map((t) => seen(from, from, off, t, true).light);
+            expect(new Set(still).size).toBe(1);
+            expect(still[0]).toBeGreaterThan(least);
+        }
+        // THE FIRST IS THE ONE THAT HAS TO BE SEEN FROM THE DOOR, and there is
+        // none that is lit to take it for.
+        const first = times.map((t) => seen(0, 0, 21, t));
+        expect(Math.min(...first.map((one) => one.light))).toBeGreaterThan(0.4);
+        expect(first[0].wide).toBeGreaterThan(1.9);
     });
 
     test('only the lantern to walk toward glows, and the two nearest lit ones have the light', () => {

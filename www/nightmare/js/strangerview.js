@@ -59,6 +59,8 @@ export function meshOf(part) {
     geometry.setAttribute('normal', new THREE.BufferAttribute(part.normal, 3));
     geometry.setAttribute('color', new THREE.BufferAttribute(part.color, 3));
     geometry.setIndex(new THREE.BufferAttribute(part.index, 1));
+    // (Bent down, and anywhere between: stoop.js.)
+    if (part.bent) for (const name of ['position', 'normal']) geometry.morphAttributes[name] = [new THREE.BufferAttribute(part.bent[name], 3)];
     const mesh = new THREE.Mesh(geometry, finishOf(part.name));
     mesh.name = part.name;
     mesh.castShadow = true;

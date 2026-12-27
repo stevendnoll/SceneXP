@@ -497,6 +497,7 @@ async function drawStrangers(world) {
 async function drawWalk() {
     const K = await import('../www/nightmare/js/walk.js');
     const { createWalkView } = await import('../www/nightmare/js/walkview.js');
+    const { CAUGHT, zoomOn } = await import('../www/nightmare/js/walkplay.js');
     const { beamOnto } = await import('../www/nightmare/js/finale.js');
     const { createFingers } = await import('../www/nightmare/js/fingers.js');
     const { createWalkAir } = await import('../www/nightmare/js/walkair.js');
@@ -524,7 +525,7 @@ async function drawWalk() {
     /** `from` lanterns lit, the visitor a `share` of the way on to the next,
      *  turned `turn` from it, and `who` standing: `[name, gap, off the view,
      *  look, more]`. */
-    const moment = ({ from = 0, share = null, at = null, yaw = null, turn = 0, pitch = 0, who = [], progress = 0, lit = false, torch = true, caught = null, onto = 0, flare = 0, cover = 0, sky = {}, bolt = 0, tracks = false, trip = K.firstTrip(), door = 1, outside = false, cross = null, lunge = 0, eyes = null }) => {
+    const moment = ({ from = 0, share = null, at = null, yaw = null, turn = 0, pitch = 0, who = [], progress = 0, lit = false, torch = true, caught = null, onto = 0, flare = 0, cover = 0, sky = {}, bolt = 0, tracks = false, trip = K.firstTrip(), door = 1, outside = false, cross = null, lunge = 0, eyes = null, clock = 2, closest = null }) => {
         const walk = K.createWalk(woods, R, { seed: 1, from, trip, ready: view.ready });
         const a = from ? spots[from - 1] : K.WALK.start;
         const b = walk.goal;
@@ -550,7 +551,7 @@ async function drawWalk() {
             view.ready(name);
             K.stand(walk, walk.figures[name], step(walk.me, walk.me.yaw + off, gap), 'coming');
             Object.assign(walk.figures[name], { look }, more);
-            if (Math.abs(off) < 0.28) nearest = Math.min(nearest, gap - 0.15);
+            if (Math.abs(off) < 0.28) nearest = Math.min(nearest, gap - (more.stoop || 0) * K.WALK.blind.leans - 0.15);
         }
         // The flashlight as it settles for what is in front of it.
         if (walk.lantern && share === null && at) nearest = Math.min(nearest, Math.hypot(walk.lantern.x - walk.me.x, walk.lantern.z - walk.me.z) - 0.15);
@@ -558,23 +559,30 @@ async function drawWalk() {
         walk.torch.share = Math.max(K.WALK.dim.least, Math.min(1, (nearest / K.WALK.dim.far) ** K.WALK.dim.curve));
         const { smile } = walk.figures;
         smile.lit = lit || (K.isThere(smile) && K.isBeamed(walk, smile, K.WALK.smile.heed));
-        const lamps = view.show(walk, 2);
+        // (In the middle of a stride, and not having just been put there.)
+        for (const [name, gap, , , more = {}] of who) if (more.walked) {
+            const { x, z } = walk.figures[name];
+            Object.assign(view.figures[name], { swing: 1, last: more.walked - 1, hops: more.steps || 0, held: { x: x + 0.1, z, walked: more.walked - 0.3, at: clock - 1, until: clock - 1, gap } });
+        }
+        const lamps = view.show(walk, clock);
         let aim = { yaw: walk.me.yaw, pitch };
-        const up = onto ? beamOnto(onto, R) : null;
+        const bowed = walk.figures.blind.stoop ? K.gapOf(walk, walk.figures.blind) - K.WALK.blind.leans * walk.figures.blind.stoop : 0;
+        const up = onto || bowed ? beamOnto(onto || Math.max(0.5, bowed), R) : null;
         built.setSway(up && { x: up.x, y: up.y - pitch });
+        let closer = 1;
         if (caught) {
             walk.by = caught;
-            aim = view.confront(walk);
-            walk.torch.share = 0.13;
-            built.setSway(beamOnto(0.46, R));
+            aim = view.confront(walk, CAUGHT.to);
+            walk.torch.share = CAUGHT.dim;
+            built.setSway(beamOnto(aim.range, R));
+            closer = closest || zoomOn(w / h);
         }
-        let closer = 1;
         if (lunge) {
             const { end: E } = K.WALK;
             const range = Math.max(E.near, K.gapOf(walk, walk.figures.blind));
-            aim = view.confront(walk, range, 'blind');
+            aim = view.confront(walk, range, 'blind', lunge);
             walk.torch.share = 1 - (1 - E.dim) * lunge;
-            built.setSway(beamOnto(range, R));
+            built.setSway(beamOnto(aim.range, R));
             closer = 1 + (E.zoom - 1) * lunge;
         }
         Object.assign(walk.sky, sky, { flash: bolt }, typeof sky.wakes === 'function' ? { wakes: sky.wakes(walk) } : {});
@@ -674,6 +682,21 @@ async function drawWalk() {
         ['back on the page', { from: 1, share: 0.4, pitch: -0.05, onto: K.WALK.away.gaps[0], who: [['her', K.WALK.away.gaps[0], 0, 2]] }],
         ['caught by the smile', { from: 1, share: 0.5, who: [['smile', 1, 0, 1]], caught: 'smile' }]
     );
+    // Caught by each of them, as it ends, and which lantern is the next one,
+    // from off to the side of the two: as dim as it goes, and as bright.
+    const caughtBy = (name, closest = null) => ({ from: 1, share: 0.5, who: [[name, 1, 0, name === 'smile' ? 1 : 2]], caught: name, closest });
+    const beside = (i, off, more) => {
+        const [a, b] = [spots[i - 1], spots[i]];
+        const [mid, across] = [{ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }, way(a, b) + Math.PI / 2];
+        const at = step(mid, across, off);
+        return { from: i, at, yaw: way(at, mid), ...more };
+    };
+    const ENDS = { caught: ['her', 'smile', 'blind'].map((name) => [`caught by ${name}`, caughtBy(name)]), zooms: [1, 2, 2.6, 3.2].flatMap((zoom) => ['her', 'smile', 'blind'].map((name) => [`${name} x${zoom}`, caughtBy(name, zoom)])), tall: [...[9, 5.5].map((gap) => [`no eyes, ${gap} m off`, { from: 3, share: 0.35, turn: 0.5, who: [['blind', gap, 0, 0, { mind: 'hunt', known: true }]] }]), ...[[2.4, 0.75], [1.4, 1]].map(([gap, stoop]) => [`listening, ${gap} m off`, { from: 3, share: 0.45, turn: 0.4, who: [['blind', gap, 0.05, 1, { stoop, known: true }]] }]), ['and side on', { from: 3, share: 0.35, turn: 0.5, who: [['blind', 3.4, 0.02, 1, { stoop: 1, yaw: 1.2, known: true }]] }]],
+        limp: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [`limping ${i}`, { from: 3, share: 0.35, turn: 0.5, who: [['blind', 3.6, 0.12, 0, { mind: 'hunt', known: true, yaw: -1.2, walked: 8 + i * 0.2 }]] }]),
+        jerks: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [`her, held ${i}`, { from: 3, share: 0.35, turn: 0.5, who: [['her', 5.4 - i * 0.36, 0.12, i > 5 ? 2 : 1, { walked: 8 + i * 0.31, steps: i }]] }]),
+        stutter: [...[0, 1, 2].map((i) => [`stutter ${i}`, { from: 1, share: 0.12, who: [['her', K.WALK.stutter.stands[i][0], K.WALK.stutter.aside[i][0], i]] }]), ['and nobody', { from: 1, share: 0.12 }]],
+        next: [1, 2, 3].flatMap((i) => [2.48, 0.83].map((clock) => [`next after ${i}`, beside(i, Number(process.env.OFF) || 13, { clock })])) };
+
     // HER HAND OVER THE FLASHLIGHT (follow.js, fingers.js): 55 to 58.
     for (const cover of [0.12, 0.5, 0.84, 0.95]) MOMENTS.push([`her hand, ${cover} of the way`, { from: 2, share: 0.32, cover }]);
     // Where three of the drawn walks go from the first lantern (trip.js): 59 on.
@@ -681,6 +704,7 @@ async function drawWalk() {
         const trip = K.tripOf(seed);
         MOMENTS.push([`way ${trip.way}, ${trip.hand > 0 ? 'right' : 'left'}`, { trip, from: 1, sky: { mist: 0.75, clock: 8 } }]);
     }
+    if (process.env.SET) MOMENTS.splice(0, MOMENTS.length, ...ENDS[process.env.SET]);
     const only = process.env.MOMENT ? process.env.MOMENT.split(',').map(Number) : MOMENTS.map((_, i) => i);
     const cells = only.map((i) => moment(MOMENTS[i][1]));
     const file = await writeSheet(process.env.SHEET || 'walk.png', cells, w, h, Math.min(Number(process.env.COLUMNS_) || 3, cells.length));

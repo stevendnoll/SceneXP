@@ -37,7 +37,7 @@ const inDark = (walk, at) => !lightsOf(walk, walk.W.her.clear).some((light) => f
  *  visiting (walkers.js `giveOut`). Her hand is still to come either way, and
  *  so is a breath that is nobody's. */
 export function early(walk) {
-    const mine = walk.due.findIndex((one) => one.who === 'her' && one.how !== 'hand' && one.how !== 'sham');
+    const mine = walk.due.findIndex((one) => one.who === 'her' && !['hand', 'sham', 'glimpse'].includes(one.how));
     walk.visit = walk.visit || (mine < 0 && !isThere(walk.her));
     if (mine >= 0) walk.due.splice(mine, 1);
 }

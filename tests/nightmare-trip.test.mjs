@@ -23,8 +23,9 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const toward = (a, b) => Math.atan2(b.x - a.x, -(b.z - a.z));
 const SEEDS = Array.from({ length: 600 }, (_, i) => i + 1);
 const trips = SEEDS.map((seed) => K.tripOf(seed));
-/** Who is out on a stretch. (A breath and nobody is nobody.) */
-const namesOn = (leg) => leg.figures.filter(({ how }) => how !== 'sham').map(({ who }) => who);
+/** Who is out on a stretch. (A breath and nobody is nobody, and so is she
+ *  where she is only seen, and gone: stutter.js.) */
+const namesOn = (leg) => leg.figures.filter(({ how }) => !['sham', 'glimpse'].includes(how)).map(({ who }) => who);
 const share = (test) => trips.filter(test).length / trips.length;
 const has = (trip, how) => trip.legs.some(({ figures }) => figures.some((one) => one.how === how));
 

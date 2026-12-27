@@ -43,7 +43,7 @@
  * if their settings ask for it.
  */
 
-import { createWalk, stepWalk, walkRules, gapOf, reachesIn, isFailing, nearestOf, dreadOf, lookAway, isTitle, isRun, tripOf, firstTrip, WALK } from './walk.min.js';
+import { createWalk, stepWalk, walkRules, gapOf, asideOf, reachesIn, isFailing, nearestOf, dreadOf, lookAway, isTitle, isRun, tripOf, firstTrip, WALK } from './walk.min.js';
 import { bearingOf, pointAt } from './woods.min.js';
 import { createWalkView } from './walkview.min.js';
 import { createWalkAir } from './walkair.min.js';
@@ -67,8 +67,13 @@ const DEG = Math.PI / 180;
 const WALK_KEYS = { KeyW: 'ahead', KeyS: 'back', KeyA: 'left', KeyD: 'right' };
 const SOUNDS = [['speakers', 'Speakers'], ['headphones', 'Headphones'], ['none', 'Off']];
 
-/** How being caught goes, in seconds: a face, then no light, then a card. */
-const CAUGHT = { turn: 0.13, dark: 1.15, card: 2.9, from: 0.62, to: 0.42, dim: 0.13 };
+/** How being caught goes, in seconds: a face, then no light, then a card. IT
+ *  IS ALL THERE IS TO SEE (`zoom`, Steve, 2026-12-26: "even larger / more
+ *  zoomed-in"), and most of that is at once: it is on them, and then closer.
+ *  Less of it on a phone held upright, where the sides would be cut off. */
+export const CAUGHT = Object.freeze({ turn: 0.13, dark: 1.15, card: 2.9, from: 0.62, to: 0.42, dim: 0.13, zoom: Object.freeze([2, 2.6]) });
+/** How far in that is, in a picture `aspect` wide for its height. */
+export const zoomOn = (aspect) => CAUGHT.zoom[0] + (CAUGHT.zoom[1] - CAUGHT.zoom[0]) * Math.max(0, Math.min(1, (aspect - 0.6) / 0.8));
 /** SHE MOVED, on the tab: so long after they left that they may see it change,
  *  in milliseconds. And how far down the view is tipped when they are back,
  *  so that her face is above what is written: a little, and the flashlight is
@@ -169,6 +174,7 @@ export const WORDS = Object.freeze({
         snap: 'A twig snaps', pace: 'Footsteps, in time with yours', dash: 'Something runs',
         // (Said, and not shown: they are in the picture.)
         seen: ['Lightning. She is standing in front of you, a long way off', 'Lightning. She is close', 'Lightning. She is not there'],
+        blinked: ['Your flashlight stutters. She is standing in front of you', 'She is closer', 'She is right in front of you', 'She is not there'],
         stood: 'Lightning. Someone is standing between the trees',
         prints: 'There are bare footprints on the wet ground, going to the cabin'
     }
@@ -379,18 +385,19 @@ export function installWalk({
     let echoed = false;
     // (And nor is she in the lightning.)
     let stormed = false;
+    let stuttered = false;
     // WHAT WAS DRAWN FOR THIS WALK (trip.js), which is the same one for whoever
     // is caught and goes on, and another for whoever begins again. And the
     // stretches there has been a breath and nobody on (feint.js).
     let trip = null;
     const fooled = new Set();
     const make = (from = 0, first = false, on = false) => {
-        if (!from) handed = stormed = false;
+        if (!from) handed = stormed = stuttered = false;
         if (!trip || (!on && round > 1)) {
             trip = asked === 'first' ? firstTrip(W) : tripOf(seed + round * 7919, W, trip);
             fooled.clear();
         }
-        return createWalk(woods, rules, { seed: seed + Math.max(0, round - 1), W, from, trip, opening: first, hand: !handed, storm: !stormed, feint: !fooled.has(from), echoed, ready: view.ready, close: view.close });
+        return createWalk(woods, rules, { seed: seed + Math.max(0, round - 1), W, from, trip, opening: first, hand: !handed, storm: !stormed, stutter: !stuttered, feint: !fooled.has(from), echoed, ready: view.ready, close: view.close });
     };
     let walk = make();
     // How long they have been at it, and in how many goes.
@@ -447,8 +454,11 @@ export function installWalk({
     let blackAt = Infinity;
     let caption = { words: '', left: 0 };
     let toldAt = -Infinity;
+    let larger = 1;
     let stepSaid = -Infinity;
     let sway = { x: 0, y: 0 };
+    // (As it is by itself, with nobody to be held up to.)
+    let loose = sway;
     let lastYaw = 0;
     let prompt = '';
     let turnedFrom = null;
@@ -569,7 +579,10 @@ export function installWalk({
             // still is how to hear them.
             case 'mine': say(inCabin(walk.me.x, walk.me.z, woods.cabin) ? 'boards' : 'mine', null, gaitOf(walk.me.steps, walk.me.pace / W.me.pace)); break;
             case 'step':
-                say(stepOf(event.who, event.run), at, { pitch: event.run ? RUNS[event.who] || 1 : 1 });
+                // (AND IT LIMPS, walkview.js: every other foot is brought up to
+                // the one before it, late, and with less of its weight on it.)
+                if (event.who === 'blind' && !event.run && event.n % 2) say('stepBlind', at, { pitch: 0.92, level: 0.7, after: 0.09 });
+                else say(stepOf(event.who, event.run), at, { pitch: event.run ? RUNS[event.who] || 1 : 1 });
                 if (event.who === 'smile') say('teeth', at, { level: event.run ? 1 : 0.6, after: 0.04 });
                 // (NEVER OVER HER BREATH, which is all the warning there is, and
                 // for somebody who cannot hear it that is where it is.)
@@ -697,6 +710,22 @@ export function installWalk({
                     write(C.voices[voice], at, 1.6);
                 }
                 tell(C.seen[event.there ? event.count : 2]);
+                break;
+            // THE FLASHLIGHT STUTTERS (stutter.js), and there is only the click
+            // of it, and her: seen, and heard, and screaming, and gone.
+            case 'blink':
+                say('fizz', null, { level: event.count ? 0.5 : 0.8 });
+                say('click', null, { level: 0.8 });
+                break;
+            case 'blinked':
+                stuttered = true;
+                say('click', null);
+                if (event.there && event.count) {
+                    const voice = event.count === 1 ? pick(OWN.her.found) : answer.scream(t);
+                    say(voice, from(event.x, 1.5, event.z), { level: event.count === 1 ? 0.8 : 1 });
+                    if (event.count === 2) tape.note('stutter', 'her', event.gap, t);
+                }
+                tell(C.blinked[event.there ? event.count : 3]);
                 break;
             case 'prints': tell(C.prints); break;
             case 'hand':
@@ -969,9 +998,17 @@ export function installWalk({
         return null;
     }
     /** The flashlight, held up to that face. */
-    function heldUp(one) {
-        const on = beamOnto(gapOf(walk, one), rules);
+    function heldUp(one, range = gapOf(walk, one)) {
+        const on = beamOnto(range, rules);
         return { x: on.x, y: on.y - look.state.pitch };
+    }
+    /** And as far up as the one with no eyes has bent down to them (stoop.js):
+     *  its face is so near by then that the beam went by under it. */
+    function heldTo(blind, from) {
+        const k = blind.mode === 'coming' && asideOf(walk, blind) < 35 * Math.PI / 180 ? blind.stoop : 0;
+        if (!(k > 0.01)) return from;
+        const up = heldUp(blind, Math.max(0.5, gapOf(walk, blind) - W.blind.leans * k));
+        return { x: from.x + (up.x - from.x) * k, y: from.y + (up.y - from.y) * k };
     }
 
     /** AND THEY ARE BACK. She is there, in the light, and breathing. (Quietly:
@@ -1070,10 +1107,11 @@ export function installWalk({
         const turn = Math.atan2(Math.sin(at.yaw - before.yaw), Math.cos(at.yaw - before.yaw));
         const shake = calm ? 0 : 0.008 * (1 - k * 0.6);
         stage.setTorch(seconds < CAUGHT.dark, CAUGHT.dim);
-        stage.setSway(beamOnto(CAUGHT.to, rules));
+        stage.setSway(beamOnto(at.range, rules));
         return {
             yaw: before.yaw + turn * s + Math.sin(seconds * 71) * shake,
-            pitch: before.pitch + (at.pitch - before.pitch) * s + Math.sin(seconds * 83 + 1) * shake
+            pitch: before.pitch + (at.pitch - before.pitch) * s + Math.sin(seconds * 83 + 1) * shake,
+            zoom: 1 + (zoomOn(stage.camera.aspect || 1.6) - 1) * (calm ? 1 : 1 - (1 - k) ** 4)
         };
     }
     /** AND THE LAST OF THEM DOES IT IN THE CABIN, from across the room: `k` is
@@ -1082,17 +1120,23 @@ export function installWalk({
     function lunge(world, before, k, calm) {
         const { end: E } = W;
         const part = calm ? 1 : Math.min(1, k);
-        const at = view.confront(world, Math.max(E.near, gapOf(world, world.figures.blind)), 'blind');
+        const at = view.confront(world, Math.max(E.near, gapOf(world, world.figures.blind)), 'blind', part);
         const turn = Math.atan2(Math.sin(at.yaw - before.yaw), Math.cos(at.yaw - before.yaw));
         const s = Math.min(1, part * 2.5);
         stage.setTorch(true, 1 - (1 - E.dim) * part);
-        stage.setSway(beamOnto(Math.max(E.near, gapOf(world, world.figures.blind)), rules));
+        stage.setSway(beamOnto(at.range, rules));
         return { yaw: before.yaw + turn * s, pitch: before.pitch + (at.pitch - before.pitch) * s, zoom: 1 + (E.zoom - 1) * (calm ? 1 : k) };
     }
     const lungeOf = (world) => (world.end ? world.end.k : world.lunge) || 0;
+    /** The picture, so many times as large. */
+    function enlarge(times) {
+        larger = times;
+        stage.setZoom(times);
+    }
     function stageCaught() {
         const at = face(walk, ended, turnedFrom, still);
         look.set(at.yaw, at.pitch);
+        enlarge(at.zoom);
         const dark = ended >= CAUGHT.dark;
         if (dark && el.veil && !el.veil.classList.contains('is-down')) {
             el.veil.classList.add('is-down');
@@ -1342,7 +1386,7 @@ export function installWalk({
         // clock is the walk's, which has.)
         weather.update(world, { eye: eyeAt, still: calm });
         aimCamera(stage.camera, way.yaw, way.pitch);
-        stage.setZoom(cam ? 1 : facing.zoomNow * (aim.zoom || 1));
+        enlarge(cam ? 1 : facing.zoomNow * (aim.zoom || 1));
         stage.camera.position.set(eyeAt.x, eyeAt.y, eyeAt.z);
         trees.update(eyeAt, way, stage.camera, cam ? { x: me.x, z: me.z, yaw: facing.yaw } : null);
         // The sky is no nearer for having walked toward it.
@@ -1407,7 +1451,8 @@ export function installWalk({
         const ease = 1 - Math.exp(-9 * delta);
         const pace = walk.me.gone / W.me.stride * Math.PI;
         const bob = still || phase !== 'playing' ? 0 : Math.min(1, walk.me.pace / W.me.pace);
-        sway = { x: sway.x + (lag + Math.sin(pace) * 0.007 * bob - sway.x) * ease, y: sway.y + (Math.sin(pace * 2) * 0.005 * bob - sway.y) * ease };
+        loose = { x: loose.x + (lag + Math.sin(pace) * 0.007 * bob - loose.x) * ease, y: loose.y + (Math.sin(pace * 2) * 0.005 * bob - loose.y) * ease };
+        sway = heldTo(walk.figures.blind, loose);
 
         // (The flash first: whoever is in it is held by it.)
         const flash = storm.sync(running ? delta : 0);
@@ -1447,7 +1492,7 @@ export function installWalk({
         walk.sky.flash = flash;
 
         const one = faced();
-        if (one) sway = heldUp(one);
+        if (one) loose = sway = heldUp(one);
         if (running) stepStill(delta);
         const shown = draw(walk, { at: t, facing: look.state, delta: running ? delta : 0, sway, bob, held: stopped, drift: t - lost });
         // (The view is taken, by the last of them.)
@@ -1502,10 +1547,10 @@ export function installWalk({
             phase, unmade: S.cries.left(), walk: walk.phase, by: walk.by, leg: walk.leg, time: walk.time, gap: nearestOf(walk), me: { x: walk.me.x, z: walk.me.z },
             figures: Object.fromEntries(Object.values(walk.figures).map((one) => [one.who, one.mode])), tries, spent,
             progress: walk.lantern ? walk.lantern.progress : 1, torch: { on: walk.torch.on, share: walk.torch.share, sway: walk.torch.sway, cover: walk.torch.cover },
-            hand: walk.hand ? walk.hand.fingers : null, stopped, said: [...said], lightning: walk.storm ? walk.storm.part : null,
+            hand: walk.hand ? walk.hand.fingers : null, stopped, said: [...said], lightning: walk.storm ? walk.storm.part : null, stutter: walk.stutter ? walk.stutter.count : null,
             sky: Object.fromEntries(['wind', 'gust', 'leaves', 'mist', 'cloud', 'rain', 'falls', 'calm', 'flash', 'struck'].map((key) => [key, walk.sky[key]])), prints: walk.prints ? walk.prints.list.length : 0, echoes: walk.echo.count,
             opening: walk.opening ? walk.opening.part : null, away, visit: walk.visit, last: walk.last ? walk.last.part : null, end: walk.end ? walk.end.part : null, over: walk.over,
-            prompt, caption: caption.left > 0 ? caption.words : '', card: card.isOpen(), triangles: view.triangles(),
+            prompt, caption: caption.left > 0 ? caption.words : '', card: card.isOpen(), triangles: view.triangles(), larger,
             trip: { hand: trip.hand, way: trip.way, due: walk.due.map(({ who, how }) => `${who} ${how}`) }, feint: Boolean(walk.feint),
             taped: tape.length(), closest: tape.best() ? { type: tape.best().type, who: tape.best().who } : null, share: share.state()
         }),
