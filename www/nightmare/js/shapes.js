@@ -33,7 +33,7 @@
  * and no more of them come while there is somebody near.
  */
 
-import { flat, asideOf, clamp, lightsOf, moved } from './walkground.min.js';
+import { flat, asideOf, clamp, lightsOf, moved, wayRound } from './walkground.min.js';
 import { isThere, gapOf } from './walkers.min.js';
 import { isShown } from './stir.min.js';
 import { seeded, pointAt, bearingOf, standable, blocked } from './woods.min.js';
@@ -55,7 +55,10 @@ function walks(walk, one, way, speed, dt) {
     one.speed += (speed - one.speed) * (1 - Math.exp(-walk.W.shapes.ease * dt));
     if (one.speed < 0.05) return;
     const before = { x: one.x, z: one.z };
-    const at = moved(one, Math.sin(way) * one.speed * dt, -Math.cos(way) * one.speed * dt, walk.W.her.body, walk.woods, walk.solids);
+    const { woods, solids, W: { her: { body }, girth } } = walk;
+    const round = wayRound(one, way, { body, girth: girth[one.who], woods, solids, side: one.side });
+    one.side = round.side;
+    const at = moved(one, Math.sin(round.way) * one.speed * dt, -Math.cos(round.way) * one.speed * dt, body, woods, solids);
     Object.assign(one, { x: at.x, z: at.z });
     one.walked += flat(before, one);
 }
@@ -102,7 +105,7 @@ function begin(walk) {
         const way = me.yaw + side * spread(shapes, [least, most]);
         const off = pointAt(way, spread(shapes, Q.off[how]));
         const at = { x: me.x + off.x, z: me.z + off.z };
-        if (Math.hypot(at.x, at.z) > W.me.most || !standable(at.x, at.z, woods, 0.3)) continue;
+        if (Math.hypot(at.x, at.z) > W.me.most || !standable(at.x, at.z, woods, W.girth[who][1])) continue;
         if (lights.some((light) => flat(light, at) < light.radius) || flat(at, walk.goal) < Q.clear) continue;
         if ([...shapes.list, ...Object.values(figures).filter(isThere)].some((one) => flat(one, at) < Q.apart)) continue;
         if ([-0.2, 0.2].some((x) => blocked(eye, { x: at.x + Math.cos(way) * x, y: 1.3, z: at.z + Math.sin(way) * x }, woods))) continue;
@@ -110,7 +113,7 @@ function begin(walk) {
         shapes.last = how;
         const one = {
             id: shapes.count, who, how, mode: 'walking', ...at, off, way: way + side * spread(shapes, Q.turned), yaw: 0,
-            walked: 0, speed: 0, time: 0, looked: 0, part: 0, leaves: false, stays: spread(shapes, Q.stays)
+            walked: 0, speed: 0, side: 0, time: 0, looked: 0, part: 0, leaves: false, stays: spread(shapes, Q.stays)
         };
         one.yaw = how === 'goes' ? one.way : bearingOf(-off.x, -off.z);
         shapes.list.push(one);

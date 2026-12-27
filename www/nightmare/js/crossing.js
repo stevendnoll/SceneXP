@@ -49,9 +49,9 @@ export function beginCross(walk) {
             time: 0, k: -1, middle: { x: me.x + Math.sin(way) * off, z: me.z - Math.cos(way) * off },
             across: { x: Math.cos(way + skew) * Q.wide * side, z: Math.sin(way + skew) * Q.wide * side }
         };
-        const free = [-0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75].every((k) => {
+        const free = [-0.75, -0.6, -0.45, -0.3, -0.15, 0, 0.15, 0.3, 0.45, 0.6, 0.75].every((k) => {
             const at = placeOf(cross, k);
-            return standable(at.x, at.z, woods, 0.15) && (k !== 0 || !blocked(eye, { ...at, y: 1.2 }, woods));
+            return standable(at.x, at.z, woods, W.girth.her[1]) && (k !== 0 || !blocked(eye, { ...at, y: 1.2 }, woods));
         });
         if (!free) continue;
         walk.crossed = true;

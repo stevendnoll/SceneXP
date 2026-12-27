@@ -120,7 +120,9 @@ describe('BARELY TO BE SEEN', () => {
 
     test.each([['a wide screen', 0.8], ['a phone held upright', 0.31]])('ON %s SOME OF IT IS IN THE PICTURE for whoever only walks on, and it is not most of it', (_, half) => {
         let [all, seen] = [0, 0];
-        for (let from = 1; from < 5; from++) for (let seed = 1; seed <= 6; seed++) stroll({
+        // (So little of it is in a narrow picture that six walks can say anything.)
+        const walks = half < 0.5 ? 14 : 6;
+        for (let from = 1; from < 5; from++) for (let seed = 1; seed <= walks; seed++) stroll({
             seed, from, half, each({ me, shapes: { list } }) {
                 all += 1;
                 const eye = { x: me.x, y: W.eye, z: me.z };

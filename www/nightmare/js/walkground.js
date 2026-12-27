@@ -223,6 +223,8 @@ export const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
  *            eyes (Steve, 2026-12-24: "it's too fast to get away from"):
  *            whoever turns and goes gets away. Whoever backs off with
  *            their light on the smile does not.
+ *   girth    how far from the middle of each of them a tree is to be, walking,
+ *            and at the least, or its arms are in it.
  *   blind    no eyes. `hears` is how far off it hears a step, and for how
  *            long after (`fresh`). It stands `turns` seconds with its head
  *            coming round before it sets off: the first time, and for a
@@ -396,6 +398,7 @@ export const WALK = Object.freeze({
         close: 1.9, lands: [0.16, 0.31, 0.42, 0.51, 0.69], reach: 0.16, squeeze: 0.74, out: 0.9, back: 0.68, behind: [2.4, 2.1, 2.8, 3.3],
         pace: 1, room: 0.55, turn: 60 * DEG, give: 11, spare: 9, visits: 12
     },
+    girth: { her: [0.46, 0.34], smile: [0.52, 0.38], blind: [0.68, 0.52] },
     her: {
         waits: 5, pace: [2.8, 3.3], eager: 25, grace: 0.4, step: 0.58, body: 0.24, round: 6,
         near: 2.7, breath: 1.9, again: 5.5, keep: 3.5, touch: 0.85, clear: 0.45, looks: [8.5, 3.3]
@@ -408,7 +411,7 @@ export const WALK = Object.freeze({
     blind: {
         wide: [9 * DEG, 30 * DEG], out: [12.6, 14.5],
         hears: 10, fresh: 0.95, turns: [0.8, 0.35], over: 0.4, lead: [0.6, 5], pace: [1.6, 4.4], step: 0.8, body: 0.24, stoops: [4.4, 2], bends: 1.9, leans: 0.82,
-        stop: 1.4, touch: 1, listens: [2, 2.8], aside: [15 * DEG, 30 * DEG], off: [15, 18], room: [1.25, 0.9, 0.6], beside: 1.1, sure: [1.8, 9], under: 1, wakes: 6, warn: 1.8
+        stop: 1.4, touch: 1, listens: [2, 2.8], aside: [15 * DEG, 30 * DEG], off: [15, 18], room: [1.25, 0.95, 0.72], beside: 1.1, sure: [1.8, 9], under: 1, wakes: 6, warn: 1.8
     },
     sky: {
         legs: [
@@ -535,11 +538,11 @@ export function pushOut(at, body, woods, solids) {
  *  walls, and not into them. */
 export const moved = (from, dx, dz, body, woods, solids) => pushOut({ x: from.x + dx, z: from.z + dz }, body, woods, solids);
 
-/** How far ahead somebody looks for what is in the way, in meters, how finely
- *  they look to either side, and how much sooner they go on round the side they
- *  have begun on than turn back for the other. They look as far round as the
- *  first of `most` for any way at all before they think of going back. */
-const LOOKS = Object.freeze({ ahead: 1.5, every: 0.25, turn: 7.5 * DEG, most: [97.5 * DEG, 165 * DEG], loyal: 100 * DEG });
+/** How far ahead somebody looks for what is in the way, in meters, and how
+ *  finely to either side. How much farther round they would go than turn back
+ *  for the other side of it (`loyal`), than go by it closer than they like
+ *  (`squeeze`), and than go back the way they came, which is past `back`. */
+const LOOKS = Object.freeze({ ahead: 2, every: 0.25, turn: 7.5 * DEG, most: 165 * DEG, loyal: 100 * DEG, squeeze: 60 * DEG, back: 97.5 * DEG, goesBack: 90 * DEG });
 
 /**
  * THE WAY ROUND: which way to go, to get along in the direction `way`, for a
@@ -547,36 +550,63 @@ const LOOKS = Object.freeze({ ahead: 1.5, every: 0.25, turn: 7.5 * DEG, most: [9
  * way there is to the one wanted, and which side of it that is (0 when nothing
  * is in the way, and then `way` is what was asked for).
  *
- * `side` is the side it was going round before, and `off` how far there is to
- * go. `shy` is somebody to be kept clear of, `{ x, z }`, by the first of `room`
- * that leaves a way through. Nobody already nearer than that is gone nearer to.
+ * A BODY IS WIDER THAN THE POST THAT IT IS MOVED AS (`body`): it has shoulders,
+ * and arms that swing. `girth` is how far from its middle a trunk is to be, the
+ * first of them for choice, and then the next, and `body` when there is no
+ * other way through. (Steve, 2026-12-27: "the figures seem to run through some
+ * of the trees.") Going somewhere that is nearer to a tree than that, they may.
+ * `shy` is somebody to be kept clear of in the same way, `{ x, z }`, by each of
+ * `room`, wherever it is that they are going. Whoever is nearer than that
+ * already goes no nearer.
+ *
+ * `side` is the side it was going round before, and `off` how far there is to go.
  */
-export function wayRound(from, way, { off = Infinity, body, woods, solids, side = 0, shy = null, room = [0] }) {
+export function wayRound(from, way, { off = Infinity, body, girth = [], woods, solids, side = 0, shy = null, room = [0] }) {
     const ahead = Math.min(LOOKS.ahead, off);
-    const near = { trunks: woods.trunks.filter((one) => Math.hypot(one.x - from.x, one.z - from.z) < one.radius + body + ahead), cabin: woods.cabin };
-    const turns = [{ by: 0, cost: 0 }];
-    for (let by = LOOKS.turn; by <= LOOKS.most[1]; by += LOOKS.turn) {
-        for (const to of [1, -1]) turns.push({ by: by * to, cost: by + (side !== 0 && to !== side ? LOOKS.loyal : 0) });
-    }
-    turns.sort((a, b) => a.cost - b.cost);
-    const now = shy ? Math.hypot(shy.x - from.x, shy.z - from.z) : 0;
-    const isClear = (by, wide) => {
+    const wide = [...girth, body];
+    const to = off < Infinity ? { x: from.x + Math.sin(way) * off, z: from.z - Math.cos(way) * off } : null;
+    const trunks = woods.trunks.filter((one) => Math.hypot(one.x - from.x, one.z - from.z) < one.radius + wide[0] + ahead);
+    const rest = { trunks: [], cabin: woods.cabin };
+    const levels = Math.max(wide.length, shy ? room.length : 1);
+    const isClear = (by, level) => {
         const [sx, sz] = [Math.sin(way + by), -Math.cos(way + by)];
+        /** Whether they would go by `one` with `least` between it and them, or
+         *  with as much as there is now, or (`end`) will be when they are there. */
+        const goesBy = (one, least, atLeast = 0, end = null) => {
+            const [dx, dz] = [one.x - from.x, one.z - from.z];
+            const along = clamp(dx * sx + dz * sz, 0, ahead);
+            const wants = Math.min(least, Math.hypot(dx, dz), end ? Math.hypot(one.x - end.x, one.z - end.z) : Infinity);
+            return Math.hypot(dx - sx * along, dz - sz * along) >= Math.max(atLeast, wants - 1e-4);
+        };
+        const between = wide[Math.min(level, wide.length - 1)];
+        if (shy && !goesBy(shy, room[Math.min(level, room.length - 1)])) return false;
+        if (!trunks.every((one) => goesBy(one, one.radius + between, one.radius + body - 0.02, to))) return false;
         for (let k = 1; k <= Math.ceil(ahead / LOOKS.every); k++) {
             const far = Math.min(ahead, k * LOOKS.every);
             const at = { x: from.x + sx * far, z: from.z + sz * far };
-            if (shy && Math.hypot(at.x - shy.x, at.z - shy.z) < Math.min(wide, now) - 0.01) return false;
-            const out = pushOut({ ...at }, body, near, solids);
+            const out = pushOut({ ...at }, body, rest, solids);
             if (Math.hypot(out.x - at.x, out.z - at.z) > 0.02) return false;
         }
         return true;
     };
-    for (const most of LOOKS.most) for (const wide of room) {
-        const found = turns.find(({ by }) => Math.abs(by) <= most && isClear(by, wide));
-        if (found) return { way: way + found.by, side: Math.sign(found.by) };
+    if (isClear(0, 0)) return { way, side: 0 };
+    const turns = [{ by: 0, cost: 0 }];
+    for (let by = LOOKS.turn; by <= LOOKS.most; by += LOOKS.turn) for (const hand of [1, -1]) {
+        turns.push({ by: by * hand, cost: by + (side !== 0 && hand !== side ? LOOKS.loyal : 0) + (by > LOOKS.back ? LOOKS.goesBack : 0) });
     }
-    return { way, side };
+    turns.sort((a, b) => a.cost - b.cost);
+    let best = null;
+    for (let level = 0; level < levels && !(best && best.cost <= level * LOOKS.squeeze); level++) {
+        const found = turns.find(({ by }) => isClear(by, level));
+        const cost = found ? found.cost + level * LOOKS.squeeze : Infinity;
+        if (found && (!best || cost < best.cost)) best = { by: found.by, cost };
+    }
+    return best ? { way: way + best.by, side: Math.sign(best.by) } : { way, side };
 }
+
+/** Whether there is a way to stand at a place at all: not inside of a tree, or
+ *  between two. */
+export const isBarred = (at, body, woods, solids) => flat(pushOut({ ...at }, body, woods, solids), at) > 0.02;
 
 // ---- The light out there -------------------------------------------------------------
 

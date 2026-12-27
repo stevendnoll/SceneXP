@@ -10,12 +10,21 @@
  * that with a tree behind it, that was all it did, at a run, for as long as
  * eleven seconds.
  *
+ * AND THEN, OF ALL OF THEM: "Now the figures seem to run through some of the
+ * trees." They did, and had from the first. Each was moved as a post 24 cm from
+ * its middle to its edge, and drawn with shoulders and with arms that swing, as
+ * much as 70 cm out. So everybody who walks goes round by `girth` now, and it
+ * is held here against the bodies that are drawn.
+ *
  * Its rules, when it comes and when it stops, are in tests/nightmare-walk.
  */
 const { NIGHTMARE_CONFIG } = await import('../www/nightmare/js/config.js');
 const K = await import('../www/nightmare/js/walk.js');
 const { wayRound, pushOut } = await import('../www/nightmare/js/walkground.js');
 const { buildWoods, seeded } = await import('../www/nightmare/js/woods.js');
+const { HEADS, JOINTS, makePiece } = await import('../www/nightmare/js/walkfigures.js');
+const { SIZE, createStride } = await import('../www/nightmare/js/stride.js');
+const { carried } = await import('../www/nightmare/js/bones.js');
 
 const C = K.walkRules(NIGHTMARE_CONFIG);
 const W = K.WALK;
@@ -62,6 +71,31 @@ describe('the way round', () => {
         // And a tree beyond where they are going is not in the way.
         expect(wayRound(from(0, 0), 0, { ...plain, woods: only(tree(0, -1.2)), off: 0.5 })).toEqual({ way: 0, side: 0 });
         expect(wayRound(from(0, 0), 0, { ...plain, woods: only(tree(0, -1.2)) }).side).not.toBe(0);
+    });
+
+    test('A TREE IS GONE ROUND BY AS MUCH AS A BODY IS WIDE, and closer only where there is no other way', () => {
+        for (const girth of Object.values(W.girth)) {
+            const nearest = (trees, start = from(0, 0)) => {
+                const { place, path } = goes(start, from(0, -8), trees, { girth });
+                expect(flat(place, from(0, -8))).toBeLessThan(0.11);
+                return Math.min(...trees.trunks.flatMap((one) => path.map((at) => flat(at, one) - one.radius)));
+            };
+            expect(nearest(only(tree(0.05, -4)))).toBeGreaterThan(girth[0] - 0.08);
+            // A gap that is too small for that, with whoever it is in front of it.
+            const wall = (gap) => only(...[1, -1].flatMap((side) => [0, 1, 2].map((i) => tree(side * (gap / 2 + 0.35 + i * 0.7), -4))));
+            const [squeezed, sideways] = [girth[1] * 2 + 0.12, 0.62].map((gap) => nearest(wall(gap), from(0, -3.2)));
+            expect(squeezed).toBeGreaterThan(girth[1] - 0.05);
+            expect(squeezed).toBeLessThan(girth[0]);
+            expect(sideways).toBeGreaterThan(B.body - 0.03);
+            expect(sideways).toBeLessThan(girth[1]);
+        }
+    });
+
+    test('and whoever stands nearer to a tree than that can be got to', () => {
+        const [there, girth] = [from(0.62, -4), W.girth.blind];
+        const { place, path } = goes(from(0, 0), there, only(tree(0, -4)), { girth });
+        expect(flat(place, there)).toBeLessThan(0.11);
+        expect(path.length * DT * 1.6).toBeLessThan(5);
     });
 
     test('A TREE DEAD AHEAD IS WALKED ROUND, and hardly slower than if it were not there', () => {
@@ -207,6 +241,19 @@ describe('THE ONE WITH NO EYES DOES NOT WALK ON THE SPOT', () => {
         }
     });
 
+    test('AND WITH SOMEBODY STANDING RIGHT WHERE IT WAS GOING it stops short of them, and listens', () => {
+        for (const off of [0, 0.5, 1.1]) {
+            const me = from(off, -6);
+            const walk = meeting([], me, from(0, 0), { mind: 'roam', goal: from(0, -6), sure: 0.001 });
+            // (And not for so long that it has listened, and gone.)
+            const told = watch(walk, 2.4);
+            expect(told.nearest).toBeGreaterThan(1);
+            expect(told.listened).toBeLessThan(2.4);
+            expect(told.listened).not.toBe(null);
+            expect(told.turned).toBe(0);
+        }
+    });
+
     test('BESIDE A PLACE IT CANNOT STAND IN, inside of a tree or between two of them, it is there, and it listens', () => {
         for (const trees of [[tree(0, -6, 0.6)], [tree(-0.42, -6), tree(0.42, -6)], [tree(-0.4, -6), tree(0.4, -6), tree(0, -6.6)]]) {
             const walk = meeting(trees, from(0, 9), from(0, 0), { mind: 'roam', goal: from(0, -6), sure: 0.001 });
@@ -248,5 +295,84 @@ describe('THE ONE WITH NO EYES DOES NOT WALK ON THE SPOT', () => {
             expect(slowest).toBeGreaterThan(0.6);
             expect(across).toBeGreaterThan(3);
         }
+    });
+});
+
+describe('NOBODY WALKS THROUGH A TREE, as they are drawn', () => {
+    /** Some of the corners of one of them, and what carries each. */
+    const cloudOf = (who) => [-1, ...HEADS[who].map((_, i) => i)].flatMap((look) => makePiece({ who, level: 'far', look, mobile: true }).parts).flatMap((part) => {
+        const count = part.position.length / 3;
+        const every = Math.max(1, Math.round(count / 60));
+        return Array.from({ length: Math.floor(count / every) }, (_, n) => {
+            const i = n * every;
+            return { at: [...part.position.slice(i * 3, i * 3 + 3)], by: [0, 1, 2, 3].map((k) => [part.bone[i * 4 + k], part.share[i * 4 + k]]).filter(([, k]) => k > 0) };
+        });
+    });
+    /** How far into a tree the deepest of them is, below the height of a head. */
+    const into = (who, cloud, { x, z, yaw, pose }, trees) => {
+        let deep = -Infinity;
+        for (const { at, by } of cloud) {
+            const [px, py, pz] = carried(pose, by, at).map((v) => v * SIZE[who]);
+            if (py > 2.3) continue;
+            const [wx, wz] = [x - Math.cos(yaw) * px + Math.sin(yaw) * pz, z - Math.sin(yaw) * px - Math.cos(yaw) * pz];
+            for (const one of trees) deep = Math.max(deep, one.radius - Math.hypot(wx - one.x, wz - one.z));
+        }
+        return deep;
+    };
+
+    // (How fast each is at its fastest, and how far apart its steps are then.)
+    test.each([['blind', 4.4, B.step, 'coming'], ['blind', 1.6, B.step, 'coming'], ['her', 3.3, W.her.step, 'coming'], ['her', 5, W.last.stride, 'running'], ['smile', 5, W.last.stride, 'running']])('%s at %s m/s, past one tree dead ahead and between two', (who, speed, long, mode) => {
+        const cloud = cloudOf(who);
+        for (const trees of [[tree(0.02, -5)], [tree(-1.1, -5), tree(1.05, -5)]]) {
+            const walk = K.createWalk(woods, C, { seed: 5, from: 1 });
+            walk.woods = only(...trees);
+            const one = walk.figures[who];
+            Object.assign(one, { mode, ...from(0, 0) });
+            Object.assign(walk.me, from(20, 20));
+            const stride = createStride(who, JOINTS[who]);
+            let deepest = -Infinity;
+            for (let i = 0; i < 9 / speed / DT; i++) {
+                K.go(walk, one, from(0, -10), speed * DT, { body: W[who].body, stride: long });
+                const at = stride.step(one, { t: i * DT, long });
+                if (i % 3 === 0 && flat(at, from(0, -5)) < 2.6) deepest = Math.max(deepest, into(who, cloud, at, trees));
+            }
+            expect(flat(one, from(0, -10))).toBeLessThan(1.6);
+            // (It is near enough to have been worth looking.)
+            expect(deepest).toBeGreaterThan(-0.6);
+            expect(deepest).toBeLessThan(0.05);
+        }
+    });
+
+    test('and standing where they may be put, none of them is in one', () => {
+        for (const who of ['her', 'smile', 'blind']) {
+            const [cloud, one] = [cloudOf(who), tree(0, 0)];
+            for (let turn = 0; turn < 360; turn += 45) {
+                const gap = one.radius + W.girth[who][1];
+                const at = { x: one.x + Math.sin(turn * DEG) * gap, z: one.z - Math.cos(turn * DEG) * gap };
+                const { pose, x, z, yaw } = createStride(who, JOINTS[who]).step({ who, ...at, yaw: 0.4, walked: 0, mode: 'coming', lit: false, stoop: 0 }, { t: 0, long: 0.6 });
+                expect([who, turn, into(who, cloud, { pose, x, z, yaw }, [one]) < 0.02]).toEqual([who, turn, true]);
+            }
+        }
+    });
+
+    test('THE ONES IN THE FOG GO ROUND THEM AS WELL', () => {
+        let [walked, nearest] = [0, Infinity];
+        for (let seed = 1; seed <= 6; seed++) {
+            const walk = K.createWalk(woods, C, { seed, from: 2 });
+            const { me } = walk;
+            for (let t = 0; t < 14 && walk.phase === 'walking' && walk.leg === 2; t += 1 / 30) {
+                walk.due.length = 0;
+                me.yaw = toward(me, walk.goal);
+                const were = new Map(walk.shapes.list.map((one) => [one.id, { x: one.x, z: one.z }]));
+                K.stepWalk(walk, { yaw: me.yaw, pitch: 0 }, { forward: flat(me, walk.goal) > 3 ? 1 : 0, half: 0.8, flash: 0 }, 1 / 30);
+                for (const one of walk.shapes.list) {
+                    if (!were.has(one.id) || flat(were.get(one.id), one) < 0.005) continue;
+                    walked += 1;
+                    nearest = Math.min(nearest, ...woods.trunks.map((k) => flat(k, one) - k.radius - W.girth[one.who][1]));
+                }
+            }
+        }
+        expect(walked).toBeGreaterThan(300);
+        expect(nearest).toBeGreaterThan(-0.06);
     });
 });

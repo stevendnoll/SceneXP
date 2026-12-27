@@ -25,7 +25,7 @@
 
 import { pointAt, bearingOf, standable, blocked } from './woods.min.js';
 import { aimDirection } from './light.min.js';
-import { DEG, clamp, mix, flat, moved, wayRound, isLit, isBeamed, lightsOf, asideOf } from './walkground.min.js';
+import { DEG, clamp, mix, flat, moved, wayRound, isBarred, isLit, isBeamed, lightsOf, asideOf } from './walkground.min.js';
 
 /** A figure, nowhere yet. `mode` is `away`, `waiting` (standing where it will
  *  be found), `coming` (awake), `crossing` (going by in front of a light,
@@ -95,7 +95,7 @@ function around(walk, goal, aside, range) {
  *  when the night was black. Now they are a shape on the fog without one.) */
 function willDo(walk, figure, at) {
     const { C, W, woods, me } = walk;
-    if (Math.hypot(at.x, at.z) > W.me.most || !standable(at.x, at.z, woods, 0.4)) return false;
+    if (Math.hypot(at.x, at.z) > W.me.most || !standable(at.x, at.z, woods, Math.max(0.4, W.girth[figure.who][1]))) return false;
     if (lightsOf(walk, W.her.clear + 0.6).some((light) => flat(at, light) < light.radius)) return false;
     if (walk.lanterns.some((one) => flat(at, one) < 3)) return false;
     if (Object.values(walk.figures).some((one) => one !== figure && isThere(one) && flat(one, at) < 4)) return false;
@@ -122,9 +122,12 @@ export function putOut(walk, figure, how, goal) {
 
 /** One step of `far` meters toward `goal`, round the trunks and the walls and,
  *  for those who stay out of the light, round that. A footstep every `stride`. */
-export function go(walk, figure, goal, far, { body, stride, clear = null, run = false }) {
+export function go(walk, figure, goal, far, { body, stride, clear = null, run = false, ...shy }) {
     const { woods, solids, me } = walk;
-    const way = bearingOf(goal.x - figure.x, goal.z - figure.z);
+    const { way, side } = wayRound(figure, bearingOf(goal.x - figure.x, goal.z - figure.z), {
+        off: flat(goal, figure), body, girth: walk.W.girth[figure.who], woods, solids, side: figure.side, ...shy
+    });
+    figure.side = side;
     const at = moved(figure, Math.sin(way) * far, -Math.cos(way) * far, body, woods, solids);
     if (clear !== null) for (const light of lightsOf(walk, clear)) {
         const off = flat(at, light);
@@ -482,7 +485,14 @@ export function stepBlind(walk, dt) {
     const { goal } = blind;
     const off = flat(blind, goal);
     blind.going += dt;
-    if (blind.mind === 'roam' && (off < 0.6 || blind.going > 11)) { listen([1.6, 2.6]); return; }
+    // (BESIDE A PLACE IT CANNOT STAND IN, inside of a tree or between two, or
+    // where they are standing now, it is there. It would go round and round it.)
+    const roams = blind.mind === 'roam';
+    const there = off < Math.max(
+        roams ? 0.6 : 0, isBarred(goal, B.body, walk.woods, walk.solids) ? B.beside : 0, roams && flat(goal, me) < B.room[0] ? B.room[0] + 0.1 : 0
+    );
+    if (roams && (there || blind.going > 11)) { listen([1.6, 2.6]); return; }
+    if (there) return;
     const pace = B.pace[blind.mind === 'hunt' ? 0 : 1];
     const way = bearingOf(goal.x - blind.x, goal.z - blind.z);
     blind.yaw += clamp(Math.atan2(Math.sin(way - blind.yaw), Math.cos(way - blind.yaw)), -4.5 * dt, 4.5 * dt);
@@ -493,21 +503,11 @@ export function stepBlind(walk, dt) {
     // ONLY SOMEBODY STANDING STILL IS STOPPED SHORT OF. One that is still
     // making steps for it to go to, it reaches.
     const far = Math.min(pace * dt, off, blind.mind === 'roam' ? Infinity : Math.max(0, gap - (walking ? B.touch * 0.9 : B.stop)));
-    // ROUND THE TREES, AND ROUND WHOEVER IT IS LEAVING (Steve, 2026-12-27: it
-    // "tends to get stuck next to trees", and "its legs move but it stands in
-    // one spot"). It went straight at both. On its way off it was turned back
-    // from them every other frame, and with a tree behind it, that was all it did.
-    const round = wayRound(blind, way, {
-        off, body: B.body, woods: walk.woods, solids: walk.solids, side: blind.side, ...(blind.mind === 'roam' ? { shy: me, room: B.room } : {})
-    });
-    blind.side = round.side;
-    // (BESIDE A PLACE IT CANNOT STAND IN, inside of a tree or between two, it is
-    // there. It would go round and round it.)
-    if (round.side !== 0 && off < B.beside) {
-        if (blind.mind === 'roam') listen([1.6, 2.6]);
-        return;
-    }
-    go(walk, blind, { x: blind.x + Math.sin(round.way), z: blind.z - Math.cos(round.way) }, far, { body: B.body, stride: B.step, run: false });
+    // AND ROUND WHOEVER IT IS LEAVING (Steve, 2026-12-27: it "tends to get stuck
+    // next to trees", and "its legs move but it stands in one spot"). On its way
+    // off it was turned back from them every other frame, and with a tree behind
+    // it, that was all it did.
+    go(walk, blind, goal, far, { body: B.body, stride: B.step, run: false, ...(blind.mind === 'roam' ? { shy: me, room: B.room } : {}) });
 }
 
 /** How much there is to dread this moment, 0 to 1, for the high note. */

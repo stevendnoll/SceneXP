@@ -297,12 +297,12 @@ function light(walk) {
 // ---- What a lantern shows -------------------------------------------------------------
 
 /** Somewhere to stand in the lantern's light, the first of these there is. */
-function roomIn(walk, by, tries) {
+function roomIn(walk, by, tries, margin = 0.3) {
     const { me, woods, W } = walk;
     for (const [aside, range] of tries) {
         const spot = pointAt(me.yaw + aside, range);
         const at = { x: me.x + spot.x, z: me.z + spot.z };
-        if (!standable(at.x, at.z, woods, 0.3) || flat(at, by) > W.lantern.circle - 0.3 || flat(at, by) < 0.5) continue;
+        if (!standable(at.x, at.z, woods, margin) || flat(at, by) > W.lantern.circle - 0.3 || flat(at, by) < 0.5) continue;
         return at;
     }
     return null;
@@ -412,7 +412,7 @@ const SHOWS = {
         const { me, W } = walk;
         if (show.part === 0) {
             const side = walk.random() < 0.5 ? -1 : 1;
-            const at = roomIn(walk, show.by, rounds([-0.95 * side, -0.8 * side, -1.1 * side, -0.65 * side], [4.3, 3.9, 4.8]));
+            const at = roomIn(walk, show.by, rounds([-0.95 * side, -0.8 * side, -1.1 * side, -0.65 * side], [4.3, 3.9, 4.8]), W.girth.blind[1]);
             if (!at) return true;
             stand(walk, blind, at, 'shown');
             blind.yaw = me.yaw + side * 90 * DEG;
@@ -423,7 +423,7 @@ const SHOWS = {
         if (show.part === 1) {
             blind.lit = true;
             // (Round a tree, and on across.)
-            const { way, side } = wayRound(blind, blind.yaw, { body: W.blind.body, woods: walk.woods, solids: walk.solids, side: blind.side });
+            const { way, side } = wayRound(blind, blind.yaw, { body: W.blind.body, girth: W.girth.blind, woods: walk.woods, solids: walk.solids, side: blind.side });
             blind.side = side;
             const before = { x: blind.x, z: blind.z };
             const at = moved(blind, Math.sin(way) * 0.8 * dt, -Math.cos(way) * 0.8 * dt, W.blind.body, walk.woods, walk.solids);
