@@ -39,7 +39,7 @@
  * WHAT COMES UP BEHIND THEM, a step too many and a hand over the flashlight,
  * is follow.js (2026-12-25). THE WEATHER, which is worse with every lantern, is
  * walkweather.js, and she is in the lightning in strikes.js. AND THERE IS NEVER
- * NOTHING: stir.js.
+ * NOTHING: stir.js. NOR ANYWHERE THAT NOBODY IS STANDING: shapes.js.
  */
 
 import { seeded, pointAt, standable, blocked, sightAt, bearingOf } from './woods.min.js';
@@ -53,6 +53,7 @@ import { skyOf, stepSky } from './walkweather.min.js';
 import { beginStorm, stepStorm } from './strikes.min.js';
 import { printsOf, stepPrints } from './tracks.min.js';
 import { stirOf, stepStir } from './stir.min.js';
+import { shapesOf, stepShapes } from './shapes.min.js';
 import { tripOf, firstTrip, dueOn } from './trip.min.js';
 import { beginFeint, stepFeint } from './feint.min.js';
 import { beginStutter, stepStutter } from './stutter.min.js';
@@ -133,6 +134,8 @@ export function createWalk(woods, C, { seed = 1, W = WALK, from = 0, opening = f
         // What there is when there is nothing else, and whether she is
         // behind somebody who walked on from the first lantern.
         stir: stirOf(), tail: false,
+        // And whoever is out there in the fog, who is nothing to any of it.
+        shapes: shapesOf(seed, from, W),
         // The way home, once all five are lit, and the end of it in the
         // cabin. `over` is when there is nothing more to see.
         last: null, end: null, over: false
@@ -598,6 +601,7 @@ export function lookAway(walk) {
  *   snap, pace, dash, stood   when there is nothing else (stir.js)
  *   murmur          somebody laughing or whispering, by `name`, with nobody
  *                   there (stir.js), and from a `second` place after it, or not
+ *   shape           somebody is out in the fog, and it is nobody (shapes.js)
  *   stroke, seen    lightning, and her in it (or not, if not `there`)
  *   blink, blinked  the flashlight stutters: out, and back, and her in it (or
  *                   not, if not `there`)
@@ -663,7 +667,10 @@ export function stepWalk(walk, view, input, dt) {
             walk.events.push({ type: 'home' });
         }
         stepPrints(walk);
-        if (walk.phase === 'walking') stepStir(walk, input, part);
+        if (walk.phase === 'walking') {
+            stepStir(walk, input, part);
+            stepShapes(walk, part);
+        }
         // (Last, for it to know whether she has drawn her breath.)
         stepSky(walk, input, part);
     }

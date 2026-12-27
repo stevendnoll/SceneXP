@@ -748,17 +748,23 @@ describe('main.js, booted without a browser', () => {
     test('SOMEBODY LAUGHS WITH NOBODY THERE (Steve, 2026-12-26), and it is written down: what it was, and which way', async () => {
         const { press, walk } = await bootWalk({ search: '?lanterns=2&seed=2' });
         press(BEGIN);
-        const [written, heard] = [new Set(), new Set()];
+        const [written, heard, told] = [new Set(), new Set(), new Set()];
         // (Standing still, there is nobody on the way.)
         for (let i = 0; i < 20 * 80 && walk().phase === 'playing'; i++) {
             tick(1, 1 / 20);
             const { caption, said, figures } = walk();
             for (const voice of said) heard.add(voice);
+            told.add(dom.el('status-line').textContent.trim());
+            // (And somebody is standing out in the fog, shapes.js. WHAT IS IN THE
+            // PICTURE IS NOT WRITTEN UNDER IT: it is said, for whoever cannot see it.)
+            expect(caption || '').not.toMatch(/^Someone is/);
             const [, words] = /^(Giggling|Laughter|Whispering|Humming|Sobbing|Moaning), (behind you|to your left|to your right)$/.exec(caption || '') || [];
             if (!words) continue;
             written.add(words);
             expect(figures).toEqual({ her: 'away', smile: 'away', blind: 'away' });
         }
+        expect(walk().shapes).toBeGreaterThan(0);
+        expect([...told].filter((words) => /^Someone is (standing|walking)\b.*\bfog/.test(words)).length).toBeGreaterThan(0);
         expect([...written].sort()).toEqual(['Giggling', 'Humming', 'Laughter', 'Moaning', 'Sobbing', 'Whispering']);
         for (const voice of ['giggle', 'hum', 'whisper', 'sob', 'moan']) expect(heard).toContain(voice);
         for (const voice of ['cackle', 'wail', 'howl', 'breath']) expect(heard).not.toContain(voice);

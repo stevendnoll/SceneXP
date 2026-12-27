@@ -572,6 +572,7 @@ test('A PHONE CAN DRAW IT, with two of them close, or all three at their heels: 
     const { camera, torch } = built;
     const worst = { draws: 0, triangles: 0 };
     const drawn = new Set();
+    let faint = 0;
     // EITHER OF ANY TWO MAY BE THE NEAR ONE (until 2026-12-26 it was only ever
     // the one that is lighter to draw), and on any route there is (trip.js).
     // These are the ones with the most to draw of all those on the list.
@@ -601,6 +602,12 @@ test('A PHONE CAN DRAW IT, with two of them close, or all three at their heels: 
     for (const { from, shares = [0], at = null, list, on, cover = 0, sky = {}, trip, door = 1 } of stagings) for (const share of shares) for (let turn = 0; turn < 6.2; turn += 0.52) {
         const walk = staged(list, { from, share, at, turn, ...(trip ? { trip } : {}) });
         walk.door = door;
+        // (WHOEVER ELSE IS OUT IN THE FOG, shapes.js: all that there may be on
+        // that stretch, which is nobody with the outline of one who is there.)
+        walk.shapes.list = WHO.filter((who) => !list.some(([one]) => one === who)).slice(0, W.shapes.most[from]).map((who, id) => ({
+            id, who, mode: 'walking', x: walk.me.x + Math.sin(walk.me.yaw + id * 0.2) * 9.5, z: walk.me.z - Math.cos(walk.me.yaw + id * 0.2) * 9.5, yaw: 0, walked: 0, part: 1
+        }));
+        faint = Math.max(faint, walk.shapes.list.length);
         built.setTorch(on);
         fingers.show(cover);
         expect(torch.shadow.autoUpdate).toBe(on);
@@ -650,6 +657,7 @@ test('A PHONE CAN DRAW IT, with two of them close, or all three at their heels: 
         });
         for (const key of Object.keys(worst)) worst[key] = Math.max(worst[key], now[key]);
     }
+    expect(faint).toBeGreaterThan(0);
     // (And the weather and the figures are in what was counted.)
     expect([...drawn].sort()).toEqual(['walk-leaves', 'walk-mist', 'walk-rain']);
     expect(worst.triangles).toBeGreaterThan(50000);

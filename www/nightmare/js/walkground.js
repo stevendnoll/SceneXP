@@ -285,6 +285,22 @@ export const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
  *            after the one before. There is none within `leaves` of the
  *            lantern, which has its own to show. It `lasts` for so long, and
  *            nobody sets out over it.
+ *   shapes   SOMEBODY OUT IN THE FOG (shapes.js), and nobody who matters. There
+ *            are so many at the `most` on each stretch, none for the first
+ *            `after` seconds of it, and another `every` so often. Each is `off`
+ *            by so much for its way of going about it, between the edge of the
+ *            flashlight (and a `margin`, or `narrow` of the picture where there
+ *            is not the room) and `wide` of the way to the edge of the picture,
+ *            `apart` from anybody else, and `clear` of any light. It `comes` and
+ *            `fades` in so many seconds, and `stays` for so long if it is let.
+ *            It is never nearer than `gone`, and less of it is there from `keep`
+ *            on. Within `beam` of the flashlight's own width for longer than
+ *            `looks` and it goes. `pace` is the fastest any of them walks,
+ *            `strolls` how fast one is that is going, or by how much it `leads`
+ *            whoever is walking after it, off to one side by `turned`, and
+ *            `ease` how soon it is. No more come with somebody
+ *            who does matter within `near`.
+ *   fog      how far off the fog is all there is (fog.js).
  *   prints   BARE FEET, on the way home (tracks.js): the last `trail` of the
  *            visitor's own steps, and then all the way to the cabin's door.
  */
@@ -419,6 +435,12 @@ export const WALK = Object.freeze({
         stands: [10, 9.3, 11, 8.6, 11.8, 8], margin: 4 * DEG, lets: 1.2, often: 0.65,
         soon: 1, hushes: [5, 9], leaves: 2.4, lasts: 2.5
     },
+    shapes: {
+        most: [0, 1, 2, 2, 3, 0], after: 2.5, every: [1, 3], off: { stands: [10, 11.6], paces: [9.2, 10.2], goes: [8.9, 9.5] },
+        wide: 0.88, narrow: 0.6, margin: 4 * DEG, apart: 2.6, clear: 1.5, comes: 1.3, fades: 0.9, stays: [5, 9], keep: 8.4, gone: 7, beam: 0.75, looks: 0.7,
+        pace: 2.9, strolls: 0.75, leads: 0.35, turned: [0, 0.3], ease: 5, near: 6.5, tries: 12
+    },
+    fog: FOG.far,
     prints: { trail: 14, stops: 0.5, stride: 0.6, wide: 0.1, most: 64, sees: 7 },
     // The fifth lantern: how long it burns, and then how long from one
     // lantern going out to the next.

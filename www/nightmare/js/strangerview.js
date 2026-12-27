@@ -56,6 +56,14 @@ function finishOf(name) {
  *  would go over every corner of one to find out, and it moves.) */
 const ROOM = { middle: 0.95, across: 1.5 };
 
+/** Hang a mesh on a skeleton (bones.js). Its bones are in the figure's own space,
+ *  and go where it goes. */
+export function hang(mesh, skeleton) {
+    mesh.bindMode = THREE.DetachedBindMode;
+    mesh.bind(skeleton, new THREE.Matrix4());
+    mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, ROOM.middle, 0.1), ROOM.across);
+}
+
 /** One of stranger.js's parts, as a mesh. (One with a `bone` for each corner is
  *  moved by a `skeleton`, bones.js.) */
 export function meshOf(part, skeleton = null) {
@@ -69,12 +77,7 @@ export function meshOf(part, skeleton = null) {
         geometry.setAttribute('skinWeight', new THREE.BufferAttribute(part.share, 4));
     }
     const mesh = skeleton ? new THREE.SkinnedMesh(geometry, finishOf(part.name)) : new THREE.Mesh(geometry, finishOf(part.name));
-    if (skeleton) {
-        // (Its bones are in the figure's own space, and go where it goes.)
-        mesh.bindMode = THREE.DetachedBindMode;
-        mesh.bind(skeleton, new THREE.Matrix4());
-        mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, ROOM.middle, 0.1), ROOM.across);
-    }
+    if (skeleton) hang(mesh, skeleton);
     mesh.name = part.name;
     mesh.castShadow = true;
     mesh.receiveShadow = true;

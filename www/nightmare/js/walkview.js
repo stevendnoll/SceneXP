@@ -16,6 +16,8 @@
  * and the smile stops in the middle of every one. AND WITH THE LIGHT OFF IT, ITS
  * EYES AND ITS TEETH CAN STILL BE SEEN, just: it has to be walked round, and it
  * is dark.
+ *
+ * AND THERE IS WHOEVER IS ONLY OUT IN THE FOG: shapeview.js.
  */
 
 import { meshOf } from './strangerview.min.js';
@@ -26,6 +28,7 @@ import { addsTo } from './fog.min.js';
 import { BONES } from './bones.min.js';
 import { JOINTS } from './walkfigures.min.js';
 import { SIZE, FACE, createStride, facingOf } from './stride.min.js';
+import { createShapesView } from './shapeview.min.js';
 
 /** Where near begins, in meters, and how much farther it goes on for. */
 const NEAR = { from: 6, slack: 0.8 };
@@ -225,6 +228,7 @@ export function createWalkView(scene, { mobile = false, W = WALK, Kind } = {}) {
     const figures = Object.fromEntries(['her', 'smile', 'blind'].map((who) => [who, createFigure(who)]));
     const lanterns = buildLanterns(W, W.lantern.places.length);
     const dust = buildDust({ mobile });
+    const shapes = createShapesView(scene, { W });
     scene.add(...Object.values(figures).map(({ group }) => group), lanterns.group, dust.points);
     const glimmer = Object.fromEntries(Object.entries(GLIMMER).map(([name, share]) => {
         const dark = new THREE.MeshBasicMaterial({ vertexColors: true });
@@ -244,12 +248,12 @@ export function createWalkView(scene, { mobile = false, W = WALK, Kind } = {}) {
     for (const name of ['skin', 'cloth', 'hair', 'dark', 'eyes', 'teeth']) early.add(meshOf({ ...speck, name }, figures.her.skeleton));
     const shines = meshOf({ ...speck, name: 'eyes' }, figures.her.skeleton);
     shines.material = glimmer.eyes;
-    early.add(shines);
+    early.add(shines, shapes.speck);
     early.traverse((one) => { one.frustumCulled = false; });
     early.visible = false;
     scene.add(early);
     const worn = { casts: CASTS[mobile ? 'phone' : 'desktop'], glimmer };
-    const maker = createMaker({ mobile, onPiece: (piece) => addPiece(figures[piece.who], piece, worn), ...(Kind === undefined ? {} : { Kind }) });
+    const maker = createMaker({ mobile, onPiece: (piece) => { addPiece(figures[piece.who], piece, worn); shapes.add(piece); }, ...(Kind === undefined ? {} : { Kind }) });
 
     /** Show one cut of a figure, with one head. */
     function wear(figure, name, look) {
@@ -341,6 +345,8 @@ export function createWalkView(scene, { mobile = false, W = WALK, Kind } = {}) {
      *  `drift` how long the dust has had to fall, which is sometimes less.) */
     function show(walk, t, { still = false, eye = walk.me, drift = t } = {}) {
         for (const figure of Object.values(figures)) showFigure(figure, walk, walk.figures[figure.who], still, eye, t);
+        shapes.group.visible = true;
+        shapes.show(walk, t, { still, eye });
         const lamps = [];
         const alone = !walk.lanterns.some((L) => L.lit);
         walk.lanterns.forEach((L, i) => {
@@ -355,9 +361,12 @@ export function createWalkView(scene, { mobile = false, W = WALK, Kind } = {}) {
     /** The moments before one that is to be drawn, `[walk, t]` of each: for them to
      *  be in the middle of a step in it, and not only standing there. */
     function lead(moments) {
-        for (const [walk, t] of moments) for (const figure of Object.values(figures)) {
-            const she = walk.figures[figure.who];
-            if (isThere(she)) strides(figure, she, false, t);
+        for (const [walk, t] of moments) {
+            for (const figure of Object.values(figures)) {
+                const she = walk.figures[figure.who];
+                if (isThere(she)) strides(figure, she, false, t);
+            }
+            shapes.lead(walk, t);
         }
     }
 
@@ -371,6 +380,7 @@ export function createWalkView(scene, { mobile = false, W = WALK, Kind } = {}) {
         const she = walk.figures[who];
         const figure = figures[she.who];
         for (const other of Object.values(figures)) other.group.visible = other === figure;
+        shapes.group.visible = false;
         const name = figure.levels.face.pieces ? 'face' : whole(figure, 'near') ? 'near' : 'far';
         const look = figure.levels.far.heads.length - 1;
         light(figure, true);
@@ -391,7 +401,7 @@ export function createWalkView(scene, { mobile = false, W = WALK, Kind } = {}) {
     }
 
     return {
-        show, lead, confront, early, figures, lanterns, dust, ready: maker.ready, close: (who) => whole(figures[who], 'near'), first: maker.first, dispose: maker.dispose,
+        show, lead, confront, early, figures, shapes, lanterns, dust, ready: maker.ready, close: (who) => whole(figures[who], 'near'), first: maker.first, dispose: maker.dispose,
         triangles: () => Object.fromEntries(Object.values(figures).map((figure) => [figure.who, figure.group.visible ? figure.triangles : 0]))
     };
 }

@@ -178,6 +178,7 @@ export const WORDS = Object.freeze({
         seen: ['Lightning. She is standing in front of you, a long way off', 'Lightning. She is close', 'Lightning. She is not there'],
         blinked: ['Your flashlight stutters. She is standing in front of you', 'She is closer', 'She is right in front of you', 'She is not there'],
         stood: 'Lightning. Someone is standing between the trees',
+        shape: { stands: 'Someone is standing in the fog, a long way off', paces: 'Someone is walking beside you, a long way off in the fog', goes: 'Someone is walking away into the fog' },
         prints: 'There are bare footprints on the wet ground, going to the cabin'
     }
 });
@@ -709,6 +710,9 @@ export function installWalk({
                 break;
             }
             case 'stood': tell(C.stood); break;
+            // (Said when there is nothing else to be, and NOT COUNTED AS SAID: it is
+            // nobody, and whatever is heard next is still to be written.)
+            case 'shape': if (isQuiet()) hud.say(C.shape[event.how]); break;
             case 'stroke': thunder(event); break;
             // SHE IS IN THE LIGHTNING (strikes.js): far off, and then close,
             // which is loud, and then not.
@@ -1576,7 +1580,7 @@ export function installWalk({
             sky: Object.fromEntries(['wind', 'gust', 'leaves', 'mist', 'cloud', 'rain', 'falls', 'calm', 'flash', 'struck'].map((key) => [key, walk.sky[key]])), prints: walk.prints ? walk.prints.list.length : 0, echoes: walk.echo.count,
             opening: walk.opening ? walk.opening.part : null, away, visit: walk.visit, last: walk.last ? walk.last.part : null, end: walk.end ? walk.end.part : null, fire: fuelOf(walk), over: walk.over,
             prompt, caption: caption.left > 0 ? caption.words : '', card: card.isOpen(), triangles: view.triangles(), larger,
-            trip: { hand: trip.hand, way: trip.way, due: walk.due.map(({ who, how }) => `${who} ${how}`) }, feint: Boolean(walk.feint),
+            trip: { hand: trip.hand, way: trip.way, due: walk.due.map(({ who, how }) => `${who} ${how}`) }, feint: Boolean(walk.feint), shapes: walk.shapes.count,
             taped: tape.length(), closest: tape.best() ? { type: tape.best().type, who: tape.best().who } : null, share: share.state()
         }),
         walk: () => walk

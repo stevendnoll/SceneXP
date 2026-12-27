@@ -154,7 +154,7 @@ export function createStride(who, J) {
     function goes(she, t, dt, long) {
         const was = { x: s.x, z: s.z };
         const went = she.walked - s.walked;
-        if (who === 'smile' && she.mode !== 'running') {
+        if (who === 'smile' && she.mode !== 'running' && she.mode !== 'walking') {
             // IT IS THERE BEFORE ANYBODY HAS SEEN IT MOVE, or all but: one step,
             // in a tenth of a second, and it has stopped as its foot comes down.
             if (went > 1e-5) {

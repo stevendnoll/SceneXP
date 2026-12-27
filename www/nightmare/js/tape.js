@@ -38,6 +38,8 @@ const LANTERN = ['lit', 'level', 'glow', 'progress'];
 /** The weather (walkweather.js), and which of it runs on between two looks. */
 const SKY = ['wind', 'gust', 'leaves', 'mist', 'cloud', 'rain', 'blown', 'clock', 'flash', 'bearing', 'wakes', 'sudden'];
 const RUNS = ['wind', 'gust', 'leaves', 'mist', 'rain', 'blown', 'clock', 'flash'];
+/** Whoever is out in the fog (shapes.js). */
+const SHAPE = ['id', 'who', 'mode', 'x', 'z', 'yaw', 'walked', 'part'];
 const some = (from, keys) => Object.fromEntries(keys.map((key) => [key, from[key]]));
 
 /** How everything stands, `at` seconds. `more` is whatever else is wanted
@@ -50,6 +52,7 @@ export function snapOf(walk, at, more = {}) {
         torch: { on: torch.on, share: torch.share, flick: torch.flick, cover: torch.cover || 0, sway: torch.sway ? { ...torch.sway } : null },
         figures: Object.fromEntries(Object.entries(walk.figures).map(([who, figure]) => [who, some(figure, FIGURE)])),
         lanterns: walk.lanterns.map((one) => some(one, LANTERN)),
+        shapes: { list: walk.shapes.list.map((one) => some(one, SHAPE)) },
         sky: some(walk.sky, SKY), prints: walk.prints,
         zoom: 1, dread: 0, depth: 0, held: 0, ...more
     };
@@ -88,6 +91,12 @@ export function ghostAt(strip, at) {
             pitch: between(a.me.pitch, b.me.pitch, k), gone: between(a.me.gone, b.me.gone, k), pace: between(a.me.pace, b.me.pace, k)
         },
         lanterns: place.lanterns.map((one, n) => ({ ...one, ...a.lanterns[n], level: between(a.lanterns[n].level, b.lanterns[n].level, k) })),
+        shapes: {
+            list: a.shapes.list.map((one) => {
+                const next = b.shapes.list.find(({ id }) => id === one.id);
+                return next ? { ...one, x: between(one.x, next.x, k), z: between(one.z, next.z, k), yaw: turned(one.yaw, next.yaw, k), walked: between(one.walked, next.walked, k), part: between(one.part, next.part, k) } : one;
+            })
+        },
         show: a.shows, door: between(a.door, b.door, k)
     };
 }

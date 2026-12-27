@@ -95,6 +95,50 @@ function together(parts) {
     return out;
 }
 
+/** How near together two corners of an outline have to be to be one, in meters,
+ *  across, up and through. */
+const OUTLINE = [0.035, 0.07, 0.035];
+
+/**
+ * ONLY THE OUTLINE OF ONE, from the parts of it that have one, for somebody ten
+ * meters off in the fog (shapes.js): whatever corners are close together are
+ * made the same corner, and it is a third of what it was. (Sculpted as coarsely
+ * as that it had no shins.) `{ position, index, bone, share }`.
+ */
+export function outlineOf(parts, cell = OUTLINE) {
+    const corners = new Map();
+    const position = [];
+    const count = [];
+    const [bone, share, index] = [[], [], []];
+    const faces = new Set();
+    for (const part of parts) {
+        const now = Array.from({ length: part.position.length / 3 }, (_, i) => {
+            const at = part.position.subarray(i * 3, i * 3 + 3);
+            const key = at.reduce((all, v, a) => `${all},${Math.round(v / cell[a])}`, '');
+            let one = corners.get(key);
+            if (one === undefined) {
+                one = count.length;
+                corners.set(key, one);
+                position.push(0, 0, 0);
+                count.push(0);
+                bone.push(...part.bone.subarray(i * 4, i * 4 + 4));
+                share.push(...part.share.subarray(i * 4, i * 4 + 4));
+            }
+            at.forEach((v, a) => { position[one * 3 + a] += v; });
+            count[one] += 1;
+            return one;
+        });
+        for (let i = 0; i < part.index.length; i += 3) {
+            const [a, b, c] = [now[part.index[i]], now[part.index[i + 1]], now[part.index[i + 2]]];
+            const key = [a, b, c].sort((p, q) => p - q).join();
+            if (a === b || b === c || a === c || faces.has(key)) continue;
+            faces.add(key);
+            index.push(a, b, c);
+        }
+    }
+    return { position: Float32Array.from(position, (v, i) => v / count[Math.floor(i / 3)]), index: Uint32Array.from(index), bone: Uint8Array.from(bone), share: Float32Array.from(share) };
+}
+
 /** The bones of each of them (bones.js), as it is sculpted. */
 export const JOINTS = Object.freeze(Object.fromEntries(Object.entries(HEADS).map(([who, heads]) => [who, skeletonOf(heads[0])])));
 
