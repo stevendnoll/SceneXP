@@ -874,6 +874,49 @@ describe('NOTHING IS LOUD (PRD 8.4)', () => {
         }
     }, 30000);
 
+    test('AND WHAT HAS TO BE HEARD OVER THE STORM IS, on every stretch and in the whole of a gust, since it stops for nobody: her breath, and a finger on the flashlight (Steve, 2026-12-27)', async () => {
+        const { HEAVY, OVER, overRain } = await import('../www/nightmare/js/weathervoices.js');
+        const { WALK } = await import('../www/nightmare/js/walkground.js');
+        const { swell } = WALK.sky.rain;
+        const cries = createCries(CRIES);
+        /** How far over the rain and the wind it is, in decibels, and how far it
+         *  would be if it were no louder for them. */
+        const overBed = (name, range, leg, gust, level = 1) => {
+            const { wind, rain } = WALK.sky.legs[leg];
+            const falls = Math.min(1, rain * (swell[0] + swell[1] * gust));
+            const bed = K.bedOf({ fuel: 0, wind, gust, rain: falls }, { ...B, rain: { ...B.rain, full: HEAVY.full } });
+            const noise = B.wind.bands.reduce((sum, band) => sum + heardNoise('bandpass', band.hz, band.q, bed.wind * bed.gust * band.gain), 0)
+                + B.rain.bands.reduce((sum, band) => sum + heardNoise('bandpass', band.hz, band.q, bed.rain * band.gain), 0);
+            const spec = { ...S.voices, ...WALKED }[name];
+            const ear = range ? K.earOf([0, 1.5, range], EAR, S, { ref: spec.ref, wet: spec.wet }) : { gain: 1, muffle: null };
+            const of = (more) => dB(loudnessOf(spec, { muffle: ear.muffle, gain: ear.gain * level * more }).fast, noise);
+            return { is: of(overRain(name, falls)), was: of(1), power: loudnessOf(spec, { muffle: ear.muffle, gain: ear.gain * overRain(name, falls) }).fast };
+        };
+        for (let leg = 0; leg < 6; leg++) for (const gust of [0, 0.5, 1]) {
+            // (From where she stops for it. And the quietest finger is the first.)
+            const breath = overBed('breath', WALK.her.near, leg, gust);
+            const nail = overBed('nail', null, leg, gust, 0.85);
+            // (Her hand is never on the first two stretches.)
+            expect({ leg, gust, breath: breath.is > 6, nail: leg < 2 || nail.is > 5 }).toEqual({ leg, gust, breath: true, nail: true });
+        }
+        // In the downpour both were under it.
+        expect(overBed('breath', 2.7, 4, 0.5).was).toBeLessThan(0);
+        expect(overBed('nail', null, 4, 0.5).was).toBeLessThan(0);
+        // AND IT IS STILL A BREATH: a scream is far over it, whatever the rain.
+        const scream = Math.min(...['wail', 'howl', 'drawn', 'broken'].map((name) => loudnessOfCry(WALKED[name], cries, 2).fast || loudnessOfCry(WALKED[name], cries, 2)));
+        expect(dB(scream, overBed('breath', 2.7, 5, 1).power)).toBeGreaterThan(6);
+        // Nor is either so loud that the limiter has to hold it down.
+        for (const [name, level] of [['breath', 1], ['nail', 1.05]]) {
+            const spec = { ...S.voices, ...WALKED }[name];
+            // (What begins together adds up, as in the rule for the rest.)
+            const moments = new Map();
+            for (const { at = 0, gain } of spec.layers) moments.set(at, (moments.get(at) || 0) + gain ** 2);
+            const height = Math.sqrt(Math.max(...moments.values())) * level * overRain(name, 1) * (1 + spec.vary.level);
+            expect({ name, under: 20 * Math.log10(height) + 10 <= S.limiter.threshold }).toEqual({ name, under: true });
+        }
+        expect(Object.keys(OVER).sort()).toEqual(['breath', 'nail']);
+    }, 30000);
+
     test('THE VISITOR\'S OWN STEP ON THE WALK is heard over the wind and through the rain, and is well under a figure\'s close by, so theirs is still the one that is listened for', async () => {
         const { OWN_STEP, THEIR_STEPS, FOOTFALLS, THEIR_FEET, FEET } = await import('../www/nightmare/js/footfall.js');
         const { HEAVY } = await import('../www/nightmare/js/weathervoices.js');

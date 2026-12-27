@@ -164,17 +164,23 @@ describe('BARELY TO BE SEEN', () => {
     test('NOBODY SEES ONE COME OR GO: it is there little by little, and nothing changes in a flash of lightning', () => {
         for (let seed = 1; seed <= 4; seed++) {
             const before = new Map();
+            let lit = false;
             stroll({
                 seed, from: 4, each({ shapes: { list }, sky, torch, me }) {
-                    const now = new Map(list.map((one) => [one.id, one.part * shownFrom(one, me, Q)]));
+                    // (What there is of it to be seen: past the end of the fog that is
+                    // nothing, and one may go out there.)
+                    const now = new Map(list.map((one) => [one.id, one.part * shownFrom(one, me, Q) * (1 - fogBetween({ x: me.x, y: W.eye, z: me.z }, { x: one.x, y: 1.3, z: one.z }))]));
                     for (const [id, much] of now) {
                         const was = before.get(id) || { much: 0, part: 0 };
                         expect(Math.abs(much - was.much)).toBeLessThan(0.13);
-                        if (sky.flash > 0.5) expect(list.find((one) => one.id === id).part).toBe(was.part);
+                        if (sky.flash > 0.5 && lit) expect(list.find((one) => one.id === id).part).toBe(was.part);
                     }
                     for (const [id, { much }] of before) if (!now.has(id) && torch.on) expect(much).toBeLessThan(0.13);
                     before.clear();
                     for (const one of list) before.set(one.id, { much: now.get(one.id), part: one.part });
+                    // (From one moment in the light to the next. What was there as
+                    // it struck was in the dark.)
+                    lit = sky.flash > 0.5;
                 }
             });
         }

@@ -106,16 +106,18 @@ export const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
  *            first of them from inside the cabin, and with nothing in the way of
  *            whoever runs home from the last. (They were found by a search.)
  *            SHE IS ON THE FIRST STRETCH, always, and put where she will be
- *            seen (`how.first`). `pairs` is which two are
- *            together, each as likely as its number. `nobody` is the chance
- *            of a stretch with nobody on it, and `sham` of a breath there. She
- *            comes by `storm`, `hand` and `feint` with those chances where
- *            there is a stretch of hers for it. The flashlight will `stutter`
+ *            seen (`how.first`). SHE IS ON BOTH OF THE LAST TWO as well, and
+ *            `alone` is the chance of nobody else on the first of those. HER
+ *            HAND IS ON EVERY WALK, on one of the stretches in `hands`. She
+ *            comes by `storm` and `feint` with those chances where there is a
+ *            stretch of hers left for it, and `sham` is the chance of a breath
+ *            and nobody on the third. The flashlight will `stutter`
  *            on the second stretch with that one, and on one of the two after it
  *            otherwise. `bare` is the chance of a
  *            second lantern that shows nothing. `after` is how many meters
- *            into a stretch: the `first`, `one` on any other, by her own ways,
- *            and the `next` of two so many after the one before. `how` is
+ *            into a stretch: the `first`, `one` on any other (`soon`, if the
+ *            lightning is to come after), by her own ways, and the `next` of two
+ *            so many after the one before. `how` is
  *            where each is put, as likely as it is often there.
  *   feint    A BREATH, AND NOBODY THERE (feint.js). It is `behind`, to
  *            somebody walking (`pace`) and facing within `on` of the way, with
@@ -187,7 +189,9 @@ export const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
  *            walking (`pace`) with `room` in front of them, and shuts at once
  *            on one who has come round by `turn`. `give` is how many meters
  *            more there are for such a moment to come, before she comes as
- *            she would have.
+ *            she would have, and so she does with no more than `spare` to go.
+ *            (`visits`, on somebody else's stretch, who has to be met after.)
+ *            Then it is on the next stretch that is hers (trip.js `dueOn`).
  *   her      wet hair. `pace` as she begins and once she has been coming
  *            for `eager` seconds. Faster than a walk, because walking on is
  *            not what stops her.
@@ -249,14 +253,12 @@ export const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
  *            them, which is time to read it and to stop.
  *   sky      THE WEATHER (walkweather.js). `legs` is what each stretch has,
  *            and it comes on slowly (`ease`, a rate). `speed` is how fast a
- *            gust carries the air. It is all `calm` when something not lit
- *            is `near`: a gust gets up at `rises`, and it is gone at a rate of
- *            `dies` for `lasts` seconds at the most, and not `again` for a
- *            while. The rain comes back in `rise`, is as hard as the stretch
- *            has it by `ease` (a rate), and goes up and down with the gusts
- *            (`swell`: with none, and what a whole one adds). Where it `pours`
- *            it stops only for her breath, and where it goes on `through`
- *            everything it does not stop for that. `strokes` are how
+ *            gust carries the air. IT NEVER STOPS. A gust gets up when something
+ *            with no light on it `comes`, `from` so far off and as far in as
+ *            `to`, and not `again` for so many seconds. The rain is as hard as
+ *            the stretch has it by `ease` (a rate), and goes up and down with
+ *            the gusts (`swell`: with none, and what a whole one adds). It is a
+ *            downpour where it `pours`. `strokes` are how
  *            long to the `first` of them and `every` other, how long one
  *            `waits` for somebody within `sees` to be in the picture, and how
  *            far off it is. She `holds` still in a flash as bright as that. A
@@ -361,9 +363,8 @@ export const WALK = Object.freeze({
             [[-6, 21], [-64, 31], [-36, 41.4], [0, 34], [46, 33.5]],
             [[1, 21], [-60, 28], [-20, 31], [12, 40], [46, 30.5]]
         ],
-        pairs: { herblind: 5, hersmile: 5, others: 1 },
-        nobody: 0.15, sham: 0.8, storm: 0.75, hand: 0.9, feint: 0.9, stutter: 0.8, bare: 0.25,
-        after: { first: [6.2, 7.8], one: [1.5, 9], next: [1.5, 5], hand: [3.5, 10], feint: [2.5, 6], sham: [4, 11], storm: [1, 3], stutter: [0.8, 3.5], glimpse: [0.3, 1.5] },
+        hands: [2, 3, 4], alone: 0.2, sham: 0.25, storm: 0.9, feint: 0.75, stutter: 0.8, bare: 0.25,
+        after: { first: [6.2, 7.8], one: [1.5, 9], soon: [1.5, 4], next: [1.5, 5], hand: [3.5, 10], reach: [1.5, 4], feint: [2.5, 6], sham: [2, 6], storm: [1, 3], stutter: [0.8, 3.5], glimpse: [0.3, 1.5] },
         how: { first: ['ahead'], her: ['aside', 'aside', 'behind', 'way'], smile: ['way', 'way', 'way', 'aside'], blind: ['wide', 'wide', 'way'] }
     },
     feint: {
@@ -391,7 +392,7 @@ export const WALK = Object.freeze({
     echo: { after: 2.2, beat: [0.46, 0.6], behind: [2.9, 3.3, 2.6, 3.7], chance: 0.7, most: 5, apart: 5, real: 2, stands: 1.1, clear: { smile: 5, blind: 12 } },
     hand: {
         close: 1.9, lands: [0.16, 0.31, 0.42, 0.51, 0.69], reach: 0.16, squeeze: 0.74, out: 0.9, back: 0.68, behind: [2.4, 2.1, 2.8, 3.3],
-        pace: 1, room: 0.55, turn: 60 * DEG, give: 8
+        pace: 1, room: 0.55, turn: 60 * DEG, give: 11, spare: 9, visits: 12
     },
     her: {
         waits: 5, pace: [2.8, 3.3], eager: 25, grace: 0.4, step: 0.58, body: 0.24, round: 6,
@@ -414,12 +415,12 @@ export const WALK = Object.freeze({
             { wind: 0.5, leaves: 0.85, mist: 1, cloud: 1, rain: 0.5 },
             { wind: 0.55, leaves: 0.9, mist: 1, cloud: 1, rain: 0.6, strokes: true },
             { wind: 0.7, leaves: 1, mist: 0.7, cloud: 1, rain: 1, strokes: true, pours: true },
-            { wind: 0.7, leaves: 1, mist: 0.7, cloud: 1, rain: 1, strokes: true, pours: true, through: true }
+            { wind: 0.7, leaves: 1, mist: 0.7, cloud: 1, rain: 1, strokes: true, pours: true }
         ],
         ease: 0.3, speed: 5.5,
         gusts: { lull: [1.5, 5], rise: [0.7, 1.4], hold: [0.8, 2.2], fall: [1.4, 2.6], peak: [0.6, 1] },
-        calm: { near: 6.5, rises: 10.5, rise: 0.8, holds: 3, dies: 11, back: 0.7, lasts: 5, least: 1.4, again: 11, sudden: 0.5 },
-        rain: { ease: 1, rise: 2.2, swell: [0.8, 0.45], heavy: 0.85 },
+        comes: { from: 10.5, to: 6.5, rise: 0.8, holds: 3, falls: 1.5, again: 14 },
+        rain: { ease: 1, swell: [0.8, 0.45], heavy: 0.85 },
         strokes: { first: [4, 6], every: [8, 13], waits: 5, sees: 12, distance: [420, 950], holds: 0.12 },
         wake: { every: 0.45, lasts: 7, within: 16, most: 24 }
     },

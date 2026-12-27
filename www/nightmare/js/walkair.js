@@ -288,6 +288,11 @@ function buildMist(config, mobile) {
         // (Whole banks of it go by, the way the wind is going.)
         const feet = world.prints ? world.prints.list : null;
         const { cabin } = world.woods || {};
+        // HER HAND THROWS NO SHADOW ON ANY OF THIS, which is only paint. So it is
+        // out of the beam by the time a finger is over it, and what is left is
+        // the mist that is shaded (fingers.js). With it there, her fingers were
+        // half as dark in the lower part of the beam (2026-12-27).
+        const bare = 1 - smooth(0, 0.2, world.torch.cover || 0);
         const wakes = sky.wakes.filter((one) => Math.hypot(one.x - me.x, one.z - me.z) < M.to + 2);
         for (let r = 0; r < rows; r++) for (let c = 0; c < across; c++) {
             const { off, edge } = offs[r];
@@ -310,7 +315,7 @@ function buildMist(config, mobile) {
                 position[o + 1] = y * high;
                 position[o + 2] = z;
                 const by = k * share;
-                const beam = by > 0.0005 && cone ? cone(x, y * high, z) * (1.1 - 0.6 * smooth(2, 13, off)) * over : 0;
+                const beam = by > 0.0005 && cone ? cone(x, y * high, z) * (1.1 - 0.6 * smooth(2, 13, off)) * over * bare : 0;
                 color[o] = by * (beam * 0.96 + warm + flash * 0.72);
                 color[o + 1] = by * (beam + warm * 0.6 + flash * 0.85);
                 color[o + 2] = by * (beam * 0.98 + warm * 0.24 + flash);

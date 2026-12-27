@@ -11,7 +11,6 @@
  *             (walkplay.js), and it goes by with the wind.
  *   clap      THUNDER THAT IS OVERHEAD. It is meant to make somebody jump,
  *             and is still well under a scream.
- *   drip      what is left in the trees when the rain has stopped dead.
  *
  * Nothing here is a recording.
  */
@@ -21,6 +20,15 @@ import { RATE, loudest } from './voicebox.min.js';
 /** THE RAIN IS HEAVIER THAN THE CAMP'S WAS: a step is under it from `hides`
  *  meters off, and that is half as far (tests/nightmare-sound). */
 export const HEAVY = Object.freeze({ full: 0.0146, hides: 4 });
+
+/** AND WHAT HAS TO BE HEARD OVER IT, since it stops for nobody: how much is
+ *  added to the level of each in the hardest of the rain, and less of that the
+ *  less it rains. (As an ear has it her breath is never less than six decibels
+ *  over the rain and the wind together from where she stops for it, nor a finger
+ *  on the flashlight less than five. As they were, both would have been under
+ *  them: tests/nightmare-sound.) */
+export const OVER = Object.freeze({ breath: 2.4, nail: 2.2 });
+export const overRain = (voice, rain) => 1 + OVER[voice] * rain;
 
 const LONG = 1.25;
 const TAKES = 5;
@@ -68,13 +76,6 @@ export const WEATHER_VOICES = Object.freeze({
             { noise: 'lowpass', hz: 170, q: -3, gain: 0.09, at: 0.02, attack: 0.012, hold: 0.3, decay: 0.45 },
             { noise: 'bandpass', hz: 620, q: 0.7, gain: 0.02, at: 0.42, attack: 0.05, hold: 0.1, decay: 0.3 },
             { noise: 'lowpass', hz: 110, q: -3, gain: 0.06, at: 0.8, attack: 0.25, hold: 0.4, decay: 0.6 }
-        ]
-    },
-    drip: {
-        bus: 'world', ref: 2, wet: 0.08, gap: 0.05, vary: { pitch: 0.3, level: 0.4 },
-        layers: [
-            { noise: 'bandpass', hz: 2100, q: 1.4, gain: 0.024, attack: 0.0006, decay: 0.009 },
-            { noise: 'bandpass', hz: 760, q: 2.2, gain: 0.016, at: 0.002, attack: 0.001, decay: 0.016 }
         ]
     }
 });

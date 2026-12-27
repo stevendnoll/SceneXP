@@ -1105,8 +1105,8 @@ describe('what is heard', () => {
     test('WHAT A LIGHT IS ANSWERED WITH: a loud one close, one at a time however the light is waved about, and only a quiet one far off', () => {
         const never = () => ({ her: -Infinity, smile: -Infinity, blind: -Infinity });
         const voices = { ...NIGHTMARE_CONFIG.sound.voices, ...V.VOICES };
-        const loudOf = ({ said }) => said.filter(({ voice }) => voices[voice].loud).map(({ voice }) => voice);
-        const make = (seed) => { const rng = seeded(seed * 101); return V.createAnswer(V.createPick(rng), never(), rng); };
+        const loudOf = (said) => said.filter(({ voice }) => voices[voice].loud).map(({ voice }) => voice);
+        const make = (seed) => V.createAnswer(V.createPick(seeded(seed * 101)), never());
         for (let seed = 1; seed <= 20; seed++) for (const who of ['smile', 'blind']) {
             const answer = make(seed);
             const own = V.OWN[who].close;
@@ -1125,52 +1125,23 @@ describe('what is heard', () => {
         // Far off, she only says so.
         answer = make(5);
         const far = answer('her', 9, 0);
-        expect(far.said).toHaveLength(1);
+        expect(far).toHaveLength(1);
         expect(loudOf(far)).toEqual([]);
-        expect(far.still).toBe(false);
-        expect(answer('her', 9, 1)).toEqual({ said: [], still: false });
-        expect(answer('her', 9, 2).said).toHaveLength(1);
+        expect(answer('her', 9, 1)).toEqual([]);
+        expect(answer('her', 9, 2)).toHaveLength(1);
     });
 
-    test('FOUND CLOSE, SHE SCREAMS (Steve, 2026-12-25: "it doesn\'t feel as scary as a few iterations ago"): all but twice in a walk, and never in the first few', () => {
-        // She said nothing three times in four, for one day.
-        const never = () => ({ her: -Infinity, smile: -Infinity, blind: -Infinity });
-        const { first, apart, most } = V.ANSWER.hushes;
-        const begins = new Set();
+    test('FOUND CLOSE, SHE SCREAMS, every time (Steve, 2026-12-25: "it doesn\'t feel as scary as a few iterations ago", and 2026-12-27: "Let\'s not have the game go silent")', () => {
+        // She said nothing three times in four, for one day, and after that
+        // twice in a walk, with every other sound stopped as well.
         for (let seed = 1; seed <= 20; seed++) {
-            const rng = seeded(seed * 101);
-            const answer = V.createAnswer(V.createPick(rng), never(), rng);
-            const walkOf = (may) => Array.from({ length: 50 }, (_, i) => answer('her', 2, i * 4, may));
-            const one = walkOf(true);
-            const at = one.flatMap(({ still }, i) => (still ? [i] : []));
-            expect(at).toHaveLength(most);
-            expect(at[0]).toBeGreaterThanOrEqual(first[0]);
-            expect(at[0]).toBeLessThanOrEqual(first[1]);
-            expect(at[1] - at[0]).toBeGreaterThan(apart[0]);
-            begins.add(at[0]);
-            // Nothing at all is heard of a silence, and a scream of the rest.
-            for (const { said, still } of one) {
-                expect(said.length > 0).toBe(!still);
-                if (!still) expect(V.OWN.her.close).toContain(said[0].voice);
-            }
+            const answer = V.createAnswer(V.createPick(seeded(seed * 101)), { her: -Infinity, smile: -Infinity, blind: -Infinity });
+            for (let i = 0; i < 50; i++) expect(V.OWN.her.close).toContain(answer('her', 2, i * 4)[0].voice);
+            // One of hers for where she is seen and not found is the loud one
+            // for a while.
+            expect(V.OWN.her.close).toContain(answer.scream(5000));
+            expect(answer('her', 2, 5001)).toEqual([]);
         }
-        expect(begins.size).toBeGreaterThan(2);
-        expect(most).toBeLessThanOrEqual(2);
-    });
-
-    test('there is no silence unless there can be an end to it, and there are more in another walk', () => {
-        const rng = seeded(303);
-        const answer = V.createAnswer(V.createPick(rng), { her: -Infinity, smile: -Infinity, blind: -Infinity }, rng);
-        const stills = (from, may) => Array.from({ length: 50 }, (_, i) => answer('her', 2, from + i * 4, may)).filter(({ still }) => still).length;
-        // (The light is not going to fail: nothing would come of it.)
-        expect(stills(0, false)).toBe(0);
-        expect(stills(1000, true)).toBe(2);
-        expect(stills(2000, true)).toBe(0);
-        answer.anew();
-        expect(stills(3000, true)).toBe(2);
-        // What it is owed is one of hers, and is the loud one for a while.
-        expect(V.OWN.her.close).toContain(answer.scream(5000));
-        expect(answer('her', 2, 5001, true).said).toEqual([]);
     });
 
     test('the fire is where it is from the visitor, however they are listening, and is only moved when it has moved', async () => {

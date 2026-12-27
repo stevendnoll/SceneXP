@@ -464,6 +464,43 @@ describe('what is drawn', () => {
         expect(first[0].wide).toBeGreaterThan(1.9);
     });
 
+    test('A LANTERN HANGS FROM ITS POST, and no part of one is in the air (Steve, 2026-12-27: "the rope/chain doesn\'t reach/touch the lantern ring, so it looks like the lanterns are just floating")', () => {
+        const scene = new THREE.Scene();
+        const { geometry } = viewIn(scene).lanterns.list[0].post;
+        const p = geometry.attributes.position.array;
+        const corner = (i) => [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]];
+        const near = 0.006;
+        const cell = (at) => at.map((v) => Math.round(v / near));
+        // What is made of triangles that share corners is one part.
+        const parent = Array.from({ length: p.length / 9 }, (_, i) => i);
+        const top = (i) => { while (parent[i] !== i) i = parent[i]; return i; };
+        const corners = new Map();
+        for (let i = 0; i < p.length / 3; i++) {
+            const key = corner(i).map((v) => v.toFixed(5)).join();
+            const one = Math.floor(i / 3);
+            if (corners.has(key)) parent[top(one)] = top(corners.get(key));
+            else corners.set(key, one);
+        }
+        expect(new Set(parent.map((_, i) => top(i))).size).toBeGreaterThan(8);
+        // And parts that come within a few millimeters of each other touch.
+        const space = new Map();
+        const all = [];
+        for (let t = 0; t < parent.length; t++) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) {
+            const [from, to] = [corner(t * 3 + a), corner(t * 3 + b)];
+            const steps = Math.max(1, Math.ceil(Math.hypot(...from.map((v, i) => to[i] - v)) / near));
+            for (let k = 0; k <= steps; k++) all.push([t, from.map((v, i) => v + (to[i] - v) * k / steps)]);
+        }
+        for (const [t, at] of all) {
+            const [x, y, z] = cell(at);
+            for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
+                const other = space.get([x + i, y + j, z + k].join());
+                if (other !== undefined) parent[top(t)] = top(other);
+            }
+            if (!space.has([x, y, z].join())) space.set([x, y, z].join(), t);
+        }
+        expect(new Set(parent.map((_, i) => top(i))).size).toBe(1);
+    });
+
     test('only the lantern to walk toward glows, and the two nearest lit ones have the light', () => {
         const view = viewIn(new THREE.Scene(), () => false);
         const walk = K.createWalk(woods, C, { from: 3 });

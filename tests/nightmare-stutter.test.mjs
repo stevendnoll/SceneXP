@@ -28,7 +28,7 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 function meet({ seed = 2, from = 1, how = 'glimpse', forward = 1, turn = 0, more = [], long = 9, each = () => {}, make = () => {}, stutter = true } = {}) {
     const trip = K.tripOf(seed * 37 + from);
     trip.legs[from] = { figures: [{ who: 'her', how, after: 0 }, ...more], shows: null };
-    const walk = K.createWalk(woods, C, { seed, from, trip, stutter });
+    const walk = K.createWalk(woods, C, { seed, from, trip, stutter, hand: false });
     make(walk);
     const { me, her } = walk;
     const got = { walk, events: [], looks: [], least: Infinity };
@@ -152,7 +152,7 @@ describe('what it is not', () => {
         const near = () => {
             const trip = K.tripOf(77);
             trip.legs[1] = { figures: [{ who: 'her', how: 'glimpse', after: 0 }, { who: 'smile', how: 'way', after: 0 }], shows: null };
-            const walk = K.createWalk(woods, C, { from: 1, trip });
+            const walk = K.createWalk(woods, C, { from: 1, trip, hand: false });
             const k = 1 - 15 / flat(walk.me, walk.goal);
             Object.assign(walk.me, { x: walk.me.x + (walk.goal.x - walk.me.x) * k, z: walk.me.z + (walk.goal.z - walk.me.z) * k });
             walk.legFrom = { x: walk.me.x, z: walk.me.z };
@@ -180,7 +180,7 @@ describe('what it is not', () => {
             const wrong = [
                 (one) => K.stand(one, one.figures.smile, { x: one.me.x + 9, z: one.me.z + 9 }, 'coming'),
                 (one) => { one.torch.on = false; }, (one) => { one.falter.left = 0.4; }, (one) => { one.me.pitch = -0.6; },
-                (one) => { one.goal = { x: one.me.x + 8, z: one.me.z }; }, (one) => { one.sky.calm = 2; }, (one) => { one.echo.left = 0.3; },
+                (one) => { one.goal = { x: one.me.x + 8, z: one.me.z }; }, (one) => { one.echo.left = 0.3; },
                 (one) => { one.ready = () => false; }, (one) => { one.stutter = { count: 0 }; }
             ];
             for (const spoil of wrong) {

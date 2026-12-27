@@ -173,7 +173,7 @@ function underLight(figure, lit, dt) {
 // ---- Wet hair ------------------------------------------------------------------------
 
 /** Whether the flashlight, kept on her, is going to go out. */
-export function isFailing(walk) {
+function isFailing(walk) {
     const { her, falter, W: { falter: Q } } = walk;
     return falter.left === 0 && gapOf(walk, her) <= Q.to && isHeld(walk);
 }

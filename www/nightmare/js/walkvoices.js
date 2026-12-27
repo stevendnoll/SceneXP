@@ -212,7 +212,9 @@ export const VOICES = Object.freeze({
         bus: 'world', ref: 1, wet: 0, gap: 0.05, vary: { pitch: 0.05, level: 0.1 },
         layers: [
             { noise: 'bandpass', hz: 3500, q: 5, gain: 0.034, attack: 0.0004, decay: 0.006 },
-            { noise: 'bandpass', hz: 1180, q: 9, gain: 0.02, attack: 0.0008, decay: 0.026 }
+            // (Just behind the click, and longer than it was: over a storm, a
+            // click by itself is only a drop of rain.)
+            { noise: 'bandpass', hz: 1180, q: 9, gain: 0.034, at: 0.004, attack: 0.0008, decay: 0.055 }
         ]
     },
     // TEETH, tapped together.
@@ -361,62 +363,38 @@ export function createPick(rng) {
 }
 
 /** How near is close, how near is the whole of its voice, and how long a
- *  loud one has to itself, and a quiet one. `hushes` is for hers: how many
- *  screams there are before the first of them, how many between one and the
- *  next, and how many there are in a walk. */
-export const ANSWER = Object.freeze({ close: 5, near: 3, loud: 2, quiet: 1.5, soon: 0.12, late: 1.6, hushes: { first: [4, 7], apart: [9, 14], most: 2 } });
+ *  loud one has to itself, and a quiet one. */
+export const ANSWER = Object.freeze({ close: 5, near: 3, loud: 2, quiet: 1.5, soon: 0.12, late: 1.6 });
 
 /**
- * WHAT A LIGHT IS ANSWERED WITH: `(who, gap, t, may)` in, and out `said`,
- * what is heard, each `{ voice, level, after }`, and `still`, whether instead
- * of that the whole of the woods stops. FOUND CLOSE, SHE SCREAMS. Once or
- * twice in a walk she does not, and then it is owed: whoever asked has her
- * `scream` when the light fails (walkplay.js), so it is only asked for (`may`)
- * when the light is going to. (Steve, 2026-12-25: "it doesn't feel as scary as
- * a few iterations ago". She had been silent three times in four, with
- * nothing after it. That was eight screams a minute made into two.)
+ * WHAT A LIGHT IS ANSWERED WITH: `(who, gap, t)` in, and out what is heard,
+ * each `{ voice, level, after }`. FOUND CLOSE, SHE SCREAMS, every time. (She
+ * was silent three times in four for one day, and then twice a walk, with every
+ * other sound stopped as well. Steve, 2026-12-25: "it doesn't feel as scary as a
+ * few iterations ago", and 2026-12-27: "Let's not have the game go silent".)
  * ONE LOUD ONE AT A TIME: a light waved over somebody is not a scream for
  * every time it crosses them. `spoke` is when each of them last made a sound,
  * for whoever else has them make one.
  */
-export function createAnswer(pick, spoke, rng = Math.random) {
-    const H = ANSWER.hushes;
-    const some = ([least, most]) => least + Math.min(most - least, Math.floor(rng() * (most - least + 1)));
+export function createAnswer(pick, spoke) {
     let cried = -Infinity;
-    let left = some(H.first);
-    let hushed = 0;
-    function answer(who, gap, t, may = false) {
+    function answer(who, gap, t) {
         const out = [];
         const close = gap < ANSWER.close && t - cried > ANSWER.loud;
-        if (close && who === 'her') {
-            if (may && left <= 0 && hushed < H.most) {
-                hushed += 1;
-                left = some(H.apart);
-                cried = t;
-                spoke[who] = t;
-                return { said: out, still: true };
-            }
-            left -= 1;
-        }
         if (close) {
             cried = t;
             out.push({ voice: pick(OWN[who].close), level: gap < ANSWER.near ? 1 : 0.6, after: 0 });
-        } else if (t - spoke[who] < ANSWER.quiet) return { said: out, still: false };
+        } else if (t - spoke[who] < ANSWER.quiet) return out;
         spoke[who] = t;
         // (A loud one is most of two seconds, and is let finish.)
         out.push({ voice: pick(OWN[who].found), level: 1, after: close ? ANSWER.late : ANSWER.soon });
-        return { said: out, still: false };
+        return out;
     }
-    /** The one that was owed, whichever it is. */
+    /** One of hers, for somewhere she is seen without being found. */
     answer.scream = (t) => {
         cried = t;
         spoke.her = t;
         return pick(OWN.her.close);
-    };
-    /** Another walk, from the beginning of it. */
-    answer.anew = () => {
-        hushed = 0;
-        left = some(H.first);
     };
     return answer;
 }

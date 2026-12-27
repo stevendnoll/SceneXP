@@ -587,6 +587,9 @@ async function drawWalk() {
         }
         Object.assign(walk.sky, sky, { flash: bolt }, typeof sky.wakes === 'function' ? { wakes: sky.wakes(walk) } : {});
         if (!tracks) walk.prints = null;
+        // (The mist has to be told of her hand, as it is on the page: until
+        // 2026-12-27 it was not, and was white under a hand that had shut.)
+        walk.torch.cover = cover;
         air.update(walk, { eye: { x: walk.me.x, y: R.seat.eyeHeight, z: walk.me.z } });
         fire.group.visible = house.update({ x: walk.me.x, y: R.seat.eyeHeight, z: walk.me.z }, { open: walk.door });
         const beam = torch ? walk.torch.share * (1 - cover) : 0;

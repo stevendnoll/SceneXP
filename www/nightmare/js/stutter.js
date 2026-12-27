@@ -46,7 +46,7 @@ export function beginStutter(walk, real) {
     const { me, torch, falter, goal, echo, stir, W } = walk;
     const Q = W.stutter;
     if (walk.stutter || stir.going || echo.left !== null || !torch.on || falter.left > 0 || Object.values(walk.figures).some(isThere) || !walk.ready('her')) return false;
-    if (Math.abs(me.pitch) > Q.level || flat(me, goal) < (real ? Q.room : Q.spare) || walk.sky.calm > 0) return false;
+    if (Math.abs(me.pitch) > Q.level || flat(me, goal) < (real ? Q.room : Q.spare)) return false;
     // (One way round or the other. With only one of them tried, it was a tree
     // that decided it for one walk in four.)
     const first = walk.random() < 0.5 ? -1 : 1;

@@ -124,7 +124,7 @@ export function glowOf(cover, H) {
 
 const RED = [1, 0.075, 0.02];
 /** The sheets of mist: how far off, in meters, and how thick. */
-const MIST = [[3.4, 0.05], [5.2, 0.07], [7.6, 0.09]];
+const MIST = [[3.4, 0.08], [5.2, 0.1], [7.6, 0.12]];
 
 /** A sheet of it, no wider than the beam: past that the night's own light
  *  finds it, and it is a pale disc in the air. */

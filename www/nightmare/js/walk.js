@@ -107,7 +107,7 @@ export function createWalk(woods, C, { seed = 1, W = WALK, from = 0, opening = f
         phase: 'walking', by: null, leg: from, time: 0, legTime: from ? 10 : 0, me, legFrom: { x: me.x, z: me.z },
         torch: { on: true, share: 1, sway: null, flick: 1, cover: 0 },
         lanterns, lantern: lanterns[from] || null, goal,
-        figures, her: figures.her, due: dueOn(trip, from, seed, W), heard: null,
+        figures, her: figures.her, due: dueOn(trip, from, seed, W, hand), heard: null,
         // (Going on from the fifth, they are out already, and stay out.)
         show: null, dark: from < lanterns.length ? null : { out: from }, falter: { left: 0, used: 0, flicks: 0, held: 0, next: null, warned: false }, watched: 0, events: [],
         // The opening, while there is one, and whether she is only here
@@ -276,7 +276,7 @@ function light(walk) {
     walk.legFrom = { x: walk.me.x, z: walk.me.z };
     walk.lantern = walk.lanterns[walk.leg] || null;
     walk.goal = walk.lantern || C.home;
-    walk.due = dueOn(trip, walk.leg, walk.seed, W);
+    walk.due = dueOn(trip, walk.leg, walk.seed, W, walk.handy);
     Object.assign(walk, { feint: null, tricky: true });
     walk.heard = null;
     walk.visit = false;
@@ -390,10 +390,15 @@ const SHOWS = {
             show.part = 2;
             walk.events.push({ type: 'gutter', x: show.by.x, z: show.by.z, who: null });
         } else if (show.part === 2 && show.by.dip === 0) {
-            if (!put(rounds(faced, [1.75, 2.1, 2.5]))) return true;
+            // (THEY HAVE WALKED ON, and there is nowhere nearer to put it: it
+            // goes with the flame. Until 2026-12-27 it was left standing there
+            // for the whole of the next stretch, and nothing that wants them
+            // alone, which is most of how she comes, could begin.)
+            const nearer = put(rounds(faced, [1.75, 2.1, 2.5]));
             show.met = 0;
             show.left = 1.5;
             show.part = 3;
+            if (!nearer) gutter(walk, smile);
         } else if (show.part === 3) {
             show.left -= dt;
             if (show.left <= 0) gutter(walk, smile);
@@ -467,13 +472,15 @@ function leave(walk, show, figure) {
 /** The ways she comes that are more than being put somewhere: whether it is
  *  still to come, what begins it, and whose numbers it goes by. Two of them
  *  are a breath and nobody at all, and her seen and no more than that: after
- *  those nobody comes (`nobody`). */
+ *  those nobody comes (`nobody`). `spare` is which of those numbers is the least
+ *  there is to be still to go. */
 const ENTRANCES = Object.freeze({
-    hand: { left: 'handy', begin: beginHand, by: 'hand' }, storm: { left: 'stormy', begin: beginStorm, by: 'storm' },
+    hand: { left: 'handy', begin: (walk) => beginHand(walk, true), by: 'hand', spare: 'spare' }, storm: { left: 'stormy', begin: beginStorm, by: 'storm', spare: 'room' },
     feint: { left: 'tricky', begin: (walk) => beginFeint(walk, true), by: 'feint' },
+    reach: { left: 'handy', begin: (walk) => beginHand(walk, false), by: 'hand', nobody: true, spare: 'visits' },
     sham: { left: 'tricky', begin: (walk) => beginFeint(walk, false), by: 'feint', nobody: true },
     stutter: { left: 'steady', begin: (walk) => beginStutter(walk, true), by: 'stutter' },
-    glimpse: { left: 'steady', begin: (walk) => beginStutter(walk, false), by: 'stutter', nobody: true, spare: true }
+    glimpse: { left: 'steady', begin: (walk) => beginStutter(walk, false), by: 'stutter', nobody: true, spare: 'spare' }
 });
 
 /** Whoever is due on this leg, once the visitor is far enough along it. */
@@ -508,7 +515,7 @@ function stepArrivals(walk) {
     const own = ENTRANCES[first.how];
     // (No room left for it and for whoever comes after: at once, or there
     // would be none for them either.)
-    const late = own && own.spare && left < W[own.by].spare;
+    const late = own && own.spare && left < W[own.by][own.spare];
     if (own && walk[own.left] && !late && gone < first.after + W[own.by].give) {
         walk.tryAt = 0;
         if (!own.begin(walk)) return;
@@ -594,9 +601,8 @@ export function lookAway(walk) {
  *   echo            one footstep too many, and `who` made it, or null
  *   hand, finger, covered   hers, over the flashlight, a finger at a time,
  *                   and the `relit` after it has `hand`
- *   gust, calm      the wind gets up (`alone` if nobody is about), and it all
- *                   stops dead, for her `breath` or not
- *   rain            it rains (`again`, or `heavy`)
+ *   gust            the wind gets up (`alone` if nobody is about)
+ *   rain            it rains, once it is to be said, and again when it is `heavy`
  *   fireout         the fire in the cabin goes out (homeward.js)
  *   snap, pace, dash, stood   when there is nothing else (stir.js)
  *   murmur          somebody laughing or whispering, by `name`, with nobody
@@ -660,7 +666,7 @@ export function stepWalk(walk, view, input, dt) {
         if (walk.phase === 'walking' && !lit && (her.mode === 'waiting' || her.mode === 'coming')) stepHer(walk, part);
         if (walk.phase === 'walking' && smile.mode === 'coming') stepSmile(walk, part);
         if (walk.phase === 'walking' && blind.mode === 'coming') stepBlind(walk, part);
-        if (walk.phase === 'walking' && !walk.show && !walk.last && !walk.hand && !walk.storm && !walk.feint && !walk.stutter && !walk.cross && !(walk.sky.falls === 'on' && walk.sky.heavy)) stepEcho(walk, Math.hypot(input.forward || 0, input.side || 0) > 0.1, part);
+        if (walk.phase === 'walking' && !walk.show && !walk.last && !walk.hand && !walk.storm && !walk.feint && !walk.stutter && !walk.cross && !walk.sky.heavy) stepEcho(walk, Math.hypot(input.forward || 0, input.side || 0) > 0.1, part);
         if (walk.phase === 'walking' && !walk.lantern && isHome(walk.me, walk.woods.cabin)) {
             walk.phase = 'home';
             comeHome(walk);
@@ -675,4 +681,18 @@ export function stepWalk(walk, view, input, dt) {
         stepSky(walk, input, part);
     }
     return walk.events;
+}
+
+/**
+ * AND THE STORM GOES ON WITHOUT THEM: a moment of the weather and of nothing
+ * else, once they have been caught or are home, while there is a card to read.
+ * (Steve, 2026-12-27: "let's just keep it rainy and windy throughout". Left as
+ * it stood, a gust that was blowing as they were caught blew until they had
+ * read it.)
+ */
+export function stepAfter(walk, dt) {
+    if (!(dt > 0)) return;
+    walk.events = [];
+    stepSky(walk, {}, dt);
+    walk.events = [];
 }

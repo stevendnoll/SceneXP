@@ -12,8 +12,8 @@
  *
  * And the light comes back, and she is behind them. FROM THERE SHE IS UNDER
  * HER OWN RULE: she comes in the dark, a light stops her, and she breathes
- * before she has them. The rain stops dead for that (walkweather.js), so it is
- * the first thing they have heard in twenty seconds.
+ * before she has them, louder than the rain (weathervoices.js `OVER`), which is the
+ * first thing they have heard over it in twenty seconds.
  *
  * SHE IS IN FRONT OF THEM AND NOT TO ONE SIDE because the picture on a phone
  * is hardly wider than the flashlight's beam. It is dark, and there is one
@@ -54,7 +54,7 @@ export function inFront(walk, ranges, { yaw = walk.me.yaw, asides = walk.W.storm
 export function beginStorm(walk) {
     const { sky, torch, falter, me, goal, W, figures: { blind, her } } = walk;
     const Q = W.storm;
-    if (walk.storm || sky.falls !== 'on' || sky.poured < Q.wet || walk.stir.going || !torch.on || falter.left > 0) return false;
+    if (walk.storm || !sky.falls || sky.poured < Q.wet || walk.stir.going || !torch.on || falter.left > 0) return false;
     if (isThere(her) || !walk.ready('her') || flat(me, goal) < Q.room) return false;
     if (isThere(blind) && (gapOf(walk, blind) < Q.clear || blind.mind === 'hunt')) return false;
     if (!inFront(walk, Q.far) || !inFront(walk, Q.near)) return false;

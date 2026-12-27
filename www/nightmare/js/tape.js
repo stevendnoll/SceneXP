@@ -36,7 +36,7 @@ const WORTH = Object.freeze({ run: 1.6, relit: 1.35, hand: 1.36, storm: 1.5, stu
 const FIGURE = ['who', 'mode', 'x', 'z', 'yaw', 'look', 'lit', 'heat', 'walked', 'steps', 'mind', 'stoop'];
 const LANTERN = ['lit', 'level', 'glow', 'progress'];
 /** The weather (walkweather.js), and which of it runs on between two looks. */
-const SKY = ['wind', 'gust', 'leaves', 'mist', 'cloud', 'rain', 'blown', 'clock', 'flash', 'bearing', 'wakes', 'sudden'];
+const SKY = ['wind', 'gust', 'leaves', 'mist', 'cloud', 'rain', 'blown', 'clock', 'flash', 'bearing', 'wakes'];
 const RUNS = ['wind', 'gust', 'leaves', 'mist', 'rain', 'blown', 'clock', 'flash'];
 /** Whoever is out in the fog (shapes.js). */
 const SHAPE = ['id', 'who', 'mode', 'x', 'z', 'yaw', 'walked', 'part'];
@@ -54,7 +54,7 @@ export function snapOf(walk, at, more = {}) {
         lanterns: walk.lanterns.map((one) => some(one, LANTERN)),
         shapes: { list: walk.shapes.list.map((one) => some(one, SHAPE)) },
         sky: some(walk.sky, SKY), prints: walk.prints,
-        zoom: 1, dread: 0, depth: 0, held: 0, ...more
+        zoom: 1, dread: 0, depth: 0, ...more
     };
 }
 

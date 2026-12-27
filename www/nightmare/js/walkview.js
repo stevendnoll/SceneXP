@@ -43,6 +43,10 @@ const CASTS = {
 const GLIMMER = { eyes: 0.3, teeth: 0.24 };
 /** How far up from its flame a lantern's glow ever goes, in meters. */
 const GLOW_TALL = 2.3;
+/** What a lantern hangs by, in meters: the arm its chain comes down `from`, the
+ *  radius of the `hook` at the end of that, and of the lantern's `ring`, which
+ *  is so far `over` the middle of it. */
+const HANGS = { from: 1.815, hook: 0.017, ring: 0.03, over: 0.215 };
 
 /** One of them, with nothing made of it yet. */
 function createFigure(who) {
@@ -109,13 +113,20 @@ function buildLanterns(W, count) {
     group.name = 'lanterns';
     const high = W.lantern.high;
     const at = (geometry, x, y, z) => geometry.translate(x, y, z);
+    // (The bottom of the hook is on the inside of the top of the ring.)
+    const hook = high + HANGS.over + HANGS.ring - 0.009 + HANGS.hook * 2;
     // The post stands to one side, and the lantern hangs from its arm.
     const iron = [
         at(new THREE.CylinderGeometry(0.016, 0.022, 1.86, 7), 0.2, 0.93, 0),
         at(new THREE.BoxGeometry(0.24, 0.018, 0.018), 0.09, 1.82, 0),
-        at(new THREE.CylinderGeometry(0.004, 0.004, 0.2, 5), 0, 1.72, 0),
+        // THE CHAIN COMES ALL THE WAY DOWN, and the hook on the end of it is
+        // through the lantern's own ring. (Steve, 2026-12-27: it "doesn't
+        // reach/touch the lantern ring, so it looks like the lanterns are just
+        // floating in the air". It ended five centimeters over it.)
+        at(new THREE.CylinderGeometry(0.004, 0.004, HANGS.from - hook, 5), 0, (HANGS.from + hook) / 2, 0),
+        at(new THREE.TorusGeometry(HANGS.hook, 0.004, 4, 9).rotateY(Math.PI / 2), 0, hook - HANGS.hook, 0),
         at(new THREE.ConeGeometry(0.088, 0.075, 8), 0, high + 0.155, 0),
-        at(new THREE.TorusGeometry(0.03, 0.005, 5, 12), 0, high + 0.215, 0),
+        at(new THREE.TorusGeometry(HANGS.ring, 0.005, 5, 12), 0, high + HANGS.over, 0),
         at(new THREE.CylinderGeometry(0.075, 0.082, 0.045, 8), 0, high - 0.135, 0)
     ];
     for (let i = 0; i < 4; i++) {
@@ -341,9 +352,8 @@ export function createWalkView(scene, { mobile = false, W = WALK, Kind } = {}) {
         return L.lit ? L.level * flicker : 0.7 * flare * flicker;
     }
 
-    /** (`eye` is where it is seen from, when that is not the visitor, and
-     *  `drift` how long the dust has had to fall, which is sometimes less.) */
-    function show(walk, t, { still = false, eye = walk.me, drift = t } = {}) {
+    /** (`eye` is where it is seen from, when that is not the visitor.) */
+    function show(walk, t, { still = false, eye = walk.me } = {}) {
         for (const figure of Object.values(figures)) showFigure(figure, walk, walk.figures[figure.who], still, eye, t);
         shapes.group.visible = true;
         shapes.show(walk, t, { still, eye });
@@ -353,7 +363,7 @@ export function createWalkView(scene, { mobile = false, W = WALK, Kind } = {}) {
             const level = showLantern(lanterns.list[i], L, eye, t, still, alone);
             if (level > 0) lamps.push({ x: L.x, y: W.lantern.high, z: L.z, intensity: lanternIntensity(walk.C, W) * level, off: Math.hypot(L.x - eye.x, L.z - eye.z) });
         });
-        dust.update(walk, drift, still);
+        dust.update(walk, t, still);
         // (There are two lamps to go round, and the nearest want them.)
         return lamps.sort((a, b) => a.off - b.off).slice(0, walk.C.brand.most);
     }

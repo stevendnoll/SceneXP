@@ -50,7 +50,7 @@ const spread = (walk, [low, high]) => low + (high - low) * walk.random();
 export const stirOf = () => ({ quiet: 0, wait: 4, last: null, dashed: false, going: null, count: 0, stood: 0, asked: null, hushed: 4, until: 0, pick: null });
 
 /** What there is no need to add to. */
-const SOMETHING = new Set(['found', 'breath', 'heard', 'listen', 'stroke', 'calm', 'echo', 'hand', 'falter', 'seen', 'lit', 'gutter', 'fled', 'snap', 'pace', 'dash', 'murmur', 'blinked']);
+const SOMETHING = new Set(['found', 'breath', 'heard', 'listen', 'stroke', 'echo', 'hand', 'falter', 'seen', 'lit', 'gutter', 'fled', 'snap', 'pace', 'dash', 'murmur', 'blinked']);
 
 /** Whether anybody's steps are to be listened for. */
 function isAlone(walk) {
@@ -139,10 +139,9 @@ const KINDS = {
     },
     murmur: {
         begin(walk, half) {
-            const { me, stir, sky, figures: { smile, blind }, W: { stir: Q } } = walk;
-            // (Nobody in the picture, and not the one that has to be listened to.
-            // Nor while everything has stopped: that is a quiet to be heard.)
-            if (stir.hushed > 0 || sky.calm > 0 || !isAlone(walk) || isThere(blind)) return false;
+            const { me, stir, figures: { smile, blind }, W: { stir: Q } } = walk;
+            // (Nobody in the picture, and not the one that has to be listened to.)
+            if (stir.hushed > 0 || !isAlone(walk) || isThere(blind)) return false;
             const its = isThere(smile);
             if (its && (smile.lit || asideOf(walk, smile) < half)) return false;
             // (Nor over the first breath of whoever is about to come.)

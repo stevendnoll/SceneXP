@@ -6,7 +6,7 @@
  * She breathes behind somebody and they turn round, and that has always been
  * the end of it: the one warning there is, and it was never once wrong. A
  * warning that is never wrong is a comfort. So now and then the breath is
- * behind them, the rain stops dead for it as it does for hers, they turn, and
+ * behind them, as loud and as near as hers is, they turn, and
  * THERE IS NOBODY. And when they turn back she is standing in front of them.
  * Or she is not, which there is no telling (`sham`).
  *
@@ -44,7 +44,7 @@ export function beginFeint(walk, real) {
     const { me, torch, falter, goal, echo, stir, W } = walk;
     const Q = W.feint;
     if (walk.feint || stir.going || echo.left !== null || !torch.on || falter.left > 0 || Object.values(walk.figures).some(isThere) || !walk.ready('her')) return false;
-    if (me.pace < Q.pace || flat(me, goal) < Q.room || walk.sky.calm > 0) return false;
+    if (me.pace < Q.pace || flat(me, goal) < Q.room) return false;
     if (asideOf(walk, goal) > Q.on || (real && !ahead(walk))) return false;
     const at = roomAt(walk, me.yaw + Math.PI, rounds([0, 0.25, -0.25, 0.5, -0.5], Q.behind));
     if (!at) return false;

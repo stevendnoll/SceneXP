@@ -10,22 +10,24 @@
  * thing of its own until then, and the first had none.) The third lantern
  * brings lightning, and the fourth a downpour.
  *
- * NONE OF IT IS ONLY WEATHER, because weather by itself frightens nobody, and
- * nobody hears a rain that does not change:
+ * IT NEVER STOPS, FOR ANYBODY. (Steve, 2026-12-27: "Let's not have the rain
+ * stop, let's just keep the storm going", and "Let's not have the game go
+ * silent, let's just keep it rainy and windy throughout." For two days all of it
+ * stopped dead whenever something was close, and for her breath, and once in a
+ * while so did every other sound there was.) It goes on past the fifth lantern
+ * and in the cabin, and after they have been caught (`stepAfter`, walk.js).
  *
- *   IT ALL STOPS DEAD WHEN SOMETHING IS CLOSE (`calm`), rain and wind, and
- *   never otherwise. It gets worse first, as that comes, so that there is
- *   something to stop. So WHAT THERE IS TO BE AFRAID OF IS QUIET, and the
- *   rain coming back is being let go of.
- *   HER BREATH IS NEVER UNDER IT. It is the one warning she gives.
- *   IN THE DOWNPOUR IT STOPS FOR NOTHING ELSE, and it covers her steps.
+ * AND STILL NONE OF IT IS ONLY WEATHER, because weather by itself frightens
+ * nobody, and nobody hears a rain that does not change:
+ *
+ *   A GUST GETS UP AS SOMETHING COMES NEAR (`comes`), and the rain with it.
+ *   HER BREATH IS LOUDER THE HARDER IT RAINS (weathervoices.js `OVER`). It is the
+ *   one warning she gives.
+ *   THE DOWNPOUR COVERS HER STEPS.
  *   THE MIST IS PARTED BY WHATEVER WALKS IN IT, and stays so for a while.
- *   A FLASH IS LIGHT, so she does not move in one (walk.js).
- *   AND ON THE WAY HOME IT STOPS FOR NOBODY (`through`). It was over at the
- *   fifth lantern, for a day. (Steve, 2026-12-26: "Let's have the storm keep
- *   going until the very end.") So her breath is louder there (walkplay.js),
- *   and there is no lightning once the cabin's door is on its way shut, for
- *   what is in there with them to be heard.
+ *   A FLASH IS LIGHT, so she does not move in one (walk.js). And there is no
+ *   lightning once the cabin's door is on its way shut, for what is in there
+ *   with them to be heard.
  *
  * THERE IS NO GRAY IN IT. The mist and the rain are only ever as bright as the
  * light on them, so what was black is black, and she is as plain at ten
@@ -53,13 +55,12 @@ export function skyOf(leg, W, seed = 1) {
     const { wind, leaves, mist, cloud } = L;
     const rng = seeded(seed * 31 + leg * 7 + 5077);
     return {
-        rng, base: wind, wind, gust: 0, leaves, mist, cloud, rain: L.rain * W.sky.rain.swell[0], blown: 0, clock: 0,
-        gusts: { next: nextGust(1, rng, W.sky.gusts) },
-        // (`air` is how much of the wind is left, and `calm` how long it is
-        // to be gone.)
-        air: 1, calm: 0, calmAt: 0, sudden: 0,
-        // (`falls` is 'on', or 'held' while it is calm.)
-        falls: 'none', pour: L.rain, wet: 1, heavy: false, poured: 0,
+        rng, wind, gust: 0, leaves, mist, cloud, rain: L.rain * W.sky.rain.swell[0], blown: 0, clock: 0,
+        // (`comesAt` is when one may get up for somebody again.)
+        gusts: { next: nextGust(1, rng, W.sky.gusts) }, comesAt: 0,
+        // (`falls` is whether it has been said that it rains, and `poured` how
+        // long it has come down as hard as it can.)
+        falls: false, pour: L.rain, heavy: false, poured: 0,
         flash: 0, bearing: 0, strikeAt: null, struck: 0, governor: createGovernor(),
         wakes: []
     };
@@ -79,73 +80,40 @@ export function closing(walk) {
     return least;
 }
 
-/** Everything stops, all at once, for as long as something is there. */
-function stopDead(walk, breath) {
-    const { sky, W: { sky: { calm: Q } } } = walk;
-    sky.calm = Q.lasts;
-    sky.sudden = Q.sudden;
-    sky.wet = 0;
-    if (breath) sky.air = 0;
-    if (sky.falls === 'on') sky.falls = 'held';
-    walk.events.push({ type: 'calm', breath });
-}
-
-/** The wind: its gusts, and the times it stops. */
+/** The wind, and its gusts: some of them for nothing, and one for whoever is
+ *  coming. */
 function stepWind(walk, L, dt) {
     const { sky, W: { sky: S } } = walk;
-    const Q = S.calm;
+    const Q = S.comes;
     const { clock } = sky;
-    if (L.through) sky.calm = 0;
     const near = closing(walk);
-    const ready = sky.calm === 0 && clock >= sky.calmAt && !L.pours && !walk.show;
-    const breath = !L.through && walk.events.some((event) => event.type === 'breath' && event.who === 'her');
-    // IT GETS UP FIRST, or there would be nothing to hear stop.
-    if (ready && near < Q.rises && near > Q.near && gustShare(sky.gusts.next, clock) === 0) {
-        sky.gusts.next = { at: clock, peak: 1, rise: Q.rise, hold: Q.holds, fall: 1.5, ends: clock + Q.rise + Q.holds + 1.5 };
-    }
-    if (sky.calm === 0 && (breath || (ready && near <= Q.near))) stopDead(walk, breath);
-    else if (sky.calm > 0) {
-        sky.calm = Math.max(0, sky.calm - dt);
-        // (Found, or gone: and not back at once, or it was never still.
-        // In the opening there is only the one of them.)
-        if (near > Q.near * 1.3 && sky.calm < Q.lasts - Q.least) sky.calm = 0;
-        if (breath) sky.calm = Q.lasts;
-        // (Nor while there is a breath they have still to look for.)
-        if (walk.opening || walk.feint) sky.calm = Math.max(sky.calm, 0.6);
-        if (sky.calm === 0) {
-            sky.calmAt = clock + Q.again;
-            sky.gusts.next = nextGust(clock + 1, sky.rng, S.gusts);
-        }
+    // (Not in the downpour, which has no more to give, nor over what a lantern
+    // is showing them.)
+    if (clock >= sky.comesAt && !L.pours && !walk.show && near < Q.from && near > Q.to && gustShare(sky.gusts.next, clock) === 0) {
+        sky.gusts.next = { at: clock, peak: 1, rise: Q.rise, hold: Q.holds, fall: Q.falls, ends: clock + Q.rise + Q.holds + Q.falls };
+        sky.comesAt = clock + Q.again;
     }
     while (clock >= sky.gusts.next.ends) sky.gusts.next = nextGust(sky.gusts.next.ends, sky.rng, S.gusts);
     const { at } = sky.gusts.next;
-    if (sky.calm === 0 && clock >= at && clock - dt < at) walk.events.push({ type: 'gust', alone: near === Infinity && !walk.last });
-    sky.gust = gustShare(sky.gusts.next, clock) * sky.air;
-    sky.air = sky.calm > 0 ? toward(sky.air, 0, Q.dies, dt) : toward(sky.air, 1, Q.back, dt);
-    if (sky.air < 0.004) sky.air = 0;
-    sky.wind = sky.base * sky.air;
+    if (clock >= at && clock - dt < at) walk.events.push({ type: 'gust', alone: near === Infinity && !walk.last });
+    sky.gust = gustShare(sky.gusts.next, clock);
 }
 
-/** The rain: heavier with every lantern, and with every gust, and not there at
- *  all while it is calm. `pour` is how hard it would be raining, and `wet` how
- *  much of that has come back. */
+/** The rain: heavier with every lantern, and with every gust. `pour` is how
+ *  hard it would be raining with neither. */
 function stepRain(walk, L, dt) {
     const { sky, W: { sky: { rain: R } } } = walk;
     sky.pour = toward(sky.pour, L.rain, R.ease, dt);
-    if (sky.calm === 0) {
-        sky.wet = Math.min(1, sky.wet + dt / R.rise);
-        if (sky.falls !== 'on' && !walk.opening) {
-            walk.events.push({ type: 'rain', again: sky.falls === 'held', heavy: Boolean(L.pours) });
-            sky.falls = 'on';
-            sky.heavy = Boolean(L.pours);
-        } else if (L.pours && !sky.heavy && sky.pour > R.heavy) {
-            sky.heavy = true;
-            walk.events.push({ type: 'rain', again: false, heavy: true });
-        }
+    if (!sky.falls && !walk.opening) {
+        sky.falls = true;
+        sky.heavy = Boolean(L.pours);
+        walk.events.push({ type: 'rain', heavy: sky.heavy });
+    } else if (sky.falls && L.pours && !sky.heavy && sky.pour > R.heavy) {
+        sky.heavy = true;
+        walk.events.push({ type: 'rain', heavy: true });
     }
-    // (How long it has come down like that.)
-    if (L.pours && sky.calm === 0 && sky.pour > R.heavy) sky.poured += dt;
-    sky.rain = Math.min(1, sky.pour * sky.wet * (R.swell[0] + R.swell[1] * sky.gust));
+    if (L.pours && sky.pour > R.heavy) sky.poured += dt;
+    sky.rain = Math.min(1, sky.pour * (R.swell[0] + R.swell[1] * sky.gust));
 }
 
 /** Whether somebody is out there to be seen by a flash: in the picture, with
@@ -182,8 +150,9 @@ function stepStrokes(walk, L, half) {
     // (On the run it falls where it is told to, homeward.js.)
     const run = walk.last && walk.last.part === 'run' && walk.phase !== 'home';
     const busy = run || walk.show || walk.hand || walk.storm || walk.feint || walk.stutter || walk.stir.going || walk.due.some((one) => one.how === 'storm');
-    // (Nor once the door is on its way shut: it is quiet in there, for a reason.)
-    if (!L.strokes || busy || (walk.end && walk.door < 1)) {
+    // (Nor once the door is on its way shut, for a reason, nor over the card of
+    // somebody who has been caught.)
+    if (!L.strokes || busy || walk.phase === 'caught' || (walk.end && walk.door < 1)) {
         sky.strikeAt = null;
         return;
     }
@@ -208,20 +177,17 @@ function stepWakes(walk) {
 
 /**
  * A moment of weather, `dt` seconds on. `flash` is how bright the lightning is
- * as it is drawn, `half` how far to each side the picture goes, and `held`
- * how far everything out there has stopped (walkplay.js), leaves and all.
+ * as it is drawn, and `half` how far to each side the picture goes.
  */
-export function stepSky(walk, { flash = 0, half = 0.6, held = 0 } = {}, dt) {
+export function stepSky(walk, { flash = 0, half = 0.6 } = {}, dt) {
     const { sky, W: { sky: S } } = walk;
     const L = S.legs[walk.leg];
-    const on = dt * (1 - held);
-    sky.clock += on;
+    sky.clock += dt;
     sky.flash = flash;
-    sky.sudden = Math.max(0, sky.sudden - dt);
-    for (const [key, wanted] of [['base', L.wind], ['leaves', L.leaves], ['mist', L.mist], ['cloud', L.cloud]]) sky[key] = toward(sky[key], wanted, S.ease, on);
-    stepWind(walk, L, on);
-    stepRain(walk, L, on);
+    for (const key of ['wind', 'leaves', 'mist', 'cloud']) sky[key] = toward(sky[key], L[key], S.ease, dt);
+    stepWind(walk, L, dt);
+    stepRain(walk, L, dt);
     stepStrokes(walk, L, half);
     stepWakes(walk);
-    sky.blown += sky.gust * on * S.speed;
+    sky.blown += sky.gust * dt * S.speed;
 }

@@ -8,7 +8,9 @@
  *          there is nobody. Now and then there is, and the step is the same.
  *   hand   HER HAND OVER THE FLASHLIGHT, once a walk. It does not go out.
  *          Fingers close over it from behind, one at a time, and what they
- *          throw on the trees is as tall as the trees are.
+ *          throw on the trees is as tall as the trees are. ON EVERY WALK
+ *          (trip.js; Steve, 2026-12-27: "Let's put it back"), and where it is on
+ *          a stretch that is not hers she is only visiting.
  *
  * Steve asked what else could make it scarier, 2026-12-25, and said yes to
  * both. They are for what the walk was short of: the quiet stretches, where
@@ -37,7 +39,7 @@ const inDark = (walk, at) => !lightsOf(walk, walk.W.her.clear).some((light) => f
  *  visiting (walkers.js `giveOut`). Her hand is still to come either way, and
  *  so is a breath that is nobody's. */
 export function early(walk) {
-    const mine = walk.due.findIndex((one) => one.who === 'her' && !['hand', 'sham', 'glimpse'].includes(one.how));
+    const mine = walk.due.findIndex((one) => one.who === 'her' && !['hand', 'reach', 'sham', 'glimpse'].includes(one.how));
     walk.visit = walk.visit || (mine < 0 && !isThere(walk.her));
     if (mine >= 0) walk.due.splice(mine, 1);
 }
@@ -113,7 +115,7 @@ function atBack(walk) {
  * the nearest thing in front of them for a shadow to be seen on something.
  * Returns whether it has.
  */
-export function beginHand(walk) {
+export function beginHand(walk, real = true) {
     const { me, her, torch, falter, W } = walk;
     const H = W.hand;
     if (walk.hand || !torch.on || falter.left > 0 || isThere(her) || others(walk).length || !walk.ready('her')) return false;
@@ -122,6 +124,9 @@ export function beginHand(walk) {
     atBack(walk);
     her.walked = 0;
     walk.hand = { time: 0, k: 0, fingers: 0, yaw: me.yaw };
+    // (Not her stretch: she is gone with the light the first time it fails on
+    // her, and whoever's it is waits until then.)
+    if (!real) walk.visit = walk.tail = true;
     walk.events.push({ type: 'hand', who: 'her', x: her.x, z: her.z, gap: gapOf(walk) });
     return true;
 }
@@ -133,6 +138,7 @@ function letGo(walk) {
     const at = roomAt(walk, me.yaw + Math.PI, rounds([0, 0.2, -0.2, 0.45, -0.45, 0.75, -0.75], W.hand.behind));
     if (!at || !inDark(walk, at)) {
         Object.assign(her, figureOf('her'));
+        walk.visit = false;
         return;
     }
     stand(walk, her, at, 'coming');
