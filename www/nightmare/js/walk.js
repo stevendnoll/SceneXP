@@ -44,7 +44,7 @@
 
 import { seeded, pointAt, standable, blocked, sightAt, bearingOf } from './woods.min.js';
 import { isHome, wallAt } from './cabin.min.js';
-import { WALK, DEG, clamp, flat, moved, isLit, lightsOf, asideOf, lanternSpots } from './walkground.min.js';
+import { WALK, DEG, clamp, flat, moved, wayRound, isLit, lightsOf, asideOf, lanternSpots } from './walkground.min.js';
 import { figureOf, isThere, gapOf, face, stand, putOut, stepHer, stepSmile, stepBlind } from './walkers.min.js';
 import { openingSpot, openOn, stepOpening, isTitle } from './opening.min.js';
 import { beginLast, stepLast, isRun, comeHome, stepEnd, roomAt } from './homeward.min.js';
@@ -422,7 +422,9 @@ const SHOWS = {
         }
         if (show.part === 1) {
             blind.lit = true;
-            const way = blind.yaw;
+            // (Round a tree, and on across.)
+            const { way, side } = wayRound(blind, blind.yaw, { body: W.blind.body, woods: walk.woods, solids: walk.solids, side: blind.side });
+            blind.side = side;
             const before = { x: blind.x, z: blind.z };
             const at = moved(blind, Math.sin(way) * 0.8 * dt, -Math.cos(way) * 0.8 * dt, W.blind.body, walk.woods, walk.solids);
             Object.assign(blind, { x: at.x, z: at.z });

@@ -237,7 +237,9 @@ export const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
  *            after.
  *            WHOEVER STANDS STILL FOR IT IS RID OF IT, FOR A WHILE: having
  *            heard nothing it hurries on to where they were going, `off` so
- *            many meters and `aside` of the way, and for `sure`
+ *            many meters and `aside` of the way, round them by `room` (less
+ *            of it where a tree leaves it less). As near as `beside` to a
+ *            place it cannot stand in, it is there. And for `sure`
  *            seconds hears only what is inside `under`. The first of those is
  *            for one that has got `wakes` away, and the second for one that
  *            has not: IT IS NEVER WOKEN BESIDE THEM, and what comes back has
@@ -406,7 +408,7 @@ export const WALK = Object.freeze({
     blind: {
         wide: [9 * DEG, 30 * DEG], out: [12.6, 14.5],
         hears: 10, fresh: 0.95, turns: [0.8, 0.35], over: 0.4, lead: [0.6, 5], pace: [1.6, 4.4], step: 0.8, body: 0.24, stoops: [4.4, 2], bends: 1.9, leans: 0.82,
-        stop: 1.4, touch: 1, listens: [2, 2.8], aside: [15 * DEG, 30 * DEG], off: [15, 18], sure: [1.8, 9], under: 1, wakes: 6, warn: 1.8
+        stop: 1.4, touch: 1, listens: [2, 2.8], aside: [15 * DEG, 30 * DEG], off: [15, 18], room: [1.25, 0.9, 0.6], beside: 1.1, sure: [1.8, 9], under: 1, wakes: 6, warn: 1.8
     },
     sky: {
         legs: [
@@ -532,6 +534,49 @@ export function pushOut(at, body, woods, solids) {
 /** A step from one place toward another: round the trunks and along the
  *  walls, and not into them. */
 export const moved = (from, dx, dz, body, woods, solids) => pushOut({ x: from.x + dx, z: from.z + dz }, body, woods, solids);
+
+/** How far ahead somebody looks for what is in the way, in meters, how finely
+ *  they look to either side, and how much sooner they go on round the side they
+ *  have begun on than turn back for the other. They look as far round as the
+ *  first of `most` for any way at all before they think of going back. */
+const LOOKS = Object.freeze({ ahead: 1.5, every: 0.25, turn: 7.5 * DEG, most: [97.5 * DEG, 165 * DEG], loyal: 100 * DEG });
+
+/**
+ * THE WAY ROUND: which way to go, to get along in the direction `way`, for a
+ * body at `from` with a tree in front of it. `{ way, side }`: the nearest clear
+ * way there is to the one wanted, and which side of it that is (0 when nothing
+ * is in the way, and then `way` is what was asked for).
+ *
+ * `side` is the side it was going round before, and `off` how far there is to
+ * go. `shy` is somebody to be kept clear of, `{ x, z }`, by the first of `room`
+ * that leaves a way through. Nobody already nearer than that is gone nearer to.
+ */
+export function wayRound(from, way, { off = Infinity, body, woods, solids, side = 0, shy = null, room = [0] }) {
+    const ahead = Math.min(LOOKS.ahead, off);
+    const near = { trunks: woods.trunks.filter((one) => Math.hypot(one.x - from.x, one.z - from.z) < one.radius + body + ahead), cabin: woods.cabin };
+    const turns = [{ by: 0, cost: 0 }];
+    for (let by = LOOKS.turn; by <= LOOKS.most[1]; by += LOOKS.turn) {
+        for (const to of [1, -1]) turns.push({ by: by * to, cost: by + (side !== 0 && to !== side ? LOOKS.loyal : 0) });
+    }
+    turns.sort((a, b) => a.cost - b.cost);
+    const now = shy ? Math.hypot(shy.x - from.x, shy.z - from.z) : 0;
+    const isClear = (by, wide) => {
+        const [sx, sz] = [Math.sin(way + by), -Math.cos(way + by)];
+        for (let k = 1; k <= Math.ceil(ahead / LOOKS.every); k++) {
+            const far = Math.min(ahead, k * LOOKS.every);
+            const at = { x: from.x + sx * far, z: from.z + sz * far };
+            if (shy && Math.hypot(at.x - shy.x, at.z - shy.z) < Math.min(wide, now) - 0.01) return false;
+            const out = pushOut({ ...at }, body, near, solids);
+            if (Math.hypot(out.x - at.x, out.z - at.z) > 0.02) return false;
+        }
+        return true;
+    };
+    for (const most of LOOKS.most) for (const wide of room) {
+        const found = turns.find(({ by }) => Math.abs(by) <= most && isClear(by, wide));
+        if (found) return { way: way + found.by, side: Math.sign(found.by) };
+    }
+    return { way, side };
+}
 
 // ---- The light out there -------------------------------------------------------------
 
