@@ -39,6 +39,7 @@ import { createCabinView } from './cabinview.min.js';
 import { createEmberView } from './emberview.min.js';
 import { createLook } from './look.min.js';
 import { installWalk, walkRules } from './walkplay.min.js';
+import { createMaker } from './walkmaker.min.js';
 import { isQaHost, qaOptions, NO_QA, fpsOf, statsLines } from './qa.min.js';
 import { createStormView } from './stormview.min.js';
 import { createAudio } from './audio.min.js';
@@ -55,6 +56,8 @@ const state = {
     // What is kept between visits (store.js).
     settings: null,
     mobile: false,
+    // How long the page took to be ready, in seconds, for `?stats`.
+    loaded: 0,
     still: false,
     shadows: true,
     seconds: 0,
@@ -76,6 +79,8 @@ let board = null;
 let audio = null;
 let checkTimer = null;
 let last = 0;
+// Whether the canvas is another shape on the page than it was.
+let reshaped = false;
 let cleanupController = null;
 
 /**
@@ -312,19 +317,27 @@ function installBrightness(signal) {
 /** One frame, `delta` seconds on. */
 export function frame(delta) {
     state.seconds += delta;
+    const began = stats ? performance.now() : 0;
     if (walk) walk.frame(delta);
     else if (board) board.frame(delta);
-    if (stats) updateStats(delta);
+    if (stats) updateStats(delta, performance.now() - began);
 }
 
 function animate() {
     const now = performance.now();
     const delta = Math.min(0.1, Math.max(0, (now - last) / 1000));
     last = now;
+    if (reshaped) {
+        reshaped = false;
+        stage.refit();
+    }
     frame(delta);
 }
 
 // ---- The readout (`?stats`, local addresses only) -----------------------------
+
+/** A frame longer than this is one that somebody would notice, in seconds. */
+const SLOW = 1 / 25;
 
 function installStats() {
     const node = document.createElement('pre');
@@ -337,29 +350,44 @@ function installStats() {
         pointerEvents: 'none', whiteSpace: 'pre'
     });
     document.body.appendChild(node);
-    stats = { node, frames: 0, seconds: 0, worst: 0, lines: [] };
+    stats = { node, frames: 0, seconds: 0, worst: 0, work: 0, lines: [], drawn: stage.drawn(), all: { frames: 0, seconds: 0, slow: 0, worst: 0, scale: 1 } };
 }
 
-function updateStats(delta) {
-    stats.frames += 1;
-    stats.seconds += Math.max(0, delta);
-    stats.worst = Math.max(stats.worst, delta);
+/** `work` is how long the page's own part of the frame took, in milliseconds. */
+function updateStats(delta, work) {
+    // (A frame that was not drawn is no reading: there was a card over it.)
+    const drawn = stage.drawn();
+    if (drawn === stats.drawn) return;
+    stats.drawn = drawn;
+    const { all } = stats;
+    stats.work = Math.max(stats.work, work);
+    for (const one of [stats, all]) {
+        one.frames += 1;
+        one.seconds += Math.max(0, delta);
+        one.worst = Math.max(one.worst, delta);
+    }
+    if (delta > SLOW) all.slow += 1;
+    all.scale = Math.min(all.scale, stage.resolution.readout().scale);
     if (stats.seconds < 0.5) return;
+    const [width, height] = stage.size();
     stats.lines = statsLines({
         fps: fpsOf(stats.frames, stats.seconds),
         worstMs: stats.worst * 1000,
         readout: stage.resolution.readout(),
         calls: Number(stage.renderer.info.render.calls) || 0,
         triangles: Number(stage.renderer.info.render.triangles) || 0,
-        width: window.innerWidth,
-        height: window.innerHeight,
+        width,
+        height,
         shadows: state.shadows,
-        mobile: state.mobile
+        mobile: state.mobile,
+        workMs: stats.work,
+        all: { ...all, loaded: state.loaded }
     });
     stats.node.textContent = stats.lines.join('\n');
     stats.frames = 0;
     stats.seconds = 0;
     stats.worst = 0;
+    stats.work = 0;
 }
 
 // ---- Init -------------------------------------------------------------------
@@ -392,6 +420,10 @@ async function init() {
         volume: CONFIG.settings.volume
     });
     state.settings = store.settings();
+
+    // BEGUN FIRST OF ALL, in a worker: she is what the page will be waiting
+    // for, and the woods can be planted meanwhile.
+    const maker = qa.board ? null : createMaker({ mobile: state.mobile });
 
     updateLoadingStatus('Finding a clearing…', 20);
     stage = createStage(el.canvas, rules, { mobile: state.mobile, shadows: state.shadows });
@@ -444,6 +476,15 @@ async function init() {
     installCardFocusTrap({ signal });
     installCardScrollReset({ signal });
     window.addEventListener('resize', () => stage.resize(), { signal });
+    // (A PHONE THAT IS TURNED OVER SAYS SO BEFORE IT HAS DONE IT, in some
+    // browsers, and an address bar comes and goes without a word. So the canvas
+    // is watched too. It is fitted on the next frame: to be sized is to be wiped,
+    // and by now this one has been drawn.)
+    if (typeof ResizeObserver === 'function') {
+        const watcher = new ResizeObserver(() => { reshaped = true; });
+        watcher.observe(el.canvas);
+        signal.addEventListener('abort', () => watcher.disconnect());
+    }
     installBrightness(signal);
     installSettings(signal);
     document.addEventListener('keydown', (event) => {
@@ -457,18 +498,27 @@ async function init() {
     } else {
         walk = installWalk({
             doc: document, stage, woods, woodsView, fireView, emberView, cabinView, storm, audio, hud, look, rules, el,
-            settings: () => state.settings, mobile: state.mobile, still: state.still, seed, lit: qa.lanterns, opening: qa.opening, trip: qa.trip, signal,
+            settings: () => state.settings, mobile: state.mobile, still: state.still, seed, lit: qa.lanterns, opening: qa.opening, trip: qa.trip, signal, maker,
             side: (name) => openSide(name === 'help' ? 'walk-help' : name), home: CONFIG.site.home.path
         });
-        await walk.warm();
     }
-    // One frame's worth of everything in place, so the shaders warmed below
-    // are the ones the walk draws and the first of them has no hitch in it.
-    frame(0);
     updateLoadingStatus('Almost there…', 85);
-    await warmShaders(stage.renderer, [{ scene: stage.scene, camera: stage.camera }]);
+    // THE SHADERS BEFORE ANYTHING IS DRAWN WITH THEM, and while she is still being
+    // made. They were asked for after a first frame had been drawn, which had
+    // made every one of them already, one at a time, with the page stopped.
+    const all = [{ scene: stage.scene, camera: stage.camera }];
+    await warmShaders(stage.renderer, all);
+    if (walk) {
+        await walk.met();
+        // (What she is made of is in the woods only now that she is.)
+        await warmShaders(stage.renderer, all);
+        walk.warm();
+    }
+    // And one frame of it as it begins.
+    frame(0);
 
     updateLoadingStatus('Ready', 100);
+    state.loaded = performance.now() / 1000;
     const loading = document.getElementById('loading-screen');
     if (loading) loading.classList.add('hidden');
 

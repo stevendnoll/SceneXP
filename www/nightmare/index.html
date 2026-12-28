@@ -3,7 +3,9 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- The whole of the screen, on a phone with a notch held on its side.
+         What is written over the view keeps clear of it (css/experience.css). -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 
     <!-- Security: restrict resource loading to same-origin (no third-party scripts/styles).
          Every sound is made in code with Web Audio, which loads nothing. The
@@ -100,7 +102,7 @@
     <title>The Tree Line | SceneXP</title>
 
     <link rel="preload" href="../shared/css/styles-1.0.0.min.css?v=7" as="style">
-    <link rel="preload" href="css/experience.min.css?v=19" as="style">
+    <link rel="preload" href="css/experience.min.css?v=20" as="style">
     <link rel="modulepreload" href="../lib/three/r186/three.min.js">
     <!-- BEGIN generated modulepreload (npm run build): every module this page imports, fetched at once -->
     <link rel="modulepreload" href="js/main.min.js">
@@ -115,6 +117,7 @@
     <link rel="modulepreload" href="js/emberview.min.js">
     <link rel="modulepreload" href="js/look.min.js">
     <link rel="modulepreload" href="js/walkplay.min.js">
+    <link rel="modulepreload" href="js/walkmaker.min.js">
     <link rel="modulepreload" href="js/qa.min.js">
     <link rel="modulepreload" href="js/stormview.min.js">
     <link rel="modulepreload" href="js/audio.min.js">
@@ -130,6 +133,7 @@
     <link rel="modulepreload" href="js/cabinshape.min.js">
     <link rel="modulepreload" href="js/embers.min.js">
     <link rel="modulepreload" href="js/walk.min.js">
+    <link rel="modulepreload" href="js/voicemaker.min.js">
     <link rel="modulepreload" href="js/walkview.min.js">
     <link rel="modulepreload" href="js/walkair.min.js">
     <link rel="modulepreload" href="js/walktrees.min.js">
@@ -141,6 +145,7 @@
     <link rel="modulepreload" href="js/fingers.min.js">
     <link rel="modulepreload" href="js/footfall.min.js">
     <link rel="modulepreload" href="js/weathervoices.min.js">
+    <link rel="modulepreload" href="js/walkfigures.min.js">
     <link rel="modulepreload" href="../shared/js/lightning-1.0.0.min.js">
     <link rel="modulepreload" href="js/walkground.min.js">
     <link rel="modulepreload" href="js/walkers.min.js">
@@ -157,9 +162,7 @@
     <link rel="modulepreload" href="js/stutter.min.js">
     <link rel="modulepreload" href="js/crossing.min.js">
     <link rel="modulepreload" href="js/strangerview.min.js">
-    <link rel="modulepreload" href="js/walkmaker.min.js">
     <link rel="modulepreload" href="js/bones.min.js">
-    <link rel="modulepreload" href="js/walkfigures.min.js">
     <link rel="modulepreload" href="js/stride.min.js">
     <link rel="modulepreload" href="js/shapeview.min.js">
     <link rel="modulepreload" href="../shared/js/recorder-1.0.0.min.js">
@@ -169,16 +172,17 @@
     <link rel="modulepreload" href="js/reel.min.js">
     <link rel="modulepreload" href="../shared/js/cameo-1.0.0.min.js">
     <link rel="modulepreload" href="js/voicebox.min.js">
+    <link rel="modulepreload" href="js/stranger.min.js">
+    <link rel="modulepreload" href="js/cries.min.js">
     <link rel="modulepreload" href="js/cabinvoices.min.js">
     <link rel="modulepreload" href="js/weather.min.js">
     <link rel="modulepreload" href="js/comfort.min.js">
-    <link rel="modulepreload" href="js/stranger.min.js">
     <!-- END generated modulepreload -->
 
     <link rel="icon" type="image/svg+xml" href="favicon.svg?v=2">
 
     <link rel="stylesheet" href="../shared/css/styles-1.0.0.min.css?v=7">
-    <link rel="stylesheet" href="css/experience.min.css?v=19">
+    <link rel="stylesheet" href="css/experience.min.css?v=20">
 
     <!-- When JS is off, the 3D scene can't run: swap in a static fallback layout.
          A <noscript> <link> is CSP-safe (no inline styles). -->

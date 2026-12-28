@@ -653,8 +653,11 @@ export const NIGHTMARE_CONFIG = Object.freeze({
     // ---- The page -------------------------------------------------------------
 
     render: { maxPixelRatio: 2, mobilePixelRatio: 2 },
-    // The shared adaptive resolution part's own defaults.
-    quality: {}
+    // The shared adaptive resolution part's own defaults, and on a phone the
+    // same but for this: 60 frames a second is fast enough. Many phones could
+    // show 120, and were given a softer picture for not managing it.
+    quality: {},
+    mobileQuality: { enough: 1 / 60 }
 });
 
 /** The shared lightning part's settings, in the shape it reads them: its

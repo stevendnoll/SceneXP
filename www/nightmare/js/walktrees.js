@@ -46,7 +46,7 @@ export function within(at, me, yaw, half, reach) {
 export function createTreeCull(woodsView, fog) {
     const most = fog.far + PAST;
     const kinds = woodsView.trees.filter((mesh) => mesh.instanceMatrix && mesh.instanceMatrix.array).map((mesh) => {
-        const kind = { mesh, trunks: mesh.userData.trunks, all: mesh.instanceMatrix.array.slice(), order: '', lit: 0, drawn: mesh.count };
+        const kind = { mesh, trunks: mesh.userData.trunks, all: mesh.instanceMatrix.array.slice(), order: null, lit: 0, drawn: mesh.count, first: [], rest: [] };
         mesh.onBeforeShadow = () => { mesh.count = kind.lit; };
         mesh.onAfterShadow = () => { mesh.count = kind.drawn; };
         return kind;
@@ -56,25 +56,29 @@ export function createTreeCull(woodsView, fog) {
         const half = halfAround(camera.aspect || 1.6, camera.fov || 60, pitch);
         const sum = { drawn: 0, lit: 0 };
         for (const kind of kinds) {
-            const first = [];
-            const rest = [];
-            kind.trunks.forEach((trunk, i) => {
-                const off = Math.hypot(trunk.x - me.x, trunk.z - me.z);
-                if (off > most || !within(trunk, me, yaw, half, CROWN)) return;
+            const { first, rest, trunks } = kind;
+            first.length = rest.length = 0;
+            for (let i = 0; i < trunks.length; i++) {
+                const trunk = trunks[i];
+                const dx = trunk.x - me.x;
+                const dz = trunk.z - me.z;
+                const off = Math.sqrt(dx * dx + dz * dz);
+                if (off > most || !within(trunk, me, yaw, half, CROWN)) continue;
                 const far = bearer ? Math.hypot(trunk.x - lit.x, trunk.z - lit.z) : off;
                 (far < BEAM.far && within(trunk, lit, lit.yaw, BEAM.half, BEAM.crown) ? first : rest).push(i);
-            });
-            const order = [...first, ...rest];
-            const said = order.join();
+            }
             kind.lit = first.length;
-            kind.drawn = order.length;
-            kind.mesh.count = order.length;
-            sum.drawn += order.length;
-            sum.lit += first.length;
-            if (said === kind.order) continue;
-            kind.order = said;
+            for (const one of rest) first.push(one);
+            kind.drawn = first.length;
+            kind.mesh.count = first.length;
+            sum.drawn += first.length;
+            sum.lit += kind.lit;
+            // (The same ones in the same order are on the card already.)
+            const was = kind.order;
+            if (was && was.length === first.length && was.every((one, i) => one === first[i])) continue;
+            kind.order = first.slice();
             const { array } = kind.mesh.instanceMatrix;
-            order.forEach((from, to) => array.set(kind.all.subarray(from * 16, from * 16 + 16), to * 16));
+            first.forEach((from, to) => array.set(kind.all.subarray(from * 16, from * 16 + 16), to * 16));
             kind.mesh.instanceMatrix.needsUpdate = true;
         }
         return sum;

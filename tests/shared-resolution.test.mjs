@@ -135,3 +135,75 @@ test('the policy on its own: unchanged before it has settled', () => {
     const sample = { frame: 1, best: 0.001, scale: 0.7, since: 99, frames: Q.settleFrames - 1 };
     expect(R.nextPixelScale(sample)).toBe(0.7);
 });
+
+describe('WHAT A SCENE MAY ASK FOR: a pace that is fast enough, and a yardstick from frames with nothing in them', () => {
+    const quality = { enough: 1 / 60 };
+
+    test('A FAST SCREEN IS NOT CHASED: 80 frames a second on one that could show 120 is left sharp, and without the option it is not', () => {
+        const scaleAfter = (options) => {
+            const { res } = build(options);
+            res.apply();
+            feed(res, 1 / 120, Q.settleFrames + 60);
+            feed(res, 1 / 80, 1200);
+            return res.readout().scale;
+        };
+        expect(scaleAfter({ quality })).toBe(1);
+        expect(scaleAfter({})).toBeLessThan(0.7);
+    });
+
+    test('but one that falls short of that backs off as before, and climbs back', () => {
+        const { res } = build({ quality });
+        res.apply();
+        feed(res, 1 / 120, Q.settleFrames + 60);
+        feed(res, 1 / 40, 400);
+        const low = res.readout().scale;
+        expect(low).toBeLessThan(0.8);
+        feed(res, 1 / 60, 3000);
+        expect(res.readout().scale).toBeGreaterThan(low);
+    });
+
+    test('A SCENE THAT NEVER ONCE KEPT UP is found out by the frames before it, which had nothing in them', () => {
+        const scaleAfter = (rests) => {
+            const { res } = build({ quality });
+            res.apply();
+            for (let i = 0; i < rests; i++) res.rest(1 / 60);
+            feed(res, 1 / 38, 600);
+            return res.readout().scale;
+        };
+        expect(scaleAfter(0)).toBe(1);
+        expect(scaleAfter(Q.settleFrames - 1)).toBe(1);
+        expect(scaleAfter(Q.settleFrames)).toBeLessThan(0.8);
+        // IN A ROW: many short rests, with something drawn between, are not a long one.
+        const { res } = build({ quality });
+        for (let i = 0; i < 20; i++) {
+            for (let j = 0; j < Q.settleFrames / 3; j++) res.rest(1 / 60);
+            res.sample(1 / 38);
+        }
+        expect(res.state().best).toBe(Infinity);
+    });
+
+    test('a phone that begins to save its battery draws half as often, and is not called slow once it has rested', () => {
+        const { res } = build({ quality });
+        res.apply();
+        for (let i = 0; i < 100; i++) res.rest(1 / 60);
+        feed(res, 1 / 60, 100);
+        for (let i = 0; i < 200; i++) res.rest(1 / 30);
+        feed(res, 1 / 30, 900);
+        expect(res.readout().scale).toBe(1);
+    });
+
+    test('resting draws nothing and sizes nothing, says nothing where it was not asked for, and an odd frame is left out', () => {
+        const { renderer, res } = build();
+        res.apply();
+        const before = res.state();
+        for (let i = 0; i < 200; i++) res.rest(1 / 60);
+        expect(res.state()).toEqual(before);
+        const { renderer: other, res: asks } = build({ quality });
+        for (const delta of [0, -1, 0.5]) for (let i = 0; i < 100; i++) asks.rest(delta);
+        expect(asks.state().rested).toBe(0);
+        for (let i = 0; i < 200; i++) asks.rest(1 / 60);
+        expect(asks.readout().bestMs).toBeCloseTo(16.67, 1);
+        expect(other.calls).toEqual([]);
+        expect(renderer.calls).toHaveLength(2);
+    });
+});

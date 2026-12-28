@@ -20,11 +20,12 @@ import { pointAt, bearingOf, standable, blocked, turnBetween } from './woods.min
 import { beamAt, torchPlace, fireAt, distanceAttenuation } from './light.min.js';
 import { CABIN, outOfCabin, throughDoor } from './cabin.min.js';
 import { FOG } from './fog.min.js';
-import { VOICES, CRIES } from './walkvoices.min.js';
+import { VOICES } from './walkvoices.min.js';
+import { EVERY_CRY } from './cries.min.js';
 import { createCries } from './voicebox.min.js';
-import { OWN_STEP, THEIR_STEPS, FOOTFALLS, THEIR_FEET } from './footfall.min.js';
-import { WEATHER_VOICES, WEATHER_CRIES, HEAVY } from './weathervoices.min.js';
-import { CABIN_VOICES, CABIN_CRIES } from './cabinvoices.min.js';
+import { OWN_STEP, THEIR_STEPS } from './footfall.min.js';
+import { WEATHER_VOICES, HEAVY } from './weathervoices.min.js';
+import { CABIN_VOICES } from './cabinvoices.min.js';
 
 export const DEG = Math.PI / 180;
 export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -473,7 +474,7 @@ export function walkRules(config, W = WALK) {
         sound: {
             ...S, bed: { ...S.bed, rain: { ...S.bed.rain, ...HEAVY } },
             voices: { ...S.voices, ...VOICES, ...WEATHER_VOICES, ...CABIN_VOICES, ...OWN_STEP, ...THEIR_STEPS },
-            cries: createCries({ ...CRIES, ...FOOTFALLS, ...CABIN_CRIES, ...WEATHER_CRIES, ...THEIR_FEET })
+            cries: createCries(EVERY_CRY)
         }
     };
 }
@@ -521,17 +522,24 @@ export function lanternSpots(woods, C, W = WALK, places = W.lantern.places) {
 /** Move a round body out of whatever solid thing it is in, the cabin's walls
  *  and what is in it as well. */
 export function pushOut(at, body, woods, solids) {
-    for (const solid of [...solids, ...woods.trunks]) {
+    outOf(at, body, solids);
+    outOf(at, body, woods.trunks);
+    return outOfCabin(at, body, woods.cabin);
+}
+function outOf(at, body, list) {
+    for (const solid of list) {
         const dx = at.x - solid.x;
         const dz = at.z - solid.z;
         const least = solid.radius + body;
+        // (Nearly all of them are nowhere near, which is seen at a glance. This
+        // is asked of every tree there is, many times a frame.)
+        if (dx > least || dx < -least || dz > least || dz < -least) continue;
         const d = Math.hypot(dx, dz);
         if (d >= least) continue;
         const k = d > 1e-6 ? least / d : 0;
         at.x = k ? solid.x + dx * k : solid.x + least;
         at.z = k ? solid.z + dz * k : solid.z;
     }
-    return outOfCabin(at, body, woods.cabin);
 }
 
 /** A step from one place toward another: round the trunks and along the

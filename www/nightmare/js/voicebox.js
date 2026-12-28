@@ -202,6 +202,11 @@ export function sing(cry, seed) {
  *               nothing on a card and a stumble in the middle of a fright.
  *   next(name)  the samples of the next take of it, made now if need be.
  *   left()      how many are still to be made.
+ *   jobs(first) all of those, `{ name, take }` each, in the order `warm` has
+ *               them, but for the names in `first`, which come before the rest.
+ *   one(name, take)  the samples of that one, made now if need be.
+ *   give(name, take, samples)  one that was made somewhere else (voicemaker.js).
+ *               IF IT IS HERE ALREADY IT IS NOT TAKEN: it may be sounding.
  * Something that is not a throat says how it is made (`make`, given a seed
  * and which take it is) and may want more `takes` (footfall.js).
  */
@@ -227,6 +232,16 @@ export function createCries(cries, { takes = 2, seed = 71 } = {}) {
                 return true;
             }
             return false;
+        },
+        jobs(first = []) {
+            const all = [];
+            for (let take = 0; take < most; take++) for (const name of names) if (take < takesOf(name) && !made.get(name)[take]) all.push({ name, take });
+            return [...all.filter(({ name }) => first.includes(name)), ...all.filter(({ name }) => !first.includes(name))];
+        },
+        one: make,
+        give(name, take, samples) {
+            const all = made.get(name);
+            if (all && !all[take]) all[take] = samples;
         },
         left: () => names.reduce((sum, name) => sum + takesOf(name) - made.get(name).filter(Boolean).length, 0),
         next(name) {

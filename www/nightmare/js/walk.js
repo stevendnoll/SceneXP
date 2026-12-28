@@ -217,7 +217,15 @@ function stepTorch(walk, dt) {
         falter.storm = 0;
     }
     const D = W.dim;
-    const local = { trunks: woods.trunks.filter((t) => flat(t, me) < D.far + 1).map((t) => ({ ...t, x: t.x - me.x, z: t.z - me.z })) };
+    const reach = D.far + 1;
+    const local = { trunks: [] };
+    // (Every tree there is, every frame, so nothing is made of one that is
+    // nowhere near.)
+    for (const trunk of woods.trunks) {
+        const dx = trunk.x - me.x;
+        const dz = trunk.z - me.z;
+        if (Math.abs(dx) < reach && Math.abs(dz) < reach && Math.hypot(dx, dz) < reach) local.trunks.push({ x: dx, z: dz, radius: trunk.radius });
+    }
     let near = Math.min(...[-0.1, 0, 0.1].map((off) => sightAt(me.yaw + off, local, D.far)), wallAt(me, me.yaw, woods.cabin, D.far));
     const things = [...walk.lanterns, ...Object.values(walk.figures).filter(isThere)];
     for (const thing of things) {

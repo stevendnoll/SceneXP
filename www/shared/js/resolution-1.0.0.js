@@ -15,6 +15,18 @@
  * Water's numbers, and High Water runs on this part, proved step for step
  * identical to the copy it had.
  *
+ * TWO THINGS A SCENE MAY ASK FOR (2026-12-27, for www/nightmare on a phone), and
+ * one that asks for neither is as it was:
+ *   quality.enough  THE PACE THAT IS FAST ENOUGH, in seconds a frame. Without
+ *                   it a 120 Hz phone that draws a steady 80 is called slow, and
+ *                   is given a blurred picture in return for frames that nobody
+ *                   had missed.
+ *   rest(delta)     a frame that had nothing drawn in it, because a card is over
+ *                   all of the view. It comes as fast as the display goes, which
+ *                   is a better yardstick than the best frame of a scene that
+ *                   may never have kept up. Counted only where `enough` is
+ *                   given, or a fast display would be chased all the harder.
+ *
  * THE POLICY IS PURE (`nextPixelScale`), so it can be tested without a GPU:
  * the thing it protects against is the one part of such a scene that cannot
  * be measured outside a browser. `createResolution` is the wiring: it keeps
@@ -108,6 +120,9 @@ export function createResolution({ renderer, ceiling, size, quality } = {}) {
         best: Infinity,     // the fastest seen, which estimates the display
         since: 0,           // seconds since the ratio last changed
         frames: 0,
+        // The same, of the frames with nothing in them, and how many in a row.
+        idle: 0,
+        rested: 0,
         // Held at full resolution for a screenshot, and left alone by
         // `sample` while it is set. Off for every real visitor.
         pinned: false
@@ -136,16 +151,32 @@ export function createResolution({ renderer, ceiling, size, quality } = {}) {
         s.frame = s.frame === 0 ? delta : s.frame + (delta - s.frame) * q.smoothing;
         s.since += delta;
         s.frames += 1;
+        s.idle = s.rested = 0;
         // The best frame is read from the SMOOTHED value rather than from a
         // single frame, or one lucky frame early on would set an unreachable
         // target and the scene would spend the visit trying to live up to it.
-        if (s.frames >= q.settleFrames && s.frame < s.best) s.best = s.frame;
+        if (s.frames >= q.settleFrames && s.frame < s.best) s.best = Math.max(q.enough || 0, s.frame);
 
         const next = nextPixelScale(s, q);
         if (Math.abs(next - s.scale) < 0.005) return;
         s.scale = next;
         s.since = 0;
         draw(s.ceiling * s.scale);
+    }
+
+    /** A frame with nothing drawn in it (see the top of this file). */
+    function rest(delta) {
+        if (!q.enough || delta <= 0 || delta > q.ignoreAboveSeconds) return;
+        s.idle = s.idle === 0 ? delta : s.idle + (delta - s.idle) * q.smoothing;
+        s.rested += 1;
+        // Set and not only lowered: a phone that has begun to save its battery
+        // draws half as often, and is not slow for that. And what the frames
+        // before it came to is forgotten, or the first one drawn would have the
+        // old pace in it still, and be taken for the best there has been.
+        if (s.rested >= q.settleFrames) {
+            s.best = Math.max(q.enough, s.idle);
+            s.frame = s.frames = 0;
+        }
     }
 
     /** CAPTURE MODE, for a social card: full resolution now, and held there.
@@ -172,5 +203,5 @@ export function createResolution({ renderer, ceiling, size, quality } = {}) {
         };
     }
 
-    return { apply, sample, pin, readout, state: () => ({ ...s }) };
+    return { apply, sample, rest, pin, readout, state: () => ({ ...s }) };
 }

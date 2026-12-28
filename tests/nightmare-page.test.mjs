@@ -435,18 +435,28 @@ describe('main.js, booted without a browser', () => {
     test('THE READOUT says what a phone\'s reading needs, and one switch takes the shadows from the light and the cover from the trunks', async () => {
         await local('?stats');
         expect(S()).toMatchObject({ stats: [], shadows: true, cover: true });
+        // (Under the first card nothing is drawn, and that is no reading.)
+        tick(40);
+        expect(S().stats).toEqual([]);
+        press(BEGIN);
         tick(40);
         const { stats } = S();
-        expect(stats).toHaveLength(4);
+        expect(stats).toHaveLength(5);
         expect(stats[0]).toMatch(/^60\.0 fps · worst 16\.7 ms$/);
         expect(stats[1]).toMatch(/^ratio \d\.\d\d of \d\.\d\d · \d+ x \d+ px$/);
         expect(stats[2]).toMatch(/^\d+ draws · \d+k tris$/);
-        expect(stats[3]).toBe('shadows on · desktop');
+        expect(stats[3]).toMatch(/^shadows on · desktop · page \d+\.\d ms$/);
+        // THE LAST LINE IS THE WHOLE VISIT, and a frame long enough to be seen is counted in it.
+        expect(stats[4]).toMatch(/^ALL 60\.0 fps · 0 slow · worst 17 ms · least 100% · loaded \d+\.\d s$/);
         expect(byId('qa-stats').textContent).toBe(stats.join('\n'));
         // On a phone on the house network, with the shadows off.
         await boot({ hostname: '192.168.1.20', search: '?stats&shadows=off', touch: true });
+        press(BEGIN);
         tick(40);
-        expect(S().stats[3]).toBe('shadows off · phone');
+        expect(S().stats[3]).toMatch(/^shadows off · phone · page /);
+        tick(1, 0.09);
+        tick(40);
+        expect(S().stats[4]).toMatch(/ · 1 slow · worst 90 ms · /);
         expect(S()).toMatchObject({ mobile: true, shadows: false, cover: false });
         expect(dom.documentStub.body.classList.contains('is-touch')).toBe(true);
         // Nothing else in the config moves with it.

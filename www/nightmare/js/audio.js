@@ -102,7 +102,7 @@ export function fillReverb(channels, rate, R, seconds, rng = Math.random) {
  * the smaller caps and the shorter echo. `win` and `nav` are the window
  * and navigator, read when a way to listen is first chosen.
  *
- * Returns { mode, isOn, setMode, wake, play, bed, listen, moveFire, setVolume,
+ * Returns { mode, isOn, setMode, wake, rouse, play, bed, listen, moveFire, setVolume,
  * silence, cut, tape, hears, state, dispose }.
  */
 export function createAudio(S, {
@@ -740,6 +740,15 @@ export function createAudio(S, {
             if (ctx && ctx.state !== 'running' && ctx.resume) quietly(ctx.resume());
             apply();
             return Boolean(ctx);
+        },
+
+        /** A TOUCH, WHILE IT IS MEANT TO BE HEARD. A phone call, or an alarm,
+         *  stops an iPhone's sound and does not start it again, and only a
+         *  touch may. Whether there was anything to start. */
+        rouse() {
+            if (!ctx || level() === 0 || ctx.state === 'running' || !ctx.resume) return false;
+            quietly(ctx.resume());
+            return true;
         },
 
         /** Play sound.js's cues. Nothing while silent: a cue in a muted

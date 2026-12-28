@@ -615,6 +615,53 @@ describe('DRAWN AT A SIZE OF ITS OWN (stage.js `frameAs`, for the share\'s pictu
         expect(stage.frameAs({ width: 1919.6, height: 1080.2 })).toEqual({ width: 1920, height: 1080 });
     });
 
+    test('THE PICTURE IS THE SHAPE OF THE CANVAS, which on a phone with its address bar showing is not the window\'s, and it is not wiped for nothing', () => {
+        const canvas = { clientWidth: 390, clientHeight: 664 };
+        window.innerWidth = 390;
+        window.innerHeight = 745;
+        const phone = S.createStage(canvas, C, { mobile: true });
+        expect(asked.at(-1)).toEqual(['size', 390, 664, false]);
+        expect(phone.size()).toEqual([390, 664]);
+        expect(phone.camera.aspect).toBeCloseTo(390 / 664, 12);
+        expect(phone.camera.fov).toBeCloseTo(S.fovFor(390 / 664, C.lens), 12);
+        // Drawn, there is nothing new to draw until it is sized or made brighter.
+        expect(phone.hasChanged()).toBe(true);
+        phone.draw(1 / 60);
+        expect([phone.hasChanged(), phone.drawn()]).toEqual([false, 1]);
+        phone.setBrightness(1);
+        expect(phone.hasChanged()).toBe(true);
+        phone.draw(1 / 60);
+        asked.length = 0;
+        phone.refit();
+        expect([asked, phone.hasChanged()]).toEqual([[], false]);
+        Object.assign(canvas, { clientWidth: 750, clientHeight: 342 });
+        phone.refit();
+        expect(asked.at(-1)).toEqual(['size', 750, 342, false]);
+        expect(phone.camera.aspect).toBeCloseTo(750 / 342, 12);
+        expect(phone.hasChanged()).toBe(true);
+    });
+
+    test('A PHONE WHOSE SCREEN COULD SHOW 120 IS NOT MADE BLURRED FOR DRAWING 80, a desktop is as it was, and a frame that is not drawn is only counted', () => {
+        const scaleOf = (mobile) => {
+            const one = S.createStage({}, C, { mobile });
+            for (let i = 0; i < 200; i++) one.draw(1 / 120);
+            for (let i = 0; i < 1200; i++) one.draw(1 / 80);
+            return one.resolution.readout().scale;
+        };
+        expect(scaleOf(true)).toBe(1);
+        expect(scaleOf(false)).toBeLessThan(0.7);
+        const phone = S.createStage({}, C, { mobile: true });
+        asked.length = 0;
+        for (let i = 0; i < 100; i++) phone.rest(1 / 60);
+        expect(asked).toEqual([]);
+        expect([phone.drawn(), phone.resolution.readout().bestMs]).toEqual([0, 16.67]);
+        // (Nor is it counted while a video is made.)
+        phone.frameAs({ width: 720, height: 1280 });
+        const before = phone.resolution.state();
+        phone.rest(1 / 60);
+        expect(phone.resolution.state()).toEqual(before);
+    });
+
     test('WHILE IT HOLDS, NOTHING ELSE SIZES THE PICTURE: not a window that is resized, not a zoom, and NOT A RUN OF SLOW FRAMES', () => {
         stage.frameAs({ width: 1280, height: 720 });
         asked.length = 0;

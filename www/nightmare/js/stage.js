@@ -340,8 +340,10 @@ export function buildScene(config, { aspect = 16 / 9, mobile = false, shadows = 
 
 /**
  * The stage on a canvas: `buildScene` plus the renderer and the shared
- * adaptive resolution part. `resize()` on every change of window shape and
- * `draw(delta)` once a frame.
+ * adaptive resolution part. `resize()` on every change of window shape,
+ * `draw(delta)` once a frame, and `rest(delta)` in its place when there is a
+ * card over all of it. `hasChanged()` is whether it has been sized or its
+ * brightness set since it was last drawn.
  */
 export function createStage(canvas, config, { mobile = false, shadows = true } = {}) {
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: !mobile, powerPreference: 'high-performance' });
@@ -354,10 +356,20 @@ export function createStage(canvas, config, { mobile = false, shadows = true } =
 
     const ceiling = () => Math.min(window.devicePixelRatio || 1,
         mobile ? config.render.mobilePixelRatio : config.render.maxPixelRatio);
-    const resolution = createResolution({ renderer, ceiling, quality: config.quality });
+    // AS LARGE AS THE CANVAS IS ON THE PAGE, which is not always the window. A
+    // phone with its address bar showing has a canvas and a window of two
+    // heights, and a picture made for the one and stretched over the other has
+    // its middle, and the flashlight, too low.
+    const box = () => [canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight];
+    let fitted = box();
+    const resolution = createResolution({ renderer, ceiling, size: box, quality: mobile ? { ...config.quality, ...config.mobileQuality } : config.quality });
 
-    const built = buildScene(config, { aspect: window.innerWidth / window.innerHeight, mobile, shadows });
+    const built = buildScene(config, { aspect: fitted[0] / fitted[1], mobile, shadows });
     let zoom = 1;
+    // Whether anything that is not the walk's has changed the picture since it
+    // was last drawn, and how many times it has been.
+    let changed = true;
+    let drawn = 0;
 
     // A size of its own, in pixels, while a picture or a video is made of
     // it (`frameAs`), or null for the window's.
@@ -367,7 +379,9 @@ export function createStage(canvas, config, { mobile = false, shadows = true } =
     const tall = () => (lens === null ? zoomedFov(fovFor(built.camera.aspect, config.lens), zoom) : lens);
 
     function resize() {
-        const aspect = framed ? framed.width / framed.height : window.innerWidth / window.innerHeight;
+        fitted = box();
+        changed = true;
+        const aspect = framed ? framed.width / framed.height : fitted[0] / fitted[1];
         built.camera.aspect = aspect;
         built.camera.fov = tall();
         built.camera.updateProjectionMatrix();
@@ -379,6 +393,13 @@ export function createStage(canvas, config, { mobile = false, shadows = true } =
         } else {
             resolution.apply();
         }
+    }
+
+    /** Fit the picture to its place again, if that has changed. (To be sized is
+     *  to be wiped, so it is not done for nothing.) */
+    function refit() {
+        const now = box();
+        if (now[0] !== fitted[0] || now[1] !== fitted[1]) resize();
     }
 
     /**
@@ -417,9 +438,19 @@ export function createStage(canvas, config, { mobile = false, shadows = true } =
 
     function draw(delta) {
         if (!framed) resolution.sample(delta);
+        changed = false;
+        drawn += 1;
         renderer.render(built.scene, built.camera);
+    }
+    /** A frame that is not drawn, because nobody could see it. */
+    function rest(delta) {
+        if (!framed) resolution.rest(delta);
+    }
+    function setBrightness(value) {
+        changed = true;
+        built.setBrightness(value);
     }
 
     resize();
-    return { ...built, renderer, resolution, resize, draw, setZoom, setLens, frameAs };
+    return { ...built, renderer, resolution, resize, refit, draw, rest, setBrightness, setZoom, setLens, frameAs, size: () => [...fitted], hasChanged: () => changed, drawn: () => drawn };
 }

@@ -62,10 +62,15 @@ test('THE READOUT: the frame rate and the slowest frame, the resolution, what wa
     expect(Q.fpsOf(30, 0)).toBe(0);
     const lines = Q.statsLines({
         fps: 58.84, worstMs: 31.26, readout: { ratio: 1.5, ceiling: 2 }, calls: 41, triangles: 38600,
-        width: 390, height: 844, shadows: true, mobile: true
+        width: 390, height: 844, shadows: true, mobile: true, workMs: 3.14,
+        all: { frames: 5400, seconds: 100, slow: 7, worst: 0.0834, scale: 0.614, loaded: 2.34 }
     });
-    expect(lines).toEqual(['58.8 fps · worst 31.3 ms', 'ratio 1.50 of 2.00 · 585 x 1266 px', '41 draws · 39k tris', 'shadows on · phone']);
+    // (And the last of them is the whole visit, for one picture at the end of it.)
+    expect(lines).toEqual([
+        '58.8 fps · worst 31.3 ms', 'ratio 1.50 of 2.00 · 585 x 1266 px', '41 draws · 39k tris', 'shadows on · phone · page 3.1 ms',
+        'ALL 54.0 fps · 7 slow · worst 83 ms · least 61% · loaded 2.3 s'
+    ]);
     expect(Q.statsLines({
         fps: 60, worstMs: 16.7, readout: { ratio: 2, ceiling: 2 }, calls: 30, triangles: 400, width: 1280, height: 720, shadows: false, mobile: false
-    })[3]).toBe('shadows off · desktop');
+    }).slice(3)).toEqual(['shadows off · desktop · page 0.0 ms']);
 });

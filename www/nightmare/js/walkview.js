@@ -201,21 +201,27 @@ function buildDust({ mobile }) {
         const { me, torch, C } = walk;
         const cos = Math.cos(C.torch.angle);
         const flat = Math.cos(me.pitch);
-        const way = [Math.sin(me.yaw) * flat, Math.sin(me.pitch), -Math.cos(me.yaw) * flat];
-        const eye = [me.x, C.seat.eyeHeight, me.z];
+        const wayX = Math.sin(me.yaw) * flat;
+        const wayY = Math.sin(me.pitch);
+        const wayZ = -Math.cos(me.yaw) * flat;
+        const high = C.seat.eyeHeight;
+        const drift = still ? 0 : t;
+        // (With nothing made for each of them to be thrown away: walkair.js.)
         for (let i = 0; i < count; i++) {
-            const [a, b, c, own] = spots[i];
-            const drift = still ? 0 : t;
-            const at = [
-                wrap(a + Math.sin(drift * 0.21 + own) * 0.3 + drift * 0.05, eye[0], BOX[0]),
-                0.15 + b + Math.sin(drift * 0.17 + own * 2) * 0.12,
-                wrap(c + Math.cos(drift * 0.19 + own) * 0.3, eye[2], BOX[2])
-            ];
-            const d = at.map((v, k) => v - eye[k]);
-            const l = Math.hypot(...d) || 1;
-            const inside = (d[0] * way[0] + d[1] * way[1] + d[2] * way[2]) / l;
+            const spot = spots[i];
+            const own = spot[3];
+            const x = wrap(spot[0] + Math.sin(drift * 0.21 + own) * 0.3 + drift * 0.05, me.x, BOX[0]);
+            const y = 0.15 + spot[1] + Math.sin(drift * 0.17 + own * 2) * 0.12;
+            const z = wrap(spot[2] + Math.cos(drift * 0.19 + own) * 0.3, me.z, BOX[2]);
+            const dx = x - me.x;
+            const dy = y - high;
+            const dz = z - me.z;
+            const l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
+            const inside = (dx * wayX + dy * wayY + dz * wayZ) / l;
             const k = torch.on ? torch.share * Math.min(1, Math.max(0, (inside - cos) / (1 - cos)) * 3) * Math.min(1, Math.max(0, l - 0.7) / 0.9) * Math.max(0, 1 - l / 3.6) * 0.55 : 0;
-            position.set(at, i * 3);
+            position[i * 3] = x;
+            position[i * 3 + 1] = y;
+            position[i * 3 + 2] = z;
             color[i * 3] = k;
             color[i * 3 + 1] = k * 0.9;
             color[i * 3 + 2] = k * 0.74;
@@ -233,9 +239,10 @@ function buildDust({ mobile }) {
  * own. `confront(walk, range, who)` puts whoever has caught them (or
  * `who`) face to face and returns the view that is on it, `{ yaw, pitch }`. `ready(who)` is
  * whether one can be drawn yet, `close(who)` whether as fine as it is from
- * near, and `first()` a promise of the first.
+ * near, and `first()` a promise of the first. (`maker` is whoever is making
+ * them already, walkmaker.js.)
  */
-export function createWalkView(scene, { mobile = false, W = WALK, Kind } = {}) {
+export function createWalkView(scene, { mobile = false, W = WALK, Kind, maker: begun = null } = {}) {
     const figures = Object.fromEntries(['her', 'smile', 'blind'].map((who) => [who, createFigure(who)]));
     const lanterns = buildLanterns(W, W.lantern.places.length);
     const dust = buildDust({ mobile });
@@ -264,7 +271,11 @@ export function createWalkView(scene, { mobile = false, W = WALK, Kind } = {}) {
     early.visible = false;
     scene.add(early);
     const worn = { casts: CASTS[mobile ? 'phone' : 'desktop'], glimmer };
-    const maker = createMaker({ mobile, onPiece: (piece) => { addPiece(figures[piece.who], piece, worn); shapes.add(piece); }, ...(Kind === undefined ? {} : { Kind }) });
+    const maker = begun || createMaker({ mobile, ...(Kind === undefined ? {} : { Kind }) });
+    maker.listen((piece) => {
+        addPiece(figures[piece.who], piece, worn);
+        shapes.add(piece);
+    });
 
     /** Show one cut of a figure, with one head. */
     function wear(figure, name, look) {

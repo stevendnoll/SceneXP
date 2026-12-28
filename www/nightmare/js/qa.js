@@ -16,7 +16,9 @@
  *   ?listen=          headphones or speakers, chosen ahead of the first
  *                     press, which is still what starts the sound
  *   ?stats            a readout of the frame rate and what is drawn, for a
- *                     reading on a phone
+ *                     reading on a phone. ITS LAST LINE IS THE WHOLE VISIT, so
+ *                     one picture of the screen at the end of a walk says how
+ *                     all of it ran
  *   ?board            the sound board in place of the walk (board.js),
  *                     fetched only when asked
  *
@@ -87,14 +89,18 @@ export function fpsOf(frames, seconds) {
  * The readout's lines, from what main.js measured: the frame rate and the
  * slowest frame in the window, the resolution in use against the most the
  * device allows, what was drawn, and how it was drawn. `readout` is the
- * shared resolution part's.
+ * shared resolution part's. `workMs` is the longest the page's own part of a frame
+ * took in the window. `all` is the visit so far: `{ frames, seconds, slow, worst,
+ * scale, loaded }`, where `slow` is how many frames were longer than a 25th
+ * of a second, and `scale` the least of the resolution it came down to.
  */
-export function statsLines({ fps, worstMs, readout, calls, triangles, width, height, shadows, mobile }) {
+export function statsLines({ fps, worstMs, readout, calls, triangles, width, height, shadows, mobile, workMs = 0, all = null }) {
     const px = `${Math.round(width * readout.ratio)} x ${Math.round(height * readout.ratio)}`;
     return [
         `${fps.toFixed(1)} fps · worst ${worstMs.toFixed(1)} ms`,
         `ratio ${readout.ratio.toFixed(2)} of ${readout.ceiling.toFixed(2)} · ${px} px`,
         `${calls} draws · ${Math.round(triangles / 1000)}k tris`,
-        `shadows ${shadows ? 'on' : 'off'} · ${mobile ? 'phone' : 'desktop'}`
+        `shadows ${shadows ? 'on' : 'off'} · ${mobile ? 'phone' : 'desktop'} · page ${workMs.toFixed(1)} ms`,
+        ...(all ? [`ALL ${fpsOf(all.frames, all.seconds).toFixed(1)} fps · ${all.slow} slow · worst ${(all.worst * 1000).toFixed(0)} ms · least ${Math.round(all.scale * 100)}% · loaded ${all.loaded.toFixed(1)} s`] : [])
     ];
 }

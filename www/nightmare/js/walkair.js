@@ -16,6 +16,11 @@
  *
  * SIX DRAWS AT THE MOST, and never all of them together.
  *
+ * NOTHING IS MADE TO BE THROWN AWAY. All of it is moved every frame, a thousand
+ * things and more, and with a list made for each of them it left half a megabyte
+ * a frame for a phone to stop and clear up (2026-12-27). So the numbers are
+ * written straight to where they go.
+ *
  * FOR A VISITOR WHO ASKS FOR LESS MOTION the leaves lie where they are, the
  * mist does not drift, and the rain is heard and not drawn.
  */
@@ -30,6 +35,8 @@ const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const smooth = (low, high, v) => { const t = clamp01((v - low) / (high - low)); return t * t * (3 - 2 * t); };
 /** The place `v` is used again at, within half of `size` of `middle`. */
 const wrap = (v, middle, size) => middle + ((((v - middle) % size) + size * 1.5) % size) - size / 2;
+/** How long these two are, or three. (`Math.hypot` is many times as slow.) */
+const span = (a, b, c = 0) => Math.sqrt(a * a + b * b + c * c);
 
 /**
  *   leaves  how many, in a square `box` meters across, how high the wind
@@ -59,13 +66,17 @@ function coneOf(world) {
     const hand = torchPlace(me.yaw, me.pitch, C);
     const sway = torch.sway || { x: 0, y: 0 };
     const way = aimDirection(me.yaw + (sway.x || 0), me.pitch + (sway.y || 0));
-    const from = [me.x + hand.x, hand.y, me.z + hand.z];
+    const fromX = me.x + hand.x;
+    const fromY = hand.y;
+    const fromZ = me.z + hand.z;
     const edge = Math.cos(C.torch.angle);
     const full = Math.cos(C.torch.angle * (1 - C.torch.penumbra));
     const level = torch.share * (torch.flick === undefined ? 1 : torch.flick) * (1 - (torch.cover || 0));
     return (x, y, z) => {
-        const [a, b, c] = [x - from[0], y - from[1], z - from[2]];
-        const off = Math.hypot(a, b, c) || 1;
+        const a = x - fromX;
+        const b = y - fromY;
+        const c = z - fromZ;
+        const off = span(a, b, c) || 1;
         return level * smooth(edge, full, (a * way.x + b * way.y + c * way.z) / off);
     };
 }
@@ -117,7 +128,7 @@ function buildLeaves(config, mobile) {
             const hop = 0.35 + 0.65 * Math.abs(Math.sin(gone * 0.55 + leaf.spin));
             const y = V.lies + leaf.lift * Math.min(1, blow * 1.25) * hop;
             // (None blow in, nor onto the lens.)
-            const near = Math.hypot(x - eye.x, y - eye.y, z - eye.z) < L.clear || inCabin(x, z, cabin, 0.1);
+            const near = span(x - eye.x, y - eye.y, z - eye.z) < L.clear || inCabin(x, z, cabin, 0.1);
             const tumble = Math.min(1, blow * 2.5);
             stand.position.set(x, y, z);
             stand.rotation.set(-Math.PI / 2 + tumble * Math.sin(gone * 3.1 + leaf.spin) * 1.4, tumble * Math.cos(gone * 2.3 + leaf.spin) * 1.1, leaf.spin + gone * 1.9);
@@ -167,6 +178,11 @@ function buildRain(config, mobile) {
         color[o + 1] = k * (beam * 0.97 + flash * 0.85);
         color[o + 2] = k * (beam * 0.9 + flash);
     };
+    const put = (position, o, x, y, z) => {
+        position[o] = x;
+        position[o + 1] = y;
+        position[o + 2] = z;
+    };
     function update(world, eye, still) {
         const { sky } = world;
         const some = still ? 0 : Math.round(count * clamp01(sky.rain) ** 0.75);
@@ -177,14 +193,15 @@ function buildRain(config, mobile) {
         // (NOT UNDER THE ROOF, nor where it comes out past the walls.)
         const { cabin } = world.woods || {};
         for (let i = 0; i < some; i++) {
-            const [a, b, phase] = spots[i];
-            const x = wrap(a, eye.x, R.box);
-            const z = wrap(b, eye.z, R.box);
-            const gone = (sky.clock * R.fall / R.height + phase) % 1;
+            const spot = spots[i];
+            const x = wrap(spot[0], eye.x, R.box);
+            const z = wrap(spot[1], eye.z, R.box);
+            const gone = (sky.clock * R.fall / R.height + spot[2]) % 1;
             const top = R.height * (1 - gone);
             const low = Math.max(0, top - R.long);
-            streaks.position.set([x, top, z, x + sx, low, z + sz], i * 6);
-            const off = Math.hypot(x - eye.x, top - eye.y, z - eye.z);
+            put(streaks.position, i * 6, x, top, z);
+            put(streaks.position, i * 6 + 3, x + sx, low, z + sz);
+            const off = span(x - eye.x, top - eye.y, z - eye.z);
             // (A streak at the lens would be a bar across the picture.)
             const k = inCabin(x, z, cabin, 0.35) ? 0 : R.glow * smooth(R.near, R.near + 0.8, off) * (1 - smooth(3.5, R.box / 2, off));
             const beam = cone && k > 0 ? cone(x, (top + low) / 2, z) : 0;
@@ -193,15 +210,16 @@ function buildRain(config, mobile) {
         }
         streaks.geometry.setDrawRange(0, some * 2);
         for (let i = 0; i < drops; i++) {
-            const [phase, own] = lands[i];
+            const own = lands[i][1];
             // Each is somewhere else every seventh of a second or so.
-            const turn = sky.clock * 7 + phase;
+            const turn = sky.clock * 7 + lands[i][0];
             const n = Math.floor(turn);
-            const [u, v] = [Math.sin(n * 12.9898 + own) * 43758.5453, Math.sin(n * 78.233 + own * 1.7) * 12543.853];
+            const u = Math.sin(n * 12.9898 + own) * 43758.5453;
+            const v = Math.sin(n * 78.233 + own * 1.7) * 12543.853;
             const x = wrap((u - Math.floor(u)) * R.box, eye.x, R.box);
             const z = wrap((v - Math.floor(v)) * R.box, eye.z, R.box);
-            splash.position.set([x, 0.03 + (turn - n) * 0.05, z], i * 3);
-            const k = inCabin(x, z, cabin, 0.35) ? 0 : sky.rain * (1 - (turn - n)) * (1 - smooth(4, R.box / 2, Math.hypot(x - eye.x, z - eye.z)));
+            put(splash.position, i * 3, x, 0.03 + (turn - n) * 0.05, z);
+            const k = inCabin(x, z, cabin, 0.35) ? 0 : sky.rain * (1 - (turn - n)) * (1 - smooth(4, R.box / 2, span(x - eye.x, z - eye.z)));
             paint(splash.color, i * 3, cone ? cone(x, 0.03, z) : 0, sky.flash * 0.6, k * 0.55);
         }
         for (const { geometry } of [streaks, splash]) for (const name of ['position', 'color']) geometry.attributes[name].needsUpdate = true;
@@ -226,7 +244,7 @@ export function mistAt(x, z, t) {
 export function partedAt(x, z, wakes, clock, lasts) {
     let left = 1;
     for (const one of wakes) {
-        const off = Math.hypot(one.x - x, one.z - z);
+        const off = span(one.x - x, one.z - z);
         if (off > 1.7) continue;
         const fresh = 1 - clamp01((clock - one.at) / lasts);
         const hole = 1 - smooth(0.5, 1.2, off);
@@ -240,7 +258,7 @@ export function partedAt(x, z, wakes, clock, lasts) {
  *  with the prints in it to be seen. */
 export function troddenAt(x, z, feet) {
     let near = 9;
-    for (const one of feet) near = Math.min(near, (one.x - x) ** 2 + (one.z - z) ** 2);
+    for (const one of feet) near = Math.min(near, (one.x - x) * (one.x - x) + (one.z - z) * (one.z - z));
     return smooth(0.45, 1.5, Math.sqrt(near));
 }
 
@@ -265,6 +283,9 @@ function buildMist(config, mobile) {
         const v = r / (rows - 1);
         return { off: M.from * (M.to / M.from) ** v, edge: smooth(-0.15, 0.2, v) * (1 - smooth(0.7, 1.02, v)) };
     });
+    // (Which way each of them is this frame, which every row of it shares.)
+    const sines = new Float64Array(across);
+    const cosines = new Float64Array(across);
     // (Farthest first, for whatever draws them in order.)
     for (let r = rows - 1; r >= 0; r--) for (let c = 0; c < across - 1; c++) for (let h = 0; h < tall - 1; h++) {
         const o = r * each + c * tall + h;
@@ -296,23 +317,28 @@ function buildMist(config, mobile) {
         // the mist that is shaded (fingers.js). With it there, her fingers were
         // half as dark in the lower part of the beam (2026-12-27).
         const bare = 1 - smooth(0, 0.2, world.torch.cover || 0);
-        const wakes = sky.wakes.filter((one) => Math.hypot(one.x - me.x, one.z - me.z) < M.to + 2);
+        const wakes = sky.wakes.filter((one) => span(one.x - me.x, one.z - me.z) < M.to + 2);
+        for (let c = 0; c < across; c++) {
+            sines[c] = Math.sin(me.yaw + asides[c].aside);
+            cosines[c] = Math.cos(me.yaw + asides[c].aside);
+        }
         for (let r = 0; r < rows; r++) for (let c = 0; c < across; c++) {
             const { off, edge } = offs[r];
-            const { aside, edge: rim } = asides[c];
-            const x = me.x + Math.sin(me.yaw + aside) * off;
-            const z = me.z - Math.cos(me.yaw + aside) * off;
+            const rim = asides[c].edge;
+            const x = me.x + sines[c] * off;
+            const z = me.z - cosines[c] * off;
             // (It does not come in.)
             const thick = inCabin(x, z, cabin, 0.2) ? 0 : mistAt(x - drift.x * t, z - drift.z * t, t);
             const k = M.glow / rows * 1.6 * sky.mist * edge * rim * thick * partedAt(x, z, wakes, sky.clock, W.sky.wake.lasts) * (feet ? troddenAt(x, z, feet) : 1);
             // (It stands higher where there is more of it.)
             const high = 0.35 + 1.05 * thick;
             let warm = 0;
-            for (const one of lamps) warm += one.level * (1 - smooth(0.4, 6, Math.hypot(one.x - x, one.z - z))) ** 1.5 * 0.55;
+            for (const one of lamps) warm += one.level * (1 - smooth(0.4, 6, span(one.x - x, one.z - z))) ** 1.5 * 0.55;
             // (A lamp and a flashlight on the same mist are a white wall.)
             const over = 1 - 0.75 * Math.min(1, warm * 2);
             for (let h = 0; h < tall; h++) {
-                const [y, share] = M.heights[h];
+                const y = M.heights[h][0];
+                const share = M.heights[h][1];
                 const o = ((r * across + c) * tall + h) * 3;
                 position[o] = x;
                 position[o + 1] = y * high;

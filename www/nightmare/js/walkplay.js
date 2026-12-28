@@ -43,6 +43,7 @@
 
 import { createWalk, stepWalk, stepAfter, walkRules, gapOf, asideOf, reachesIn, nearestOf, dreadOf, lookAway, isTitle, isRun, tripOf, firstTrip, WALK } from './walk.min.js';
 import { pointAt } from './woods.min.js';
+import { createVoiceMaker } from './voicemaker.min.js';
 import { createWalkView } from './walkview.min.js';
 import { createWalkAir } from './walkair.min.js';
 import { createTreeCull } from './walktrees.min.js';
@@ -73,6 +74,9 @@ const SOUNDS = [['speakers', 'Speakers'], ['headphones', 'Headphones'], ['none',
 export const CAUGHT = Object.freeze({ turn: 0.13, dark: 1.15, card: 2.9, from: 0.62, to: 0.42, dim: 0.13, zoom: Object.freeze([2, 2.6]) });
 /** How far in that is, in a picture `aspect` wide for its height. */
 export const zoomOn = (aspect) => CAUGHT.zoom[0] + (CAUGHT.zoom[1] - CAUGHT.zoom[0]) * Math.max(0, Math.min(1, (aspect - 0.6) / 0.8));
+/** A view that has stopped, in seconds: how long it takes to come to rest, and
+ *  how often it is drawn after that. */
+const STOPPED = { rests: 1, every: 0.5 };
 /** SHE MOVED, on the tab: so long after they left that they may see it change,
  *  in milliseconds. And how far down the view is tipped when they are back,
  *  so that her face is above what is written: a little, and the flashlight is
@@ -354,15 +358,19 @@ function createSlate(doc) {
  */
 export function installWalk({
     doc, stage, woods, woodsView, fireView, emberView, cabinView, storm, audio, hud, look, rules, el, settings,
-    mobile = false, still = false, seed = 1, lit = 0, opening = true, trip: asked = null, side = () => {}, home = '/', signal, rng = Math.random
+    mobile = false, still = false, seed = 1, lit = 0, opening = true, trip: asked = null, side = () => {}, home = '/', signal, maker = null, rng = Math.random
 }) {
     const W = WALK;
-    const view = createWalkView(stage.scene, { mobile, W });
+    const view = createWalkView(stage.scene, { mobile, W, maker });
     const weather = createWalkAir(stage.scene, rules, W, { mobile });
     const trees = createTreeCull(woodsView, rules.night.fog);
     const eyes = createEyes();
     const fingers = createFingers(stage.torch, W.hand);
-    if (signal) signal.addEventListener('abort', () => view.dispose());
+    const voices = createVoiceMaker(rules.sound.cries);
+    if (signal) signal.addEventListener('abort', () => {
+        view.dispose();
+        voices.dispose();
+    });
     const slate = createSlate(doc);
     const card = createCard(doc, {
         signal, home,
@@ -448,6 +456,8 @@ export function installWalk({
     let prompt = '';
     let turnedFrom = null;
     let label = '';
+    // How long the view has stood still under the pause card.
+    let stopped = 0;
     // What is kept to be seen again, when it ended, and what is to be made
     // of it (reel.js).
     const tape = createTape();
@@ -828,6 +838,7 @@ export function installWalk({
     }, { signal });
     const letGo = () => { held.ahead = held.back = held.left = held.right = false; };
     window.addEventListener('blur', letGo, { signal });
+    for (const type of ['pointerup', 'touchend']) doc.addEventListener(type, () => { if (phase === 'playing') audio.rouse(); }, { signal, passive: true });
 
     const on = (node, go) => { if (node) node.addEventListener('click', go, { signal }); };
     on(el['pause-btn'], () => pause());
@@ -916,6 +927,7 @@ export function installWalk({
     function pause() {
         if (phase !== 'playing') return;
         phase = 'paused';
+        stopped = 0;
         letGo();
         look.reset();
         hud.show(false);
@@ -951,6 +963,7 @@ export function installWalk({
         share.hide();
         if (!open || !lookAway(walk)) return;
         away = true;
+        stopped = 0;
         look.zoomTo(1);
         look.set(walk.me.yaw, AWAY.pitch);
         lastYaw = look.state.yaw;
@@ -984,6 +997,7 @@ export function installWalk({
     /** AND THEY ARE BACK. She is there, in the light, and breathing. (Quietly:
      *  nobody knows who is sitting beside them. She is loud when they go on.) */
     function returned() {
+        stopped = 0;
         clearTimeout(renaming);
         doc.title = named;
         audio.silence(phase === 'paused' && !away);
@@ -1382,9 +1396,10 @@ export function installWalk({
             return;
         }
         const running = phase !== 'paused';
-        // Their voices are made while there is a card to read, one a frame,
-        // and the rest of them now and then if nobody read it.
-        if (phase === 'card' || t >= warmAt) {
+        // Their voices are made in a worker (voicemaker.js). Where there is
+        // none they are made while there is a card to read, one a frame, and
+        // the rest of them now and then if nobody read it.
+        if (!voices.isBusy() && (phase === 'card' || t >= warmAt)) {
             warmAt = S.cries.warm() ? t + 0.4 : Infinity;
         }
         if (running) t += delta;
@@ -1449,14 +1464,35 @@ export function installWalk({
         frameHud(delta);
         frameSound();
         hud.update(delta);
+        picture(delta);
+    }
+
+    /** Whether there is something black over all of the view: the first card,
+     *  the name of the game, and what there is once it has ended. */
+    const isCovered = () => (phase === 'card' && card.isOpen()) || (phase === 'playing' && isTitle(walk)) || (phase === 'over' && (walk.phase === 'caught' || walk.over));
+    /**
+     * WHAT NOBODY CAN SEE IS NOT DRAWN, nor is a view that has stopped drawn
+     * over and over: a phone was as hot reading a card as it was in the woods,
+     * and had that much less to give them. (A view that has stopped is drawn
+     * for a moment more, as the eye comes to rest, whenever its brightness or its
+     * shape is changed, and now and then all the same: a phone may let go of a
+     * picture that it was given.)
+     */
+    function picture(delta) {
+        if (isCovered()) {
+            stage.rest(delta);
+            stopped = 0;
+            return;
+        }
+        stopped = phase === 'paused' && !stage.hasChanged() ? stopped + delta : 0;
+        if (stopped > STOPPED.rests && (stopped - STOPPED.rests) % STOPPED.every >= delta) return;
         stage.draw(delta);
     }
 
     /** Everything that is ever drawn, drawn once, so that the first sight of
      *  one of them does not wait on a shader. The first of them has to have
-     *  been made for that, and the others are made meanwhile. */
-    async function warm() {
-        await view.first();
+     *  been made for that (`met`), and the others are made meanwhile. */
+    function warm() {
         Object.assign(walk.her, { mode: 'waiting', x: 0, z: -5, look: 1 });
         for (const one of walk.lanterns) Object.assign(one, { lit: true, level: 1 });
         walk.torch.cover = 0.5;
@@ -1476,8 +1512,12 @@ export function installWalk({
     lastYaw = look.state.yaw;
 
     return {
-        frame, live, warm,
-        open: () => card.open(WORDS.start, { look: 'opening' }),
+        frame, live, warm, met: () => view.first(),
+        open() {
+            // (Once the page is up, so that it has the phone to itself until then.)
+            voices.begin();
+            card.open(WORDS.start, { look: 'opening' });
+        },
         back(name) {
             if (name === 'walk-share') {
                 share.close();
@@ -1488,7 +1528,7 @@ export function installWalk({
         unlocked: () => pause(),
         hide, returned,
         state: () => ({
-            phase, unmade: S.cries.left(), walk: walk.phase, by: walk.by, leg: walk.leg, time: walk.time, gap: nearestOf(walk), me: { x: walk.me.x, z: walk.me.z },
+            phase, unmade: S.cries.left(), drawn: stage.drawn(), walk: walk.phase, by: walk.by, leg: walk.leg, time: walk.time, gap: nearestOf(walk), me: { x: walk.me.x, z: walk.me.z },
             figures: Object.fromEntries(Object.values(walk.figures).map((one) => [one.who, one.mode])), tries, spent,
             progress: walk.lantern ? walk.lantern.progress : 1, torch: { on: walk.torch.on, share: walk.torch.share, sway: walk.torch.sway, cover: walk.torch.cover },
             hand: walk.hand ? walk.hand.fingers : null, said: [...said], lightning: walk.storm ? walk.storm.part : null, stutter: walk.stutter ? walk.stutter.count : null,
