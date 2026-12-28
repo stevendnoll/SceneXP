@@ -2,7 +2,7 @@
 /**
  * A LITTLE GLSL, RUN IN A TEST. Some of what is on the screen is worked out
  * twice, once in JavaScript for the rules and once in the text three.js is
- * given for the graphics card (www/nightmare/js/cabin.js and fog.js). A test
+ * given for the graphics card (www/lanterns/js/cabin.js and fog.js). A test
  * that only read the text would catch nothing. This runs it, so that the two
  * can be asked the same question.
  *

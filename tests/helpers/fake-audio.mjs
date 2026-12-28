@@ -79,7 +79,7 @@ export function installFakeAudio(win, { throws = false } = {}) {
 
         // A PannerNode, as a browser makes it: equal-power and falling off
         // with distance until told otherwise (2026-12-12, for the
-        // campfire's placed voices, tests/nightmare-audio).
+        // campfire's placed voices, tests/lanterns-audio).
         createPanner() {
             return this.node('panner3d', {
                 panningModel: 'equalpower', distanceModel: 'inverse', refDistance: 1, rolloffFactor: 1,

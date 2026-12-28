@@ -122,7 +122,7 @@ export function clipNear(corners, near) {
 }
 
 /**
- * THE LIGHTS' OWN PATH (2026-12-12, for scripts/nightmare-preview.mjs: a
+ * THE LIGHTS' OWN PATH (2026-12-12, for scripts/lanterns-preview.mjs: a
  * night scene lit by a fire and a flashlight, where the one-sun path above
  * shows nothing true). Asked for by passing `lights`, and with none passed
  * `render` draws exactly as it always has.

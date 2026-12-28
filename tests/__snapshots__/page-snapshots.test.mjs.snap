@@ -4748,6 +4748,374 @@ html [data-ui-theme="neon" lang="en"]
     script [src="js/main.min.js" type="module"]"
 `;
 
+exports[`www/lanterns/index.html 1`] = `
+"<!doctype html>
+html [lang="en"]
+  head
+    meta [charset="UTF-8"]
+    meta [content="width=device-width, initial-scale=1.0, viewport-fit=cover" name="viewport"]
+    meta [content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'" http-equiv="Content-Security-Policy"]
+    meta [content="strict-origin-when-cross-origin" name="referrer"]
+    meta [content="noindex, nofollow" name="robots"]
+    meta [content="Leave the cabin with a flashlight, light five lanterns out in the fog, and get back past the three who are out there. A 3D horror game in your browser." name="description"]
+    meta [content="#05070c" name="theme-color"]
+    meta [content="Steve Noll" name="author"]
+    link [href="https://www.scenexp.com/lanterns/" rel="canonical"]
+    meta [content="Five Lanterns" property="og:title"]
+    meta [content="Leave the cabin. Light five lanterns out in the fog. Three things are out there, and each has its own rule." property="og:description"]
+    meta [content="website" property="og:type"]
+    meta [content="SceneXP" property="og:site_name"]
+    meta [content="https://www.scenexp.com/lanterns/" property="og:url"]
+    meta [content="en_US" property="og:locale"]
+    meta [content="https://www.scenexp.com/lanterns/assets/og-lanterns.jpg?v=1" property="og:image"]
+    meta [content="image/jpeg" property="og:image:type"]
+    meta [content="1200" property="og:image:width"]
+    meta [content="630" property="og:image:height"]
+    meta [content="Thick fog in the woods at night. One small lantern glows through it, with the black shape of a person standing in front of the light." property="og:image:alt"]
+    meta [content="summary_large_image" name="twitter:card"]
+    meta [content="Five Lanterns" name="twitter:title"]
+    meta [content="Leave the cabin. Light five lanterns out in the fog. Three things are out there, and each has its own rule." name="twitter:description"]
+    meta [content="https://www.scenexp.com/lanterns/assets/og-lanterns.jpg?v=1" name="twitter:image"]
+    meta [content="Thick fog in the woods at night. One small lantern glows through it, with the black shape of a person standing in front of the light." name="twitter:image:alt"]
+    script [type="application/ld+json"]
+      {
+        "@context": "https://schema.org",
+        "@type": "WebPage",
+        "@id": "https://www.scenexp.com/lanterns/#webpage",
+        "url": "https://www.scenexp.com/lanterns/",
+        "name": "Five Lanterns",
+        "description": "A 3D horror game in the browser. The visitor leaves a log cabin with a flashlight, lights five lanterns out in the foggy woods, and runs back to its door. Three figures are out there, and each has its own rule.",
+        "inLanguage": "en-US",
+        "isPartOf": {
+          "@type": "WebSite",
+          "@id": "https://www.scenexp.com/#website"
+        }
+      }
+    script [type="application/ld+json"]
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "SceneXP",
+            "item": "https://www.scenexp.com/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Five Lanterns",
+            "item": "https://www.scenexp.com/lanterns/"
+          }
+        ]
+      }
+    title
+      "Five Lanterns | SceneXP"
+    link [as="style" href="../shared/css/styles-1.0.0.min.css?v=8" rel="preload"]
+    link [as="style" href="css/experience.min.css?v=21" rel="preload"]
+    link [href="../lib/three/r186/three.min.js" rel="modulepreload"]
+    link [href="js/main.min.js" rel="modulepreload"]
+    link [href="js/config.min.js" rel="modulepreload"]
+    link [href="../shared/js/warmup-1.0.0.min.js" rel="modulepreload"]
+    link [href="../shared/js/boot-1.0.0.min.js" rel="modulepreload"]
+    link [href="js/woods.min.js" rel="modulepreload"]
+    link [href="js/stage.min.js" rel="modulepreload"]
+    link [href="js/woodsview.min.js" rel="modulepreload"]
+    link [href="js/fireview.min.js" rel="modulepreload"]
+    link [href="js/cabinview.min.js" rel="modulepreload"]
+    link [href="js/emberview.min.js" rel="modulepreload"]
+    link [href="js/look.min.js" rel="modulepreload"]
+    link [href="js/walkplay.min.js" rel="modulepreload"]
+    link [href="js/walkmaker.min.js" rel="modulepreload"]
+    link [href="js/qa.min.js" rel="modulepreload"]
+    link [href="js/stormview.min.js" rel="modulepreload"]
+    link [href="js/audio.min.js" rel="modulepreload"]
+    link [href="js/hud.min.js" rel="modulepreload"]
+    link [href="js/store.min.js" rel="modulepreload"]
+    link [href="js/cabin.min.js" rel="modulepreload"]
+    link [href="../shared/js/resolution-1.0.0.min.js" rel="modulepreload"]
+    link [href="js/light.min.js" rel="modulepreload"]
+    link [href="js/fog.min.js" rel="modulepreload"]
+    link [href="js/bark.min.js" rel="modulepreload"]
+    link [href="js/understory.min.js" rel="modulepreload"]
+    link [href="js/camp.min.js" rel="modulepreload"]
+    link [href="js/cabinshape.min.js" rel="modulepreload"]
+    link [href="js/embers.min.js" rel="modulepreload"]
+    link [href="js/walk.min.js" rel="modulepreload"]
+    link [href="js/voicemaker.min.js" rel="modulepreload"]
+    link [href="js/walkview.min.js" rel="modulepreload"]
+    link [href="js/walkair.min.js" rel="modulepreload"]
+    link [href="js/walktrees.min.js" rel="modulepreload"]
+    link [href="js/walkvoices.min.js" rel="modulepreload"]
+    link [href="js/sound.min.js" rel="modulepreload"]
+    link [href="js/tape.min.js" rel="modulepreload"]
+    link [href="js/walkshare.min.js" rel="modulepreload"]
+    link [href="js/bodyview.min.js" rel="modulepreload"]
+    link [href="js/fingers.min.js" rel="modulepreload"]
+    link [href="js/footfall.min.js" rel="modulepreload"]
+    link [href="js/weathervoices.min.js" rel="modulepreload"]
+    link [href="js/walkfigures.min.js" rel="modulepreload"]
+    link [href="../shared/js/lightning-1.0.0.min.js" rel="modulepreload"]
+    link [href="js/walkground.min.js" rel="modulepreload"]
+    link [href="js/walkers.min.js" rel="modulepreload"]
+    link [href="js/opening.min.js" rel="modulepreload"]
+    link [href="js/homeward.min.js" rel="modulepreload"]
+    link [href="js/follow.min.js" rel="modulepreload"]
+    link [href="js/walkweather.min.js" rel="modulepreload"]
+    link [href="js/strikes.min.js" rel="modulepreload"]
+    link [href="js/tracks.min.js" rel="modulepreload"]
+    link [href="js/stir.min.js" rel="modulepreload"]
+    link [href="js/shapes.min.js" rel="modulepreload"]
+    link [href="js/trip.min.js" rel="modulepreload"]
+    link [href="js/feint.min.js" rel="modulepreload"]
+    link [href="js/stutter.min.js" rel="modulepreload"]
+    link [href="js/crossing.min.js" rel="modulepreload"]
+    link [href="js/strangerview.min.js" rel="modulepreload"]
+    link [href="js/bones.min.js" rel="modulepreload"]
+    link [href="js/stride.min.js" rel="modulepreload"]
+    link [href="js/shapeview.min.js" rel="modulepreload"]
+    link [href="../shared/js/recorder-1.0.0.min.js" rel="modulepreload"]
+    link [href="../shared/js/sharefile-1.0.0.min.js" rel="modulepreload"]
+    link [href="../shared/js/share-1.0.0.min.js" rel="modulepreload"]
+    link [href="js/trailcam.min.js" rel="modulepreload"]
+    link [href="js/reel.min.js" rel="modulepreload"]
+    link [href="../shared/js/cameo-1.0.0.min.js" rel="modulepreload"]
+    link [href="js/voicebox.min.js" rel="modulepreload"]
+    link [href="js/stranger.min.js" rel="modulepreload"]
+    link [href="js/cries.min.js" rel="modulepreload"]
+    link [href="js/cabinvoices.min.js" rel="modulepreload"]
+    link [href="js/weather.min.js" rel="modulepreload"]
+    link [href="js/comfort.min.js" rel="modulepreload"]
+    link [href="favicon.svg?v=2" rel="icon" type="image/svg+xml"]
+    link [href="../shared/css/styles-1.0.0.min.css?v=8" rel="stylesheet"]
+    link [href="css/experience.min.css?v=21" rel="stylesheet"]
+    noscript
+      link [href="../shared/css/no-js-1.0.0.min.css" rel="stylesheet"]
+  body
+    noscript
+      div.noscript-fallback
+        h1
+          "Five Lanterns"
+        p
+          "This is a 3D game, and it needs JavaScript to run. You leave a small log cabin in deep woods at night with a flashlight, light five lanterns out in the fog, and find your way back. Three things are out there, and each has its own rule. It is meant to be frightening."
+        p
+          "SceneXP is a home for 3D experiences that run right in your browser, and there are plenty more to visit."
+        nav [aria-label="Site sections"]
+          ul
+            li
+              a [href="/"]
+                "Back to SceneXP"
+            li
+              a [href="/contact.html"]
+                "Contact the developer"
+            li
+              a [href="/privacy.html"]
+                "Privacy"
+    div#loading-screen
+      div.loader-content
+        div.loader-title
+          "FIVE LANTERNS"
+        div.loader-bar [aria-hidden="true"]
+          div.loader-progress#load-progress
+        div.loader-status#load-status [aria-live="polite" role="status"]
+          "Loading…"
+    h1.sr-only
+      "Five Lanterns"
+    canvas#game-canvas [aria-label="The open door of a small log cabin at night, with thick fog and bare trees outside" role="img"]
+    div#veil.nm-veil [aria-hidden="true"]
+    div#night-hud.nm-hud.hidden
+      button#pause-btn.nm-round.nm-pause [aria-label="Pause" type="button"]
+        span.nm-bars [aria-hidden="true"]
+      button#sound-btn.nm-round.nm-sound [aria-label="Sound" aria-pressed="false" title="Sound off (M)" type="button"]
+        svg.nm-icon [aria-hidden="true" focusable="false" viewbox="0 0 24 24"]
+          path [d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z"]
+          path.nm-sound-on [d=#839f041928]
+          path.nm-sound-off [d="M16 9.5l5 5M21 9.5l-5 5"]
+      p#caption.nm-caption.hidden [aria-hidden="true"]
+      div#feed-ring.nm-ring.hidden [aria-hidden="true"]
+        svg.nm-dial [focusable="false" viewbox="0 0 100 100"]
+          circle.nm-dial-back [cx="50" cy="50" r="48"]
+          circle.nm-dial-track [cx="50" cy="50" r="36"]
+          circle#feed-arc.nm-dial-arc [cx="50" cy="50" r="36" stroke-dasharray="226.2" stroke-dashoffset="226.2"]
+        span#feed-label.nm-dial-label
+      div.nm-thumbs
+        button#behind-btn.nm-round.nm-thumb [aria-label="Look behind you" type="button"]
+          "Behind"
+        button#act-btn.nm-round.nm-thumb.nm-act [aria-label="Hold to walk forward" type="button"]
+          "Walk"
+    p#look-hint.nm-hint.hidden [aria-live="polite" role="status"]
+    p#status-line.sr-only [aria-live="polite" role="status"]
+    div#settings-card.nm-dialog.hidden [aria-labelledby="settings-title" aria-modal="true" role="dialog"]
+      div.nm-card.nm-long
+        h2#settings-title.nm-title
+          "Settings"
+        div.nm-field.nm-bright
+          label.nm-label [for="brightness"]
+            "Brightness"
+          input#brightness.nm-slider [aria-describedby="brightness-help" max="2.2" min="0.5" step="0.05" type="range" value="1"]
+          p#brightness-help.nm-help
+            "Raise this until you can just make out the trees against the sky."
+        div.nm-field
+          label.nm-label [for="volume"]
+            "Sound volume"
+            output#volume-value [for="volume"]
+              "100%"
+          input#volume.nm-slider [max="1" min="0" step="0.05" type="range" value="1"]
+        div.nm-field
+          label.nm-label [for="look-speed"]
+            "Look speed"
+          input#look-speed.nm-slider [max="2" min="0.5" step="0.1" type="range" value="1"]
+        div.nm-checks
+          label.nm-check
+            input#invert-look [type="checkbox"]
+            span
+              "Invert looking up and down"
+          label.nm-check
+            input#show-cues [checked type="checkbox"]
+            span
+              "Show sounds on screen"
+          label.nm-check
+            input#play-score [checked type="checkbox"]
+            span
+              "Play the tension music"
+        div.nm-foot
+          button#settings-done-btn.nm-primary [type="button"]
+            "Done"
+    div#walk-help-card.nm-dialog.hidden [aria-describedby="walk-help-words" aria-labelledby="walk-help-title" aria-modal="true" role="dialog"]
+      div.nm-card.nm-long
+        h2#walk-help-title.nm-title
+          "How to play"
+        p#walk-help-words.nm-premise
+          "Light all five lanterns, then get back to the cabin."
+        h3.nm-sub
+          "Who is out there"
+        ul.nm-how
+          li
+            strong
+              "The woman with wet hair"
+            "moves only in the dark. Keep your light on her and she cannot move. If you hear breathing, turn around."
+          li
+            strong
+              "The one who smiles"
+            "moves only in the light. Keep your flashlight off it, and walk around it."
+          li
+            strong
+              "The man with no eyes"
+            "moves only when you do. Stand still and it stops. Wait a moment longer, and it leaves, for a while."
+        h3.nm-sub
+          "The lanterns"
+        ul.nm-how
+          li
+            strong
+              "One at a time."
+            "A small light shows you the next one. Stand close, face it, and hold to light it."
+          li
+            strong
+              "If one of them reaches you,"
+            "you go on from the last lantern you lit."
+          li
+            strong
+              "Listen."
+            "Stop walking now and then. Your own footsteps cover theirs."
+          li
+            strong
+              "The way back."
+            "When your flashlight dies, run straight for the light in the cabin's doorway. Do not stop, and do not look back."
+          li
+            strong
+              "Stay on this page."
+            "To leave it is to look away, and the woman with wet hair moves in the dark."
+        h3.nm-sub
+          "Controls"
+        dl.nm-keys.nm-for-keys
+          dt
+            "Walk"
+          dd
+            "W, A, S and D"
+          dt
+            "Look"
+          dd
+            "Move the mouse, or use the arrow keys"
+          dt
+            "Light a lantern"
+          dd
+            "Hold the left mouse button or Space"
+          dt
+            "Look behind"
+          dd
+            "B"
+          dt
+            "Zoom"
+          dd
+            "The plus and minus keys, or the mouse wheel"
+          dt
+            "Sound"
+          dd
+            "M turns it off or on"
+          dt
+            "Pause"
+          dd
+            "Escape"
+        dl.nm-keys.nm-for-touch
+          dt
+            "Walk"
+          dd
+            "Hold the Walk button"
+          dt
+            "Look"
+          dd
+            "Drag a finger across the picture, or hold a side of it to keep turning that way"
+          dt
+            "Light a lantern"
+          dd
+            "Hold the same button when it says Light"
+          dt
+            "Look behind"
+          dd
+            "The Behind button"
+          dt
+            "Zoom"
+          dd
+            "Pinch with two fingers"
+          dt
+            "Sound"
+          dd
+            "The speaker button at the top"
+          dt
+            "Pause"
+          dd
+            "The button in the top corner"
+        div.nm-foot
+          button#walk-help-done-btn.nm-primary [type="button"]
+            "Done"
+    div#walk-share-card.nm-dialog.hidden [aria-describedby="walk-share-status" aria-labelledby="walk-share-title" aria-modal="true" role="dialog"]
+      div.nm-card.nm-reel
+        div#walk-share-stage.nm-share-stage.nm-reel-stage
+        div
+          h2#walk-share-title.nm-title.nm-result
+            "What the trail camera saw"
+          p#walk-share-status.nm-help [aria-live="polite" role="status"]
+          div.nm-actions.nm-stack.nm-share-actions
+            button#walk-share-video-btn.nm-primary [disabled type="button"]
+              "Saving the video"
+            button#walk-share-picture-btn.nm-quiet.hidden [type="button"]
+              "Save the picture"
+            button#walk-share-link-btn.nm-quiet [type="button"]
+              "Share the link"
+            button#walk-share-done-btn.nm-quiet [type="button"]
+              "Done"
+          p#walk-share-avatar.nm-help.hidden
+            "Would you like to be the one in the picture?"
+            a [href="/avatar/"]
+              "Make your own avatar"
+            ", and the camera will see you."
+          p.nm-help
+            "Made on this device. Nothing is uploaded."
+    script [src="../lib/three/r186/three.min.js" type="module"]
+    script [src="js/main.min.js" type="module"]"
+`;
+
 exports[`www/leaves/index.html 1`] = `
 "<!doctype html>
 html [data-ui-theme="ember" lang="en"]
@@ -5470,374 +5838,6 @@ html [lang="en"]
           a [href="/contact.html"]
             "Please tell us"
           "."
-    script [src="../lib/three/r186/three.min.js" type="module"]
-    script [src="js/main.min.js" type="module"]"
-`;
-
-exports[`www/nightmare/index.html 1`] = `
-"<!doctype html>
-html [lang="en"]
-  head
-    meta [charset="UTF-8"]
-    meta [content="width=device-width, initial-scale=1.0, viewport-fit=cover" name="viewport"]
-    meta [content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'" http-equiv="Content-Security-Policy"]
-    meta [content="strict-origin-when-cross-origin" name="referrer"]
-    meta [content="noindex, nofollow" name="robots"]
-    meta [content="Leave the cabin with a flashlight, light five lanterns out in the fog, and get back past the three who are out there. A 3D horror game in your browser." name="description"]
-    meta [content="#05070c" name="theme-color"]
-    meta [content="Steve Noll" name="author"]
-    link [href="https://www.scenexp.com/nightmare/" rel="canonical"]
-    meta [content="The Tree Line" property="og:title"]
-    meta [content="Leave the cabin. Light five lanterns out in the fog. Three things are out there, and each has its own rule." property="og:description"]
-    meta [content="website" property="og:type"]
-    meta [content="SceneXP" property="og:site_name"]
-    meta [content="https://www.scenexp.com/nightmare/" property="og:url"]
-    meta [content="en_US" property="og:locale"]
-    meta [content="https://www.scenexp.com/nightmare/assets/og-nightmare.jpg?v=1" property="og:image"]
-    meta [content="image/jpeg" property="og:image:type"]
-    meta [content="1200" property="og:image:width"]
-    meta [content="630" property="og:image:height"]
-    meta [content="Thick fog in the woods at night. One small lantern glows through it, with the black shape of a person standing in front of the light." property="og:image:alt"]
-    meta [content="summary_large_image" name="twitter:card"]
-    meta [content="The Tree Line" name="twitter:title"]
-    meta [content="Leave the cabin. Light five lanterns out in the fog. Three things are out there, and each has its own rule." name="twitter:description"]
-    meta [content="https://www.scenexp.com/nightmare/assets/og-nightmare.jpg?v=1" name="twitter:image"]
-    meta [content="Thick fog in the woods at night. One small lantern glows through it, with the black shape of a person standing in front of the light." name="twitter:image:alt"]
-    script [type="application/ld+json"]
-      {
-        "@context": "https://schema.org",
-        "@type": "WebPage",
-        "@id": "https://www.scenexp.com/nightmare/#webpage",
-        "url": "https://www.scenexp.com/nightmare/",
-        "name": "The Tree Line",
-        "description": "A 3D horror game in the browser. The visitor leaves a log cabin with a flashlight, lights five lanterns out in the foggy woods, and runs back to its door. Three figures are out there, and each has its own rule.",
-        "inLanguage": "en-US",
-        "isPartOf": {
-          "@type": "WebSite",
-          "@id": "https://www.scenexp.com/#website"
-        }
-      }
-    script [type="application/ld+json"]
-      {
-        "@context": "https://schema.org",
-        "@type": "BreadcrumbList",
-        "itemListElement": [
-          {
-            "@type": "ListItem",
-            "position": 1,
-            "name": "SceneXP",
-            "item": "https://www.scenexp.com/"
-          },
-          {
-            "@type": "ListItem",
-            "position": 2,
-            "name": "The Tree Line",
-            "item": "https://www.scenexp.com/nightmare/"
-          }
-        ]
-      }
-    title
-      "The Tree Line | SceneXP"
-    link [as="style" href="../shared/css/styles-1.0.0.min.css?v=8" rel="preload"]
-    link [as="style" href="css/experience.min.css?v=21" rel="preload"]
-    link [href="../lib/three/r186/three.min.js" rel="modulepreload"]
-    link [href="js/main.min.js" rel="modulepreload"]
-    link [href="js/config.min.js" rel="modulepreload"]
-    link [href="../shared/js/warmup-1.0.0.min.js" rel="modulepreload"]
-    link [href="../shared/js/boot-1.0.0.min.js" rel="modulepreload"]
-    link [href="js/woods.min.js" rel="modulepreload"]
-    link [href="js/stage.min.js" rel="modulepreload"]
-    link [href="js/woodsview.min.js" rel="modulepreload"]
-    link [href="js/fireview.min.js" rel="modulepreload"]
-    link [href="js/cabinview.min.js" rel="modulepreload"]
-    link [href="js/emberview.min.js" rel="modulepreload"]
-    link [href="js/look.min.js" rel="modulepreload"]
-    link [href="js/walkplay.min.js" rel="modulepreload"]
-    link [href="js/walkmaker.min.js" rel="modulepreload"]
-    link [href="js/qa.min.js" rel="modulepreload"]
-    link [href="js/stormview.min.js" rel="modulepreload"]
-    link [href="js/audio.min.js" rel="modulepreload"]
-    link [href="js/hud.min.js" rel="modulepreload"]
-    link [href="js/store.min.js" rel="modulepreload"]
-    link [href="js/cabin.min.js" rel="modulepreload"]
-    link [href="../shared/js/resolution-1.0.0.min.js" rel="modulepreload"]
-    link [href="js/light.min.js" rel="modulepreload"]
-    link [href="js/fog.min.js" rel="modulepreload"]
-    link [href="js/bark.min.js" rel="modulepreload"]
-    link [href="js/understory.min.js" rel="modulepreload"]
-    link [href="js/camp.min.js" rel="modulepreload"]
-    link [href="js/cabinshape.min.js" rel="modulepreload"]
-    link [href="js/embers.min.js" rel="modulepreload"]
-    link [href="js/walk.min.js" rel="modulepreload"]
-    link [href="js/voicemaker.min.js" rel="modulepreload"]
-    link [href="js/walkview.min.js" rel="modulepreload"]
-    link [href="js/walkair.min.js" rel="modulepreload"]
-    link [href="js/walktrees.min.js" rel="modulepreload"]
-    link [href="js/walkvoices.min.js" rel="modulepreload"]
-    link [href="js/sound.min.js" rel="modulepreload"]
-    link [href="js/tape.min.js" rel="modulepreload"]
-    link [href="js/walkshare.min.js" rel="modulepreload"]
-    link [href="js/bodyview.min.js" rel="modulepreload"]
-    link [href="js/fingers.min.js" rel="modulepreload"]
-    link [href="js/footfall.min.js" rel="modulepreload"]
-    link [href="js/weathervoices.min.js" rel="modulepreload"]
-    link [href="js/walkfigures.min.js" rel="modulepreload"]
-    link [href="../shared/js/lightning-1.0.0.min.js" rel="modulepreload"]
-    link [href="js/walkground.min.js" rel="modulepreload"]
-    link [href="js/walkers.min.js" rel="modulepreload"]
-    link [href="js/opening.min.js" rel="modulepreload"]
-    link [href="js/homeward.min.js" rel="modulepreload"]
-    link [href="js/follow.min.js" rel="modulepreload"]
-    link [href="js/walkweather.min.js" rel="modulepreload"]
-    link [href="js/strikes.min.js" rel="modulepreload"]
-    link [href="js/tracks.min.js" rel="modulepreload"]
-    link [href="js/stir.min.js" rel="modulepreload"]
-    link [href="js/shapes.min.js" rel="modulepreload"]
-    link [href="js/trip.min.js" rel="modulepreload"]
-    link [href="js/feint.min.js" rel="modulepreload"]
-    link [href="js/stutter.min.js" rel="modulepreload"]
-    link [href="js/crossing.min.js" rel="modulepreload"]
-    link [href="js/strangerview.min.js" rel="modulepreload"]
-    link [href="js/bones.min.js" rel="modulepreload"]
-    link [href="js/stride.min.js" rel="modulepreload"]
-    link [href="js/shapeview.min.js" rel="modulepreload"]
-    link [href="../shared/js/recorder-1.0.0.min.js" rel="modulepreload"]
-    link [href="../shared/js/sharefile-1.0.0.min.js" rel="modulepreload"]
-    link [href="../shared/js/share-1.0.0.min.js" rel="modulepreload"]
-    link [href="js/trailcam.min.js" rel="modulepreload"]
-    link [href="js/reel.min.js" rel="modulepreload"]
-    link [href="../shared/js/cameo-1.0.0.min.js" rel="modulepreload"]
-    link [href="js/voicebox.min.js" rel="modulepreload"]
-    link [href="js/stranger.min.js" rel="modulepreload"]
-    link [href="js/cries.min.js" rel="modulepreload"]
-    link [href="js/cabinvoices.min.js" rel="modulepreload"]
-    link [href="js/weather.min.js" rel="modulepreload"]
-    link [href="js/comfort.min.js" rel="modulepreload"]
-    link [href="favicon.svg?v=2" rel="icon" type="image/svg+xml"]
-    link [href="../shared/css/styles-1.0.0.min.css?v=8" rel="stylesheet"]
-    link [href="css/experience.min.css?v=21" rel="stylesheet"]
-    noscript
-      link [href="../shared/css/no-js-1.0.0.min.css" rel="stylesheet"]
-  body
-    noscript
-      div.noscript-fallback
-        h1
-          "The Tree Line"
-        p
-          "This is a 3D game, and it needs JavaScript to run. You leave a small log cabin in deep woods at night with a flashlight, light five lanterns out in the fog, and find your way back. Three things are out there, and each has its own rule. It is meant to be frightening."
-        p
-          "SceneXP is a home for 3D experiences that run right in your browser, and there are plenty more to visit."
-        nav [aria-label="Site sections"]
-          ul
-            li
-              a [href="/"]
-                "Back to SceneXP"
-            li
-              a [href="/contact.html"]
-                "Contact the developer"
-            li
-              a [href="/privacy.html"]
-                "Privacy"
-    div#loading-screen
-      div.loader-content
-        div.loader-title
-          "THE TREE LINE"
-        div.loader-bar [aria-hidden="true"]
-          div.loader-progress#load-progress
-        div.loader-status#load-status [aria-live="polite" role="status"]
-          "Loading…"
-    h1.sr-only
-      "The Tree Line"
-    canvas#game-canvas [aria-label="The open door of a small log cabin at night, with thick fog and bare trees outside" role="img"]
-    div#veil.nm-veil [aria-hidden="true"]
-    div#night-hud.nm-hud.hidden
-      button#pause-btn.nm-round.nm-pause [aria-label="Pause" type="button"]
-        span.nm-bars [aria-hidden="true"]
-      button#sound-btn.nm-round.nm-sound [aria-label="Sound" aria-pressed="false" title="Sound off (M)" type="button"]
-        svg.nm-icon [aria-hidden="true" focusable="false" viewbox="0 0 24 24"]
-          path [d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z"]
-          path.nm-sound-on [d=#839f041928]
-          path.nm-sound-off [d="M16 9.5l5 5M21 9.5l-5 5"]
-      p#caption.nm-caption.hidden [aria-hidden="true"]
-      div#feed-ring.nm-ring.hidden [aria-hidden="true"]
-        svg.nm-dial [focusable="false" viewbox="0 0 100 100"]
-          circle.nm-dial-back [cx="50" cy="50" r="48"]
-          circle.nm-dial-track [cx="50" cy="50" r="36"]
-          circle#feed-arc.nm-dial-arc [cx="50" cy="50" r="36" stroke-dasharray="226.2" stroke-dashoffset="226.2"]
-        span#feed-label.nm-dial-label
-      div.nm-thumbs
-        button#behind-btn.nm-round.nm-thumb [aria-label="Look behind you" type="button"]
-          "Behind"
-        button#act-btn.nm-round.nm-thumb.nm-act [aria-label="Hold to walk forward" type="button"]
-          "Walk"
-    p#look-hint.nm-hint.hidden [aria-live="polite" role="status"]
-    p#status-line.sr-only [aria-live="polite" role="status"]
-    div#settings-card.nm-dialog.hidden [aria-labelledby="settings-title" aria-modal="true" role="dialog"]
-      div.nm-card.nm-long
-        h2#settings-title.nm-title
-          "Settings"
-        div.nm-field.nm-bright
-          label.nm-label [for="brightness"]
-            "Brightness"
-          input#brightness.nm-slider [aria-describedby="brightness-help" max="2.2" min="0.5" step="0.05" type="range" value="1"]
-          p#brightness-help.nm-help
-            "Raise this until you can just make out the trees against the sky."
-        div.nm-field
-          label.nm-label [for="volume"]
-            "Sound volume"
-            output#volume-value [for="volume"]
-              "100%"
-          input#volume.nm-slider [max="1" min="0" step="0.05" type="range" value="1"]
-        div.nm-field
-          label.nm-label [for="look-speed"]
-            "Look speed"
-          input#look-speed.nm-slider [max="2" min="0.5" step="0.1" type="range" value="1"]
-        div.nm-checks
-          label.nm-check
-            input#invert-look [type="checkbox"]
-            span
-              "Invert looking up and down"
-          label.nm-check
-            input#show-cues [checked type="checkbox"]
-            span
-              "Show sounds on screen"
-          label.nm-check
-            input#play-score [checked type="checkbox"]
-            span
-              "Play the tension music"
-        div.nm-foot
-          button#settings-done-btn.nm-primary [type="button"]
-            "Done"
-    div#walk-help-card.nm-dialog.hidden [aria-describedby="walk-help-words" aria-labelledby="walk-help-title" aria-modal="true" role="dialog"]
-      div.nm-card.nm-long
-        h2#walk-help-title.nm-title
-          "How to play"
-        p#walk-help-words.nm-premise
-          "Light all five lanterns, then get back to the cabin."
-        h3.nm-sub
-          "Who is out there"
-        ul.nm-how
-          li
-            strong
-              "The woman with wet hair"
-            "moves only in the dark. Keep your light on her and she cannot move. If you hear breathing, turn around."
-          li
-            strong
-              "The one who smiles"
-            "moves only in the light. Keep your flashlight off it, and walk around it."
-          li
-            strong
-              "The man with no eyes"
-            "moves only when you do. Stand still and it stops. Wait a moment longer, and it leaves, for a while."
-        h3.nm-sub
-          "The lanterns"
-        ul.nm-how
-          li
-            strong
-              "One at a time."
-            "A small light shows you the next one. Stand close, face it, and hold to light it."
-          li
-            strong
-              "If one of them reaches you,"
-            "you go on from the last lantern you lit."
-          li
-            strong
-              "Listen."
-            "Stop walking now and then. Your own footsteps cover theirs."
-          li
-            strong
-              "The way back."
-            "When your flashlight dies, run straight for the light in the cabin's doorway. Do not stop, and do not look back."
-          li
-            strong
-              "Stay on this page."
-            "To leave it is to look away, and the woman with wet hair moves in the dark."
-        h3.nm-sub
-          "Controls"
-        dl.nm-keys.nm-for-keys
-          dt
-            "Walk"
-          dd
-            "W, A, S and D"
-          dt
-            "Look"
-          dd
-            "Move the mouse, or use the arrow keys"
-          dt
-            "Light a lantern"
-          dd
-            "Hold the left mouse button or Space"
-          dt
-            "Look behind"
-          dd
-            "B"
-          dt
-            "Zoom"
-          dd
-            "The plus and minus keys, or the mouse wheel"
-          dt
-            "Sound"
-          dd
-            "M turns it off or on"
-          dt
-            "Pause"
-          dd
-            "Escape"
-        dl.nm-keys.nm-for-touch
-          dt
-            "Walk"
-          dd
-            "Hold the Walk button"
-          dt
-            "Look"
-          dd
-            "Drag a finger across the picture, or hold a side of it to keep turning that way"
-          dt
-            "Light a lantern"
-          dd
-            "Hold the same button when it says Light"
-          dt
-            "Look behind"
-          dd
-            "The Behind button"
-          dt
-            "Zoom"
-          dd
-            "Pinch with two fingers"
-          dt
-            "Sound"
-          dd
-            "The speaker button at the top"
-          dt
-            "Pause"
-          dd
-            "The button in the top corner"
-        div.nm-foot
-          button#walk-help-done-btn.nm-primary [type="button"]
-            "Done"
-    div#walk-share-card.nm-dialog.hidden [aria-describedby="walk-share-status" aria-labelledby="walk-share-title" aria-modal="true" role="dialog"]
-      div.nm-card.nm-reel
-        div#walk-share-stage.nm-share-stage.nm-reel-stage
-        div
-          h2#walk-share-title.nm-title.nm-result
-            "What the trail camera saw"
-          p#walk-share-status.nm-help [aria-live="polite" role="status"]
-          div.nm-actions.nm-stack.nm-share-actions
-            button#walk-share-video-btn.nm-primary [disabled type="button"]
-              "Saving the video"
-            button#walk-share-picture-btn.nm-quiet.hidden [type="button"]
-              "Save the picture"
-            button#walk-share-link-btn.nm-quiet [type="button"]
-              "Share the link"
-            button#walk-share-done-btn.nm-quiet [type="button"]
-              "Done"
-          p#walk-share-avatar.nm-help.hidden
-            "Would you like to be the one in the picture?"
-            a [href="/avatar/"]
-              "Make your own avatar"
-            ", and the camera will see you."
-          p.nm-help
-            "Made on this device. Nothing is uploaded."
     script [src="../lib/three/r186/three.min.js" type="module"]
     script [src="js/main.min.js" type="module"]"
 `;
@@ -6725,8 +6725,8 @@ html [lang="en"]
               "Ember Titans keeps your fastest winning time on each difficulty, just the number of seconds, along with the difficulty you chose last and your control settings and sound volume, in your browser's local storage. Whether the sound is on is never kept: it starts off on every visit. The Forget my best times button on its end card clears the times on the spot."
             li
               strong
-                "Your settings in The Tree Line."
-              "The Tree Line keeps your settings, and nothing else, in your browser's local storage: the brightness, the sound volume, the look speed, whether looking up and down is inverted, whether sounds are shown on screen, and whether the tension music is played. How you chose to listen is never kept: the sound starts on Speakers on every visit. If you have saved an avatar, the trail camera at the end of a walk shows you as your avatar, read from where the Your Avatar page keeps it, and nothing about it is kept again or sent anywhere. A picture or a short video you save from the trail camera is made right on your device and handed only to your own share sheet or downloads folder."
+                "Your settings in Five Lanterns."
+              "Five Lanterns keeps your settings, and nothing else, in your browser's local storage: the brightness, the sound volume, the look speed, whether looking up and down is inverted, whether sounds are shown on screen, and whether the tension music is played. How you chose to listen is never kept: the sound starts on Speakers on every visit. If you have saved an avatar, the trail camera at the end of a walk shows you as your avatar, read from where the Your Avatar page keeps it, and nothing about it is kept again or sent anywhere. A picture or a short video you save from the trail camera is made right on your device and handed only to your own share sheet or downloads folder."
             li
               strong
                 "Your avatar."

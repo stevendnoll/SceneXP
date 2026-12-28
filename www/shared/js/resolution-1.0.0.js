@@ -15,7 +15,7 @@
  * Water's numbers, and High Water runs on this part, proved step for step
  * identical to the copy it had.
  *
- * TWO THINGS A SCENE MAY ASK FOR (2026-12-27, for www/nightmare on a phone), and
+ * TWO THINGS A SCENE MAY ASK FOR (2026-12-27, for www/lanterns on a phone), and
  * one that asks for neither is as it was:
  *   quality.enough  THE PACE THAT IS FAST ENOUGH, in seconds a frame. Without
  *                   it a 120 Hz phone that draws a steady 80 is called slow, and

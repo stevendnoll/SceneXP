@@ -52,7 +52,7 @@ for (const entry of await readdir(WWW, { withFileTypes: true })) {
 
 test('every scene is read, or this passes on nothing', () => {
     expect(SCENES.length).toBeGreaterThan(20);
-    for (const name of ['office', 'whitestone', 'titan', 'nightmare', 'garden']) expect(SCENES.map(({ scene }) => scene)).toContain(name);
+    for (const name of ['office', 'whitestone', 'titan', 'lanterns', 'garden']) expect(SCENES.map(({ scene }) => scene)).toContain(name);
 });
 
 test('EVERY SCENE\'S CANVAS IS AS HIGH AS WHAT CAN BE SEEN, by every rule there is for it', () => {
