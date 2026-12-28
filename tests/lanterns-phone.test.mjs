@@ -343,7 +343,7 @@ describe('how it is laid out on one', () => {
     test('IT HAS ALL OF THE SCREEN BEHIND A NOTCH, and everything that is written or pressed keeps clear of that', async () => {
         const css = (await read('css/experience.css')).replace(/\/\*[\s\S]*?\*\//g, '');
         expect(await read('index.html')).toContain('content="width=device-width, initial-scale=1.0, viewport-fit=cover"');
-        for (const [selector, sides] of [['.nm-pause', ['top', 'right']], ['.nm-sound', ['top', 'right']], ['.is-touch .nm-thumbs', ['left', 'right', 'bottom']], ['.nm-hint', ['bottom']], ['.nm-caption', ['top']], ['.nm-dialog', ['top', 'right', 'bottom', 'left']]]) {
+        for (const [selector, sides] of [['.nm-pause', ['top', 'right']], ['.nm-sound', ['top', 'right']], ['.is-touch', ['left', 'right', 'bottom']], ['.nm-hint', ['bottom']], ['.nm-caption', ['top']], ['.nm-dialog', ['top', 'right', 'bottom', 'left']]]) {
             const at = css.search(new RegExp(`(^|\\n)${selector.replace(/[.]/g, '\\.')} \\{`));
             const rule = css.slice(at, css.indexOf('}', at));
             for (const side of sides) expect([selector, side, rule.includes(`env(safe-area-inset-${side})`)]).toEqual([selector, side, true]);
@@ -352,17 +352,40 @@ describe('how it is laid out on one', () => {
 
     test('ON ITS SIDE, WHAT TO DO IS DOWN BETWEEN THE THUMBS, and not over the middle of the picture', async () => {
         const css = (await read('css/experience.css')).replace(/\/\*[\s\S]*?\*\//g, '');
-        const at = css.indexOf('.is-touch .nm-hint {');
+        const upright = css.indexOf('\n.is-touch .nm-hint {');
+        const at = css.lastIndexOf('.is-touch .nm-hint {');
         const rule = css.slice(at, css.indexOf('}', at));
         const media = css.lastIndexOf('@media', at);
         expect(css.slice(media, css.indexOf('{', media))).toMatch(/max-height: 560px/);
         expect(rule).toMatch(/bottom: max\(10px, env\(safe-area-inset-bottom\)\)/);
-        // Room for a thumb button, and the space beside it, at each side.
-        const [, thumb] = ruleOf(css, '.nm-thumb').match(/width: (\d+)px/);
-        const [, clear] = rule.match(/max-width: calc\(100vw - (\d+)px - 2 \* max\(16px/);
-        expect(Number(clear) / 2).toBeGreaterThan(Number(thumb) + 8);
-        // (After the rule it is put over.)
-        expect(at).toBeGreaterThan(css.indexOf('\n.nm-hint {'));
+        // Room for a stick at each side (the house's ring, 120 across), and air.
+        const house = await readFile(new URL('../www/shared/css/styles-1.0.0.css', import.meta.url), 'utf8');
+        const ring = Number(ruleOf(house, '\n.joystick-base-fixed').match(/width: (\d+)px/)[1]);
+        const [, clear] = rule.match(/max-width: calc\(100vw - (\d+)px - var\(--nm-stick-left\) - var\(--nm-stick-right\)\)/);
+        expect(Number(clear) / 2).toBeGreaterThan(ring + 8);
+        // (After the rules it is put over.)
+        expect(upright).toBeGreaterThan(css.indexOf('\n.nm-hint {'));
+        expect(at).toBeGreaterThan(upright);
+    });
+
+    test('HELD UPRIGHT, nothing is on top of anything: a stick, a look behind over it and out of its reach, and what to do over that. And two sticks fit the narrowest phone there is', async () => {
+        const css = (await read('css/experience.css')).replace(/\/\*[\s\S]*?\*\//g, '');
+        const house = await readFile(new URL('../www/shared/css/styles-1.0.0.css', import.meta.url), 'utf8');
+        const ring = Number(ruleOf(house, '\n.joystick-base-fixed').match(/height: (\d+)px/)[1]);
+        const above = (selector, what) => Number(ruleOf(css, selector).match(new RegExp(`${what}: calc\\(var\\(--nm-stick-top\\) \\+ (\\d+)px\\)`))[1]);
+        expect(ruleOf(css, '\n.is-touch')).toContain(`--nm-stick-top: calc(var(--nm-stick-low) + ${ring}px)`);
+        const zone = above('.nm-thumbs #look-joystick-zone', 'height');
+        const behind = above('\n.nm-behind', 'bottom');
+        const [, size] = ruleOf(css, '\n.nm-behind').match(/height: (\d+)px/);
+        expect(zone).toBeGreaterThan(0);
+        expect(behind).toBeGreaterThanOrEqual(zone);
+        expect(above('\n.is-touch .nm-hint', 'bottom')).toBeGreaterThanOrEqual(behind + Number(size) + 8);
+        expect(Number(size)).toBeGreaterThanOrEqual(44);
+        const [, side] = ruleOf(css, '\n.is-touch').match(/--nm-stick-left: calc\((\d+)px/);
+        expect(2 * (Number(side) + ring)).toBeLessThan(320);
+        // Neither zone goes past the middle, where it would take the other's thumb.
+        expect(ruleOf(css, '.nm-thumbs #look-joystick-zone')).toMatch(/width: min\(50vw,/);
+        expect(ruleOf(css, '.nm-thumbs #look-joystick-zone')).toContain('touch-action: none');
     });
 
     test('the phone is asked for 60 frames a second and no more, and a desktop is as it was', () => {

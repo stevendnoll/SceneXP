@@ -12,9 +12,8 @@
  *   quarter turn. Here the yaw wraps, since what matters is very often
  *   behind the visitor.
  *
- *   ONE THING IS HELD (`state.act`): the left button, Space, or a thumb on the
- *   action button. What it does is decided elsewhere. This file only says that
- *   it is down.
+ *   ONE THING IS HELD (`state.act`): the left button or Space. What it does is
+ *   decided elsewhere. This file only says that it is down.
  *
  *   LOOK BEHIND (B, a button for a thumb) TURNS THE VIEW ITSELF, half way
  *   round, eased over a third of a second. A phone needs it: a full turn is
@@ -37,20 +36,6 @@
  *   points, so what a closer look costs is the edges of the picture, and
  *   nothing else.
  *
- *   A THUMB HELD ON A SIDE OF THE PICTURE TURNS THE VIEW THAT WAY (Steve,
- *   2026-12-23: "The last time I tested on a phone panning left and right
- *   got a little tedious. Instead of having to swipe to look left and
- *   right, could the user simple tap and hold a side of the screen?"). A
- *   finger that RESTS on the left or right of the picture (`aim.hold`:
- *   `after` seconds without wandering `slack` pixels) turns the view that
- *   way for as long as it stays down, building to its rate as a held key
- *   does, so a short hold is a nudge and a long one is a sweep. A SWIPE IS
- *   STILL A SWIPE: a finger that moves before it has rested is dragging,
- *   as it always did, and is never taken for a hold. While it holds, up
- *   and down under the thumb still tilt the view, sliding to the other
- *   side turns the other way, and the middle of the picture turns nothing.
- *   The other thumb is free for the action button all the while.
- *
  *   No taps.
  *
  * Three ways in, and any of them alone is enough.
@@ -63,10 +48,9 @@
  *   second, so a tap is a nudge and a hold is a sweep.
  *
  *   TOUCH. A finger dragged on the canvas turns the view, as on a
- *   trackpad, and one held still on a side of it keeps the view turning
- *   that way. The action button is held under the other thumb, each
- *   followed by its own pointer id, so the two thumbs never borrow each
- *   other's movement.
+ *   trackpad, and whatever else a phone has for it (thumbs.js, a stick) is
+ *   asked every frame, `turns`. (A finger held on a side of the picture kept it
+ *   turning, from 2026-12-23 until there was a stick.)
  *
  * NO THREE. The view's direction is two plain numbers, `yaw` to the right
  * and `pitch` up, in radians. The caller turns a camera with them.
@@ -101,29 +85,6 @@ export function clampPitch(pitch, seat) {
 export function keyRate(held, aim) {
     const k = Math.max(0, Math.min(1, held / aim.keyRamp));
     return aim.keyRate * (aim.keyFloor + (1 - aim.keyFloor) * k);
-}
-
-/**
- * Which side of the picture a finger is on, for a hold: -1 for the left,
- * 1 for the right, and 0 in the middle, which turns nothing. `x` is where
- * the finger is, `left` and `width` the picture's own edge and width, in
- * the same pixels, and `hold` the config's `aim.hold`, whose `side` is the
- * share of the width at each edge that turns. A picture with no width has
- * no sides.
- */
-export function holdSide(x, left, width, hold) {
-    if (!(width > 0)) return 0;
-    const share = (x - left) / width;
-    if (share < hold.side) return -1;
-    if (share > 1 - hold.side) return 1;
-    return 0;
-}
-
-/** How fast a thumb held for `held` seconds turns the view, radians a
- *  second: from `floor` of its rate to all of it over `ramp` seconds. */
-export function holdRate(held, hold) {
-    const k = hold.ramp > 0 ? Math.max(0, Math.min(1, held / hold.ramp)) : 1;
-    return hold.rate * (hold.floor + (1 - hold.floor) * k);
 }
 
 const KEYS = {
@@ -232,15 +193,15 @@ export function turnShare(t, seconds) {
  * zoomTo(zoom), configure({ speed, invert }) }`. `state` is `{ yaw, pitch, act,
  * locked, zoom, zoomNow }`, read after `update`.
  *
- * `actButton` is the touch button that is held, and `behindButton` the one
- * that looks behind. `seat` is the config's (`pitchUp`, `pitchDown`), `aim` its
- * `aim`, whose `hold` is the thumb held on a side of the picture, and `sight`
- * the zoom's settings (`{ min, max, stops, wheel, rate }`, its `lens.zoom`).
+ * `behindButton` is the one that looks behind, and `turns` answers with what is
+ * asked of the view now, `{ across, up }` in radians a second. `seat` is the
+ * config's (`pitchUp`, `pitchDown`), `aim` its `aim`, and `sight` the zoom's
+ * settings (`{ min, max, stops, wheel, rate }`, its `lens.zoom`).
  * `still` makes a look behind a cut, and a zoom one too. `relock` asks for the
  * mouse again on a click of the canvas while the view is live without it.
  */
 export function createLook({
-    canvas, actButton = null, behindButton = null, sight, seat, aim, signal, still = false,
+    canvas, behindButton = null, turns = null, sight, seat, aim, signal, still = false,
     isActive = () => true, onLock = () => {}, relock = false, doc = document, win = window
 } = {}) {
     const state = { yaw: 0, pitch: 0, act: false, locked: false, zoom: 1, zoomNow: 1 };
@@ -252,14 +213,9 @@ export function createLook({
     const held = { left: false, right: false, up: false, down: false, act: false };
     // Seconds each axis has been held, for the build-up.
     const ramp = { x: 0, y: 0 };
-    const press = { mouse: false, touch: false };
-    // The finger on the picture: where it is, where it came down, how long
-    // it has rested there (`rest`), whether it has wandered off (`moved`,
-    // which makes it a swipe for good), whether it is holding the view in
-    // a turn (`holding`), and for how long it has turned it (`ramp`).
-    const drag = { id: null, x: 0, y: 0, fromX: 0, fromY: 0, rest: 0, moved: false, holding: false, ramp: 0 };
-    const { hold } = aim;
-    let actId = null;
+    let pressed = false;
+    // The finger on the picture.
+    const drag = { id: null, x: 0, y: 0 };
     // A look behind under way: how far through it is.
     let turn = null;
     const on = (target, type, fn, extra) => {
@@ -331,7 +287,7 @@ export function createLook({
         state.locked = Boolean(canvas) && doc.pointerLockElement === canvas;
         // The press that was down when the lock went must not still be
         // held when it comes back.
-        if (!state.locked) press.mouse = false;
+        if (!state.locked) pressed = false;
         onLock(state.locked);
     });
     on(doc, 'mousemove', (event) => {
@@ -344,11 +300,11 @@ export function createLook({
             if (relock && event.button === 0) lock();
             return;
         }
-        if (event.button === 0) press.mouse = true;
+        if (event.button === 0) pressed = true;
     });
     // On the document, since a press can end anywhere.
     on(doc, 'mouseup', (event) => {
-        if (event.button === 0) press.mouse = false;
+        if (event.button === 0) pressed = false;
     });
     // A menu over the picture would take the mouse away.
     on(canvas, 'contextmenu', (event) => event.preventDefault());
@@ -366,18 +322,17 @@ export function createLook({
 
     // ---- Touch --------------------------------------------------------------
 
-    // A FINGER HELD ON THE VIEW OR A BUTTON STARTS NOTHING OF THE BROWSER'S
+    // A FINGER HELD ON THE VIEW STARTS NOTHING OF THE BROWSER'S
     // OWN (Steve's phone pass on Ember Titans: a touch held on an iPhone
     // sometimes brought up a magnifier). The start is canceled outright.
     // Pointer events come before the touch events they spawn, so the drag
     // below is untouched. What is lost is the click a touch would make, and
-    // nothing on the canvas or the held button listens for one. Not passive,
-    // or the cancel is ignored.
+    // nothing on the canvas listens for one. Not passive, or the cancel is
+    // ignored.
     const keepTouch = (event) => {
         if (event.cancelable !== false) event.preventDefault();
     };
     on(canvas, 'touchstart', keepTouch, { passive: false });
-    on(actButton, 'touchstart', keepTouch, { passive: false });
 
     on(canvas, 'pointerdown', (event) => {
         if (event.pointerType === 'mouse' || !isActive()) return;
@@ -389,19 +344,14 @@ export function createLook({
             pinch.x = event.clientX;
             pinch.y = event.clientY;
             pinch.gap = Math.hypot(pinch.x - drag.x, pinch.y - drag.y);
-            // Two fingers are a pinch, and the first is no longer a hold.
-            drag.moved = true;
-            drag.holding = false;
             if (canvas.setPointerCapture) {
                 try { canvas.setPointerCapture(event.pointerId); } catch (e) { /* not capturable */ }
             }
             return;
         }
         drag.id = event.pointerId;
-        drag.x = drag.fromX = event.clientX;
-        drag.y = drag.fromY = event.clientY;
-        drag.rest = drag.ramp = 0;
-        drag.moved = drag.holding = false;
+        drag.x = event.clientX;
+        drag.y = event.clientY;
         if (canvas.setPointerCapture) {
             try { canvas.setPointerCapture(event.pointerId); } catch (e) { /* not capturable */ }
         }
@@ -418,13 +368,7 @@ export function createLook({
             return;
         }
         if (event.pointerId !== drag.id) return;
-        // A finger that wanders before it has rested is a swipe, for as
-        // long as it is down.
-        if (!drag.holding && Math.hypot(event.clientX - drag.fromX, event.clientY - drag.fromY) > hold.slack) drag.moved = true;
-        // HOLDING, the turn is the hold's (`update`): what the thumb does
-        // from side to side says which way, and only up and down drags.
-        const across = drag.holding ? 0 : event.clientX - drag.x;
-        if (isActive()) turnBy(across * aim.touch, -(event.clientY - drag.y) * aim.touch);
+        if (isActive()) turnBy((event.clientX - drag.x) * aim.touch, -(event.clientY - drag.y) * aim.touch);
         drag.x = event.clientX;
         drag.y = event.clientY;
     });
@@ -444,7 +388,6 @@ export function createLook({
             return;
         }
         drag.id = null;
-        drag.holding = false;
     });
     // A touch the browser took away (a system gesture) ends the drag too,
     // and a pinch with it.
@@ -452,7 +395,6 @@ export function createLook({
         if (event.pointerId === pinch.id) pinch.id = null;
         if (event.pointerId === drag.id) {
             drag.id = null;
-            drag.holding = false;
             pinch.id = null;
         }
     });
@@ -462,61 +404,9 @@ export function createLook({
         if (isActive()) lookBehind();
     });
 
-    on(actButton, 'pointerdown', (event) => {
-        if (!isActive() || actId !== null) return;
-        event.preventDefault();
-        actId = event.pointerId;
-        press.touch = true;
-        if (actButton.setPointerCapture) {
-            try { actButton.setPointerCapture(event.pointerId); } catch (e) { /* not capturable */ }
-        }
-    });
-    const endAct = (event) => {
-        if (event.pointerId !== actId) return;
-        actId = null;
-        press.touch = false;
-    };
-    on(actButton, 'pointerup', endAct);
-    on(actButton, 'pointercancel', endAct);
-    // A long press on a button is a context menu on some phones.
-    on(actButton, 'contextmenu', (event) => event.preventDefault());
-
     // ---- The frame ----------------------------------------------------------
 
-    /** Where the picture is on the screen: its left edge and its width. */
-    function pictureBox() {
-        const box = canvas && canvas.getBoundingClientRect ? canvas.getBoundingClientRect() : null;
-        if (box && box.width > 0) return { left: box.left, width: box.width };
-        return { left: 0, width: (win && win.innerWidth) || 0 };
-    }
-
-    /** A THUMB HELD ON A SIDE OF THE PICTURE (`aim.hold`): once it has
-     *  rested long enough it holds, and holding it turns the view toward
-     *  the side it is on. */
-    function spendHold(delta, live) {
-        if (drag.id === null || pinch.id !== null || !live) {
-            drag.holding = false;
-            drag.ramp = 0;
-            return;
-        }
-        if (!drag.holding) {
-            if (drag.moved) return;
-            drag.rest += Math.max(0, delta);
-            if (drag.rest < hold.after) return;
-            drag.holding = true;
-        }
-        const box = pictureBox();
-        const way = holdSide(drag.x, box.left, box.width, hold);
-        // In the middle it turns nothing, and begins again from a nudge.
-        if (!way) {
-            drag.ramp = 0;
-            return;
-        }
-        drag.ramp += Math.max(0, delta);
-        turnBy(way * holdRate(drag.ramp, hold) * Math.max(0, delta), 0);
-    }
-
-    /** Spend the held keys, a held thumb and any look behind into this
+    /** Spend the held keys, a stick and any look behind into this
      *  frame's turn, move the lens toward the zoom asked for, and say
      *  whether the action is held. */
     function update(delta) {
@@ -529,7 +419,8 @@ export function createLook({
         if (live && (x || y)) {
             turnBy(x * keyRate(ramp.x, aim) * delta, y * keyRate(ramp.y, aim) * delta);
         }
-        spendHold(delta, live);
+        const asked = live && turns ? turns() : null;
+        if (asked && (asked.across || asked.up)) turnBy(asked.across * Math.max(0, delta), asked.up * Math.max(0, delta));
         if (turn) {
             // The turn is the view's own, so the visitor's speed setting
             // does not stretch it: behind is always half way round.
@@ -539,7 +430,7 @@ export function createLook({
             turn.done = share;
             if (share >= 1) turn = null;
         }
-        state.act = live && (held.act || press.mouse || press.touch);
+        state.act = live && (held.act || pressed);
         return state;
     }
 
@@ -565,12 +456,9 @@ export function createLook({
      *  done. THE ZOOM IS KEPT: a pause is not a reason to lose one's place. */
     function reset() {
         held.left = held.right = held.up = held.down = held.act = false;
-        press.mouse = press.touch = false;
+        pressed = false;
         drag.id = null;
-        drag.holding = false;
-        drag.ramp = 0;
         pinch.id = null;
-        actId = null;
         ramp.x = ramp.y = 0;
         state.act = false;
         if (turn) {

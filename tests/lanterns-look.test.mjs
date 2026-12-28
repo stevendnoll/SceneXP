@@ -203,16 +203,16 @@ describe('the pure rules', () => {
 describe('the wiring', () => {
     let dom;
     let canvas;
-    let button;
     let behind;
     let body;
     let controller;
     let live;
     let locks;
+    let asked;
     let look;
 
     const make = (extra = {}) => K.createLook({
-        canvas, actButton: button, behindButton: behind, sight: SIGHT, seat: SEAT, aim: AIM,
+        canvas, behindButton: behind, turns: () => asked, sight: SIGHT, seat: SEAT, aim: AIM,
         signal: controller.signal, isActive: () => live, onLock: (locked) => locks.push(locked), ...extra
     });
 
@@ -220,7 +220,7 @@ describe('the wiring', () => {
         installThree();
         dom = installDom();
         canvas = dom.el('game-canvas');
-        button = dom.el('act-btn');
+        asked = null;
         behind = dom.el('behind-btn');
         body = dom.documentStub.body;
         controller = new AbortController();
@@ -452,233 +452,30 @@ describe('the wiring', () => {
         expect(look.state.yaw).toBeCloseTo(60 * AIM.touch, 12);
     });
 
-    // Steve, 2026-12-23: "The last time I tested on a phone panning left and
-    // right got a little tedious. Instead of having to swipe to look left
-    // and right, could the user simple tap and hold a side of the screen?"
-    describe('A THUMB HELD ON A SIDE OF THE PICTURE TURNS THE VIEW THAT WAY (2026-12-23)', () => {
-        const H = AIM.hold;
-        // The stub's picture is 800 wide, from 0.
-        const WIDE = 800;
-        const RIGHT = WIDE * (1 - H.side / 2);
-        const LEFT = WIDE * H.side / 2;
-        const MIDDLE = WIDE / 2;
-        /** Run the frames of `seconds`. */
-        const wait = (seconds, step = 1 / 60) => {
-            for (let t = 0; t < seconds - 1e-9; t += step) look.update(step);
-        };
+    test('A STICK IS ASKED EVERY FRAME (thumbs.js), for as long as it takes, by the look speed and slower zoomed in, and not behind a card', () => {
+        asked = { across: 1, up: 0.5 };
+        look.update(0.1);
+        expect([look.state.yaw, look.state.pitch]).toEqual([expect.closeTo(0.1, 9), expect.closeTo(0.05, 9)]);
+        look.set(0, 0);
+        look.configure({ speed: 2, invert: true });
+        look.update(0.1);
+        expect([look.state.yaw, look.state.pitch]).toEqual([expect.closeTo(0.2, 9), expect.closeTo(-0.1, 9)]);
+        look.configure({ speed: 1 });
+        look.zoomTo(2);
+        look.set(0, 0);
+        look.update(0.1);
+        expect(look.state.yaw).toBeCloseTo(0.05, 9);
+        live = false;
+        look.update(0.1);
+        expect(look.state.yaw).toBeCloseTo(0.05, 9);
+    });
 
-        test('the rule: the two sides of the picture turn, the middle of it turns nothing, and a picture with no width has no sides', () => {
-            expect(H.side).toBeGreaterThan(0.25);
-            expect(H.side).toBeLessThan(0.5);
-            expect(K.holdSide(0, 0, WIDE, H)).toBe(-1);
-            expect(K.holdSide(WIDE * H.side - 1, 0, WIDE, H)).toBe(-1);
-            expect(K.holdSide(WIDE * H.side + 1, 0, WIDE, H)).toBe(0);
-            expect(K.holdSide(MIDDLE, 0, WIDE, H)).toBe(0);
-            expect(K.holdSide(WIDE * (1 - H.side) - 1, 0, WIDE, H)).toBe(0);
-            expect(K.holdSide(WIDE * (1 - H.side) + 1, 0, WIDE, H)).toBe(1);
-            expect(K.holdSide(WIDE, 0, WIDE, H)).toBe(1);
-            // A picture that does not begin at the screen's edge.
-            expect(K.holdSide(210, 200, 100, H)).toBe(-1);
-            expect(K.holdSide(250, 200, 100, H)).toBe(0);
-            expect(K.holdSide(290, 200, 100, H)).toBe(1);
-            expect(K.holdSide(10, 0, 0, H)).toBe(0);
-        });
-
-        test('it builds to its rate as a held key does, so a short hold is a nudge, and a held thumb takes the view half way round in about two seconds', () => {
-            expect(K.holdRate(0, H)).toBeCloseTo(H.rate * H.floor, 12);
-            expect(K.holdRate(H.ramp, H)).toBeCloseTo(H.rate, 12);
-            expect(K.holdRate(H.ramp * 9, H)).toBeCloseTo(H.rate, 12);
-            expect(K.holdRate(H.ramp / 2, H)).toBeGreaterThan(K.holdRate(0, H));
-            expect(K.holdRate(-1, H)).toBeCloseTo(H.rate * H.floor, 12);
-            expect(K.holdRate(1, { ...H, ramp: 0 })).toBe(H.rate);
-            expect(PI / H.rate).toBeLessThan(2.2);
-            expect(PI / H.rate).toBeGreaterThan(1.2);
-            // No quicker than the keys, and a hold begins well inside a
-            // quarter of a second.
-            expect(H.rate).toBeLessThanOrEqual(AIM.keyRate);
-            expect(H.after).toBeLessThan(0.25);
-            expect(H.after).toBeGreaterThan(0.1);
-        });
-
-        test('held on the right it turns right, and on the left left: nothing until it has rested, then faster the longer it is held, and it stops when the thumb lifts', () => {
-            touch(canvas, 'pointerdown', 7, RIGHT, 300);
-            wait(H.after * 0.8);
-            expect(look.state.yaw).toBe(0);
-            expect(turning()).toBe(0);
-            wait(H.after * 0.4);
-            expect(turning()).toBe(1);
-            const early = look.state.yaw;
-            expect(early).toBeGreaterThan(0);
-            wait(0.1);
-            const first = look.state.yaw - early;
-            wait(H.ramp);
-            const before = look.state.yaw;
-            wait(0.1);
-            const later = look.state.yaw - before;
-            expect(later).toBeGreaterThan(first * 1.5);
-            // At its rate: a tenth of a second of it.
-            expect(later).toBeCloseTo(H.rate * 0.1, 2);
-            expect(look.state.pitch).toBe(0);
-            touch(canvas, 'pointerup', 7, RIGHT, 300);
-            const stopped = look.state.yaw;
-            wait(0.5);
-            expect(look.state.yaw).toBe(stopped);
-            expect(turning()).toBe(0);
-            // And the other side, the other way.
-            look.set(0, 0);
-            touch(canvas, 'pointerdown', 8, LEFT, 300);
-            wait(H.after + 0.3);
-            expect(look.state.yaw).toBeLessThan(0);
-            expect(turning()).toBe(-1);
-            touch(canvas, 'pointerup', 8, LEFT, 300);
-        });
-
-        test('held in the middle of the picture it turns nothing, however long', () => {
-            touch(canvas, 'pointerdown', 7, MIDDLE, 300);
-            wait(2);
-            expect(look.state.yaw).toBe(0);
-            expect(turning()).toBe(0);
-        });
-
-        test('A SWIPE IS STILL A SWIPE: a finger that moves before it has rested drags the view exactly as it did, and is never taken for a hold, however long it then stays down', () => {
-            touch(canvas, 'pointerdown', 7, RIGHT, 300);
-            look.update(1 / 60);
-            touch(canvas, 'pointermove', 7, RIGHT - 60, 300);
-            expect(look.state.yaw).toBeCloseTo(-60 * AIM.touch, 12);
-            wait(3);
-            expect(look.state.yaw).toBeCloseTo(-60 * AIM.touch, 12);
-            expect(turning()).toBe(0);
-            // Even back where it came down.
-            touch(canvas, 'pointermove', 7, RIGHT, 300);
-            wait(1);
-            expect(look.state.yaw).toBeCloseTo(0, 12);
-            touch(canvas, 'pointerup', 7, RIGHT, 300);
-            // The next touch is a new one, and may hold.
-            touch(canvas, 'pointerdown', 8, RIGHT, 300);
-            wait(H.after + 0.2);
-            expect(look.state.yaw).toBeGreaterThan(0);
-        });
-
-        test('a resting thumb may wander a little and still be resting, and what it wanders by still drags', () => {
-            touch(canvas, 'pointerdown', 7, RIGHT, 300);
-            touch(canvas, 'pointermove', 7, RIGHT + H.slack * 0.5, 300);
-            expect(look.state.yaw).toBeCloseTo(H.slack * 0.5 * AIM.touch, 12);
-            wait(H.after + 0.2);
-            expect(turning()).toBe(1);
-            // One hair past the slack is a swipe.
-            look.reset();
-            look.set(0, 0);
-            touch(canvas, 'pointerdown', 8, RIGHT, 300);
-            touch(canvas, 'pointermove', 8, RIGHT, 300 + H.slack + 1);
-            wait(H.after + 0.5);
-            expect(turning()).toBe(0);
-            expect(look.state.yaw).toBe(0);
-        });
-
-        test('WHILE IT HOLDS, up and down under the thumb still tilt the view, side to side does not drag it, the middle stops the turn, and the other side turns it back', () => {
-            touch(canvas, 'pointerdown', 7, RIGHT, 300);
-            wait(H.after + 0.1);
-            expect(turning()).toBe(1);
-            const yaw = look.state.yaw;
-            // Straight up: a tilt, and no turn of its own.
-            touch(canvas, 'pointermove', 7, RIGHT, 250);
-            expect(look.state.pitch).toBeCloseTo(50 * AIM.touch, 12);
-            expect(look.state.yaw).toBe(yaw);
-            // Slid across to the middle: nothing is dragged, and it stops.
-            touch(canvas, 'pointermove', 7, MIDDLE, 250);
-            expect(look.state.yaw).toBe(yaw);
-            wait(0.5);
-            expect(look.state.yaw).toBe(yaw);
-            expect(turning()).toBe(0);
-            // And on to the left: it turns left, from a nudge again.
-            touch(canvas, 'pointermove', 7, LEFT, 250);
-            look.update(1 / 60);
-            expect(yaw - look.state.yaw).toBeCloseTo(K.holdRate(1 / 60, H) / 60, 9);
-            expect(turning()).toBe(-1);
-        });
-
-        test('THE OTHER THUMB IS FREE: the action is held under one while the other holds the view in a turn', () => {
-            touch(button, 'pointerdown', 1, 700, 560);
-            touch(canvas, 'pointerdown', 2, LEFT, 300);
-            wait(H.after + 0.2);
-            expect(look.state.act).toBe(true);
-            expect(turning()).toBe(-1);
-            touch(button, 'pointerup', 1);
-            expect(look.update(1 / 60).act).toBe(false);
-            expect(turning()).toBe(-1);
-        });
-
-        test('NOT BEHIND A CARD, AND NOT WITH TWO FINGERS DOWN: each is shown turning first', () => {
-            touch(canvas, 'pointerdown', 7, RIGHT, 300);
-            wait(H.after + 0.1);
-            expect(turning()).toBe(1);
-            let yaw = look.state.yaw;
-            // A card comes up under the thumb.
-            live = false;
-            wait(0.5);
-            expect(look.state.yaw).toBe(yaw);
-            expect(turning()).toBe(0);
-            live = true;
-            wait(0.1);
-            expect(look.state.yaw).toBeGreaterThan(yaw);
-            touch(canvas, 'pointerup', 7, RIGHT, 300);
-            // A second finger makes it a pinch, and the first is no hold
-            // even once the second has gone.
-            look.set(0, 0);
-            touch(canvas, 'pointerdown', 3, RIGHT, 300);
-            wait(H.after + 0.1);
-            expect(turning()).toBe(1);
-            yaw = look.state.yaw;
-            touch(canvas, 'pointerdown', 4, RIGHT - 100, 300);
-            wait(0.5);
-            expect(look.state.yaw).toBe(yaw);
-            touch(canvas, 'pointerup', 4, RIGHT - 100, 300);
-            wait(0.5);
-            expect(look.state.yaw).toBe(yaw);
-            expect(turning()).toBe(0);
-        });
-
-        test('it is let go with everything else when the window loses focus, and when the browser takes the touch away', () => {
-            touch(canvas, 'pointerdown', 7, RIGHT, 300);
-            wait(H.after + 0.1);
-            expect(turning()).toBe(1);
-            fire(dom.windowStub, 'blur');
-            expect(turning()).toBe(0);
-            const yaw = look.state.yaw;
-            wait(0.5);
-            expect(look.state.yaw).toBe(yaw);
-            touch(canvas, 'pointerdown', 8, RIGHT, 300);
-            wait(H.after + 0.1);
-            expect(look.state.yaw).toBeGreaterThan(yaw);
-            touch(canvas, 'pointercancel', 8);
-            const then = look.state.yaw;
-            wait(0.5);
-            expect(look.state.yaw).toBe(then);
-        });
-
-        test('the look speed scales it and a zoom slows it, as they do every other way of turning', () => {
-            const turned = (setup) => {
-                look.reset();
-                look.set(0, 0);
-                setup();
-                touch(canvas, 'pointerdown', 7, RIGHT, 300);
-                wait(H.after + H.ramp + 0.3);
-                touch(canvas, 'pointerup', 7, RIGHT, 300);
-                return look.state.yaw;
-            };
-            const plain = turned(() => look.configure({ speed: 1 }));
-            expect(plain).toBeGreaterThan(0.3);
-            expect(turned(() => look.configure({ speed: 2 }))).toBeCloseTo(plain * 2, 6);
-            look = make();
-            const zoomed = turned(() => { look.configure({ speed: 1 }); look.zoomTo(2); });
-            expect(zoomed).toBeCloseTo(plain / 2, 6);
-        });
-
-        test('A MOUSE IS NEVER A THUMB', () => {
-            fire(canvas, 'pointerdown', { pointerId: 9, pointerType: 'mouse', clientX: RIGHT, clientY: 300 });
-            wait(1);
-            expect(look.state.yaw).toBe(0);
-        });
+    test('A FINGER THAT RESTS ON THE PICTURE TURNS NOTHING, on a side of it or anywhere (it did, until there was a stick for it)', () => {
+        touch(canvas, 'pointerdown', 7, 780, 300);
+        for (let i = 0; i < 90; i++) look.update(1 / 60);
+        expect(look.state.yaw).toBe(0);
+        touch(canvas, 'pointermove', 7, 790, 300);
+        expect(look.state.yaw).toBeCloseTo(10 * AIM.touch, 12);
     });
 
     test('a touch the browser takes away ends the drag', () => {
@@ -692,27 +489,8 @@ describe('the wiring', () => {
         expect(look.state.yaw).toBeCloseTo(10 * AIM.touch, 12);
     });
 
-    test('the two thumbs never borrow each other\'s movement', () => {
-        // One thumb holds the action button, the other drags the view.
-        touch(button, 'pointerdown', 1, 600, 300);
-        touch(canvas, 'pointerdown', 2, 100, 100);
-        touch(canvas, 'pointermove', 2, 130, 100);
-        expect(look.update(0.016).act).toBe(true);
-        expect(look.state.yaw).toBeCloseTo(30 * AIM.touch, 12);
-        // The dragging thumb lifts: still held.
-        touch(canvas, 'pointerup', 2, 130, 100);
-        expect(look.update(0.016).act).toBe(true);
-        // Another finger lifting off the button is not the one holding it.
-        touch(button, 'pointerup', 5);
-        expect(look.update(0.016).act).toBe(true);
-        touch(button, 'pointerup', 1);
-        expect(look.update(0.016).act).toBe(false);
-    });
-
-    test('a touch held on the view or the button starts nothing of the browser\'s own', () => {
+    test('a touch held on the view starts nothing of the browser\'s own', () => {
         expect(fire(canvas, 'touchstart', { cancelable: true }).defaultPrevented).toBe(true);
-        expect(fire(button, 'touchstart', { cancelable: true }).defaultPrevented).toBe(true);
-        expect(fire(button, 'contextmenu').defaultPrevented).toBe(true);
         // The button that is clicked keeps its click.
         expect(fire(behind, 'touchstart', { cancelable: true }).defaultPrevented).toBe(false);
     });
@@ -793,7 +571,6 @@ describe('the wiring', () => {
     test('everything held is let go when the window loses focus, and a turn half done is finished', () => {
         key('keydown', 'ArrowRight');
         key('keydown', 'Space');
-        touch(button, 'pointerdown', 1);
         look.update(0.1);
         const before = look.state.yaw;
         expect(look.state.act).toBe(true);

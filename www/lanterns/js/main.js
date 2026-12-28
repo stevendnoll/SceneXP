@@ -42,6 +42,7 @@ import { installWalk, walkRules } from './walkplay.min.js';
 import { createMaker } from './walkmaker.min.js';
 import { setProofHash, setMobile } from '../../shared/js/telemetry-1.0.0.min.js';
 import { createPings } from './pings.min.js';
+import { createThumbs } from './thumbs.min.js';
 import { isQaHost, qaOptions, NO_QA, fpsOf, statsLines } from './qa.min.js';
 import { createStormView } from './stormview.min.js';
 import { createAudio } from './audio.min.js';
@@ -394,7 +395,7 @@ function updateStats(delta, work) {
 
 // ---- Init -------------------------------------------------------------------
 
-const IDS = ['game-canvas', 'veil', 'pause-btn', 'sound-btn', 'act-btn', 'behind-btn',
+const IDS = ['game-canvas', 'veil', 'pause-btn', 'sound-btn', 'joystick-zone', 'look-joystick-zone', 'behind-btn',
     'settings-card', 'brightness', 'volume', 'volume-value', 'look-speed', 'invert-look', 'show-cues', 'play-score', 'settings-done-btn',
     'walk-help-card', 'walk-help-done-btn', 'walk-share-card', 'walk-share-title', 'walk-share-stage', 'walk-share-status',
     'walk-share-video-btn', 'walk-share-picture-btn', 'walk-share-link-btn', 'walk-share-avatar', 'make-avatar-link', 'walk-share-done-btn'];
@@ -448,10 +449,11 @@ async function init() {
 
     cleanupController = new AbortController();
     const signal = cleanupController.signal;
+    const thumbs = createThumbs({ left: el['joystick-zone'], right: el['look-joystick-zone'] }, rules.thumbs, { signal });
     look = createLook({
         canvas: el.canvas,
-        actButton: el['act-btn'],
         behindButton: el['behind-btn'],
+        turns: thumbs.turn,
         sight: rules.lens.zoom,
         seat: rules.seat,
         aim: rules.aim,
@@ -510,7 +512,7 @@ async function init() {
         board = installSoundBoard({ doc: document, stage, woodsView, fireView, emberView, audio, look, rules, still: state.still });
     } else {
         walk = installWalk({
-            doc: document, stage, woods, woodsView, fireView, emberView, cabinView, storm, audio, hud, look, rules, el,
+            doc: document, stage, woods, woodsView, fireView, emberView, cabinView, storm, audio, hud, look, thumbs, rules, el,
             settings: () => state.settings, mobile: state.mobile, still: state.still, seed, lit: qa.lanterns, opening: qa.opening, trip: qa.trip, signal, maker, pings,
             side: (name) => openSide(name === 'help' ? 'walk-help' : name), home: CONFIG.site.home.path
         });

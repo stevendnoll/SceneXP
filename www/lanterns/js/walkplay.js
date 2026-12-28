@@ -19,9 +19,8 @@
  *
  * THREE WAYS IN. The mouse looks, W, A, S and D walk, and
  * the left button lights the lantern. The keys alone will do: the arrows
- * look and Space lights it. On a phone a drag looks round, or a thumb held on a side of the
- * picture, and one button walks, which at the lantern is the one that
- * lights it.
+ * look and Space lights it. On a phone there is a stick for each thumb, and
+ * the lantern lights while it is looked at (thumbs.js).
  *
  * THE EAR GOES WITH THE VISITOR. audio.js has the listener in one place, so
  * every sound is given to it by where it is FROM THE VISITOR, and the fire
@@ -52,6 +51,7 @@ import { cueOf, earOf, heartOf, nextPop } from './sound.min.js';
 import { keyBelongsElsewhere } from './look.min.js';
 import { screenSpot, fovFor, zoomedFov, aimCamera } from './stage.min.js';
 import { beamOnto } from './light.min.js';
+import { isLookedAt } from './thumbs.min.js';
 import { createTape } from './tape.min.js';
 import { createWalkShare } from './walkshare.min.js';
 import { heldAt } from './bodyview.min.js';
@@ -127,9 +127,9 @@ export const WORDS = Object.freeze({
     // usually read the helper text on the screen because it is too small and
     // I don't always notice it." It was a sentence and then the thing to do.
     walk: 'Walk to the small light.\nW, A, S and D walk. The mouse or the arrow keys look.',
-    walkTouch: 'Walk to the small light.\nHold Walk, and drag to look around.',
+    walkTouch: 'Walk to the small light.\nThe left stick walks. The right stick looks.',
     turn: 'Look behind you.\nMove the mouse, or press B.',
-    turnTouch: 'Look behind you.\nDrag across the picture, or press Behind.',
+    turnTouch: 'Look behind you.\nUse the right stick, or press Behind.',
     find: (side) => `Walk to the small light.\nIt is ${side}.`,
     next: (n, side) => `Find the next lantern.\n${n} of 5 lit. It is ${side}.`,
     rules: {
@@ -155,6 +155,7 @@ export const WORDS = Object.freeze({
     behind: 'Look behind you.',
     counting: 'Count them.',
     ring: { idle: 'Hold to light it', filling: 'Keep holding' },
+    ringTouch: { idle: 'Look right at it', filling: 'Keep looking at it' },
     captions: {
         step: { her: 'Footsteps', smile: 'It is closer', blind: 'Bare feet' },
         // WHAT IS HEARD, AND NOT WHAT IS SEEN, or what it is about to mean.
@@ -358,7 +359,7 @@ function createSlate(doc) {
  * usage log is told (pings.js).
  */
 export function installWalk({
-    doc, stage, woods, woodsView, fireView, emberView, cabinView, storm, audio, hud, look, rules, el, settings,
+    doc, stage, woods, woodsView, fireView, emberView, cabinView, storm, audio, hud, look, thumbs, rules, el, settings,
     mobile = false, still = false, seed = 1, lit = 0, opening = true, trip: asked = null, side = () => {}, home = '/', signal, maker = null, pings, rng = Math.random
 }) {
     const W = WALK;
@@ -456,7 +457,8 @@ export function installWalk({
     let lastYaw = 0;
     let prompt = '';
     let turnedFrom = null;
-    let label = '';
+    // Whether the lantern in reach is being looked at, on a phone.
+    let gazing = false;
     // How long the view has stood still under the pause card.
     let stopped = 0;
     // What is kept to be seen again, when it ended, and what is to be made
@@ -837,7 +839,10 @@ export function installWalk({
         const way = WALK_KEYS[event.code];
         if (way) held[way] = false;
     }, { signal });
-    const letGo = () => { held.ahead = held.back = held.left = held.right = false; };
+    const letGo = () => {
+        held.ahead = held.back = held.left = held.right = false;
+        thumbs.reset();
+    };
     window.addEventListener('blur', letGo, { signal });
     for (const type of ['pointerup', 'touchend']) doc.addEventListener(type, () => { if (phase === 'playing') audio.rouse(); }, { signal, passive: true });
 
@@ -1204,16 +1209,12 @@ export function installWalk({
         const { lantern, me } = walk;
         const shown = phase === 'playing' && Boolean(lantern && lantern.ready);
         const { camera } = stage;
+        // (What it says is whether it is being done, on a phone: half lit and
+        // looked away from, it is waiting to be looked at.)
+        const idle = gazing ? WORDS.ringTouch.filling : WORDS.ringTouch.idle;
         const spot = shown ? screenSpot({ x: lantern.x, y: W.lantern.high, z: lantern.z }, { x: me.x, y: eye(), z: me.z },
             { yaw: look.state.yaw, pitch: look.state.pitch }, zoomedFov(fovFor(camera.aspect || 1.6, rules.lens), look.state.zoomNow), camera.aspect || 1.6) : null;
-        hud.setFeed(shown ? lantern.progress : 0, { ready: shown, invite: shown, spot, words: WORDS.ring });
-        const act = el['act-btn'];
-        const wanted = shown ? 'Light' : 'Walk';
-        if (act && wanted !== label) {
-            label = wanted;
-            act.textContent = wanted;
-            act.setAttribute('aria-label', shown ? 'Hold to light the lantern' : 'Hold to walk forward');
-        }
+        hud.setFeed(shown ? lantern.progress : 0, { invite: shown, spot, words: mobile ? { idle, filling: idle } : WORDS.ring });
     }
 
     /** What there is on the fire, all of it until the very end (homeward.js).
@@ -1374,7 +1375,19 @@ export function installWalk({
     function halfAcross() {
         const { camera } = stage;
         const aspect = camera.aspect || 1.6;
-        return Math.atan(Math.tan(zoomedFov(fovFor(aspect, rules.lens), look.state.zoomNow) * DEG / 2) * aspect);
+        return Math.atan(Math.tan(halfUp()) * aspect);
+    }
+    /** And up and down. */
+    function halfUp() {
+        return zoomedFov(fovFor(stage.camera.aspect || 1.6, rules.lens), look.state.zoomNow) * DEG / 2;
+    }
+
+    /** Whether the lantern in reach is being looked at, on a phone, which is all
+     *  there is to lighting it there (thumbs.js). */
+    function looksAt(lantern) {
+        const { me } = walk;
+        const above = Math.atan2(W.lantern.high - eye(), Math.hypot(lantern.x - me.x, lantern.z - me.z)) - look.state.pitch;
+        return isLookedAt({ aside: asideOf(walk, lantern), above }, { across: halfAcross(), up: halfUp() }, rules.thumbs, gazing);
     }
 
     const share = createWalkShare({
@@ -1430,14 +1443,13 @@ export function installWalk({
         const flash = storm.sync(running ? delta : 0);
         const outside = { flash, half: halfAcross() };
         if (phase === 'playing') {
-            const act = look.state.act;
-            // One button on a phone: it walks, and at the lantern it lights.
             const ready = Boolean(walk.lantern && walk.lantern.ready);
-            const walks = mobile && act && !ready;
+            gazing = mobile && ready && looksAt(walk.lantern);
+            const push = thumbs.walk();
             const events = stepWalk(walk, { yaw: look.state.yaw, pitch: look.state.pitch, sway }, {
-                forward: (held.ahead || walks ? 1 : 0) - (held.back ? 1 : 0),
-                side: (held.right ? 1 : 0) - (held.left ? 1 : 0),
-                act: act && ready, ...outside
+                forward: (held.ahead ? 1 : 0) - (held.back ? 1 : 0) + push.forward,
+                side: (held.right ? 1 : 0) - (held.left ? 1 : 0) + push.side,
+                act: mobile ? gazing : look.state.act && ready, ...outside
             }, delta);
             hear(events);
             tape.roll(walk, t, { zoom: look.state.zoomNow, dread: dreadOf(walk), depth: depthOf() });

@@ -127,28 +127,30 @@ export const LANTERNS_CONFIG = Object.freeze({
     //                 `keyRamp` seconds from `keyFloor` of it, so a tap is
     //                 a nudge and a hold is a sweep.
     //   behind        looking behind: half a turn, eased over this long.
-    //   hold          A THUMB HELD ON A SIDE OF THE PICTURE TURNS THE VIEW
-    //                 THAT WAY (Steve, 2026-12-23: "panning left and right
-    //                 got a little tedious. Instead of having to swipe ...
-    //                 could the user simple tap and hold a side of the
-    //                 screen?"). `side` is the share of the picture's width
-    //                 at each edge that turns: the middle quarter of it
-    //                 turns nothing. `after` is how long
-    //                 a finger must rest before it is a hold, and `slack`
-    //                 how many pixels it may wander and still be resting: a
-    //                 swipe is past that in its first frames, so a swipe is
-    //                 never a hold. `rate` is radians a second, reached
-    //                 over `ramp` seconds from `floor` of it, as a held key
-    //                 is: a little under the keys', since a thumb cannot
-    //                 feel for the moment to let go the way a key can.
     aim: {
         mouse: 0.0016,
         touch: 0.00336,
         keyRate: 1.9,
         keyRamp: 0.45,
         keyFloor: 0.12,
-        behind: { seconds: 0.33 },
-        hold: { side: 0.38, after: 0.18, slack: 14, rate: 1.6, ramp: 0.6, floor: 0.2 }
+        behind: { seconds: 0.33 }
+    },
+    // A PHONE'S TWO STICKS (thumbs.js, Steve 2026-12-27).
+    //   radius        pixels from the middle of the ring that are all the way.
+    //   dead          the share of that which is nothing at all.
+    //   crawl         the least of a walk there is, as a share of one.
+    //   across, up    radians a second, pushed all the way.
+    //   curve         how gentle the middle is: 1 is the shared sticks', which
+    //                 turn by as much as they are pushed.
+    //   gaze          how near the middle of the picture a lantern is to be, for
+    //                 it to be lit by looking, and never more than `middle` of
+    //                 the way to its edge. `keeps` is how much further it may
+    //                 wander once it is. Up and down, `tall` of the way to the
+    //                 edge will do: walked right up to and looked over, on a
+    //                 phone on its side, the middle of one is just off the bottom.
+    thumbs: {
+        radius: 40, dead: 0.12, crawl: 0.5, across: 2.1, up: 1.2, curve: 1.8,
+        gaze: 12 * DEG, middle: 0.5, keeps: 1.3, tall: 1.2
     },
 
     // ---- The place ----------------------------------------------------------

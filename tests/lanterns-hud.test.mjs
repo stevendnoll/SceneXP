@@ -29,7 +29,7 @@ describe('the whole of it', () => {
         hud.show(true);
         expect(shown('night-hud')).toBe(true);
         hud.setPrompt('Stand still.\nIt moves only when you do.', { urgent: true });
-        hud.setFeed(0.5, { ready: true });
+        hud.setFeed(0.5);
         hud.setCaption('Leaves crunch, behind you.');
         expect(shown('caption')).toBe(true);
         hud.show(false);
@@ -40,7 +40,6 @@ describe('the whole of it', () => {
         expect(shown('feed-ring')).toBe(false);
         expect(Number(el('feed-arc').getAttribute('stroke-dashoffset'))).toBeCloseTo(H.ARC_ROUND, 1);
         expect(shown('caption')).toBe(false);
-        expect(el('act-btn').classList.contains('is-ready')).toBe(false);
     });
 
     test('THE SOUND BUTTON KEEPS ITS NAME and says which way it is', () => {
@@ -58,7 +57,7 @@ describe('the whole of it', () => {
         expect(() => {
             bare.show(true);
             bare.setPrompt('Look back.');
-            bare.setFeed(0.4, { ready: true, invite: true, spot: { x: 0.5, y: 0.7 } });
+            bare.setFeed(0.4, { invite: true, spot: { x: 0.5, y: 0.7 } });
             bare.setSound(true);
             bare.setCaption('A lantern creaks, to your left.');
             bare.say('The lantern is lit.');
@@ -98,13 +97,13 @@ describe('the ring', () => {
         const left = () => Number(el('feed-arc').getAttribute('stroke-dashoffset'));
         hud.setFeed(0);
         expect(shown('feed-ring')).toBe(false);
-        hud.setFeed(0.25, { ready: true });
+        hud.setFeed(0.25);
         expect(shown('feed-ring')).toBe(true);
-        hud.setFeed(0, { ready: true });
+        hud.setFeed(0);
         expect(shown('feed-ring')).toBe(false);
-        hud.setFeed(7, { ready: true });
+        hud.setFeed(7);
         expect(left()).toBe(0);
-        hud.setFeed(-1, { ready: true });
+        hud.setFeed(-1);
         expect(shown('feed-ring')).toBe(false);
     });
 
@@ -114,16 +113,16 @@ describe('the ring', () => {
         const left = () => Number(el('feed-arc').getAttribute('stroke-dashoffset'));
         hud.setFeed(0, { invite: true });
         expect(left()).toBeCloseTo(H.ARC_ROUND, 1);
-        hud.setFeed(0.25, { ready: true });
+        hud.setFeed(0.25);
         expect(left()).toBeCloseTo(H.ARC_ROUND * 0.75, 1);
-        hud.setFeed(0.5, { ready: true });
+        hud.setFeed(0.5);
         expect(left()).toBeCloseTo(H.ARC_ROUND * 0.5, 1);
-        hud.setFeed(1, { ready: true });
+        hud.setFeed(1);
         expect(left()).toBe(0);
         // More of it drawn with every step, never less.
         let last = Infinity;
         for (let share = 0.05; share <= 1; share += 0.05) {
-            hud.setFeed(share, { ready: true });
+            hud.setFeed(share);
             expect(left()).toBeLessThan(last);
             last = left();
         }
@@ -139,13 +138,13 @@ describe('the ring', () => {
         const label = () => el('feed-label').textContent;
         hud.setFeed(0, { invite: true, words });
         expect(label()).toBe('Hold to light it');
-        hud.setFeed(0.1, { ready: true, words });
+        hud.setFeed(0.1, { words });
         expect(label()).toBe('Keep holding');
-        hud.setFeed(0.9, { ready: true, words });
+        hud.setFeed(0.9, { words });
         expect(label()).toBe('Keep holding');
         // Not written again while it has not changed.
         el('feed-label').textContent = 'touched';
-        hud.setFeed(0.95, { ready: true, words });
+        hud.setFeed(0.95, { words });
         expect(label()).toBe('touched');
         // Gone with the dial, and no word without words.
         hud.setFeed(0, { words });
@@ -155,7 +154,7 @@ describe('the ring', () => {
         expect(label()).toBe('');
         // Put away with the rest.
         hud.show(true);
-        hud.setFeed(0.5, { ready: true, words });
+        hud.setFeed(0.5, { words });
         expect(label()).toBe('Keep holding');
         hud.show(false);
         expect(label()).toBe('');
@@ -164,14 +163,14 @@ describe('the ring', () => {
     test('IT IS THERE BEFORE ANYTHING IS HELD: empty, as an offer, when it can be lit from this view', () => {
         // At N3 nothing showed until a hold had begun, so a hold that did
         // nothing showed nothing (Steve, 2026-12-13).
-        hud.setFeed(0, { ready: true, invite: true, spot: { x: 0.5, y: 0.7 } });
+        hud.setFeed(0, { invite: true, spot: { x: 0.5, y: 0.7 } });
         expect(shown('feed-ring')).toBe(true);
         expect(el('feed-ring').classList.contains('is-idle')).toBe(true);
         // Held, it fills, and is an offer no longer.
-        hud.setFeed(0.3, { ready: true, invite: true, spot: { x: 0.5, y: 0.7 } });
+        hud.setFeed(0.3, { invite: true, spot: { x: 0.5, y: 0.7 } });
         expect(el('feed-ring').classList.contains('is-idle')).toBe(false);
         // The view turned off the lantern: the offer is withdrawn.
-        hud.setFeed(0, { ready: false, invite: false });
+        hud.setFeed(0, { invite: false });
         expect(shown('feed-ring')).toBe(false);
         expect(el('feed-ring').classList.contains('is-idle')).toBe(false);
     });
@@ -193,17 +192,8 @@ describe('the ring', () => {
         hud.setFeed(0, { invite: true, spot: { x: 0.4005, y: 0.4005 } });
         expect(ring('--nm-ring-x')).toBe('40.00%');
         // And with nowhere given it stays where it was.
-        hud.setFeed(0.5, { ready: true });
+        hud.setFeed(0.5);
         expect(ring('--nm-ring-x')).toBe('40.00%');
-    });
-
-    test('the thumb\'s button lights when a hold would light it', () => {
-        hud.setFeed(0, { ready: true });
-        expect(el('act-btn').classList.contains('is-ready')).toBe(true);
-        hud.setFeed(0, { ready: false });
-        expect(el('act-btn').classList.contains('is-ready')).toBe(false);
-        hud.setFeed(0);
-        expect(el('act-btn').classList.contains('is-ready')).toBe(false);
     });
 });
 

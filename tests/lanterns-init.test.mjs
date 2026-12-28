@@ -944,25 +944,6 @@ describe('main.js, booted without a browser', () => {
         expect(before.walk().prints).toBe(0);
     }, 90000);
 
-    test('on a phone one button walks, and at the lantern the same one lights it', async () => {
-        const { press, walk } = await bootWalk({ touch: true });
-        press(BEGIN);
-        const act = dom.el('act-btn');
-        tick(1, 1 / 30);
-        expect(act.textContent).toBe('Walk');
-        expect(walk().prompt).toMatch(/^Walk to the small light.\nHold Walk/);
-        const start = walk().me;
-        fire(act, 'pointerdown', { pointerId: 1, button: 0, pointerType: 'touch' });
-        tick(45, 1 / 30);
-        const { me } = walk();
-        expect(Math.hypot(me.x - start.x, me.z - start.z)).toBeGreaterThan(1.5);
-        fire(act, 'pointerup', { pointerId: 1, button: 0, pointerType: 'touch' });
-        tick(20, 1 / 30);
-        const rest = walk().me;
-        tick(20, 1 / 30);
-        expect(Math.hypot(walk().me.x - rest.x, walk().me.z - rest.z)).toBeLessThan(0.02);
-    }, 60000);
-
     /** The walk's card, and what is on it. */
     const walkCard = () => dom.documentStub.body.children.find((node) => node.id === 'walk-card') || null;
 

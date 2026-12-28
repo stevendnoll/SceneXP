@@ -4813,7 +4813,7 @@ html [lang="en"]
     title
       "Five Lanterns | SceneXP"
     link [as="style" href="../shared/css/styles-1.0.0.min.css?v=8" rel="preload"]
-    link [as="style" href="css/experience.min.css?v=21" rel="preload"]
+    link [as="style" href="css/experience.min.css?v=22" rel="preload"]
     link [href="../lib/three/r186/three.min.js" rel="modulepreload"]
     link [href="js/main.min.js" rel="modulepreload"]
     link [href="js/config.min.js" rel="modulepreload"]
@@ -4830,6 +4830,7 @@ html [lang="en"]
     link [href="js/walkmaker.min.js" rel="modulepreload"]
     link [href="../shared/js/telemetry-1.0.0.min.js" rel="modulepreload"]
     link [href="js/pings.min.js" rel="modulepreload"]
+    link [href="js/thumbs.min.js" rel="modulepreload"]
     link [href="js/qa.min.js" rel="modulepreload"]
     link [href="js/stormview.min.js" rel="modulepreload"]
     link [href="js/audio.min.js" rel="modulepreload"]
@@ -4891,7 +4892,7 @@ html [lang="en"]
     link [href="js/comfort.min.js" rel="modulepreload"]
     link [href="favicon.svg?v=2" rel="icon" type="image/svg+xml"]
     link [href="../shared/css/styles-1.0.0.min.css?v=8" rel="stylesheet"]
-    link [href="css/experience.min.css?v=21" rel="stylesheet"]
+    link [href="css/experience.min.css?v=22" rel="stylesheet"]
     noscript
       link [href="../shared/css/no-js-1.0.0.min.css" rel="stylesheet"]
   body
@@ -4942,10 +4943,14 @@ html [lang="en"]
           circle#feed-arc.nm-dial-arc [cx="50" cy="50" r="36" stroke-dasharray="226.2" stroke-dashoffset="226.2"]
         span#feed-label.nm-dial-label
       div.nm-thumbs
-        button#behind-btn.nm-round.nm-thumb [aria-label="Look behind you" type="button"]
+        div#joystick-zone [aria-hidden="true"]
+          div.joystick-base-fixed
+            div.joystick-thumb-fixed
+        div#look-joystick-zone [aria-hidden="true"]
+          div.joystick-base-fixed
+            div.joystick-thumb-fixed
+        button#behind-btn.nm-round.nm-behind [aria-label="Look behind you" type="button"]
           "Behind"
-        button#act-btn.nm-round.nm-thumb.nm-act [aria-label="Hold to walk forward" type="button"]
-          "Walk"
     p#look-hint.nm-hint.hidden [aria-live="polite" role="status"]
     p#status-line.sr-only [aria-live="polite" role="status"]
     div#settings-card.nm-dialog.hidden [aria-labelledby="settings-title" aria-modal="true" role="dialog"]
@@ -5063,15 +5068,15 @@ html [lang="en"]
           dt
             "Walk"
           dd
-            "Hold the Walk button"
+            "The left stick, any way you like. Push it gently to go slowly"
           dt
             "Look"
           dd
-            "Drag a finger across the picture, or hold a side of it to keep turning that way"
+            "The right stick, or drag a finger across the picture"
           dt
             "Light a lantern"
           dd
-            "Hold the same button when it says Light"
+            "Stand close and look right at it until it is lit"
           dt
             "Look behind"
           dd

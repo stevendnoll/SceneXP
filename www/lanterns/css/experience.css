@@ -867,28 +867,97 @@
     display: none;
 }
 
-/* A phone: one button under each thumb, and the line of words lifted clear
-   of them. */
+/* A PHONE: A STICK UNDER EACH THUMB, a look behind above the right one, and the
+   line of words lifted clear of all three. Where they are is two numbers, how
+   far in from the sides and how far up, and the rest follows from them.
+
+   The rings are the house's (styles-1.0.0.css), in this scene's ember and a good
+   deal dimmer, since most of the picture is black and the light is not to be
+   down here. They come up while they are held. */
+.is-touch {
+    --nm-stick-low: calc(26px + env(safe-area-inset-bottom));
+    --nm-stick-top: calc(var(--nm-stick-low) + 120px);
+    --nm-stick-left: calc(24px + env(safe-area-inset-left));
+    --nm-stick-right: calc(24px + env(safe-area-inset-right));
+}
+
 .is-touch .nm-thumbs {
+    --ui-joystick-rgb: 232, 163, 92;
+    display: block;
+}
+
+.nm-thumbs #joystick-zone,
+.nm-thumbs #look-joystick-zone {
+    bottom: 0;
+    width: min(50vw, calc(var(--nm-stick-side) + 150px));
+    height: calc(var(--nm-stick-top) + 12px);
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.nm-thumbs #joystick-zone {
+    --nm-stick-side: var(--nm-stick-left);
+    left: 0;
+}
+
+.nm-thumbs #look-joystick-zone {
+    --nm-stick-side: var(--nm-stick-right);
+    right: 0;
+}
+
+.nm-thumbs .joystick-base-fixed {
+    box-sizing: border-box;
+    bottom: var(--nm-stick-low);
+    background: rgba(var(--ui-joystick-rgb), 0.07);
+    border-color: rgba(var(--ui-joystick-rgb), 0.55);
+}
+
+.nm-thumbs #joystick-zone .joystick-base-fixed {
+    left: var(--nm-stick-left);
+}
+
+.nm-thumbs #look-joystick-zone .joystick-base-fixed {
+    right: var(--nm-stick-right);
+}
+
+/* (It goes where the finger is, and never eases after it.) */
+.nm-thumbs .joystick-thumb-fixed {
+    background: rgba(var(--ui-joystick-rgb), 0.42);
+    transition: none;
+}
+
+.nm-thumbs .is-held .joystick-base-fixed {
+    background: rgba(var(--ui-joystick-rgb), 0.14);
+    border-color: rgba(var(--ui-joystick-rgb), 0.85);
+}
+
+.nm-thumbs .is-held .joystick-thumb-fixed {
+    background: rgba(var(--ui-joystick-rgb), 0.75);
+}
+
+/* Over the middle of the right one. */
+.nm-behind {
     position: absolute;
-    left: max(16px, env(safe-area-inset-left));
-    right: max(16px, env(safe-area-inset-right));
-    bottom: max(18px, env(safe-area-inset-bottom));
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-end;
+    right: calc(var(--nm-stick-right) + 32px);
+    bottom: calc(var(--nm-stick-top) + 14px);
+    width: 56px;
+    height: 56px;
 }
 
-.nm-thumb {
-    width: 68px;
-    height: 68px;
+.is-touch .nm-hint {
+    bottom: calc(var(--nm-stick-top) + 84px);
 }
 
-/* A lantern is near enough to light: this is the moment to hold it. */
-.nm-act.is-ready {
-    color: var(--nm-on-ember);
-    background: var(--nm-ember);
-    border-color: var(--nm-ember-strong);
+/* A tablet on its side: up out of the corners, as the house lifts them. */
+@media (orientation: landscape) and (min-width: 900px) and (min-height: 600px) {
+    .is-touch {
+        --nm-stick-low: calc(110px + env(safe-area-inset-bottom));
+        --nm-stick-left: calc(76px + env(safe-area-inset-left));
+        --nm-stick-right: calc(76px + env(safe-area-inset-right));
+    }
 }
 
 /* What is heard, at the top so it never sits on the line of what to do. */
@@ -1064,14 +1133,14 @@
     }
 }
 
-/* A PHONE ON ITS SIDE: what to do goes down between the two thumb buttons.
-   Lifted clear of them, as it is on a phone held upright, it was across the
-   middle of a picture this low, which is where whoever is coming is. */
+/* A PHONE ON ITS SIDE: what to do goes down between the two sticks. Lifted clear
+   of them, as it is on a phone held upright, it was across the middle of a
+   picture this low, which is where whoever is coming is. */
 @media (max-height: 560px) and (min-width: 560px) {
     .is-touch .nm-hint {
         --nm-ends: 1.6rem;
         bottom: max(10px, env(safe-area-inset-bottom));
-        max-width: calc(100vw - 200px - 2 * max(16px, env(safe-area-inset-left), env(safe-area-inset-right)));
+        max-width: calc(100vw - 264px - var(--nm-stick-left) - var(--nm-stick-right));
     }
 }
 

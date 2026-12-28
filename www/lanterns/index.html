@@ -102,7 +102,7 @@
     <title>Five Lanterns | SceneXP</title>
 
     <link rel="preload" href="../shared/css/styles-1.0.0.min.css?v=8" as="style">
-    <link rel="preload" href="css/experience.min.css?v=21" as="style">
+    <link rel="preload" href="css/experience.min.css?v=22" as="style">
     <link rel="modulepreload" href="../lib/three/r186/three.min.js">
     <!-- BEGIN generated modulepreload (npm run build): every module this page imports, fetched at once -->
     <link rel="modulepreload" href="js/main.min.js">
@@ -120,6 +120,7 @@
     <link rel="modulepreload" href="js/walkmaker.min.js">
     <link rel="modulepreload" href="../shared/js/telemetry-1.0.0.min.js">
     <link rel="modulepreload" href="js/pings.min.js">
+    <link rel="modulepreload" href="js/thumbs.min.js">
     <link rel="modulepreload" href="js/qa.min.js">
     <link rel="modulepreload" href="js/stormview.min.js">
     <link rel="modulepreload" href="js/audio.min.js">
@@ -184,7 +185,7 @@
     <link rel="icon" type="image/svg+xml" href="favicon.svg?v=2">
 
     <link rel="stylesheet" href="../shared/css/styles-1.0.0.min.css?v=8">
-    <link rel="stylesheet" href="css/experience.min.css?v=21">
+    <link rel="stylesheet" href="css/experience.min.css?v=22">
 
     <!-- When JS is off, the 3D scene can't run: swap in a static fallback layout.
          A <noscript> <link> is CSP-safe (no inline styles). -->
@@ -279,12 +280,19 @@
             <span id="feed-label" class="nm-dial-label"></span>
         </div>
 
-        <!-- For a thumb. Shown on touch screens only (css/experience.css): one to
-             look behind under the left, and one to walk under the right, which at
-             a lantern is the one that lights it (js/walkplay.js). -->
+        <!-- FOR TWO THUMBS (js/thumbs.js, 2026-12-27), on touch screens only
+             (css/experience.css): the left stick walks and the right one looks, in
+             the house's own rings, with a look behind above the right one. A
+             lantern needs no button: it lights when it is looked at. The sticks
+             are for a finger and nothing else, so they are not read out. -->
         <div class="nm-thumbs">
-            <button id="behind-btn" class="nm-round nm-thumb" type="button" aria-label="Look behind you">Behind</button>
-            <button id="act-btn" class="nm-round nm-thumb nm-act" type="button" aria-label="Hold to walk forward">Walk</button>
+            <div id="joystick-zone" aria-hidden="true">
+                <div class="joystick-base-fixed"><div class="joystick-thumb-fixed"></div></div>
+            </div>
+            <div id="look-joystick-zone" aria-hidden="true">
+                <div class="joystick-base-fixed"><div class="joystick-thumb-fixed"></div></div>
+            </div>
+            <button id="behind-btn" class="nm-round nm-behind" type="button" aria-label="Look behind you">Behind</button>
         </div>
     </div>
 
@@ -380,11 +388,11 @@
             </dl>
             <dl class="nm-keys nm-for-touch">
                 <dt>Walk</dt>
-                <dd>Hold the Walk button</dd>
+                <dd>The left stick, any way you like. Push it gently to go slowly</dd>
                 <dt>Look</dt>
-                <dd>Drag a finger across the picture, or hold a side of it to keep turning that way</dd>
+                <dd>The right stick, or drag a finger across the picture</dd>
                 <dt>Light a lantern</dt>
-                <dd>Hold the same button when it says Light</dd>
+                <dd>Stand close and look right at it until it is lit</dd>
                 <dt>Look behind</dt>
                 <dd>The Behind button</dd>
                 <dt>Zoom</dt>

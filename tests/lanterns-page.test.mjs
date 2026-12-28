@@ -736,9 +736,14 @@ describe('the page', () => {
         // The buttons it names are the ones there are.
         const thumbs = html.slice(html.indexOf('<div class="nm-thumbs">'), html.indexOf('<p id="look-hint"'));
         expect([...thumbs.matchAll(/<button id="([\w-]+)"[^>]*aria-label="([^"]+)">([^<]+)</g)].map((m) => m.slice(1))).toEqual([
-            ['behind-btn', 'Look behind you', 'Behind'], ['act-btn', 'Hold to walk forward', 'Walk']
+            ['behind-btn', 'Look behind you', 'Behind']
         ]);
-        expect(lists[1]).toContain('Hold the Walk button');
+        // And a stick for each thumb, which only a finger has a use for.
+        for (const zone of ['joystick-zone', 'look-joystick-zone']) expect(thumbs).toMatch(new RegExp(`<div id="${zone}" aria-hidden="true">\\s*<div class="joystick-base-fixed"><div class="joystick-thumb-fixed"></div></div>`));
+        expect(css).toMatch(/\.nm-thumbs \{\s*display: none;/);
+        expect(lists[1]).toMatch(/<dd>The left stick, any way you like/);
+        expect(lists[1]).toMatch(/<dd>The right stick, or drag a finger/);
+        expect(lists[1]).toContain('look right at it');
         expect(lists[1]).toContain('The Behind button');
     });
 
@@ -808,17 +813,18 @@ describe('the page', () => {
         const ids = [...new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]))];
         expect(ids.length).toBeGreaterThan(30);
         const owned = (id) => new RegExp(`#${id}(?![\\w-])`).test(shared);
-        // The two that are meant: the house canvas and the house loader.
-        expect(ids.filter(owned).sort()).toEqual(['game-canvas', 'loading-screen']);
+        // The ones that are meant: the house canvas, the house loader, and the
+        // house's two sticks.
+        expect(ids.filter(owned).sort()).toEqual(['game-canvas', 'joystick-zone', 'loading-screen', 'look-joystick-zone']);
         // The search does find a house id when there is one.
         expect(['hud', 'blocker', 'night-hud'].map(owned)).toEqual([true, true, false]);
         const layer = html.slice(html.indexOf('<div id="night-hud" class="nm-hud hidden">'), html.indexOf('<p id="look-hint"'));
-        for (const id of ['pause-btn', 'sound-btn', 'caption', 'feed-ring', 'act-btn', 'behind-btn']) expect(layer).toContain(`id="${id}"`);
+        for (const id of ['pause-btn', 'sound-btn', 'caption', 'feed-ring', 'joystick-zone', 'look-joystick-zone', 'behind-btn']) expect(layer).toContain(`id="${id}"`);
         // AND THE SAME FOR ITS CLASSES: the only house classes here are the
-        // loader's, the hiding one and the screen reader's.
+        // loader's, the sticks', the hiding one and the screen reader's.
         const classes = [...new Set([...html.matchAll(/\bclass="([^"]+)"/g)].flatMap((m) => m[1].split(/\s+/)))];
         const styled = classes.filter((name) => new RegExp(`\\.${name}(?![\\w-])`).test(shared)).sort();
-        expect(styled).toEqual(['hidden', 'loader-bar', 'loader-content', 'loader-progress', 'loader-status', 'loader-title', 'sr-only']);
+        expect(styled).toEqual(['hidden', 'joystick-base-fixed', 'joystick-thumb-fixed', 'loader-bar', 'loader-content', 'loader-progress', 'loader-status', 'loader-title', 'sr-only']);
         // And this page's own stylesheet shows the layer by taking `hidden`
         // off it and by nothing else: no opacity of its own to forget.
         const rule = css.slice(css.indexOf('\n.nm-hud {'), css.indexOf('}', css.indexOf('\n.nm-hud {')));

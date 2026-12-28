@@ -5,11 +5,11 @@
  *
  * THE HUD IS SMALL ON PURPOSE. What is over the view is one line of words, a
  * caption for what is heard, a ring on the lantern to be lit, a way to pause,
- * the sound, and on a phone two buttons for a thumb.
+ * the sound, and on a phone a stick for each thumb and a look behind.
  *
  * THE RING SITS ON THE LANTERN ITSELF, wherever it is in the view, and it is
  * there BEFORE anything is held: empty, it says the lantern can be lit from
- * here, and held, it fills. (A ring that shows only once a hold has begun
+ * here, and held (or on a phone looked at, thumbs.js), it fills. (A ring that shows only once a hold has begun
  * tells nobody whether they missed or the page is broken.)
  *
  * NOTHING IS WRITTEN THAT HAS NOT CHANGED. Each setter remembers what it
@@ -27,7 +27,7 @@
  * again later and be heard as new.
  */
 
-const IDS = ['night-hud', 'look-hint', 'status-line', 'caption', 'feed-ring', 'feed-arc', 'feed-label', 'act-btn', 'sound-btn'];
+const IDS = ['night-hud', 'look-hint', 'status-line', 'caption', 'feed-ring', 'feed-arc', 'feed-label', 'sound-btn'];
 
 /** The ring is kept this far inside the frame, as a share of it, so it is
  *  never half off the edge, and is moved only when it has moved this much. */
@@ -49,7 +49,7 @@ export function createHud(doc) {
     for (const id of IDS) el[id] = doc.getElementById(id);
     const last = {
         shown: null, prompt: null, caption: null, ring: null, ringShown: null, idle: null, x: null, y: null,
-        label: null, ready: null, sound: null
+        label: null, sound: null
     };
     let statusFor = 0;
 
@@ -98,13 +98,12 @@ export function createHud(doc) {
 
     /**
      * The ring on a lantern. `progress` is how much of it is lit, 0 to 1.
-     * `ready` is whether a hold would light it from this view (it lights the
-     * thumb's button). `invite` shows the ring empty, as an offer, before
+     * `invite` shows the ring empty, as an offer, before
      * anything is held. `spot` is where the lantern is on the screen,
      * `{ x, y }` as shares of the frame, or null to leave the ring where it
      * is, and `words` is what is written under it, `{ idle, filling }`.
      */
-    function setFeed(progress, { ready = false, invite = false, spot = null, words = null } = {}) {
+    function setFeed(progress, { invite = false, spot = null, words = null } = {}) {
         const share = Math.max(0, Math.min(1, progress || 0));
         const shown = share > 0 || Boolean(invite);
         const ring = el['feed-ring'];
@@ -142,11 +141,6 @@ export function createHud(doc) {
                 last.idle = idle;
                 ring.classList.toggle('is-idle', idle);
             }
-        }
-        const act = el['act-btn'];
-        if (act && Boolean(ready) !== last.ready) {
-            last.ready = Boolean(ready);
-            act.classList.toggle('is-ready', last.ready);
         }
     }
 
