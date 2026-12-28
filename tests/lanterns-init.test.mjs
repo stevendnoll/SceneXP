@@ -522,6 +522,8 @@ describe('main.js, booted without a browser', () => {
 
     test('HOME IS NOT THE END OF IT: the run for the cabin, two of them outside of the door, the door shut, one in the room, and then black, and the card on it', async () => {
         const { card, press, walk } = await bootWalk({ search: '?lanterns=5&seed=23&trip=first' });
+        const pinged = [];
+        globalThis.Image = class { set src(url) { pinged.push(new URL(url, 'http://localhost/lanterns/').searchParams); } };
         press(BEGIN);
         const parts = new Set();
         const told = new Set();
@@ -598,6 +600,11 @@ describe('main.js, booted without a browser', () => {
         expect(drawn.filter((who, i) => who !== drawn[i - 1])).toEqual(['her,smile', '']);
         dom.el('walk-share-done-btn').click();
         press('Walk it again');
+        // THE USAGE LOG (pings.js) has a walk that was won, once, and nobody's name on it.
+        delete globalThis.Image;
+        expect(pinged.map((one) => one.get('action'))).toEqual(['begin-run', 'run-ended', 'clip-start', 'play-again']);
+        expect(['outcome', 'saved', 'kind'].map((name) => pinged[1].get(name))).toEqual(['won', '5', null]);
+        expect(pinged[2].get('kind')).toBe('home');
         expect(walk()).toMatchObject({ phase: 'playing', leg: 0, tries: 1, spent: 0, over: false, last: null });
         // (And it is lit again.)
         expect(walk().fire).toBeGreaterThan(0.5);

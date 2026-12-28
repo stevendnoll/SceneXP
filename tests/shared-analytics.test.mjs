@@ -11,6 +11,7 @@
  *      the 3D flatscreen without standing up a full document.
  */
 import { jest } from '@jest/globals';
+import { readFile } from 'node:fs/promises';
 
 const FIXED_NOW = 1_700_000_000_000;   // a fixed "now" for all relative-time math
 const POLL_MS = 5 * 60 * 1000;
@@ -53,9 +54,16 @@ describe('prettyScene', () => {
     const { prettyScene } = await import('../www/shared/js/analytics-1.0.0.js');
     expect(prettyScene('xo')).toBe("X's and O's");
     expect(prettyScene('garden')).toBe('Fractal Garden');
+    expect(prettyScene('lanterns')).toBe('Five Lanterns');
     // A scene that ships after this map was last edited still renders.
     expect(prettyScene('brandnew')).toBe('brandnew');
     expect(prettyScene('')).toBe('');
+  });
+
+  test.each(['avatar', 'derby', 'lanterns', 'leaves', 'meme', 'titan', 'whitestone'])('calls %s what its own page does', async (slug) => {
+    const { prettyScene } = await import('../www/shared/js/analytics-1.0.0.js');
+    const page = await readFile(new URL(`../www/${slug}/index.html`, import.meta.url), 'utf8');
+    expect(page).toContain(`<title>${prettyScene(slug)} | SceneXP</title>`);
   });
 });
 

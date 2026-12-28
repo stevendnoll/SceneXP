@@ -650,6 +650,16 @@ export const LANTERNS_CONFIG = Object.freeze({
         volume: { min: 0, max: 1, step: 0.05, start: 1 }
     },
 
+    // THE USAGE PINGS (pings.js). `proofOfWork` is the puzzle, the prefix and the
+    // sessionStorage key of every other scene, so one visit is one hash across
+    // the site. `throttle` is the milliseconds between two of an action and
+    // kind, for the one thing that can be pressed faster than the log's limit of
+    // two a second.
+    telemetry: {
+        proofOfWork: { prefix: '11', storageKey: 'gallery-pow' },
+        throttle: { sound: 1000 }
+    },
+
     // ---- The page -------------------------------------------------------------
 
     render: { maxPixelRatio: 2, mobilePixelRatio: 2 },

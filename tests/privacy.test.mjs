@@ -226,7 +226,7 @@ test('and the policy actually describes them, in words a visitor would use', () 
     // names is kept: the fields of a record, from the store itself.
     const kept = defaultSettings({ brightness: { start: 1 }, volume: { start: 1 }, speed: { start: 1 } });
     expect(Object.keys(kept).sort()).toEqual(['brightness', 'cues', 'invert', 'score', 'speed', 'volume']);
-    expect(text).toMatch(/How you chose to listen is never kept/i);
+    expect(text).toMatch(/How you chose to listen is not remembered/i);
     // WHAT THE TRAIL CAMERA SAW (2026-12-24) is a picture and a video, made on
     // the device. The scene has the shared share-file part, and none of its own
     // scripts sends anything anywhere, which is what makes this true.

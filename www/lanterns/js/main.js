@@ -30,7 +30,7 @@
 
 import { LANTERNS_CONFIG as CONFIG, LANTERNS_LIGHTNING } from './config.min.js';
 import { warmShaders } from '../../shared/js/warmup-1.0.0.min.js';
-import { installCardFocusTrap, installCardScrollReset } from '../../shared/js/boot-1.0.0.min.js';
+import { installCardFocusTrap, installCardScrollReset, getProofOfWork } from '../../shared/js/boot-1.0.0.min.js';
 import { buildWoods } from './woods.min.js';
 import { createStage } from './stage.min.js';
 import { createWoodsView } from './woodsview.min.js';
@@ -40,6 +40,8 @@ import { createEmberView } from './emberview.min.js';
 import { createLook } from './look.min.js';
 import { installWalk, walkRules } from './walkplay.min.js';
 import { createMaker } from './walkmaker.min.js';
+import { setProofHash, setMobile } from '../../shared/js/telemetry-1.0.0.min.js';
+import { createPings } from './pings.min.js';
 import { isQaHost, qaOptions, NO_QA, fpsOf, statsLines } from './qa.min.js';
 import { createStormView } from './stormview.min.js';
 import { createAudio } from './audio.min.js';
@@ -395,7 +397,7 @@ function updateStats(delta, work) {
 const IDS = ['game-canvas', 'veil', 'pause-btn', 'sound-btn', 'act-btn', 'behind-btn',
     'settings-card', 'brightness', 'volume', 'volume-value', 'look-speed', 'invert-look', 'show-cues', 'play-score', 'settings-done-btn',
     'walk-help-card', 'walk-help-done-btn', 'walk-share-card', 'walk-share-title', 'walk-share-stage', 'walk-share-status',
-    'walk-share-video-btn', 'walk-share-picture-btn', 'walk-share-link-btn', 'walk-share-avatar', 'walk-share-done-btn'];
+    'walk-share-video-btn', 'walk-share-picture-btn', 'walk-share-link-btn', 'walk-share-avatar', 'make-avatar-link', 'walk-share-done-btn'];
 
 async function init() {
     for (const id of IDS) el[id] = document.getElementById(id);
@@ -405,6 +407,12 @@ async function init() {
     state.mobile = detectMobile();
     state.still = wantsStill();
     if (state.mobile) document.body.classList.add('is-touch');
+    // THE USAGE PINGS (pings.js). The visit begins once its hash is in hand, which
+    // is solved alongside everything else and holds nothing up. A browser that
+    // cannot solve it sends them without.
+    setMobile(state.mobile);
+    const pings = createPings({ throttle: CONFIG.telemetry.throttle });
+    const proven = getProofOfWork(CONFIG.telemetry.proofOfWork);
     if (isQaHost()) qa = qaOptions(window.location.search, CONFIG);
     state.shadows = qa.shadows;
     rules = walkRules(coverFor(CONFIG, state.shadows));
@@ -467,11 +475,16 @@ async function init() {
     audio.setVolume(state.settings.volume);
     if (qa.listen) audio.setMode(qa.listen, { chosen: false });
     // (She comes while nobody is looking.)
+    // THE VISIT ENDS when the page is hidden, which is the one thing a phone is
+    // sure to say, or put away. (`end` is once, whichever of them it is.)
     document.addEventListener('visibilitychange', () => {
+        if (tabHidden()) pings.end();
         if (!walk) return;
         if (tabHidden()) walk.hide();
         else walk.returned();
     }, { signal });
+    window.addEventListener('pagehide', () => pings.end(), { signal });
+    if (el['make-avatar-link']) el['make-avatar-link'].addEventListener('click', () => pings.pingFinal('make-avatar'), { signal });
 
     installCardFocusTrap({ signal });
     installCardScrollReset({ signal });
@@ -498,7 +511,7 @@ async function init() {
     } else {
         walk = installWalk({
             doc: document, stage, woods, woodsView, fireView, emberView, cabinView, storm, audio, hud, look, rules, el,
-            settings: () => state.settings, mobile: state.mobile, still: state.still, seed, lit: qa.lanterns, opening: qa.opening, trip: qa.trip, signal, maker,
+            settings: () => state.settings, mobile: state.mobile, still: state.still, seed, lit: qa.lanterns, opening: qa.opening, trip: qa.trip, signal, maker, pings,
             side: (name) => openSide(name === 'help' ? 'walk-help' : name), home: CONFIG.site.home.path
         });
     }
@@ -529,6 +542,10 @@ async function init() {
 
     last = performance.now();
     stage.renderer.setAnimationLoop(animate);
+
+    Promise.resolve(proven)
+        .then((proof) => setProofHash(proof && proof.hash), () => {})
+        .then(() => pings.start(state.mobile ? 'touch' : 'desktop'));
 }
 
 /** What the page is doing, for tests and for a look from the console. */

@@ -101,7 +101,9 @@ const ACTION_LABELS = {
 // rather than like a folder listing. Unknown slugs fall through to the slug.
 const SCENE_LABELS = {
     automan: 'The Auto Man',
+    avatar: 'Your Avatar',
     dad: 'The NCR Trail',
+    derby: 'Derby Day',
     earthdefense: 'Earth Defense',
     family: 'Putt Putt with Mom and Dad',
     garden: 'Fractal Garden',
@@ -110,13 +112,18 @@ const SCENE_LABELS = {
     interstate: 'The Interstate Tire Shop',
     jamar: "Jamar's Karaoke Night",
     job: 'Prospect City',
+    lanterns: 'Five Lanterns',
+    leaves: 'Leaf Blower',
     mandelbrot: 'The Mandelbrot Set',
+    meme: 'Meme Studio',
     office: 'Corner Office',
     roqui: 'Zumba with Roqui',
     seedtoseed: 'The Seed to Seed Garden',
     steve: "Steve's Home Office",
     sunnyvalejenn: 'Sunnyvale Jenn Consulting',
+    titan: 'Ember Titans',
     tornado: 'Tornado Alley',
+    whitestone: 'Whitestone Home Care',
     xo: "X's and O's",
 };
 

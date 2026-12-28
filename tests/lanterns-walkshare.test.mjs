@@ -45,6 +45,7 @@ describe('the trail camera\'s card', () => {
     let dom;
     let log;
     let share;
+    const pinged = [];
 
     afterEach(() => { if (dom) dom.uninstall(); dom = null; });
 
@@ -101,7 +102,7 @@ describe('the trail camera\'s card', () => {
         el.canvas = doc.createElement('div');
         const body = { ready: async () => true, own: () => own, show: () => log.stage.push('body'), hide() {}, dispose() { log.stage.push('gone'); } };
         share = createWalkShare({
-            doc, win, el, still, body, title: 'Five Lanterns', random: () => 0.5,
+            doc, win, el, still, body, title: 'Five Lanterns', random: () => 0.5, ping: (...one) => pinged.push(one),
             stage: { frameAs: (size) => log.stage.push(size ? size.width : 'back') },
             paint: (ghost, shot = {}) => log.paints.push(ghost ? { at: ghost.at, cam: Boolean(shot.cam), face: shot.face, me: ghost.me, lead: (shot.lead || []).map((one) => one.at) } : null),
             sound: {
@@ -217,6 +218,35 @@ describe('the trail camera\'s card', () => {
         await play(0);
         expect(log.links).toContain('five-lanterns-caught.mp4');
         expect(desk.text('status')).toBe(SHARE_WORDS.saved);
+    });
+
+    test('THE USAGE LOG IS TOLD WHAT WAS DONE and how it went, once each, and never what was in it (2026-12-27)', async () => {
+        const phone = build({ files: true });
+        pinged.length = 0;
+        const result = caught();
+        await share.open(result);
+        await play();
+        expect(pinged).toEqual([['clip-start', { kind: 'caught' }]]);
+        phone.node('video-btn').click();
+        await play(0);
+        globalThis.navigator.share = async () => { throw Object.assign(new Error('no'), { name: 'AbortError' }); };
+        phone.node('picture-btn').click();
+        await play(0);
+        // Opened again it is the same one, and nothing is made.
+        share.close();
+        await share.open(result);
+        expect(pinged.splice(0)).toEqual([['clip-start', { kind: 'caught' }], ['clip-share', { kind: 'caught', outcome: 'shared' }], ['image-share', { kind: 'caught', outcome: 'cancelled' }]]);
+        globalThis.navigator.share = async () => {};
+        phone.node('link-btn').click();
+        await play(0);
+        expect(pinged.splice(0)).toEqual([['share', { kind: 'native', outcome: 'caught' }]]);
+        dom.uninstall();
+        const desk = build({ files: false });
+        await share.open(caught());
+        await play();
+        desk.node('video-btn').click();
+        await play(0);
+        expect(pinged).toEqual([['clip-start', { kind: 'caught' }], ['clip-share', { kind: 'caught', outcome: 'saved' }]]);
     });
 
     test('A BROWSER THAT CANNOT SAVE ONE still plays it, and has the picture as the thing to share', async () => {

@@ -270,7 +270,7 @@ function createCard(doc, { signal, side, home }) {
     card.appendChild(box);
     doc.body.appendChild(card);
     return {
-        node: card, first, other, watch, sound: () => chosen,
+        node: card, first, other, watch, out, sound: () => chosen,
         /** `look` is `opening` or `away` for the two that are hardly a card.
          *  `watch` is what the button to the trail camera says, if there is
          *  one, and `lead` is whether that is the thing to do next. `sound`
@@ -354,11 +354,12 @@ function createSlate(doc) {
  * Returns `{ frame(delta),
  * live(), unlocked(), hide(), returned(), state() }`: `live` is whether the
  * view is the visitor's, and `unlocked`, `hide` and `returned` are the mouse
- * having been let go, the page left, and somebody back on it.
+ * having been let go, the page left, and somebody back on it. `pings` is what the
+ * usage log is told (pings.js).
  */
 export function installWalk({
     doc, stage, woods, woodsView, fireView, emberView, cabinView, storm, audio, hud, look, rules, el, settings,
-    mobile = false, still = false, seed = 1, lit = 0, opening = true, trip: asked = null, side = () => {}, home = '/', signal, maker = null, rng = Math.random
+    mobile = false, still = false, seed = 1, lit = 0, opening = true, trip: asked = null, side = () => {}, home = '/', signal, maker = null, pings, rng = Math.random
 }) {
     const W = WALK;
     const view = createWalkView(stage.scene, { mobile, W, maker });
@@ -830,7 +831,7 @@ export function installWalk({
         }
         if (event.repeat) return;
         if (event.code === 'KeyM' && phase === 'playing') toggleSound();
-        else if (event.code === 'Escape' && phase === 'playing') pause();
+        else if (event.code === 'Escape' && phase === 'playing') pause('key');
     }, { signal });
     doc.addEventListener('keyup', (event) => {
         const way = WALK_KEYS[event.code];
@@ -841,15 +842,18 @@ export function installWalk({
     for (const type of ['pointerup', 'touchend']) doc.addEventListener(type, () => { if (phase === 'playing') audio.rouse(); }, { signal, passive: true });
 
     const on = (node, go) => { if (node) node.addEventListener('click', go, { signal }); };
-    on(el['pause-btn'], () => pause());
+    on(el['pause-btn'], () => pause('button'));
     on(el['sound-btn'], () => { if (phase === 'playing') toggleSound(); });
     on(card.first, () => {
         if (phase === 'card') {
             mode = card.sound();
-            begin(lit);
+            begin('begin-run', lit);
         } else if (phase === 'paused') resume();
         // (Caught, they go on from the last lantern they lit.)
-        else if (phase === 'over') begin(walk.phase === 'caught' ? walk.leg : 0, walk.phase === 'caught');
+        else if (phase === 'over') {
+            const on = walk.phase === 'caught';
+            begin(on && walk.leg ? 'continue' : 'play-again', on ? walk.leg : 0, on);
+        }
     });
     on(card.watch, () => {
         if (phase !== 'over' && phase !== 'paused') return;
@@ -861,13 +865,15 @@ export function installWalk({
         share.open(wanted);
     });
     on(card.other, () => {
-        if (phase === 'card') begin(lit);
-        else if (phase === 'paused' || phase === 'over') begin();
+        if (phase === 'card') begin('begin-run', lit);
+        else if (phase === 'paused' || phase === 'over') begin('restart');
     });
+    on(card.out, () => pings.pingFinal('explore-site', { kind: { card: 'start', paused: 'pause' }[phase] || 'end' }));
 
     function toggleSound() {
         audio.setMode(audio.isOn() ? 'none' : (mode === 'none' ? 'speakers' : mode));
         hud.setSound(audio.isOn());
+        pings.ping('sound', { kind: audio.isOn() ? 'on' : 'off' });
     }
 
     // ---- Beginning, stopping and ending --------------------------------------------
@@ -877,8 +883,9 @@ export function installWalk({
     }
 
     /** Off they go, with so many lit. Going on (`on`) is the same walk, and
-     *  its time and its tries are added up. */
-    function begin(lanterns = 0, on = false) {
+     *  its time and its tries are added up. `called` is what the press that did it
+     *  is, to the usage log. */
+    function begin(called, lanterns = 0, on = false) {
         const first = phase === 'card';
         round += 1;
         if (!on) {
@@ -917,6 +924,7 @@ export function installWalk({
         if (first) audio.setMode(mode);
         else audio.wake();
         phase = 'playing';
+        pings.ping(called, { kind: audio.isOn() ? mode : 'none', saved: lanterns || '' });
         audio.silence(false);
         hud.setSound(audio.isOn());
         card.close();
@@ -924,9 +932,11 @@ export function installWalk({
         if (!mobile) look.lock();
     }
 
-    function pause() {
+    /** `how` is how they asked for it, and nothing if they did not. */
+    function pause(how = '') {
         if (phase !== 'playing') return;
         phase = 'paused';
+        if (how) pings.ping('pause', { kind: how });
         stopped = 0;
         letGo();
         look.reset();
@@ -940,6 +950,7 @@ export function installWalk({
 
     function resume() {
         phase = 'playing';
+        pings.ping('resume', { kind: away ? 'away' : '' });
         away = false;
         const chosen = card.sound();
         if (chosen !== (audio.isOn() ? mode : 'none')) {
@@ -1064,6 +1075,7 @@ export function installWalk({
         ended = 0;
         endedAt = t;
         spent += walk.time;
+        pings.ended(walk);
         look.zoomTo(1);
         // (Home, they have one more thing to be told.)
         if (walk.phase !== 'caught') return;
@@ -1366,7 +1378,7 @@ export function installWalk({
     }
 
     const share = createWalkShare({
-        doc, el, stage, signal, mobile, still, title: rules.site.title, sound: heard,
+        doc, el, stage, signal, mobile, still, title: rules.site.title, sound: heard, ping: pings.ping,
         /** A moment of the tape, or with nothing the walk as it is. */
         paint(ghost, { cam = null, face: caught = null, lead = [] } = {}) {
             if (!ghost) {
@@ -1525,7 +1537,8 @@ export function installWalk({
             }
             card.back({ 'walk-help': 'help', 'walk-share': 'watch' }[name] || name);
         },
-        unlocked: () => pause(),
+        // (Escape gives the mouse back, and so does going to another window.)
+        unlocked: () => pause(doc.hasFocus && !doc.hasFocus() ? '' : 'key'),
         hide, returned,
         state: () => ({
             phase, unmade: S.cries.left(), drawn: stage.drawn(), walk: walk.phase, by: walk.by, leg: walk.leg, time: walk.time, gap: nearestOf(walk), me: { x: walk.me.x, z: walk.me.z },

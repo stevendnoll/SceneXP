@@ -54,12 +54,13 @@ const LEAD = 36;
  * The card, wired and shut. `el` is the page's elements, `paint(ghost, shot)`
  * draws a moment of the tape on the stage, `sound` is what of it is heard
  * (`{ start, play(strip, from, to), cut, stop }`), and `still` a visitor who
- * asks for less motion, who is told what is happening and not shown it.
+ * asks for less motion, who is told what is happening and not shown it. `ping`
+ * tells the usage log (pings.js) what was done, and never what is in it.
  * Returns `{ open(result), close, frame(delta), isBusy, isOpen, state, hide,
  * release }`.
  */
 export function createWalkShare({
-    doc, win = typeof window === 'undefined' ? null : window, el, stage, paint, sound, signal, mobile = false, still = false, title = '', body = createBody(stage.scene), random = Math.random
+    doc, win = typeof window === 'undefined' ? null : window, el, stage, paint, sound, signal, mobile = false, still = false, title = '', body = createBody(stage.scene), ping = () => {}, random = Math.random
 }) {
     const W = SHARE_WORDS;
     let grain = null;
@@ -295,7 +296,7 @@ export function createWalkShare({
         if (first && first.focus && (!now || now === doc.body || now === el['walk-share-done-btn'])) first.focus();
     }
 
-    async function handOn(one) {
+    async function handOn(called, one) {
         const S = made;
         const how = await shareFile(one.blob, one.name, { title, text: `${S.words.share} ${shareUrl()}` });
         if (how === 'unavailable') {
@@ -303,19 +304,23 @@ export function createWalkShare({
             saveFile(one.url, one.name);
             says(W.saved);
         } else if (how === 'shared') says(W.shared);
+        ping(called, { kind: S.result.kind, outcome: how === 'unavailable' ? 'saved' : how });
     }
 
     const on = (id, go) => { if (el[id]) el[id].addEventListener('click', go, { signal }); };
     on('walk-share-video-btn', () => {
         if (made && made.stopped) show(made.result);
-        else if (made && made.video) handOn(made.video);
+        else if (made && made.video) handOn('clip-share', made.video);
     });
     on('walk-share-picture-btn', () => {
         if (!made || !made.blob) return;
         made.picture = made.picture || { blob: made.blob, name: fileOf(made.result.kind, 'jpg'), url: '' };
-        handOn(made.picture);
+        handOn('image-share', made.picture);
     });
-    installShare(el['walk-share-link-btn'], () => ({ title, text: made ? made.words.share : '' }), { status: el['walk-share-status'], signal });
+    installShare(el['walk-share-link-btn'], () => ({ title, text: made ? made.words.share : '' }), {
+        status: el['walk-share-status'], signal,
+        onShare: (how) => ping('share', { kind: how, outcome: made ? made.result.kind : '' })
+    });
 
     /** Let go of what was made, and the addresses the browser gave it. */
     function release() {
@@ -337,6 +342,7 @@ export function createWalkShare({
             return;
         }
         release();
+        ping('clip-start', { kind: result.kind });
         const mime = canRecord(win) ? pickMime((type) => win.MediaRecorder.isTypeSupported(type)) : '';
         const S = { result, words: wordsOf(result), plan: planOf(result), cams: new Map(), canvas: null, blob: null, video: null, mime, silent: false };
         made = S;
