@@ -12,6 +12,8 @@
  *   the shared resolution part).
  *
  * How it is laid out is in the stylesheet and the page, and read from them here.
+ * (That the picture is as high as what can be seen is every scene's business:
+ * tests/canvas-height.test.mjs.)
  * What a phone is asked to draw is counted in tests/nightmare-walkview.
  */
 import { jest } from '@jest/globals';
@@ -337,16 +339,6 @@ describe('how it is laid out on one', () => {
         expect([selector, at >= 0]).toEqual([selector, true]);
         return css.slice(at, css.indexOf('}', at));
     };
-
-    test('THE PICTURE IS AS HIGH AS WHAT CAN BE SEEN, and not as it would be with the address bar gone', async () => {
-        const css = (await read('css/experience.css')).replace(/\/\*[\s\S]*?\*\//g, '');
-        const rule = ruleOf(css, '#game-canvas');
-        expect(rule).toMatch(/\bwidth: 100%;/);
-        expect(rule).toMatch(/\bheight: 100%;/);
-        // (The shared sheet's rule is the one it is put over, so it comes after.)
-        const html = await read('index.html');
-        expect(html.indexOf('css/experience.min.css?v=', html.indexOf('rel="stylesheet"'))).toBeGreaterThan(html.indexOf('rel="stylesheet" href="../shared/css/styles'));
-    });
 
     test('IT HAS ALL OF THE SCREEN BEHIND A NOTCH, and everything that is written or pressed keeps clear of that', async () => {
         const css = (await read('css/experience.css')).replace(/\/\*[\s\S]*?\*\//g, '');

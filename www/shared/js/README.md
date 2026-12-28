@@ -73,8 +73,8 @@ stylesheets forever. So the shared stylesheet is edited in place, and the
 pages retire their cached copy with a query instead:
 
 ```html
-<link rel="preload" href="../shared/css/styles-1.0.0.min.css?v=7" as="style">
-<link rel="stylesheet" href="../shared/css/styles-1.0.0.min.css?v=7">
+<link rel="preload" href="../shared/css/styles-1.0.0.min.css?v=8" as="style">
+<link rel="stylesheet" href="../shared/css/styles-1.0.0.min.css?v=8">
 ```
 
 That is the same `?v=<n>` convention the 2D pages already use for

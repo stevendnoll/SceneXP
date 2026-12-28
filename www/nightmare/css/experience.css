@@ -35,16 +35,6 @@
     --nm-hairline: rgba(185, 194, 208, 0.28);
 }
 
-/* ---- The picture ----------------------------------------------------------------
-   AS HIGH AS WHAT CAN BE SEEN. The shared rule is 100vh, which on a phone is
-   the height there would be with the address bar gone. The bar never goes, on
-   a page that does not scroll, so the foot of the picture was under it, and
-   its middle was not the middle of the screen. */
-#game-canvas {
-    width: 100%;
-    height: 100%;
-}
-
 /* ---- What hides -------------------------------------------------------------
    Each of these sets a display of its own, which outranks the browser's
    rule for [hidden], so each needs its own way of being gone. */
