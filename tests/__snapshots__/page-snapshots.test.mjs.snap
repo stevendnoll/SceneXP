@@ -4892,7 +4892,7 @@ html [lang="en"]
     link [href="js/cabinvoices.min.js" rel="modulepreload"]
     link [href="js/weather.min.js" rel="modulepreload"]
     link [href="js/comfort.min.js" rel="modulepreload"]
-    link [href="favicon.svg?v=2" rel="icon" type="image/svg+xml"]
+    link [href="favicon.svg?v=3" rel="icon" type="image/svg+xml"]
     link [href="../shared/css/styles-1.0.0.min.css?v=8" rel="stylesheet"]
     link [href="css/experience.min.css?v=22" rel="stylesheet"]
     noscript
