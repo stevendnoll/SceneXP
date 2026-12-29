@@ -1,3 +1,4 @@
+/** @jest-environment ./tests/helpers/plain-environment.mjs */
 // © 2026 Continuum Commerce LLC. MIT licensed.
 /**
  * Integration smoke for the titan game's page (www/titan), plus the page

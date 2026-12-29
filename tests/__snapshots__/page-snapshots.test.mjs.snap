@@ -3662,8 +3662,8 @@ html [lang="en"]
                   div.spotlight-body
                     p.spotlight-date
                       "Released"
-                      time [datetime="2026-12-28"]
-                        "December 28, 2026"
+                      time [datetime="2026-12-27"]
+                        "December 27, 2026"
                     p.experience-eyebrow
                       "A horror game in the foggy woods"
                     h3
@@ -3739,8 +3739,8 @@ html [lang="en"]
                       "Leave the cabin with a flashlight, light five lanterns out in the fog, and find your way back. Three figures are out there. One moves only in the dark, one only in the light, and one only when you do. No two walks are the same. It is meant to frighten, with sudden loud sounds, flickering light and lightning."
                     p.experience-date
                       "Released"
-                      time [datetime="2026-12-28"]
-                        "December 28, 2026"
+                      time [datetime="2026-12-27"]
+                        "December 27, 2026"
                     span.experience-cta
                       "Turn on your flashlight →"
               li.experience-card [data-slug="titan"]
@@ -4815,7 +4815,7 @@ html [lang="en"]
         "gamePlatform": "Web browser",
         "applicationCategory": "Game",
         "operatingSystem": "Any",
-        "datePublished": "2026-12-28",
+        "datePublished": "2026-12-27",
         "inLanguage": "en-US",
         "isPartOf": {
           "@type": "WebSite",

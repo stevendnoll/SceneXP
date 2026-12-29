@@ -120,7 +120,7 @@ const IGNORED_DIRS = ['js', 'css', 'assets', 'shared', 'lib', 'snaps'];
 // release on 2026-11-29, into the directory.
 // Five Lanterns (www/lanterns, The Tree Line in www/nightmare until 2026-12-27)
 // joined at N0 on 2026-12-12, on the nightmare-1 branch, and left at its N11
-// release on 2026-12-28, into the directory.
+// release, dated 2026-12-27, into the directory.
 const UNRELEASED = ['starfall'];
 
 // SITE PAGES IN FOLDERS. Your Avatar draws a figure on a canvas, so the scan

@@ -15,30 +15,41 @@
 // each access yields another chainable, numbers coerce to 0, iteration is empty.
 // This absorbs the fluent THREE API — new THREE.Vector3().set(1,2,3).clone() —
 // without us having to model any of it.
+//
+// MADE CHEAPLY, BECAUSE A PAGE TEST MAKES MILLIONS OF THEM (2026-12-28). It is
+// one set of traps for every chainable, and `Proxy` and `Symbol` looked up once:
+// a look at a global goes the long way round in Jest's sandbox, and looking them
+// up at every property was half of what tests/titan-main spent. Each one is
+// still an object of its own, since a scene may keep them in a Map.
+const Trap = Proxy;
+const { toPrimitive, iterator } = Symbol;
+const zero = () => 0;
+const nothing = function* () {};
+const TRAPS = {
+  get(_t, prop) {
+    if (prop === toPrimitive || prop === 'valueOf') return zero;
+    if (prop === iterator) return nothing;
+    if (prop === 'then') return undefined; // never look like a Promise
+    // Real THREE objects end their ancestor chain with parent: null. A
+    // truthy chainable here would turn every `while (obj.parent)` walk
+    // (e.g. world-position accumulation in the NPC look-at code) into an
+    // infinite loop under test.
+    if (prop === 'parent') return undefined;
+    return chainable();
+  },
+  set() { return true; },
+  apply() { return chainable(); },
+  construct() { return chainable(); },
+};
 function chainable() {
-  return new Proxy(function () {}, {
-    get(_t, prop) {
-      if (prop === Symbol.toPrimitive || prop === 'valueOf') return () => 0;
-      if (prop === Symbol.iterator) return function* () {};
-      if (prop === 'then') return undefined; // never look like a Promise
-      // Real THREE objects end their ancestor chain with parent: null. A
-      // truthy chainable here would turn every `while (obj.parent)` walk
-      // (e.g. world-position accumulation in the NPC look-at code) into an
-      // infinite loop under test.
-      if (prop === 'parent') return undefined;
-      return chainable();
-    },
-    set() { return true; },
-    apply() { return chainable(); },
-    construct() { return chainable(); },
-  });
+  return new Trap(function () {}, TRAPS);
 }
 
 // Global `THREE`: every constructor/constant resolves to a chainable.
 export function installThree() {
   globalThis.THREE = new Proxy({}, {
     get(_t, prop) {
-      if (prop === Symbol.toPrimitive) return () => 0;
+      if (prop === toPrimitive) return zero;
       return chainable();
     },
   });

@@ -1,3 +1,4 @@
+/** @jest-environment ./tests/helpers/plain-environment.mjs */
 // © 2026 Continuum Commerce LLC. MIT licensed.
 /**
  * A visitor at the page (www/titan/js/main.js, TASKS T2): the first build

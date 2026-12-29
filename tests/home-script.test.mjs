@@ -127,7 +127,7 @@ describe('what counts as new', () => {
     });
 
     test('ONE RELEASE DOES NOT TAKE THE BADGE OFF THE LAST: Ember Titans is still new when Five Lanterns arrives, and Meme Studio is not', () => {
-        expect(['2026-12-28', '2026-11-29', '2026-10-28'].map((iso) => isNew(iso, on('2026-12-28')))).toEqual([true, true, false]);
+        expect(['2026-12-27', '2026-11-29', '2026-10-28'].map((iso) => isNew(iso, on('2026-12-28')))).toEqual([true, true, false]);
         expect(isNew('2026-11-29', on('2027-01-12'))).toBe(true);    // the last day of it
         expect(isNew('2026-11-29', on('2027-01-13'))).toBe(false);
     });
