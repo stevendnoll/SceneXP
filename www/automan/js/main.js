@@ -1521,10 +1521,13 @@ function showToast(message, ms = 5200) {
     if (!toastEl) return;
     toastEl.textContent = message;
     toastEl.classList.add('visible');
+    const said = document.getElementById('showroom-said');
+    if (said) said.textContent = message;
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
         toastTimer = 0;
         toastEl.classList.remove('visible');
+        if (said) said.textContent = '';
     }, ms);
 }
 

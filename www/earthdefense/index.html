@@ -515,7 +515,9 @@
             </div>
             <div id="throttle-readout" class="throttle-readout">0 km/s</div>
         </div>
-        <div id="perimeter-notice" class="perimeter-notice hidden" role="status" aria-live="polite"></div>
+        <!-- For the eye. It is said by #objective-status (main.js announce): a
+             line that is hidden until it speaks is one most screen readers miss. -->
+        <div id="perimeter-notice" class="perimeter-notice hidden" aria-hidden="true"></div>
         <!-- Everything the HUD shows visually is also announced here, so the
              flight state is available to a screen reader rather than being
              locked in the pixels. -->

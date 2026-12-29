@@ -475,7 +475,11 @@
                 <span>Play with sound <span class="td-sound-note">Footfalls, gunfire and wind, all made right in your browser.</span></span>
             </label>
             <button id="start-btn" type="button" class="td-primary">Take your post</button>
-            <p id="briefing-note" class="td-note" role="status"></p>
+            <!-- A note for the eye, which is gone while it is empty, and the same
+                 words on a line that never is: one that is hidden until it speaks
+                 is one most screen readers miss. (Each card has the two.) -->
+            <p id="briefing-note" class="td-note" aria-hidden="true"></p>
+            <p id="briefing-said" class="sr-only" role="status" aria-live="polite"></p>
             <button id="briefing-settings-btn" type="button" class="td-quiet">Controls and settings</button>
             <a id="explore-link" class="td-link" href="/">More 3D worlds to explore at SceneXP.com</a>
         </div>
@@ -488,7 +492,8 @@
             <h2 id="pause-title" class="td-title">Holding fire</h2>
             <p id="pause-summary" class="td-premise"></p>
             <button id="resume-btn" type="button" class="td-primary">Resume</button>
-            <p id="pause-note" class="td-note" role="status"></p>
+            <p id="pause-note" class="td-note" aria-hidden="true"></p>
+            <p id="pause-said" class="sr-only" role="status" aria-live="polite"></p>
             <label class="td-check td-sound" for="sound-pause">
                 <input type="checkbox" id="sound-pause">
                 <span>Sound</span>
@@ -561,7 +566,8 @@
                 <div><dt id="end-best-label">Best time on Easy</dt><dd id="end-best">None yet</dd></div>
             </dl>
             <button id="again-btn" type="button" class="td-primary">Play again</button>
-            <p id="end-note" class="td-note" role="status"></p>
+            <p id="end-note" class="td-note" aria-hidden="true"></p>
+            <p id="end-said" class="sr-only" role="status" aria-live="polite"></p>
             <div class="td-actions">
                 <button id="end-share" type="button" class="td-quiet td-share">Share</button>
                 <button id="end-level-btn" type="button" class="td-quiet">Change difficulty</button>

@@ -343,7 +343,7 @@ let last = 0;
 let clock = 0;
 let accumulator = 0;
 let hadLock = false;
-// A start or a resume that is waiting on the mouse: `{ go, note }`.
+// A start or a resume that is waiting on the mouse: `{ go, card }`.
 let pending = null;
 let lockTimer = null;
 let refusedOnce = false;
@@ -524,13 +524,13 @@ function muzzleNow(yaw, pitch) {
 async function init() {
     const ids = [
         'game-canvas', 'game-hud', 'fire-btn', 'pause-btn', 'call-ammo', 'call-repair', 'call-air',
-        'briefing-card', 'pause-card', 'settings-card', 'end-card', 'start-btn', 'briefing-note',
+        'briefing-card', 'pause-card', 'settings-card', 'end-card', 'start-btn', 'briefing-note', 'briefing-said',
         'briefing-settings-btn', 'explore-link', 'level-easy', 'level-medium', 'level-hard', 'level-chaos',
         'best-easy', 'best-medium', 'best-hard', 'best-chaos', 'how-1', 'how-2', 'how-3',
-        'resume-btn', 'pause-note', 'pause-summary', 'restart-btn', 'pause-level-btn', 'pause-settings-btn',
+        'resume-btn', 'pause-note', 'pause-said', 'pause-summary', 'restart-btn', 'pause-level-btn', 'pause-settings-btn',
         'pause-home-link', 'settings-done-btn', 'look-speed', 'look-speed-value', 'invert-look',
         'calm-effects', 'show-prompts', 'end-title', 'end-summary', 'end-time', 'end-felled', 'end-accuracy',
-        'end-weak', 'end-calls', 'end-best', 'end-best-label', 'again-btn', 'end-note', 'end-level-btn',
+        'end-weak', 'end-calls', 'end-best', 'end-best-label', 'again-btn', 'end-note', 'end-said', 'end-level-btn',
         'forget-best-btn', 'end-home-link', 'zoom-btn', 'sound-briefing', 'sound-pause', 'sound-btn',
         'sound-volume', 'sound-volume-value', 'skip-intro-btn', 'intro-caption', 'intro-caption-line', 'intro-announce',
         'skip-ending-btn', 'ending-shade', 'briefing-avatar-here', 'briefing-avatar-invite', 'make-avatar-link',
@@ -1295,6 +1295,12 @@ function setText(id, words) {
     if (el[id]) el[id].textContent = words;
 }
 
+/** A card's note, `card` being 'briefing', 'pause' or 'end': shown, and said. */
+function setNote(card, words) {
+    setText(`${card}-note`, words);
+    setText(`${card}-said`, words);
+}
+
 /** The gun is live when nothing is being read: no card, and a run on. */
 function gunIsLive() {
     if (state.mode !== 'game') return true;
@@ -1555,14 +1561,14 @@ function clearPending() {
  * Do `go` once the mouse question is settled. On a touch screen, or where
  * the browser cannot hand the mouse over at all, that is at once.
  */
-function withMouse(go, note) {
-    setText(note, '');
+function withMouse(go, card) {
+    setNote(card, '');
     if (state.mobile || !aim.canLock() || aim.state.locked) {
         go();
         return;
     }
     clearPending();
-    pending = { go, note };
+    pending = { go, card };
     lockTimer = setTimeout(lockRefused, CONFIG.wait.lock * 1000);
     aim.lock();
 }
@@ -1590,7 +1596,7 @@ function onLockChange(locked) {
  *  asked again. Twice: go ahead, and the keys aim. */
 function lockRefused() {
     if (!pending) return;
-    const { go, note } = pending;
+    const { go, card } = pending;
     clearPending();
     if (refusedOnce) {
         refusedOnce = false;
@@ -1598,7 +1604,7 @@ function lockRefused() {
         return;
     }
     refusedOnce = true;
-    setText(note, 'Your browser kept the mouse just now, which it does for a moment after Escape. Please press the button again. If it happens twice, the run goes ahead and the arrow keys will aim.');
+    setNote(card, 'Your browser kept the mouse just now, which it does for a moment after Escape. Please press the button again. If it happens twice, the run goes ahead and the arrow keys will aim.');
 }
 
 // ---- A run ----------------------------------------------------------------------
@@ -1698,7 +1704,7 @@ function pause(how = null) {
     aim.reset();
     const left = sim.state.total - sim.state.felled;
     setText('pause-summary', `${levelName(state.difficulty)}. ${left} ${left === 1 ? 'titan' : 'titans'} left, and ${clockText(sim.state.time)} on the clock.`);
-    setText('pause-note', '');
+    setNote('pause', '');
     showCard('pause');
 }
 
@@ -1709,7 +1715,7 @@ function resume() {
         showCard(null);
         last = performance.now();
         pings.ping('resume');
-    }, 'pause-note');
+    }, 'pause');
 }
 
 /** Leave the run for the briefing, to choose again, from the card `from`. */
@@ -1729,7 +1735,7 @@ function toBriefing(from = null) {
     gunPose = gunView.reset();
     resetRun();
     fillBriefing();
-    setText('briefing-note', '');
+    setNote('briefing', '');
     showCard('briefing');
 }
 
@@ -1769,7 +1775,7 @@ function showEnd() {
     setText('end-calls', callsLine(result.used));
     setText('end-best-label', `Best time on ${levelName(result.difficulty)}`);
     setText('end-best', result.best === null ? 'None yet' : clockText(result.best));
-    setText('end-note', '');
+    setNote('end', '');
     showCard('end');
 }
 
@@ -1802,7 +1808,7 @@ function setupEventListeners(signal) {
     on('start-btn', 'click', () => {
         const level = chosenLevel();
         audio.wake();
-        withMouse(() => startRun(level, { by: 'briefing' }), 'briefing-note');
+        withMouse(() => startRun(level, { by: 'briefing' }), 'briefing');
     });
     on('briefing-settings-btn', 'click', () => openSettings('briefing'));
     on('skip-intro-btn', 'click', () => endIntro({ skipped: true }));
@@ -1814,7 +1820,7 @@ function setupEventListeners(signal) {
     });
     on('restart-btn', 'click', () => {
         audio.wake();
-        withMouse(() => startRun(state.difficulty, { by: 'restart' }), 'pause-note');
+        withMouse(() => startRun(state.difficulty, { by: 'restart' }), 'pause');
     });
     on('pause-level-btn', 'click', () => toBriefing('pause'));
     on('pause-settings-btn', 'click', () => openSettings('pause'));
@@ -1830,7 +1836,7 @@ function setupEventListeners(signal) {
     }
     on('again-btn', 'click', () => {
         audio.wake();
-        withMouse(() => startRun(state.difficulty, { by: 'again' }), 'end-note');
+        withMouse(() => startRun(state.difficulty, { by: 'again' }), 'end');
     });
     // The sound, from its four places: a box on the briefing card and one
     // on the pause card, the speaker button on the HUD, and M.
@@ -1848,7 +1854,7 @@ function setupEventListeners(signal) {
     on('forget-best-btn', 'click', () => {
         store.forgetBests();
         setText('end-best', 'None yet');
-        setText('end-note', 'Your best times are forgotten.');
+        setNote('end', 'Your best times are forgotten.');
         pings.ping('forget-bests');
     });
     // THE RESULT, HANDED ON (TASKS T12): the device's share sheet, else a

@@ -107,6 +107,8 @@ describe('main.js hands the picture to the shared player', () => {
         expect(dom.el('player-begin').hidden).toBe(true);
         expect(dom.el('load-status').hidden).toBe(false);
         expect(dom.el('load-status').textContent).toMatch(/can't run the 3D view/);
+        // And said, on a line that is never hidden.
+        expect(dom.el('load-said').textContent).toBe(dom.el('load-status').textContent);
         await jest.advanceTimersByTimeAsync(3000);
         expect(dom.replaced).toEqual(['/']);
     });

@@ -1248,12 +1248,14 @@ describe('a visitor at the page', () => {
             expect(main.getState()).toMatchObject({ phase: 'paused', card: 'pause', waiting: false });
             expect(text('pause-note')).toMatch(/kept the mouse just now/);
             expect(text('pause-note')).toMatch(/press the button again/);
+            // (And said, on a line that is never hidden.)
+            expect(text('pause-said')).toBe(text('pause-note'));
             const step = run().step;
             play(1);
             expect(run().step).toBe(step);
             // Asked again, and granted: the note goes and the run goes on.
             dom.el('resume-btn').click();
-            expect(text('pause-note')).toBe('');
+            expect([text('pause-note'), text('pause-said')]).toEqual(['', '']);
             setLock(true);
             expect(main.getState().phase).toBe('playing');
 
@@ -1279,6 +1281,7 @@ describe('a visitor at the page', () => {
             jest.advanceTimersByTime(100);
             expect(main.getState()).toMatchObject({ phase: 'briefing', waiting: false });
             expect(text('briefing-note')).toMatch(/kept the mouse/);
+            expect(text('briefing-said')).toBe(text('briefing-note'));
             // A grant that arrives after all, with nothing waiting on it, starts nothing.
             setLock(true);
             expect(main.getState().phase).toBe('briefing');
@@ -1901,7 +1904,7 @@ describe('a visitor at the page', () => {
             dom.el('forget-best-btn').click();
             expect(globalThis.localStorage.getItem(KEYS.best)).toBeNull();
             expect(text('end-best')).toBe('None yet');
-            expect(text('end-note')).toBe('Your best times are forgotten.');
+            expect([text('end-note'), text('end-said')]).toEqual(Array(2).fill('Your best times are forgotten.'));
             expect(globalThis.localStorage.getItem(KEYS.difficulty)).toBe('easy');
             dom.el('end-level-btn').click();
             expect(text('best-medium')).toBe('');

@@ -274,7 +274,8 @@ html [lang="en"]
         span.coach-halo [aria-hidden="true"]
         span.coach-name [aria-hidden="true"]
           "Dealer"
-    div#showroom-toast.showroom-toast [aria-live="polite" role="status"]
+    div#showroom-toast.showroom-toast [aria-hidden="true"]
+    p#showroom-said.sr-only [aria-live="polite" role="status"]
     p#intro-handle-hint.intro-handle-hint.coach-out [aria-hidden="true"]
       "Tap to re-open"
     button#intro-handle.intro-handle.coach-out [aria-controls="intro-card" aria-expanded="false" type="button"]
@@ -2321,7 +2322,7 @@ html [data-ui-theme="ember" lang="en"]
           div.speedo-zero#speedo-zero
         div#throttle-readout.throttle-readout
           "0 km/s"
-      div#perimeter-notice.perimeter-notice.hidden [aria-live="polite" role="status"]
+      div#perimeter-notice.perimeter-notice.hidden [aria-hidden="true"]
       p#flight-status.sr-only [aria-live="polite" role="status"]
       p#combat-status.sr-only [aria-live="polite" role="status"]
       p#objective-status.sr-only [aria-live="polite" role="status"]
@@ -3343,7 +3344,8 @@ html [data-ui-theme="surf" lang="en"]
             "Resume"
           button#player-restart.player-btn [type="button"]
             "Restart"
-        p#load-status.lede [aria-live="polite" hidden role="status"]
+        p#load-status.lede [aria-hidden="true" hidden]
+        p#load-said.sr-only [aria-live="polite" role="status"]
         p.note
           "You can watch it again as many times as you wish."
         a#explore-link.welcome-explore [href="/"]
@@ -3358,15 +3360,15 @@ html [data-ui-theme="surf" lang="en"]
         label.sr-only [for="player-scrub"]
           "Position in the story"
         input#player-scrub [aria-valuetext="0 seconds of 60" max="60" min="0" step="0.1" type="range" value="0"]
-    div#player-ending [aria-live="polite" hidden role="status"]
-      p.ending-line
+    div#player-ending [hidden]
+      p#ending-line.ending-line
         "The sea has taken the beach."
       p.ending-note
         "Thank you for watching. It ends the same way every time."
       div.player-actions
         button#share.player-btn [type="button"]
           "Share"
-        button#player-replay.player-btn [type="button"]
+        button#player-replay.player-btn [aria-describedby="ending-line" type="button"]
           "Watch it again"
       p#share-status.sr-only [aria-live="polite" role="status"]
       a.welcome-explore.promo-explore [href="/"]
@@ -8766,7 +8768,8 @@ html [data-ui-theme="ember" lang="en"]
               "Footfalls, gunfire and wind, all made right in your browser."
         button#start-btn.td-primary [type="button"]
           "Take your post"
-        p#briefing-note.td-note [role="status"]
+        p#briefing-note.td-note [aria-hidden="true"]
+        p#briefing-said.sr-only [aria-live="polite" role="status"]
         button#briefing-settings-btn.td-quiet [type="button"]
           "Controls and settings"
         a#explore-link.td-link [href="/"]
@@ -8778,7 +8781,8 @@ html [data-ui-theme="ember" lang="en"]
         p#pause-summary.td-premise
         button#resume-btn.td-primary [type="button"]
           "Resume"
-        p#pause-note.td-note [role="status"]
+        p#pause-note.td-note [aria-hidden="true"]
+        p#pause-said.sr-only [aria-live="polite" role="status"]
         label.td-check.td-sound [for="sound-pause"]
           input#sound-pause [type="checkbox"]
           span
@@ -8902,7 +8906,8 @@ html [data-ui-theme="ember" lang="en"]
               "None yet"
         button#again-btn.td-primary [type="button"]
           "Play again"
-        p#end-note.td-note [role="status"]
+        p#end-note.td-note [aria-hidden="true"]
+        p#end-said.sr-only [aria-live="polite" role="status"]
         div.td-actions
           button#end-share.td-quiet.td-share [type="button"]
             "Share"
@@ -9057,7 +9062,8 @@ html [data-ui-theme="surf" lang="en"]
             "Resume"
           button#player-restart.player-btn [type="button"]
             "Restart"
-        p#load-status.lede [aria-live="polite" hidden role="status"]
+        p#load-status.lede [aria-hidden="true" hidden]
+        p#load-said.sr-only [aria-live="polite" role="status"]
         p.note
           "You can watch it again as many times as you wish."
         a#explore-link.welcome-explore [href="/"]
@@ -9071,7 +9077,7 @@ html [data-ui-theme="surf" lang="en"]
         label.sr-only [for="player-scrub"]
           "Position in the story"
         input#player-scrub [aria-valuetext="0 seconds of 30" max="30" min="0" step="0.1" type="range" value="0"]
-    div#player-ending [aria-live="polite" hidden role="status"]
+    div#player-ending [hidden]
       p#ending-line.ending-line
         "The storm has moved on. The cow is fine."
       p.ending-note
@@ -9079,7 +9085,7 @@ html [data-ui-theme="surf" lang="en"]
       div.player-actions
         button#share.player-btn [type="button"]
           "Share"
-        button#player-replay.player-btn [type="button"]
+        button#player-replay.player-btn [aria-describedby="ending-line" type="button"]
           "Watch it again"
       p#share-status.sr-only [aria-live="polite" role="status"]
       a.welcome-explore.promo-explore [href="/"]
@@ -10087,7 +10093,7 @@ html [data-ui-theme="neon" lang="en"]
           "Pick a formation, choose a player, and draw their route from where they stand. Your play is kept in your browser, on this device."
         div#designer-body.designer-body
     div#colors.card-overlay [hidden]
-      div#colors-panel.card-panel.colors-panel [aria-describedby="colors-intro" aria-labelledby="colors-title" aria-modal="true" role="dialog" tabindex="-1"]
+      div#colors-panel.card-panel.colors-panel [aria-describedby="colors-intro colors-said" aria-labelledby="colors-title" aria-modal="true" role="dialog" tabindex="-1"]
         h2#colors-title.card-title
           "Team colors"
         p#colors-intro.card-detail
@@ -10173,7 +10179,8 @@ html [data-ui-theme="neon" lang="en"]
           label [for="colors-field"]
             "Field"
           input#colors-field.colors-input [type="color" value="#1f5c2e"]
-        p#colors-warning.colors-warning [aria-live="polite" hidden role="status"]
+        p#colors-warning.colors-warning [aria-hidden="true" hidden]
+        p#colors-said.sr-only [aria-live="polite" role="status"]
         div.card-actions.colors-actions
           button#colors-reset.hud-btn [type="button"]
             "Reset to original colors"

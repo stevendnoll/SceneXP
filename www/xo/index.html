@@ -523,7 +523,7 @@
              joining the tab order. Focusing the first color picker instead opened
              that picker on a phone, straight out of the tap on Team colors. -->
         <div id="colors-panel" class="card-panel colors-panel" role="dialog" aria-modal="true"
-            aria-labelledby="colors-title" aria-describedby="colors-intro" tabindex="-1">
+            aria-labelledby="colors-title" aria-describedby="colors-intro colors-said" tabindex="-1">
             <h2 id="colors-title" class="card-title">Team colors</h2>
             <p id="colors-intro" class="card-detail">Dress the X's and the O's in your team's colors and
                 your rival's, down to the stripes and the shoes, and pick a field for them to play on.</p>
@@ -622,7 +622,12 @@
                 <label for="colors-field">Field</label>
                 <input id="colors-field" class="colors-input" type="color" value="#1f5c2e">
             </div>
-            <p id="colors-warning" class="colors-warning" role="status" aria-live="polite" hidden></p>
+            <!-- The warning is for the eye, and the line after it is the same words
+                 for a screen reader. That one is never hidden: a line that is
+                 hidden until it speaks is one most screen readers miss. It is in
+                 the card's description too, for a warning that is there already. -->
+            <p id="colors-warning" class="colors-warning" aria-hidden="true" hidden></p>
+            <p id="colors-said" class="sr-only" role="status" aria-live="polite"></p>
             <div class="card-actions colors-actions">
                 <button id="colors-reset" class="hud-btn" type="button">Reset to original colors</button>
                 <button id="colors-done" class="hud-btn hud-btn-primary" type="button"

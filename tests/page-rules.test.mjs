@@ -18,7 +18,9 @@
  * - ACCESSIBILITY. Every image has alt text (empty is a decision, missing is
  *   not), every button has a name, there is one h1 outside the noscript
  *   fallback, ids are unique, and every id a label, link or aria attribute
- *   points at exists. Every 3D scene has a polite no-JavaScript fallback.
+ *   points at exists. Every 3D scene has a polite no-JavaScript fallback. And
+ *   a line that is read out is never hidden until it speaks (six scenes had
+ *   one, 2026-12-28), since most screen readers pass over that in silence.
  * - HOUSE STYLE, over everything a visitor, screen reader or crawler reads
  *   (text, alt, aria-label, title, the sharing tags, structured data): no
  *   em-dashes, no semicolons, and American spelling and vocabulary.
@@ -48,6 +50,13 @@ const NOT_SHARED = ['www/404.html', ...TOOLS];
  *  they are shown. Each must also ship `hidden`, or it is on screen nameless. */
 const NAMED_BY_SCRIPT = {
   'www/garden/index.html': ['water-all'],   // garden/js/main.js sets its text
+};
+
+/** Lines read out that are gone while they are empty, and may be: neither is
+ *  ever empty again once there is somebody to hear it. */
+const GONE_WHILE_EMPTY = {
+  'www/meme/index.html': ['mm-stage-status'],     // "loading" is written as the page is shown
+  'www/whitestone/index.html': ['task-price'],    // a price is written as its card opens
 };
 
 /** Pages whose social card carries a company logo, so .gitignore holds the
@@ -425,6 +434,31 @@ describe('accessibility', () => {
       }
     }
     expectNone(dangling);
+  });
+
+  // A line that is hidden until it has something to say comes onto the page
+  // with its words already in it, and most screen readers announce a change to
+  // a line and not the arrival of one. The words for the eye may come and go.
+  // These are the same words, on an .sr-only line of their own. (An alert is
+  // another thing: it is announced as it arrives.)
+  test.each(PAGES.map((p) => [p.rel, p]))('%s hides no line that is to be read out', async (rel, page) => {
+    const lines = page.els.filter((n) => !n.inNoscript && attr(n, 'role') !== 'alert'
+      && (attr(n, 'role') === 'status' || /^(polite|assertive)$/.test(attr(n, 'aria-live') || '')));
+    const name = (n) => `line ${n.line}: ${attr(n, 'id') || attr(n, 'class') || n.tag}`;
+    const classes = (n) => (attr(n, 'class') || '').split(/\s+/).filter(Boolean);
+    expectNone(lines.filter((n) => attr(n, 'hidden') !== undefined || classes(n).includes('hidden')
+      || attr(n, 'aria-hidden') === 'true').map(name));
+    // And by the page's own stylesheets, at rest or while it is empty.
+    const hiding = new Set();
+    for (const link of page.els.filter((n) => n.tag === 'link' && attr(n, 'rel') === 'stylesheet')) {
+      const css = await readFile(new URL(attr(link, 'href').replace(/\?.*$/, '').replace('.min.css', '.css').replace(/^\//, `${ROOT}www/`), new URL(rel, ROOT)), 'utf8');
+      for (const [, selectors, body] of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        if (/display:\s*none|visibility:\s*hidden/.test(body)) selectors.split(',').forEach((one) => hiding.add(one.trim()));
+      }
+    }
+    const may = GONE_WHILE_EMPTY[rel] || [];
+    expectNone(lines.filter((n) => [`#${attr(n, 'id')}`, ...classes(n).map((c) => `.${c}`)]
+      .some((one) => hiding.has(one) || (hiding.has(`${one}:empty`) && !may.includes(attr(n, 'id'))))).map(name));
   });
 
   test.each(SCENES.map((p) => [p.rel, p]))('%s has a polite no-JavaScript fallback', (_rel, page) => {
