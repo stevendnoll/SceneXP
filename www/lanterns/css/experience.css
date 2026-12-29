@@ -867,18 +867,27 @@
     display: none;
 }
 
-/* A PHONE: A STICK UNDER EACH THUMB, a look behind above the right one, and the
-   line of words lifted clear of all three. Where they are is two numbers, how
-   far in from the sides and how far up, and the rest follows from them.
+/* A PHONE: A STICK UNDER THE LEFT THUMB, A SLIDER UNDER THE RIGHT, a look behind
+   above that, and the line of words lifted clear of all three. Where they are is
+   two numbers, how far in from the sides and how far up, and the rest follows
+   from them.
 
-   The rings are the house's (styles-1.0.0.css), in this scene's ember and a good
-   deal dimmer, since most of the picture is black and the light is not to be
-   down here. They come up while they are held. */
+   The ring is the house's (styles-1.0.0.css) and the slider is Earth Defense's
+   throttle on its side, in this scene's ember and a good deal dimmer, since most
+   of the picture is black and the light is not to be down here. They come up
+   while they are held.
+
+   THE SLIDER IS AS LONG AS THERE IS ROOM FOR, and no longer than the throttle
+   (`--nm-slide`): beside the ring, 120px across, on the narrowest phone there
+   is. What is left between the two is shared (`--nm-apart` is half of it), so a
+   thumb that comes down a little off one of them is never the other's. */
 .is-touch {
     --nm-stick-low: calc(26px + env(safe-area-inset-bottom));
     --nm-stick-top: calc(var(--nm-stick-low) + 120px);
     --nm-stick-left: calc(24px + env(safe-area-inset-left));
     --nm-stick-right: calc(24px + env(safe-area-inset-right));
+    --nm-slide: min(170px, calc(100vw - var(--nm-stick-left) - var(--nm-stick-right) - 136px));
+    --nm-apart: calc((100vw - var(--nm-stick-left) - var(--nm-stick-right) - 120px - var(--nm-slide)) / 2);
 }
 
 .is-touch .nm-thumbs {
@@ -887,10 +896,11 @@
 }
 
 .nm-thumbs #joystick-zone,
-.nm-thumbs #look-joystick-zone {
+.nm-thumbs #turn-zone {
+    position: absolute;
     bottom: 0;
-    width: min(50vw, calc(var(--nm-stick-side) + 150px));
     height: calc(var(--nm-stick-top) + 12px);
+    pointer-events: auto;
     touch-action: none;
     -webkit-user-select: none;
     user-select: none;
@@ -899,49 +909,115 @@
 }
 
 .nm-thumbs #joystick-zone {
-    --nm-stick-side: var(--nm-stick-left);
     left: 0;
+    width: calc(var(--nm-stick-left) + 120px + min(30px, var(--nm-apart)));
 }
 
-.nm-thumbs #look-joystick-zone {
-    --nm-stick-side: var(--nm-stick-right);
+.nm-thumbs #turn-zone {
     right: 0;
+    width: calc(var(--nm-stick-right) + var(--nm-slide) + min(30px, var(--nm-apart)));
 }
 
-.nm-thumbs .joystick-base-fixed {
+.nm-thumbs .joystick-base-fixed,
+.nm-turn {
     box-sizing: border-box;
-    bottom: var(--nm-stick-low);
     background: rgba(var(--ui-joystick-rgb), 0.07);
     border-color: rgba(var(--ui-joystick-rgb), 0.55);
 }
 
 .nm-thumbs #joystick-zone .joystick-base-fixed {
+    bottom: var(--nm-stick-low);
     left: var(--nm-stick-left);
 }
 
-.nm-thumbs #look-joystick-zone .joystick-base-fixed {
+/* THE SLIDER: a track with a knob in the middle of it and an arrow at each end,
+   level with the middle of the ring across from it. Everything in it is put from
+   its middle, and js/thumbs.js moves two of them: the knob goes along it, and the
+   fill is drawn out to the knob, either way, from the mark that is straight on. */
+.nm-turn {
+    position: absolute;
     right: var(--nm-stick-right);
+    bottom: calc(var(--nm-stick-low) + 31px);
+    width: var(--nm-slide);
+    height: 58px;
+    border-width: 2px;
+    border-style: solid;
+    border-radius: 29px;
+    box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.28);
+    pointer-events: none;
+}
+
+.nm-turn-fill,
+.nm-turn-middle,
+.nm-turn-knob,
+.nm-turn-way {
+    position: absolute;
+    top: 50%;
+}
+
+.nm-turn-fill {
+    left: 50%;
+    width: calc(50% - 27px);
+    height: 46px;
+    margin-top: -23px;
+    background: rgba(var(--ui-joystick-rgb), 0.3);
+    transform: scaleX(0);
+    transform-origin: left;
+}
+
+.nm-turn-middle {
+    left: 50%;
+    width: 2px;
+    height: 42px;
+    margin: -21px 0 0 -1px;
+    background: rgba(255, 255, 255, 0.5);
 }
 
 /* (It goes where the finger is, and never eases after it.) */
-.nm-thumbs .joystick-thumb-fixed {
+.nm-turn-knob {
+    left: 50%;
+    box-sizing: border-box;
+    width: 46px;
+    height: 46px;
+    margin: -23px 0 0 -23px;
+    border: 1px solid rgba(0, 0, 0, 0.35);
+    border-radius: 50%;
+}
+
+.nm-thumbs .joystick-thumb-fixed,
+.nm-turn-knob {
     background: rgba(var(--ui-joystick-rgb), 0.42);
     transition: none;
 }
 
-.nm-thumbs .is-held .joystick-base-fixed {
+.nm-turn-way {
+    left: 11px;
+    width: 10px;
+    height: 12px;
+    margin-top: -6px;
+    fill: rgba(var(--ui-joystick-rgb), 0.85);
+}
+
+.nm-turn-right {
+    left: auto;
+    right: 11px;
+}
+
+.nm-thumbs .is-held .joystick-base-fixed,
+.is-held .nm-turn {
     background: rgba(var(--ui-joystick-rgb), 0.14);
     border-color: rgba(var(--ui-joystick-rgb), 0.85);
 }
 
-.nm-thumbs .is-held .joystick-thumb-fixed {
+.nm-thumbs .is-held .joystick-thumb-fixed,
+.is-held .nm-turn-knob {
     background: rgba(var(--ui-joystick-rgb), 0.75);
 }
 
-/* Over the middle of the right one. */
+/* Over the middle of the slider. */
 .nm-behind {
     position: absolute;
-    right: calc(var(--nm-stick-right) + 32px);
+    right: calc(var(--nm-stick-right) + var(--nm-slide) / 2 - 28px);
     bottom: calc(var(--nm-stick-top) + 14px);
     width: 56px;
     height: 56px;
@@ -1133,14 +1209,16 @@
     }
 }
 
-/* A PHONE ON ITS SIDE: what to do goes down between the two sticks. Lifted clear
-   of them, as it is on a phone held upright, it was across the middle of a
-   picture this low, which is where whoever is coming is. */
+/* A PHONE ON ITS SIDE: what to do goes down between the stick and the slider, and
+   in the middle of what there is there and not of the screen, since the slider is
+   the longer. Lifted clear of them, as it is on a phone held upright, it was
+   across the middle of a picture this low, which is where whoever is coming is. */
 @media (max-height: 560px) and (min-width: 560px) {
     .is-touch .nm-hint {
         --nm-ends: 1.6rem;
+        left: calc(var(--nm-stick-left) + 120px + var(--nm-apart));
         bottom: max(10px, env(safe-area-inset-bottom));
-        max-width: calc(100vw - 264px - var(--nm-stick-left) - var(--nm-stick-right));
+        max-width: calc(var(--nm-apart) * 2 - 24px);
     }
 }
 

@@ -358,34 +358,92 @@ describe('how it is laid out on one', () => {
         const media = css.lastIndexOf('@media', at);
         expect(css.slice(media, css.indexOf('{', media))).toMatch(/max-height: 560px/);
         expect(rule).toMatch(/bottom: max\(10px, env\(safe-area-inset-bottom\)\)/);
-        // Room for a stick at each side (the house's ring, 120 across), and air.
-        const house = await readFile(new URL('../www/shared/css/styles-1.0.0.css', import.meta.url), 'utf8');
-        const ring = Number(ruleOf(house, '\n.joystick-base-fixed').match(/width: (\d+)px/)[1]);
-        const [, clear] = rule.match(/max-width: calc\(100vw - (\d+)px - var\(--nm-stick-left\) - var\(--nm-stick-right\)\)/);
-        expect(Number(clear) / 2).toBeGreaterThan(ring + 8);
+        // In the middle of what there is between the ring and the slider, with air
+        // at both ends, on every phone there is on its side.
+        for (const [wide, notch] of [[568, 0], [640, 0], [667, 0], [844, 47], [932, 59]]) {
+            const { ring, slider, px } = laid(css, wide, notch);
+            const [middle, across] = ['left', 'max-width'].map((what) => px(rule.match(new RegExp(`[^-]${what}: ([^;]+);`))[1]));
+            expect(across).toBeGreaterThan(190);
+            expect(middle - across / 2).toBeGreaterThanOrEqual(ring[1] + 8);
+            expect(middle + across / 2).toBeLessThanOrEqual(slider[0] - 8);
+        }
         // (After the rules it is put over.)
         expect(upright).toBeGreaterThan(css.indexOf('\n.nm-hint {'));
         expect(at).toBeGreaterThan(upright);
     });
 
-    test('HELD UPRIGHT, nothing is on top of anything: a stick, a look behind over it and out of its reach, and what to do over that. And two sticks fit the narrowest phone there is', async () => {
+    /**
+     * Where the two of them are on a screen `wide` across with a notch of so much at
+     * each side, by the stylesheet's own sums: `[left, right]` in pixels of the
+     * ring, the slider, the button over it, and what each thumb has. `px` does any
+     * other sum the same way.
+     */
+    function laid(css, wide, notch = 0) {
+        const vars = Object.fromEntries([...ruleOf(css, '\n.is-touch').matchAll(/(--[\w-]+): ([^;]+);/g)].map((m) => [m[1], m[2]]));
+        const px = (sum) => {
+            let out = sum;
+            while (/var\(/.test(out)) out = out.replace(/var\((--[\w-]+)\)/g, (all, name) => `(${vars[name]})`);
+            out = out.replace(/env\([\w-]+\)/g, String(notch)).replace(/([\d.]+)vw/g, (all, n) => `(${n * wide / 100})`).replace(/([\d.]+)px/g, '$1')
+                .replace(/calc\(/g, '(').replace(/\bmin\(/g, 'Math.min(').replace(/\bmax\(/g, 'Math.max(');
+            expect(out).toMatch(/^(?:Math\.(?:min|max)|[\d\s.,()+*/-])+$/);
+            return Function(`return ${out};`)();
+        };
+        const of = (selector, what) => px(ruleOf(css, selector).match(new RegExp(`[^-]${what}: ([^;]+);`))[1]);
+        const fromRight = (selector) => {
+            const right = wide - of(selector, 'right');
+            return [right - of(selector, 'width'), right];
+        };
+        const left = of('.nm-thumbs #joystick-zone .joystick-base-fixed', 'left');
+        return {
+            px, ring: [left, left + 120], slider: fromRight('\n\n.nm-turn'), behind: fromRight('\n.nm-behind'),
+            walks: [0, of('\n\n.nm-thumbs #joystick-zone', 'width')], turns: [wide - of('\n\n.nm-thumbs #turn-zone', 'width'), wide]
+        };
+    }
+
+    test('A STICK AND A SLIDER FIT EVERY PHONE THERE IS, side by side, and neither thumb is given any of the other\'s', async () => {
+        const css = (await read('css/experience.css')).replace(/\/\*[\s\S]*?\*\//g, '');
+        const house = await readFile(new URL('../www/shared/css/styles-1.0.0.css', import.meta.url), 'utf8');
+        expect(ruleOf(house, '\n.joystick-base-fixed')).toContain('width: 120px');
+        const { travelOf } = await import('../www/lanterns/js/thumbs.js');
+        const high = Number(ruleOf(css, '\n\n.nm-turn').match(/height: (\d+)px/)[1]);
+        expect(ruleOf(css, '\n.nm-turn-knob')).toMatch(/width: 46px;\s*height: 46px;/);
+        for (const [wide, notch] of [[320, 0], [360, 0], [375, 0], [390, 0], [430, 0], [667, 0], [844, 47], [932, 59], [820, 0]]) {
+            const { ring, slider, behind, walks, turns } = laid(css, wide, notch);
+            expect([wide, slider[0] - ring[1] >= 16]).toEqual([wide, true]);
+            // All of each is its own thumb's, and a little round it.
+            expect(walks[1]).toBeGreaterThanOrEqual(ring[1] + 8);
+            expect(turns[0]).toBeLessThanOrEqual(slider[0] - 8);
+            expect(walks[1]).toBeLessThanOrEqual(turns[0] + 1e-9);
+            // As much room to move as the stick has, near enough, on the least of them, and more on the rest.
+            const travel = travelOf({ width: slider[1] - slider[0], height: high });
+            expect(travel).toBeGreaterThanOrEqual(wide < 360 ? 38 : 56);
+            expect(travel).toBeLessThanOrEqual(56);
+            // And the look behind is over the middle of it.
+            expect(behind[0] + behind[1]).toBeCloseTo(slider[0] + slider[1], 9);
+        }
+    });
+
+    test('HELD UPRIGHT, nothing is on top of anything: a slider level with the ring, a look behind over it and out of its reach, and what to do over that', async () => {
         const css = (await read('css/experience.css')).replace(/\/\*[\s\S]*?\*\//g, '');
         const house = await readFile(new URL('../www/shared/css/styles-1.0.0.css', import.meta.url), 'utf8');
         const ring = Number(ruleOf(house, '\n.joystick-base-fixed').match(/height: (\d+)px/)[1]);
         const above = (selector, what) => Number(ruleOf(css, selector).match(new RegExp(`${what}: calc\\(var\\(--nm-stick-top\\) \\+ (\\d+)px\\)`))[1]);
         expect(ruleOf(css, '\n.is-touch')).toContain(`--nm-stick-top: calc(var(--nm-stick-low) + ${ring}px)`);
-        const zone = above('.nm-thumbs #look-joystick-zone', 'height');
+        const both = ruleOf(css, '.nm-thumbs #joystick-zone,\n.nm-thumbs #turn-zone');
+        const zone = Number(both.match(/height: calc\(var\(--nm-stick-top\) \+ (\d+)px\)/)[1]);
         const behind = above('\n.nm-behind', 'bottom');
         const [, size] = ruleOf(css, '\n.nm-behind').match(/height: (\d+)px/);
         expect(zone).toBeGreaterThan(0);
         expect(behind).toBeGreaterThanOrEqual(zone);
         expect(above('\n.is-touch .nm-hint', 'bottom')).toBeGreaterThanOrEqual(behind + Number(size) + 8);
         expect(Number(size)).toBeGreaterThanOrEqual(44);
-        const [, side] = ruleOf(css, '\n.is-touch').match(/--nm-stick-left: calc\((\d+)px/);
-        expect(2 * (Number(side) + ring)).toBeLessThan(320);
-        // Neither zone goes past the middle, where it would take the other's thumb.
-        expect(ruleOf(css, '.nm-thumbs #look-joystick-zone')).toMatch(/width: min\(50vw,/);
-        expect(ruleOf(css, '.nm-thumbs #look-joystick-zone')).toContain('touch-action: none');
+        // The middle of the slider is as high as the middle of the ring.
+        const slider = ruleOf(css, '\n\n.nm-turn');
+        const [, up] = slider.match(/bottom: calc\(var\(--nm-stick-low\) \+ (\d+)px\)/);
+        expect(Number(up) + Number(slider.match(/height: (\d+)px/)[1]) / 2).toBe(ring / 2);
+        // (A house rule puts a zone where it is and lets it be touched. This one is
+        // the page's own, in a layer that nothing else in can be.)
+        for (const rule of ['touch-action: none', 'position: absolute', 'pointer-events: auto']) expect(both).toContain(rule);
     });
 
     test('the phone is asked for 60 frames a second and no more, and a desktop is as it was', () => {

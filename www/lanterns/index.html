@@ -281,16 +281,24 @@
         </div>
 
         <!-- FOR TWO THUMBS (js/thumbs.js, 2026-12-27), on touch screens only
-             (css/experience.css): the left stick walks and the right one looks, in
-             the house's own rings, with a look behind above the right one. A
-             lantern needs no button: it lights when it is looked at. The sticks
-             are for a finger and nothing else, so they are not read out. -->
+             (css/experience.css): the left stick walks, in the house's own ring,
+             and the slider on the right turns, left and right and nothing else. It
+             is Earth Defense's throttle on its side, with a look behind above it.
+             (Its arrows are drawn, since a phone makes a picture of the letter.) A
+             lantern needs no button: it lights when it is looked at. Both are for
+             a finger and nothing else, so they are not read out. -->
         <div class="nm-thumbs">
             <div id="joystick-zone" aria-hidden="true">
                 <div class="joystick-base-fixed"><div class="joystick-thumb-fixed"></div></div>
             </div>
-            <div id="look-joystick-zone" aria-hidden="true">
-                <div class="joystick-base-fixed"><div class="joystick-thumb-fixed"></div></div>
+            <div id="turn-zone" aria-hidden="true">
+                <div class="nm-turn">
+                    <div class="nm-turn-fill"></div>
+                    <div class="nm-turn-middle"></div>
+                    <svg class="nm-turn-way" viewBox="0 0 10 12" focusable="false"><path d="M9 1v10L1 6z"></path></svg>
+                    <svg class="nm-turn-way nm-turn-right" viewBox="0 0 10 12" focusable="false"><path d="M1 1v10l8-5z"></path></svg>
+                    <div class="nm-turn-knob"></div>
+                </div>
             </div>
             <button id="behind-btn" class="nm-round nm-behind" type="button" aria-label="Look behind you">Behind</button>
         </div>
@@ -318,7 +326,10 @@
          view behind it.
 
          DONE STAYS IN VIEW however short the screen is: it is the foot of
-         the card, and the rest scrolls above it. -->
+         the card, and the rest scrolls above it.
+
+         INVERT IS FOR THE MOUSE AND THE KEYS. A phone's view stays level, so
+         there it would do nothing, and it is not offered. -->
     <div id="settings-card" class="nm-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
         <div class="nm-card nm-long">
             <h2 id="settings-title" class="nm-title">Settings</h2>
@@ -336,7 +347,7 @@
                 <input id="look-speed" class="nm-slider" type="range" min="0.5" max="2" step="0.1" value="1">
             </div>
             <div class="nm-checks">
-                <label class="nm-check"><input id="invert-look" type="checkbox"><span>Invert looking up and down</span></label>
+                <label class="nm-check nm-for-keys"><input id="invert-look" type="checkbox"><span>Invert looking up and down</span></label>
                 <label class="nm-check"><input id="show-cues" type="checkbox" checked><span>Show sounds on screen</span></label>
                 <label class="nm-check"><input id="play-score" type="checkbox" checked><span>Play the tension music</span></label>
             </div>
@@ -390,7 +401,7 @@
                 <dt>Walk</dt>
                 <dd>The left stick, any way you like. Push it gently to go slowly</dd>
                 <dt>Look</dt>
-                <dd>The right stick, or drag a finger across the picture</dd>
+                <dd>The right slider turns you left and right, and so does a finger dragged across the picture</dd>
                 <dt>Light a lantern</dt>
                 <dd>Stand close and look right at it until it is lit</dd>
                 <dt>Look behind</dt>

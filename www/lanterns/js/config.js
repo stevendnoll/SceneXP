@@ -135,22 +135,21 @@ export const LANTERNS_CONFIG = Object.freeze({
         keyFloor: 0.12,
         behind: { seconds: 0.33 }
     },
-    // A PHONE'S TWO STICKS (thumbs.js, Steve 2026-12-27).
-    //   radius        pixels from the middle of the ring that are all the way.
-    //   dead          the share of that which is nothing at all.
+    // A PHONE'S STICK AND ITS SLIDER (thumbs.js, Steve 2026-12-27 and 28).
+    //   radius        pixels from the middle of the stick's ring that are all
+    //                 the way. (The slider is as long as it is drawn.)
+    //   dead          the share of that, or of the slider, which is nothing.
     //   crawl         the least of a walk there is, as a share of one.
-    //   across, up    radians a second, pushed all the way.
-    //   curve         how gentle the middle is: 1 is the shared sticks', which
-    //                 turn by as much as they are pushed.
+    //   across        radians a second, with the slider all the way over.
+    //   curve         how gentle its middle is: 1 would turn by as much as it
+    //                 is pushed, as the shared sticks do.
     //   gaze          how near the middle of the picture a lantern is to be, for
     //                 it to be lit by looking, and never more than `middle` of
     //                 the way to its edge. `keeps` is how much further it may
-    //                 wander once it is. Up and down, `tall` of the way to the
-    //                 edge will do: walked right up to and looked over, on a
-    //                 phone on its side, the middle of one is just off the bottom.
+    //                 wander once it is.
     thumbs: {
-        radius: 40, dead: 0.12, crawl: 0.5, across: 2.1, up: 1.2, curve: 1.8,
-        gaze: 12 * DEG, middle: 0.5, keeps: 1.3, tall: 1.2
+        radius: 40, dead: 0.12, crawl: 0.5, across: 2.1, curve: 1.8,
+        gaze: 12 * DEG, middle: 0.5, keeps: 1.3
     },
 
     // ---- The place ----------------------------------------------------------

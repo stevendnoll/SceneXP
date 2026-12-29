@@ -452,14 +452,15 @@ describe('the wiring', () => {
         expect(look.state.yaw).toBeCloseTo(60 * AIM.touch, 12);
     });
 
-    test('A STICK IS ASKED EVERY FRAME (thumbs.js), for as long as it takes, by the look speed and slower zoomed in, and not behind a card', () => {
-        asked = { across: 1, up: 0.5 };
+    test('A PHONE\'S SLIDER IS ASKED EVERY FRAME (thumbs.js), for as long as it takes, by the look speed and slower zoomed in, and not behind a card', () => {
+        asked = 1;
+        look.set(0, 0.2);
         look.update(0.1);
-        expect([look.state.yaw, look.state.pitch]).toEqual([expect.closeTo(0.1, 9), expect.closeTo(0.05, 9)]);
+        expect([look.state.yaw, look.state.pitch]).toEqual([expect.closeTo(0.1, 9), 0.2]);
         look.set(0, 0);
-        look.configure({ speed: 2, invert: true });
+        look.configure({ speed: 2 });
         look.update(0.1);
-        expect([look.state.yaw, look.state.pitch]).toEqual([expect.closeTo(0.2, 9), expect.closeTo(-0.1, 9)]);
+        expect(look.state.yaw).toBeCloseTo(0.2, 9);
         look.configure({ speed: 1 });
         look.zoomTo(2);
         look.set(0, 0);
@@ -470,7 +471,58 @@ describe('the wiring', () => {
         expect(look.state.yaw).toBeCloseTo(0.05, 9);
     });
 
-    test('A FINGER THAT RESTS ON THE PICTURE TURNS NOTHING, on a side of it or anywhere (it did, until there was a stick for it)', () => {
+    test('KEPT LEVEL, AS IT IS ON A PHONE, no finger tilts it, and however it was left it comes back, and is there', () => {
+        // (The first of them would hear the same fingers and keys.)
+        controller.abort();
+        controller = new AbortController();
+        look = make({ level: true });
+        touch(canvas, 'pointerdown', 7, 100, 100);
+        touch(canvas, 'pointermove', 7, 160, 20);
+        expect(look.state.yaw).toBeCloseTo(60 * AIM.touch, 12);
+        expect(look.state.pitch).toBe(0);
+        // Behind a card it is left as it is: something is being shown.
+        look.set(0, -0.05);
+        live = false;
+        look.update(0.5);
+        expect(look.state.pitch).toBe(-0.05);
+        live = true;
+        let last = look.state.pitch;
+        for (let t = 0; t < 0.3; t += 1 / 60) {
+            look.update(1 / 60);
+            expect(look.state.pitch).toBeGreaterThan(last);
+            last = look.state.pitch;
+        }
+        for (let t = 0; t < 1; t += 1 / 60) look.update(1 / 60);
+        expect([look.state.yaw, look.state.pitch]).toEqual([0, 0]);
+        // It is no slower on a slow phone.
+        expect(K.leveled(0.4, 0.2)).toBeCloseTo(K.leveled(K.leveled(0.4, 0.1), 0.1), 12);
+        // A tablet's own keyboard tilts it for as long as the key is held, as far as
+        // any other does.
+        const held = (extra) => {
+            controller.abort();
+            controller = new AbortController();
+            look = make(extra);
+            key('keydown', 'ArrowUp');
+            for (let i = 0; i < 20; i++) look.update(1 / 60);
+            key('keyup', 'ArrowUp');
+            const up = look.state.pitch;
+            look.update(1 / 60);
+            return [up, look.state.pitch];
+        };
+        const [plain, stays] = held({});
+        const [up, after] = held({ level: true });
+        expect([up, stays]).toEqual([plain, plain]);
+        expect(after).toBeLessThan(up);
+        // For less motion it is a cut, as a look behind is.
+        controller.abort();
+        controller = new AbortController();
+        look = make({ level: true, still: true });
+        look.set(0, 0.3);
+        look.update(1 / 60);
+        expect(look.state.pitch).toBe(0);
+    });
+
+    test('A FINGER THAT RESTS ON THE PICTURE TURNS NOTHING, on a side of it or anywhere (it did, until there was a slider for it)', () => {
         touch(canvas, 'pointerdown', 7, 780, 300);
         for (let i = 0; i < 90; i++) look.update(1 / 60);
         expect(look.state.yaw).toBe(0);

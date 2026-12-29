@@ -48,9 +48,17 @@
  *   second, so a tap is a nudge and a hold is a sweep.
  *
  *   TOUCH. A finger dragged on the canvas turns the view, as on a
- *   trackpad, and whatever else a phone has for it (thumbs.js, a stick) is
+ *   trackpad, and whatever else a phone has for it (thumbs.js, a slider) is
  *   asked every frame, `turns`. (A finger held on a side of the picture kept it
- *   turning, from 2026-12-23 until there was a stick.)
+ *   turning, from 2026-12-23 until 2026-12-27.)
+ *
+ *   AND ON A PHONE IT STAYS LEVEL (`level`, Steve 2026-12-28: "There's really no
+ *   reason for a user to look up at the sky or down at the ground. The full
+ *   range of motion is fine with a mouse, but it's much harder to control on
+ *   mobile"). No finger tilts the view, and since none could put it right again
+ *   it comes back to level by itself, wherever it was left: she is looked at a
+ *   little from above when they come back to the page (walkplay.js `AWAY`). A
+ *   keyboard on a tablet tilts it for as long as the key is held.
  *
  * NO THREE. The view's direction is two plain numbers, `yaw` to the right
  * and `pitch` up, in radians. The caller turns a camera with them.
@@ -174,6 +182,16 @@ export function keyBelongsElsewhere(target, key) {
     return false;
 }
 
+/** How fast a view that is kept level comes back to it: all but a twentieth of
+ *  the way in half a second. */
+const LEVELS = 6;
+
+/** A pitch on its way back to level, `delta` seconds on. */
+export function leveled(pitch, delta) {
+    const next = pitch * Math.exp(-LEVELS * Math.max(0, delta));
+    return Math.abs(next) < 0.0005 ? 0 : next;
+}
+
 /**
  * How much of a look behind is done `t` seconds in, 0 to 1: eased at both
  * ends, so the view neither jerks away nor slams to a stop. Done at once if
@@ -194,14 +212,15 @@ export function turnShare(t, seconds) {
  * locked, zoom, zoomNow }`, read after `update`.
  *
  * `behindButton` is the one that looks behind, and `turns` answers with what is
- * asked of the view now, `{ across, up }` in radians a second. `seat` is the
+ * asked of the view now, in radians a second to the right. `level` is for a
+ * phone, where no finger tilts the view and it is never left tilted. `seat` is the
  * config's (`pitchUp`, `pitchDown`), `aim` its `aim`, and `sight` the zoom's
  * settings (`{ min, max, stops, wheel, rate }`, its `lens.zoom`).
  * `still` makes a look behind a cut, and a zoom one too. `relock` asks for the
  * mouse again on a click of the canvas while the view is live without it.
  */
 export function createLook({
-    canvas, behindButton = null, turns = null, sight, seat, aim, signal, still = false,
+    canvas, behindButton = null, turns = null, sight, seat, aim, signal, still = false, level = false,
     isActive = () => true, onLock = () => {}, relock = false, doc = document, win = window
 } = {}) {
     const state = { yaw: 0, pitch: 0, act: false, locked: false, zoom: 1, zoomNow: 1 };
@@ -368,7 +387,7 @@ export function createLook({
             return;
         }
         if (event.pointerId !== drag.id) return;
-        if (isActive()) turnBy((event.clientX - drag.x) * aim.touch, -(event.clientY - drag.y) * aim.touch);
+        if (isActive()) turnBy((event.clientX - drag.x) * aim.touch, level ? 0 : -(event.clientY - drag.y) * aim.touch);
         drag.x = event.clientX;
         drag.y = event.clientY;
     });
@@ -406,7 +425,7 @@ export function createLook({
 
     // ---- The frame ----------------------------------------------------------
 
-    /** Spend the held keys, a stick and any look behind into this
+    /** Spend the held keys, a slider and any look behind into this
      *  frame's turn, move the lens toward the zoom asked for, and say
      *  whether the action is held. */
     function update(delta) {
@@ -419,8 +438,9 @@ export function createLook({
         if (live && (x || y)) {
             turnBy(x * keyRate(ramp.x, aim) * delta, y * keyRate(ramp.y, aim) * delta);
         }
-        const asked = live && turns ? turns() : null;
-        if (asked && (asked.across || asked.up)) turnBy(asked.across * Math.max(0, delta), asked.up * Math.max(0, delta));
+        const asked = live && turns ? turns() : 0;
+        if (asked) turnBy(asked * Math.max(0, delta), 0);
+        if (level && live && !y) state.pitch = still ? 0 : leveled(state.pitch, delta);
         if (turn) {
             // The turn is the view's own, so the visitor's speed setting
             // does not stretch it: behind is always half way round.

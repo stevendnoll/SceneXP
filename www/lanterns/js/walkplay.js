@@ -19,7 +19,7 @@
  *
  * THREE WAYS IN. The mouse looks, W, A, S and D walk, and
  * the left button lights the lantern. The keys alone will do: the arrows
- * look and Space lights it. On a phone there is a stick for each thumb, and
+ * look and Space lights it. On a phone a stick walks and a slider turns, and
  * the lantern lights while it is looked at (thumbs.js).
  *
  * THE EAR GOES WITH THE VISITOR. audio.js has the listener in one place, so
@@ -127,9 +127,9 @@ export const WORDS = Object.freeze({
     // usually read the helper text on the screen because it is too small and
     // I don't always notice it." It was a sentence and then the thing to do.
     walk: 'Walk to the small light.\nW, A, S and D walk. The mouse or the arrow keys look.',
-    walkTouch: 'Walk to the small light.\nThe left stick walks. The right stick looks.',
+    walkTouch: 'Walk to the small light.\nThe left stick walks. The right slider turns.',
     turn: 'Look behind you.\nMove the mouse, or press B.',
-    turnTouch: 'Look behind you.\nUse the right stick, or press Behind.',
+    turnTouch: 'Look behind you.\nUse the right slider, or press Behind.',
     find: (side) => `Walk to the small light.\nIt is ${side}.`,
     next: (n, side) => `Find the next lantern.\n${n} of 5 lit. It is ${side}.`,
     rules: {
@@ -1375,19 +1375,7 @@ export function installWalk({
     function halfAcross() {
         const { camera } = stage;
         const aspect = camera.aspect || 1.6;
-        return Math.atan(Math.tan(halfUp()) * aspect);
-    }
-    /** And up and down. */
-    function halfUp() {
-        return zoomedFov(fovFor(stage.camera.aspect || 1.6, rules.lens), look.state.zoomNow) * DEG / 2;
-    }
-
-    /** Whether the lantern in reach is being looked at, on a phone, which is all
-     *  there is to lighting it there (thumbs.js). */
-    function looksAt(lantern) {
-        const { me } = walk;
-        const above = Math.atan2(W.lantern.high - eye(), Math.hypot(lantern.x - me.x, lantern.z - me.z)) - look.state.pitch;
-        return isLookedAt({ aside: asideOf(walk, lantern), above }, { across: halfAcross(), up: halfUp() }, rules.thumbs, gazing);
+        return Math.atan(Math.tan(zoomedFov(fovFor(aspect, rules.lens), look.state.zoomNow) * DEG / 2) * aspect);
     }
 
     const share = createWalkShare({
@@ -1444,7 +1432,8 @@ export function installWalk({
         const outside = { flash, half: halfAcross() };
         if (phase === 'playing') {
             const ready = Boolean(walk.lantern && walk.lantern.ready);
-            gazing = mobile && ready && looksAt(walk.lantern);
+            // (On a phone, looking at it is all there is to lighting it.)
+            gazing = mobile && ready && isLookedAt(asideOf(walk, walk.lantern), halfAcross(), rules.thumbs, gazing);
             const push = thumbs.walk();
             const events = stepWalk(walk, { yaw: look.state.yaw, pitch: look.state.pitch, sway }, {
                 forward: (held.ahead ? 1 : 0) - (held.back ? 1 : 0) + push.forward,

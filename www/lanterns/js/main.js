@@ -395,7 +395,7 @@ function updateStats(delta, work) {
 
 // ---- Init -------------------------------------------------------------------
 
-const IDS = ['game-canvas', 'veil', 'pause-btn', 'sound-btn', 'joystick-zone', 'look-joystick-zone', 'behind-btn',
+const IDS = ['game-canvas', 'veil', 'pause-btn', 'sound-btn', 'joystick-zone', 'turn-zone', 'behind-btn',
     'settings-card', 'brightness', 'volume', 'volume-value', 'look-speed', 'invert-look', 'show-cues', 'play-score', 'settings-done-btn',
     'walk-help-card', 'walk-help-done-btn', 'walk-share-card', 'walk-share-title', 'walk-share-stage', 'walk-share-status',
     'walk-share-video-btn', 'walk-share-picture-btn', 'walk-share-link-btn', 'walk-share-avatar', 'make-avatar-link', 'walk-share-done-btn'];
@@ -449,7 +449,7 @@ async function init() {
 
     cleanupController = new AbortController();
     const signal = cleanupController.signal;
-    const thumbs = createThumbs({ left: el['joystick-zone'], right: el['look-joystick-zone'] }, rules.thumbs, { signal });
+    const thumbs = createThumbs({ left: el['joystick-zone'], right: el['turn-zone'] }, rules.thumbs, { signal });
     look = createLook({
         canvas: el.canvas,
         behindButton: el['behind-btn'],
@@ -459,6 +459,7 @@ async function init() {
         aim: rules.aim,
         signal,
         still: state.still,
+        level: state.mobile,
         isActive: viewIsLive,
         // Escape let the mouse go: that is a pause.
         onLock: (locked) => { if (!locked && walk) walk.unlocked(); },

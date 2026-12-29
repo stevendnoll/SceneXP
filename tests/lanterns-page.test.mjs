@@ -706,7 +706,7 @@ describe('the page', () => {
         expect(card).toContain('<p id="brightness-help" class="nm-help">Raise this until you can just make out the trees against the sky.</p>');
         expect(card).toMatch(/<label for="volume" class="nm-label">Sound volume <output id="volume-value" for="volume">100%<\/output><\/label>/);
         expect(card).toMatch(/<label for="look-speed" class="nm-label">Look speed<\/label>/);
-        const checks = [...card.matchAll(/<label class="nm-check"><input id="([\w-]+)" type="checkbox"( checked)?><span>([^<]+)<\/span><\/label>/g)].map((m) => [m[1], Boolean(m[2]), m[3]]);
+        const checks = [...card.matchAll(/<label class="nm-check(?: nm-for-keys)?"><input id="([\w-]+)" type="checkbox"( checked)?><span>([^<]+)<\/span><\/label>/g)].map((m) => [m[1], Boolean(m[2]), m[3]]);
         expect(checks).toEqual([
             ['invert-look', false, 'Invert looking up and down'], ['show-cues', true, 'Show sounds on screen'], ['play-score', true, 'Play the tension music']
         ]);
@@ -738,11 +738,17 @@ describe('the page', () => {
         expect([...thumbs.matchAll(/<button id="([\w-]+)"[^>]*aria-label="([^"]+)">([^<]+)</g)].map((m) => m.slice(1))).toEqual([
             ['behind-btn', 'Look behind you', 'Behind']
         ]);
-        // And a stick for each thumb, which only a finger has a use for.
-        for (const zone of ['joystick-zone', 'look-joystick-zone']) expect(thumbs).toMatch(new RegExp(`<div id="${zone}" aria-hidden="true">\\s*<div class="joystick-base-fixed"><div class="joystick-thumb-fixed"></div></div>`));
+        // And a stick and a slider, which only a finger has a use for.
+        expect(thumbs).toMatch(/<div id="joystick-zone" aria-hidden="true">\s*<div class="joystick-base-fixed"><div class="joystick-thumb-fixed"><\/div><\/div>/);
+        expect(thumbs).toMatch(/<div id="turn-zone" aria-hidden="true">\s*<div class="nm-turn">/);
+        // Its arrows are drawn: a phone makes a colored picture of the letters.
+        expect(thumbs.match(/<svg class="nm-turn-way/g)).toHaveLength(2);
+        expect(thumbs).not.toMatch(/[\u25b6\u25c0]/);
+        // A SETTING THAT WOULD DO NOTHING THERE IS NOT OFFERED: a phone's view is level.
+        expect(html).toMatch(/<label class="nm-check nm-for-keys"><input id="invert-look"/);
         expect(css).toMatch(/\.nm-thumbs \{\s*display: none;/);
         expect(lists[1]).toMatch(/<dd>The left stick, any way you like/);
-        expect(lists[1]).toMatch(/<dd>The right stick, or drag a finger/);
+        expect(lists[1]).toMatch(/<dd>The right slider turns you left and right, and so does a finger/);
         expect(lists[1]).toContain('look right at it');
         expect(lists[1]).toContain('The Behind button');
     });
@@ -814,14 +820,14 @@ describe('the page', () => {
         expect(ids.length).toBeGreaterThan(30);
         const owned = (id) => new RegExp(`#${id}(?![\\w-])`).test(shared);
         // The ones that are meant: the house canvas, the house loader, and the
-        // house's two sticks.
-        expect(ids.filter(owned).sort()).toEqual(['game-canvas', 'joystick-zone', 'loading-screen', 'look-joystick-zone']);
+        // house's stick.
+        expect(ids.filter(owned).sort()).toEqual(['game-canvas', 'joystick-zone', 'loading-screen']);
         // The search does find a house id when there is one.
         expect(['hud', 'blocker', 'night-hud'].map(owned)).toEqual([true, true, false]);
         const layer = html.slice(html.indexOf('<div id="night-hud" class="nm-hud hidden">'), html.indexOf('<p id="look-hint"'));
-        for (const id of ['pause-btn', 'sound-btn', 'caption', 'feed-ring', 'joystick-zone', 'look-joystick-zone', 'behind-btn']) expect(layer).toContain(`id="${id}"`);
+        for (const id of ['pause-btn', 'sound-btn', 'caption', 'feed-ring', 'joystick-zone', 'turn-zone', 'behind-btn']) expect(layer).toContain(`id="${id}"`);
         // AND THE SAME FOR ITS CLASSES: the only house classes here are the
-        // loader's, the sticks', the hiding one and the screen reader's.
+        // loader's, the stick's, the hiding one and the screen reader's.
         const classes = [...new Set([...html.matchAll(/\bclass="([^"]+)"/g)].flatMap((m) => m[1].split(/\s+/)))];
         const styled = classes.filter((name) => new RegExp(`\\.${name}(?![\\w-])`).test(shared)).sort();
         expect(styled).toEqual(['hidden', 'joystick-base-fixed', 'joystick-thumb-fixed', 'loader-bar', 'loader-content', 'loader-progress', 'loader-status', 'loader-title', 'sr-only']);

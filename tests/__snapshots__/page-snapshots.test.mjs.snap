@@ -4946,9 +4946,15 @@ html [lang="en"]
         div#joystick-zone [aria-hidden="true"]
           div.joystick-base-fixed
             div.joystick-thumb-fixed
-        div#look-joystick-zone [aria-hidden="true"]
-          div.joystick-base-fixed
-            div.joystick-thumb-fixed
+        div#turn-zone [aria-hidden="true"]
+          div.nm-turn
+            div.nm-turn-fill
+            div.nm-turn-middle
+            svg.nm-turn-way [focusable="false" viewbox="0 0 10 12"]
+              path [d="M9 1v10L1 6z"]
+            svg.nm-turn-way.nm-turn-right [focusable="false" viewbox="0 0 10 12"]
+              path [d="M1 1v10l8-5z"]
+            div.nm-turn-knob
         button#behind-btn.nm-round.nm-behind [aria-label="Look behind you" type="button"]
           "Behind"
     p#look-hint.nm-hint.hidden [aria-live="polite" role="status"]
@@ -4974,7 +4980,7 @@ html [lang="en"]
             "Look speed"
           input#look-speed.nm-slider [max="2" min="0.5" step="0.1" type="range" value="1"]
         div.nm-checks
-          label.nm-check
+          label.nm-check.nm-for-keys
             input#invert-look [type="checkbox"]
             span
               "Invert looking up and down"
@@ -5072,7 +5078,7 @@ html [lang="en"]
           dt
             "Look"
           dd
-            "The right stick, or drag a finger across the picture"
+            "The right slider turns you left and right, and so does a finger dragged across the picture"
           dt
             "Light a lantern"
           dd

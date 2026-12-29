@@ -1,12 +1,13 @@
 // © 2026 Continuum Commerce LLC. MIT licensed.
 /**
- * A phone's two sticks, and the lantern that lights because it is looked at
- * (www/lanterns/js/thumbs.js, Steve 2026-12-27: "the current controls are too
- * difficult").
+ * A phone's stick and its slider, and the lantern that lights because it is
+ * looked at (www/lanterns/js/thumbs.js, Steve 2026-12-27: "the current controls
+ * are too difficult", and 2026-12-28, for a right thumb that only turns).
  *
  * What would go wrong unseen: a stick left pushed by a finger that has gone, a
  * walk so slow that the one with no eyes never hears it, a lantern that lights
- * from off the edge of an upright phone, and any of this reaching a computer.
+ * from off the edge of an upright phone or cannot be lit from right beside it, a
+ * view left tilted with no way to put it right, and any of this reaching a computer.
  * The last part plays the page itself with nothing but two thumbs.
  */
 import { jest } from '@jest/globals';
@@ -58,70 +59,60 @@ describe('what a thumb asks for', () => {
         expect(WALK.me.stride / (least * WALK.me.pace)).toBeLessThan(WALK.blind.fresh);
     });
 
-    test('THE RIGHT ONE LOOKS, gently in the middle and quickly at the rim, and up the screen is up', () => {
-        const all = T.turnOf({ x: 1, y: 0 }, K);
-        expect(all.across).toBeCloseTo(K.across, 12);
-        expect(all.up).toBeCloseTo(0, 12);
-        expect(T.turnOf({ x: 0, y: -1 }, K).up).toBeCloseTo(K.up, 12);
-        expect(T.turnOf({ x: -1, y: 0 }, K).across).toBeCloseTo(-K.across, 12);
-        expect(T.turnOf({ x: K.dead * 0.9, y: 0 }, K)).toEqual({ across: 0, up: 0 });
+    test('THE RIGHT ONE TURNS, gently in the middle and quickly at either end, and the same to both sides', () => {
+        expect(T.turnOf(1, K)).toBeCloseTo(K.across, 12);
+        expect(T.turnOf(-1, K)).toBeCloseTo(-K.across, 12);
+        for (const hair of [0, K.dead * 0.9, -K.dead * 0.9]) expect(T.turnOf(hair, K)).toBe(0);
         // Half way out is a good deal less than half as fast.
-        expect(T.turnOf({ x: 0.5, y: 0 }, K).across).toBeLessThan(K.across * 0.3);
-        expect(T.turnOf({ x: 0.5, y: 0 }, K).across).toBeGreaterThan(K.across * 0.1);
+        for (const side of [1, -1]) {
+            expect(T.turnOf(0.5 * side, K) * side).toBeLessThan(K.across * 0.3);
+            expect(T.turnOf(0.5 * side, K) * side).toBeGreaterThan(K.across * 0.1);
+        }
         // Half way round in under two seconds.
         expect(Math.PI / K.across).toBeLessThan(2);
-        // A thumb that goes across in an arc hardly nods the view.
-        const arc = T.turnOf({ x: 0.95, y: -0.2 }, K);
-        expect(Math.abs(arc.up / arc.across)).toBeLessThan(0.05);
     });
 });
 
 describe('a lantern that is looked at', () => {
-    /** How far the picture goes each way, on a screen of this shape. */
-    const halfOf = (wide, high, zoom = 1) => {
-        const up = zoomedFov(fovFor(wide / high, CONFIG.lens), zoom) * DEG / 2;
-        return { up, across: Math.atan(Math.tan(up) * wide / high) };
-    };
-    const looks = (degrees, half, already) => T.isLookedAt({ aside: degrees * DEG, above: 0 }, half, K, already);
+    /** How far the picture goes to each side, on a screen of this shape. */
+    const halfOf = (wide, high, zoom = 1) => Math.atan(Math.tan(zoomedFov(fovFor(wide / high, CONFIG.lens), zoom) * DEG / 2) * wide / high);
+    const looks = (degrees, half, already) => T.isLookedAt(degrees * DEG, half, K, already);
 
     test('IN THE MIDDLE OF THE PICTURE, WHATEVER SHAPE IT IS AND HOWEVER FAR ZOOMED: never from the outer half of it', () => {
         for (const [wide, high] of [[320, 568], [390, 844], [844, 390], [820, 1180], [1180, 820]]) {
             for (const zoom of [1, 1.5, 2.5]) {
                 const half = halfOf(wide, high, zoom);
                 expect(looks(0, half)).toBe(true);
-                expect(looks(half.across / DEG * 0.52, half)).toBe(false);
+                expect(looks(half / DEG * 0.52, half)).toBe(false);
                 // Nor, once it is, from anywhere off the picture.
-                expect(looks(half.across / DEG * 0.7, half, true)).toBe(false);
+                expect(looks(half / DEG * 0.7, half, true)).toBe(false);
             }
         }
         // (A held key is allowed one that an upright phone does not even show.)
-        expect(WALK.lantern.view).toBeGreaterThan(halfOf(390, 844).across);
+        expect(WALK.lantern.view).toBeGreaterThan(halfOf(390, 844));
         // On a wide picture it is an angle, and the same to both sides.
         const wide = halfOf(844, 390);
         expect([looks(11, wide), looks(-11, wide), looks(13, wide), looks(-13, wide)]).toEqual([true, true, false, false]);
     });
 
-    test('ONCE IT IS IT MAY WANDER A LITTLE, and it has to be on the picture up and down as well', () => {
+    test('ONCE IT IS IT MAY WANDER A LITTLE', () => {
         const half = halfOf(844, 390);
         expect(looks(14, half)).toBe(false);
         expect(looks(14, half, true)).toBe(true);
         expect(looks(17, half, true)).toBe(false);
-        expect(T.isLookedAt({ aside: 0, above: half.up }, half, K)).toBe(true);
-        expect(T.isLookedAt({ aside: 0, above: -half.up * 1.25 }, half, K)).toBe(false);
-        // STANDING RIGHT AGAINST IT AND LOOKING STRAIGHT AHEAD IS LOOKING AT IT.
-        const nearest = WALK.me.body + WALK.lantern.body;
-        const above = Math.atan2(WALK.lantern.high - WALK.eye, nearest);
-        expect(T.isLookedAt({ aside: 0, above }, halfOf(390, 844), K)).toBe(true);
-        expect(T.isLookedAt({ aside: 0, above }, halfOf(844, 390), K)).toBe(true);
     });
 });
 
-/** A finger on a stick, so far from the middle of its ring in shares of it. (The
- *  stub has every element 800 by 600.) */
-const finger = (zone, type, pointerId, x = 0, y = 0) =>
-    fire(zone, type, { pointerId, pointerType: 'touch', clientX: 400 + x * K.radius, clientY: 300 + y * K.radius });
+/** A finger on something, so far from the middle of it in shares of `far` pixels.
+ *  (The stub has every element 800 by 600.) */
+const thumb = (far) => (zone, type, pointerId, x = 0, y = 0) =>
+    fire(zone, type, { pointerId, pointerType: 'touch', clientX: 400 + x * far, clientY: 300 + y * far });
+/** The stick, and the slider, which goes as far as the shape of it allows. */
+const finger = thumb(K.radius);
+const SLIDES = T.travelOf({ width: 800, height: 600 });
+const slide = thumb(SLIDES);
 
-describe('a finger on a stick', () => {
+describe('a finger on either of them', () => {
     let dom;
     let controller;
     let zone;
@@ -132,7 +123,7 @@ describe('a finger on a stick', () => {
         dom = installDom();
         controller = new AbortController();
         zone = dom.el('joystick-zone');
-        other = dom.el('look-joystick-zone');
+        other = dom.el('turn-zone');
         thumbs = T.createThumbs({ left: zone, right: other }, K, { signal: controller.signal });
     });
     afterEach(() => {
@@ -164,18 +155,41 @@ describe('a finger on a stick', () => {
 
     test('THE TWO OF THEM AT ONCE, and neither borrows from the other', () => {
         finger(zone, 'pointerdown', 1, 0, 1);
-        finger(other, 'pointerdown', 2, 1, 0);
+        slide(other, 'pointerdown', 2, 1, 0);
         expect(thumbs.walk().forward).toBeCloseTo(-1, 9);
-        expect(thumbs.turn().across).toBeCloseTo(K.across, 9);
+        expect(thumbs.turn()).toBeCloseTo(K.across, 9);
         finger(zone, 'pointerup', 1);
         expect(thumbs.walk()).toEqual(still);
-        expect(thumbs.turn().across).toBeCloseTo(K.across, 9);
+        expect(thumbs.turn()).toBeCloseTo(K.across, 9);
         // Behind a card both are let go, whatever is still on the glass.
         finger(zone, 'pointerdown', 3, 0, -1);
         thumbs.reset();
         finger(zone, 'pointermove', 3, 0, -1);
-        finger(other, 'pointermove', 2, -1, 0);
-        expect([thumbs.walk(), thumbs.turn()]).toEqual([still, { across: 0, up: 0 }]);
+        slide(other, 'pointermove', 2, -1, 0);
+        expect([thumbs.walk(), thumbs.turn()]).toEqual([still, 0]);
+    });
+
+    test('THE SLIDER GOES WITH THE FINGER FROM SIDE TO SIDE AND NO OTHER WAY, as far as its end, and springs back to the middle', () => {
+        const drawn = () => ['.nm-turn-knob', '.nm-turn-fill'].map((name) => other.querySelector(name).style.transform);
+        // It is as far as its knob has to go, however long it is drawn.
+        expect(T.travelOf({ width: 170, height: 58 })).toBe(56);
+        slide(other, 'pointerdown', 2, 0.5, 0);
+        const half = thumbs.turn();
+        expect(half).toBeCloseTo(T.turnOf(0.5, K), 9);
+        expect(drawn()).toEqual([`translateX(${(SLIDES / 2).toFixed(1)}px)`, 'scaleX(0.500)']);
+        expect(other.classList.contains('is-held')).toBe(true);
+        // A thumb that goes across in an arc, or off the top of it, turns no less.
+        for (const y of [-3, -0.4, 0.4, 3]) {
+            slide(other, 'pointermove', 2, 0.5, y);
+            expect(thumbs.turn()).toBe(half);
+        }
+        slide(other, 'pointermove', 2, 0, -3);
+        expect(thumbs.turn()).toBe(0);
+        slide(other, 'pointermove', 2, -4, 0);
+        expect(thumbs.turn()).toBeCloseTo(-K.across, 9);
+        expect(drawn()).toEqual([`translateX(-${SLIDES.toFixed(1)}px)`, 'scaleX(-1.000)']);
+        slide(other, 'pointerup', 2);
+        expect([thumbs.turn(), ...drawn(), other.classList.contains('is-held')]).toEqual([0, 'translateX(0.0px)', 'scaleX(0.000)', false]);
     });
 
     test('A FINGER THAT WENT WITHOUT A WORD DOES NOT KEEP IT: the next one has the stick', () => {
@@ -194,7 +208,7 @@ describe('a finger on a stick', () => {
             expect(fire(one, 'contextmenu').defaultPrevented).toBe(true);
         }
         const bare = T.createThumbs({ left: null, right: null }, K);
-        expect([bare.walk(), bare.turn()]).toEqual([still, { across: 0, up: 0 }]);
+        expect([bare.walk(), bare.turn()]).toEqual([still, 0]);
         expect(() => bare.reset()).not.toThrow();
     });
 });
@@ -251,7 +265,7 @@ describe('THE WALK, WITH TWO THUMBS AND NOTHING ELSE', () => {
         await begin('?seed=2&opening=off&trip=first');
         const feet = dom.el('joystick-zone');
         tick(1);
-        expect(S().prompt).toBe('Walk to the small light.\nThe left stick walks. The right stick looks.');
+        expect(S().prompt).toBe('Walk to the small light.\nThe left stick walks. The right slider turns.');
         const { yaw } = main.getState().view;
         /** How far they get, along the way they face and across it, pushed this way. */
         const goes = (x, y) => {
@@ -278,19 +292,16 @@ describe('THE WALK, WITH TWO THUMBS AND NOTHING ELSE', () => {
         expect(Math.hypot(S().me.x - rest.x, S().me.z - rest.z)).toBeLessThan(0.02);
     }, 60000);
 
-    test('the right one turns the view and tilts it, by the visitor\'s own look speed, and not behind a card', async () => {
+    test('the right one turns the view, by the visitor\'s own look speed, and not behind a card', async () => {
         await begin('?seed=2&opening=off&trip=first');
-        const eyes = dom.el('look-joystick-zone');
+        const eyes = dom.el('turn-zone');
         look().set(0, 0);
-        finger(eyes, 'pointerdown', 2, 1, 0);
+        slide(eyes, 'pointerdown', 2, 1, 0);
         tick(15);
         expect(look().state.yaw).toBeCloseTo(K.across * 0.5, 6);
-        finger(eyes, 'pointermove', 2, 0, -1);
-        tick(15);
-        expect(look().state.pitch).toBeCloseTo(K.up * 0.5, 6);
         look().configure({ speed: 2 });
         look().set(0, 0);
-        finger(eyes, 'pointermove', 2, 1, 0);
+        slide(eyes, 'pointermove', 2, 1, 0);
         tick(15);
         expect(look().state.yaw).toBeCloseTo(K.across, 6);
         finger(dom.el('joystick-zone'), 'pointerdown', 1, 0, -1);
@@ -303,11 +314,54 @@ describe('THE WALK, WITH TWO THUMBS AND NOTHING ELSE', () => {
         // one that never left the glass.
         const { me } = S();
         press('Resume');
-        finger(eyes, 'pointermove', 2, 1, 0);
+        slide(eyes, 'pointermove', 2, 1, 0);
         tick(30);
         expect(S().phase).toBe('playing');
         expect(look().state.yaw).toBe(yaw);
         expect(Math.hypot(S().me.x - me.x, S().me.z - me.z)).toBeLessThan(0.3);
+    }, 60000);
+
+    test('THE VIEW STAYS LEVEL ON A PHONE: no finger tilts it, on the slider or on the picture, and come back to the page it levels itself', async () => {
+        await begin('?seed=2&opening=off&trip=first');
+        tick(2);
+        const canvas = dom.el('game-canvas');
+        const drag = (type, clientX, clientY) => fire(canvas, type, { pointerId: 5, pointerType: 'touch', clientX, clientY });
+        const { yaw } = look().state;
+        drag('pointerdown', 100, 100);
+        drag('pointermove', 130, 300);
+        expect(look().state.yaw).toBeCloseTo(yaw + 30 * CONFIG.aim.touch, 9);
+        expect(look().state.pitch).toBe(0);
+        drag('pointerup', 130, 300);
+        slide(dom.el('turn-zone'), 'pointerdown', 2, 0.3, -5);
+        tick(10);
+        expect(look().state.pitch).toBe(0);
+        slide(dom.el('turn-zone'), 'pointerup', 2);
+        // THE PAGE IS LEFT, and she is there when they come back to it, seen a
+        // little from above. That is hers to do, and it is over when they go on.
+        dom.documentStub.hidden = true;
+        fire(dom.documentStub, 'visibilitychange');
+        dom.documentStub.hidden = false;
+        fire(dom.documentStub, 'visibilitychange');
+        tick(5);
+        const tipped = look().state.pitch;
+        expect(tipped).toBeLessThan(-0.02);
+        press('Keep playing');
+        tick(1);
+        expect(look().state.pitch).toBeLessThan(0);
+        expect(look().state.pitch).toBeGreaterThan(tipped);
+        tick(40);
+        expect([S().phase, look().state.pitch]).toEqual(['playing', 0]);
+    }, 60000);
+
+    test('RIGHT UP AGAINST A LANTERN AND ZOOMED ALL THE WAY IN, it still lights, though it is below the picture and nobody can look down', async () => {
+        await begin('?seed=2&opening=off&trip=first');
+        stand(WALK.me.body + WALK.lantern.body);
+        look().zoomTo(CONFIG.lens.zoom.max);
+        const down = Math.atan2(WALK.eye - WALK.lantern.high, WALK.me.body + WALK.lantern.body) / DEG;
+        expect(down).toBeGreaterThan(zoomedFov(fovFor(390 / 844, CONFIG.lens), CONFIG.lens.zoom.max) / 2);
+        tick(30);
+        expect(label()).toBe('Keep looking at it');
+        expect(S().progress).toBeGreaterThan(0.2);
     }, 60000);
 
     test('A LANTERN IN REACH LIGHTS BY BEING LOOKED AT, with nothing pressed: not from the side of the picture, and looked away from it waits', async () => {
@@ -339,16 +393,27 @@ describe('THE WALK, WITH TWO THUMBS AND NOTHING ELSE', () => {
         tick(2);
         expect([S().progress, label()]).toEqual([left, 'Look right at it']);
         look().set(0, 0);
+        tick(1);
+        // AND BEING LIT, a thumb that is not quite still does not stop it.
+        const shape = 390 / 844;
+        const wide = Math.atan(Math.tan(fovFor(shape, CONFIG.lens) * DEG / 2) * shape) * K.middle;
+        look().set(wide * (1 + K.keeps) / 2, 0);
+        // (It is a frame before the walk has the view.)
+        tick(2);
+        const before = S().progress;
+        tick(3);
+        expect(S().progress).toBeGreaterThan(before);
+        look().set(0, 0);
         for (let i = 0; i < seconds * 30 && !lantern.lit; i++) tick(1);
         expect([lantern.lit, S().leg]).toEqual([true, 1]);
     }, 60000);
 
     test('ALL THE WAY THERE BY THUMB: the light held on her by the one, round her and on to the lantern by the other, and it is lit', async () => {
         await begin('?seed=2&opening=off&trip=first');
-        const [feet, eyes] = [dom.el('joystick-zone'), dom.el('look-joystick-zone')];
+        const [feet, eyes] = [dom.el('joystick-zone'), dom.el('turn-zone')];
         const turn = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
         finger(feet, 'pointerdown', 1);
-        finger(eyes, 'pointerdown', 2);
+        slide(eyes, 'pointerdown', 2);
         const { lantern } = inside();
         let backed = 0;
         for (let i = 0; i < 60 * 30 && !lantern.lit && S().phase === 'playing'; i++) {
@@ -359,7 +424,7 @@ describe('THE WALK, WITH TWO THUMBS AND NOTHING ELSE', () => {
             const watch = ['coming', 'waiting'].includes(her.mode) && gap < 9 && !(lantern.ready && gap > 4);
             // Eyes on her while she is near, and on the lantern when she is not.
             const off = turn(way(watch ? her : lantern) - yaw);
-            finger(eyes, 'pointermove', 2, Math.abs(off) > 0.03 ? Math.max(-1, Math.min(1, Math.sign(off) * (0.25 + Math.abs(off) * 1.5))) : 0, 0);
+            slide(eyes, 'pointermove', 2, Math.abs(off) > 0.03 ? Math.max(-1, Math.min(1, Math.sign(off) * (0.25 + Math.abs(off) * 1.5))) : 0, 0);
             // And the feet to the lantern all the same, and not through her.
             const round = watch && gap < 3.5 ? 0.9 * (turn(way(lantern) - way(her)) >= 0 ? 1 : -1) : 0;
             const going = turn(way(lantern) - yaw + round);
@@ -383,5 +448,13 @@ describe('THE WALK, WITH TWO THUMBS AND NOTHING ELSE', () => {
         tick(20);
         expect(S().progress).toBeGreaterThan(0.1);
         expect(label()).toBe('Keep holding');
+        // AND IT LOOKS UP AND DOWN, and stays where it is put.
+        fire(dom.documentStub, 'keydown', { code: 'ArrowUp', target: dom.documentStub.body });
+        tick(10);
+        fire(dom.documentStub, 'keyup', { code: 'ArrowUp', target: dom.documentStub.body });
+        const { pitch } = look().state;
+        expect(pitch).toBeGreaterThan(0.05);
+        tick(30);
+        expect(look().state.pitch).toBe(pitch);
     }, 60000);
 });

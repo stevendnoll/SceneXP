@@ -5,7 +5,7 @@
  *
  * THE HUD IS SMALL ON PURPOSE. What is over the view is one line of words, a
  * caption for what is heard, a ring on the lantern to be lit, a way to pause,
- * the sound, and on a phone a stick for each thumb and a look behind.
+ * the sound, and on a phone a stick, a slider and a look behind.
  *
  * THE RING SITS ON THE LANTERN ITSELF, wherever it is in the view, and it is
  * there BEFORE anything is held: empty, it says the lantern can be lit from
