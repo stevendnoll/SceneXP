@@ -192,21 +192,28 @@ function brightnessNow() {
     return qa.brightness !== null ? qa.brightness : state.settings.brightness;
 }
 
-/** The volume as the card shows it and as the slider says it: "55%", and
- *  not "0.55". */
+/** What a slider is at, as it is read out: "55%", and not "0.55". */
+function sayPercent(slider, value) {
+    const words = `${Math.round(value * 100)}%`;
+    if (slider) slider.setAttribute('aria-valuetext', words);
+    return words;
+}
+
+/** The volume, as the card shows it as well. */
 function showVolume() {
-    const words = `${Math.round(state.settings.volume * 100)}%`;
+    const words = sayPercent(el.volume, state.settings.volume);
     if (el['volume-value']) el['volume-value'].textContent = words;
-    if (el.volume) el.volume.setAttribute('aria-valuetext', words);
 }
 
 /** The settings card's controls, as the settings stand. */
 function syncSettingsCard() {
     const S = state.settings;
     if (el.brightness) el.brightness.value = String(brightnessNow());
+    sayPercent(el.brightness, brightnessNow());
     if (el.volume) el.volume.value = String(S.volume);
     showVolume();
     if (el['look-speed']) el['look-speed'].value = String(S.speed);
+    sayPercent(el['look-speed'], S.speed);
     if (el['invert-look']) el['invert-look'].checked = S.invert;
     if (el['show-cues']) el['show-cues'].checked = S.cues;
     if (el['play-score']) el['play-score'].checked = S.score;
@@ -230,6 +237,7 @@ function installSettings(signal) {
     on('look-speed', 'input', () => {
         state.settings.speed = Number(el['look-speed'].value) || rules.settings.speed.start;
         applySettings();
+        sayPercent(el['look-speed'], state.settings.speed);
     });
     on('look-speed', 'change', saveSettings);
     on('invert-look', 'change', () => {
@@ -295,6 +303,7 @@ function installBrightness(signal) {
     };
     slider.addEventListener('input', () => {
         stage.setBrightness(Number(slider.value));
+        sayPercent(slider, Number(slider.value));
         setChecking(true);
         if (!down) endCheckingSoon();
     }, { signal });

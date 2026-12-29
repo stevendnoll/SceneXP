@@ -4955,9 +4955,10 @@ html [lang="en"]
             svg.nm-turn-way.nm-turn-right [focusable="false" viewbox="0 0 10 12"]
               path [d="M1 1v10l8-5z"]
             div.nm-turn-knob
-        button#behind-btn.nm-round.nm-behind [aria-label="Look behind you" type="button"]
+        button#behind-btn.nm-round.nm-behind [aria-label="Behind: turn to look behind you" type="button"]
           "Behind"
-    p#look-hint.nm-hint.hidden [aria-live="polite" role="status"]
+    p#look-hint.nm-hint.hidden [aria-hidden="true"]
+    p#hint-line.sr-only [aria-live="polite" role="status"]
     p#status-line.sr-only [aria-live="polite" role="status"]
     div#settings-card.nm-dialog.hidden [aria-labelledby="settings-title" aria-modal="true" role="dialog"]
       div.nm-card.nm-long

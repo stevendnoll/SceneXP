@@ -273,10 +273,16 @@ describe('the trail camera\'s card', () => {
         expect(share.isBusy()).toBe(false);
         expect(text('status')).toBe('The video stopped when you left this page.');
         expect([node('video-btn').disabled, text('video-btn')]).toEqual([false, 'Play it back again']);
+        // (Pressed again it has to wait, and a button that cannot be pressed
+        // does not keep whoever is on it: they go to Done, and back when it is.)
+        const { documentStub: doc } = dom;
+        node('video-btn').focus();
         node('video-btn').click();
+        expect([node('video-btn').disabled, doc.activeElement === node('done-btn')]).toEqual([true, true]);
         for (let i = 0; i < 6; i++) await null;
         expect(share.isBusy()).toBe(true);
         await play();
+        expect([node('video-btn').disabled, doc.activeElement === node('video-btn')]).toEqual([false, true]);
         expect(share.state().video).toBe('five-lanterns-caught.mp4');
     });
 

@@ -736,7 +736,7 @@ describe('the page', () => {
         // The buttons it names are the ones there are.
         const thumbs = html.slice(html.indexOf('<div class="nm-thumbs">'), html.indexOf('<p id="look-hint"'));
         expect([...thumbs.matchAll(/<button id="([\w-]+)"[^>]*aria-label="([^"]+)">([^<]+)</g)].map((m) => m.slice(1))).toEqual([
-            ['behind-btn', 'Look behind you', 'Behind']
+            ['behind-btn', 'Behind: turn to look behind you', 'Behind']
         ]);
         // And a stick and a slider, which only a finger has a use for.
         expect(thumbs).toMatch(/<div id="joystick-zone" aria-hidden="true">\s*<div class="joystick-base-fixed"><div class="joystick-thumb-fixed"><\/div><\/div>/);
@@ -767,7 +767,8 @@ describe('the page', () => {
         // A toggle's name does not change.
         expect(html).toMatch(/<button id="sound-btn" class="nm-round nm-sound" type="button" title="Sound off \(M\)" aria-label="Sound" aria-pressed="false">/);
         expect(html).toContain('<p id="caption" class="nm-caption hidden" aria-hidden="true"></p>');
-        expect(html).toContain('<p id="look-hint" class="nm-hint hidden" role="status" aria-live="polite"></p>');
+        expect(html).toContain('<p id="look-hint" class="nm-hint hidden" aria-hidden="true"></p>');
+        expect(html).toContain('<p id="hint-line" class="sr-only" role="status" aria-live="polite"></p>');
         expect(html).toContain('<p id="status-line" class="sr-only" role="status" aria-live="polite"></p>');
     });
 

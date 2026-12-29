@@ -12,8 +12,14 @@
  * -voicebox). When a voice is made, how many are left and which is next are
  * still the page's own, and still what a test sees.
  *
+ * And all of it, and THE WEATHER, which is drawn every frame, goes at the speed
+ * it has in a browser (plain-speed.mjs). It is the page's own code, every line of
+ * it, and the weather's suite is tests/lanterns-walkweather.
+ *
  * Call it before the page is imported, from a file in tests/.
  */
+
+import { loadAtPlainSpeed } from './plain-speed.mjs';
 
 /** A copy, all the way down, so that no page can change another's. */
 function copyOf(value) {
@@ -34,10 +40,9 @@ function once(make) {
 }
 
 export async function rememberWhatIsMade(jest) {
-    // (One at a time: they share a module, and Jest links one graph at once.)
-    const voicebox = await import('../../www/lanterns/js/voicebox.js');
-    const stranger = await import('../../www/lanterns/js/stranger.js');
-    const bark = await import('../../www/lanterns/js/bark.js');
+    const load = (name) => loadAtPlainSpeed(new URL(`../../www/lanterns/js/${name}.min.js`, import.meta.url), { get THREE() { return globalThis.THREE; } });
+    const [voicebox, stranger, bark, air] = await Promise.all(['voicebox', 'stranger', 'bark', 'walkair'].map(load));
+    jest.unstable_mockModule('../www/lanterns/js/walkair.min.js', () => air);
     const strangerOf = once(stranger.strangerOf);
     const barkPixels = once(bark.barkPixels);
     jest.unstable_mockModule('../www/lanterns/js/stranger.min.js', () => ({ ...stranger, strangerOf }));

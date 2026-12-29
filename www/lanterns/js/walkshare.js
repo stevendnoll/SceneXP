@@ -123,7 +123,10 @@ export function createWalkShare({
         if (!S || !video || !picture) return;
         const ready = Boolean(S.video);
         video.classList.toggle('hidden', !S.mime);
-        video.disabled = !ready && !S.stopped;
+        const waits = !ready && !S.stopped;
+        // (A button that goes dim under whoever pressed it takes the focus with it.)
+        if (waits && doc.activeElement === video && el['walk-share-done-btn']) el['walk-share-done-btn'].focus();
+        video.disabled = waits;
         video.textContent = S.stopped ? W.video.again : ready ? (canShareFiles(S.video.blob.type) ? W.video.share : W.video.save) : W.video.wait;
         picture.classList.toggle('hidden', !S.canvas);
         picture.textContent = canShareFiles('image/jpeg') ? W.still.share : W.still.save;

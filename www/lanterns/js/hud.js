@@ -21,13 +21,16 @@
  * script style anything: it forbids style attributes in the page, and not
  * this.
  *
- * TWO LINES FOR A SCREEN READER, both polite. The prompt is what to do. The
+ * TWO LINES FOR A SCREEN READER, both polite, and NEITHER IS EVER HIDDEN: one
+ * that is hidden until it has something to say comes onto the page with its
+ * words already in it, and most screen readers say nothing. So the prompt over
+ * the view is for the eye, and the hint line is the same words. The
  * status line is everything else that happens, each caption's words with it.
  * It is cleared a moment after it speaks, so the same words can be spoken
  * again later and be heard as new.
  */
 
-const IDS = ['night-hud', 'look-hint', 'status-line', 'caption', 'feed-ring', 'feed-arc', 'feed-label', 'sound-btn'];
+const IDS = ['night-hud', 'look-hint', 'hint-line', 'status-line', 'caption', 'feed-ring', 'feed-arc', 'feed-label', 'sound-btn'];
 
 /** The ring is kept this far inside the frame, as a share of it, so it is
  *  never half off the edge, and is moved only when it has moved this much. */
@@ -77,6 +80,7 @@ export function createHud(doc) {
         const text = words || '';
         if (text === last.prompt) return;
         last.prompt = text;
+        if (el['hint-line']) el['hint-line'].textContent = text.replace('\n', ' ');
         const node = el['look-hint'];
         if (!node) return;
         const [first, why] = text.split('\n');

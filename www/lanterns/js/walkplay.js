@@ -149,6 +149,8 @@ export const WORDS = Object.freeze({
         go: 'You can walk on.\nIt is leaving.'
     },
     dark: 'The lanterns are going out.',
+    // Said, for whoever cannot see the button change.
+    sound: { on: 'Sound on', off: 'Sound off' },
     back: 'Get back to the cabin.\nThat light is its open door.',
     // THE WAY HOME (homeward.js).
     run: 'Run to the cabin.\nNothing holds them back now.',
@@ -214,9 +216,11 @@ function createCard(doc, { signal, side, home }) {
     card.setAttribute('role', 'dialog');
     card.setAttribute('aria-modal', 'true');
     card.setAttribute('aria-labelledby', 'walk-title');
-    card.setAttribute('aria-describedby', 'walk-premise');
+    // (How many are lit is over the title, and is read out with the rest.)
+    card.setAttribute('aria-describedby', 'walk-eyebrow walk-premise');
     const box = make('div', 'nm-card');
     const eyebrow = make('p', 'nm-eyebrow');
+    eyebrow.id = 'walk-eyebrow';
     const title = make('h2', 'nm-title');
     title.id = 'walk-title';
     const premise = make('p', 'nm-premise');
@@ -309,9 +313,14 @@ function createCard(doc, { signal, side, home }) {
             const begin = lead ? watch : first;
             if (begin.focus) begin.focus();
         },
+        /** Shut, and THE KEYS ARE THE WALK'S AGAIN, whichever button it was.
+         *  (Some browsers leave the focus on a button that is hidden, and a
+         *  key pressed inside a card is the card's: whoever began without
+         *  sound, or started over, could not have walked.) */
         close() {
             card.classList.add('hidden');
-            if (first.blur) first.blur();
+            const now = doc.activeElement;
+            if (now && now.blur && card.contains(now)) now.blur();
         },
         /** Put away while one of the page's own is up, and back as it was,
          *  with the focus on the button that opened that one. */
@@ -850,7 +859,12 @@ export function installWalk({
 
     const on = (node, go) => { if (node) node.addEventListener('click', go, { signal }); };
     on(el['pause-btn'], () => pause('button'));
-    on(el['sound-btn'], () => { if (phase === 'playing') toggleSound(); });
+    on(el['sound-btn'], () => {
+        if (phase !== 'playing') return;
+        toggleSound();
+        // (It would keep Space, which is what lights a lantern.)
+        el['sound-btn'].blur();
+    });
     on(card.first, () => {
         if (phase === 'card') {
             mode = card.sound();
@@ -882,6 +896,7 @@ export function installWalk({
     function toggleSound() {
         audio.setMode(audio.isOn() ? 'none' : (mode === 'none' ? 'speakers' : mode));
         hud.setSound(audio.isOn());
+        hud.say(audio.isOn() ? WORDS.sound.on : WORDS.sound.off);
         pings.ping('sound', { kind: audio.isOn() ? 'on' : 'off' });
     }
 

@@ -573,9 +573,13 @@ describe('main.js, booted without a browser', () => {
         for (let i = 0; i < 60 && !walk().over; i++) tick(1, 1 / 20);
         expect(dom.el('veil').classList.contains('is-down')).toBe(true);
         expect(walk().phase).toBe('ending');
+        // (A second of it, with an arrow held and nothing turned.)
         const { yaw } = main.getState().view;
-        turnTo(() => false);
+        key('keydown', 'ArrowRight');
+        tick(60, 1 / 60);
+        key('keyup', 'ArrowRight');
         expect(main.getState().view.yaw).toBeCloseTo(yaw, 6);
+        expect(walk().phase).toBe('ending');
         tick(40, 1 / 20);
         expect(walk().phase).toBe('over');
         expect(card.classList.contains('hidden')).toBe(false);

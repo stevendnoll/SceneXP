@@ -300,14 +300,18 @@
                     <div class="nm-turn-knob"></div>
                 </div>
             </div>
-            <button id="behind-btn" class="nm-round nm-behind" type="button" aria-label="Look behind you">Behind</button>
+            <button id="behind-btn" class="nm-round nm-behind" type="button" aria-label="Behind: turn to look behind you">Behind</button>
         </div>
     </div>
 
-    <!-- WHAT TO DO, in one line and a smaller one (js/hud.js), said politely to a
-         screen reader when it changes. Empty and hidden until there is something
-         to say. -->
-    <p id="look-hint" class="nm-hint hidden" role="status" aria-live="polite"></p>
+    <!-- WHAT TO DO, in one line and a smaller one (js/hud.js). Empty and hidden
+         until there is something to say. -->
+    <p id="look-hint" class="nm-hint hidden" aria-hidden="true"></p>
+
+    <!-- THE SAME WORDS, for a screen reader, on a line that is always there. The
+         one above was both until 2026-12-28, and a line that is hidden until it
+         speaks is not heard. -->
+    <p id="hint-line" class="sr-only" role="status" aria-live="polite"></p>
 
     <!-- EVERYTHING ELSE THAT HAPPENS, for a screen reader: what was lit, and
          each sound's words, never more often than every few seconds. -->
