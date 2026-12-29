@@ -490,6 +490,12 @@ describe('D45: the idle nudge', () => {
     expect(toast().textContent).toMatch(/anyone at the desk/i);
     // "Click" on a desktop; the stub reports a non-touch device.
     expect(toast().textContent).toMatch(/^Click /);
+    // A screen reader is told the same, on a line that is never hidden, and
+    // that is empty again once the toast has gone.
+    const said = dom.el('showroom-said');
+    expect(said.textContent).toBe(toast().textContent);
+    await idle(5200);
+    expect([toast().classList.contains('visible'), said.textContent]).toEqual([false, '']);
   });
 
   test('ANY interaction restarts the five seconds', async () => {

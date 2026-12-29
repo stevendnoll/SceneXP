@@ -50,6 +50,7 @@
  *  `art` carries the home page's own cache-busting query string verbatim, so a
  *  visitor who has seen the directory already has the file. */
 export const EXPERIENCES = Object.freeze([
+    { slug: 'lanterns', category: 'worlds', title: 'Five Lanterns', line: 'A horror game in the foggy woods', art: '/lanterns/assets/og-lanterns.webp?v=1' },
     { slug: 'titan', category: 'worlds', title: 'Ember Titans', line: 'Hold the line against titans of stone', art: '/titan/assets/og-titan.webp?v=1' },
     { slug: 'meme', category: 'worlds', title: 'Meme Studio', line: 'Put yourself in the meme', art: '/meme/assets/og-meme.webp?v=3' },
     { slug: 'derby', category: 'worlds', title: 'Derby Day', line: 'A wooden derby car race', art: '/derby/assets/og-derby.webp?v=1' },

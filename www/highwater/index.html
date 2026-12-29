@@ -132,7 +132,7 @@
 
     <title>High Water | SceneXP</title>
 
-    <link rel="preload" href="../shared/css/styles-1.0.0.min.css?v=7" as="style">
+    <link rel="preload" href="../shared/css/styles-1.0.0.min.css?v=8" as="style">
     <link rel="preload" href="../shared/css/player-1.0.0.min.css" as="style">
     <link rel="preload" href="css/experience.min.css?v=5" as="style">
     <link rel="modulepreload" href="../lib/three/r186/three.min.js">
@@ -164,7 +164,7 @@
          a slow first frame. The player's sheet styles the cards and controls
          below, and its colors are this scene's, since it was lifted from
          here. -->
-    <link rel="stylesheet" href="../shared/css/styles-1.0.0.min.css?v=7">
+    <link rel="stylesheet" href="../shared/css/styles-1.0.0.min.css?v=8">
     <link rel="stylesheet" href="../shared/css/player-1.0.0.min.css">
     <link rel="stylesheet" href="css/experience.min.css?v=5">
 
@@ -265,8 +265,11 @@
             </div>
             <!-- Filled in only when this browser cannot draw the scene (no
                  WebGL 2): main.js hides Begin, says so here, and takes the
-                 visitor to the standard site. -->
-            <p id="load-status" class="lede" role="status" aria-live="polite" hidden></p>
+                 visitor to the standard site. The second is the same words for
+                 a screen reader, and is never hidden: a line that is hidden
+                 until it speaks is one most screen readers miss. -->
+            <p id="load-status" class="lede" aria-hidden="true" hidden></p>
+            <p id="load-said" class="sr-only" role="status" aria-live="polite"></p>
             <p class="note">You can watch it again as many times as you wish.</p>
             <!-- The one link back to the directory, replacing the floating Home
                  button (2026-09-07): Home sat in the corner and read as "reset
@@ -329,11 +332,11 @@
     </div>
 
     <!-- The ending. Hidden until the fade completes, then it is the only thing
-         on the page. role="status" so it is announced when it appears rather
-         than stealing focus from the start, and the button takes focus so a
-         keyboard visitor is not left hunting on a black screen. -->
-    <div id="player-ending" hidden role="status" aria-live="polite">
-        <p class="ending-line">The sea has taken the beach.</p>
+         on the page. The replay button takes focus, so a keyboard visitor is
+         not left hunting on a black screen, and the closing line is its
+         description, so a screen reader says the two together. -->
+    <div id="player-ending" hidden>
+        <p id="ending-line" class="ending-line">The sea has taken the beach.</p>
         <!-- "ends" and not "happens", since 2026-08-24. A replay now draws a
              fresh hour, so the light on the water is not the same twice and the
              old line was quietly no longer true. The fatalism was the point of
@@ -351,7 +354,8 @@
              directory link underneath is as far as it goes here. -->
         <div class="player-actions">
             <button id="share" type="button" class="player-btn">Share</button>
-            <button id="player-replay" type="button" class="player-btn">Watch it again</button>
+            <button id="player-replay" type="button" class="player-btn"
+                aria-describedby="ending-line">Watch it again</button>
         </div>
         <!-- Where the acknowledgement goes when a share falls through to a
              clipboard copy. This screen is not a dialog, so the region can live

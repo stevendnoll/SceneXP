@@ -1,0 +1,20 @@
+<!-- ONE OF THE FIVE, LIT, AND NOT ALONE. The lantern as the walk draws it: a
+     ring, a pointed cap, glass, and a base, black against the fog its own light
+     has turned orange. The one who smiles is out past the light, and is only a
+     pair of white eyes. The glass, the base and the eyes stand on whole pixels
+     of a sixteen pixel tab (two units each here), one pixel to an eye. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Five Lanterns">
+  <defs>
+    <radialGradient id="fog" gradientUnits="userSpaceOnUse" cx="18" cy="19" r="21">
+      <stop offset=".3" stop-color="#e8933f"/>
+      <stop offset=".6" stop-color="#6e5a56"/>
+      <stop offset="1" stop-color="#1c2536"/>
+    </radialGradient>
+  </defs>
+  <rect width="32" height="32" rx="7" fill="url(#fog)"/>
+  <path d="M2 6h2v2H2zM6 6h2v2H6z" fill="#fffaf0"/>
+  <circle cx="18" cy="4.5" r="2.25" fill="none" stroke="#07090e" stroke-width="1.5"/>
+  <path d="M17 6h2l9 6v2H8v-2zM10 14h16v12H10zM8 26h20v4H8z" fill="#07090e"/>
+  <path d="M12 14h12v12H12z" fill="#ffb93f"/>
+  <path d="M18 14.5c2.9 3.2 4 5.4 4 7.5a4 4 0 0 1-8 0c0-2.1 1.1-4.3 4-7.5z" fill="#fffaf0"/>
+</svg>

@@ -1088,13 +1088,29 @@ describe('the rest of the conductor', () => {
         expect(() => fire(dom.windowStub, 'resize')).not.toThrow();
     });
 
-    test('the perimeter notice appears and clears', async () => {
+    test('the perimeter notice appears and clears, and is said on a line that is never hidden', async () => {
         await boot();
-        const flight = await import('../www/shared/js/flight-1.0.0.min.js');
+        enterWorld();
+        stepFrames(2);
         // The callback is wired through the built copy, so reach it the way the
         // module does rather than importing a second instance.
-        expect(typeof flight.onPerimeterChange).toBe('function');
-        expect(dom.el('perimeter-notice')).toBeTruthy();
+        const flight = await import('../www/shared/js/flight-1.0.0.min.js');
+        const { perimeter } = await CONFIG();
+        const notice = dom.el('perimeter-notice');
+        const said = () => dom.el('objective-status').textContent;
+        const shown = () => !notice.classList.contains('hidden');
+        expect(said()).not.toMatch(/perimeter/);
+        // The perimeter goes to the far side of the sky, and so they are out.
+        flight.setPerimeter({ x: 1e9, y: 0, z: 0 }, perimeter.radius, perimeter.fade);
+        stepFrames(2);
+        expect([shown(), notice.textContent]).toEqual([true, 'Returning to the defensive perimeter']);
+        expect(said()).toMatch(/^Returning to the defensive perimeter\. \d+ installations standing/);
+        flight.setPerimeter({ x: 0, y: 0, z: 0 }, perimeter.radius, perimeter.fade);
+        stepFrames(2);
+        expect(shown()).toBe(false);
+        // (News, for a few seconds, and then the state of things again.)
+        stepFrames(200);
+        expect(said()).not.toMatch(/perimeter/);
     });
 
     test('leaving the page shuts everything down', async () => {

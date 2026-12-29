@@ -33,6 +33,7 @@
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { defaultSettings } from '../www/lanterns/js/store.js';
 
 const WWW = join(process.cwd(), 'www');
 
@@ -81,7 +82,11 @@ const PERSISTENT = {
     // Ember Titans (specs/titan T2, 2026-11-23, released 2026-11-29):
     // the best winning time on each difficulty, the difficulty chosen last,
     // and the control settings, under three scenexp.titan keys.
-    'www/titan/js/store.js': 'the best times, the last difficulty and the control settings in Ember Titans'
+    'www/titan/js/store.js': 'the best times, the last difficulty and the control settings in Ember Titans',
+    // Five Lanterns (specs/nightmare N4, 2026-12-13, not yet released): the
+    // settings, under one scenexp.lanterns key. (Its longest nights and last
+    // difficulty went with the seated game, 2026-12-27.)
+    'www/lanterns/js/store.js': 'the settings in Five Lanterns'
 };
 
 /**
@@ -214,6 +219,31 @@ test('and the policy actually describes them, in words a visitor would use', () 
     expect(text).toMatch(/the difficulty you chose last and your control settings/i);
     expect(text).toMatch(/Forget my best times button on its end card/i);
 
+    // Five Lanterns (specs/nightmare N4, 2026-12-13): only the settings, each
+    // of them named, and that the way of listening is not kept.
+    expect(text).toMatch(/Five Lanterns keeps your settings, and nothing else, in your browser's local storage: the brightness, the sound volume, the look speed, whether looking up and down is inverted, whether sounds are shown on screen, and whether the tension music is played\./i);
+    // EVERY SETTING IT KEEPS IS ONE THE PAGE NAMES, and every one the page
+    // names is kept: the fields of a record, from the store itself.
+    const kept = defaultSettings({ brightness: { start: 1 }, volume: { start: 1 }, speed: { start: 1 } });
+    expect(Object.keys(kept).sort()).toEqual(['brightness', 'cues', 'invert', 'score', 'speed', 'volume']);
+    expect(text).toMatch(/How you chose to listen is not remembered/i);
+    // WHAT THE TRAIL CAMERA SAW (2026-12-24) is a picture and a video, made on
+    // the device. The scene has the shared share-file part, and none of its own
+    // scripts sends anything anywhere, which is what makes this true.
+    expect(text).toMatch(/picture or a short video you save from the trail camera is made right on your device and handed only to your own share sheet or downloads folder/i);
+    const lanterns = readdirSync(join(WWW, 'lanterns/js')).filter((file) => file.endsWith('.js') && !file.endsWith('.min.js'))
+        .map((file) => readFileSync(join(WWW, 'lanterns/js', file), 'utf8')).join('\n');
+    expect(lanterns).toMatch(/from '\.\.\/\.\.\/shared\/js\/sharefile-1\.0\.0\.min\.js'/);
+    expect(lanterns).not.toMatch(/\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket|FormData/);
+    // THE VISITOR IN IT is their avatar, if they have one. It is loaded through
+    // the avatar's own part and never saved, and the scene never names the
+    // avatar's key itself, so it cannot keep it again.
+    expect(text).toMatch(/If you have saved an avatar, the trail camera at the end of a walk shows you as your avatar, read from where the Your Avatar page keeps it, and nothing about it is kept again or sent anywhere/i);
+    expect(lanterns).toMatch(/import\('\.\.\/\.\.\/shared\/js\/avatar-1\.0\.0\.min\.js'\)/);
+    expect(lanterns).not.toMatch(/scenexp-avatar/);
+    const body = readFileSync(join(WWW, 'lanterns/js/bodyview.js'), 'utf8');
+    expect(body).not.toMatch(/setItem|removeItem|\.save\(|\.forget\(/);
+
     // Derby Day's garage (M3, 2026-10-19): the cars, and how to clear them.
     expect(text).toMatch(/Derby Day saves your cars/i);
     expect(text).toMatch(/Forget my cars button/i);
@@ -280,6 +310,7 @@ const NAMED_IN_POLICY = {
     derby: 'Derby Day',
     meme: 'Meme Studio',
     titan: 'Ember Titans',
+    lanterns: 'Five Lanterns',
 };
 
 test('every experience that keeps something is named in the policy', () => {

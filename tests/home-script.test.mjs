@@ -119,11 +119,17 @@ describe('what counts as new', () => {
 
     test(`a world is new for ${NEW_FOR_DAYS} days from its release, counted in calendar days`, () => {
         expect(isNew('2026-09-28', on('2026-09-28'))).toBe(true);
-        expect(isNew('2026-09-02', on('2026-10-01'))).toBe(true);    // day 29
-        expect(isNew('2026-09-01', on('2026-10-01'))).toBe(false);   // day 30
+        expect(isNew('2026-08-18', on('2026-10-01'))).toBe(true);    // day 44
+        expect(isNew('2026-08-17', on('2026-10-01'))).toBe(false);   // day 45
         // Late at night or early in the morning, the answer is the same.
-        expect(isNew('2026-09-02', new Date('2026-10-01T23:59:00'))).toBe(true);
-        expect(isNew('2026-09-02', new Date('2026-10-01T00:01:00'))).toBe(true);
+        expect(isNew('2026-08-18', new Date('2026-10-01T23:59:00'))).toBe(true);
+        expect(isNew('2026-08-18', new Date('2026-10-01T00:01:00'))).toBe(true);
+    });
+
+    test('ONE RELEASE DOES NOT TAKE THE BADGE OFF THE LAST: Ember Titans is still new when Five Lanterns arrives, and Meme Studio is not', () => {
+        expect(['2026-12-27', '2026-11-29', '2026-10-28'].map((iso) => isNew(iso, on('2026-12-28')))).toEqual([true, true, false]);
+        expect(isNew('2026-11-29', on('2027-01-12'))).toBe(true);    // the last day of it
+        expect(isNew('2026-11-29', on('2027-01-13'))).toBe(false);
     });
 
     test('a date in the future, or no date at all, is not new', () => {
@@ -372,7 +378,7 @@ describe('on the page', () => {
     async function bootWith({ readyState = 'complete', reduce = false } = {}) {
         // The clock pinned where the slides' dates are recent (the newest is
         // 2026-09-28): on the real date the badges this page boots with ran
-        // out on 2026-10-28, thirty days on, and the suite with them.
+        // out on 2026-10-28, thirty days on as it was then, and the suite with them.
         jest.useFakeTimers({ now: new Date('2026-10-01T12:00:00') });
         // AS STRICT AS A BROWSER. A browser's setTimeout and clearTimeout throw
         // "Illegal invocation" for any `this` but the global object, and Node's

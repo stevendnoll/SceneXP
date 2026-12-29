@@ -126,7 +126,7 @@
 
     <title>X's and O's | SceneXP</title>
 
-    <link rel="preload" href="../shared/css/styles-1.0.0.min.css?v=7" as="style">
+    <link rel="preload" href="../shared/css/styles-1.0.0.min.css?v=8" as="style">
     <link rel="preload" href="css/experience.min.css?v=30" as="style">
     <link rel="modulepreload" href="../lib/three/r186/three.min.js">
     <!-- BEGIN generated modulepreload (npm run build): every module this page imports, fetched at once -->
@@ -203,7 +203,7 @@
          the same icon in a tab. -->
     <link rel="icon" type="image/x-icon" href="favicon.ico" sizes="16x16 32x32 48x48 64x64">
 
-    <link rel="stylesheet" href="../shared/css/styles-1.0.0.min.css?v=7">
+    <link rel="stylesheet" href="../shared/css/styles-1.0.0.min.css?v=8">
     <link rel="stylesheet" href="css/experience.min.css?v=30">
     <!-- The welcome card's avatar portrait (shared with the home page). -->
     <link rel="stylesheet" href="../shared/css/avatar-1.0.0.min.css">
@@ -523,7 +523,7 @@
              joining the tab order. Focusing the first color picker instead opened
              that picker on a phone, straight out of the tap on Team colors. -->
         <div id="colors-panel" class="card-panel colors-panel" role="dialog" aria-modal="true"
-            aria-labelledby="colors-title" aria-describedby="colors-intro" tabindex="-1">
+            aria-labelledby="colors-title" aria-describedby="colors-intro colors-said" tabindex="-1">
             <h2 id="colors-title" class="card-title">Team colors</h2>
             <p id="colors-intro" class="card-detail">Dress the X's and the O's in your team's colors and
                 your rival's, down to the stripes and the shoes, and pick a field for them to play on.</p>
@@ -622,7 +622,12 @@
                 <label for="colors-field">Field</label>
                 <input id="colors-field" class="colors-input" type="color" value="#1f5c2e">
             </div>
-            <p id="colors-warning" class="colors-warning" role="status" aria-live="polite" hidden></p>
+            <!-- The warning is for the eye, and the line after it is the same words
+                 for a screen reader. That one is never hidden: a line that is
+                 hidden until it speaks is one most screen readers miss. It is in
+                 the card's description too, for a warning that is there already. -->
+            <p id="colors-warning" class="colors-warning" aria-hidden="true" hidden></p>
+            <p id="colors-said" class="sr-only" role="status" aria-live="polite"></p>
             <div class="card-actions colors-actions">
                 <button id="colors-reset" class="hud-btn" type="button">Reset to original colors</button>
                 <button id="colors-done" class="hud-btn hud-btn-primary" type="button"

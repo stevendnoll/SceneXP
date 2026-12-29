@@ -658,6 +658,8 @@ function fallbackTo2D() {
         if (status) {
             status.textContent = "This browser can't run the 3D view. Taking you to the standard site…";
             status.hidden = false;
+            const said = document.getElementById('load-said');
+            if (said) said.textContent = status.textContent;
         }
     } catch (e) { /* ignore, we're redirecting regardless */ }
     setTimeout(() => { window.location.replace('/'); }, 2500);

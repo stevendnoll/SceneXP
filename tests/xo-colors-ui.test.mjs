@@ -200,11 +200,14 @@ describe('the pickers', () => {
 
     test('the warning appears, changes and goes, and is only rewritten when what it says changes', () => {
         expect(el('colors-warning').hidden).toBe(true);
+        expect(el('colors-said').textContent).toBe('');
         pick('colors-field', '#125740');
         pick('colors-o-jersey', '#125740');
         const first = el('colors-warning').textContent;
         expect(first).toContain('The O\'s jerseys are close to the field color');
         expect(el('colors-warning').hidden).toBe(false);
+        // And a screen reader is told the same, on a line that is never hidden.
+        expect(el('colors-said').textContent).toBe(first);
 
         let writes = 0;
         const note = el('colors-warning');
@@ -218,6 +221,7 @@ describe('the pickers', () => {
         pick('colors-o-jersey', '#9bcfff');
         expect(writes).toBe(1);
         expect(note.hidden).toBe(true);
+        expect(el('colors-said').textContent).toBe('');
     });
 
     test('the letter, the pants and the shoes show at once and are kept when let go', () => {

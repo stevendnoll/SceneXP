@@ -343,6 +343,8 @@ describe('the page', () => {
         const page = readFileSync(join(process.cwd(), 'www/tornado/index.html'), 'utf8');
         expect(page).toContain(`<p id="ending-line" class="ending-line">${C.cow.line}</p>`);
         expect(P.payloadLine('cow', C)).toBe(C.cow.line);
+        // (Read out with the button that has the focus by then.)
+        expect(page).toMatch(/<button id="player-replay"[^>]*aria-describedby="ending-line"/);
         const main = readFileSync(join(process.cwd(), 'www/tornado/js/main.js'), 'utf8');
         expect(main).toMatch(/updateCows\(arc, CONFIG, payload === 'cow'\)/);
         expect(main).toMatch(/updatePayloads\(arc, payload, CONFIG\)/);

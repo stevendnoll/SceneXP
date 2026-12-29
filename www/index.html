@@ -111,72 +111,78 @@
             {
               "@type": "ListItem",
               "position": 1,
+              "url": "https://www.scenexp.com/lanterns/",
+              "name": "Five Lanterns"
+            },
+            {
+              "@type": "ListItem",
+              "position": 2,
               "url": "https://www.scenexp.com/titan/",
               "name": "Ember Titans"
             },
             {
               "@type": "ListItem",
-              "position": 2,
+              "position": 3,
               "url": "https://www.scenexp.com/meme/",
               "name": "Meme Studio"
             },
             {
               "@type": "ListItem",
-              "position": 3,
+              "position": 4,
               "url": "https://www.scenexp.com/derby/",
               "name": "Derby Day"
             },
             {
               "@type": "ListItem",
-              "position": 4,
+              "position": 5,
               "url": "https://www.scenexp.com/leaves/",
               "name": "Leaf Blower"
             },
             {
               "@type": "ListItem",
-              "position": 5,
+              "position": 6,
               "url": "https://www.scenexp.com/office/",
               "name": "Corner Office"
             },
             {
               "@type": "ListItem",
-              "position": 6,
+              "position": 7,
               "url": "https://www.scenexp.com/tornado/",
               "name": "Tornado Alley"
             },
             {
               "@type": "ListItem",
-              "position": 7,
+              "position": 8,
               "url": "https://www.scenexp.com/xo/",
               "name": "X's and O's"
             },
             {
               "@type": "ListItem",
-              "position": 8,
+              "position": 9,
               "url": "https://www.scenexp.com/garden/",
               "name": "Fractal Garden"
             },
             {
               "@type": "ListItem",
-              "position": 9,
+              "position": 10,
               "url": "https://www.scenexp.com/highwater/",
               "name": "High Water"
             },
             {
               "@type": "ListItem",
-              "position": 10,
+              "position": 11,
               "url": "https://www.scenexp.com/earthdefense/",
               "name": "Earth Defense"
             },
             {
               "@type": "ListItem",
-              "position": 11,
+              "position": 12,
               "url": "https://www.scenexp.com/mandelbrot/",
               "name": "The Mandelbrot Set"
             },
             {
               "@type": "ListItem",
-              "position": 12,
+              "position": 13,
               "url": "https://www.scenexp.com/steve/",
               "name": "Steve's Home Office"
             }
@@ -276,7 +282,7 @@
     <script src="/js/nav.min.js?v=1" defer></script>
     <!-- The spotlight slideshow and the "New" badges. A module, so it runs after
          the page has parsed, and the page is complete without it. -->
-    <script type="module" src="/js/home.min.js?v=2"></script>
+    <script type="module" src="/js/home.min.js?v=3"></script>
     <!-- The avatar chip in the corner (specs/avatar PRD section 7). Its one
          import is named here so the browser fetches both at once rather than
          finding the second inside the first. No three.js on this page. -->
@@ -370,7 +376,7 @@
                      and the three newest worlds until then): a few worlds picked
                      by hand, one at a time, LED BY THE NEWEST RELEASE, each with
                      the date it was released. The "New" badge (home.js) still
-                     marks any released in the last month, here and on its card.
+                     marks any released in the last 45 days, here and on its card.
                      A slow cross-fade with a gentle pan and zoom, from
                      /js/home.js, which also adds the dots and the pause button
                      (WCAG 2.2.2: anything that moves on its own for more than
@@ -385,9 +391,9 @@
                      Paint on every screen, so it is the one eager, high-priority
                      image on the page. Every card in the grid below is lazy. Every
                      slide's picture loads with the page (they share the same spot
-                     on screen), so the set is kept to four at most (about 333 KB
-                     of WebP together since 2026-10-28, when Meme Studio's 32 KB
-                     card took the lead and Fractal Garden's 156 KB stepped out).
+                     on screen), so the set is kept to four at most (about 230 KB
+                     of WebP together since 2026-12-28: Five Lanterns, Ember
+                     Titans, X's and O's and Earth Defense).
 
                      WHEN A WORLD IS RELEASED, its slide goes first here. Which
                      others stay is a choice. tests/home-dates.test.mjs checks the
@@ -397,10 +403,25 @@
                     aria-roledescription="carousel">
                     <h2 id="spotlight-heading">Featured</h2>
                     <ul class="spotlight-slides">
-                        <li class="spotlight-slide is-active" data-slug="titan" aria-roledescription="slide" aria-label="1 of 4">
+                        <li class="spotlight-slide is-active" data-slug="lanterns" aria-roledescription="slide" aria-label="1 of 4">
+                            <a href="/lanterns/">
+                                <div class="spotlight-media">
+                                    <img src="/lanterns/assets/og-lanterns.webp?v=1" width="1200" height="630" loading="eager" fetchpriority="high" decoding="async"
+                                        alt="Foggy woods at night in the rain. A barefoot woman in a long gray dress stands beside a dark tree trunk, long wet hair hanging over her face. Behind her, a small lantern hangs from a post in a glow of warm light.">
+                                </div>
+                                <div class="spotlight-body">
+                                    <p class="spotlight-date">Released <time datetime="2026-12-27">December 27, 2026</time></p>
+                                    <p class="experience-eyebrow">A horror game in the foggy woods</p>
+                                    <h3>Five Lanterns</h3>
+                                    <p class="spotlight-text">Leave the cabin with a flashlight, light five lanterns out in the fog, and get back. Three figures are out there, and each has its own rule.</p>
+                                    <span class="experience-cta">Turn on your flashlight →</span>
+                                </div>
+                            </a>
+                        </li>
+                        <li class="spotlight-slide" data-slug="titan" aria-roledescription="slide" aria-label="2 of 4">
                             <a href="/titan/">
                                 <div class="spotlight-media">
-                                    <img src="/titan/assets/og-titan.webp?v=1" width="1200" height="630" loading="eager" fetchpriority="high" decoding="async"
+                                    <img src="/titan/assets/og-titan.webp?v=1" width="1200" height="630" loading="lazy" decoding="async"
                                         alt="The view over a heavy gun at the end of a runway. A titan of dark stone as tall as a skyscraper stands on the airfield with the gun's sight on the glowing seam in its chest. Behind it a ruined city smokes under a hazy sun, a helicopter passes a giant Ferris wheel, and soldiers in the trench below fire their rifles.">
                                 </div>
                                 <div class="spotlight-body">
@@ -412,37 +433,7 @@
                                 </div>
                             </a>
                         </li>
-                        <li class="spotlight-slide" data-slug="derby" aria-roledescription="slide" aria-label="2 of 4">
-                            <a href="/derby/">
-                                <div class="spotlight-media">
-                                    <img src="/derby/assets/og-derby.webp?v=1" width="1200" height="630" loading="lazy" decoding="async"
-                                        alt="Four wooden derby cars in blue, yellow, green and orange crossing a checkered finish line side by side, seen from above in a photo finish.">
-                                </div>
-                                <div class="spotlight-body">
-                                    <p class="spotlight-date">Released <time datetime="2026-10-20">October 20, 2026</time></p>
-                                    <p class="experience-eyebrow">A wooden derby car race</p>
-                                    <h3>Derby Day</h3>
-                                    <p class="spotlight-text">Carve a wooden derby car, tune its axles and race it down a four-lane track. Then send it to a friend and see whose car is faster.</p>
-                                    <span class="experience-cta">Build your car →</span>
-                                </div>
-                            </a>
-                        </li>
-                        <li class="spotlight-slide" data-slug="leaves" aria-roledescription="slide" aria-label="3 of 4">
-                            <a href="/leaves/">
-                                <div class="spotlight-media">
-                                    <img src="/leaves/assets/og-leaves.webp?v=1" width="1200" height="630" loading="lazy" decoding="async"
-                                        alt="A person with a leaf blower stands on the front walk of a white board and batten house, beside a porch with pumpkins and an orange wreath on the door, while a long pile of red, orange and gold leaves sweeps across the lawn onto a blue tarp by the hedge, and the afternoon sun throws leafy tree shadows across the grass and the siding.">
-                                </div>
-                                <div class="spotlight-body">
-                                    <p class="spotlight-date">Released <time datetime="2026-10-09">October 9, 2026</time></p>
-                                    <p class="experience-eyebrow">A leaf blower game in an autumn front yard</p>
-                                    <h3>Leaf Blower</h3>
-                                    <p class="spotlight-text">Twelve thousand autumn leaves and a leaf blower. Blow them onto the tarp before the clock runs out, then take a running dive into the pile.</p>
-                                    <span class="experience-cta">Grab the leaf blower →</span>
-                                </div>
-                            </a>
-                        </li>
-                        <li class="spotlight-slide" data-slug="xo" aria-roledescription="slide" aria-label="4 of 4">
+                        <li class="spotlight-slide" data-slug="xo" aria-roledescription="slide" aria-label="3 of 4">
                             <a href="/xo/">
                                 <div class="spotlight-media">
                                     <img src="/xo/assets/og-xo.webp?v=1" width="1200" height="630" loading="lazy" decoding="async"
@@ -454,6 +445,21 @@
                                     <h3>X's and O's</h3>
                                     <p class="spotlight-text">You are on offense for all ten plays. Pick a play, snap the ball, then throw to an open receiver or keep it and run. 500 is a perfect game.</p>
                                     <span class="experience-cta">Call the first play →</span>
+                                </div>
+                            </a>
+                        </li>
+                        <li class="spotlight-slide" data-slug="earthdefense" aria-roledescription="slide" aria-label="4 of 4">
+                            <a href="/earthdefense/">
+                                <div class="spotlight-media">
+                                    <img src="/earthdefense/assets/og-earthdefense.webp?v=2" width="1200" height="630" loading="lazy" decoding="async"
+                                        alt="A ship's-eye view in low Earth orbit: Earth's blue and white limb curves across the bottom of the frame, Mars sits ahead as a small ruddy disc with the targeting reticle just below it, and orange diamonds mark the incoming Martian raiders across a deep starfield.">
+                                </div>
+                                <div class="spotlight-body">
+                                    <p class="spotlight-date">Released <time datetime="2026-08-05">August 5, 2026</time></p>
+                                    <p class="experience-eyebrow">Built for the joy of flying through space</p>
+                                    <h3>Earth Defense</h3>
+                                    <p class="spotlight-text">Twelve Martian raiders are closing on Earth, and yours is the only ship in orbit. Line one up in the middle of your view and your guns do the rest.</p>
+                                    <span class="experience-cta">Take the helm →</span>
                                 </div>
                             </a>
                         </li>
@@ -485,6 +491,23 @@
                     aria-labelledby="worlds-and-games">
                     <h2 id="worlds-and-games">Worlds and games</h2>
                     <ul class="experience-grid">
+                        <li class="experience-card" data-slug="lanterns">
+                            <a href="/lanterns/">
+                                <img src="/lanterns/assets/og-lanterns.webp?v=1" width="1200" height="630" loading="lazy" decoding="async"
+                                    alt="Foggy woods at night in the rain. A barefoot woman in a long gray dress stands beside a dark tree trunk, long wet hair hanging over her face. Behind her, a small lantern hangs from a post in a glow of warm light.">
+                                <div class="experience-card-body">
+                                    <p class="experience-eyebrow">A horror game in the foggy woods</p>
+                                    <h3>Five Lanterns</h3>
+                                    <p>Leave the cabin with a flashlight, light five lanterns out in the
+                                        fog, and find your way back. Three figures are out there. One moves
+                                        only in the dark, one only in the light, and one only when you do.
+                                        No two walks are the same. It is meant to frighten, with sudden
+                                        loud sounds, flickering light and lightning.</p>
+                                    <p class="experience-date">Released <time datetime="2026-12-27">December 27, 2026</time></p>
+                                    <span class="experience-cta">Turn on your flashlight →</span>
+                                </div>
+                            </a>
+                        </li>
                         <li class="experience-card" data-slug="titan">
                             <a href="/titan/">
                                 <img src="/titan/assets/og-titan.webp?v=1" width="1200" height="630" loading="lazy" decoding="async"

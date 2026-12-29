@@ -11,6 +11,9 @@
  *
  * A PARAMETER REMEMBERS WHETHER IT WAS EVER SET (`assigned`), so a test can
  * hold that a filter's Q was chosen and not left to the browser's default.
+ *
+ * A STEREO PANNER IS `panner` AND A PLACED ONE IS `panner3d`, so a test can
+ * tell left-and-right from a place in the world.
  */
 
 /** A recording AudioParam, starting at `initial`. */
@@ -47,6 +50,12 @@ export function installFakeAudio(win, { throws = false } = {}) {
             this.sampleRate = 48000;
             this.destination = { kind: 'destination', to: [] };
             this.state = 'suspended';
+            // The listener, facing down -z with +y up until turned.
+            this.listener = {
+                positionX: param(0), positionY: param(0), positionZ: param(0),
+                forwardX: param(0), forwardY: param(0), forwardZ: param(-1),
+                upX: param(0), upY: param(1), upZ: param(0)
+            };
         }
 
         node(kind, extra = {}) {
@@ -68,6 +77,16 @@ export function installFakeAudio(win, { throws = false } = {}) {
 
         createStereoPanner() { return this.node('panner', { pan: param(0) }); }
 
+        // A PannerNode, as a browser makes it: equal-power and falling off
+        // with distance until told otherwise (2026-12-12, for the
+        // campfire's placed voices, tests/lanterns-audio).
+        createPanner() {
+            return this.node('panner3d', {
+                panningModel: 'equalpower', distanceModel: 'inverse', refDistance: 1, rolloffFactor: 1,
+                positionX: param(0), positionY: param(0), positionZ: param(0)
+            });
+        }
+
         createDynamicsCompressor() {
             return this.node('compressor', {
                 threshold: param(-24), knee: param(30), ratio: param(12), attack: param(0.003), release: param(0.25)
@@ -84,7 +103,7 @@ export function installFakeAudio(win, { throws = false } = {}) {
         }
 
         createBufferSource() {
-            const n = this.node('source', { buffer: null, loop: false });
+            const n = this.node('source', { buffer: null, loop: false, playbackRate: param(1) });
             n.start = (t, offset) => { n.started = t; n.offset = offset; };
             n.stop = (t) => { n.stopped = t; };
             return n;

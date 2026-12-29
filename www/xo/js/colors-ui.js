@@ -242,13 +242,17 @@ function refresh() {
     const field = el('colors-field');
     if (field && field.value !== fieldColor()) field.value = fieldColor();
 
-    // THE WARNING IS A LIVE REGION, so it is only rewritten when what it says
-    // changes: dragging a picker through fifty shades of the same problem must
+    // THE WARNING IS READ OUT (colors-said), so it is only rewritten when what
+    // it says changes: dragging a picker through fifty shades of the same problem must
     // not read the same sentence fifty times.
     const note = el('colors-warning');
     if (note) {
         const text = warningsFor().map((w) => w.text).join(' ');
-        if (note.textContent !== text) note.textContent = text;
+        if (note.textContent !== text) {
+            note.textContent = text;
+            const said = el('colors-said');
+            if (said) said.textContent = text;
+        }
         note.hidden = !text;
     }
 }

@@ -848,6 +848,27 @@ describe('event rows', () => {
     expect(findOne(rows[0], 'aevent-detail').textContent).toBe('catch · 1.4s');
     expect(findAll(rows[1], 'aevent-detail')).toHaveLength(0);
   });
+
+  test('SAY HOW A WALK ENDED AND HOW A VIDEO WAS HANDED ON, while the filter goes by the action, which is one box for both ends', async () => {
+    const ev = (action, rest) => ({ action, scene: 'lanterns', at: isoAt(FIXED_NOW), ...rest });
+    const snap = {
+      date: LATEST, generated_at: isoAt(FIXED_NOW),
+      sessions: [{
+        label: 'Walker', started_at: isoAt(FIXED_NOW), scenes: ['lanterns'],
+        events: [
+          ev('run-ended', { kind: 'her', outcome: 'lost', seconds: 84.2, saved: 2 }),
+          ev('clip-share', { kind: 'caught', outcome: 'cancelled' }),
+          ev('run-ended', { outcome: 'won', seconds: 300, saved: 5 }),
+        ],
+      }],
+    };
+    installFetch({ 'index.json': INDEX, 'sessions-20260628': snap });
+    const { m, els } = await setup();
+    await m.loadAnalytics();
+    const said = findAll(els.body, 'aevent').map((row) => ['aevent-name', 'aevent-detail'].map((part) => findOne(row, part).textContent));
+    expect(said).toEqual([['Caught', 'her · 84.2s · 2 saved'], ['Clip share', 'caught · canceled'], ['Made it back', '300s · 5 saved']]);
+    expect(m.actionVocabulary(snap, '')).toEqual([{ action: 'run-ended', count: 2 }, { action: 'clip-share', count: 1 }]);
+  });
 });
 
 // ---- The "+N more" overflow rules and the defensive empty states ------------

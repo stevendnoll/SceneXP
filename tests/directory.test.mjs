@@ -31,7 +31,7 @@ const CATEGORY_OF = {
     whitestone: 'business', automan: 'business', interstate: 'business', seedtoseed: 'business', sunnyvalejenn: 'business',
     steve: 'worlds', mandelbrot: 'worlds', earthdefense: 'worlds', highwater: 'worlds', garden: 'worlds',
     xo: 'worlds', tornado: 'worlds', office: 'worlds', leaves: 'worlds', derby: 'worlds',
-    meme: 'worlds', titan: 'worlds',
+    meme: 'worlds', titan: 'worlds', lanterns: 'worlds',
 };
 
 // THE MARKUP IS THE SOURCE OF TRUTH now that the catalog array is gone. Each
@@ -118,6 +118,9 @@ const IGNORED_DIRS = ['js', 'css', 'assets', 'shared', 'lib', 'snaps'];
 // Ember Titans (www/titan, Titan Defense while it was a working title)
 // joined at T0 on 2026-11-23, on the titan-1 branch, and left at its T11
 // release on 2026-11-29, into the directory.
+// Five Lanterns (www/lanterns, The Tree Line in www/nightmare until 2026-12-27)
+// joined at N0 on 2026-12-12, on the nightmare-1 branch, and left at its N11
+// release, dated 2026-12-27, into the directory.
 const UNRELEASED = ['starfall'];
 
 // SITE PAGES IN FOLDERS. Your Avatar draws a figure on a canvas, so the scan

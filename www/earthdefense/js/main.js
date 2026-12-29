@@ -1253,6 +1253,7 @@ function showPerimeterNotice(outside) {
     if (outside) {
         perimeterNotice.textContent = 'Returning to the defensive perimeter';
         perimeterNotice.classList.remove('hidden');
+        announce('Returning to the defensive perimeter.');
         track('perimeter-reached');
     } else {
         perimeterNotice.classList.add('hidden');

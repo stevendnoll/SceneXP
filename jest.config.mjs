@@ -20,6 +20,14 @@ export default {
   // tripped the default in two consecutive runs, a load flake each time, not
   // a fault. 20 s is the allowance the heaviest tests already gave themselves.
   testTimeout: 20000,
+  // A FRESH PROCESS FOR THE NEXT FILE, ONCE ONE HAS GROWN. Every page a test
+  // loads afresh (`jest.resetModules()`) is kept by Jest and Node until the
+  // process ends, with the machine code made for it. At about 200 MB of that
+  // code Node has no room left and spends its time looking for some, and a
+  // file that takes a minute never finishes (tests/titan-main, 2026-12-28).
+  // Jest looks between files only, so a file that boots a scene a hundred
+  // times is still too big for one: see tests/helpers/titan-page.mjs.
+  workerIdleMemoryLimit: '400MB',
   // Disable the default babel-jest transform: sources are already ESM and need
   // no transpilation, and the module-transform Babel preset isn't installed.
   transform: {},

@@ -142,7 +142,7 @@
 
     <title>Earth Defense | SceneXP</title>
 
-    <link rel="preload" href="../shared/css/styles-1.0.0.min.css?v=7" as="style">
+    <link rel="preload" href="../shared/css/styles-1.0.0.min.css?v=8" as="style">
     <link rel="preload" href="css/experience.min.css?v=4" as="style">
     <link rel="modulepreload" href="../lib/three/r186/three.min.js">
     <!-- BEGIN generated modulepreload (npm run build): every module this page imports, fetched at once -->
@@ -173,7 +173,7 @@
 
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
 
-    <link rel="stylesheet" href="../shared/css/styles-1.0.0.min.css?v=7">
+    <link rel="stylesheet" href="../shared/css/styles-1.0.0.min.css?v=8">
     <link rel="stylesheet" href="css/experience.min.css?v=4">
 
     <!-- When JS is off, the 3D scene can't run: swap in a static fallback layout.
@@ -515,7 +515,9 @@
             </div>
             <div id="throttle-readout" class="throttle-readout">0 km/s</div>
         </div>
-        <div id="perimeter-notice" class="perimeter-notice hidden" role="status" aria-live="polite"></div>
+        <!-- For the eye. It is said by #objective-status (main.js announce): a
+             line that is hidden until it speaks is one most screen readers miss. -->
+        <div id="perimeter-notice" class="perimeter-notice hidden" aria-hidden="true"></div>
         <!-- Everything the HUD shows visually is also announced here, so the
              flight state is available to a screen reader rather than being
              locked in the pixels. -->

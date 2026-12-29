@@ -584,7 +584,7 @@ html {
     color: var(--text-soft);
 }
 
-/* "New", for a world released in the last thirty days. Added by /js/home.js
+/* "New", for a world released in the last 45 days. Added by /js/home.js
    from the card's own <time>. FIXED COLORS, not the theme accents: white type
    this small needs 4.5:1, and the accents fall short of it (the light theme's
    cyan and the dark theme's violet are both near 3.7:1). These two clear 5:1

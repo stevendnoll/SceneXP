@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <!-- The whole of the screen, on a phone with a notch held on its side.
+         What is written over the view keeps clear of it (css/experience.css). -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+
+    <!-- Security: restrict resource loading to same-origin (no third-party scripts/styles).
+         Every sound is made in code with Web Audio, which loads nothing. The
+         one thing media-src allows past this origin is `blob:`, the visitor's
+         own video, played from memory. -->
+    <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+
+    <meta name="description" content="Leave the cabin with a flashlight, light five lanterns out in the fog, and get back past the three who are out there. A 3D horror game in your browser.">
+    <meta name="theme-color" content="#05070c">
+    <meta name="author" content="Steve Noll">
+
+    <!-- PER-DEPLOYMENT BLOCK. Crawlers read these without running JavaScript,
+         so they stay literal absolute URLs naming where this page is served
+         (www.scenexp.com/lanterns). When serving from a new domain, update
+         the canonical, og:url, og:image, twitter:image, and the JSON-LD ids. -->
+    <link rel="canonical" href="https://www.scenexp.com/lanterns/">
+
+    <!-- Open Graph -->
+    <meta property="og:title" content="Five Lanterns">
+    <meta property="og:description" content="Leave the cabin. Light five lanterns out in the fog. Three things are out there, and each has its own rule.">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="SceneXP">
+    <meta property="og:url" content="https://www.scenexp.com/lanterns/">
+    <meta property="og:locale" content="en_US">
+    <!-- THE CARD IS A FRAME OF THE WALK (Steve's capture, 2026-12-28, 1200 by
+         630 with sRGB baked in, see CONTRIBUTING): one of the three, and a lit
+         lantern in the fog past her. It carries no title of its own, so
+         og:title and og:description do that work. Exactly one og:image, and
+         the JPEG, as on every page: Apple's link preview draws every one it
+         finds, and LinkedIn draws no WebP. The WebP is the home page's. -->
+    <meta property="og:image" content="https://www.scenexp.com/lanterns/assets/og-lanterns.jpg?v=1">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Foggy woods at night in the rain. A barefoot woman in a long gray dress stands beside a dark tree trunk, long wet hair hanging over her face. Behind her, a small lantern hangs from a post in a glow of warm light.">
+
+    <!-- Twitter / X -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Five Lanterns">
+    <meta name="twitter:description" content="Leave the cabin. Light five lanterns out in the fog. Three things are out there, and each has its own rule.">
+    <meta name="twitter:image" content="https://www.scenexp.com/lanterns/assets/og-lanterns.jpg?v=1">
+    <meta name="twitter:image:alt" content="Foggy woods at night in the rain. A barefoot woman in a long gray dress stands beside a dark tree trunk, long wet hair hanging over her face. Behind her, a small lantern hangs from a post in a glow of warm light.">
+
+    <!-- Structured data: site identity for search engines.
+         JSON-LD is a data block (not executed), so it is allowed under the CSP. -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "VideoGame",
+      "@id": "https://www.scenexp.com/lanterns/#game",
+      "url": "https://www.scenexp.com/lanterns/",
+      "name": "Five Lanterns",
+      "description": "A 3D horror game in the browser. The visitor leaves a log cabin with a flashlight, lights five lanterns out in the foggy woods, and runs back to its door. Three figures are out there, and each has its own rule.",
+      "genre": ["Horror", "Survival"],
+      "gamePlatform": "Web browser",
+      "applicationCategory": "Game",
+      "operatingSystem": "Any",
+      "datePublished": "2026-12-27",
+      "inLanguage": "en-US",
+      "isPartOf": {
+        "@type": "WebSite",
+        "@id": "https://www.scenexp.com/#website"
+      },
+      "isAccessibleForFree": true,
+      "playMode": "SinglePlayer",
+      "image": "https://www.scenexp.com/lanterns/assets/og-lanterns.jpg?v=1",
+      "author": {
+        "@type": "Person",
+        "name": "Steve Noll"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Continuum Commerce LLC"
+      }
+    }
+    </script>
+    <!-- Breadcrumbs for search results (SceneXP > this scene), so a result for
+         this page names the collection it belongs to. -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "SceneXP",
+          "item": "https://www.scenexp.com/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Five Lanterns",
+          "item": "https://www.scenexp.com/lanterns/"
+        }
+      ]
+    }
+    </script>
+
+    <title>Five Lanterns | SceneXP</title>
+
+    <link rel="preload" href="../shared/css/styles-1.0.0.min.css?v=8" as="style">
+    <link rel="preload" href="css/experience.min.css?v=23" as="style">
+    <link rel="modulepreload" href="../lib/three/r186/three.min.js">
+    <!-- BEGIN generated modulepreload (npm run build): every module this page imports, fetched at once -->
+    <link rel="modulepreload" href="js/main.min.js">
+    <link rel="modulepreload" href="js/config.min.js">
+    <link rel="modulepreload" href="../shared/js/warmup-1.0.0.min.js">
+    <link rel="modulepreload" href="../shared/js/boot-1.0.0.min.js">
+    <link rel="modulepreload" href="js/woods.min.js">
+    <link rel="modulepreload" href="js/stage.min.js">
+    <link rel="modulepreload" href="js/woodsview.min.js">
+    <link rel="modulepreload" href="js/fireview.min.js">
+    <link rel="modulepreload" href="js/cabinview.min.js">
+    <link rel="modulepreload" href="js/emberview.min.js">
+    <link rel="modulepreload" href="js/look.min.js">
+    <link rel="modulepreload" href="js/walkplay.min.js">
+    <link rel="modulepreload" href="js/walkmaker.min.js">
+    <link rel="modulepreload" href="../shared/js/telemetry-1.0.0.min.js">
+    <link rel="modulepreload" href="js/pings.min.js">
+    <link rel="modulepreload" href="js/thumbs.min.js">
+    <link rel="modulepreload" href="js/qa.min.js">
+    <link rel="modulepreload" href="js/stormview.min.js">
+    <link rel="modulepreload" href="js/audio.min.js">
+    <link rel="modulepreload" href="js/hud.min.js">
+    <link rel="modulepreload" href="js/store.min.js">
+    <link rel="modulepreload" href="js/cabin.min.js">
+    <link rel="modulepreload" href="../shared/js/resolution-1.0.0.min.js">
+    <link rel="modulepreload" href="js/light.min.js">
+    <link rel="modulepreload" href="js/fog.min.js">
+    <link rel="modulepreload" href="js/bark.min.js">
+    <link rel="modulepreload" href="js/understory.min.js">
+    <link rel="modulepreload" href="js/camp.min.js">
+    <link rel="modulepreload" href="js/cabinshape.min.js">
+    <link rel="modulepreload" href="js/embers.min.js">
+    <link rel="modulepreload" href="js/walk.min.js">
+    <link rel="modulepreload" href="js/voicemaker.min.js">
+    <link rel="modulepreload" href="js/walkview.min.js">
+    <link rel="modulepreload" href="js/walkair.min.js">
+    <link rel="modulepreload" href="js/walktrees.min.js">
+    <link rel="modulepreload" href="js/walkvoices.min.js">
+    <link rel="modulepreload" href="js/sound.min.js">
+    <link rel="modulepreload" href="js/tape.min.js">
+    <link rel="modulepreload" href="js/walkshare.min.js">
+    <link rel="modulepreload" href="js/bodyview.min.js">
+    <link rel="modulepreload" href="js/fingers.min.js">
+    <link rel="modulepreload" href="js/footfall.min.js">
+    <link rel="modulepreload" href="js/weathervoices.min.js">
+    <link rel="modulepreload" href="../shared/js/promo-1.0.0.min.js">
+    <link rel="modulepreload" href="js/walkfigures.min.js">
+    <link rel="modulepreload" href="../shared/js/lightning-1.0.0.min.js">
+    <link rel="modulepreload" href="js/walkground.min.js">
+    <link rel="modulepreload" href="js/walkers.min.js">
+    <link rel="modulepreload" href="js/opening.min.js">
+    <link rel="modulepreload" href="js/homeward.min.js">
+    <link rel="modulepreload" href="js/follow.min.js">
+    <link rel="modulepreload" href="js/walkweather.min.js">
+    <link rel="modulepreload" href="js/strikes.min.js">
+    <link rel="modulepreload" href="js/tracks.min.js">
+    <link rel="modulepreload" href="js/stir.min.js">
+    <link rel="modulepreload" href="js/shapes.min.js">
+    <link rel="modulepreload" href="js/trip.min.js">
+    <link rel="modulepreload" href="js/feint.min.js">
+    <link rel="modulepreload" href="js/stutter.min.js">
+    <link rel="modulepreload" href="js/crossing.min.js">
+    <link rel="modulepreload" href="js/strangerview.min.js">
+    <link rel="modulepreload" href="js/bones.min.js">
+    <link rel="modulepreload" href="js/stride.min.js">
+    <link rel="modulepreload" href="js/shapeview.min.js">
+    <link rel="modulepreload" href="../shared/js/recorder-1.0.0.min.js">
+    <link rel="modulepreload" href="../shared/js/sharefile-1.0.0.min.js">
+    <link rel="modulepreload" href="../shared/js/share-1.0.0.min.js">
+    <link rel="modulepreload" href="js/trailcam.min.js">
+    <link rel="modulepreload" href="js/reel.min.js">
+    <link rel="modulepreload" href="../shared/js/cameo-1.0.0.min.js">
+    <link rel="modulepreload" href="js/voicebox.min.js">
+    <link rel="modulepreload" href="js/stranger.min.js">
+    <link rel="modulepreload" href="js/cries.min.js">
+    <link rel="modulepreload" href="js/cabinvoices.min.js">
+    <link rel="modulepreload" href="js/weather.min.js">
+    <link rel="modulepreload" href="js/comfort.min.js">
+    <!-- END generated modulepreload -->
+
+    <link rel="icon" type="image/svg+xml" href="favicon.svg?v=3">
+
+    <link rel="stylesheet" href="../shared/css/styles-1.0.0.min.css?v=8">
+    <link rel="stylesheet" href="css/experience.min.css?v=23">
+
+    <!-- When JS is off, the 3D scene can't run: swap in a static fallback layout.
+         A <noscript> <link> is CSP-safe (no inline styles). -->
+    <noscript>
+        <link rel="stylesheet" href="../shared/css/no-js-1.0.0.min.css">
+    </noscript>
+</head>
+
+<body>
+    <!-- Shown when JavaScript is disabled (and read by non-rendering crawlers). -->
+    <noscript>
+        <div class="noscript-fallback">
+            <h1>Five Lanterns</h1>
+            <p>This is a 3D game, and it needs JavaScript to run. You leave a
+                small log cabin in deep woods at night with a flashlight,
+                light five lanterns out in the fog, and find your way back.
+                Three things are out there, and each has its own rule. It is
+                meant to be frightening.</p>
+            <p>SceneXP is a home for 3D experiences that run right in your
+                browser, and there are plenty more to visit.</p>
+            <nav aria-label="Site sections">
+                <ul>
+                    <li><a href="/">Back to SceneXP</a></li>
+                    <li><a href="/contact.html">Contact the developer</a></li>
+                    <li><a href="/privacy.html">Privacy</a></li>
+                </ul>
+            </nav>
+        </div>
+    </noscript>
+
+    <div id="loading-screen">
+        <div class="loader-content">
+            <div class="loader-title">FIVE LANTERNS</div>
+            <div class="loader-bar" aria-hidden="true">
+                <div class="loader-progress" id="load-progress"></div>
+            </div>
+            <div class="loader-status" id="load-status" role="status" aria-live="polite">Loading…</div>
+        </div>
+    </div>
+
+    <!-- The live page's heading. Screen-reader only: the card carries the
+         visible title and is put away once the visitor begins,
+         so without this one a visitor navigating by heading would then find
+         nothing. -->
+    <h1 class="sr-only">Five Lanterns</h1>
+
+    <canvas id="game-canvas" role="img" aria-label="The open door of a small log cabin at night, with thick fog and bare trees outside"></canvas>
+
+    <!-- THE PICTURE GONE TO BLACK, when one of them has reached the visitor
+         (js/walkplay.js). Over the view and under the cards, and never in the
+         way of a touch. -->
+    <div id="veil" class="nm-veil" aria-hidden="true"></div>
+
+    <!-- WHAT IS WRITTEN OVER THE VIEW (js/hud.js). Hidden until the walk begins.
+
+         ITS ID IS ITS OWN, AND MUST STAY SO. It was `hud`, which the shared
+         stylesheet already owns: there `#hud` is a layer at no opacity at
+         all until the house chrome adds a class this page never adds, and
+         an id beats any class. So for four milestones everything in here
+         was on the page and invisible in a browser. A test now holds every
+         id on this page against that stylesheet (tests/lanterns-init). -->
+    <div id="night-hud" class="nm-hud hidden">
+        <button id="pause-btn" class="nm-round nm-pause" type="button" aria-label="Pause">
+            <span class="nm-bars" aria-hidden="true"></span>
+        </button>
+
+        <!-- The sound, off and on again, as M is (js/main.js toggleSound). A
+             toggle, so its name stays "Sound" and aria-pressed says which. -->
+        <button id="sound-btn" class="nm-round nm-sound" type="button" title="Sound off (M)" aria-label="Sound" aria-pressed="false">
+            <svg class="nm-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z"></path>
+                <path class="nm-sound-on" d="M15.5 9a4 4 0 0 1 0 6M18.2 6.6a7.4 7.4 0 0 1 0 10.8"></path>
+                <path class="nm-sound-off" d="M16 9.5l5 5M21 9.5l-5 5"></path>
+            </svg>
+        </button>
+
+        <!-- SOUND YOU CAN SEE: what was heard, in words. For the eye only. The
+             status line below says the same to a screen reader, more slowly. -->
+        <p id="caption" class="nm-caption hidden" aria-hidden="true"></p>
+
+        <!-- THE DIAL ON A LANTERN: how long to hold. A dark disc with a bright
+             arc that goes round once while it is being lit, and a word under it.
+             Drawn as SVG, and its arc is one plain attribute (how much of the
+             circle's own length is left undrawn, hud.js), so nothing here leans
+             on a newer CSS feature and nothing is an inline style. -->
+        <div id="feed-ring" class="nm-ring hidden" aria-hidden="true">
+            <svg class="nm-dial" viewBox="0 0 100 100" focusable="false">
+                <circle class="nm-dial-back" cx="50" cy="50" r="48"></circle>
+                <circle class="nm-dial-track" cx="50" cy="50" r="36"></circle>
+                <circle id="feed-arc" class="nm-dial-arc" cx="50" cy="50" r="36" stroke-dasharray="226.2" stroke-dashoffset="226.2"></circle>
+            </svg>
+            <span id="feed-label" class="nm-dial-label"></span>
+        </div>
+
+        <!-- FOR TWO THUMBS (js/thumbs.js, 2026-12-27), on touch screens only
+             (css/experience.css): the left stick walks, in the house's own ring,
+             and the slider on the right turns, left and right and nothing else. It
+             is Earth Defense's throttle on its side, with a look behind above it.
+             (Its arrows are drawn, since a phone makes a picture of the letter.) A
+             lantern needs no button: it lights when it is looked at. Both are for
+             a finger and nothing else, so they are not read out. -->
+        <div class="nm-thumbs">
+            <div id="joystick-zone" aria-hidden="true">
+                <div class="joystick-base-fixed"><div class="joystick-thumb-fixed"></div></div>
+            </div>
+            <div id="turn-zone" aria-hidden="true">
+                <div class="nm-turn">
+                    <div class="nm-turn-fill"></div>
+                    <div class="nm-turn-middle"></div>
+                    <svg class="nm-turn-way" viewBox="0 0 10 12" focusable="false"><path d="M9 1v10L1 6z"></path></svg>
+                    <svg class="nm-turn-way nm-turn-right" viewBox="0 0 10 12" focusable="false"><path d="M1 1v10l8-5z"></path></svg>
+                    <div class="nm-turn-knob"></div>
+                </div>
+            </div>
+            <button id="behind-btn" class="nm-round nm-behind" type="button" aria-label="Behind: turn to look behind you">Behind</button>
+        </div>
+    </div>
+
+    <!-- WHAT TO DO, in one line and a smaller one (js/hud.js). Empty and hidden
+         until there is something to say. -->
+    <p id="look-hint" class="nm-hint hidden" aria-hidden="true"></p>
+
+    <!-- THE SAME WORDS, for a screen reader, on a line that is always there. The
+         one above was both until 2026-12-28, and a line that is hidden until it
+         speaks is not heard. -->
+    <p id="hint-line" class="sr-only" role="status" aria-live="polite"></p>
+
+    <!-- EVERYTHING ELSE THAT HAPPENS, for a screen reader: what was lit, and
+         each sound's words, never more often than every few seconds. -->
+    <p id="status-line" class="sr-only" role="status" aria-live="polite"></p>
+
+    <!-- THE WALK'S OWN CARD, which is its first screen, its pause and its end, is
+         made by js/walkplay.js. The three below are opened from it and closed
+         back to it, by Done or by Escape. Each is a real dialog, hidden with
+         display:none (css/experience.css). -->
+
+    <!-- THE SETTINGS (PRD 10.3), kept in this browser for the next visit
+         (js/store.js).
+
+         THE BRIGHTNESS IS FIRST. While its slider is moved the card gets out of
+         the way (css/experience.css, `is-checking`), so what is judged is the
+         view behind it.
+
+         DONE STAYS IN VIEW however short the screen is: it is the foot of
+         the card, and the rest scrolls above it.
+
+         INVERT IS FOR THE MOUSE AND THE KEYS. A phone's view stays level, so
+         there it would do nothing, and it is not offered. -->
+    <div id="settings-card" class="nm-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <div class="nm-card nm-long">
+            <h2 id="settings-title" class="nm-title">Settings</h2>
+            <div class="nm-field nm-bright">
+                <label for="brightness" class="nm-label">Brightness</label>
+                <input id="brightness" class="nm-slider" type="range" min="0.5" max="2.2" step="0.05" value="1" aria-describedby="brightness-help">
+                <p id="brightness-help" class="nm-help">Raise this until you can just make out the trees against the sky.</p>
+            </div>
+            <div class="nm-field">
+                <label for="volume" class="nm-label">Sound volume <output id="volume-value" for="volume">100%</output></label>
+                <input id="volume" class="nm-slider" type="range" min="0" max="1" step="0.05" value="1">
+            </div>
+            <div class="nm-field">
+                <label for="look-speed" class="nm-label">Look speed</label>
+                <input id="look-speed" class="nm-slider" type="range" min="0.5" max="2" step="0.1" value="1">
+            </div>
+            <div class="nm-checks">
+                <label class="nm-check nm-for-keys"><input id="invert-look" type="checkbox"><span>Invert looking up and down</span></label>
+                <label class="nm-check"><input id="show-cues" type="checkbox" checked><span>Show sounds on screen</span></label>
+                <label class="nm-check"><input id="play-score" type="checkbox" checked><span>Play the tension music</span></label>
+            </div>
+            <div class="nm-foot">
+                <button id="settings-done-btn" class="nm-primary" type="button">Done</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- HOW TO PLAY. Nobody has to open it: each of the three is taught as it is
+         first met, and this is for somebody who wants to be told. THE RULES ARE
+         ONE SENTENCE EACH, and the same shape: it moves only while something is
+         so. The controls are a table to be glanced at: the keys, or the thumb's
+         own buttons on a touch screen (`is-touch`). -->
+    <div id="walk-help-card" class="nm-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="walk-help-title" aria-describedby="walk-help-words">
+        <div class="nm-card nm-long">
+            <h2 id="walk-help-title" class="nm-title">How to play</h2>
+            <p id="walk-help-words" class="nm-premise">Light all five lanterns, then get back to the cabin.</p>
+            <h3 class="nm-sub">Who is out there</h3>
+            <ul class="nm-how">
+                <li><strong>The woman with wet hair</strong> moves only in the dark. Keep your light on her and she cannot move. If you hear breathing, turn around.</li>
+                <li><strong>The one who smiles</strong> moves only in the light. Keep your flashlight off it, and walk around it.</li>
+                <li><strong>The man with no eyes</strong> moves only when you do. Stand still and it stops. Wait a moment longer, and it leaves, for a while.</li>
+            </ul>
+            <h3 class="nm-sub">The lanterns</h3>
+            <ul class="nm-how">
+                <li><strong>One at a time.</strong> A small light shows you the next one. Stand close, face it, and hold to light it.</li>
+                <li><strong>If one of them reaches you,</strong> you go on from the last lantern you lit.</li>
+                <li><strong>Listen.</strong> Stop walking now and then. Your own footsteps cover theirs.</li>
+                <li><strong>The way back.</strong> When your flashlight dies, run straight for the light in the cabin's doorway. Do not stop, and do not look back.</li>
+                <li><strong>Stay on this page.</strong> To leave it is to look away, and the woman with wet hair moves in the dark.</li>
+            </ul>
+            <h3 class="nm-sub">Controls</h3>
+            <dl class="nm-keys nm-for-keys">
+                <dt>Walk</dt>
+                <dd>W, A, S and D</dd>
+                <dt>Look</dt>
+                <dd>Move the mouse, or use the arrow keys</dd>
+                <dt>Light a lantern</dt>
+                <dd>Hold the left mouse button or Space</dd>
+                <dt>Look behind</dt>
+                <dd>B</dd>
+                <dt>Zoom</dt>
+                <dd>The plus and minus keys, or the mouse wheel</dd>
+                <dt>Sound</dt>
+                <dd>M turns it off or on</dd>
+                <dt>Pause</dt>
+                <dd>Escape</dd>
+            </dl>
+            <dl class="nm-keys nm-for-touch">
+                <dt>Walk</dt>
+                <dd>The left stick, any way you like. Push it gently to go slowly</dd>
+                <dt>Look</dt>
+                <dd>The right slider turns you left and right, and so does a finger dragged across the picture</dd>
+                <dt>Light a lantern</dt>
+                <dd>Stand close and look right at it until it is lit</dd>
+                <dt>Look behind</dt>
+                <dd>The Behind button</dd>
+                <dt>Zoom</dt>
+                <dd>Pinch with two fingers</dd>
+                <dt>Sound</dt>
+                <dd>The speaker button at the top</dd>
+                <dt>Pause</dt>
+                <dd>The button in the top corner</dd>
+            </dl>
+            <div class="nm-foot">
+                <button id="walk-help-done-btn" class="nm-primary" type="button">Done</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- WHAT THE TRAIL CAMERA SAW (js/walkshare.js, 2026-12-24): the visitor's
+         last seconds from outside, with their own avatar in them, played
+         here once and saved as it plays. Opened from the walk's own card.
+         Nothing on it is uploaded. -->
+    <div id="walk-share-card" class="nm-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="walk-share-title" aria-describedby="walk-share-status">
+        <div class="nm-card nm-reel">
+            <div id="walk-share-stage" class="nm-share-stage nm-reel-stage"></div>
+            <div>
+                <h2 id="walk-share-title" class="nm-title nm-result">What the trail camera saw</h2>
+                <p id="walk-share-status" class="nm-help" role="status" aria-live="polite"></p>
+                <div class="nm-actions nm-stack nm-share-actions">
+                    <button id="walk-share-video-btn" class="nm-primary" type="button" disabled>Saving the video</button>
+                    <button id="walk-share-picture-btn" class="nm-quiet hidden" type="button">Save the picture</button>
+                    <button id="walk-share-link-btn" class="nm-quiet" type="button">Share the link</button>
+                    <button id="walk-share-done-btn" class="nm-quiet" type="button">Done</button>
+                </div>
+                <p id="walk-share-avatar" class="nm-help hidden">Would you like to be the one in the picture? <a id="make-avatar-link" href="/avatar/">Make your own avatar</a>, and the camera will see you.</p>
+                <p class="nm-help">Made on this device. Nothing is uploaded.</p>
+            </div>
+        </div>
+    </div>
+
+    <script type="module" src="../lib/three/r186/three.min.js"></script>
+    <script type="module" src="js/main.min.js"></script>
+</body>
+
+</html>

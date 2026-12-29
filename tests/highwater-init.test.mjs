@@ -543,6 +543,9 @@ describe('the ending screen', () => {
 
     test('both buttons sit in one row that is allowed to wrap', () => {
         expect(page).toMatch(/<div id="player-ending"[\s\S]*?<div class="player-actions">/);
+        // And the closing line is read out with the one that has the focus.
+        expect(page).toMatch(/<p id="ending-line" class="ending-line">The sea has taken the beach\.<\/p>/);
+        expect(page).toMatch(/<button id="player-replay"[^>]*aria-describedby="ending-line"/);
     });
 
     /** EVERY BUTTON ON THIS SCREEN WEARS THE SAME PILL.
@@ -602,6 +605,8 @@ describe('a browser without WebGL 2', () => {
             expect(dom.el('player-begin').hidden).toBe(true);
             expect(dom.el('load-status').hidden).toBe(false);
             expect(dom.el('load-status').textContent).toMatch(/can't run the 3D view/);
+            // And said, on a line that is never hidden.
+            expect(dom.el('load-said').textContent).toBe(dom.el('load-status').textContent);
             await jest.advanceTimersByTimeAsync(3000);
             expect(dom.replaced).toEqual(['/']);
         } finally {

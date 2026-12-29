@@ -137,7 +137,7 @@
 
     <title>John Walker, The Auto Man | SceneXP</title>
 
-    <link rel="preload" href="../shared/css/styles-1.0.0.min.css?v=7" as="style">
+    <link rel="preload" href="../shared/css/styles-1.0.0.min.css?v=8" as="style">
     <link rel="modulepreload" href="../lib/three/r186/three.min.js">
     <!-- BEGIN generated modulepreload (npm run build): every module this page imports, fetched at once -->
     <link rel="modulepreload" href="js/main.min.js">
@@ -158,7 +158,7 @@
 
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
 
-    <link rel="stylesheet" href="../shared/css/styles-1.0.0.min.css?v=7">
+    <link rel="stylesheet" href="../shared/css/styles-1.0.0.min.css?v=8">
     <link rel="stylesheet" href="css/experience.min.css?v=1">
 
     <!-- When JS is off, the 3D scene can't run: swap in a static fallback layout.
@@ -402,17 +402,20 @@
          the thing to touch: the halos say WHERE without saying what happens,
          and this scene has nothing else left that answers a tap.
 
-         role="status" with aria-live="polite" so it is announced when it
-         arrives without stealing focus, which is what a prompt nobody asked
-         for has to do. Empty in the markup: main.js writes the sentence, and
-         an empty live region announces nothing.
+         THE SECOND LINE IS THE SAME WORDS, for a screen reader: role="status"
+         with aria-live="polite" so it is announced when it arrives without
+         stealing focus, which is what a prompt nobody asked for has to do.
+         The toast was both until 2026-12-28. It is hidden until it speaks,
+         and a line like that is one most screen readers miss. Both are empty
+         in the markup, and main.js writes the sentence.
 
          It asks a FEW times at a widening gap and then gives up, which is the
          garden's lesson written down: one shot missed the visitor who was
          still looking at the room when it arrived, and a sentence repeated
          verbatim reads as a stuck screen rather than as a hint, so the later
          ones are worded differently. -->
-    <div id="showroom-toast" class="showroom-toast" role="status" aria-live="polite"></div>
+    <div id="showroom-toast" class="showroom-toast" aria-hidden="true"></div>
+    <p id="showroom-said" class="sr-only" role="status" aria-live="polite"></p>
 
     <!-- WHAT THE PILL IS FOR, ABOVE THE PILL (D45). The handle is John's face
          and his name in a lacquer pill, which reads as a label rather than as

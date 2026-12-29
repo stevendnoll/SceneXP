@@ -153,11 +153,17 @@ body {
 
 /* Canvas: every touch here belongs to the scene (pan-1.0.0.js also
    cancels touchstart on it for the view-only experiences, since older
-   iOS ignores touch-action). */
+   iOS ignores touch-action).
+
+   100% AND NOT 100vh. On a phone 100vh is the height with the address bar
+   gone, and on a page that does not scroll it never goes. A scene that sizes
+   its renderer without touching the canvas's style (resolution-1.0.0.js) draws
+   for window.innerHeight, so its picture was stretched to the taller height,
+   with its middle too low (2026-12-27, tests/canvas-height.test.mjs). */
 #game-canvas {
     display: block;
     width: 100vw;
-    height: 100vh;
+    height: 100%;
     position: fixed;
     top: 0;
     left: 0;
