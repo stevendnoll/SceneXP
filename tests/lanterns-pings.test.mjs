@@ -343,6 +343,8 @@ describe('a visitor on the page, as the log sees it', () => {
         expect(took()).toEqual([['explore-site', { kind: 'pause' }]]);
         dom.el('make-avatar-link').click();
         expect(took()).toEqual([['make-avatar', {}]]);
+        within(card(), 'A').find((one) => one.id === 'walk-next-link').click();
+        expect(took()).toEqual([['explore-site', { kind: 'next' }]]);
         await boot();
         took();
         within(card(), 'A').find((one) => one.textContent === 'Back to SceneXP').click();
@@ -358,7 +360,7 @@ test('AND IT IS ALL ON THE PRIVACY PAGE, each thing that is sent', async () => {
     const [, said] = text.match(/<p>(Five Lanterns notes .*?)<\/p>/);
     for (const words of [
         'when its introduction begins, when the walk itself begins', 'on speakers, on headphones, or with the sound off', 'each lantern as you light it, and how long into the walk that was', 'whether you made it back', 'how long it lasted', 'how many lanterns were lit',
-        'which of the three reached you', 'go on, start over, pause, or come back to a walk you had left', 'turn the sound on or off', 'open the trail camera', 'its video, its picture or the link', 'a link back to SceneXP, or to make an avatar', 'nothing about where you walked or looked, or about what your avatar looks like'
+        'which of the three reached you', 'go on, start over, pause, or come back to a walk you had left', 'turn the sound on or off', 'open the trail camera', 'its video, its picture or the link', 'a link back to SceneXP, on to another experience, or to make an avatar', 'nothing about where you walked or looked, or about what your avatar looks like'
     ]) expect(said).toContain(words);
     // And what it says there does not go against what is said of the settings.
     expect(text).not.toMatch(/How you chose to listen is never kept/);

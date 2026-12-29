@@ -505,6 +505,13 @@
     padding: 0.5rem 0.7rem;
 }
 
+/* Another game, for whoever made it back: the shared card (.promo-card), with
+   the focus ring that everything else on these cards has. */
+.nm-next .promo-card:focus-visible {
+    outline: 3px solid var(--ui-title);
+    outline-offset: 3px;
+}
+
 /* ---- The first screen of the walk, and its name -----------------------------------
    IT IS THE DARK, WITH A FLASHLIGHT TO TURN ON (Steve, 2026-12-25: a visitor
    from social media has "a minimal attention span"). No box and no picture:

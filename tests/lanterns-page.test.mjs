@@ -10,8 +10,8 @@
  * page itself, the half nobody looks at in a browser.
  *
  * The walk on this page, from the first press to the last, is
- * tests/lanterns-init. The scene is unlisted (tests/directory.test.mjs
- * UNRELEASED), and this suite holds the page's own half of that bargain.
+ * tests/lanterns-init. That it is listed everywhere a released scene is, is
+ * tests/directory, and this suite holds what the page says of itself.
  */
 import { jest } from '@jest/globals';
 import { readFile } from 'node:fs/promises';
@@ -616,9 +616,12 @@ describe('the page', () => {
         return html.slice(from, Math.min(...['<!--', '<script'].map((end) => html.indexOf(end, from)).filter((i) => i > 0)));
     };
 
-    test('it is unlisted: out of search, and saying why where only a builder reads it', () => {
-        expect(html).toMatch(/<meta name="robots" content="noindex, nofollow">/);
-        expect(html).toContain('STILL BEING BUILT');
+    test('it is released: open to search, a game with a date, and nothing left over from the building of it', () => {
+        expect(html).not.toMatch(/name="robots"|noindex|STILL BEING BUILT|STILL TO COME/);
+        const game = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
+            .map((m) => JSON.parse(m[1])).find((item) => item.url === BASE);
+        expect(game).toMatchObject({ '@type': 'VideoGame', name: 'Five Lanterns', image: `${BASE}assets/og-lanterns.jpg?v=1` });
+        expect(game.datePublished).toMatch(/^\d{4}-\d{2}-\d{2}$/);
         // NOTHING A VISITOR OR A CRAWLER READS SAYS THE SCENE IS UNFINISHED
         // (Steve, 2026-12-20: "an unfinished scene will never get released
         // to the public"). (Words on a page break across lines, so the lines

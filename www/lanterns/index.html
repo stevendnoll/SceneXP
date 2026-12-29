@@ -15,13 +15,6 @@
         content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
     <meta name="referrer" content="strict-origin-when-cross-origin">
 
-    <!-- STILL BEING BUILT (specs/nightmare, TASKS N0, 2026-12-12). Kept in
-         the repository but out of the directory, the sitemap, llms.txt and
-         search until its release (TASKS N11), which is a social card, a
-         directory card, and taking this tag off (see tests/directory).
-         It was The Tree Line, in www/nightmare, until 2026-12-27. -->
-    <meta name="robots" content="noindex, nofollow">
-
     <meta name="description" content="Leave the cabin with a flashlight, light five lanterns out in the fog, and get back past the three who are out there. A 3D horror game in your browser.">
     <meta name="theme-color" content="#05070c">
     <meta name="author" content="Steve Noll">
@@ -39,40 +32,55 @@
     <meta property="og:site_name" content="SceneXP">
     <meta property="og:url" content="https://www.scenexp.com/lanterns/">
     <meta property="og:locale" content="en_US">
-    <!-- THE SOCIAL CARD IS STILL TO COME. og-lanterns.jpg will be Steve's
-         capture (1200 by 630, sRGB baked in, see CONTRIBUTING), most likely
-         a lit lantern with one of the three beside it, since a dark frame is
-         a black rectangle in a feed. THE TWO ALT TEXTS BELOW ARE THAT PICTURE
-         ASKED FOR, NOT SEEN: they are put right against it when it is here.
-         Exactly one og:image, as on every page, since Apple's link preview
-         draws every one it finds. -->
+    <!-- THE CARD IS A FRAME OF THE WALK (Steve's capture, 2026-12-28, 1200 by
+         630 with sRGB baked in, see CONTRIBUTING): one of the three, and a lit
+         lantern in the fog past her. It carries no title of its own, so
+         og:title and og:description do that work. Exactly one og:image, and
+         the JPEG, as on every page: Apple's link preview draws every one it
+         finds, and LinkedIn draws no WebP. The WebP is the home page's. -->
     <meta property="og:image" content="https://www.scenexp.com/lanterns/assets/og-lanterns.jpg?v=1">
     <meta property="og:image:type" content="image/jpeg">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
-    <meta property="og:image:alt" content="Thick fog in the woods at night. One small lantern glows through it, with the black shape of a person standing in front of the light.">
+    <meta property="og:image:alt" content="Foggy woods at night in the rain. A barefoot woman in a long gray dress stands beside a dark tree trunk, long wet hair hanging over her face. Behind her, a small lantern hangs from a post in a glow of warm light.">
 
     <!-- Twitter / X -->
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Five Lanterns">
     <meta name="twitter:description" content="Leave the cabin. Light five lanterns out in the fog. Three things are out there, and each has its own rule.">
     <meta name="twitter:image" content="https://www.scenexp.com/lanterns/assets/og-lanterns.jpg?v=1">
-    <meta name="twitter:image:alt" content="Thick fog in the woods at night. One small lantern glows through it, with the black shape of a person standing in front of the light.">
+    <meta name="twitter:image:alt" content="Foggy woods at night in the rain. A barefoot woman in a long gray dress stands beside a dark tree trunk, long wet hair hanging over her face. Behind her, a small lantern hangs from a post in a glow of warm light.">
 
     <!-- Structured data: site identity for search engines.
          JSON-LD is a data block (not executed), so it is allowed under the CSP. -->
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
-      "@type": "WebPage",
-      "@id": "https://www.scenexp.com/lanterns/#webpage",
+      "@type": "VideoGame",
+      "@id": "https://www.scenexp.com/lanterns/#game",
       "url": "https://www.scenexp.com/lanterns/",
       "name": "Five Lanterns",
       "description": "A 3D horror game in the browser. The visitor leaves a log cabin with a flashlight, lights five lanterns out in the foggy woods, and runs back to its door. Three figures are out there, and each has its own rule.",
+      "genre": ["Horror", "Survival"],
+      "gamePlatform": "Web browser",
+      "applicationCategory": "Game",
+      "operatingSystem": "Any",
+      "datePublished": "2026-12-28",
       "inLanguage": "en-US",
       "isPartOf": {
         "@type": "WebSite",
         "@id": "https://www.scenexp.com/#website"
+      },
+      "isAccessibleForFree": true,
+      "playMode": "SinglePlayer",
+      "image": "https://www.scenexp.com/lanterns/assets/og-lanterns.jpg?v=1",
+      "author": {
+        "@type": "Person",
+        "name": "Steve Noll"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "Continuum Commerce LLC"
       }
     }
     </script>
@@ -102,7 +110,7 @@
     <title>Five Lanterns | SceneXP</title>
 
     <link rel="preload" href="../shared/css/styles-1.0.0.min.css?v=8" as="style">
-    <link rel="preload" href="css/experience.min.css?v=22" as="style">
+    <link rel="preload" href="css/experience.min.css?v=23" as="style">
     <link rel="modulepreload" href="../lib/three/r186/three.min.js">
     <!-- BEGIN generated modulepreload (npm run build): every module this page imports, fetched at once -->
     <link rel="modulepreload" href="js/main.min.js">
@@ -148,6 +156,7 @@
     <link rel="modulepreload" href="js/fingers.min.js">
     <link rel="modulepreload" href="js/footfall.min.js">
     <link rel="modulepreload" href="js/weathervoices.min.js">
+    <link rel="modulepreload" href="../shared/js/promo-1.0.0.min.js">
     <link rel="modulepreload" href="js/walkfigures.min.js">
     <link rel="modulepreload" href="../shared/js/lightning-1.0.0.min.js">
     <link rel="modulepreload" href="js/walkground.min.js">
@@ -185,7 +194,7 @@
     <link rel="icon" type="image/svg+xml" href="favicon.svg?v=3">
 
     <link rel="stylesheet" href="../shared/css/styles-1.0.0.min.css?v=8">
-    <link rel="stylesheet" href="css/experience.min.css?v=22">
+    <link rel="stylesheet" href="css/experience.min.css?v=23">
 
     <!-- When JS is off, the 3D scene can't run: swap in a static fallback layout.
          A <noscript> <link> is CSP-safe (no inline styles). -->

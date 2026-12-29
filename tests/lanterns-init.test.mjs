@@ -144,11 +144,17 @@ describe('main.js, booted without a browser', () => {
     /** What can be pressed on the walk's card, as it is. */
     const offered = (card) => within(card, 'BUTTON').filter((b) => !b.classList.contains('hidden') && !(b.parentNode && b.parentNode.hidden)).map((b) => b.textContent);
     const slate = () => dom.documentStub.body.children.find((node) => node.id === 'walk-slate');
+    /** The game offered on the walk's card, and whether it is shown. */
+    const onwardOn = (card) => {
+        const link = within(card, 'A').find((one) => one.id === 'walk-next-link');
+        return { shown: !link.parentNode.hidden && link.parentNode.style.display !== 'none', goes: link.href };
+    };
 
     test('THE FIRST SCREEN IS ONE LINE AND ONE BUTTON, and what the button does is her (2026-12-25): the name of it comes after, and then they are on their way', async () => {
         const { card, press, walk } = await bootWalk({ search: '?seed=2&trip=first' });
         expect(card.classList.contains('is-opening')).toBe(true);
         expect(offered(card)).toEqual([BEGIN, 'Begin without sound', 'How to play', 'Settings']);
+        expect(onwardOn(card).shown).toBe(false);
         // Its name is read out, and not shown yet.
         expect(within(card, 'H2')[0].textContent).toBe('Five Lanterns');
         expect(within(card, 'H2')[0].classList.contains('sr-only')).toBe(true);
@@ -585,6 +591,10 @@ describe('main.js, booted without a browser', () => {
         expect(card.classList.contains('hidden')).toBe(false);
         expect(wordsIn(card)).toContain('You made it back');
         expect(wordsIn(card)).toContain('Two of them stopped at the door. The third was already inside.');
+        // SOMEWHERE TO GO NEXT, by name, under what there is to do here (Steve,
+        // 2026-12-28: Ember Titans).
+        expect(onwardOn(card)).toEqual({ shown: true, goes: '/titan/' });
+        expect(wordsIn(card)).toMatch(/Walk it again[\s\S]*Next on SceneXP\nEmber Titans\n[\s\S]*Back to SceneXP/);
         // AND THAT IS FOR THEM TO KNOW (Steve, 2026-12-26: "the share video spoils
         // the last jump scare at the end"). What they send ends as the door shuts.
         press('See what the trail camera saw');
@@ -620,6 +630,7 @@ describe('main.js, booted without a browser', () => {
         press(BEGIN);
         runHome(walk, ({ last }) => { if (last === 'run') key('keyup', 'KeyW'); });
         expect(walk()).toMatchObject({ walk: 'caught', last: 'run' });
+        expect(onwardOn(card).shown).toBe(false);
         tick(80, 1 / 20);
         expect(wordsIn(card)).toContain('They caught up with you');
         expect(wordsIn(card)).toContain('Do not stop, and do not look back.');
@@ -976,7 +987,9 @@ describe('main.js, booted without a browser', () => {
     test('HOW TO PLAY, THE SETTINGS AND THE WAY HOME are on its card, before it begins and while it is stopped, and each goes back to it', async () => {
         const { card, press, walk } = await bootWalk();
         const hidden = (id) => dom.el(id).classList.contains('hidden');
-        const [home] = within(card, 'A');
+        // (The one link there is to see. The other is for whoever made it back.)
+        const [home, ...rest] = within(card, 'A').filter((one) => !one.parentNode.hidden);
+        expect(rest).toHaveLength(0);
         expect(home.textContent).toBe('Back to SceneXP');
         expect(home.getAttribute('href')).toBe(CONFIG.site.home.path);
         const both = () => {

@@ -88,10 +88,10 @@ const WITHHELD_CARDS = ['www/interstate/index.html', 'www/seedtoseed/index.html'
 // Ember Titans (2026-11-23, T0 gray-box, then a working title) waited for
 // its card until the titans, the world and the look were approved, and left
 // with its release on 2026-11-29.
-// Five Lanterns (www/lanterns, 2026-12-12, N0) waits for
-// its card until the look is approved and the night can be played, and
-// leaves with its release.
-const PENDING_CARDS = ['www/lanterns/index.html', 'www/starfall/index.html'];
+// Five Lanterns (www/lanterns, 2026-12-12, N0) waited for its card until the
+// look was approved and the night could be played, and left with its release
+// on 2026-12-28.
+const PENDING_CARDS = ['www/starfall/index.html'];
 
 /** Pages reached only through a link somebody shares, never by browsing.
  *  They carry full preview tags, so the link looks right in a message, and

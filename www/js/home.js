@@ -1,7 +1,7 @@
 // © 2026 Continuum Commerce LLC. MIT licensed.
 /**
  * home.js - The directory page's two touches of motion: the spotlight's
- * slideshow, and a "New" badge on worlds released in the last month.
+ * slideshow, and a "New" badge on worlds released in the last 45 days.
  *
  * THE SPOTLIGHT (#spotlight in index.html) shows the three newest worlds one
  * at a time. The markup already shows the first one, and the stylesheet hides
@@ -28,7 +28,9 @@
  * It boots itself only where there is a document.
  */
 
-export const NEW_FOR_DAYS = 30;
+/** 30 until 2026-12-28, when Ember Titans was about to lose its badge at the
+ *  very moment Five Lanterns arrived beside it, and Steve asked to keep it. */
+export const NEW_FOR_DAYS = 45;
 export const SLIDE_SECONDS = 7;
 
 /** Whether a world released on `iso` (YYYY-MM-DD) is still new on `now`,

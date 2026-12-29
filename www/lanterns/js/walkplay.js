@@ -60,6 +60,7 @@ import { stepOf, gaitOf, RUNS } from './footfall.min.js';
 import { overRain } from './weathervoices.min.js';
 import { createEyes, stepEyes } from './fog.min.js';
 import { inCabin } from './cabin.min.js';
+import { createPromoCard } from '../../shared/js/promo-1.0.0.min.js';
 
 export { walkRules };
 
@@ -259,6 +260,16 @@ function createCard(doc, { signal, side, home }) {
     option.appendChild(row);
     option.appendChild(make('p', 'nm-help', 'Headphones are best here. You will want to know what is behind you.'));
     options.appendChild(option);
+    // SOMEWHERE TO GO NEXT, for whoever made it back: one game by name, the card
+    // every game here ends on (shared/js/promo-1.0.0.js, which says why a name
+    // beats a directory, and which one). Not when they are caught, where what
+    // to do next is to try again. Its picture loads when it is first seen.
+    const next = make('div', 'nm-next');
+    const onward = createPromoCard('lanterns', { doc });
+    if (onward) {
+        onward.id = 'walk-next-link';
+        next.appendChild(onward);
+    }
     // THE THREE QUIET WAYS OUT: how to play, the settings, and home.
     const more = make('div', 'nm-more');
     const sides = Object.fromEntries([['help', 'How to play'], ['settings', 'Settings']].map(([name, words]) => {
@@ -271,16 +282,17 @@ function createCard(doc, { signal, side, home }) {
     const out = make('a', 'nm-link', 'Back to SceneXP');
     out.setAttribute('href', home);
     more.appendChild(out);
-    for (const node of [eyebrow, title, premise, actions, options, more]) box.appendChild(node);
+    for (const node of [eyebrow, title, premise, actions, options, next, more]) box.appendChild(node);
     card.appendChild(box);
     doc.body.appendChild(card);
     return {
-        node: card, first, other, watch, out, sound: () => chosen,
+        node: card, first, other, watch, out, onward, sound: () => chosen,
         /** `look` is `opening` or `away` for the two that are hardly a card.
          *  `watch` is what the button to the trail camera says, if there is
          *  one, and `lead` is whether that is the thing to do next. `sound`
-         *  is how they are listening, on the one card it is chosen from. */
-        open(words, { look = '', premise: said = null, watch: seen = '', lead = false, sound = null } = {}) {
+         *  is how they are listening, on the one card it is chosen from, and
+         *  `done` is whether that was all of it, and another game is offered. */
+        open(words, { look = '', premise: said = null, watch: seen = '', lead = false, sound = null, done = false } = {}) {
             card.classList.toggle('is-opening', look === 'opening');
             card.classList.toggle('is-away', look === 'away');
             title.classList.toggle('sr-only', look === 'opening');
@@ -304,7 +316,7 @@ function createCard(doc, { signal, side, home }) {
                 button.classList.toggle('nm-primary', filled);
                 button.classList.toggle('nm-quiet', !filled);
             }
-            for (const [node, on] of [[options, Boolean(sound)], [more, look !== 'away']]) {
+            for (const [node, on] of [[options, Boolean(sound)], [next, done], [more, look !== 'away']]) {
                 // (Not a class: only some of these have a rule for one.)
                 node.hidden = !on;
                 node.style.display = on ? '' : 'none';
@@ -892,6 +904,7 @@ export function installWalk({
         else if (phase === 'paused' || phase === 'over') begin(walk.opening ? 'begin-run' : 'restart');
     });
     on(card.out, () => pings.pingFinal('explore-site', { kind: { card: 'start', paused: 'pause' }[phase] || 'end' }));
+    if (card.onward) on(card.onward, () => pings.pingFinal('explore-site', { kind: 'next' }));
 
     function toggleSound() {
         audio.setMode(audio.isOn() ? 'none' : (mode === 'none' ? 'speakers' : mode));
@@ -1059,7 +1072,7 @@ export function installWalk({
         look.reset();
         freeMouse();
         if (walk.phase === 'home') {
-            card.open(WORDS.home, { premise: WORDS.homeIn(timeWords(spent), tries), watch: WORDS.watch.home, lead: true });
+            card.open(WORDS.home, { premise: WORDS.homeIn(timeWords(spent), tries), watch: WORDS.watch.home, lead: true, done: true });
             return;
         }
         // (Their rule has just been told them.)

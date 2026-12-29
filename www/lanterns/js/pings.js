@@ -34,7 +34,8 @@
  *   clip-share, image-share
  *                  kind the same, outcome shared, cancelled or saved
  *   share          kind how the link went, outcome what the camera shows
- *   explore-site   kind the card it was pressed on (start, pause, end)
+ *   explore-site   kind the card it was pressed on (start, pause, end), or next
+ *                  for the game offered to whoever made it back
  *   make-avatar
  *   session-end    seconds, outcome runs=2&won=1
  *

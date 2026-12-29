@@ -3435,72 +3435,78 @@ html [lang="en"]
               {
                 "@type": "ListItem",
                 "position": 1,
+                "url": "https://www.scenexp.com/lanterns/",
+                "name": "Five Lanterns"
+              },
+              {
+                "@type": "ListItem",
+                "position": 2,
                 "url": "https://www.scenexp.com/titan/",
                 "name": "Ember Titans"
               },
               {
                 "@type": "ListItem",
-                "position": 2,
+                "position": 3,
                 "url": "https://www.scenexp.com/meme/",
                 "name": "Meme Studio"
               },
               {
                 "@type": "ListItem",
-                "position": 3,
+                "position": 4,
                 "url": "https://www.scenexp.com/derby/",
                 "name": "Derby Day"
               },
               {
                 "@type": "ListItem",
-                "position": 4,
+                "position": 5,
                 "url": "https://www.scenexp.com/leaves/",
                 "name": "Leaf Blower"
               },
               {
                 "@type": "ListItem",
-                "position": 5,
+                "position": 6,
                 "url": "https://www.scenexp.com/office/",
                 "name": "Corner Office"
               },
               {
                 "@type": "ListItem",
-                "position": 6,
+                "position": 7,
                 "url": "https://www.scenexp.com/tornado/",
                 "name": "Tornado Alley"
               },
               {
                 "@type": "ListItem",
-                "position": 7,
+                "position": 8,
                 "url": "https://www.scenexp.com/xo/",
                 "name": "X's and O's"
               },
               {
                 "@type": "ListItem",
-                "position": 8,
+                "position": 9,
                 "url": "https://www.scenexp.com/garden/",
                 "name": "Fractal Garden"
               },
               {
                 "@type": "ListItem",
-                "position": 9,
+                "position": 10,
                 "url": "https://www.scenexp.com/highwater/",
                 "name": "High Water"
               },
               {
                 "@type": "ListItem",
-                "position": 10,
+                "position": 11,
                 "url": "https://www.scenexp.com/earthdefense/",
                 "name": "Earth Defense"
               },
               {
                 "@type": "ListItem",
-                "position": 11,
+                "position": 12,
                 "url": "https://www.scenexp.com/mandelbrot/",
                 "name": "The Mandelbrot Set"
               },
               {
                 "@type": "ListItem",
-                "position": 12,
+                "position": 13,
                 "url": "https://www.scenexp.com/steve/",
                 "name": "Steve's Home Office"
               }
@@ -3592,7 +3598,7 @@ html [lang="en"]
     link [href="/shared/css/avatar-1.0.0.min.css" rel="stylesheet"]
     script [src="/js/theme.min.js?v=1"]
     script [defer src="/js/nav.min.js?v=1"]
-    script [src="/js/home.min.js?v=2" type="module"]
+    script [src="/js/home.min.js?v=3" type="module"]
     link [href="/shared/js/avatar-1.0.0.min.js" rel="modulepreload"]
     script [src="/js/avatar-chip.min.js" type="module"]
   body
@@ -3649,10 +3655,27 @@ html [lang="en"]
             h2#spotlight-heading
               "Featured"
             ul.spotlight-slides
-              li.spotlight-slide.is-active [aria-label="1 of 4" aria-roledescription="slide" data-slug="titan"]
+              li.spotlight-slide.is-active [aria-label="1 of 4" aria-roledescription="slide" data-slug="lanterns"]
+                a [href="/lanterns/"]
+                  div.spotlight-media
+                    img [alt="Foggy woods at night in the rain. A barefoot woman in a long gray dress stands beside a dark tree trunk, long wet hair hanging over her face. Behind her, a small lantern hangs from a post in a glow of warm light." decoding="async" fetchpriority="high" height="630" loading="eager" src="/lanterns/assets/og-lanterns.webp?v=1" width="1200"]
+                  div.spotlight-body
+                    p.spotlight-date
+                      "Released"
+                      time [datetime="2026-12-28"]
+                        "December 28, 2026"
+                    p.experience-eyebrow
+                      "A horror game in the foggy woods"
+                    h3
+                      "Five Lanterns"
+                    p.spotlight-text
+                      "Leave the cabin with a flashlight, light five lanterns out in the fog, and get back. Three figures are out there, and each has its own rule."
+                    span.experience-cta
+                      "Turn on your flashlight →"
+              li.spotlight-slide [aria-label="2 of 4" aria-roledescription="slide" data-slug="titan"]
                 a [href="/titan/"]
                   div.spotlight-media
-                    img [alt="The view over a heavy gun at the end of a runway. A titan of dark stone as tall as a skyscraper stands on the airfield with the gun's sight on the glowing seam in its chest. Behind it a ruined city smokes under a hazy sun, a helicopter passes a giant Ferris wheel, and soldiers in the trench below fire their rifles." decoding="async" fetchpriority="high" height="630" loading="eager" src="/titan/assets/og-titan.webp?v=1" width="1200"]
+                    img [alt="The view over a heavy gun at the end of a runway. A titan of dark stone as tall as a skyscraper stands on the airfield with the gun's sight on the glowing seam in its chest. Behind it a ruined city smokes under a hazy sun, a helicopter passes a giant Ferris wheel, and soldiers in the trench below fire their rifles." decoding="async" height="630" loading="lazy" src="/titan/assets/og-titan.webp?v=1" width="1200"]
                   div.spotlight-body
                     p.spotlight-date
                       "Released"
@@ -3666,41 +3689,7 @@ html [lang="en"]
                       "Titans as tall as skyscrapers are coming down the runway. Man the gun, aim for their glowing seams, and cover the last transports out."
                     span.experience-cta
                       "Take your post →"
-              li.spotlight-slide [aria-label="2 of 4" aria-roledescription="slide" data-slug="derby"]
-                a [href="/derby/"]
-                  div.spotlight-media
-                    img [alt="Four wooden derby cars in blue, yellow, green and orange crossing a checkered finish line side by side, seen from above in a photo finish." decoding="async" height="630" loading="lazy" src="/derby/assets/og-derby.webp?v=1" width="1200"]
-                  div.spotlight-body
-                    p.spotlight-date
-                      "Released"
-                      time [datetime="2026-10-20"]
-                        "October 20, 2026"
-                    p.experience-eyebrow
-                      "A wooden derby car race"
-                    h3
-                      "Derby Day"
-                    p.spotlight-text
-                      "Carve a wooden derby car, tune its axles and race it down a four-lane track. Then send it to a friend and see whose car is faster."
-                    span.experience-cta
-                      "Build your car →"
-              li.spotlight-slide [aria-label="3 of 4" aria-roledescription="slide" data-slug="leaves"]
-                a [href="/leaves/"]
-                  div.spotlight-media
-                    img [alt="A person with a leaf blower stands on the front walk of a white board and batten house, beside a porch with pumpkins and an orange wreath on the door, while a long pile of red, orange and gold leaves sweeps across the lawn onto a blue tarp by the hedge, and the afternoon sun throws leafy tree shadows across the grass and the siding." decoding="async" height="630" loading="lazy" src="/leaves/assets/og-leaves.webp?v=1" width="1200"]
-                  div.spotlight-body
-                    p.spotlight-date
-                      "Released"
-                      time [datetime="2026-10-09"]
-                        "October 9, 2026"
-                    p.experience-eyebrow
-                      "A leaf blower game in an autumn front yard"
-                    h3
-                      "Leaf Blower"
-                    p.spotlight-text
-                      "Twelve thousand autumn leaves and a leaf blower. Blow them onto the tarp before the clock runs out, then take a running dive into the pile."
-                    span.experience-cta
-                      "Grab the leaf blower →"
-              li.spotlight-slide [aria-label="4 of 4" aria-roledescription="slide" data-slug="xo"]
+              li.spotlight-slide [aria-label="3 of 4" aria-roledescription="slide" data-slug="xo"]
                 a [href="/xo/"]
                   div.spotlight-media
                     img [alt="A 3D football field seen from high behind the offense in the middle of a play. Orange players with a white X on their jerseys run routes against blue defenders marked O, with lettered rings A to D under the receivers and Q under the quarterback. The 5, 15, 30 and 50 point lines are painted across the green turf, and fans in orange and blue fill the stands on both sides." decoding="async" height="630" loading="lazy" src="/xo/assets/og-xo.webp?v=1" width="1200"]
@@ -3717,10 +3706,43 @@ html [lang="en"]
                       "You are on offense for all ten plays. Pick a play, snap the ball, then throw to an open receiver or keep it and run. 500 is a perfect game."
                     span.experience-cta
                       "Call the first play →"
+              li.spotlight-slide [aria-label="4 of 4" aria-roledescription="slide" data-slug="earthdefense"]
+                a [href="/earthdefense/"]
+                  div.spotlight-media
+                    img [alt="A ship's-eye view in low Earth orbit: Earth's blue and white limb curves across the bottom of the frame, Mars sits ahead as a small ruddy disc with the targeting reticle just below it, and orange diamonds mark the incoming Martian raiders across a deep starfield." decoding="async" height="630" loading="lazy" src="/earthdefense/assets/og-earthdefense.webp?v=2" width="1200"]
+                  div.spotlight-body
+                    p.spotlight-date
+                      "Released"
+                      time [datetime="2026-08-05"]
+                        "August 5, 2026"
+                    p.experience-eyebrow
+                      "Built for the joy of flying through space"
+                    h3
+                      "Earth Defense"
+                    p.spotlight-text
+                      "Twelve Martian raiders are closing on Earth, and yours is the only ship in orbit. Line one up in the middle of your view and your guns do the rest."
+                    span.experience-cta
+                      "Take the helm →"
           section.experience-group [aria-labelledby="worlds-and-games" data-category="worlds"]
             h2#worlds-and-games
               "Worlds and games"
             ul.experience-grid
+              li.experience-card [data-slug="lanterns"]
+                a [href="/lanterns/"]
+                  img [alt="Foggy woods at night in the rain. A barefoot woman in a long gray dress stands beside a dark tree trunk, long wet hair hanging over her face. Behind her, a small lantern hangs from a post in a glow of warm light." decoding="async" height="630" loading="lazy" src="/lanterns/assets/og-lanterns.webp?v=1" width="1200"]
+                  div.experience-card-body
+                    p.experience-eyebrow
+                      "A horror game in the foggy woods"
+                    h3
+                      "Five Lanterns"
+                    p
+                      "Leave the cabin with a flashlight, light five lanterns out in the fog, and find your way back. Three figures are out there. One moves only in the dark, one only in the light, and one only when you do. No two walks are the same. It is meant to frighten, with sudden loud sounds, flickering light and lightning."
+                    p.experience-date
+                      "Released"
+                      time [datetime="2026-12-28"]
+                        "December 28, 2026"
+                    span.experience-cta
+                      "Turn on your flashlight →"
               li.experience-card [data-slug="titan"]
                 a [href="/titan/"]
                   img [alt="The view over a heavy gun at the end of a runway. A titan of dark stone as tall as a skyscraper stands on the airfield with the gun's sight on the glowing seam in its chest. Behind it a ruined city smokes under a hazy sun, a helicopter passes a giant Ferris wheel, and soldiers in the trench below fire their rifles." decoding="async" height="630" loading="lazy" src="/titan/assets/og-titan.webp?v=1" width="1200"]
@@ -4758,7 +4780,6 @@ html [lang="en"]
     meta [content="width=device-width, initial-scale=1.0, viewport-fit=cover" name="viewport"]
     meta [content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'" http-equiv="Content-Security-Policy"]
     meta [content="strict-origin-when-cross-origin" name="referrer"]
-    meta [content="noindex, nofollow" name="robots"]
     meta [content="Leave the cabin with a flashlight, light five lanterns out in the fog, and get back past the three who are out there. A 3D horror game in your browser." name="description"]
     meta [content="#05070c" name="theme-color"]
     meta [content="Steve Noll" name="author"]
@@ -4773,24 +4794,43 @@ html [lang="en"]
     meta [content="image/jpeg" property="og:image:type"]
     meta [content="1200" property="og:image:width"]
     meta [content="630" property="og:image:height"]
-    meta [content="Thick fog in the woods at night. One small lantern glows through it, with the black shape of a person standing in front of the light." property="og:image:alt"]
+    meta [content="Foggy woods at night in the rain. A barefoot woman in a long gray dress stands beside a dark tree trunk, long wet hair hanging over her face. Behind her, a small lantern hangs from a post in a glow of warm light." property="og:image:alt"]
     meta [content="summary_large_image" name="twitter:card"]
     meta [content="Five Lanterns" name="twitter:title"]
     meta [content="Leave the cabin. Light five lanterns out in the fog. Three things are out there, and each has its own rule." name="twitter:description"]
     meta [content="https://www.scenexp.com/lanterns/assets/og-lanterns.jpg?v=1" name="twitter:image"]
-    meta [content="Thick fog in the woods at night. One small lantern glows through it, with the black shape of a person standing in front of the light." name="twitter:image:alt"]
+    meta [content="Foggy woods at night in the rain. A barefoot woman in a long gray dress stands beside a dark tree trunk, long wet hair hanging over her face. Behind her, a small lantern hangs from a post in a glow of warm light." name="twitter:image:alt"]
     script [type="application/ld+json"]
       {
         "@context": "https://schema.org",
-        "@type": "WebPage",
-        "@id": "https://www.scenexp.com/lanterns/#webpage",
+        "@type": "VideoGame",
+        "@id": "https://www.scenexp.com/lanterns/#game",
         "url": "https://www.scenexp.com/lanterns/",
         "name": "Five Lanterns",
         "description": "A 3D horror game in the browser. The visitor leaves a log cabin with a flashlight, lights five lanterns out in the foggy woods, and runs back to its door. Three figures are out there, and each has its own rule.",
+        "genre": [
+          "Horror",
+          "Survival"
+        ],
+        "gamePlatform": "Web browser",
+        "applicationCategory": "Game",
+        "operatingSystem": "Any",
+        "datePublished": "2026-12-28",
         "inLanguage": "en-US",
         "isPartOf": {
           "@type": "WebSite",
           "@id": "https://www.scenexp.com/#website"
+        },
+        "isAccessibleForFree": true,
+        "playMode": "SinglePlayer",
+        "image": "https://www.scenexp.com/lanterns/assets/og-lanterns.jpg?v=1",
+        "author": {
+          "@type": "Person",
+          "name": "Steve Noll"
+        },
+        "publisher": {
+          "@type": "Organization",
+          "name": "Continuum Commerce LLC"
         }
       }
     script [type="application/ld+json"]
@@ -4815,7 +4855,7 @@ html [lang="en"]
     title
       "Five Lanterns | SceneXP"
     link [as="style" href="../shared/css/styles-1.0.0.min.css?v=8" rel="preload"]
-    link [as="style" href="css/experience.min.css?v=22" rel="preload"]
+    link [as="style" href="css/experience.min.css?v=23" rel="preload"]
     link [href="../lib/three/r186/three.min.js" rel="modulepreload"]
     link [href="js/main.min.js" rel="modulepreload"]
     link [href="js/config.min.js" rel="modulepreload"]
@@ -4860,6 +4900,7 @@ html [lang="en"]
     link [href="js/fingers.min.js" rel="modulepreload"]
     link [href="js/footfall.min.js" rel="modulepreload"]
     link [href="js/weathervoices.min.js" rel="modulepreload"]
+    link [href="../shared/js/promo-1.0.0.min.js" rel="modulepreload"]
     link [href="js/walkfigures.min.js" rel="modulepreload"]
     link [href="../shared/js/lightning-1.0.0.min.js" rel="modulepreload"]
     link [href="js/walkground.min.js" rel="modulepreload"]
@@ -4894,7 +4935,7 @@ html [lang="en"]
     link [href="js/comfort.min.js" rel="modulepreload"]
     link [href="favicon.svg?v=3" rel="icon" type="image/svg+xml"]
     link [href="../shared/css/styles-1.0.0.min.css?v=8" rel="stylesheet"]
-    link [href="css/experience.min.css?v=22" rel="stylesheet"]
+    link [href="css/experience.min.css?v=23" rel="stylesheet"]
     noscript
       link [href="../shared/css/no-js-1.0.0.min.css" rel="stylesheet"]
   body
@@ -6778,7 +6819,7 @@ html [lang="en"]
           p
             "Ember Titans notes when a run begins and on which difficulty, and when it ends, whether the line held, how long it lasted, how many titans fell and how much of the gun's strength was left. It also notes each radio call and whether it went through, and when you pause, skip a scene, turn the sound on or off, or share a result. It sends nothing for each shot, and nothing about your avatar, not even whether it is standing in the trench. These notes appear in the public summary along with the rest of the visit."
           p
-            "Five Lanterns notes when its introduction begins, when the walk itself begins, and whether you are listening on speakers, on headphones, or with the sound off. It notes each lantern as you light it, and how long into the walk that was. When the walk ends, it notes whether you made it back, how long it lasted, how many lanterns were lit, and which of the three reached you. It also notes when you go on, start over, pause, or come back to a walk you had left, when you turn the sound on or off, when you open the trail camera, and how sharing its video, its picture or the link went, but never what is in them. If you follow a link back to SceneXP, or to make an avatar, it notes that you did. It sends nothing about where you walked or looked, or about what your avatar looks like. These notes appear in the public summary along with the rest of the visit."
+            "Five Lanterns notes when its introduction begins, when the walk itself begins, and whether you are listening on speakers, on headphones, or with the sound off. It notes each lantern as you light it, and how long into the walk that was. When the walk ends, it notes whether you made it back, how long it lasted, how many lanterns were lit, and which of the three reached you. It also notes when you go on, start over, pause, or come back to a walk you had left, when you turn the sound on or off, when you open the trail camera, and how sharing its video, its picture or the link went, but never what is in them. If you follow a link back to SceneXP, on to another experience, or to make an avatar, it notes that you did. It sends nothing about where you walked or looked, or about what your avatar looks like. These notes appear in the public summary along with the rest of the visit."
           p
             "Whitestone Home Care sends a ping for each button you press, saying only which one and where, such as adding a kitchen from Maya's suggestions, along with whether a demo booking went through and whether a cleaner's PIN opened the checklist. It never sends anything you typed, a price, a date or time, or the PIN itself."
           h2

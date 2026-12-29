@@ -8,7 +8,7 @@
          restyled. A crawler that trusts a stale date has no reason to come back
          for the new card. Asserted in tests/directory.test.mjs: this date can
          never be older than the newest experience below. -->
-    <lastmod>2026-11-29</lastmod>
+    <lastmod>2026-12-28</lastmod>
   </url>
   <url>
     <loc>https://www.scenexp.com/contact.html</loc>
@@ -20,7 +20,7 @@
   </url>
   <url>
     <loc>https://www.scenexp.com/privacy.html</loc>
-    <lastmod>2026-11-29</lastmod>
+    <lastmod>2026-12-28</lastmod>
   </url>
   <url>
     <!-- A site page in a folder, not an experience: the figure every scene's
@@ -119,5 +119,9 @@
   <url>
     <loc>https://www.scenexp.com/titan/</loc>
     <lastmod>2026-11-29</lastmod>
+  </url>
+  <url>
+    <loc>https://www.scenexp.com/lanterns/</loc>
+    <lastmod>2026-12-28</lastmod>
   </url>
 </urlset>
