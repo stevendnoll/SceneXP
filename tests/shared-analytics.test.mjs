@@ -191,6 +191,8 @@ describe('loadAnalytics -> onSummary (mocked fetch, no DOM)', () => {
       sessions: [
         { label: 'Visitor 1', mobile: true, events: [{ action: 'enter-store', scene: 'xo', at: isoAt(FIXED_NOW) }] },
         { label: 'Visitor 2', mobile: false, events: [{ action: 'open-piece', scene: 'garden', at: isoAt(FIXED_NOW - 5 * 60 * 1000) }] },
+        { label: 'Visitor 3', mobile: true, events: [{ action: 'run-ended', scene: 'lanterns', outcome: 'lost', at: isoAt(FIXED_NOW) }] },
+        { label: 'Visitor 4', mobile: true, events: [] },
       ],
     };
     installFetch(daySnap);
@@ -220,6 +222,8 @@ describe('loadAnalytics -> onSummary (mocked fetch, no DOM)', () => {
       label: 'Visitor 2', action: 'Opened an art piece', scene: 'Fractal Garden',
       ago: '5m ago', mobile: false,
     });
+    // In the same words as the overlay, and none for a visit with nothing in it.
+    expect(summary.recent.slice(2).map((one) => one.action)).toEqual(['Caught', '']);
   });
 
   test('a day with no scenes block still summarizes', async () => {
@@ -501,6 +505,57 @@ describe('eventDetail', () => {
   test('leaves the nested outcome string out of the timeline', async () => {
     const { eventDetail } = await loadModel();
     expect(eventDetail({ outcome: 'defense=cover3&offense=pass2' })).toBe('');
+  });
+
+  test('HOW A VIDEO OR A PICTURE WAS HANDED ON is said, in any scene, and one that was not shared does not look like one that was', async () => {
+    const { eventDetail } = await loadModel();
+    expect(eventDetail({ scene: 'lanterns', action: 'clip-share', kind: 'caught', outcome: 'shared' })).toBe('caught · shared');
+    expect(eventDetail({ scene: 'lanterns', action: 'image-share', kind: 'home', outcome: 'saved' })).toBe('home · saved');
+    expect(eventDetail({ scene: 'derby', action: 'clip-share', outcome: 'cancelled' })).toBe('canceled');
+    // Of those two and no other action, and no word that is not one of the three.
+    expect(eventDetail({ scene: 'lanterns', action: 'share', kind: 'copy', outcome: 'saved' })).toBe('copy');
+    for (const outcome of ['buy at example.com', 'constructor', 'toString', '__proto__', '', undefined, null]) {
+      expect(eventDetail({ action: 'clip-share', kind: 'close', outcome })).toBe('close');
+    }
+  });
+});
+
+describe('eventName', () => {
+  test('A RUN IS CALLED BY HOW IT ENDED, in each game\'s own words, and everything else by its action', async () => {
+    const { eventName } = await loadModel();
+    expect(eventName({ scene: 'lanterns', action: 'run-ended', outcome: 'lost', kind: 'her' })).toBe('Caught');
+    expect(eventName({ scene: 'lanterns', action: 'run-ended', outcome: 'won' })).toBe('Made it back');
+    expect(eventName({ scene: 'lanterns', action: 'lantern-lit' })).toBe('Lit a lantern');
+    // Nobody is caught in the other two.
+    for (const scene of ['titan', 'earthdefense']) {
+      expect(['won', 'lost'].map((outcome) => eventName({ scene, action: 'run-ended', outcome }))).toEqual(['Won', 'Lost']);
+      expect(eventName({ scene, action: 'begin-run', outcome: 'won' })).toBe('Begin run');
+    }
+    // And a scene nobody has written them for.
+    expect(eventName({ scene: 'derby', action: 'run-ended', outcome: 'lost' })).toBe('A run ended');
+    expect(eventName({ action: 'run-ended', outcome: 'won' })).toBe('A run ended');
+    expect(eventName(null)).toBe('');
+  });
+
+  test('a word nobody wrote a name for is never shown, nor anything that every object has', async () => {
+    const { eventName } = await loadModel();
+    for (const outcome of ['buy at example.com', 'constructor', 'toString', '__proto__', undefined, null]) {
+      expect(eventName({ scene: 'lanterns', action: 'run-ended', outcome })).toBe('A run ended');
+    }
+    expect(eventName({ scene: 'constructor', action: 'name', outcome: 'length' })).toBe('Name');
+  });
+
+  test('THEY ARE THE WORDS THE SCENE REALLY SENDS', async () => {
+    const { eventName, eventDetail } = await loadModel();
+    const { runEnded, paramsOf } = await import('../www/lanterns/js/pings.js');
+    const sent = (walk) => ({ scene: 'lanterns', action: 'run-ended', ...paramsOf(runEnded(walk)) });
+    expect(eventName(sent({ phase: 'home', by: null, leg: 5, time: 300 }))).toBe('Made it back');
+    const lost = sent({ phase: 'caught', by: 'smile', leg: 2, time: 61.2 });
+    // (The collector makes numbers of the two that are.)
+    expect([eventName(lost), eventDetail({ ...lost, seconds: 61.2, saved: 2 })]).toEqual(['Caught', 'smile · 61.2s · 2 saved']);
+    const titan = await import('../www/titan/js/pings.js');
+    const run = (result) => ({ scene: 'titan', action: 'run-ended', ...titan.paramsOf(titan.runEnded({ result, difficulty: 'easy', time: 148, felled: 3, left: 0 })) });
+    expect([eventName(run('won')), eventName(run('lost'))]).toEqual(['Won', 'Lost']);
   });
 });
 

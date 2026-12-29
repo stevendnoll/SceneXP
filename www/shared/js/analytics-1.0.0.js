@@ -98,6 +98,23 @@ const ACTION_LABELS = {
     'poster-open': 'Opened the poster',
 };
 
+// WHAT CAME OF IT, where that is the whole point of the event. `outcome` is
+// never shown as it arrived: in some scenes it is a nested query string, and it
+// is the one field anybody could fill with anything. So it is only ever looked up
+// here, and one that is not on a list is left out.
+
+// An event that is called by how it ended, by scene and action. (The filter goes
+// by action, so there it is still 'A run ended', for both.)
+const ENDING_LABELS = {
+    earthdefense: { 'run-ended': { lost: 'Lost', won: 'Won' } },
+    titan: { 'run-ended': { lost: 'Lost', won: 'Won' } },
+    lanterns: { 'run-ended': { lost: 'Caught', won: 'Made it back' } },
+};
+
+// How handing on a video or a picture went, in any scene that makes them.
+const HANDED_ON = new Set(['clip-share', 'image-share']);
+const HANDED_ON_LABELS = { shared: 'shared', cancelled: 'canceled', saved: 'saved' };
+
 // Display names for the experiences, so the by-scene view reads like the site
 // rather than like a folder listing. Unknown slugs fall through to the slug.
 const SCENE_LABELS = {
@@ -177,6 +194,18 @@ export function humanizeAction(action) {
 
 function prettyAction(a) {
     return ACTION_LABELS[a] || humanizeAction(a);
+}
+
+/** One of `labels` by its own name, and nothing a plain object is born with:
+ *  what is looked up is whatever the log was sent. */
+const ownLabel = (labels, name) => (labels && Object.hasOwn(labels, name) ? labels[name] : undefined);
+
+/** What one event is called: by how it ended where there are words for that, and
+ *  by its action everywhere else. */
+export function eventName(ev) {
+    if (!ev) return '';
+    const endings = ownLabel(ownLabel(ENDING_LABELS, ev.scene), ev.action);
+    return ownLabel(endings, ev.outcome) || prettyAction(ev.action);
 }
 
 /** An experience's display name, or its slug when we have not been told one
@@ -447,7 +476,7 @@ function pushSummary() {
         const last = s.events && s.events[s.events.length - 1];
         return {
             label: s.label,
-            action: last ? prettyAction(last.action) : '',
+            action: eventName(last),
             scene: last ? prettyScene(last.scene) : '',
             ago: last ? relTime(last.at) : '',
             mobile: !!s.mobile,
@@ -533,7 +562,7 @@ function renderSessionCard(session) {
         const li = el('li', 'aevent');
         li.appendChild(el('span', 'aevent-time', localTime(ev.at)));
         li.appendChild(el('span', 'aevent-dot'));
-        li.appendChild(el('span', 'aevent-name', prettyAction(ev.action)));
+        li.appendChild(el('span', 'aevent-name', eventName(ev)));
         if (showScene) li.appendChild(el('span', 'aevent-scene', prettyScene(ev.scene)));
         const detail = eventDetail(ev);
         if (detail) li.appendChild(el('span', 'aevent-detail', detail));
@@ -555,13 +584,16 @@ function renderSessionCard(session) {
 }
 
 /** The short trailing note on an event row: the one word worth counting and the
- *  duration, when the ping carried them. `outcome` is deliberately not shown —
- *  it is a whole nested query string, which belongs in a detail view rather than
- *  strung along a timeline. */
+ *  duration, when the ping carried them, and how it went when a video or a
+ *  picture was handed on. Any other `outcome` is deliberately not shown: it may be
+ *  a whole nested query string, which belongs in a detail view rather than strung
+ *  along a timeline. (`eventName` has the walks that were won and lost.) */
 export function eventDetail(ev) {
     if (!ev) return '';
     const bits = [];
     if (ev.kind) bits.push(String(ev.kind));
+    const went = HANDED_ON.has(ev.action) && ownLabel(HANDED_ON_LABELS, ev.outcome);
+    if (went) bits.push(went);
     if (typeof ev.seconds === 'number' && isFinite(ev.seconds)) bits.push(`${ev.seconds}s`);
     if (typeof ev.saved === 'number') bits.push(`${ev.saved} saved`);
     if (typeof ev.destroyed === 'number') bits.push(`${ev.destroyed} destroyed`);

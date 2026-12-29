@@ -12,9 +12,15 @@
  * WORD. Here they are:
  *
  *   session-start  kind touch or desktop
- *   begin-run, play-again, continue, restart
- *                  kind how they listen (speakers, headphones, none), and
- *                  saved the lanterns lit already, if any
+ *   begin-intro    the first press, which is the opening (opening.js). Kind how
+ *                  they listen (speakers, headphones, none)
+ *   begin-run      the opening is over and the walk begins: they wake in the
+ *                  cabin. Kind the same. WITH A begin-intro AND NO begin-run,
+ *                  THEY LEFT DURING THE OPENING (Steve, 2026-12-28), so to start
+ *                  over from a pause in it is one of these and not a restart
+ *   play-again, continue, restart
+ *                  kind the same, and saved the lanterns lit already, if any.
+ *                  There is no opening to any of them
  *   lantern-lit    saved the lanterns lit, this one with them, and seconds how
  *                  far into that try it was. (`run-ended` has the count too, but
  *                  whoever closes the page on the way never sends one of those.

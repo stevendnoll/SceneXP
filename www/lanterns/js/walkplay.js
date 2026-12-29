@@ -752,6 +752,7 @@ export function installWalk({
                 // THEY WAKE. They are in the cabin, at its open door, turned to
                 // the way they are going before there is any light to see it by.
                 const { lantern } = walk;
+                begun('begin-run');
                 look.set(event.yaw, 0);
                 lastYaw = look.state.yaw;
                 tape.clear();
@@ -872,7 +873,9 @@ export function installWalk({
     });
     on(card.other, () => {
         if (phase === 'card') begin('begin-run', lit);
-        else if (phase === 'paused' || phase === 'over') begin('restart');
+        // (Past the opening and straight to the walk is the first there has been
+        // of it, and not starting it over.)
+        else if (phase === 'paused' || phase === 'over') begin(walk.opening ? 'begin-run' : 'restart');
     });
     on(card.out, () => pings.pingFinal('explore-site', { kind: { card: 'start', paused: 'pause' }[phase] || 'end' }));
 
@@ -888,9 +891,13 @@ export function installWalk({
         return phase === 'playing' || (phase === 'ending' && walk.phase === 'home' && !walk.over);
     }
 
+    /** What has begun, to the usage log, and how it is being listened to. */
+    const begun = (called, lanterns = 0) => pings.ping(called, { kind: audio.isOn() ? mode : 'none', saved: lanterns || '' });
+
     /** Off they go, with so many lit. Going on (`on`) is the same walk, and
      *  its time and its tries are added up. `called` is what the press that did it
-     *  is, to the usage log. */
+     *  is, to the usage log, unless there is the opening to get through first: then
+     *  the walk has not begun until that is over (`opened`). */
     function begin(called, lanterns = 0, on = false) {
         const first = phase === 'card';
         round += 1;
@@ -930,7 +937,7 @@ export function installWalk({
         if (first) audio.setMode(mode);
         else audio.wake();
         phase = 'playing';
-        pings.ping(called, { kind: audio.isOn() ? mode : 'none', saved: lanterns || '' });
+        begun(walk.opening ? 'begin-intro' : called, lanterns);
         audio.silence(false);
         hud.setSound(audio.isOn());
         card.close();

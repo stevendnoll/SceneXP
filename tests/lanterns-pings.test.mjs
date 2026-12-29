@@ -214,6 +214,54 @@ describe('a visitor on the page, as the log sees it', () => {
         expect(took()).toEqual([['session-end', { outcome: 'runs=3&won=0', seconds: expect.any(String) }]]);
     }, 60000);
 
+    describe('THE INTRODUCTION IS ONE THING AND THE WALK ANOTHER, so whoever has begun the one and not the other left during it', () => {
+        const opened = { search: '?seed=2&trip=first' };
+
+        test('the first press begins the introduction, and the walk begins as it ends, once, and as they are listening by then', async () => {
+            await boot(opened);
+            took();
+            press('Turn on your flashlight');
+            expect(took()).toEqual([['begin-intro', { kind: 'speakers' }]]);
+            key('keydown', 'KeyM');
+            expect(took()).toEqual([['sound', { kind: 'off' }]]);
+            for (let i = 0; i < 1200 && S().opening; i++) {
+                expect(took()).toEqual([]);
+                tick();
+            }
+            expect(S()).toMatchObject({ phase: 'playing', opening: null });
+            expect(S().time).toBeLessThan(0.2);
+            expect(took()).toEqual([['begin-run', { kind: 'none' }]]);
+            tick(20);
+            expect(took()).toEqual([]);
+            // It is the first time only: to start over is to be in the walk at once.
+            key('keydown', 'Escape');
+            took();
+            press('Start over');
+            expect(took()).toEqual([['restart', { kind: 'none' }]]);
+            tick(20);
+            expect([S().opening, took()]).toEqual([null, []]);
+        }, 60000);
+
+        test('LEFT IN THE MIDDLE OF IT, there is no walk. And started over from a pause in it there is, since that goes straight to one', async () => {
+            await boot(opened);
+            press('Turn on your flashlight');
+            tick(40);
+            expect(S().opening).toBeTruthy();
+            hideTab(true);
+            fire(dom.windowStub, 'pagehide');
+            expect(took().map(([action]) => action)).toEqual(['session-start', 'begin-intro', 'session-end']);
+            await boot(opened);
+            press('Turn on your flashlight');
+            tick(40);
+            dom.el('pause-btn').click();
+            took();
+            press('Start over');
+            expect(took()).toEqual([['begin-run', { kind: 'speakers' }]]);
+            tick(40);
+            expect([S().opening, took()]).toEqual([null, []]);
+        }, 60000);
+    });
+
     test('EACH LANTERN IS SAID ONCE, AS IT IS LIT: which one it was, and how long into that try. So a walk left in the middle, which never ends, still says how far it got', async () => {
         await boot();
         press('Turn on your flashlight');
@@ -309,7 +357,7 @@ test('AND IT IS ALL ON THE PRIVACY PAGE, each thing that is sent', async () => {
     const text = (await readFile(new URL('../www/privacy.html', import.meta.url), 'utf8')).replace(/\s+/g, ' ');
     const [, said] = text.match(/<p>(Five Lanterns notes .*?)<\/p>/);
     for (const words of [
-        'when a walk begins', 'on speakers, on headphones, or with the sound off', 'each lantern as you light it, and how long into the walk that was', 'whether you made it back', 'how long it lasted', 'how many lanterns were lit',
+        'when its introduction begins, when the walk itself begins', 'on speakers, on headphones, or with the sound off', 'each lantern as you light it, and how long into the walk that was', 'whether you made it back', 'how long it lasted', 'how many lanterns were lit',
         'which of the three reached you', 'go on, start over, pause, or come back to a walk you had left', 'turn the sound on or off', 'open the trail camera', 'its video, its picture or the link', 'a link back to SceneXP, or to make an avatar', 'nothing about where you walked or looked, or about what your avatar looks like'
     ]) expect(said).toContain(words);
     // And what it says there does not go against what is said of the settings.
