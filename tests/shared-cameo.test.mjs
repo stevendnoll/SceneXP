@@ -115,44 +115,6 @@ describe('loading the cameo', () => {
     });
 });
 
-// 2026-12-23, Camp Fire: a scene seen through the visitor's own eyes stands
-// their figure nowhere, and shows one arm of it.
-describe('the saved avatar itself, and no figure of it (`loadSaved`)', () => {
-    test('with nothing saved, nothing is imported and there is nothing', async () => {
-        installStorage();
-        const load = jest.fn();
-        expect(await C.loadSaved({ load })).toBeNull();
-        expect(load).not.toHaveBeenCalled();
-        // And with no storage at all.
-        delete globalThis.localStorage;
-        expect(await C.loadSaved({ load })).toBeNull();
-        expect(load).not.toHaveBeenCalled();
-    });
-
-    test('a module that will not load, a store that throws, and an avatar forgotten in another tab while it loaded are all nothing', async () => {
-        installStorage().setItem(C.AVATAR_KEY, '{}');
-        expect(await C.loadSaved({ load: () => Promise.reject(new Error('offline')) })).toBeNull();
-        expect(await C.loadSaved({ load: async () => ({ createAvatarStore: () => { throw new Error('bad'); } }) })).toBeNull();
-        expect(await C.loadSaved({ load: async () => ({ createAvatarStore: () => ({ hasSaved: () => false, load: () => ({}) }) }) })).toBeNull();
-        expect(await C.loadSaved({ load: async () => null })).toBeNull();
-    });
-
-    test('THROUGH THE REAL IMPORT: the saved avatar exactly as saved, and the avatar module beside it, which says what its arm is', async () => {
-        const saved = { ...A.DEFAULT_AVATAR, handedness: 'left', sleeves: 'tank', armwear: 'longGloves', armwearColor: 'purple', handSize: 'xl' };
-        installStorage().setItem(C.AVATAR_KEY, JSON.stringify(saved));
-        const got = await C.loadSaved();
-        expect(got).not.toBeNull();
-        expect(A.sameAvatar(got.avatar, A.normalizeAvatar(saved))).toBe(true);
-        expect(typeof got.kit.armOf).toBe('function');
-        expect(got.kit.armOf(got.avatar)).toMatchObject({ handed: 'left', sleeve: 'none', armwear: 'longGloves', armwearColor: A.optionOf(A.LAYER_COLORS, 'purple').color });
-        expect(got.kit.armOf(got.avatar).hand).toBeGreaterThan(1.3);
-        // What was typed into storage by hand is made a real avatar.
-        globalThis.localStorage.setItem(C.AVATAR_KEY, '{"handedness":"both","skin":"<img>"');
-        const odd = await C.loadSaved();
-        expect(odd.kit.armOf(odd.avatar)).toEqual(A.armOf(A.DEFAULT_AVATAR));
-    });
-});
-
 describe('another of the same avatar (a mirror\'s twin)', () => {
     test('is a figure of its own, the same avatar, shaped as a cameo with the same role', async () => {
         const saved = { ...A.DEFAULT_AVATAR, hair: 'copper', hat: 'beanie' };

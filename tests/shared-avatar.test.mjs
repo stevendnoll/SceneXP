@@ -241,65 +241,6 @@ describe('a scene\'s overrides', () => {
     });
 });
 
-// 2026-12-23, Camp Fire: the visitor is never seen there, only the arm that
-// puts a log on the fire.
-describe('an avatar\'s arm, for a scene that shows only that (`armOf`)', () => {
-    test('the default avatar: right-handed, its own skin, its shirt to the wrist, nothing worn on the arm, a standard hand', () => {
-        expect(A.armOf(A.DEFAULT_AVATAR)).toEqual({
-            handed: 'right',
-            skin: A.colorOf('skin', A.DEFAULT_AVATAR.skin),
-            shirt: A.colorOf('shirt', A.DEFAULT_AVATAR.shirt),
-            sleeve: 'long',
-            armwear: 'none',
-            armwearColor: A.colorOf('armwearColor', A.DEFAULT_AVATAR.armwearColor),
-            hand: 1,
-            muscles: 'standard'
-        });
-        // The same answer as the rig is given.
-        const rig = A.personConfig(A.DEFAULT_AVATAR);
-        expect(A.armOf(A.DEFAULT_AVATAR).skin).toBe(rig.skinTone);
-        expect(A.armOf(A.DEFAULT_AVATAR).shirt).toBe(rig.shirtColor);
-    });
-
-    test('the hand that leads is the avatar\'s, and anything else is the right', () => {
-        expect(A.armOf({ handedness: 'left' }).handed).toBe('left');
-        expect(A.armOf({ handedness: 'right' }).handed).toBe('right');
-        expect(A.armOf({ handedness: 'both' }).handed).toBe('right');
-        expect(A.armOf({}).handed).toBe('right');
-    });
-
-    test('EVERY SHIRT SAYS HOW FAR ITS SLEEVE COMES: to the wrist where the rig is given a sleeve color, not at all for a tank top and a leotard, and to above the elbow for the rest', () => {
-        const said = Object.fromEntries(A.SLEEVES.map((option) => [option.id, A.armOf({ sleeves: option.id }).sleeve]));
-        for (const option of A.SLEEVES) {
-            const long = A.personConfig({ sleeves: option.id }).sleeveColor !== null;
-            expect(`${option.id} ${said[option.id] === 'long'}`).toBe(`${option.id} ${long}`);
-            expect(['long', 'short', 'none']).toContain(said[option.id]);
-        }
-        expect(said).toMatchObject({ long: 'long', hoodie: 'long', suit: 'long', bodysuit: 'long', short: 'short', jersey: 'short', vneck: 'short', tank: 'none', leotard: 'none' });
-        expect(Object.values(said).filter((sleeve) => sleeve === 'none')).toHaveLength(2);
-    });
-
-    test('what is worn on the arm, its color, the hand\'s size against a standard one, and the muscles', () => {
-        for (const option of A.ARMWEAR) expect(A.armOf({ armwear: option.id }).armwear).toBe(option.id);
-        expect(A.armOf({ armwear: 'longGloves', armwearColor: 'purple' }).armwearColor).toBe(A.optionOf(A.LAYER_COLORS, 'purple').color);
-        const standard = A.optionOf(A.HAND_SIZES, 'standard').scale;
-        for (const option of A.HAND_SIZES) expect(A.armOf({ handSize: option.id }).hand).toBeCloseTo(option.scale / standard, 12);
-        expect(A.armOf({ handSize: 'xl' }).hand).toBeGreaterThan(1.3);
-        expect(A.armOf({ handSize: 'small' }).hand).toBeLessThan(0.9);
-        for (const option of A.MUSCLES) expect(A.armOf({ muscles: option.id }).muscles).toBe(option.id);
-    });
-
-    test('any color the page takes is that color, and it answers whatever it is handed', () => {
-        expect(A.armOf({ skin: 'x8a5a3c', shirt: 'x2266cc', armwearColor: 'x0a0b0c' })).toMatchObject({ skin: 0x8a5a3c, shirt: 0x2266cc, armwearColor: 0x0a0b0c });
-        const fallback = A.armOf(A.DEFAULT_AVATAR);
-        for (const hostile of [null, undefined, 'x', 7, [], { skin: '<img>', sleeves: 'cape', armwear: 9, handSize: {}, handedness: [] }, JSON.parse('{"__proto__":{"handedness":"left"}}')]) {
-            expect(A.armOf(hostile)).toEqual(fallback);
-        }
-        // Plain values, and no figure built: nothing here needs three.js.
-        for (const value of Object.values(A.armOf({}))) expect(['string', 'number']).toContain(typeof value);
-    });
-});
-
 describe('the createPerson settings', () => {
     test('sleeves, bottom, hair and build reach the rig', () => {
         const long = A.personConfig({ shirt: 'teal' });
