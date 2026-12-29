@@ -6775,7 +6775,7 @@ html [lang="en"]
           p
             "Ember Titans notes when a run begins and on which difficulty, and when it ends, whether the line held, how long it lasted, how many titans fell and how much of the gun's strength was left. It also notes each radio call and whether it went through, and when you pause, skip a scene, turn the sound on or off, or share a result. It sends nothing for each shot, and nothing about your avatar, not even whether it is standing in the trench. These notes appear in the public summary along with the rest of the visit."
           p
-            "Five Lanterns notes when a walk begins and whether you are listening on speakers, on headphones, or with the sound off. When the walk ends, it notes whether you made it back, how long it lasted, how many lanterns were lit, and which of the three reached you. It also notes when you go on, start over, pause, or come back to a walk you had left, when you turn the sound on or off, when you open the trail camera, and how sharing its video, its picture or the link went, but never what is in them. If you follow a link back to SceneXP, or to make an avatar, it notes that you did. It sends nothing about where you walked or looked, or about what your avatar looks like. These notes appear in the public summary along with the rest of the visit."
+            "Five Lanterns notes when a walk begins and whether you are listening on speakers, on headphones, or with the sound off. It notes each lantern as you light it, and how long into the walk that was. When the walk ends, it notes whether you made it back, how long it lasted, how many lanterns were lit, and which of the three reached you. It also notes when you go on, start over, pause, or come back to a walk you had left, when you turn the sound on or off, when you open the trail camera, and how sharing its video, its picture or the link went, but never what is in them. If you follow a link back to SceneXP, or to make an avatar, it notes that you did. It sends nothing about where you walked or looked, or about what your avatar looks like. These notes appear in the public summary along with the rest of the visit."
           p
             "Whitestone Home Care sends a ping for each button you press, saying only which one and where, such as adding a kitchen from Maya's suggestions, along with whether a demo booking went through and whether a cleaner's PIN opened the checklist. It never sends anything you typed, a price, a date or time, or the PIN itself."
           h2
@@ -6791,7 +6791,7 @@ html [lang="en"]
             ". We are happy to explain anything in more detail."
           p
             em
-              "Last updated December 27, 2026."
+              "Last updated December 28, 2026."
     footer.site-footer
       div.container.site-footer-inner
         div.footer-brand

@@ -735,6 +735,7 @@ export function installWalk({
                 faltered = false;
                 break;
             case 'lit':
+                pings.ping('lantern-lit', { seconds: walk.time, saved: event.count });
                 say('click', null);
                 say('hiss', from(event.x, W.lantern.high, event.z));
                 write(C.lit);

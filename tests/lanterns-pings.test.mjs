@@ -214,6 +214,41 @@ describe('a visitor on the page, as the log sees it', () => {
         expect(took()).toEqual([['session-end', { outcome: 'runs=3&won=0', seconds: expect.any(String) }]]);
     }, 60000);
 
+    test('EACH LANTERN IS SAID ONCE, AS IT IS LIT: which one it was, and how long into that try. So a walk left in the middle, which never ends, still says how far it got', async () => {
+        await boot();
+        press('Turn on your flashlight');
+        took();
+        const inside = () => main.__test__.inside().walk();
+        /** Stand in front of the next one, facing it, and hold until it has taken. */
+        const light = () => {
+            const { me, lantern } = inside();
+            Object.assign(me, { x: lantern.x, z: lantern.z + 1.2 });
+            main.__test__.look().set(0, 0);
+            key('keydown', 'Space');
+            for (let i = 0; i < 200 && !lantern.lit; i++) {
+                // (Half way there it is not lit, and nothing is said.)
+                expect(took()).toEqual([]);
+                // (Nobody comes. Standing still in the open, they would be had.)
+                for (const one of Object.values(inside().figures)) one.mode = 'away';
+                tick();
+            }
+            key('keyup', 'Space');
+            expect(lantern.lit).toBe(true);
+        };
+        let last = 0;
+        for (const saved of ['1', '2']) {
+            light();
+            const { time } = S();
+            expect(took()).toEqual([['lantern-lit', { seconds: String(Math.round(time * 10) / 10), saved }]]);
+            expect(time).toBeGreaterThan(last + 3);
+            last = time;
+            tick(20);
+            expect(took()).toEqual([]);
+        }
+        hideTab(true);
+        expect(took()).toEqual([['session-end', { outcome: 'runs=0&won=0', seconds: expect.any(String) }]]);
+    }, 60000);
+
     test('A PAUSE IS ONE THAT WAS ASKED FOR, by the button, by the key, or by a mouse let go, and not by another tab. The visit ends once, and coming back to her is said', async () => {
         await boot();
         press('Turn on your flashlight');
@@ -274,7 +309,7 @@ test('AND IT IS ALL ON THE PRIVACY PAGE, each thing that is sent', async () => {
     const text = (await readFile(new URL('../www/privacy.html', import.meta.url), 'utf8')).replace(/\s+/g, ' ');
     const [, said] = text.match(/<p>(Five Lanterns notes .*?)<\/p>/);
     for (const words of [
-        'when a walk begins', 'on speakers, on headphones, or with the sound off', 'whether you made it back', 'how long it lasted', 'how many lanterns were lit',
+        'when a walk begins', 'on speakers, on headphones, or with the sound off', 'each lantern as you light it, and how long into the walk that was', 'whether you made it back', 'how long it lasted', 'how many lanterns were lit',
         'which of the three reached you', 'go on, start over, pause, or come back to a walk you had left', 'turn the sound on or off', 'open the trail camera', 'its video, its picture or the link', 'a link back to SceneXP, or to make an avatar', 'nothing about where you walked or looked, or about what your avatar looks like'
     ]) expect(said).toContain(words);
     // And what it says there does not go against what is said of the settings.

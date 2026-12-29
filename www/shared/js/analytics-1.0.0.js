@@ -93,6 +93,7 @@ const ACTION_LABELS = {
     'restart': 'Started over',
     'seek': 'Moved along the timeline',
     'run-ended': 'A run ended',
+    'lantern-lit': 'Lit a lantern',
     'contact-open': 'Opened the contact details',
     'poster-open': 'Opened the poster',
 };

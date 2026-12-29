@@ -15,6 +15,10 @@
  *   begin-run, play-again, continue, restart
  *                  kind how they listen (speakers, headphones, none), and
  *                  saved the lanterns lit already, if any
+ *   lantern-lit    saved the lanterns lit, this one with them, and seconds how
+ *                  far into that try it was. (`run-ended` has the count too, but
+ *                  whoever closes the page on the way never sends one of those.
+ *                  Steve, 2026-12-28.)
  *   run-ended      outcome won or lost, kind who reached them (her, smile,
  *                  blind), seconds that try took, saved the lanterns lit
  *   pause          kind button or key
